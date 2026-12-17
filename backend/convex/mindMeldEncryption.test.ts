@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
-import { retireLegacyMindMeldWords, roundOutcome, sealedRoundOutcome, validWordTags } from "./lib/mindMeld";
+import { sealedRoundOutcome, validWordTags } from "./lib/mindMeld";
 import { nowIso } from "./lib/time";
 import { failure, op } from "./media.testing";
 import type { TestConvex } from "./test.setup";
@@ -23,7 +23,7 @@ afterEach(async () => {
 
 /**
  * The same pairs are in ios/PaeoniaAppTests/Encryption/WordGameProtectionTests.swift. Each covers
- * one rule of `roundOutcome`: key spelling, stems, a changed, added or removed character, and the
+ * one rule of the outcome: key spelling, stems, a changed, added or removed character, and the
  * 5 character floor of the edit rule.
  */
 export const OUTCOME_VECTORS: [string, string, "match" | "near" | "miss"][] = [
@@ -76,12 +76,11 @@ const lock = (user: Member, args: Awaited<ReturnType<typeof lockRequest>>) => us
 const words = (t: TestConvex) => t.run((ctx) => ctx.db.query("mind_meld_words").collect());
 
 describe("keyed tags", () => {
-  test("decide every outcome as roundOutcome does, in both orders", async () => {
+  test("decide every outcome of the word rules, in both orders", async () => {
     const mac = coupleMac();
     const round = newUuid();
     const [a, b] = [newUuid(), newUuid()];
     for (const [first, second, expected] of OUTCOME_VECTORS) {
-      expect(roundOutcome(first, second)).toBe(expected);
       const tagsA = await wordTagsFor(mac, round, a, first);
       const tagsB = await wordTagsFor(mac, round, b, second);
       expect(validWordTags(tagsA) && validWordTags(tagsB)).toBe(true);
@@ -204,39 +203,17 @@ describe("sealed lock-in", () => {
     expect(await bob.as.mutation(api.mindMeld.count_mind_meld_round, { p_round_id: near.roundId })).toMatchObject({ game_state: "melded" });
   });
 
-  test("a plaintext word locked in before enrolling is dropped, and its writer locks in again", async () => {
+  test("a partner's word without tags is never compared, and nothing is stored for the second lock-in", async () => {
     const { t, alice, bob, mac } = await start();
     const roundId = await openRoundId(alice);
     const game = (await view(alice)).current!;
     await t.run(async (ctx) => {
       await ctx.db.insert("mind_meld_words", {
-        round_id: roundId, game_id: game.id, couple_id: (await view(alice)).couple_id, user_id: bob.userId,
-        word: "volcano", match_key: "volcano", locked_at: nowIso(),
+        round_id: roundId, game_id: game.id, couple_id: (await view(alice)).couple_id, user_id: bob.userId, locked_at: nowIso(),
       });
     });
-    expect(await lock(alice, await lockRequest(alice, mac, roundId, "volcano"))).toMatchObject({ round_state: "open" });
-    const stored = await words(t);
-    expect(stored).toHaveLength(1);
-    expect(stored[0].user_id).toBe(alice.userId);
-    expect(await lock(bob, await lockRequest(bob, mac, roundId, "volcano"))).toMatchObject({ outcome: "match" });
-  });
-
-  test("retiring legacy words empties only the open round's plaintext", async () => {
-    const { t, alice, bob } = await start();
-    const roundId = await openRoundId(alice);
-    const data = await view(alice);
-    await t.run(async (ctx) => {
-      await ctx.db.insert("mind_meld_words", {
-        round_id: roundId, game_id: data.current!.id, couple_id: data.couple_id, user_id: bob.userId,
-        word: "volcano", match_key: "volcano", locked_at: nowIso(),
-      });
-      const round = await ctx.db.query("mind_meld_rounds").first();
-      await ctx.db.patch(round!._id, { waiting_since: nowIso() });
-    });
-    expect(await t.run((ctx) => retireLegacyMindMeldWords(ctx, data.couple_id))).toBe(1);
-    expect(await words(t)).toEqual([]);
-    expect((await t.run((ctx) => ctx.db.query("mind_meld_rounds").first()))!.waiting_since).toBeUndefined();
-    expect(await t.run((ctx) => retireLegacyMindMeldWords(ctx, data.couple_id))).toBe(0);
+    expect((await failure(lock(alice, await lockRequest(alice, mac, roundId, "volcano")))).code).toBe("42501");
+    expect(await words(t)).toHaveLength(1);
   });
 });
 

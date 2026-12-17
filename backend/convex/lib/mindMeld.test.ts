@@ -1,12 +1,17 @@
 import { describe, expect, test } from "vitest";
-import {
-  levenshteinAtMostOne,
-  matchKey,
-  normalizeWord,
-  roundOutcome,
-  stemKey,
-  validateWord,
-} from "./mindMeld";
+import { coupleMac, wordTagsFor } from "../wordGames.testHelpers";
+import { levenshteinAtMostOne, matchKey, normalizeWord, sealedRoundOutcome, stemKey } from "./mindMeld";
+
+const mac = coupleMac();
+const ROUND = "00000000-0000-4000-8000-000000000001";
+
+/** The outcome the server reaches from the tags the two phones send for these words. */
+async function roundOutcome(first: string, second: string) {
+  return sealedRoundOutcome(
+    await wordTagsFor(mac, ROUND, "00000000-0000-4000-8000-00000000000a", first),
+    await wordTagsFor(mac, ROUND, "00000000-0000-4000-8000-00000000000b", second),
+  );
+}
 
 describe("normalizeWord", () => {
   test("trims and collapses whitespace to single spaces", () => {
@@ -18,43 +23,6 @@ describe("normalizeWord", () => {
 
   test("keeps case and accents as typed", () => {
     expect(normalizeWord(" Blåbær ")).toBe("Blåbær");
-  });
-});
-
-describe("validateWord", () => {
-  test("accepts letters of any alphabet, digits, hyphens, apostrophes, and short phrases", () => {
-    for (const word of ["ocean", "Ice cream", "New York City", "ice-cream", "rock'n'roll", "rock’n’roll", "дом", "寿司", "café", "R2D2", "a"]) {
-      expect(validateWord(word)).toBeNull();
-    }
-  });
-
-  test("refuses an empty word", () => {
-    expect(validateWord("")).toBe("empty");
-  });
-
-  test("refuses more than 30 characters, counted as characters and not UTF-16 units", () => {
-    expect(validateWord("a".repeat(30))).toBeNull();
-    expect(validateWord("a".repeat(31))).toBe("too_long");
-    expect(validateWord("😀".repeat(5))).toBe("bad_characters");
-    expect(validateWord("é".repeat(30))).toBeNull();
-  });
-
-  test("refuses more than three words", () => {
-    expect(validateWord("one two three")).toBeNull();
-    expect(validateWord("one two three four")).toBe("too_many_words");
-  });
-
-  test("refuses a word without a letter", () => {
-    expect(validateWord("123")).toBe("no_letters");
-    expect(validateWord("-'-")).toBe("no_letters");
-    // A letter that normalizes to nothing would give an empty key that matches any other empty key.
-    expect(validateWord("\u037a")).toBe("no_letters");
-  });
-
-  test("refuses characters outside the allowed set", () => {
-    for (const word of ["wow!", "a.b", "a_b", "a/b", "😀", "a,b", "<b>", "50%"]) {
-      expect(validateWord(word)).toBe("bad_characters");
-    }
   });
 });
 
@@ -178,56 +146,56 @@ describe("levenshteinAtMostOne", () => {
 });
 
 describe("roundOutcome", () => {
-  test("equal keys match", () => {
-    expect(roundOutcome("Ice cream", "icecream")).toBe("match");
-    expect(roundOutcome("is krem", "iskrem")).toBe("match");
-    expect(roundOutcome("Blåbær", "blaabaer")).toBe("match");
-    expect(roundOutcome("Ærlig", "aerlig")).toBe("match");
-    expect(roundOutcome("café", "cafe")).toBe("match");
-    expect(roundOutcome("FISH", "fish")).toBe("match");
+  test("equal keys match", async () => {
+    expect(await roundOutcome("Ice cream", "icecream")).toBe("match");
+    expect(await roundOutcome("is krem", "iskrem")).toBe("match");
+    expect(await roundOutcome("Blåbær", "blaabaer")).toBe("match");
+    expect(await roundOutcome("Ærlig", "aerlig")).toBe("match");
+    expect(await roundOutcome("café", "cafe")).toBe("match");
+    expect(await roundOutcome("FISH", "fish")).toBe("match");
   });
 
-  test("the same stem is a near miss", () => {
-    expect(roundOutcome("dog", "dogs")).toBe("near");
-    expect(roundOutcome("hund", "hunden")).toBe("near");
-    expect(roundOutcome("hest", "hestene")).toBe("near");
-    expect(roundOutcome("puppies", "puppy")).toBe("near");
-    expect(roundOutcome("KIDNAPPING", "KIDNAPPER")).toBe("near");
-    expect(roundOutcome("kidnap", "kidnapped")).toBe("near");
-    expect(roundOutcome("teacher", "teaching")).toBe("near");
-    expect(roundOutcome("runner", "running")).toBe("near");
-    expect(roundOutcome("dance", "dancing")).toBe("near");
-    expect(roundOutcome("løper", "løping")).toBe("near");
-    expect(roundOutcome("spennende", "spenning")).toBe("near");
+  test("the same stem is a near miss", async () => {
+    expect(await roundOutcome("dog", "dogs")).toBe("near");
+    expect(await roundOutcome("hund", "hunden")).toBe("near");
+    expect(await roundOutcome("hest", "hestene")).toBe("near");
+    expect(await roundOutcome("puppies", "puppy")).toBe("near");
+    expect(await roundOutcome("KIDNAPPING", "KIDNAPPER")).toBe("near");
+    expect(await roundOutcome("kidnap", "kidnapped")).toBe("near");
+    expect(await roundOutcome("teacher", "teaching")).toBe("near");
+    expect(await roundOutcome("runner", "running")).toBe("near");
+    expect(await roundOutcome("dance", "dancing")).toBe("near");
+    expect(await roundOutcome("løper", "løping")).toBe("near");
+    expect(await roundOutcome("spennende", "spenning")).toBe("near");
   });
 
-  test("one letter apart is a near miss when both keys have 5 letters or more", () => {
-    expect(roundOutcome("house", "horse")).toBe("near");
-    expect(roundOutcome("ocean", "oceam")).toBe("near");
+  test("one letter apart is a near miss when both keys have 5 letters or more", async () => {
+    expect(await roundOutcome("house", "horse")).toBe("near");
+    expect(await roundOutcome("ocean", "oceam")).toBe("near");
   });
 
-  test("short words one letter apart are a miss", () => {
-    expect(roundOutcome("cat", "car")).toBe("miss");
-    expect(roundOutcome("dog", "dig")).toBe("miss");
-    expect(roundOutcome("moon", "mood")).toBe("miss");
-    expect(roundOutcome("house", "cat")).toBe("miss");
+  test("short words one letter apart are a miss", async () => {
+    expect(await roundOutcome("cat", "car")).toBe("miss");
+    expect(await roundOutcome("dog", "dig")).toBe("miss");
+    expect(await roundOutcome("moon", "mood")).toBe("miss");
+    expect(await roundOutcome("house", "cat")).toBe("miss");
   });
 
-  test("different words are a miss", () => {
-    expect(roundOutcome("ocean", "sushi")).toBe("miss");
-    expect(roundOutcome("salt", "fish")).toBe("miss");
+  test("different words are a miss", async () => {
+    expect(await roundOutcome("ocean", "sushi")).toBe("miss");
+    expect(await roundOutcome("salt", "fish")).toBe("miss");
   });
 
-  test("words of another alphabet compare by their own letters", () => {
+  test("words of another alphabet compare by their own letters", async () => {
     expect(matchKey("дом")).not.toBe("");
     expect(matchKey("кот")).not.toBe("");
-    expect(roundOutcome("дом", "кот")).toBe("miss");
-    expect(roundOutcome("дом", "Дом")).toBe("match");
+    expect(await roundOutcome("дом", "кот")).toBe("miss");
+    expect(await roundOutcome("дом", "Дом")).toBe("match");
   });
 
-  test("keys give the same answer as the words they come from", () => {
-    expect(roundOutcome(matchKey("Blåbær"), matchKey("blaabaer"))).toBe("match");
-    expect(roundOutcome(matchKey("hund"), matchKey("hunden"))).toBe("near");
-    expect(roundOutcome(matchKey("ocean"), matchKey("sushi"))).toBe("miss");
+  test("keys give the same answer as the words they come from", async () => {
+    expect(await roundOutcome(matchKey("Blåbær"), matchKey("blaabaer"))).toBe("match");
+    expect(await roundOutcome(matchKey("hund"), matchKey("hunden"))).toBe("near");
+    expect(await roundOutcome(matchKey("ocean"), matchKey("sushi"))).toBe("miss");
   });
 });

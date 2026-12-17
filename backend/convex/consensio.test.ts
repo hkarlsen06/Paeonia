@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { encryptedPair, enrollPair } from "./encryption.testHelpers";
 import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionNow, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionNow, type TestConvex } from "./test.setup";
+import { coupleMac, digits, guessKey, paddedTopic, spotTable, type CoupleMac } from "./wordGames.testHelpers";
 
 const START = Date.parse("2026-10-18T12:00:00.000Z");
 
@@ -22,50 +24,66 @@ afterEach(async () => {
 
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser; gameId: string };
+type Setup = Awaited<ReturnType<typeof startGame>>;
+type Member = Setup["a"];
 
-/** A couple with devices, settings and a game. `a` places first. */
-async function startGame(language: "en" | "nb" = "en"): Promise<Setup> {
-  const t = newTest();
+/** The couple's MAC key, as both phones derive it. Every test starts its own couple and with it its own key. */
+let mac: CoupleMac = coupleMac();
+
+/** A couple with devices, settings and a game. `a` places first. Both phones seal. */
+async function startGame(language: "en" | "nb" = "en") {
+  const pair = await encryptedPair();
+  const { t, alice: a, bob: b } = pair;
+  mac = coupleMac();
   scheduled = t;
-  const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
   await addDevice(t, a.userId);
   await addDevice(t, b.userId);
   await a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: language });
   const { game_id } = await a.as.mutation(api.consensio.ensure_consensio_game, {});
-  return { t, couple, a, b, gameId: game_id };
+  return { t, couple: { coupleId: pair.coupleId }, a, b, gameId: game_id };
 }
 
-const view = (user: TestUser) => user.as.query(api.consensio.get_consensio, {});
+const view = (user: Pick<Member, "as">) => user.as.query(api.consensio.get_consensio, {});
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
-const history = (user: TestUser, limit = 30, before: number | null = null) =>
+const history = (user: Pick<Member, "as">, limit = 30, before: number | null = null) =>
   user.as.query(api.consensio.get_consensio_history, { p_before_round_number: before, p_limit: limit });
 
-/** Places `spot` on the first offered topic. Returns the round id. */
-async function place(
-  user: TestUser,
-  spot: number,
-  roundId = newUuid(),
-  args = op(),
-  topic?: { topic_id: string; language: "en" | "nb" },
-  roundNumber?: number,
-) {
+type Topic = { topic_id?: string; language?: string; subject: string; left_end: string; right_end: string };
+const CAMPING: Topic = { topic_id: "camping", language: "en", subject: "Camping", left_end: "Never", right_end: "Always" };
+
+/** What the phone sends to place `spot` on `topic` (the first offered one when none is named). */
+async function placeRequest(user: Member, spot: number, roundId = newUuid(), args = op(), topic?: Topic, roundNumber?: number) {
   const data = await view(user);
   const choice = topic ?? data.game!.choices[0];
-  await user.as.mutation(api.consensio.place_consensio_spot, {
+  const revision = args.p_client_operation_id;
+  return {
     ...args,
     p_round_id: roundId,
-    p_topic_id: choice.topic_id,
-    p_topic_language: choice.language,
-    p_spot: spot,
+    p_sealed_topic: await user.seal("consensio_topic", roundId, revision, paddedTopic(choice), "s"),
+    p_sealed_spot: await user.seal("consensio_spot", roundId, revision, digits(spot), "g"),
+    p_spot_table: await spotTable(mac, roundId, spot),
     p_round_number: roundNumber ?? data.game!.round_count + 1,
-  });
+  };
+}
+
+/** Places `spot` on the first offered topic. Returns the round id. */
+async function place(user: Member, spot: number, roundId = newUuid(), args = op(), topic?: Topic, roundNumber?: number) {
+  const request = await placeRequest(user, spot, roundId, args, topic, roundNumber);
+  await user.as.mutation(api.consensio.place_consensio_spot, request);
   return roundId;
 }
 
-const guess = (user: TestUser, roundId: string, value: number, args = op()) =>
-  user.as.mutation(api.consensio.guess_consensio_spot, { ...args, p_round_id: roundId, p_guess: value });
+async function guessRequest(user: Member, roundId: string, value: number, args = op()) {
+  return {
+    ...args,
+    p_round_id: roundId,
+    p_sealed_guess: await user.seal("consensio_guess", roundId, args.p_client_operation_id, digits(value), "s"),
+    p_guess_key: await guessKey(mac, roundId, value),
+  };
+}
+
+const guess = async (user: Member, roundId: string, value: number, args = op()) =>
+  user.as.mutation(api.consensio.guess_consensio_spot, await guessRequest(user, roundId, value, args));
 
 describe("access", () => {
   test("a user without a couple cannot play", async () => {
@@ -85,9 +103,9 @@ describe("access", () => {
   test("another couple cannot guess or mark a round", async () => {
     const s = await startGame();
     const roundId = await place(s.a, 40);
-    const other = await createCouple(s.t);
-    expect((await failure(guess(other.first, roundId, 40))).code).toBe("42501");
-    expect((await failure(other.first.as.mutation(api.consensio.mark_consensio_reveal_seen, { p_round_id: roundId }))).code).toBe("42501");
+    const other = (await enrollPair(s.t, await createCouple(s.t))).alice;
+    expect((await failure(guess(other, roundId, 40))).code).toBe("42501");
+    expect((await failure(other.as.mutation(api.consensio.mark_consensio_reveal_seen, { p_round_id: roundId }))).code).toBe("42501");
   });
 
   test("a partner who left cannot guess", async () => {
@@ -121,10 +139,11 @@ describe("the round", () => {
   test("the guesser never reads the spot before guessing, and the placer always does", async () => {
     const s = await startGame();
     const roundId = await place(s.a, 72);
-    expect((await view(s.a)).current_round).toMatchObject({ id: roundId, spot: 72, guess: null, placer_user_id: s.a.userId });
+    const mine = (await view(s.a)).current_round!;
+    expect(mine).toMatchObject({ id: roundId, spot: null, guess: null, placer_user_id: s.a.userId, sealed_spot: expect.stringMatching(/^p1\./) });
     const theirs = (await view(s.b)).current_round!;
-    expect(theirs).toMatchObject({ id: roundId, spot: null, guess: null, guesser_user_id: s.b.userId });
-    expect(JSON.stringify(await view(s.b))).not.toMatch(/"spot":72/);
+    expect(theirs).toMatchObject({ id: roundId, spot: null, sealed_spot: null, guess: null, guesser_user_id: s.b.userId });
+    expect(JSON.stringify(await view(s.b))).not.toContain(mine.sealed_spot!);
     expect((await view(s.b)).game).toMatchObject({ turn_user_id: s.b.userId, round_count: 1 });
     expect((await view(s.b)).game!.choices).toHaveLength(3);
     expect((await view(s.a)).game!.choices).toEqual([]);
@@ -133,20 +152,21 @@ describe("the round", () => {
   test("a guess scores by distance and makes the guesser the next placer", async () => {
     const s = await startGame();
     const roundId = await place(s.a, 70);
+    const sealedSpot = (await view(s.a)).current_round!.sealed_spot;
     const result = await guess(s.b, roundId, 64);
-    expect(result).toMatchObject({ id: roundId, spot: 70, guess: 64, distance: 6, points: 4 });
+    expect(result).toMatchObject({ id: roundId, spot: null, guess: null, sealed_spot: sealedSpot, distance: 6, points: 4 });
     expect((await view(s.a)).game).toMatchObject({ turn_user_id: s.b.userId, shared_points: 4 });
-    expect((await view(s.a)).current_round).toMatchObject({ guess: 64, points: 4 });
+    expect((await view(s.a)).current_round).toMatchObject({ sealed_guess: expect.stringMatching(/^p1\./), points: 4 });
 
     const next = await place(s.b, 10);
     const data = await view(s.a);
     expect(data.current_round).toMatchObject({ id: next, round_number: 2, placer_user_id: s.b.userId, spot: null });
-    expect(data.previous_round).toMatchObject({ id: roundId, spot: 70, guess: 64, my_reveal_seen_at: null });
+    expect(data.previous_round).toMatchObject({ id: roundId, sealed_spot: sealedSpot, sealed_guess: expect.stringMatching(/^p1\./), my_reveal_seen_at: null });
   });
 
   test("the turn is enforced", async () => {
     const s = await startGame();
-    const topic = { topic_id: "camping", language: "en" as const };
+    const topic = CAMPING;
     expect((await failure(place(s.b, 50, newUuid(), op(), topic))).message).toMatch(/your turn/);
     const roundId = await place(s.a, 50);
     expect((await failure(place(s.a, 50, newUuid(), op(), topic))).message).toMatch(/your turn/);
@@ -155,45 +175,16 @@ describe("the round", () => {
     expect((await failure(guess(s.b, roundId, 49))).message).toMatch(/already has a guess/);
   });
 
-  test("spots and guesses are whole numbers from 0 to 100", async () => {
-    const s = await startGame();
-    for (const bad of [-1, 101, 50.5, Number.NaN]) {
-      expect((await failure(place(s.a, bad))).message).toMatch(/whole number/);
-    }
-    const roundId = await place(s.a, 100);
-    expect((await failure(guess(s.b, roundId, 3.2))).message).toMatch(/whole number/);
-  });
-
   test("a repeated operation returns the same answer", async () => {
     const s = await startGame();
-    const roundId = newUuid();
-    const placeArgs = op();
-    const topic = (await view(s.a)).game!.choices[0];
-    await place(s.a, 30, roundId, placeArgs, topic, 1);
-    await place(s.a, 30, roundId, placeArgs, topic, 1);
-    const guessArgs = op();
-    const first = await guess(s.b, roundId, 31, guessArgs);
-    expect(await guess(s.b, roundId, 31, guessArgs)).toEqual(first);
+    const placement = await placeRequest(s.a, 30);
+    const roundId = placement.p_round_id;
+    await s.a.as.mutation(api.consensio.place_consensio_spot, placement);
+    await s.a.as.mutation(api.consensio.place_consensio_spot, placement);
+    const request = await guessRequest(s.b, roundId, 31);
+    const first = await s.b.as.mutation(api.consensio.guess_consensio_spot, request);
+    expect(await s.b.as.mutation(api.consensio.guess_consensio_spot, request)).toEqual(first);
     expect((await view(s.a)).game!.shared_points).toBe(5);
-  });
-
-  test("an own topic is stored as written, and bad ones are refused", async () => {
-    const s = await startGame();
-    const own = (subject: string, left: string, right: string) =>
-      s.a.as.mutation(api.consensio.place_consensio_spot, {
-        ...op(),
-        p_round_id: newUuid(),
-        p_subject: subject,
-        p_left_end: left,
-        p_right_end: right,
-        p_spot: 20,
-        p_round_number: 1,
-      });
-    expect((await failure(own("x", "Yes", "No"))).message).toMatch(/subject/);
-    expect((await failure(own("Waffles", "", "No"))).message).toMatch(/each end/);
-    expect((await failure(own("Waffles", "Yes", "yes"))).message).toMatch(/different/);
-    await own("  Your  mom's\nwaffles ", "Not again", "Every Sunday");
-    expect((await view(s.b)).current_round).toMatchObject({ topic_id: null, language: null, subject: "Your mom's waffles", left_end: "Not again", right_end: "Every Sunday" });
   });
 
   test("a topic from before a language change still places", async () => {
@@ -201,21 +192,14 @@ describe("the round", () => {
     const old = (await view(s.a)).game!.choices[0];
     await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
     expect((await view(s.a)).game!.choices.every((choice) => choice.language === "nb")).toBe(true);
-    await s.a.as.mutation(api.consensio.place_consensio_spot, {
-      ...op(),
-      p_round_id: newUuid(),
-      p_topic_id: old.topic_id,
-      p_topic_language: old.language,
-      p_spot: 5,
-      p_round_number: 1,
-    });
-    expect((await view(s.b)).current_round).toMatchObject({ topic_id: old.topic_id, language: "en", subject: old.subject });
-    expect((await failure(s.b.as.mutation(api.consensio.place_consensio_spot, { ...op(), p_round_id: newUuid(), p_topic_id: "nope", p_topic_language: "en", p_spot: 5, p_round_number: 2 }))).code).toBe("23514");
+    const request = await placeRequest(s.a, 5, newUuid(), op(), old);
+    await s.a.as.mutation(api.consensio.place_consensio_spot, request);
+    expect((await view(s.b)).current_round).toMatchObject({ sealed_topic: request.p_sealed_topic, topic_id: null, subject: null });
   });
 
   test("a placement queued for a turn that moved on is refused", async () => {
     const s = await startGame();
-    const topic = { topic_id: "camping", language: "en" as const };
+    const topic = CAMPING;
     const first = await place(s.a, 30);
     await guess(s.b, first, 31);
     const second = await place(s.b, 60);
@@ -306,8 +290,8 @@ describe("pushes", () => {
       recipient_user_id: s.b.userId,
       payload: { game_kind: "consensio", round_id: roundId, actor_user_id: s.a.userId, deeplink: "paeonia://games/consensio" },
     });
-    const subject = (await view(s.b)).current_round!.subject;
-    expect(JSON.stringify(await outbox(s.t))).not.toContain(subject);
+    const sealed = (await view(s.b)).current_round!.sealed_topic!;
+    expect(JSON.stringify(await outbox(s.t))).not.toContain(sealed);
     expect(JSON.stringify(rows.map((row) => row.payload))).not.toMatch(/spot|guess|points/);
   });
 

@@ -160,6 +160,11 @@ export async function markContentUsed(
   });
 }
 
+/** The step token of a reminder: the turn it is for. The push privacy check only lets `turn_<number>_<number>` through. */
+export function reminderStep(game: Pick<StoryChainGame, "story_count" | "turn_number">): string {
+  return `turn_${game.story_count}_${game.turn_number}`;
+}
+
 // --- Hooks for the shared games code ----------------------------------------------
 
 export const storyChainBackend: GameBackend = {
@@ -193,7 +198,7 @@ export const storyChainBackend: GameBackend = {
       case "game_turn_reminder":
         // The same person can hold a fresh turn after key loss. Old clients have no step.
         if (!game || game.turn_user_id !== recipientUserId || game.turn_reminder_sent_at === undefined) return false;
-        return payload.step === `turn_${game.turn_number}` ||
+        return payload.step === reminderStep(game) ||
           (payload.step === undefined && !(await currentEncryptionEpoch(ctx, game.couple_id)));
       case "game_invite":
         return true;
@@ -241,7 +246,7 @@ export const storyChainBackend: GameBackend = {
         game_kind: "story_chain",
         couple_id: game.couple_id,
         game_id: game.id,
-        ...(await currentEncryptionEpoch(ctx, game.couple_id) && { step: `turn_${game.turn_number}` }),
+        ...(await currentEncryptionEpoch(ctx, game.couple_id) && { step: reminderStep(game) }),
         actor_user_id: partner.user_id,
         recipient_user_id: game.turn_user_id,
         dedupe_key: `game_turn_reminder:story_chain:${game.id}:${game.turn_started_at}`,

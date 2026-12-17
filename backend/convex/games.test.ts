@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // drawAndGuess.test.ts.
 import { TransactionMetricsTracker } from "convex-test/dist/transactionMetrics.js";
 import { api, components } from "./_generated/api";
+import { enrollPair } from "./encryption.testHelpers";
 import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { getByUuid } from "./lib/db";
@@ -388,6 +389,7 @@ describe("live ticket", () => {
     process.env.PAEONIA_LIVE_RELAY_SECRET = "relay-secret";
     try {
       const s = await startCouple();
+      await enrollPair(s.t, s.couple);
       const ticket = await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "draw_and_guess" });
       expect(ticket!.url).toBe("wss://relay.example.test/canvas");
       expect(decode(ticket!.ticket)).toMatchObject({ c: s.couple.coupleId, u: s.a.userId, ch: "draw_and_guess" });
@@ -409,6 +411,7 @@ describe("live ticket", () => {
     process.env.PAEONIA_LIVE_RELAY_SECRET = "relay-secret";
     try {
       const s = await startCouple();
+      await enrollPair(s.t, s.couple);
       for (const kind of GAME_KINDS) {
         const ticket = await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: kind });
         expect(decode(ticket!.ticket)).toMatchObject({ c: s.couple.coupleId, u: s.a.userId, ch: kind });

@@ -4,7 +4,10 @@
 // wait back until it changes.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import { guessArgs, pick, type Player } from "../drawAndGuess.testHelpers";
+import { enrollPair } from "../encryption.testHelpers";
 import { op, setMediaEnv, uploadAsset } from "../media.testing";
+import { begin, name as nameStory, write as writeLine } from "../storyChain.testHelpers";
 import { deliverDuePushes } from "../push.testing";
 import { addDevice, createCouple, newTest, type TestConvex, type TestCouple, type TestUser } from "../test.setup";
 import { gamesWaitingFor } from "./gameRegistry";
@@ -23,16 +26,17 @@ afterEach(() => {
 
 const tick = (minutes: number) => vi.setSystemTime(new Date(Date.now() + minutes * 60_000));
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser };
+type Setup = { t: TestConvex; couple: TestCouple; a: Player; b: Player };
 
 async function startCouple(): Promise<Setup> {
   const t = newTest();
   const couple = await createCouple(t);
-  await couple.first.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
-  return { t, couple, a: couple.first, b: couple.second };
+  const { alice: a, bob: b } = await enrollPair(t, couple);
+  await a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
+  return { t, couple, a, b };
 }
 
-const waiting = (s: Setup, user: TestUser) =>
+const waiting = (s: Setup, user: Player) =>
   s.t.run(async (ctx) => (await gamesWaitingFor(ctx, s.couple.coupleId, user.userId)).length);
 
 async function counts(s: Setup): Promise<[number, number]> {
@@ -45,17 +49,7 @@ describe("Draw & Guess", () => {
     const { game_id: gameId } = await s.a.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {});
     expect(await counts(s)).toEqual([1, 0]);
 
-    const offered = (await s.a.as.query(api.drawAndGuess.get_draw_and_guess, {})).choices!.find(
-      (choice: { difficulty: string }) => choice.difficulty === "easy",
-    )!;
-    const picked = await s.a.as.mutation(api.drawAndGuess.pick_draw_word, {
-      ...op(),
-      p_game_id: gameId,
-      p_round_id: newUuid(),
-      p_choice: "easy",
-      p_custom_word: null,
-      p_word_id: offered.word_id,
-    });
+    const picked = await pick(s.a, gameId, "easy");
     const drawing = await uploadAsset(s.t, s.a, {
       kind: "game_move",
       purpose: "game_drawing_payload",
@@ -70,7 +64,7 @@ describe("Draw & Guess", () => {
     expect(await counts(s)).toEqual([0, 1]);
 
     // The solve gives the turn to the guesser and leaves the drawer a result to see.
-    await s.b.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: picked.round_id, p_guess: picked.word! });
+    await s.b.as.mutation(api.drawAndGuess.submit_guess, await guessArgs(s.b, picked.round_id, picked.word));
     expect(await counts(s)).toEqual([1, 1]);
 
     await s.a.as.mutation(api.drawAndGuess.mark_round_result_seen, { p_round_id: picked.round_id });
@@ -106,24 +100,15 @@ describe("Story Chain", () => {
     const { game_id: gameId } = await s.a.as.mutation(api.storyChain.ensure_story_chain_game, {});
     expect(await counts(s)).toEqual([1, 0]);
 
-    const storyId = newUuid();
-    await s.a.as.mutation(api.storyChain.start_story, { ...op(), p_game_id: gameId, p_story_id: storyId, p_opening_id: null });
-    const write = (user: TestUser, number: number, last = false) =>
-      user.as.mutation(api.storyChain.add_story_line, {
-        ...op(),
-        p_story_id: storyId,
-        p_line_id: newUuid(),
-        p_text: `Line ${number} of the story.`,
-        p_is_last: last,
-        p_dare_word: null,
-        p_dare_word_id: null,
-      });
+    const { story_id: storyId } = await begin(s.a, gameId);
+    const write = (user: Player, number: number, last = false) =>
+      writeLine(user, storyId, `Line ${number} of the story.`, { last });
     await write(s.a, 1);
     expect(await counts(s)).toEqual([0, 1]);
     for (let number = 2; number < 8; number += 1) await write(number % 2 === 1 ? s.a : s.b, number);
     await write(s.b, 8, true);
     // a names the story and starts the next one, and b has the finished story to read.
-    await s.a.as.mutation(api.storyChain.name_story, { ...op(), p_story_id: storyId, p_title: "The story" });
+    await nameStory(s.a, storyId, "The story");
     expect(await counts(s)).toEqual([1, 1]);
 
     await s.b.as.mutation(api.storyChain.mark_story_seen, { p_story_id: storyId });

@@ -44,8 +44,10 @@ describe("encrypted Guess my spot", () => {
     const s = await sent(p);
     const plain = { p_latitude: 59.9, p_longitude: 10.7, p_place_name: PLACE };
     const { p_sealed_spot: _, ...withoutSpot } = s.args;
-    expect((await failure(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, { ...withoutSpot, ...plain }))).code).toBe("42501");
-    expect((await failure(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, { ...s.args, ...plain }))).code).toBe("42501");
+    // The plaintext arguments no longer exist, so the validator refuses them. Without the spot nothing is stored.
+    await expect(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, { ...withoutSpot, ...plain })).rejects.toThrow(/Unexpected field/);
+    await expect(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, { ...s.args, ...plain })).rejects.toThrow(/Unexpected field/);
+    expect((await failure(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, withoutSpot))).code).toBe("42501");
     expect((await failure(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, { ...s.args, ...op() }))).code).toBe("42501");
     const short = await p.alice.seal("guess_spot", s.roundId, s.operation, "{}", "g");
     expect((await failure(p.alice.as.mutation(api.guessMySpot.send_guess_my_spot_photo, { ...s.args, p_sealed_spot: short }))).code).toBe("42501");
@@ -71,7 +73,9 @@ describe("encrypted Guess my spot", () => {
     const operation = newUuid();
     const pin = await p.bob.seal("guess_spot_guess", s.roundId, operation, guessJson, "s");
     const guess = { ...op(operation), p_round_id: s.roundId, p_sealed_guess: pin };
-    expect((await failure(p.bob.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, { ...op(), p_round_id: s.roundId, p_latitude: 60, p_longitude: 5 }))).code).toBe("42501");
+    await expect(p.bob.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, { ...op(), p_round_id: s.roundId, p_latitude: 60, p_longitude: 5 } as never))
+      .rejects.toThrow(/Unexpected field/);
+    expect((await failure(p.bob.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, { ...op(), p_round_id: s.roundId }))).code).toBe("42501");
     expect((await failure(p.bob.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, { ...guess, ...op() }))).code).toBe("42501");
     expect((await failure(p.alice.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, {
       ...guess, p_sealed_guess: await p.alice.seal("guess_spot_guess", s.roundId, operation, guessJson, "s") }))).code).toBe("42501");

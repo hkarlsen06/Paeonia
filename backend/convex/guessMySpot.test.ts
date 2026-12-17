@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FunctionArgs } from "convex/server";
 import { api, internal } from "./_generated/api";
+import { encryptedPair, enrollPair } from "./encryption.testHelpers";
 import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
-import { endCouple, failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
+import { endCouple, failure, op, photo, sealedReservation, setMediaEnv, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionNow, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionNow, type TestConvex } from "./test.setup";
 
 const START = Date.parse("2026-10-18T12:00:00.000Z");
 
@@ -24,53 +25,86 @@ afterEach(async () => {
 
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser; gameId: string };
+type Setup = Awaited<ReturnType<typeof startGame>>;
+type Member = Setup["a"];
+type Spot = { latitude: number; longitude: number };
 
 const BERGEN = { latitude: 60.3913, longitude: 5.3221 };
 const OSLO = { latitude: 59.9139, longitude: 10.7522 };
 
-/** A couple with devices and a game. `a` sends first. */
-async function startGame(): Promise<Setup> {
-  const t = newTest();
+/** The great-circle distance in whole metres, as the phone measures it before it reports the score. */
+function haversineMeters(a: Spot, b: Spot) {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLng = (b.longitude - a.longitude) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * 6371.0088 * 1000 * Math.asin(Math.min(1, Math.sqrt(h))));
+}
+
+/** The spot of each round the tests sent, which only the phones know. */
+const spots = new Map<string, Spot>();
+
+/** A couple with devices and a game. `a` sends first. Both phones seal. */
+async function startGame() {
+  const pair = await encryptedPair();
+  const { t, alice: a, bob: b } = pair;
   scheduled = t;
-  const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
   await addDevice(t, a.userId);
   await addDevice(t, b.userId);
   const { game_id } = await a.as.mutation(api.guessMySpot.ensure_guess_my_spot_game, {});
-  return { t, couple, a, b, gameId: game_id };
+  return { t, couple: { coupleId: pair.coupleId }, a, b, gameId: game_id };
 }
 
-const view = (user: TestUser) => user.as.query(api.guessMySpot.get_guess_my_spot, {});
+const view = (user: Member) => user.as.query(api.guessMySpot.get_guess_my_spot, {});
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
 /** Uploads a photo for `roundId` as `user`, like the app does before it sends the round. */
-const uploadPhoto = async (s: Setup, user: TestUser, roundId: string, purpose = photo(s.couple.coupleId, "guess_my_spot_round", "guess_my_spot_photo")) =>
+const uploadPhoto = async (s: Setup, user: Member, roundId: string, purpose = photo(s.couple.coupleId, "guess_my_spot_round", "guess_my_spot_photo")) =>
   (await uploadAsset(s.t, user, { ...purpose, parentId: roundId })).assetId;
 
-type SendOptions = { roundId?: string; assetId?: string; args?: ReturnType<typeof op>; roundNumber?: number; extra?: Record<string, unknown> };
+type SendOptions = { roundId?: string; assetId?: string; args?: ReturnType<typeof op>; roundNumber?: number };
 
-/** Uploads a photo and sends it at `spot`. Returns the round id. */
-async function send(s: Setup, user: TestUser, spot = BERGEN, options: SendOptions = {}) {
+/** What the sender's phone seals: the spot, its place and the date, for both phones. */
+const spotJson = (spot: Spot) => JSON.stringify({ ...spot, place_name: "Bergen, Norway", place_city: "Bergen", place_country_code: "NO", taken_on: "2024-06-12" }).padEnd(1024, " ");
+const guessJson = (at: Spot) => JSON.stringify(at).padEnd(64, " ");
+
+/** The arguments of a sealed send. Uploads a photo unless `assetId` names one. */
+async function sendRequest(s: Setup, user: Member, spot = BERGEN, options: SendOptions = {}) {
   const roundId = options.roundId ?? newUuid();
   const assetId = options.assetId ?? (await uploadPhoto(s, user, roundId));
-  const data = await view(user);
-  await user.as.mutation(api.guessMySpot.send_guess_my_spot_photo, {
-    ...(options.args ?? op()),
+  const args = options.args ?? op();
+  spots.set(roundId, spot);
+  return {
+    ...args,
     p_round_id: roundId,
-    p_round_number: options.roundNumber ?? data.game!.round_count + 1,
+    p_round_number: options.roundNumber ?? (await view(user)).game!.round_count + 1,
     p_media_asset_id: assetId,
-    p_latitude: spot.latitude,
-    p_longitude: spot.longitude,
-    p_place_name: "Bergen, Norway",
-    p_taken_on: "2024-06-12",
-    ...options.extra,
-  });
-  return roundId;
+    p_sealed_spot: await user.seal("guess_spot", roundId, args.p_client_operation_id, spotJson(spot), "g"),
+  };
 }
 
-const guess = (user: TestUser, roundId: string, at = BERGEN, args = op()) =>
-  user.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, { ...args, p_round_id: roundId, p_latitude: at.latitude, p_longitude: at.longitude });
+/** Uploads a photo and sends it at `spot`. Returns the round id. */
+async function send(s: Setup, user: Member, spot = BERGEN, options: SendOptions = {}) {
+  const request = await sendRequest(s, user, spot, options);
+  await user.as.mutation(api.guessMySpot.send_guess_my_spot_photo, request);
+  return request.p_round_id;
+}
+
+async function guessRequest(user: Member, roundId: string, at = BERGEN, args = op()) {
+  return {
+    ...args,
+    p_round_id: roundId,
+    p_sealed_guess: await user.seal("guess_spot_guess", roundId, args.p_client_operation_id, guessJson(at), "s"),
+  };
+}
+
+/** The guesser's phone sends the sealed pin, opens the spot, and reports the distance. Returns the scored round. */
+async function guess(user: Member, roundId: string, at = BERGEN, args = op()) {
+  await user.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, await guessRequest(user, roundId, at, args));
+  return await user.as.mutation(api.guessMySpot.score_guess_my_spot_round, {
+    p_round_id: roundId, p_distance_m: haversineMeters(spots.get(roundId) ?? BERGEN, at),
+  });
+}
 
 describe("access", () => {
   test("a user without a couple or a subscription cannot play", async () => {
@@ -86,24 +120,25 @@ describe("access", () => {
   test("another couple cannot guess or mark a round", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
-    const other = await createCouple(s.t);
-    expect((await failure(guess(other.first, roundId))).code).toBe("42501");
-    expect((await failure(other.first.as.mutation(api.guessMySpot.mark_guess_my_spot_reveal_seen, { p_round_id: roundId }))).code).toBe("42501");
+    const other = (await enrollPair(s.t, await createCouple(s.t))).alice;
+    expect((await failure(guess(other, roundId))).code).toBe("42501");
+    expect((await failure(other.as.mutation(api.guessMySpot.mark_guess_my_spot_reveal_seen, { p_round_id: roundId }))).code).toBe("42501");
   });
 
   test("a replay after access ended is refused", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
-    const args = op();
-    await guess(s.b, roundId, OSLO, args);
+    const request = await guessRequest(s.b, roundId, OSLO);
+    await s.b.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, request);
     await endCouple(s.t, s.couple.coupleId, s.a.userId);
-    expect((await failure(guess(s.b, roundId, OSLO, args))).code).toBe("42501");
+    expect((await failure(s.b.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, request))).code).toBe("42501");
   });
   test("a send replayed after re-pairing with someone else is refused", async () => {
     const s = await startGame();
     const roundId = newUuid();
     const args = op();
     await send(s, s.a, BERGEN, { roundId, args });
+    const replayed = await sendRequest(s, s.a, BERGEN, { roundId, args, assetId: newUuid(), roundNumber: 1 });
     await endCouple(s.t, s.couple.coupleId, s.a.userId);
     // The sender pairs with someone new, in a couple that has its own game.
     const other = await createSignedInUser(s.t, { name: "Someone New" });
@@ -118,21 +153,15 @@ describe("access", () => {
         await ctx.db.insert("couple_members", { couple_id: coupleId, user_id: userId, role, status: "active", joined_at: now, updated_at: now });
       }
     });
-    const replay = s.a.as.mutation(api.guessMySpot.send_guess_my_spot_photo, {
-      ...args,
-      p_round_id: roundId,
-      p_round_number: 1,
-      p_media_asset_id: newUuid(),
-      p_latitude: BERGEN.latitude,
-      p_longitude: BERGEN.longitude,
-      p_place_name: "Bergen, Norway",
-      p_taken_on: "2024-06-12",
-    });
-    expect((await failure(replay)).code).toBe("42501");
+    expect((await failure(s.a.as.mutation(api.guessMySpot.send_guess_my_spot_photo, replayed))).code).toBe("42501");
   });
 });
 
 describe("the round", () => {
+  /** The description envelope the server stored for a photo, the only form anyone sees. */
+  const storedDescription = (s: Setup, assetId: string) =>
+    s.t.run(async ctx => (await ctx.db.query("media_assets").withIndex("by_uuid", q => q.eq("id", assetId)).unique())?.accessibility_text);
+
   test("authored scene text reaches the guesser without revealing the target or date", async () => {
     const s = await startGame();
     const roundId = newUuid();
@@ -140,18 +169,20 @@ describe("the round", () => {
     const assetId = await uploadPhoto(s, s.a, roundId, {
       ...photo(s.couple.coupleId, "guess_my_spot_round", "guess_my_spot_photo"), accessibilityText: description,
     });
+    const sealedText = await storedDescription(s, assetId);
+    expect(sealedText).toMatch(/^p1\.g\./);
     await send(s, s.a, BERGEN, { roundId, assetId });
     expect((await view(s.b)).current_round).toMatchObject({
-      photo_accessibility_text: description, spot_latitude: null, spot_longitude: null,
+      photo_accessibility_text: sealedText, sealed_spot: null, spot_latitude: null, spot_longitude: null,
       place_name: null, place_city: null, place_country_code: null, taken_on: null,
     });
     const outsider = await createSignedInUser(s.t);
-    await expect(view(outsider)).rejects.toThrow(/42501/);
-    const otherCouple = await createCouple(s.t);
-    expect((await view(otherCouple.first)).current_round).toBeNull();
+    await expect(view(outsider as unknown as Member)).rejects.toThrow(/42501/);
+    const otherCouple = (await enrollPair(s.t, await createCouple(s.t))).alice;
+    expect((await view(otherCouple)).current_round).toBeNull();
     await guess(s.b, roundId, OSLO);
     expect((await s.b.as.query(api.guessMySpot.get_guess_my_spot_history, {})).rounds[0])
-      .toMatchObject({ photo_accessibility_text: description, spot_latitude: BERGEN.latitude });
+      .toMatchObject({ photo_accessibility_text: sealedText, sealed_spot: expect.stringMatching(/^p1\./) });
   });
 
   test("missing scene text stays missing and is never made from the private place or date", async () => {
@@ -161,7 +192,7 @@ describe("the round", () => {
     expect((await view(s.b)).current_round?.photo_accessibility_text).toBeNull();
     await guess(s.b, roundId);
     expect((await view(s.b)).current_round).toMatchObject({
-      photo_accessibility_text: null, place_name: "Bergen, Norway", taken_on: "2024-06-12",
+      photo_accessibility_text: null, place_name: null, taken_on: null, sealed_spot: expect.stringMatching(/^p1\./),
     });
   });
 
@@ -169,8 +200,10 @@ describe("the round", () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
     const outsider = await createSignedInUser(s.t);
+    const edit = op();
     const args = {
-      ...op(), p_target: { kind: "guess_my_spot", round_id: roundId }, p_text: "A cabin under snowy peaks.",
+      ...edit, p_target: { kind: "guess_my_spot", round_id: roundId },
+      p_text: await s.a.seal("media_description", roundId, edit.p_client_operation_id, "A cabin under snowy peaks.", "g"),
     } satisfies FunctionArgs<typeof api.media.update_accessibility_text>;
     for (const user of [s.b, outsider]) {
       await expect(user.as.mutation(api.media.update_accessibility_text, args)).rejects.toThrow(/42501/);
@@ -197,34 +230,30 @@ describe("the round", () => {
   test("the guesser never reads the spot, the place or the date before guessing", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
-    expect((await view(s.a)).current_round).toMatchObject({
-      id: roundId,
-      spot_latitude: BERGEN.latitude,
-      spot_longitude: BERGEN.longitude,
-      place_name: "Bergen, Norway",
-      taken_on: "2024-06-12",
-      photo_width: 100,
-      photo_height: 80,
+    const mine = (await view(s.a)).current_round!;
+    expect(mine).toMatchObject({
+      id: roundId, sealed_spot: expect.stringMatching(/^p1\./), spot_latitude: null, spot_longitude: null, place_name: null, taken_on: null,
     });
     const theirs = await view(s.b);
-    expect(theirs.current_round).toMatchObject({ id: roundId, spot_latitude: null, spot_longitude: null, place_name: null, taken_on: null, guess_latitude: null });
-    expect(JSON.stringify(theirs)).not.toMatch(/Bergen|2024-06-12|60\.3913/);
+    expect(theirs.current_round).toMatchObject({ id: roundId, sealed_spot: null, spot_latitude: null, spot_longitude: null, place_name: null, taken_on: null, guess_latitude: null });
+    expect(JSON.stringify(theirs)).not.toContain(mine.sealed_spot!);
     expect(theirs.game).toMatchObject({ turn_user_id: s.b.userId, round_count: 1 });
   });
 
   test("a guess scores by distance and makes the guesser the next sender", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
+    const sealedSpot = (await view(s.a)).current_round!.sealed_spot;
     const result = await guess(s.b, roundId, OSLO);
-    expect(result).toMatchObject({ id: roundId, spot_latitude: BERGEN.latitude, place_name: "Bergen, Norway", guess_latitude: OSLO.latitude });
+    expect(result).toMatchObject({ id: roundId, sealed_spot: sealedSpot, sealed_guess: expect.stringMatching(/^p1\./), guess_latitude: null });
     expect(result.distance_m).toBeGreaterThan(300_000);
     expect(result.distance_m).toBeLessThan(310_000);
     expect((await view(s.a)).game).toMatchObject({ turn_user_id: s.b.userId, shared_points: result.points });
 
     const next = await send(s, s.b, OSLO);
     const data = await view(s.a);
-    expect(data.current_round).toMatchObject({ id: next, round_number: 2, sender_user_id: s.b.userId, spot_latitude: null });
-    expect(data.previous_round).toMatchObject({ id: roundId, place_name: "Bergen, Norway", my_reveal_seen_at: null });
+    expect(data.current_round).toMatchObject({ id: next, round_number: 2, sender_user_id: s.b.userId, sealed_spot: null });
+    expect(data.previous_round).toMatchObject({ id: roundId, sealed_spot: sealedSpot, my_reveal_seen_at: null });
   });
 
   test("the turn is enforced", async () => {
@@ -247,28 +276,17 @@ describe("the round", () => {
     await send(s, s.a, BERGEN, { roundNumber: 3 });
   });
 
-  test("spots, place names and dates are checked", async () => {
-    const s = await startGame();
-    expect((await failure(send(s, s.a, { latitude: 91, longitude: 0 }))).message).toMatch(/latitude/);
-    expect((await failure(send(s, s.a, { latitude: 0, longitude: 181 }))).message).toMatch(/longitude/);
-    expect((await failure(send(s, s.a, BERGEN, { extra: { p_place_name: "x".repeat(121) } }))).message).toMatch(/place name/);
-    expect((await failure(send(s, s.a, BERGEN, { extra: { p_taken_on: "2026-10-25" } }))).message).toMatch(/taken on/);
-    const roundId = await send(s, s.a, { latitude: 60.12345678, longitude: 5.1 }, { extra: { p_place_name: "  ", p_taken_on: null } });
-    expect((await view(s.a)).current_round).toMatchObject({ id: roundId, spot_latitude: 60.123457, place_name: null, taken_on: null });
-    expect((await failure(guess(s.b, roundId, { latitude: -90.5, longitude: 0 }))).message).toMatch(/latitude/);
-  });
-
   test("a repeated operation returns the same answer", async () => {
     const s = await startGame();
-    const roundId = newUuid();
-    const assetId = await uploadPhoto(s, s.a, roundId);
-    const sendArgs = op();
-    await send(s, s.a, BERGEN, { roundId, assetId, args: sendArgs, roundNumber: 1 });
-    await send(s, s.a, BERGEN, { roundId, assetId, args: sendArgs, roundNumber: 1 });
-    const guessArgs = op();
-    const first = await guess(s.b, roundId, OSLO, guessArgs);
-    expect(await guess(s.b, roundId, OSLO, guessArgs)).toEqual(first);
-    expect((await view(s.a)).game!.shared_points).toBe(first.points);
+    const sending = await sendRequest(s, s.a, BERGEN, { roundNumber: 1 });
+    const roundId = sending.p_round_id;
+    await s.a.as.mutation(api.guessMySpot.send_guess_my_spot_photo, sending);
+    await s.a.as.mutation(api.guessMySpot.send_guess_my_spot_photo, sending);
+    const guessing = await guessRequest(s.b, roundId, OSLO);
+    const first = await s.b.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, guessing);
+    expect(await s.b.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, guessing)).toEqual(first);
+    const scored = await s.b.as.mutation(api.guessMySpot.score_guess_my_spot_round, { p_round_id: roundId, p_distance_m: haversineMeters(BERGEN, OSLO) });
+    expect((await view(s.a)).game!.shared_points).toBe(scored.points);
   });
 
   test("the spot is never kept with the stored operations", async () => {
@@ -306,15 +324,12 @@ describe("the photo", () => {
     expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: partners }))).toEqual({ code: "42501", message: "guess my spot photo is not available" });
     expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: newUuid() }))).toEqual({ code: "42501", message: "guess my spot photo is not available" });
 
-    const pending = await s.a.as.mutation(api.media.create_pending_media_upload, {
-      ...op(),
+    const pending = await s.a.as.mutation(api.media.create_pending_media_upload, await sealedReservation(s.a, s.couple.coupleId, {
       p_reserved_parent_kind: "guess_my_spot_round",
       p_reserved_parent_id: roundId,
       p_upload_purpose: "guess_my_spot_photo",
       p_media_type: "image",
-      p_file_extension: "jpg",
-      p_couple_id: s.couple.coupleId,
-    });
+    }));
     expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: pending[0].media_asset_id }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
 
     const first = await send(s, s.a, BERGEN, { roundId });
@@ -337,36 +352,33 @@ describe("the photo", () => {
 
   test("the upload needs the round kind, an image and the couple", async () => {
     const s = await startGame();
-    const reserve = (args: Record<string, unknown>) =>
-      s.a.as.mutation(api.media.create_pending_media_upload, {
-        ...op(),
+    const reserve = async (args: Record<string, unknown>) =>
+      s.a.as.mutation(api.media.create_pending_media_upload, await sealedReservation(s.a, s.couple.coupleId, {
         p_reserved_parent_kind: "guess_my_spot_round",
-        p_reserved_parent_id: newUuid(),
         p_upload_purpose: "guess_my_spot_photo",
         p_media_type: "image",
-        p_file_extension: "jpg",
-        p_couple_id: s.couple.coupleId,
         ...args,
-      } as never);
+      }) as never);
     expect((await failure(reserve({ p_reserved_parent_kind: "story" }))).code).toBe("23514");
-    expect((await failure(reserve({ p_couple_id: undefined }))).code).toBe("23514");
+    // Without the couple the reservation is sealed for the wrong audience.
+    expect((await failure(reserve({ p_couple_id: undefined }))).code).toBe("42501");
     const other = await createCouple(s.t);
     expect((await failure(reserve({ p_couple_id: other.coupleId }))).code).toBe("42501");
     const [reservation] = await reserve({});
-    expect(reservation).toMatchObject({ bucket: "couple-media", storage_path: `${s.couple.coupleId}/image/${reservation.media_asset_id}.jpg` });
+    expect(reservation).toMatchObject({ bucket: "couple-media", storage_path: `${s.couple.coupleId}/image/${reservation.media_asset_id}.bin` });
   });
 
   test("both partners can read a sent photo, a stranger can't, and the round keeps it alive", async () => {
     const s = await startGame();
     const roundId = newUuid();
     const assetId = await uploadPhoto(s, s.a, roundId);
-    const signed = (user: TestUser) => user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: assetId, p_expires_in_seconds: 300 });
+    const signed = (user: Member) => user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: assetId, p_expires_in_seconds: 300 });
     expect((await failure(signed(s.b))).code).toBe("42501");
     await send(s, s.a, BERGEN, { roundId, assetId });
     expect(await signed(s.a)).toHaveLength(1);
     expect(await signed(s.b)).toHaveLength(1);
-    const stranger = await createCouple(s.t);
-    expect((await failure(signed(stranger.first))).code).toBe("42501");
+    const stranger = (await enrollPair(s.t, await createCouple(s.t))).alice;
+    expect((await failure(signed(stranger))).code).toBe("42501");
     tick(8 * 24 * 3600);
     await s.t.mutation(internal.media.sweep_orphan_storage, {});
     const asset = await s.t.run((ctx) => ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", assetId)).unique());
@@ -415,7 +427,7 @@ describe("history", () => {
       page.rounds.filter((round) => numbers.includes(round.round_number)).reduce((sum, round) => sum + round.points!, 0);
     expect(page.records.my_points).toBe(pointsOf([2, 4]));
     expect(page.records.partner_points).toBe(pointsOf([1, 3]));
-    expect(page.rounds[0]).toMatchObject({ place_name: "Bergen, Norway", spot_latitude: BERGEN.latitude });
+    expect(page.rounds[0]).toMatchObject({ sealed_spot: expect.stringMatching(/^p1\./), place_name: null, spot_latitude: null });
   });
 
   test("is empty before the first game", async () => {
@@ -441,6 +453,7 @@ describe("pushes", () => {
   test("a send tells the guesser, without the place or the spot", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
+    const sealedSpot = (await view(s.a)).current_round!.sealed_spot!;
     const rows = await rowsOf(s, "game_turn_ready");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -448,6 +461,7 @@ describe("pushes", () => {
       payload: { game_kind: "guess_my_spot", round_id: roundId, actor_user_id: s.a.userId, deeplink: "paeonia://games/guess-my-spot" },
     });
     expect(JSON.stringify(await outbox(s.t))).not.toMatch(/Bergen|60\.39|latitude|points/);
+    expect(JSON.stringify(await outbox(s.t))).not.toContain(sealedSpot);
   });
 
   test("a guess then a send within a minute send one push", async () => {
@@ -577,25 +591,6 @@ describe("play style points", () => {
   });
 });
 
-describe("place details", () => {
-  test("the city and country go with the spot and stay hidden from the guesser until the guess", async () => {
-    const s = await startGame();
-    const roundId = await send(s, s.a, BERGEN, { extra: { p_place_city: "  Bergen ", p_place_country_code: "NO" } });
-    expect((await view(s.a)).current_round).toMatchObject({ place_city: "Bergen", place_country_code: "NO" });
-    expect((await view(s.b)).current_round).toMatchObject({ place_city: null, place_country_code: null });
-    await guess(s.b, roundId);
-    expect((await view(s.b)).current_round).toMatchObject({ place_city: "Bergen", place_country_code: "NO" });
-  });
-
-  test("a country must be two capital letters and a city 1 to 80 characters", async () => {
-    const s = await startGame();
-    expect((await failure(send(s, s.a, BERGEN, { extra: { p_place_country_code: "nor" } }))).message).toMatch(/two letter/);
-    expect((await failure(send(s, s.a, BERGEN, { extra: { p_place_city: "x".repeat(81) } }))).message).toMatch(/city/);
-    await send(s, s.a, BERGEN, { extra: { p_place_city: "", p_place_country_code: null } });
-    expect((await view(s.a)).current_round).toMatchObject({ place_city: null, place_country_code: null });
-  });
-});
-
 describe("deleting a round", () => {
   /** A round sent by a and guessed by b. `seen` marks it seen by both. */
   async function guessedRound(seen: boolean) {
@@ -610,7 +605,7 @@ describe("deleting a round", () => {
     }
     return { s, roundId, assetId };
   }
-  const remove = (user: TestUser, roundId: string, args = op()) =>
+  const remove = (user: Member, roundId: string, args = op()) =>
     user.as.mutation(api.guessMySpot.delete_guess_my_spot_round, { ...args, p_round_id: roundId });
 
   test("only the sender can, and only once both saw the reveal", async () => {
@@ -621,8 +616,8 @@ describe("deleting a round", () => {
     expect((await view(s.a)).current_round!.can_delete).toBe(true);
     expect((await view(s.b)).current_round!.can_delete).toBe(false);
     expect((await failure(remove(s.b, roundId))).message).toMatch(/only the sender/);
-    const stranger = await createCouple(s.t);
-    expect((await failure(remove(stranger.first, roundId))).code).toBe("42501");
+    const stranger = (await enrollPair(s.t, await createCouple(s.t))).alice;
+    expect((await failure(remove(stranger, roundId))).code).toBe("42501");
   });
 
   test("hides it from the history, deletes the photo, keeps the points, and a repeat answers the same", async () => {

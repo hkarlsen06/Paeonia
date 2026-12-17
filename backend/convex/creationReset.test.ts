@@ -9,7 +9,7 @@ import { sha256Hex } from "./lib/crypto";
 import { getByUuid } from "./lib/db";
 import { exquisiteCorpseBackend } from "./lib/exquisiteCorpse";
 import { newUuid } from "./lib/ids";
-import { storyChainBackend } from "./lib/storyChain";
+import { reminderStep, storyChainBackend } from "./lib/storyChain";
 import { nowIso } from "./lib/time";
 import { op, setMediaEnv } from "./media.testing";
 import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
@@ -77,7 +77,7 @@ test.each([1, 8])("sets aside a %i-line draft without scoring it or reviving an 
     await ctx.db.patch(game!._id, { turn_reminder_sent_at: nowIso() });
   });
   await remind();
-  const payload = { game_id, couple_id: coupleId, step: `turn_${before.game!.turn_number}` };
+  const payload = { game_id, couple_id: coupleId, step: reminderStep(before.game!) };
   const wanted = () => t.run(ctx => storyChainBackend.pushStillWanted(ctx, "game_turn_reminder", payload, player.userId));
   expect(await wanted()).toBe(true);
 

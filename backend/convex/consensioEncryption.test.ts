@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
-import { retireLegacyConsensioRound, spotTableDistance } from "./lib/consensio";
+import { spotTableDistance } from "./lib/consensio";
 import { newUuid } from "./lib/ids";
-import { nowIso } from "./lib/time";
 import { failure, op } from "./media.testing";
 import type { TestConvex } from "./test.setup";
 import { coupleMac, digits, guessKey, paddedTopic, spotTable, type CoupleMac } from "./wordGames.testHelpers";
@@ -85,17 +84,24 @@ describe("spot table", () => {
 });
 
 describe("sealed rounds", () => {
-  test("an enrolled placer can't place plaintext, name a catalog topic, or send a malformed table", async () => {
+  test("a placer can't place plaintext, name a catalog topic, or send a malformed table", async () => {
     const { alice, bob, mac } = await start();
     const valid = await placeRequest(alice, mac, 42);
     const { p_round_id: roundId, p_client_operation_id: revision } = valid;
     const choice = (await view(alice)).game!.choices[0];
-    const legacy = { ...op(), p_round_id: roundId, p_topic_id: choice.topic_id, p_topic_language: choice.language, p_spot: 42, p_round_number: 1 };
-    for (const request of [
-      legacy,
+    // The plaintext arguments no longer exist, so the validator refuses them before any handler runs.
+    for (const plain of [
+      { ...op(), p_round_id: roundId, p_topic_id: choice.topic_id, p_topic_language: choice.language, p_spot: 42, p_round_number: 1 },
       { ...valid, p_spot: 42 },
       { ...valid, p_topic_id: choice.topic_id },
       { ...valid, p_subject: "camping" },
+    ]) {
+      await expect(alice.as.mutation(api.consensio.place_consensio_spot, plain)).rejects.toThrow(/Unexpected field/);
+    }
+    for (const request of [
+      { ...op(), p_round_id: roundId, p_round_number: 1 },
+      { ...valid, p_sealed_topic: undefined },
+      { ...valid, p_sealed_spot: undefined },
       { ...valid, p_spot_table: undefined },
       { ...valid, p_spot_table: valid.p_spot_table.slice(1) },
       { ...valid, p_spot_table: [...valid.p_spot_table].reverse() },
@@ -166,9 +172,11 @@ describe("sealed rounds", () => {
     await place(alice, placed);
     const roundId = placed.p_round_id;
     const valid = await guessRequest(bob, mac, roundId, 50);
+    await expect(bob.as.mutation(api.consensio.guess_consensio_spot, { ...op(), p_round_id: roundId, p_guess: 50 } as never))
+      .rejects.toThrow(/Unexpected field/);
+    await expect(bob.as.mutation(api.consensio.guess_consensio_spot, { ...valid, p_guess: 50 } as never)).rejects.toThrow(/Unexpected field/);
     for (const request of [
-      { ...op(), p_round_id: roundId, p_guess: 50 },
-      { ...valid, p_guess: 50 },
+      { ...op(), p_round_id: roundId },
       { ...valid, p_guess_key: await guessKey(coupleMac(), roundId, 50) },
       { ...valid, p_guess_key: valid.p_guess_key.slice(2) },
       { ...valid, p_sealed_guess: await bob.seal("consensio_guess", roundId, valid.p_client_operation_id, "50", "s") },
@@ -177,28 +185,5 @@ describe("sealed rounds", () => {
     }
     expect((await failure(guess(alice, await guessRequest(alice, mac, roundId, 42)))).code).toBe("42501");
     expect((await view(bob)).current_round).toMatchObject({ guessed_at: null, sealed_spot: null });
-  });
-
-  test("a plaintext round waiting for a guess is taken back, so the placer places it sealed", async () => {
-    const { t, alice, bob, mac, coupleId } = await start();
-    const game = (await view(alice)).game!;
-    await t.run(async (ctx) => {
-      const now = nowIso();
-      await ctx.db.insert("consensio_rounds", {
-        id: newUuid(), game_id: game.id, couple_id: coupleId, round_number: 1, placer_user_id: alice.userId,
-        guesser_user_id: bob.userId, subject: "Camping", left_end: "never", right_end: "always", spot: 42,
-        placed_at: now, created_at: now, updated_at: now,
-      });
-      const row = await ctx.db.query("consensio_games").first();
-      await ctx.db.patch(row!._id, { turn_user_id: bob.userId, round_count: 1 });
-    });
-    const legacyRound = (await view(bob)).current_round!;
-    expect((await failure(guess(bob, await guessRequest(bob, mac, legacyRound.id, 40)))).code).toBe("42501");
-
-    expect(await t.run((ctx) => retireLegacyConsensioRound(ctx, coupleId, "en"))).toBe(true);
-    expect(await rounds(t)).toEqual([]);
-    expect((await view(alice)).game).toMatchObject({ turn_user_id: alice.userId, round_count: 0 });
-    await place(alice, await placeRequest(alice, mac, 10));
-    expect(await t.run((ctx) => retireLegacyConsensioRound(ctx, coupleId, "en"))).toBe(false);
   });
 });

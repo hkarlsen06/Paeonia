@@ -3,7 +3,7 @@ import { api } from "./_generated/api";
 import { acceptance, activate, makePeriod, makeVault, paired, replacement, signedItem } from "./encryptionTrust.testing";
 import { getGame } from "./lib/drawAndGuess";
 import { getCoupleGame as getTopic, newestRounds as topics } from "./lib/consensio";
-import { getCoupleGame as getSpot, haversineMeters, newestRounds as places, pointsFor } from "./lib/guessMySpot";
+import { getCoupleGame as getSpot, newestRounds as places, pointsFor } from "./lib/guessMySpot";
 import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
 import { newestGame } from "./lib/mindMeld";
@@ -15,7 +15,6 @@ import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-game-recovery");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -67,7 +66,7 @@ async function waiting() {
     await ctx.db.insert("mind_meld_words", { couple_id: coupleId, game_id: mind, user_id: peer, round_id: meld,
       sealed_word: "sealed", word_revision: newUuid(), locked_at: now,
       word_tags: { exact: "tag", edit: "tag", stem: "tag", substitute: [], delete: [] } });
-    const state = newPiccanteState(creator, peer, 7, now, true);
+    const state = newPiccanteState(creator, peer, 7, now);
     state.phase = "hiding";
     state.size = 9;
     state.chilis.push({ user_id: creator, sealed: {
@@ -152,6 +151,14 @@ type Period = Players["period"];
 const spot = api.guessMySpot;
 const real = { latitude: 60, longitude: 10 };
 const pin = { latitude: 60.05, longitude: 9.91 };
+/** The great-circle distance in whole metres, as the phone measures it before it reports the score. */
+function haversineMeters(a: typeof real, b: typeof real) {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLng = (b.longitude - a.longitude) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * 6371.0088 * 1000 * Math.asin(Math.min(1, Math.sqrt(h))));
+}
 
 async function reader(owner: Player, period: Period, route: string) {
   const prefix = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id,

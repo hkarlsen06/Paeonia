@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { END_LENGTH, pickTopics, pointsFor, SUBJECT_LENGTH, TOPIC_CATALOGS, validateOwnTopic } from "./consensio";
+import { pickTopics, pointsFor, TOPIC_CATALOGS } from "./consensio";
 
 describe("topic catalogs", () => {
   for (const [language, catalog] of Object.entries(TOPIC_CATALOGS)) {
@@ -9,9 +9,11 @@ describe("topic catalogs", () => {
       expect(new Set(catalog.topics.map((topic) => topic.subject.toLowerCase())).size).toBe(catalog.topics.length);
       for (const topic of catalog.topics) {
         expect(topic.id).toMatch(/^[a-z0-9]+(_[a-z0-9]+)*$/);
-        expect(validateOwnTopic(topic.subject, topic.left, topic.right), topic.id).toBeNull();
-        expect(topic.subject.length).toBeLessThanOrEqual(SUBJECT_LENGTH.max);
-        expect(Math.max(topic.left.length, topic.right.length)).toBeLessThanOrEqual(END_LENGTH.max);
+        expect(topic.subject.length, topic.id).toBeGreaterThanOrEqual(2);
+        expect(topic.subject.length, topic.id).toBeLessThanOrEqual(60);
+        expect(Math.min(topic.left.length, topic.right.length), topic.id).toBeGreaterThanOrEqual(1);
+        expect(Math.max(topic.left.length, topic.right.length), topic.id).toBeLessThanOrEqual(24);
+        expect(topic.left.toLowerCase(), topic.id).not.toBe(topic.right.toLowerCase());
         expect(topic.subject, topic.id).not.toMatch(/\?/);
       }
     });

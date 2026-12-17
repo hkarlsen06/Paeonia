@@ -2,16 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { activate, makePeriod, makeVault, paired, replacement, request, signedItem } from "./encryptionTrust.testing";
 import { newUuid } from "./lib/ids";
-import { applyPiccanteAction, newPiccanteState } from "./lib/piccante";
 import { piccanteCommitment } from "./lib/piccanteProtection";
-import { addHours, nowIso } from "./lib/time";
 import { op } from "./media.testing";
 import type { TestConvex } from "./test.setup";
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-piccante-continuity");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -19,84 +16,10 @@ afterEach(() => {
 });
 
 const game = api.piccante;
-const note = "Alice's secret 🌶️";
 const history = (t: TestConvex) => t.run(async ctx => ({
   hides: await ctx.db.query("piccante_retired_hides").collect(),
   results: await ctx.db.query("piccante_results").collect(),
 }));
-
-// The game row is the only surviving copy of this round.
-async function legacy(phase: "hiding" | "biting" | "finished") {
-  const { t, alice, bob, coupleId, period } = await paired({ accepted: false });
-  const id = newUuid();
-  const then = addHours(nowIso(), -24);
-  let state = newPiccanteState(alice.userId, bob.userId, 1, then);
-  state = applyPiccanteAction(state, alice.userId, { kind: "size", size: 3 }, then);
-  state = applyPiccanteAction(state, alice.userId, { kind: "hide", tile: 0, note }, then);
-  if (phase !== "hiding") {
-    state = applyPiccanteAction(state, bob.userId, { kind: "hide", tile: 8 }, then);
-    state = applyPiccanteAction(state, bob.userId, { kind: "sniff", tile: 0 }, then);
-  }
-  if (phase === "finished") state = applyPiccanteAction(state, bob.userId, { kind: "bite", tile: 0 }, then);
-  await t.run(ctx => ctx.db.insert("piccante_games", {
-    id, couple_id: coupleId, version: 6, state, wins_by_user: phase === "finished" ? { [alice.userId]: 1 } : {},
-    games_finished: phase === "finished" ? 1 : 0, turn_started_at: then, created_at: then, updated_at: then,
-  }));
-  return { t, alice, bob, coupleId, id, state, accept: () => activate(alice, bob, period) };
-}
-
-test.each(["hiding", "biting"] as const)("a legacy round retired while %s preserves each hide privately once", async phase => {
-  const { t, alice, bob, coupleId, id, state, accept } = await legacy(phase);
-  if (phase === "hiding") {
-    const early = await bob.as.mutation(game.ensure_piccante_game, {});
-    expect(early.game).toMatchObject({ game_number: 2, phase: "choosing", partner_hidden: false });
-    expect(JSON.stringify(early)).not.toContain(note);
-  } else {
-    await accept();
-  }
-  const saved = await history(t);
-  expect(saved.results).toEqual([]);
-  expect(saved.hides).toHaveLength(state.chilis.length);
-  for (const hide of state.chilis) {
-    const own = saved.hides.find(row => row.user_id === hide.user_id);
-    expect(own).toMatchObject({ tile: hide.tile, couple_id: coupleId, game_id: id, game_number: 1, size: 3 });
-    expect(own?.note).toBe(hide.note);
-  }
-  if (phase === "hiding") await accept();
-  for (const player of [alice, bob]) {
-    const view = await player.as.mutation(game.ensure_piccante_game, {});
-    expect(view).toMatchObject({
-      game: {
-        game_number: 2, phase: "choosing", games_finished: 0, chilis: [], my_chili: null, my_note: null, my_sniff: null,
-        sealed: { hiders: [], openings: [], results: [], mine: null, sniff: null },
-      },
-      unseen_result: null,
-    });
-    expect(JSON.stringify(view)).not.toContain(note);
-    expect(await player.as.query(game.get_piccante_result, { p_game_number: 1 })).toBeNull();
-  }
-  expect(await history(t)).toEqual(saved);
-});
-
-test.each(["acceptance", "rematch"])("a finished legacy round missing its result survives %s exactly once", async path => {
-  const { t, alice, bob, coupleId, id, state, accept } = await legacy("finished");
-  if (path === "rematch") {
-    const retry = { ...op(), p_game_id: id, p_expected_version: 6 };
-    await bob.as.mutation(game.start_piccante_rematch, retry);
-    await bob.as.mutation(game.start_piccante_rematch, retry);
-  }
-  await accept();
-  const saved = await history(t);
-  expect(saved.hides).toEqual([]);
-  expect(saved.results).toHaveLength(1);
-  expect(saved.results[0]).toMatchObject({ game_id: id, couple_id: coupleId, game_number: 1, finished_at: state.finished_at });
-  expect(saved.results[0].state).toEqual(state);
-  expect((await alice.as.mutation(game.ensure_piccante_game, {})).game).toMatchObject({
-    game_number: 2, phase: "choosing", starter_user_id: bob.userId, games_finished: 1, my_wins: 1,
-  });
-  expect(await bob.as.query(game.get_piccante_result, { p_game_number: 1 })).toBeNull();
-  expect(await history(t)).toEqual(saved);
-});
 
 test("archive loss preserves a sealed hide without releasing it to the other player", async () => {
   const { t, alice, bob, coupleId, period } = await paired();

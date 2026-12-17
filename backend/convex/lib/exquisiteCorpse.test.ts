@@ -1,75 +1,27 @@
 import { describe, expect, test } from "vitest";
 import {
   canSeePartContent,
-  DECK_SIZE,
-  dealIdeas,
-  findIdea,
   hasStrip,
+  ideaCatalog,
   isPartIndex,
   PART_NAMES,
   partJson,
   progressAfter,
-  seededRandom,
-  shuffledDeck,
   turnPushPart,
 } from "./exquisiteCorpse";
-import { EXQUISITE_CORPSE_IDEAS, type Idea, type IdeaLanguage, type IdeaPart } from "./exquisiteCorpseIdeas";
+import { EXQUISITE_CORPSE_IDEAS, type Idea, type IdeaLanguage } from "./exquisiteCorpseIdeas";
 
 const LANGUAGES: IdeaLanguage[] = ["en", "nb"];
-const ideas = (count: number, prefix = "idea"): Idea[] =>
-  Array.from({ length: count }, (_, index) => ({ id: `${prefix}-${index}`, text: `${prefix} ${index}` }));
 const ids = (list: readonly Idea[]) => list.map((idea) => idea.id);
 
-describe("seededRandom", () => {
-  test("the same seed gives the same numbers, all in [0, 1)", () => {
-    const a = seededRandom("game:1:0");
-    const b = seededRandom("game:1:0");
-    const first = Array.from({ length: 50 }, () => a());
-    expect(first).toEqual(Array.from({ length: 50 }, () => b()));
-    expect(first.every((value) => value >= 0 && value < 1)).toBe(true);
-  });
-
-  test("a different seed gives different numbers", () => {
-    const a = Array.from({ length: 5 }, seededRandom("game:1:0"));
-    const b = Array.from({ length: 5 }, seededRandom("game:1:1"));
-    expect(a).not.toEqual(b);
-  });
-});
-
-describe("idea decks", () => {
-  test("the same seed deals the same deck of 12 unique ideas from the list", () => {
-    const list = ideas(50);
-    const deck = shuffledDeck(list, "game:1:0");
-    expect(deck).toEqual(shuffledDeck(list, "game:1:0"));
-    expect(deck).toHaveLength(DECK_SIZE);
-    expect(new Set(ids(deck)).size).toBe(DECK_SIZE);
-    expect(ids(deck).every((id) => ids(list).includes(id))).toBe(true);
-  });
-
-  test("another figure or part deals another deck", () => {
-    const list = ideas(50);
-    expect(ids(shuffledDeck(list, "game:1:0"))).not.toEqual(ids(shuffledDeck(list, "game:2:0")));
-    expect(ids(shuffledDeck(list, "game:1:0"))).not.toEqual(ids(shuffledDeck(list, "game:1:1")));
-  });
-
-  test("a short list deals every idea once, and the list stays as it was", () => {
-    const list = ideas(5);
-    const before = ids(list);
-    const deck = shuffledDeck(list, "game:1:0");
-    expect([...ids(deck)].sort()).toEqual([...before].sort());
-    expect(ids(list)).toEqual(before);
-  });
-
-  test("every real list has unique ids and deals 12 ideas of its own", () => {
+describe("idea lists", () => {
+  test("every real list has unique ids and text", () => {
     for (const language of LANGUAGES) {
       PART_NAMES.forEach((part, partIndex) => {
-        const list = EXQUISITE_CORPSE_IDEAS[language][part];
+        const list = ideaCatalog(language, partIndex);
         expect(new Set(ids(list)).size, `${language} ${part} ids`).toBe(list.length);
         expect(list.every((idea) => idea.text.trim() !== ""), `${language} ${part} text`).toBe(true);
-        const deck = dealIdeas(language, partIndex, "game:1:0");
-        expect(deck).toHaveLength(Math.min(DECK_SIZE, list.length));
-        expect(new Set(ids(deck)).size).toBe(deck.length);
-        expect(ids(deck).every((id) => ids(list).includes(id))).toBe(true);
+        expect(list).toEqual(EXQUISITE_CORPSE_IDEAS[language][part]);
       });
     }
   });
@@ -179,42 +131,5 @@ describe("hiding", () => {
     expect(canSeePartContent(part, "bob", true)).toBe(true);
     expect(canSeePartContent(part, "bob", false)).toBe(false);
     expect(canSeePartContent(part, "alice", false)).toBe(true);
-  });
-});
-
-describe("idea lookup", () => {
-  const lists = (en: Idea[], nb: Idea[]) =>
-    ({
-      en: { head: en, body: [], legs: [], feet: [] },
-      nb: { head: nb, body: [], legs: [], feet: [] },
-    }) satisfies Record<IdeaLanguage, Record<IdeaPart, readonly Idea[]>>;
-
-  test("finds an idea in the preferred language first", () => {
-    const both = lists([{ id: "head-troll", text: "a troll" }], [{ id: "head-troll", text: "et troll" }]);
-    expect(findIdea(0, "head-troll", "en", both)).toEqual({ id: "head-troll", text: "a troll" });
-    expect(findIdea(0, "head-troll", "nb", both)).toEqual({ id: "head-troll", text: "et troll" });
-  });
-
-  test("falls back to the other language, so a deck dealt before a language change still works", () => {
-    const split = lists([{ id: "head-owl", text: "an owl" }], [{ id: "head-elg", text: "en elg" }]);
-    expect(findIdea(0, "head-elg", "en", split)).toEqual({ id: "head-elg", text: "en elg" });
-    expect(findIdea(0, "head-owl", "nb", split)).toEqual({ id: "head-owl", text: "an owl" });
-  });
-
-  test("an unknown id, or an id of another part, is not found", () => {
-    expect(findIdea(0, "head-nothing-like-this", "en")).toBeNull();
-    const bodyId = EXQUISITE_CORPSE_IDEAS.en.body[0].id;
-    expect(findIdea(1, bodyId, "en")).not.toBeNull();
-    expect(findIdea(0, bodyId, "en")).toBeNull();
-  });
-
-  test("every real idea is found by its own id in its own language", () => {
-    for (const language of LANGUAGES) {
-      PART_NAMES.forEach((part, partIndex) => {
-        for (const idea of EXQUISITE_CORPSE_IDEAS[language][part]) {
-          expect(findIdea(partIndex, idea.id, language)).toEqual(idea);
-        }
-      });
-    }
   });
 });

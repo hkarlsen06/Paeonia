@@ -163,19 +163,3 @@ test("a personal mark saved before pairing stays with its owner", async () => {
   expect((await alice.as.query(api.boardGames.get_board_game_marks, {})).mine).toMatchObject({ drawing, drawing_revision: revision });
   expect((await bob.as.query(api.boardGames.get_board_game_marks, {})).partner).toBeNull();
 });
-
-test("a legacy couple never stores something that looks sealed", async () => {
-  const t = newTest();
-  const { first: a } = await createCouple(t);
-  await a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "en" });
-  const game = await a.as.mutation(api.boardGames.ensure_board_game, { p_kind: "connect_four" });
-  const fake = `p1.s.${newUuid()}.x`;
-  await expect(move(a, game, 0, { p_stake: fake })).rejects.toThrow(/42501/);
-  await expect(move(a, game, 0, { p_stake: "a dinner", p_game_number: 1 })).rejects.toThrow(/42501/);
-  await expect(a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: fake })).rejects.toThrow(/42501/);
-  await expect(a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: btoa("mark"), p_revision: newUuid() }))
-    .rejects.toThrow(/42501/);
-  expect(await move(a, game, 0, { p_stake: "  a dinner  " })).toMatchObject({ stake: "a dinner", stake_revision: null });
-  expect(await a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: btoa("mark") })).toEqual({ updated_at: expect.any(String) });
-  expect((await a.as.query(api.boardGames.get_board_game_marks, {})).mine).toMatchObject({ drawing: btoa("mark"), drawing_revision: null });
-});

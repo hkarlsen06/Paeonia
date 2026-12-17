@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, components, internal } from "./_generated/api";
+import { enrollPair } from "./encryption.testHelpers";
+import { guessArgs, pick, pickArgs, type Player } from "./drawAndGuess.testHelpers";
 import { newUuid } from "./lib/ids";
 import { gameRoom } from "./lib/presence";
-import { endCouple, failure, op, setMediaEnv, uploadAsset } from "./media.testing";
+import { endCouple, failure, op, sealedReservation, setMediaEnv, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import { photo } from "./media.testing";
 import {
@@ -18,6 +20,7 @@ import {
   type TestUser,
 } from "./test.setup";
 
+
 const START = Date.parse("2026-10-10T12:00:00.000Z");
 
 beforeEach(() => {
@@ -31,13 +34,13 @@ afterEach(() => {
 
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser; gameId: string };
+type Setup = { t: TestConvex; couple: TestCouple; a: Player; b: Player; gameId: string };
 
-/** A couple with devices, settings, and a game. `a` draws first. */
+/** A couple with devices, settings, and a game. Both partners seal like the app does. `a` draws first. */
 async function startGame(options: { playStyle?: "together" | "against"; language?: "en" | "nb" } = {}): Promise<Setup> {
   const t = newTest();
   const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
+  const { alice: a, bob: b } = await enrollPair(t, couple);
   await addDevice(t, a.userId);
   await addDevice(t, b.userId);
   await a.as.mutation(api.games.set_game_settings, {
@@ -50,21 +53,7 @@ async function startGame(options: { playStyle?: "together" | "against"; language
 
 const view = (user: TestUser) => user.as.query(api.drawAndGuess.get_draw_and_guess, {});
 
-async function pick(user: TestUser, gameId: string, choice: "easy" | "medium" | "hard" | "custom", custom?: string, roundId = newUuid()) {
-  const offered = choice === "custom" ? null : (await view(user)).choices?.find((item: { difficulty: string }) => item.difficulty === choice);
-  const result = await user.as.mutation(api.drawAndGuess.pick_draw_word, {
-    ...op(),
-    p_game_id: gameId,
-    p_round_id: roundId,
-    p_choice: choice,
-    p_custom_word: custom ?? null,
-    p_word_id: offered?.word_id ?? null,
-  });
-  // These rounds are legacy, so the word is readable.
-  return { ...result, word: result.word! };
-}
-
-async function uploadDrawing(s: Setup, user: TestUser, roundId: string) {
+async function uploadDrawing(s: Setup, user: Player, roundId: string) {
   return await uploadAsset(s.t, user, {
     kind: "game_move",
     purpose: "game_drawing_payload",
@@ -77,21 +66,21 @@ async function uploadDrawing(s: Setup, user: TestUser, roundId: string) {
   });
 }
 
-async function sendDrawing(s: Setup, user: TestUser, roundId: string) {
+async function sendDrawing(s: Setup, user: Player, roundId: string) {
   const up = await uploadDrawing(s, user, roundId);
   return await user.as.mutation(api.drawAndGuess.submit_drawing, { ...op(), p_round_id: roundId, p_media_asset_id: up.assetId });
 }
 
-const guess = (user: TestUser, roundId: string, text: string) =>
-  user.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: roundId, p_guess: text });
+const guess = async (user: Player, roundId: string, text: string) =>
+  user.as.mutation(api.drawAndGuess.submit_guess, await guessArgs(user, roundId, text));
 
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
 /** Plays a whole round: `drawer` picks and sends a drawing, `guesser` marks it seen and guesses after `afterSeconds`. */
 async function playRound(
   s: Setup,
-  drawer: TestUser,
-  guesser: TestUser,
+  drawer: Player,
+  guesser: Player,
   choice: "easy" | "medium" | "hard",
   afterSeconds: number | null,
 ) {
@@ -127,7 +116,7 @@ describe("access", () => {
     await s.t.run(async (ctx) => {
       for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
     });
-    expect((await failure(s.a.as.mutation(api.drawAndGuess.pick_draw_word, { ...op(), p_game_id: s.gameId, p_round_id: newUuid(), p_choice: "easy", p_custom_word: null }))).code).toBe("42501");
+    expect((await failure(s.a.as.mutation(api.drawAndGuess.pick_draw_word, { ...op(), p_game_id: s.gameId, p_round_id: newUuid(), p_choice: "easy" }))).code).toBe("42501");
     expect((await failure(s.b.as.mutation(api.drawAndGuess.mark_round_seen, { p_round_id: picked.round_id }))).code).toBe("42501");
   });
 
@@ -135,7 +124,8 @@ describe("access", () => {
     const s = await startGame();
     const picked = await pick(s.a, s.gameId, "easy");
     const other = await createCouple(s.t);
-    expect((await failure(guess(other.first, picked.round_id, "cat"))).code).toBe("42501");
+    const outsider = (await enrollPair(s.t, other)).alice;
+    expect((await failure(guess(outsider, picked.round_id, "cat"))).code).toBe("42501");
     expect((await failure(other.first.as.mutation(api.drawAndGuess.mark_round_seen, { p_round_id: picked.round_id }))).code).toBe("42501");
     expect((await failure(other.first.as.mutation(api.drawAndGuess.mark_round_result_seen, { p_round_id: picked.round_id }))).code).toBe("42501");
     expect((await failure(favoriteRound(other.first, picked.round_id))).code).toBe("23514");
@@ -157,24 +147,12 @@ describe("access", () => {
       });
     });
     expect((await failure(s.a.as.mutation(api.games.set_game_presence, { p_kind: "draw_and_guess", p_present: true }))).message).toMatch(/account deletion/);
-    expect((await failure(s.a.as.mutation(api.drawAndGuess.pick_draw_word, { ...op(), p_game_id: s.gameId, p_round_id: newUuid(), p_choice: "easy", p_custom_word: null }))).message).toMatch(/account deletion/);
+    const { args } = await pickArgs(s.a, s.gameId, "easy", undefined, newUuid(), "en");
+    expect((await failure(s.a.as.mutation(api.drawAndGuess.pick_draw_word, args))).message).toMatch(/account deletion/);
   });
 });
 
 describe("settings", () => {
-  test("a new language replaces the words offered for the open turn", async () => {
-    const s = await startGame({ language: "en" });
-    const en = (await view(s.a)).choices!.map((choice) => choice.word_id);
-    await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
-    const nb = (await view(s.a)).choices!;
-    expect(nb).toHaveLength(3);
-    const catalog = await import("../games/words/nb.json");
-    for (const choice of nb) {
-      expect(catalog.words.find((word) => word.id === choice.word_id)?.text).toBe(choice.word);
-    }
-    expect(nb.map((choice) => choice.word_id)).not.toEqual(en);
-  });
-
   test("the game needs settings first", async () => {
     const t = newTest();
     const couple = await createCouple(t);
@@ -208,10 +186,11 @@ describe("ensure_draw_and_guess_game", () => {
   test("two partners opening at the same time still get one game", async () => {
     const t = newTest();
     const couple = await createCouple(t);
-    await couple.first.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
+    const { alice, bob } = await enrollPair(t, couple);
+    await alice.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
     const [x, y] = await Promise.all([
-      couple.first.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {}),
-      couple.second.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {}),
+      alice.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {}),
+      bob.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {}),
     ]);
     expect(x.game_id).toBe(y.game_id);
     expect([x.created, y.created].sort()).toEqual([false, true]);
@@ -219,81 +198,35 @@ describe("ensure_draw_and_guess_game", () => {
 });
 
 describe("word choices", () => {
-  test("the drawer sees three choices, one per difficulty, and the guesser sees none", async () => {
+  test("the server deals no words: the drawer's phone gets an offer to pick from, and the guesser gets none", async () => {
     const s = await startGame();
-    const mine = (await view(s.a)).choices!;
-    expect(mine.map((choice) => [choice.difficulty, choice.points])).toEqual([
-      ["easy", 1],
-      ["medium", 2],
-      ["hard", 3],
-    ]);
-    expect((await view(s.b)).choices).toBeNull();
-    // The choices stay fixed when the game is reopened.
-    expect((await view(s.a)).choices).toEqual(mine);
+    const data = await view(s.a);
+    expect(data.choices).toBeNull();
+    expect(data.word_offer).toEqual({ game_id: s.gameId, turn_number: 1, history: null });
+    expect((await view(s.b)).word_offer).toBeNull();
+    // The offer stays when the game is reopened.
+    expect((await view(s.a)).word_offer).toEqual(data.word_offer);
   });
 
-  test("the drawer's choices go away once a word is picked", async () => {
+  test("the drawer's offer goes away once a word is picked", async () => {
     const s = await startGame();
     await pick(s.a, s.gameId, "easy");
-    expect((await view(s.a)).choices).toBeNull();
+    expect((await view(s.a)).word_offer).toBeNull();
   });
 
-  test("the guesser's phone gets no choices after a round ends either, but the new drawer does", async () => {
+  test("the guesser's phone gets no offer after a round ends either, but the new drawer does", async () => {
     const s = await startGame();
     await playRound(s, s.a, s.b, "easy", null);
-    expect((await view(s.a)).choices).toBeNull();
-    expect((await view(s.b)).choices).toHaveLength(3);
-  });
-
-  test("a couple does not see the same word twice until the list runs out", async () => {
-    const s = await startGame();
-    const seen = new Map<string, number>();
-    const record = (choices: { word_id: string }[]) => choices.forEach((choice) => seen.set(choice.word_id, (seen.get(choice.word_id) ?? 0) + 1));
-    record((await view(s.a)).choices!);
-    let drawer = s.a;
-    let guesser = s.b;
-    for (let turn = 0; turn < 10; turn += 1) {
-      await playRound(s, drawer, guesser, "easy", null);
-      [drawer, guesser] = [guesser, drawer];
-      record((await view(drawer)).choices!);
-    }
-    expect([...seen.values()].every((count) => count === 1)).toBe(true);
-    expect(seen.size).toBe(33);
-  });
-
-  test("a difficulty starts over after all its words were shown", async () => {
-    const s = await startGame();
-    const catalog = await import("../games/words/en.json");
-    const hard = catalog.words.filter((word) => word.difficulty === "hard");
-    await s.t.run(async (ctx) => {
-      const used = await ctx.db.query("game_used_words").collect();
-      for (const row of used) await ctx.db.delete(row._id);
-      for (const word of hard) {
-        await ctx.db.insert("game_used_words", {
-          game_id: s.gameId,
-          couple_id: s.couple.coupleId,
-          language: "en",
-          difficulty: "hard",
-          word_id: word.id,
-          created_at: new Date().toISOString(),
-        });
-      }
-    });
-    await playRound(s, s.a, s.b, "easy", null);
-    const usedHard = await s.t.run(async (ctx) =>
-      (await ctx.db.query("game_used_words").collect()).filter((row) => row.difficulty === "hard"),
-    );
-    // The used set was reset, so only the new hard choice is marked.
-    expect(usedHard).toHaveLength(1);
+    expect((await view(s.a)).word_offer).toBeNull();
+    expect((await view(s.b)).word_offer).toEqual({ game_id: s.gameId, turn_number: 2, history: null });
   });
 });
 
 describe("pick_draw_word", () => {
-  test("starts the round in drawing and the guesser sees the word", async () => {
+  test("starts the round in drawing and the guesser gets the sealed word", async () => {
     const s = await startGame();
-    const choice = (await view(s.a)).choices![1];
     const picked = await pick(s.a, s.gameId, "medium");
-    expect(picked).toMatchObject({ round_number: 1, difficulty: "medium", word: choice.word, points: 2 });
+    expect(picked).toMatchObject({ round_number: 1, difficulty: "medium", points: 2 });
     const data = await view(s.b);
     expect(data.game).toMatchObject({ state: "drawing", turn_user_id: s.a.userId, current_round_id: picked.round_id });
     expect(data.current_round).toMatchObject({
@@ -301,16 +234,17 @@ describe("pick_draw_word", () => {
       state: "drawing",
       drawer_user_id: s.a.userId,
       guesser_user_id: s.b.userId,
-      word: choice.word,
+      word: null,
       drawing_media_asset_id: null,
       attempts: [],
     });
+    expect(data.current_round?.sealed_word).toMatch(/^p1\./);
+    expect(JSON.stringify(data)).not.toContain(picked.word);
   });
 
   test("a retry with the same operation returns the same round", async () => {
     const s = await startGame();
-    const offered = (await view(s.a)).choices!.find((item: { difficulty: string }) => item.difficulty === "easy")!;
-    const args = { ...op(), p_game_id: s.gameId, p_round_id: newUuid(), p_choice: "easy" as const, p_custom_word: null, p_word_id: offered.word_id };
+    const { args } = await pickArgs(s.a, s.gameId, "easy");
     const first = await s.a.as.mutation(api.drawAndGuess.pick_draw_word, args);
     expect(await s.a.as.mutation(api.drawAndGuess.pick_draw_word, args)).toEqual(first);
     expect(await s.t.run((ctx) => ctx.db.query("game_moves").collect())).toHaveLength(1);
@@ -326,19 +260,18 @@ describe("pick_draw_word", () => {
   test("a custom word scores like a medium word", async () => {
     const s = await startGame();
     const picked = await pick(s.a, s.gameId, "custom", "  Dog At   Mom ");
-    expect(picked).toMatchObject({ difficulty: "custom", word: "dog at mom", points: 2 });
-    expect((await view(s.b)).current_round).toMatchObject({ difficulty: "custom", word: "dog at mom", points: 2 });
+    expect(picked).toMatchObject({ difficulty: "custom", points: 2 });
+    expect((await view(s.b)).current_round).toMatchObject({ difficulty: "custom", word: null, points: 2 });
   });
 
-  test.each(["", "a", "x".repeat(21), "one two three four", "cat5", "no!", "tæ.st"])("rejects the custom word %j", async (word) => {
+  test("a word that is not sealed is refused and nothing is stored", async () => {
     const s = await startGame();
-    expect((await failure(pick(s.a, s.gameId, "custom", word))).code).toBe("23514");
+    const { args } = await pickArgs(s.a, s.gameId, "easy");
+    const { p_sealed_word: _sealed, ...unsealed } = args;
+    expect((await failure(s.a.as.mutation(api.drawAndGuess.pick_draw_word, unsealed))).code).toBe("42501");
+    await expect(s.a.as.mutation(api.drawAndGuess.pick_draw_word, { ...args, p_custom_word: "cat" } as never)).rejects.toThrow(/Unexpected field/);
+    expect(await s.t.run((ctx) => ctx.db.query("game_moves").collect())).toHaveLength(0);
     expect((await view(s.a)).game?.state).toBe("choosing_word");
-  });
-
-  test.each(["ab", "Brunost", "Æ Ø Å", "x".repeat(20), "a b c"])("accepts the custom word %j", async (word) => {
-    const s = await startGame();
-    expect((await pick(s.a, s.gameId, "custom", word)).word).toBe(word.toLowerCase());
   });
 });
 
@@ -415,7 +348,7 @@ describe("submit_drawing", () => {
     for (const user of [s.a, s.b]) {
       const [row] = await user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: up.assetId, p_expires_in_seconds: 300 });
       expect(row.bucket).toBe("game-drawings");
-      expect(row.storage_path).toBe(`${s.couple.coupleId}/${s.gameId}/rounds/${picked.round_id}/${up.assetId}.pkdrawing`);
+      expect(row.storage_path).toBe(`${s.couple.coupleId}/${s.gameId}/rounds/${picked.round_id}/${up.assetId}.bin`);
       expect(row.signed_url).toContain(`asset=${up.assetId}`);
     }
     const stranger = await createCouple(s.t);
@@ -426,19 +359,16 @@ describe("submit_drawing", () => {
   test("a drawing upload needs a game of the same couple", async () => {
     const s = await startGame();
     const stranger = await createCouple(s.t);
-    const reserve = (user: TestUser, coupleId: string, gameId?: string) =>
-      user.as.mutation(api.media.create_pending_media_upload, {
-        ...op(),
+    const outsider = (await enrollPair(s.t, stranger)).alice;
+    const reserve = async (user: Player, coupleId: string, gameId?: string) =>
+      user.as.mutation(api.media.create_pending_media_upload, await sealedReservation(user, coupleId, {
         p_reserved_parent_kind: "game_move",
-        p_reserved_parent_id: newUuid(),
         p_upload_purpose: "game_drawing_payload",
         p_media_type: "drawing_payload",
-        p_file_extension: "pkdrawing",
-        p_couple_id: coupleId,
         ...(gameId ? { p_path_context: { game_id: gameId } } : {}),
-      });
+      }));
     expect((await failure(reserve(s.a, s.couple.coupleId))).message).toMatch(/require a game id/);
-    expect((await failure(reserve(stranger.first, stranger.coupleId, s.gameId))).code).toBe("42501");
+    expect((await failure(reserve(outsider, stranger.coupleId, s.gameId))).code).toBe("42501");
     expect((await failure(reserve(s.a, stranger.coupleId, s.gameId))).code).toBe("42501");
     expect((await failure(reserve(s.a, s.couple.coupleId, newUuid()))).code).toBe("42501");
   });
@@ -521,10 +451,14 @@ describe("guessing", () => {
     await guess(s.b, picked.round_id, "  Nope ");
     const data = await view(s.a);
     expect(data.current_round?.state).toBe("guessing");
-    expect(data.current_round?.attempts.map((attempt) => [attempt.text, attempt.correct, attempt.user_id])).toEqual([
-      ["definitely not it", false, s.b.userId],
-      ["nope", false, s.b.userId],
+    // The server keeps only sealed guesses, so the attempts say who guessed and whether it was right.
+    expect(data.current_round?.attempts.map((attempt) => [attempt.correct, attempt.user_id])).toEqual([
+      [false, s.b.userId],
+      [false, s.b.userId],
     ]);
+    for (const attempt of data.current_round!.attempts) {
+      expect(attempt).toMatchObject({ text: null, sealed_text: expect.stringMatching(/^p1\./) });
+    }
     expect(data.current_round!.attempts[1].created_at > data.current_round!.attempts[0].created_at).toBe(true);
     expect(data.game).toMatchObject({ state: "guessing", shared_points: 0 });
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -538,11 +472,11 @@ describe("guessing", () => {
     expect(result).toMatchObject({ correct: true, round_state: "solved", points: 2 });
 
     const asDrawer = await view(s.a);
-    expect(asDrawer.current_round).toMatchObject({ state: "solved", word: "hot dog" });
+    expect(asDrawer.current_round).toMatchObject({ state: "solved", word: null, sealed_word: expect.stringMatching(/^p1\./) });
     expect(asDrawer.current_round?.attempts).toHaveLength(1);
     expect(asDrawer.game).toMatchObject({ state: "choosing_word", turn_user_id: s.b.userId, turn_number: 2, shared_points: 2 });
-    expect(asDrawer.choices).toBeNull();
-    expect((await view(s.b)).choices).toHaveLength(3);
+    expect(asDrawer.word_offer).toBeNull();
+    expect((await view(s.b)).word_offer).toMatchObject({ game_id: s.gameId, turn_number: 2 });
 
     // The next round is the guesser's turn to draw.
     const next = await pick(s.b, s.gameId, "easy");
@@ -560,8 +494,6 @@ describe("guessing", () => {
     await sendDrawing(s, s.a, picked.round_id);
     await guess(s.b, picked.round_id, picked.word);
     expect((await failure(guess(s.b, picked.round_id, "cat"))).message).toBe("this round is already finished");
-    expect((await failure(guess(s.b, picked.round_id, "   "))).code).toBe("23514");
-    expect((await failure(guess(s.b, picked.round_id, "x".repeat(41)))).code).toBe("23514");
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -596,7 +528,7 @@ describe("guessing", () => {
   test("a retried guess is stored once", async () => {
     const s = await startGame();
     const picked = await pick(s.a, s.gameId, "easy");
-    const args = { ...op(), p_round_id: picked.round_id, p_guess: "nope" };
+    const args = await guessArgs(s.b, picked.round_id, "nope");
     const first = await s.b.as.mutation(api.drawAndGuess.submit_guess, args);
     expect(await s.b.as.mutation(api.drawAndGuess.submit_guess, args)).toEqual(first);
     expect(await s.t.run((ctx) => ctx.db.query("game_guesses").collect())).toHaveLength(1);
@@ -619,17 +551,24 @@ describe("reactions to live results", () => {
       drawing_media_asset_id: null,
     });
 
-    const reaction = { p_kind: "draw_and_guess_round", p_target_id: picked.round_id, p_emoji: "❤️" } as const;
+    const react = async (user: Player) => {
+      const operation = op();
+      return await user.as.mutation(api.reactions.set_reaction, {
+        p_operation: operation,
+        p_kind: "draw_and_guess_round",
+        p_target_id: picked.round_id,
+        p_emoji: await user.seal("reaction", `draw_and_guess_round:${picked.round_id}`, operation.p_client_operation_id, "❤️"),
+      });
+    };
     const stranger = await createSignedInUser(s.t);
-    expect((await failure(stranger.as.mutation(api.reactions.set_reaction, reaction))).code).toBe("42501");
-    for (const user of [s.a, s.b]) {
-      await user.as.mutation(api.reactions.set_reaction, reaction);
-    }
-    const expected = [s.a, s.b].map((user) => ({
+    expect((await failure(stranger.as.mutation(api.reactions.set_reaction, {
+      p_operation: op(), p_kind: "draw_and_guess_round", p_target_id: picked.round_id, p_emoji: "p1.x",
+    }))).code).toBe("42501");
+    for (const user of [s.a, s.b]) await react(user);
+    const expected = [s.a, s.b].map((user) => expect.objectContaining({
       target_kind: "draw_and_guess_round",
       target_id: picked.round_id,
       user_id: user.userId,
-      emoji: "❤️",
     }));
     expect((await s.b.as.query(api.reactions.get_reactions, {})).reactions).toEqual(expect.arrayContaining(expected));
 
@@ -665,7 +604,7 @@ describe("give_up_round", () => {
     const result = await s.b.as.mutation(api.drawAndGuess.give_up_round, { ...op(), p_round_id: picked.round_id });
     expect(result).toEqual({ round_id: picked.round_id, round_state: "missed" });
     const data = await view(s.a);
-    expect(data.current_round).toMatchObject({ state: "missed", word: picked.word });
+    expect(data.current_round).toMatchObject({ state: "missed", word: null, sealed_word: expect.stringMatching(/^p1\./) });
     expect(data.game).toMatchObject({ state: "choosing_word", turn_user_id: s.b.userId, shared_points: 0, my_points: 0, partner_points: 0 });
     expect((await failure(s.b.as.mutation(api.drawAndGuess.give_up_round, { ...op(), p_round_id: picked.round_id }))).message).toMatch(/already finished/);
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -730,8 +669,8 @@ describe("scoring", () => {
   });
 
   describe("the phone's speed bonus claim", () => {
-    const claimed = (user: TestUser, roundId: string, text: string, claim: { p_speed_bonus?: number | null; p_solve_ms?: number | null }) =>
-      user.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: roundId, p_guess: text, ...claim });
+    const claimed = async (user: Player, roundId: string, text: string, claim: { p_speed_bonus?: number | null; p_solve_ms?: number | null }) =>
+      user.as.mutation(api.drawAndGuess.submit_guess, await guessArgs(user, roundId, text, claim));
 
     test("a claim gives the bonus tier on screen even when the server clock alone says no", async () => {
       const s = await startGame({ playStyle: "against" });
@@ -809,7 +748,7 @@ describe("scoring", () => {
       const s = await startGame({ playStyle: "against" });
       const picked = await pick(s.a, s.gameId, "easy");
       await sendDrawing(s, s.a, picked.round_id);
-      const args = { ...op(), p_round_id: picked.round_id, p_guess: picked.word, p_speed_bonus: 2, p_solve_ms: 4000 };
+      const args = await guessArgs(s.b, picked.round_id, picked.word, { p_speed_bonus: 2, p_solve_ms: 4000 });
       const first = await s.b.as.mutation(api.drawAndGuess.submit_guess, args);
       expect(await s.b.as.mutation(api.drawAndGuess.submit_guess, args)).toEqual(first);
       const changed = { ...args, p_speed_bonus: 1 };
@@ -868,7 +807,6 @@ describe("pushes", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       recipient_user_id: s.a.userId,
-      title: expect.stringContaining("Second Partner"),
       payload: { type: "game_result", round_id: picked.round_id, deeplink: "paeonia://games/draw-and-guess" },
     });
     expect(JSON.stringify(rows[0])).not.toContain(picked.word);
@@ -976,7 +914,6 @@ describe("invites", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       recipient_user_id: s.b.userId,
-      title: expect.stringContaining("First Partner"),
       payload: { type: "game_invite", deeplink: "paeonia://games/draw-and-guess" },
     });
     expect((await view(s.a)).last_invite_at).toBe(sent.sent_at);
@@ -1078,11 +1015,11 @@ describe("turn reminder", () => {
   });
 });
 
-const guessWith = (user: TestUser, roundId: string, text: string, extra: Record<string, number | null> = {}) =>
-  user.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: roundId, p_guess: text, ...extra });
+const guessWith = async (user: Player, roundId: string, text: string, extra: Record<string, number | null> = {}) =>
+  user.as.mutation(api.drawAndGuess.submit_guess, await guessArgs(user, roundId, text, extra));
 
 /** `drawer` picks a word and sends the drawing, then `guesser` solves it on the first try. */
-async function finishedRound(s: Setup, drawer: TestUser, guesser: TestUser, extra: Record<string, number | null> = {}) {
+async function finishedRound(s: Setup, drawer: Player, guesser: Player, extra: Record<string, number | null> = {}) {
   const picked = await pick(drawer, s.gameId, "easy");
   await sendDrawing(s, drawer, picked.round_id);
   const result = await guessWith(guesser, picked.round_id, picked.word, extra);
@@ -1129,14 +1066,14 @@ describe("first-try and hint bonuses", () => {
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("hints are limited to the letters of the word minus one, and spaces do not count", async () => {
+  test("hints are limited to one less than the longest guess, because the server cannot see the word", async () => {
     const s = await startGame();
     const picked = await pick(s.a, s.gameId, "custom", "hot dog");
-    for (const p_hints_used of [6, -1, 1.5, Number.NaN]) {
+    for (const p_hints_used of [40, -1, 1.5, Number.NaN]) {
       expect((await failure(guessWith(s.b, picked.round_id, "hot dog", { p_hints_used }))).code).toBe("23514");
     }
     expect(await s.t.run((ctx) => ctx.db.query("game_guesses").collect())).toHaveLength(0);
-    expect(await guessWith(s.b, picked.round_id, "hot dog", { p_hints_used: 5 })).toMatchObject({ correct: true, hints_used: 5 });
+    expect(await guessWith(s.b, picked.round_id, "hot dog", { p_hints_used: 39 })).toMatchObject({ correct: true, hints_used: 39 });
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
@@ -1223,7 +1160,7 @@ describe("history", () => {
    * arrives. Round 7 is still open. Returns the round ids by number.
    */
   async function playHistory(s: Setup) {
-    const ids: Record<number, { id: string; word: string; drawer: TestUser }> = {};
+    const ids: Record<number, { id: string; word: string; drawer: Player }> = {};
     let drawer = s.a;
     let guesser = s.b;
     for (let number = 1; number <= 7; number += 1) {
@@ -1268,7 +1205,8 @@ describe("history", () => {
       id: ids[1].id,
       drawer_user_id: s.a.userId,
       guesser_user_id: s.b.userId,
-      word: ids[1].word,
+      word: null,
+      sealed_word: expect.stringMatching(/^p1\./),
       difficulty: "easy",
       points: 1,
       first_try_bonus: 1,
@@ -1340,7 +1278,8 @@ describe("history", () => {
           guesser_user_id: s.b.userId,
           state: "solved",
           difficulty: "easy",
-          word: "cat",
+          sealed_word: "p1.sealed",
+          word_tag: "a".repeat(64),
           points: 1,
           drawing_media_asset_id: newUuid(),
           started_at: now,
@@ -1418,7 +1357,8 @@ describe("records", () => {
       first_try_solves: 1,
       average_solve_ms: 30_000,
       fastest_solve_ms: 30_000,
-      fastest_solve_word: r2.word,
+      fastest_solve_word: null,
+      fastest_solve_sealed_word: { round_id: r2.round_id, drawer_user_id: s.b.userId, sealed_word: expect.stringMatching(/^p1\./) },
       drawings_solved: 2,
     });
     expect(records.partners[1]).toEqual({
@@ -1427,7 +1367,8 @@ describe("records", () => {
       first_try_solves: 1,
       average_solve_ms: 20_000,
       fastest_solve_ms: 20_000,
-      fastest_solve_word: r1.picked.word,
+      fastest_solve_word: null,
+      fastest_solve_sealed_word: { round_id: r1.picked.round_id, drawer_user_id: s.a.userId, sealed_word: expect.stringMatching(/^p1\./) },
       drawings_solved: 2,
     });
     expect((await s.b.as.query(api.drawAndGuess.get_draw_and_guess_records, {})).partners.map((partner) => partner.user_id)).toEqual([s.b.userId, s.a.userId]);
@@ -1459,7 +1400,7 @@ describe("recent rounds", () => {
     expect(data.current_round?.round_number).toBe(22);
     expect(data.recent_rounds).toHaveLength(20);
     expect(data.recent_rounds[0].round_number).toBe(21);
-    expect(data.recent_rounds[0].attempts.map((attempt) => attempt.text)).toEqual(["wrong", data.recent_rounds[0].word]);
+    expect(data.recent_rounds[0].attempts.map((attempt) => attempt.correct)).toEqual([false, true]);
     // Older rounds keep the exact count and send no attempts.
     expect(data.recent_rounds[1]).toMatchObject({ attempts: [], attempt_count: 2 });
     expect(data.recent_rounds[19]).toMatchObject({ attempts: [], attempt_count: 2 });
@@ -1479,7 +1420,7 @@ test("a round takes at most 200 attempts and returns every one", async () => {
   const round = (await view(s.a)).current_round!;
   expect(round.attempt_count).toBe(200);
   expect(round.attempts).toHaveLength(200);
-  expect(round.attempts.at(-1)).toMatchObject({ text: "flying cat", correct: true });
+  expect(round.attempts.at(-1)).toMatchObject({ text: null, correct: true });
   expect(round.attempts[0].created_at < round.attempts.at(-1)!.created_at).toBe(true);
   await s.t.finishAllScheduledFunctions(vi.runAllTimers);
 });
@@ -1517,7 +1458,6 @@ describe("relationship end", () => {
       "game_moves",
       "game_guesses",
       "favorites",
-      "game_used_words",
       "game_invites",
       "game_plays",
       "game_play_days",
@@ -1581,23 +1521,12 @@ test("a new subscription holder can play after the first partner's entitlement l
 });
 
 describe("review fixes", () => {
-  test("a word choice the drawer never saw is refused after a language change", async () => {
+  test("a word offered in the old language is refused after a language change", async () => {
     const s = await startGame();
-    const seen = (await view(s.a)).choices!.find((item: { difficulty: string }) => item.difficulty === "easy")!;
     await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
-    const stale = await failure(
-      s.a.as.mutation(api.drawAndGuess.pick_draw_word, {
-        ...op(),
-        p_game_id: s.gameId,
-        p_round_id: newUuid(),
-        p_choice: "easy",
-        p_custom_word: null,
-        p_word_id: seen.word_id,
-      }),
-    );
-    expect(stale.message).toMatch(/out of date/);
-    const picked = await pick(s.a, s.gameId, "easy");
-    expect(picked.word).not.toBe(seen.word);
+    const { args } = await pickArgs(s.a, s.gameId, "easy", undefined, newUuid(), "en");
+    expect((await failure(s.a.as.mutation(api.drawAndGuess.pick_draw_word, args))).message).toMatch(/out of date/);
+    await pick(s.a, s.gameId, "easy");
   });
 
   test("a retried drawing upload gets its own path, and the last one sent is the drawing", async () => {

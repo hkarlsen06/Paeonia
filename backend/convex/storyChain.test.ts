@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Tests for the Story Chain functions in storyChain.ts and the hooks in lib/storyChain.ts. The pure
 // rules (line limits, dare check, choice picking, content lists) are in lib/storyChain.test.ts.
 import { api, internal } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { STORY_OPENINGS, STORY_WORDS } from "./lib/storyChain";
 import { endCouple, failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
+import { begin, choiceTagOf, lineArgs, name, startArgs, write, type Writer } from "./storyChain.testHelpers";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, transactionNow, type TestConvex } from "./test.setup";
 
 const START = Date.parse("2026-10-10T12:00:00.000Z");
 
@@ -27,15 +29,15 @@ afterEach(async () => {
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 const HOUR = 3600;
 
-type Setup = { t: TestConvex; a: TestUser; b: TestUser; coupleId: string; gameId: string };
-type StartOptions = { language?: "en" | "nb"; locales?: { a?: string; b?: string } };
+type Setup = { t: TestConvex; a: Writer; b: Writer; coupleId: string; gameId: string };
+type StartOptions = { language?: "en" | "nb" };
 
-/** A couple with a push device each, game settings, and a Story Chain game. `a` starts. */
+/** An enrolled couple with a push device each, game settings, and a Story Chain game. `a` starts. */
 async function startGameIn(t: TestConvex, options: StartOptions = {}): Promise<Setup> {
   const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
-  await addDevice(t, a.userId, { locale: options.locales?.a });
-  await addDevice(t, b.userId, { locale: options.locales?.b });
+  const { alice: a, bob: b } = await enrollPair(t, couple);
+  await addDevice(t, a.userId);
+  await addDevice(t, b.userId);
   await a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: options.language ?? "en" });
   const { game_id } = await a.as.mutation(api.storyChain.ensure_story_chain_game, {});
   return { t, a, b, coupleId: couple.coupleId, gameId: game_id };
@@ -52,7 +54,10 @@ function newDeployment(): TestConvex {
   return t;
 }
 
-const view = (user: TestUser) => user.as.query(api.storyChain.get_story_chain, {});
+const view = (user: Pick<Writer, "as">) => user.as.query(api.storyChain.get_story_chain, {});
+/** The view with the choice feed that only a game in progress carries. */
+const choicesOf = async (user: Pick<Writer, "as">) =>
+  (await view(user)) as Awaited<ReturnType<typeof view>> & { choice_language: "en" | "nb"; used_choice_tags: string[] };
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 const pushesOf = async (t: TestConvex, kind: string) => (await outbox(t)).filter((row) => row.kind === kind);
 const gameRow = (t: TestConvex, gameId: string) =>
@@ -63,30 +68,10 @@ const streakEvents = (t: TestConvex) =>
   t.run(async (ctx) => (await ctx.db.query("couple_activity_events").collect()).filter((event) => event.activity_kind === "game_turn_completed"));
 const usedRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("story_chain_used").collect());
 
-function begin(user: TestUser, gameId: string, openingId: string | null = null, storyId: string = newUuid()) {
-  return user.as.mutation(api.storyChain.start_story, { ...op(), p_game_id: gameId, p_story_id: storyId, p_opening_id: openingId });
-}
-
-type LineOptions = { last?: boolean; dare?: string | null; dareId?: string | null; lineId?: string };
-
-function write(user: TestUser, storyId: string, text: string, options: LineOptions = {}) {
-  return user.as.mutation(api.storyChain.add_story_line, {
-    ...op(),
-    p_story_id: storyId,
-    p_line_id: options.lineId ?? newUuid(),
-    p_text: text,
-    p_is_last: options.last ?? false,
-    p_dare_word: options.dare ?? null,
-    p_dare_word_id: options.dareId ?? null,
-  });
-}
-
-const name = (user: TestUser, storyId: string, title: string) =>
-  user.as.mutation(api.storyChain.name_story, { ...op(), p_story_id: storyId, p_title: title });
-const seen = (user: TestUser, storyId: string) => user.as.mutation(api.storyChain.mark_story_seen, { p_story_id: storyId });
-const star = (user: TestUser, storyId: string, favorited: boolean) =>
+const seen = (user: Pick<Writer, "as">, storyId: string) => user.as.mutation(api.storyChain.mark_story_seen, { p_story_id: storyId });
+const star = (user: Pick<Writer, "as">, storyId: string, favorited: boolean) =>
   user.as.mutation(api.favorites.set_favorite, { p_kind: "story_chain_story", p_target_id: storyId, p_favorited: favorited });
-const history = (user: TestUser, options: { starred?: boolean; before?: number | null; limit?: number } = {}) =>
+const history = (user: Pick<Writer, "as">, options: { starred?: boolean; before?: number | null; limit?: number } = {}) =>
   user.as.query(api.storyChain.get_story_chain_history, {
     p_starred_only: options.starred ?? false,
     p_before_story_number: options.before ?? null,
@@ -99,7 +84,7 @@ type StoryOptions = { label?: string; lines?: number; openingId?: string | null 
  * `starter` starts a story and the two partners write `lines` lines in turn, `starter` first. The
  * last line ends the story. Returns who wrote the last line and who has to name the story.
  */
-async function reachTitling(s: Setup, starter: TestUser, options: StoryOptions = {}) {
+async function reachTitling(s: Setup, starter: Writer, options: StoryOptions = {}) {
   const other = starter.userId === s.a.userId ? s.b : s.a;
   const label = options.label ?? "the story";
   const lines = options.lines ?? 8;
@@ -112,13 +97,13 @@ async function reachTitling(s: Setup, starter: TestUser, options: StoryOptions =
 }
 
 /** `reachTitling`, then the other partner names the story. The namer is the next one to start. */
-async function playStory(s: Setup, starter: TestUser, title: string, options: StoryOptions = {}) {
+async function playStory(s: Setup, starter: Writer, title: string, options: StoryOptions = {}) {
   const reached = await reachTitling(s, starter, { label: title, ...options });
   await name(reached.namer, reached.storyId, title);
   return reached;
 }
 
-/** Marks openings or words as already used by the couple's game. */
+/** Marks openings or words as already used by the couple's game, the way their keyed tags are stored. */
 async function markUsed(s: Setup, kind: "opening" | "word", language: "en" | "nb", contentIds: string[]) {
   await s.t.run(async (ctx) => {
     for (const contentId of contentIds) {
@@ -127,7 +112,7 @@ async function markUsed(s: Setup, kind: "opening" | "word", language: "en" | "nb
         couple_id: s.coupleId,
         language,
         kind,
-        content_id: contentId,
+        content_id: await choiceTagOf(kind, contentId),
         created_at: new Date().toISOString(),
       });
     }
@@ -165,9 +150,12 @@ describe("access", () => {
       () => loner.as.mutation(api.storyChain.ensure_story_chain_game, {}),
       () => loner.as.query(api.storyChain.get_story_chain, {}),
       () => loner.as.query(api.storyChain.get_story_chain_history, { p_starred_only: false, p_limit: 5 }),
-      () => begin(loner, newUuid()),
-      () => write(loner, newUuid(), "Hello there."),
-      () => name(loner, newUuid(), "Title"),
+      () => loner.as.mutation(api.storyChain.start_story, { ...op(), p_game_id: newUuid(), p_story_id: newUuid(), p_opening_id: null }),
+      () =>
+        loner.as.mutation(api.storyChain.add_story_line, {
+          ...op(), p_story_id: newUuid(), p_line_id: newUuid(), p_text: "Hello there.", p_is_last: false,
+        }),
+      () => loner.as.mutation(api.storyChain.name_story, { ...op(), p_story_id: newUuid(), p_title: "Title" }),
       () => seen(loner, newUuid()),
       () => star(loner, newUuid(), true),
     ];
@@ -345,112 +333,106 @@ describe("get_story_chain", () => {
     const forB = await view(s.b);
     expect(forB.game).toMatchObject({ state: "writing", current_story_id: second.story_id, story_count: 2, finished_count: 1 });
     expect(forB.current_story).toMatchObject({ id: second.story_id, story_number: 2, state: "writing", seen_by_me: false });
-    expect(forB.previous_story).toMatchObject({ id: first.storyId, story_number: 1, state: "finished", title: "One", seen_by_me: false });
+    expect(forB.previous_story).toMatchObject({ id: first.storyId, story_number: 1, state: "finished", seen_by_me: false });
+    expect(unsealed(forB.previous_story!.title)).toBe("One");
     // The namer saw their story when they named it.
     expect((await view(s.a)).previous_story).toMatchObject({ id: first.storyId, seen_by_me: true });
   });
 
   describe("opening choices", () => {
-    test("the starter sees three different openings, the partner none, and the same three on every read", async () => {
+    const catalog = (language: "en" | "nb") => STORY_OPENINGS[language].map(({ id, text }) => ({ opening_id: id, text }));
+    const tagsOf = async (kind: "opening" | "word", ids: string[]) => (await Promise.all(ids.map((id) => choiceTagOf(kind, id)))).sort();
+
+    test("the starter gets the whole list in the game language and the partner none, the same on every read", async () => {
       const s = await startGame();
-      const mine = (await view(s.a)).opening_choices!;
-      expect(mine).toHaveLength(3);
-      expect(new Set(mine.map((choice) => choice.opening_id)).size).toBe(3);
-      for (const choice of mine) {
-        expect(STORY_OPENINGS.en.find((opening) => opening.id === choice.opening_id)?.text).toBe(choice.text);
-      }
-      expect((await view(s.a)).opening_choices).toEqual(mine);
+      const mine = await choicesOf(s.a);
+      expect(mine.opening_choices).toEqual(catalog("en"));
+      expect(mine.choice_language).toBe("en");
+      expect(mine.used_choice_tags).toEqual([]);
+      expect((await view(s.a)).opening_choices).toEqual(mine.opening_choices);
       expect((await view(s.b)).opening_choices).toBeNull();
-      expect((await view(s.a)).word_choices).toBeNull();
+      expect(mine.word_choices).toBeNull();
     });
 
-    test("a language change shows openings in the new language at once", async () => {
+    test("a language change shows the openings in the new language at once", async () => {
       const s = await startGame({ language: "en" });
-      const en = (await view(s.a)).opening_choices!;
       await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
-      const nb = (await view(s.a)).opening_choices!;
-      expect(nb).toHaveLength(3);
-      for (const choice of nb) {
-        expect(STORY_OPENINGS.nb.find((opening) => opening.id === choice.opening_id)?.text).toBe(choice.text);
-      }
-      expect(nb.map((choice) => choice.opening_id)).not.toEqual(en.map((choice) => choice.opening_id));
+      const data = await choicesOf(s.a);
+      expect(data.opening_choices).toEqual(catalog("nb"));
+      expect(data.choice_language).toBe("nb");
     });
 
-    test("an opening the couple already used is not offered until the list runs out", async () => {
+    test("the openings the couple already used travel as tags of the game language only", async () => {
       const s = await startGame();
-      const ids = (choices: { opening_id: string }[] | null) => choices!.map((choice) => choice.opening_id).sort();
-      const keep = STORY_OPENINGS.en.slice(10, 13).map((opening) => opening.id);
-      await markUsed(s, "opening", "en", STORY_OPENINGS.en.filter((opening) => !keep.includes(opening.id)).map((opening) => opening.id));
-      // Openings used in the other language do not count.
+      const used = STORY_OPENINGS.en.slice(10, 15).map((opening) => opening.id);
+      await markUsed(s, "opening", "en", used);
+      // Openings used in the other language, and used words, do not count.
       await markUsed(s, "opening", "nb", STORY_OPENINGS.nb.slice(0, 5).map((opening) => opening.id));
-      expect(ids((await view(s.a)).opening_choices)).toEqual([...keep].sort());
-
-      // Two unused openings are fewer than three, so the list starts over.
-      await markUsed(s, "opening", "en", [keep[0]]);
-      const again = ids((await view(s.a)).opening_choices);
-      expect(again).toHaveLength(3);
-      expect(new Set(again).size).toBe(3);
-      expect(again.some((id) => id !== keep[1] && id !== keep[2])).toBe(true);
+      await markUsed(s, "word", "en", STORY_WORDS.en.slice(0, 5).map((word) => word.id));
+      const data = await choicesOf(s.a);
+      expect([...data.used_choice_tags].sort()).toEqual(await tagsOf("opening", used));
+      expect(data.opening_choices).toEqual(catalog("en"));
+      // A row that is not a keyed tag never leaves the server.
+      await s.t.run((ctx) =>
+        ctx.db.insert("story_chain_used", {
+          game_id: s.gameId, couple_id: s.coupleId, language: "en", kind: "opening", content_id: "plain_opening_id", created_at: new Date().toISOString(),
+        }),
+      );
+      expect([...(await choicesOf(s.a)).used_choice_tags].sort()).toEqual(await tagsOf("opening", used));
     });
 
-    test("an opening that starts a story is marked used, and the marks start over once the list is nearly empty", async () => {
+    test("an opening that starts a story is marked used by its tag, and the marks start over once the list is nearly empty", async () => {
       const s = await startGame();
       const keep = STORY_OPENINGS.en.slice(0, 4).map((opening) => opening.id);
       await markUsed(s, "opening", "en", STORY_OPENINGS.en.slice(4).map((opening) => opening.id));
-      const offered = (await view(s.a)).opening_choices!.map((choice) => choice.opening_id);
-      expect(offered.every((id) => keep.includes(id))).toBe(true);
-      const left = keep.filter((id) => !offered.includes(id));
+      const poolSize = STORY_OPENINGS.en.length;
+      const tagCount = async (user: Writer) => (await choicesOf(user)).used_choice_tags.length;
+      expect(await tagCount(s.a)).toBe(poolSize - 4);
 
       // Four unused: picking one leaves three, which is enough to keep going without a restart.
-      const first = await playStory(s, s.a, "One", { openingId: offered[0] });
-      expect((await usedRows(s.t)).filter((row) => row.content_id === offered[0])).toHaveLength(1);
-      const next = (await view(first.namer)).opening_choices!.map((choice) => choice.opening_id);
-      expect(next.sort()).toEqual([...offered.slice(1), ...left].sort());
+      const tag0 = await choiceTagOf("opening", keep[0]);
+      const first = await playStory(s, s.a, "One", { openingId: keep[0] });
+      expect((await usedRows(s.t)).filter((row) => row.content_id === tag0)).toHaveLength(1);
+      expect((await usedRows(s.t)).map((row) => row.content_id)).not.toContain(keep[0]);
+      expect(await tagCount(first.namer)).toBe(poolSize - 3);
 
-      // Three unused: picking one leaves two, so the next choices start over.
-      await playStory(s, first.namer, "Two", { openingId: next[0] });
-      const restarted = (await view(first.namer)).opening_choices!;
-      expect(restarted).toHaveLength(3);
-      expect(restarted.some((choice) => !next.slice(1).includes(choice.opening_id))).toBe(true);
+      // Three unused: picking one leaves two.
+      const second = await playStory(s, first.namer, "Two", { openingId: keep[1] });
+      expect(await tagCount(second.namer)).toBe(poolSize - 2);
 
-      // Picking now deletes the old marks and keeps only this one.
-      await playStory(s, first.namer, "Three", { openingId: restarted[0].opening_id });
+      // Two unused is fewer than three: picking now deletes the old marks and keeps only this one.
+      await playStory(s, second.namer, "Three", { openingId: keep[2] });
       const rows = (await usedRows(s.t)).filter((row) => row.kind === "opening" && row.language === "en");
-      expect(rows.map((row) => row.content_id)).toEqual([restarted[0].opening_id]);
+      expect(rows.map((row) => row.content_id)).toEqual([await choiceTagOf("opening", keep[2])]);
     });
   });
 
   describe("word choices", () => {
-    test("only the writer gets three different words, fixed for the turn", async () => {
+    test("only the writer gets the whole list, fixed for the turn", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
       const mine = (await view(s.a)).word_choices!;
-      expect(mine).toHaveLength(3);
-      expect(new Set(mine.map((choice) => choice.word_id)).size).toBe(3);
-      for (const choice of mine) {
-        expect(STORY_WORDS.en.find((word) => word.id === choice.word_id)?.text).toBe(choice.word);
-      }
+      expect(mine).toEqual(STORY_WORDS.en.map(({ id, text }) => ({ word_id: id, word: text })));
       expect((await view(s.a)).word_choices).toEqual(mine);
       expect((await view(s.a)).opening_choices).toBeNull();
       expect((await view(s.b)).word_choices).toBeNull();
 
       await write(s.a, story_id, "Line one.");
       expect((await view(s.a)).word_choices).toBeNull();
-      expect((await view(s.b)).word_choices).toHaveLength(3);
+      expect((await view(s.b)).word_choices).toHaveLength(STORY_WORDS.en.length);
     });
 
-    test("a word follows the language setting and a word the couple already dared is not suggested", async () => {
+    test("a word follows the language setting and the words the couple already dared travel as tags", async () => {
       const s = await startGame();
       await begin(s.a, s.gameId);
       await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
-      const nb = (await view(s.a)).word_choices!;
-      for (const choice of nb) {
-        expect(STORY_WORDS.nb.find((word) => word.id === choice.word_id)?.text).toBe(choice.word);
-      }
+      const data = await choicesOf(s.a);
+      expect(data.word_choices).toEqual(STORY_WORDS.nb.map(({ id, text }) => ({ word_id: id, word: text })));
+      expect(data.choice_language).toBe("nb");
 
-      const keep = STORY_WORDS.nb.slice(20, 23).map((word) => word.id);
-      await markUsed(s, "word", "nb", STORY_WORDS.nb.filter((word) => !keep.includes(word.id)).map((word) => word.id));
-      expect((await view(s.a)).word_choices!.map((choice) => choice.word_id).sort()).toEqual([...keep].sort());
+      const used = STORY_WORDS.nb.slice(20, 23).map((word) => word.id);
+      await markUsed(s, "word", "nb", used);
+      expect([...(await choicesOf(s.a)).used_choice_tags].sort()).toEqual((await Promise.all(used.map((id) => choiceTagOf("word", id)))).sort());
     });
 
     test("nobody gets words in the other states", async () => {
@@ -471,11 +453,11 @@ describe("get_story_chain", () => {
 });
 
 describe("start_story", () => {
-  test("starts a story with an opening and marks the opening used", async () => {
+  test("starts a story with a sealed opening and marks the opening used by its tag", async () => {
     const s = await startGame();
-    const opening = (await view(s.a)).opening_choices![1];
+    const opening = STORY_OPENINGS.en[1];
     const storyId = newUuid();
-    expect(await begin(s.a, s.gameId, opening.opening_id, storyId)).toEqual({ story_id: storyId, story_number: 1 });
+    expect(await begin(s.a, s.gameId, opening.id, storyId, opening.text)).toEqual({ story_id: storyId, story_number: 1 });
 
     const data = await view(s.b);
     expect(data.game).toMatchObject({ state: "writing", turn_user_id: s.a.userId, current_story_id: storyId, story_count: 1, version: 2 });
@@ -483,14 +465,16 @@ describe("start_story", () => {
       id: storyId,
       story_number: 1,
       starter_user_id: s.a.userId,
-      opening_id: opening.opening_id,
-      opening_text: opening.text,
       state: "writing",
       lines: [],
       last_line_user_id: null,
       title: null,
     });
-    expect(await usedRows(s.t)).toMatchObject([{ kind: "opening", language: "en", content_id: opening.opening_id }]);
+    const story = data.current_story!;
+    expect(unsealed(story.opening_id!).trim()).toBe(opening.id);
+    expect(unsealed(story.opening_text!).trim()).toBe(opening.text);
+    expect(story.opening_revision).toEqual(expect.any(String));
+    expect(await usedRows(s.t)).toMatchObject([{ kind: "opening", language: "en", content_id: await choiceTagOf("opening", opening.id) }]);
   });
 
   test("starts a story with the starter's own line and no opening", async () => {
@@ -505,18 +489,37 @@ describe("start_story", () => {
   test("takes an opening from the other language", async () => {
     const s = await startGame({ language: "en" });
     const norwegian = STORY_OPENINGS.nb[0];
-    const { story_id } = await begin(s.a, s.gameId, norwegian.id);
-    expect((await view(s.a)).current_story).toMatchObject({ id: story_id, opening_id: norwegian.id, opening_text: norwegian.text });
-    expect(await usedRows(s.t)).toMatchObject([{ kind: "opening", language: "nb", content_id: norwegian.id }]);
+    const args = await startArgs(s.a, s.gameId, norwegian.id, newUuid(), norwegian.text, "nb");
+    await s.a.as.mutation(api.storyChain.start_story, args);
+    expect(await usedRows(s.t)).toMatchObject([{ kind: "opening", language: "nb", content_id: await choiceTagOf("opening", norwegian.id) }]);
   });
 
-  test("refuses an opening that is not in any list and starts nothing", async () => {
+  test("an opening that is not sealed in full is refused and starts nothing", async () => {
     const s = await startGame();
-    const refusal = await failure(begin(s.a, s.gameId, "no_such_opening"));
-    expect(refusal).toMatchObject({ code: "23514" });
-    expect(refusal.message).toMatch(/opening is not available/);
+    const opening = STORY_OPENINGS.en[0];
+    const storyId = newUuid();
+    const good = await startArgs(s.a, s.gameId, opening.id, storyId, opening.text);
+    const revision = good.p_client_operation_id;
+    const { p_opening_text: _text, ...withoutText } = good;
+    const { p_choice_tag: _tag, ...withoutTag } = good;
+    const { p_opening_id: _id, ...withoutId } = good;
+    const variants = [
+      { ...good, p_opening_id: opening.id },
+      { ...good, p_opening_text: opening.text },
+      withoutText,
+      withoutTag,
+      withoutId,
+      { ...good, p_choice_tag: "abc" },
+      { ...good, p_opening_id: await s.a.seal("story_opening_id", storyId, revision, opening.id) },
+      { ...good, p_opening_text: await s.a.seal("story_opening", storyId, revision, opening.text.padEnd(256), "p") },
+      { ...good, p_opening_text: await s.b.seal("story_opening", storyId, revision, opening.text.padEnd(256)) },
+      { ...(await startArgs(s.a, s.gameId, null, storyId)), p_choice_tag: good.p_choice_tag },
+      { ...(await startArgs(s.a, s.gameId, null, storyId)), p_opening_text: good.p_opening_text },
+    ];
+    for (const args of variants) expect((await failure(s.a.as.mutation(api.storyChain.start_story, args))).code).toBe("42501");
     expect((await view(s.a)).game).toMatchObject({ state: "choosing_opening", story_count: 0 });
     expect(await s.t.run((ctx) => ctx.db.query("story_chain_stories").collect())).toHaveLength(0);
+    expect(await usedRows(s.t)).toEqual([]);
   });
 
   test("is only for the partner whose turn it is", async () => {
@@ -563,7 +566,7 @@ describe("start_story", () => {
 
   test("a retry with the same operation returns the same story, and a changed retry fails", async () => {
     const s = await startGame();
-    const args = { ...op(), p_game_id: s.gameId, p_story_id: newUuid(), p_opening_id: null };
+    const args = await startArgs(s.a, s.gameId);
     const first = await s.a.as.mutation(api.storyChain.start_story, args);
     expect(await s.a.as.mutation(api.storyChain.start_story, args)).toEqual(first);
     expect(await s.t.run((ctx) => ctx.db.query("story_chain_stories").collect())).toHaveLength(1);
@@ -578,8 +581,8 @@ describe("add_story_line", () => {
     const s = await startGame({ language: "nb" });
     const shared = STORY_WORDS.nb.find((entry) => STORY_WORDS.en.some((other) => other.id === entry.id))!;
     const { story_id } = await begin(s.a, s.gameId);
-    await write(s.a, story_id, "Linje en.", { dareId: shared.id });
-    expect(await usedRows(s.t)).toMatchObject([{ kind: "word", language: "nb", content_id: shared.id }]);
+    await write(s.a, story_id, "Linje en.", { dare: shared.text, dareId: shared.id, language: null });
+    expect(await usedRows(s.t)).toMatchObject([{ kind: "word", language: "nb", content_id: await choiceTagOf("word", shared.id) }]);
   });
 
   test("numbers the lines and passes the turn", async () => {
@@ -598,7 +601,7 @@ describe("add_story_line", () => {
     expect(await write(s.b, story_id, "The second line.")).toMatchObject({ number: 2, story_state: "writing" });
     expect((await view(s.a)).game).toMatchObject({ turn_user_id: s.a.userId, turn_number: 3, version: 4 });
     const lines = (await view(s.a)).current_story!.lines;
-    expect(lines.map((line) => [line.number, line.author_user_id, line.text])).toEqual([
+    expect(lines.map((line) => [line.number, line.author_user_id, unsealed(line.text)])).toEqual([
       [1, s.a.userId, "The first line."],
       [2, s.b.userId, "The second line."],
     ]);
@@ -643,15 +646,7 @@ describe("add_story_line", () => {
   test("a retry with the same operation returns the first answer, and a changed retry fails", async () => {
     const s = await startGame();
     const { story_id } = await begin(s.a, s.gameId);
-    const args = {
-      ...op(),
-      p_story_id: story_id,
-      p_line_id: newUuid(),
-      p_text: "Line one.",
-      p_is_last: false,
-      p_dare_word: null,
-      p_dare_word_id: null,
-    };
+    const { args } = await lineArgs(s.a, story_id, "Line one.");
     const first = await s.a.as.mutation(api.storyChain.add_story_line, args);
     // The turn has moved on by now, and the retry still gets the stored answer.
     expect(await s.a.as.mutation(api.storyChain.add_story_line, args)).toEqual(first);
@@ -659,137 +654,112 @@ describe("add_story_line", () => {
     expect(await streakEvents(s.t)).toHaveLength(1);
     expect(await pushesOf(s.t, "game_turn_ready")).toHaveLength(1);
 
-    const changed = await failure(s.a.as.mutation(api.storyChain.add_story_line, { ...args, p_text: "A different line." }));
+    const other = await s.a.seal("story_line", `${story_id}:${args.p_line_id}`, args.p_client_operation_id, "A different line.");
+    const changed = await failure(s.a.as.mutation(api.storyChain.add_story_line, { ...args, p_text: other }));
     expect(changed).toMatchObject({ code: "23505" });
     expect(changed.message).toMatch(/replay hash mismatch/);
   });
 
   describe("the text", () => {
-    test("turns runs of spaces and line breaks into one space", async () => {
+    test("a line that is not sealed for this story and this line is refused and stored nowhere", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
-      await write(s.a, story_id, "  The   cat\n\nsat \t down.  \n");
-      expect((await storyRow(s.t, story_id)).lines[0].text).toBe("The cat sat down.");
-    });
-
-    test("is 2 to 240 characters after that, counted as code points", async () => {
-      const s = await startGame();
-      const { story_id } = await begin(s.a, s.gameId);
-      const tooShort = ["", "   ", "a", " é ", "\n\n x \n"];
-      for (const text of tooShort) {
-        const refusal = await failure(write(s.a, story_id, text));
-        expect(refusal).toMatchObject({ code: "23514" });
-        expect(refusal.message).toMatch(/2 to 240 characters/);
-      }
-      for (const text of ["x".repeat(241), "😀".repeat(241), `${"word ".repeat(60)}end`]) {
-        expect((await failure(write(s.a, story_id, text))).code).toBe("23514");
+      const { args } = await lineArgs(s.a, story_id, "A fine line.");
+      const object = `${story_id}:${args.p_line_id}`;
+      const revision = args.p_client_operation_id;
+      const variants = [
+        "A fine line.",
+        await s.a.seal("story_line", object, revision, "a"),
+        await s.a.seal("story_line", object, revision, "x".repeat(961)),
+        await s.a.seal("story_line", `${story_id}:${newUuid()}`, revision, "A fine line."),
+        await s.a.seal("story_line", object, newUuid(), "A fine line."),
+        await s.a.seal("story_line", object, revision, "A fine line.", "p"),
+        await s.b.seal("story_line", object, revision, "A fine line."),
+        await s.a.seal("story_title", object, revision, "A fine line."),
+      ];
+      for (const text of variants) {
+        expect((await failure(s.a.as.mutation(api.storyChain.add_story_line, { ...args, p_text: text }))).code).toBe("42501");
       }
       expect((await storyRow(s.t, story_id)).lines).toHaveLength(0);
+      expect(await outbox(s.t)).toHaveLength(0);
 
-      // 240 emoji are 480 UTF-16 units but 240 characters.
-      await write(s.a, story_id, "😀".repeat(240));
-      await write(s.b, story_id, "ok");
-      await write(s.a, story_id, "x".repeat(240));
-      expect((await storyRow(s.t, story_id)).lines.map((line) => [...line.text].length)).toEqual([240, 2, 240]);
+      // 960 bytes is the limit, whatever the characters are.
+      expect(await write(s.a, story_id, "😀".repeat(240))).toMatchObject({ number: 1 });
+    });
+
+    test("a line written against a line that is no longer the last one is refused", async () => {
+      const s = await startGame();
+      const { story_id } = await begin(s.a, s.gameId);
+      await write(s.a, story_id, "Line one.");
+      for (const previous of [newUuid(), null]) {
+        const refusal = await failure(write(s.b, story_id, "Line two.", { previous }));
+        expect(refusal).toMatchObject({ code: "23514" });
+        expect(refusal.message).toMatch(/story has moved on/);
+      }
+      expect((await storyRow(s.t, story_id)).lines).toHaveLength(1);
+      await write(s.b, story_id, "Line two.");
     });
   });
 
   describe("the dare word", () => {
-    test("the next line must use the word, in any case and inside a longer word", async () => {
+    test("an own word is stored sealed, with no list id", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
-      await write(s.a, story_id, "Lisa åpnet døra.", { dare: "hund" });
-      const refusal = await failure(write(s.b, story_id, "Ingen dyr i sikte."));
-      expect(refusal).toMatchObject({ code: "23514" });
-      expect(refusal.message).toMatch(/must use the dare word/);
-      await write(s.b, story_id, "Gårdshunden bjeffet.");
-
-      await write(s.a, story_id, "Så kom en annen.", { dare: "Katt" });
-      expect((await failure(write(s.b, story_id, "A cat, not the right word."))).code).toBe("23514");
-      await write(s.b, story_id, "Det var EN KATT i vinduet.");
-      expect((await storyRow(s.t, story_id)).lines).toHaveLength(4);
-    });
-
-    test("matches an accented word typed in a different Unicode form", async () => {
-      const s = await startGame();
-      const { story_id } = await begin(s.a, s.gameId);
-      await write(s.a, story_id, "Meet me tomorrow.", { dare: "caf\u00e9" });
-      await write(s.b, story_id, "Fine, at the cafe\u0301 then.");
-      expect((await storyRow(s.t, story_id)).lines[0].dare_word).toBe("caf\u00e9");
-    });
-
-    test("only binds the line right after it", async () => {
-      const s = await startGame();
-      const { story_id } = await begin(s.a, s.gameId);
-      await write(s.a, story_id, "Line one.", { dare: "hund" });
-      await write(s.b, story_id, "A hund appeared.");
-      await write(s.a, story_id, "Line three needs no word.");
-      expect((await storyRow(s.t, story_id)).lines).toHaveLength(3);
-    });
-
-    test("an own word is stored trimmed and in lowercase, with no list id", async () => {
-      const s = await startGame();
-      const { story_id } = await begin(s.a, s.gameId);
-      await write(s.a, story_id, "Line one.", { dare: "  Smørbrød " });
+      await write(s.a, story_id, "Line one.", { dare: "smørbrød" });
       const line = (await storyRow(s.t, story_id)).lines[0];
-      expect(line.dare_word).toBe("smørbrød");
+      expect(unsealed(line.dare_word!).trim()).toBe("smørbrød");
       expect(line.dare_word_id).toBeUndefined();
-      expect((await view(s.b)).current_story!.lines[0].dare_word).toBe("smørbrød");
+      expect((await view(s.b)).current_story!.lines[0].dare_word).toBe(line.dare_word);
       expect(await usedRows(s.t)).toEqual([]);
     });
 
-    test("an own word must be one word of 2 to 20 letters", async () => {
+    test("a list word is stored sealed with its id and marked used by its tag", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
-      for (const dare of ["", "  ", "a", "two words", "hund1", "a-b", "hund!", "x".repeat(21)]) {
-        const refusal = await failure(write(s.a, story_id, "Line one.", { dare }));
-        expect(refusal).toMatchObject({ code: "23514" });
-        expect(refusal.message).toMatch(/one word of 2 to 20 letters/);
-      }
-      expect((await storyRow(s.t, story_id)).lines).toHaveLength(0);
-      await write(s.a, story_id, "Line one.", { dare: "x".repeat(20) });
-      expect((await storyRow(s.t, story_id)).lines[0].dare_word).toBe("x".repeat(20));
-    });
-
-    test("a list word takes its text from the list and is marked used", async () => {
-      const s = await startGame();
-      const { story_id } = await begin(s.a, s.gameId);
-      const word = (await view(s.a)).word_choices![0];
-      await write(s.a, story_id, "Line one.", { dareId: word.word_id, dare: "ignored" });
+      const word = STORY_WORDS.en[3];
+      await write(s.a, story_id, "Line one.", { dare: word.text, dareId: word.id });
       const line = (await storyRow(s.t, story_id)).lines[0];
-      expect(line).toMatchObject({ dare_word: word.word, dare_word_id: word.word_id });
-      expect((await view(s.b)).current_story!.lines[0].dare_word).toBe(word.word);
-      expect(await usedRows(s.t)).toMatchObject([{ kind: "word", language: "en", content_id: word.word_id }]);
-
-      expect((await failure(write(s.b, story_id, "Zzz qqq."))).code).toBe("23514");
-      await write(s.b, story_id, `Look, a ${word.word}.`);
+      expect(unsealed(line.dare_word!).trim()).toBe(word.text);
+      expect(unsealed(line.dare_word_id!).trim()).toBe(word.id);
+      expect((await view(s.b)).current_story!.lines[0].dare_word).toBe(line.dare_word);
+      expect(await usedRows(s.t)).toMatchObject([{ kind: "word", language: "en", content_id: await choiceTagOf("word", word.id) }]);
     });
 
-    test("a list word of the other language is taken, and an unknown id is refused", async () => {
+    test("a list word of the other language is taken", async () => {
       const s = await startGame({ language: "en" });
       const { story_id } = await begin(s.a, s.gameId);
-      const refusal = await failure(write(s.a, story_id, "Line one.", { dareId: "no_such_word" }));
-      expect(refusal).toMatchObject({ code: "23514" });
-      expect(refusal.message).toMatch(/dare word is not available/);
-      expect((await storyRow(s.t, story_id)).lines).toHaveLength(0);
-
       const norwegian = STORY_WORDS.nb[0];
-      await write(s.a, story_id, "Line one.", { dareId: norwegian.id });
-      expect((await storyRow(s.t, story_id)).lines[0]).toMatchObject({ dare_word: norwegian.text, dare_word_id: norwegian.id });
-      expect(await usedRows(s.t)).toMatchObject([{ kind: "word", language: "nb", content_id: norwegian.id }]);
+      await write(s.a, story_id, "Line one.", { dare: norwegian.text, dareId: norwegian.id, language: "nb" });
+      expect(await usedRows(s.t)).toMatchObject([{ kind: "word", language: "nb", content_id: await choiceTagOf("word", norwegian.id) }]);
     });
 
-    test("a refused line leaves the story, the turn, the streak, and the pushes alone", async () => {
+    test("a dare word that is not sealed in full is refused, and the line, the turn and the pushes stay as they were", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
-      await write(s.a, story_id, "Line one.", { dare: "hund" });
+      const word = STORY_WORDS.en[0];
+      const { args: good } = await lineArgs(s.a, story_id, "Line one.", { dare: word.text, dareId: word.id });
+      const object = `${story_id}:${good.p_line_id}`;
+      const revision = good.p_client_operation_id;
+      const { p_dare_word: _dare, ...withoutDare } = good;
+      const { p_choice_tag: _tag, ...withoutTag } = good;
+      const variants = [
+        { ...good, p_dare_word: word.text },
+        { ...good, p_dare_word: await s.a.seal("story_dare", object, revision, word.text) },
+        { ...good, p_dare_word_id: word.id },
+        { ...good, p_dare_word_id: await s.a.seal("story_dare_id", object, revision, word.id) },
+        { ...good, p_dare_word: await s.a.seal("story_dare", `${story_id}:${newUuid()}`, revision, word.text.padEnd(80)) },
+        withoutDare,
+        withoutTag,
+        { ...good, p_choice_tag: "abc" },
+      ];
       const before = await gameRow(s.t, s.gameId);
       const pushesBefore = (await outbox(s.t)).length;
-      expect((await failure(write(s.b, story_id, "No dog at all."))).code).toBe("23514");
+      for (const args of variants) expect((await failure(s.a.as.mutation(api.storyChain.add_story_line, args))).code).toBe("42501");
       expect(await gameRow(s.t, s.gameId)).toEqual(before);
-      expect((await storyRow(s.t, story_id)).lines).toHaveLength(1);
-      expect(await streakEvents(s.t)).toHaveLength(1);
+      expect((await storyRow(s.t, story_id)).lines).toHaveLength(0);
+      expect(await streakEvents(s.t)).toHaveLength(0);
       expect(await outbox(s.t)).toHaveLength(pushesBefore);
+      expect(await usedRows(s.t)).toEqual([]);
     });
   });
 
@@ -829,22 +799,19 @@ describe("add_story_line", () => {
       expect((await view(s.b)).game).toMatchObject({ state: "titling", turn_user_id: s.b.userId });
     });
 
-    test("the last line still has to use the word it was dared with, and cannot dare", async () => {
+    test("the last line cannot dare a word", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
-      for (let number = 1; number <= 6; number += 1) await write(number % 2 === 1 ? s.a : s.b, story_id, `Line ${number}.`);
-      await write(s.a, story_id, "Line 7.", { dare: "kake" });
-      expect((await failure(write(s.b, story_id, "Line 8, the end.", { last: true }))).message).toMatch(/dare word/);
-
+      for (let number = 1; number <= 7; number += 1) await write(number % 2 === 1 ? s.a : s.b, story_id, `Line ${number}.`);
       const wordId = STORY_WORDS.en[0].id;
-      for (const dare of [{ dare: "slutt" }, { dareId: wordId }]) {
-        const refusal = await failure(write(s.b, story_id, "Line 8, kake, the end.", { last: true, ...dare }));
+      for (const dare of [{ dare: "slutt" }, { dare: "slutt", dareId: wordId }]) {
+        const refusal = await failure(write(s.b, story_id, "Line 8, the end.", { last: true, ...dare }));
         expect(refusal).toMatchObject({ code: "23514" });
         expect(refusal.message).toMatch(/last line can't give a word/);
       }
       expect((await storyRow(s.t, story_id)).lines).toHaveLength(7);
 
-      await write(s.b, story_id, "Line 8, kake, the end.", { last: true });
+      await write(s.b, story_id, "Line 8, the end.", { last: true });
       expect((await storyRow(s.t, story_id)).state).toBe("titling");
       expect(await usedRows(s.t)).toEqual([]);
     });
@@ -854,7 +821,7 @@ describe("add_story_line", () => {
       const { story_id } = await begin(s.a, s.gameId);
       for (let number = 1; number <= 18; number += 1) await write(number % 2 === 1 ? s.a : s.b, story_id, `Line ${number}.`);
       // Next is line 19, written by a: words are still offered.
-      expect((await view(s.a)).word_choices).toHaveLength(3);
+      expect((await view(s.a)).word_choices).toHaveLength(STORY_WORDS.en.length);
       await write(s.a, story_id, "Line 19.");
       // Next is line 20: the last one, so there is no word to give.
       expect((await view(s.b)).word_choices).toBeNull();
@@ -919,12 +886,17 @@ describe("name_story", () => {
     const reached = await reachTitling(s, s.a);
     const before = await gameRow(s.t, s.gameId);
     tick(60);
-    expect(await name(reached.namer, reached.storyId, "The Moonlit Heist")).toEqual({ story_id: reached.storyId, title: "The Moonlit Heist" });
+    const named = await name(reached.namer, reached.storyId, "The Moonlit Heist");
+    expect(named).toEqual({
+      story_id: reached.storyId, title: expect.any(String), title_revision: expect.any(String), titled_by_user_id: reached.namer.userId,
+    });
+    expect(unsealed(named.title)).toBe("The Moonlit Heist");
 
     const story = await storyRow(s.t, reached.storyId);
     expect(story).toMatchObject({
       state: "finished",
-      title: "The Moonlit Heist",
+      title: named.title,
+      title_revision: named.title_revision,
       titled_by_user_id: reached.namer.userId,
       last_line_user_id: reached.lastWriter.userId,
       finished_at: new Date().toISOString(),
@@ -942,8 +914,8 @@ describe("name_story", () => {
     });
 
     const forNamer = await view(reached.namer);
-    expect(forNamer.opening_choices).toHaveLength(3);
-    expect(forNamer.current_story).toMatchObject({ state: "finished", title: "The Moonlit Heist", seen_by_me: true });
+    expect(forNamer.opening_choices).toHaveLength(STORY_OPENINGS.en.length);
+    expect(forNamer.current_story).toMatchObject({ state: "finished", title: named.title, seen_by_me: true });
     const forWriter = await view(reached.lastWriter);
     expect(forWriter.opening_choices).toBeNull();
     expect(forWriter.current_story).toMatchObject({ seen_by_me: false });
@@ -955,40 +927,51 @@ describe("name_story", () => {
     const second = await playStory(s, first.namer, "Two", { lines: 9 });
     const data = await view(s.a);
     expect(data.game).toMatchObject({ state: "choosing_opening", story_count: 2, finished_count: 2, turn_user_id: second.namer.userId });
-    expect(data.current_story).toMatchObject({ id: second.storyId, story_number: 2, state: "finished", title: "Two" });
+    expect(data.current_story).toMatchObject({ id: second.storyId, story_number: 2, state: "finished" });
+    expect(unsealed(data.current_story!.title)).toBe("Two");
     expect(data.current_story!.lines).toHaveLength(9);
-    expect(data.previous_story).toMatchObject({ id: first.storyId, story_number: 1, state: "finished", title: "One" });
+    expect(data.previous_story).toMatchObject({ id: first.storyId, story_number: 1, state: "finished" });
+    expect(unsealed(data.previous_story!.title)).toBe("One");
     expect((await storyRow(s.t, first.storyId)).lines).toHaveLength(8);
   });
 
-  test("the title is 1 to 40 characters counted as code points, and runs of spaces become one", async () => {
+  test("a title that is not sealed for this story is refused, and 160 bytes is the most", async () => {
     const s = await startGame();
     const reached = await reachTitling(s, s.a);
-    for (const title of ["", "   ", "\n", "x".repeat(41), "😀".repeat(41)]) {
-      const refusal = await failure(name(reached.namer, reached.storyId, title));
-      expect(refusal).toMatchObject({ code: "23514" });
-      expect(refusal.message).toMatch(/1 to 40 characters/);
+    const operation = op();
+    const revision = operation.p_client_operation_id;
+    const { namer, storyId } = reached;
+    const variants = [
+      "Mine",
+      await namer.seal("story_title", storyId, revision, ""),
+      await namer.seal("story_title", storyId, revision, "😀".repeat(41)),
+      await namer.seal("story_title", newUuid(), revision, "Mine"),
+      await namer.seal("story_title", storyId, newUuid(), "Mine"),
+      await namer.seal("story_title", storyId, revision, "Mine", "p"),
+      await reached.lastWriter.seal("story_title", storyId, revision, "Mine"),
+      await namer.seal("story_line", storyId, revision, "Mine"),
+    ];
+    for (const title of variants) {
+      expect((await failure(namer.as.mutation(api.storyChain.name_story, { ...operation, p_story_id: storyId, p_title: title }))).code).toBe("42501");
     }
-    expect((await storyRow(s.t, reached.storyId)).state).toBe("titling");
-    await name(reached.namer, reached.storyId, "😀".repeat(40));
-    expect((await storyRow(s.t, reached.storyId)).title).toBe("😀".repeat(40));
-
-    const second = await reachTitling(s, reached.namer);
-    expect(await name(second.namer, second.storyId, "  The   Big\n Heist ")).toMatchObject({ title: "The Big Heist" });
-    expect((await storyRow(s.t, second.storyId)).title).toBe("The Big Heist");
+    expect((await storyRow(s.t, storyId)).state).toBe("titling");
+    await name(namer, storyId, "😀".repeat(40));
+    expect(unsealed((await storyRow(s.t, storyId)).title!)).toBe("😀".repeat(40));
   });
 
   test("a retry with the same operation returns the first answer, and a second name with a new operation fails", async () => {
     const s = await startGame();
     const reached = await reachTitling(s, s.a);
-    const args = { ...op(), p_story_id: reached.storyId, p_title: "Once" };
+    const operation = op();
+    const sealedTitle = (title: string) => reached.namer.seal("story_title", reached.storyId, operation.p_client_operation_id, title);
+    const args = { ...operation, p_story_id: reached.storyId, p_title: await sealedTitle("Once") };
     const first = await reached.namer.as.mutation(api.storyChain.name_story, args);
     expect(await reached.namer.as.mutation(api.storyChain.name_story, args)).toEqual(first);
     expect((await gameRow(s.t, s.gameId)).finished_count).toBe(1);
-    expect((await failure(reached.namer.as.mutation(api.storyChain.name_story, { ...args, p_title: "Twice" }))).code).toBe("23505");
+    expect((await failure(reached.namer.as.mutation(api.storyChain.name_story, { ...args, p_title: await sealedTitle("Twice") }))).code).toBe("23505");
     const again = await failure(name(reached.namer, reached.storyId, "Twice"));
     expect(again).toMatchObject({ code: "23514" });
-    expect((await storyRow(s.t, reached.storyId)).title).toBe("Once");
+    expect(unsealed((await storyRow(s.t, reached.storyId)).title!)).toBe("Once");
   });
 });
 
@@ -1034,19 +1017,25 @@ describe("mark_story_seen", () => {
 describe("get_story_chain_story", () => {
   test("returns the story as the app reads it, and null for an id nobody has", async () => {
     const s = await startGame();
-    const { story_id } = await begin(s.a, s.gameId, STORY_OPENINGS.en[0].id);
+    const opening = STORY_OPENINGS.en[0];
+    const { story_id } = await begin(s.a, s.gameId, opening.id, undefined, opening.text);
     const line = await write(s.a, story_id, "The first line.", { dare: "hund" });
     const story = await s.b.as.query(api.storyChain.get_story_chain_story, { p_story_id: story_id.toUpperCase() });
     const timestamp = await transactionClock(s.t);
+    const row = await storyRow(s.t, story_id);
     expect(story).toEqual({
       id: story_id,
       story_number: 1,
       starter_user_id: s.a.userId,
-      opening_id: STORY_OPENINGS.en[0].id,
-      opening_text: STORY_OPENINGS.en[0].text,
+      opening_id: row.opening_id,
+      opening_text: row.opening_text,
+      opening_revision: row.opening_revision,
       state: "writing",
       lines: [
-        { id: line.line_id, number: 1, author_user_id: s.a.userId, text: "The first line.", dare_word: "hund", created_at: timestamp(new Date().toISOString()) },
+        {
+          id: line.line_id, number: 1, author_user_id: s.a.userId, text: row.lines[0].text, revision: row.lines[0].revision,
+          dare_word: row.lines[0].dare_word, created_at: timestamp(new Date().toISOString()),
+        },
       ],
       last_line_user_id: null,
       title: null,
@@ -1056,6 +1045,8 @@ describe("get_story_chain_story", () => {
       created_at: expect.any(String),
       updated_at: expect.any(String),
     });
+    expect(unsealed(story!.lines[0].text)).toBe("The first line.");
+    expect(unsealed(story!.opening_text!).trim()).toBe(opening.text);
     expect(await s.b.as.query(api.storyChain.get_story_chain_story, { p_story_id: newUuid() })).toBeNull();
   });
 });
@@ -1082,21 +1073,15 @@ describe("get_story_chain_history", () => {
 
     const all = await history(s.b);
     expect(all.next_before_story_number).toBeNull();
-    expect(all.stories.map((item) => [item.story_number, item.title, item.line_count])).toEqual([
+    expect(all.stories.map((item) => [item.story_number, unsealed(item.title), item.line_count])).toEqual([
       [4, "Fourth", 10],
       [3, "Third", 8],
       [2, "Second", 9],
       [1, "First", 8],
     ]);
-    expect(all.stories[3]).toEqual({
-      id: stories[0].storyId,
-      story_number: 1,
-      title: "First",
-      first_line: STORY_OPENINGS.en[0].text,
-      line_count: 8,
-      finished_at: expect.any(String),
-    });
-    expect(all.stories[2].first_line).toBe("Line 1 of Second.");
+    expect(all.stories[3]).toMatchObject({ id: stories[0].storyId, story_number: 1, line_count: 8, finished_at: expect.any(String) });
+    expect(unsealed(all.stories[3].first_line).trim()).toBe(`The opening ${STORY_OPENINGS.en[0].id}`);
+    expect(unsealed(all.stories[2].first_line)).toBe("Line 1 of Second.");
     expect(all.stories.map((item) => item.finished_at)).toEqual([...all.stories.map((item) => item.finished_at)].sort().reverse());
 
     const page1 = await history(s.b, { limit: 3 });
@@ -1174,7 +1159,8 @@ describe("pushes", () => {
     });
     expect(rows[0].payload).not.toHaveProperty("step");
     const text = JSON.stringify(rows[0]);
-    for (const secret of ["Zeppelin", "pineapple", "marzipan"]) expect(text).not.toContain(secret);
+    const sealedLine = (await storyRow(s.t, story_id)).lines[0];
+    for (const secret of ["Zeppelin", "pineapple", "marzipan", sealedLine.text, sealedLine.dare_word!]) expect(text).not.toContain(secret);
   });
 
   test("the last line queues the last-line push, and naming queues the story-named push", async () => {
@@ -1208,16 +1194,7 @@ describe("pushes", () => {
     });
     const text = JSON.stringify(await outbox(s.t));
     expect(text).not.toContain("Moonlit");
-  });
-
-  test("an English phone gets English copy next to a Norwegian partner", async () => {
-    const s = await startGame({ locales: { a: "nb-NO", b: "en-US" } });
-    const { story_id } = await begin(s.a, s.gameId);
-    await write(s.a, story_id, "Line one.");
-    await write(s.b, story_id, "Line two.");
-    const byRecipient = new Map((await pushesOf(s.t, "game_turn_ready")).map((row) => [row.recipient_user_id, row]));
-    expect(byRecipient.get(s.b.userId)).toMatchObject({ title: "Your turn in Story Chain" });
-    expect(byRecipient.get(s.a.userId)).toMatchObject({ title: "Din tur i Skrivestafett" });
+    expect(text).not.toContain((await storyRow(s.t, reached.storyId)).title!);
   });
 
   test("a partner who has the game open gets no push for a line, the last line, or the name", async () => {
@@ -1261,7 +1238,7 @@ describe("pushes", () => {
 
 describe("push drain", () => {
   const claim = (s: Setup) => deliverDuePushes(s.t);
-  const errorsOf = async (s: Setup, recipient: TestUser, kind: string) =>
+  const errorsOf = async (s: Setup, recipient: Writer, kind: string) =>
     (await outbox(s.t)).filter((row) => row.kind === kind && row.recipient_user_id === recipient.userId).map((row) => row.last_error ?? null);
 
   test("keeps a turn push that still waits and drops one once the turn moved on", async () => {
@@ -1458,7 +1435,7 @@ describe("relationship end", () => {
     await star(s.a, first.storyId, true);
     await star(s.b, first.storyId, true);
     const second = await begin(first.namer, s.gameId, STORY_OPENINGS.en[3].id);
-    await write(first.namer, second.story_id, "Line one.", { dareId: STORY_WORDS.en[4].id });
+    await write(first.namer, second.story_id, "Line one.", { dare: STORY_WORDS.en[4].text, dareId: STORY_WORDS.en[4].id });
   }
 
   test("cleanup deletes every Story Chain row of the couple and no other couple's", async () => {

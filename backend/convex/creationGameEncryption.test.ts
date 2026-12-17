@@ -206,12 +206,12 @@ test("a folded part releases only the strip, including media links, until the fe
   await expect(link(head.drawing.assetId)).rejects.toThrow(/42501/);
   expect((await link(head.strip!.assetId))[0].media?.encrypted_descriptor).toBe(head.strip?.descriptor);
   const exportedParts = (user_id: string) => t.query(internal.dataExport.export_rows, {
-    user_id, table: "exquisite_corpse_parts", scope_value: pair.coupleId, cursor: null, device_assembly: true,
+    user_id, table: "exquisite_corpse_parts", scope_value: pair.coupleId, cursor: null,
   });
   expect((await exportedParts(alice.userId)).rows).toMatchObject([{ idea_text: head.args.p_idea_text }]);
   expect((await exportedParts(bob.userId)).rows).toEqual([]);
   expect(await t.query(internal.dataExport.export_media_paths, {
-    user_id: bob.userId, asset_ids: [head.drawing.assetId, head.strip!.assetId], device_assembly: true,
+    user_id: bob.userId, asset_ids: [head.drawing.assetId, head.strip!.assetId],
   })).toEqual([]);
   const changeDrawer = (drawer: string) => t.run(async (ctx) => {
     const row = await getByUuid(ctx, "exquisite_corpse_parts", head.args.p_part_id);

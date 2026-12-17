@@ -3,7 +3,7 @@ import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { SEALED_TEXT_BYTES } from "./lib/drawAndGuess";
-import { op, setMediaEnv, uploadAsset } from "./media.testing";
+import { op, setMediaEnv } from "./media.testing";
 import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
 import type { TestUser } from "./test.setup";
 import { WORD_CATALOGS } from "./lib/gameWords";
@@ -56,35 +56,34 @@ async function sealedGuess(guesser: Member, roundId: string, text: string, tag: 
 async function storedRows(pair: Pair) {
   return JSON.stringify(await pair.t.run(async (ctx) => [
     await ctx.db.query("games").collect(), await ctx.db.query("game_moves").collect(),
-    await ctx.db.query("game_guesses").collect(), await ctx.db.query("game_used_words").collect(),
+    await ctx.db.query("game_guesses").collect(),
     await ctx.db.query("client_operations").collect(),
   ]));
 }
 
-test("an enrolled drawer gets no server choices and no used words, only the turn to pick on the phone", async () => {
+test("a drawer gets no server choices, only the turn to pick on the phone", async () => {
   const pair = await start();
   const state = await view(pair.alice);
   expect(state.choices).toBeNull();
   expect(state.word_offer).toEqual({ game_id: pair.gameId, turn_number: 1, history: null });
   expect((await view(pair.bob)).word_offer).toBeNull();
-  const rows = await pair.t.run(async (ctx) => ({
-    used: await ctx.db.query("game_used_words").collect(),
-    game: await ctx.db.query("games").first(),
-  }));
-  expect(rows.used).toEqual([]);
-  expect(rows.game?.word_choices).toBeUndefined();
+  const game = await pair.t.run((ctx) => ctx.db.query("games").first());
+  expect((game as Record<string, unknown> | null)?.word_choices).toBeUndefined();
 });
 
-test("an enrolled drawer can't pick a plaintext word, an offered id or a mixed request", async () => {
+test("a drawer can't pick a plaintext word, an offered id or a mixed request", async () => {
   const pair = await start();
   const base = { ...op(), p_game_id: pair.gameId, p_round_id: newUuid() };
-  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...base, p_choice: "custom", p_custom_word: marker }))
-    .rejects.toThrow(/42501/);
-  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...base, p_choice: "easy", p_word_id: "cat" }))
+  // The plaintext arguments no longer exist, so the validator refuses them.
+  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...base, p_choice: "custom", p_custom_word: marker } as never))
+    .rejects.toThrow(/Unexpected field/);
+  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...base, p_choice: "easy", p_word_id: "cat" } as never))
+    .rejects.toThrow(/Unexpected field/);
+  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...base, p_choice: "custom" }))
     .rejects.toThrow(/42501/);
   const sealed = await pickArgs(pair, pair.alice);
-  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...sealed, p_custom_word: marker }))
-    .rejects.toThrow(/42501/);
+  await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...sealed, p_custom_word: marker } as never))
+    .rejects.toThrow(/Unexpected field/);
   await expect(pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, { ...sealed, p_word_tag: "A".repeat(64) }))
     .rejects.toThrow(/42501/);
   expect(await storedRows(pair)).not.toContain(marker);
@@ -121,7 +120,9 @@ test("a sealed round scores by matching keyed codes and never shows a tag, word 
 
   const wrong = await bob.as.mutation(api.drawAndGuess.submit_guess, await sealedGuess(bob, roundId, "zebra", otherTag));
   expect(wrong).toMatchObject({ correct: false, round_state: "drawing" });
-  await expect(bob.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: roundId, p_guess: marker }))
+  await expect(bob.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: roundId, p_guess: marker } as never))
+    .rejects.toThrow(/Unexpected field/);
+  await expect(bob.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: roundId }))
     .rejects.toThrow(/42501/);
   const reused = await sealedGuess(bob, roundId, "zebra", otherTag);
   await bob.as.mutation(api.drawAndGuess.submit_guess, reused);
@@ -188,21 +189,13 @@ test("the drawer's own word history goes back only to the drawer, on their next 
   expect(tags).toEqual([null, null]);
 });
 
-test("an enrolled drawer sends only a protected drawing, and the finished round projects sealed guesses", async () => {
+test("a drawer sends a protected drawing, and the finished round projects sealed guesses", async () => {
   const pair = await start();
-  const { alice, bob, t, coupleId, gameId } = pair;
+  const { alice, bob, t, gameId } = pair;
   const args = await pickArgs(pair, alice);
   const roundId = args.p_round_id;
   await alice.as.mutation(api.drawAndGuess.pick_draw_word, args);
 
-  const plain = await uploadAsset(t, alice, {
-    kind: "game_move", purpose: "game_drawing_payload", mediaType: "drawing_payload", extension: "pkdrawing",
-    mime: "application/octet-stream", parentId: roundId, coupleId, gameId,
-  }).catch(() => null);
-  if (plain) {
-    await expect(alice.as.mutation(api.drawAndGuess.submit_drawing, { ...op(), p_round_id: roundId, p_media_asset_id: plain.assetId }))
-      .rejects.toThrow(/42501/);
-  }
   const drawing = await protectedUpload(pair, {
     purpose: "game_drawing_payload", type: "drawing_payload", kind: "game_move", parentId: roundId,
     pathContext: { game_id: gameId }, audience: "s",

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FunctionArgs } from "convex/server";
 import { api, internal } from "./_generated/api";
+import { encryptedPair, enrollPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { EXQUISITE_CORPSE_IDEAS } from "./lib/exquisiteCorpseIdeas";
-import { endCouple, failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
+import { endCouple, failure, op, photo, sealedReservation, setMediaEnv, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import {
   addDevice,
@@ -14,8 +15,6 @@ import {
   transactionIso,
   transactionNow,
   type TestConvex,
-  type TestCouple,
-  type TestUser,
 } from "./test.setup";
 
 // These tests need the registry line `exquisite_corpse: exquisiteCorpseBackend` in lib/gameRegistry.ts,
@@ -35,22 +34,23 @@ afterEach(() => {
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 const HOUR = 3600;
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser; gameId: string };
+type Setup = Awaited<ReturnType<typeof startGame>>;
+type TestUser = Setup["a"];
 type Purpose = "exquisite_corpse_drawing" | "exquisite_corpse_strip";
 
-/** A couple with devices, settings, and a game. `a` starts. */
-async function startGame(options: { language?: "en" | "nb"; t?: TestConvex } = {}): Promise<Setup> {
+/** A couple with devices, settings, and a game. `a` starts. Both phones seal. */
+async function startGame(options: { language?: "en" | "nb"; t?: TestConvex } = {}) {
   const t = options.t ?? newTest();
-  const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
+  const pair = await enrollPair(t, await createCouple(t));
+  const { alice: a, bob: b } = pair;
   await addDevice(t, a.userId);
   await addDevice(t, b.userId);
   await a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: options.language ?? "en" });
   const { game_id } = await a.as.mutation(api.exquisiteCorpse.ensure_exquisite_corpse_game, {});
-  return { t, couple, a, b, gameId: game_id };
+  return { t, couple: { coupleId: pair.coupleId }, a, b, gameId: game_id };
 }
 
-const view = (user: TestUser) => user.as.query(api.exquisiteCorpse.get_exquisite_corpse, {});
+const view = (user: Pick<TestUser, "as">) => user.as.query(api.exquisiteCorpse.get_exquisite_corpse, {});
 /** The game and the figure in progress, for tests that know both exist. */
 const gameOf = async (user: TestUser) => (await view(user)).game!;
 const currentOf = async (user: TestUser) => (await view(user)).current_figure!;
@@ -72,19 +72,34 @@ function upload(s: Setup, user: TestUser, partId: string, purpose: Purpose) {
 
 type PartSpec = { figureId: string; index: 0 | 1 | 2 | 3; partId?: string; ideaId?: string };
 
+const ideaTextOf = (id: string) =>
+  Object.values(EXQUISITE_CORPSE_IDEAS).flatMap((lists) => Object.values(lists).flat()).find((idea) => idea.id === id)?.text ?? id;
+
+/** The idea on a part's chip, sealed for both phones and bound to the part. */
+async function sealedIdea(user: TestUser, spec: { figureId: string; partId: string; index: number }, revision: string, ideaId: string) {
+  const object = `${spec.figureId}:${spec.partId}:${spec.index}`;
+  return {
+    p_idea_id: await user.seal("creature_idea_id", object, revision, ideaId.padEnd(64), "g"),
+    p_idea_text: await user.seal("creature_idea", object, revision, ideaTextOf(ideaId).padEnd(128), "g"),
+  };
+}
+
 async function prepare(s: Setup, user: TestUser, spec: PartSpec) {
   const partId = spec.partId ?? newUuid();
   const drawing = await upload(s, user, partId, "exquisite_corpse_drawing");
   const strip = spec.index < 3 ? await upload(s, user, partId, "exquisite_corpse_strip") : undefined;
+  const operation = op();
   const args = {
-    ...op(),
+    ...operation,
     p_game_id: s.gameId,
     p_figure_id: spec.figureId,
     p_part_id: partId,
     p_part_index: spec.index,
     p_drawing_media_asset_id: drawing.assetId,
     ...(strip ? { p_strip_media_asset_id: strip.assetId } : {}),
-    ...(spec.ideaId ? { p_idea_id: spec.ideaId } : {}),
+    ...(spec.ideaId
+      ? await sealedIdea(user, { figureId: spec.figureId, partId, index: spec.index }, operation.p_client_operation_id, spec.ideaId)
+      : {}),
   };
   return { partId, drawing, strip, args };
 }
@@ -114,7 +129,7 @@ async function playFigure(
 const signed = (user: TestUser, assetId: string) =>
   user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: assetId, p_expires_in_seconds: 300 });
 
-const favoriteFigure = (user: TestUser, figureId: string, favorited = true) =>
+const favoriteFigure = (user: Pick<TestUser, "as">, figureId: string, favorited = true) =>
   user.as.mutation(api.favorites.set_favorite, { p_kind: "corpse_figure", p_target_id: figureId, p_favorited: favorited });
 
 describe("access", () => {
@@ -137,15 +152,15 @@ describe("access", () => {
   test("another couple cannot send, mark, or star", async () => {
     const s = await startGame();
     const { figureId } = await playFigure(s, s.a, s.b);
-    const other = await createCouple(s.t);
+    const other = (await enrollPair(s.t, await createCouple(s.t))).alice;
     const prepared = await prepare(s, s.b, { figureId: newUuid(), index: 0 });
-    expect((await failure(submit(other.first, prepared.args))).code).toBe("42501");
-    expect((await failure(other.first.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId }))).code).toBe("42501");
+    expect((await failure(submit(other, prepared.args))).code).toBe("42501");
+    expect((await failure(other.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId }))).code).toBe("42501");
     expect(
-      (await failure(other.first.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId, p_name: "Bob" }))).code,
+      (await failure(other.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: figureId, p_name: await other.seal("creature_name", figureId, figureId, "Bob") }))).code,
     ).toBe("42501");
-    expect((await failure(favoriteFigure(other.first, figureId))).code).toBe("23514");
-    expect(await other.first.as.query(api.exquisiteCorpse.get_exquisite_corpse, {})).toMatchObject({ game: null, current_figure: null, recent_figures: [] });
+    expect((await failure(favoriteFigure(other, figureId))).code).toBe("23514");
+    expect(await other.as.query(api.exquisiteCorpse.get_exquisite_corpse, {})).toMatchObject({ game: null, current_figure: null, recent_figures: [] });
     await settle(s);
   });
 
@@ -158,6 +173,7 @@ describe("access", () => {
 
   test("a pending account deletion blocks writes", async () => {
     const s = await startGame();
+    const prepared = await prepare(s, s.a, { figureId: newUuid(), index: 0 });
     await s.t.run(async (ctx) => {
       await ctx.db.insert("account_deletion_jobs", {
         id: newUuid(),
@@ -170,16 +186,7 @@ describe("access", () => {
         updated_at: new Date().toISOString(),
       });
     });
-    const args = {
-      ...op(),
-      p_game_id: s.gameId,
-      p_figure_id: newUuid(),
-      p_part_id: newUuid(),
-      p_part_index: 0,
-      p_drawing_media_asset_id: newUuid(),
-      p_strip_media_asset_id: newUuid(),
-    };
-    expect((await failure(submit(s.a, args))).message).toMatch(/account deletion/);
+    expect((await failure(submit(s.a, prepared.args))).message).toMatch(/account deletion/);
     expect((await failure(s.a.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, { p_figure_id: newUuid() }))).message).toMatch(/account deletion/);
     expect((await failure(favoriteFigure(s.a, newUuid()))).message).toMatch(/account deletion/);
   });
@@ -236,11 +243,11 @@ describe("ensure_exquisite_corpse_game", () => {
 });
 
 describe("ideas", () => {
-  test("the person whose turn it is gets a deck of 12 for the next part, the same on every read", async () => {
+  test("the person whose turn it is gets the catalog for the next part, the same on every read", async () => {
     const s = await startGame();
     const { ideas } = await view(s.a);
-    expect(ideas).toHaveLength(12);
-    expect(new Set(ideas.map((idea: { id: string }) => idea.id)).size).toBe(12);
+    expect(ideas).toHaveLength(50);
+    expect(new Set(ideas.map((idea: { id: string }) => idea.id)).size).toBe(50);
     expect((await view(s.a)).ideas).toEqual(ideas);
     expect((await view(s.b)).ideas).toEqual([]);
     const head = EXQUISITE_CORPSE_IDEAS.en.head.map((idea) => idea.id);
@@ -252,7 +259,7 @@ describe("ideas", () => {
     await send(s, s.a, { figureId: newUuid(), index: 0 });
     expect((await view(s.a)).ideas).toEqual([]);
     const { ideas } = await view(s.b);
-    expect(ideas).toHaveLength(12);
+    expect(ideas).toHaveLength(50);
     const body = EXQUISITE_CORPSE_IDEAS.en.body.map((idea) => idea.id);
     expect(ideas.every((idea: { id: string }) => body.includes(idea.id))).toBe(true);
     await settle(s);
@@ -262,7 +269,7 @@ describe("ideas", () => {
     const s = await startGame();
     await s.b.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
     const { ideas } = await view(s.a);
-    expect(ideas).toHaveLength(12);
+    expect(ideas).toHaveLength(50);
     const nbHead = EXQUISITE_CORPSE_IDEAS.nb.head.map((idea) => idea.id);
     expect(ideas.every((idea: { id: string }) => nbHead.includes(idea.id))).toBe(true);
   });
@@ -271,44 +278,33 @@ describe("ideas", () => {
     const s = await startGame();
     const idea = EXQUISITE_CORPSE_IDEAS.en.head[0];
     const figureId = newUuid();
-    await send(s, s.a, { figureId, index: 0, ideaId: idea.id });
+    const head = await send(s, s.a, { figureId, index: 0, ideaId: idea.id });
     await send(s, s.b, { figureId, index: 1 });
+    const shown = { id: head.args.p_idea_id, text: head.args.p_idea_text };
 
-    expect((await currentOf(s.a)).parts[0].idea).toEqual({ id: idea.id, text: idea.text });
+    expect((await currentOf(s.a)).parts[0].idea).toEqual(shown);
     expect((await currentOf(s.b)).parts[0].idea).toBeNull();
 
     await send(s, s.a, { figureId, index: 2 });
     await send(s, s.b, { figureId, index: 3 });
     const parts = (await view(s.b)).recent_figures[0].parts;
-    expect(parts.map((part: { idea: unknown }) => part.idea)).toEqual([{ id: idea.id, text: idea.text }, null, null, null]);
+    expect(parts.map((part: { idea: unknown }) => part.idea)).toEqual([shown, null, null, null]);
     await settle(s);
   });
 
-  test("an idea from the other language's list is accepted and keeps its own text", async () => {
-    const s = await startGame({ language: "en" });
-    const norwegian = EXQUISITE_CORPSE_IDEAS.nb.head[0];
-    const english = EXQUISITE_CORPSE_IDEAS.en.head[0];
-    expect(EXQUISITE_CORPSE_IDEAS.en.head.some((idea) => idea.id === norwegian.id)).toBe(false);
-    const first = await send(s, s.a, { figureId: newUuid(), index: 0, ideaId: norwegian.id });
-    expect((await currentOf(s.a)).parts[0].idea).toEqual({ id: norwegian.id, text: norwegian.text });
-
-    // The same the other way round, once the language changed and the next figure starts with the partner.
-    await send(s, s.b, { figureId: first.args.p_figure_id, index: 1 });
-    await send(s, s.a, { figureId: first.args.p_figure_id, index: 2 });
-    await send(s, s.b, { figureId: first.args.p_figure_id, index: 3 });
-    await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "nb" });
-    await send(s, s.b, { figureId: newUuid(), index: 0, ideaId: english.id });
-    expect((await currentOf(s.b)).parts[0].idea).toEqual({ id: english.id, text: english.text });
-    await settle(s);
-  });
-
-  test("an unknown idea, or one that belongs to another part, is refused", async () => {
+  test("an idea that is not sealed, or half of one, is refused and nothing is stored", async () => {
     const s = await startGame();
     const figureId = newUuid();
-    const unknown = await prepare(s, s.a, { figureId, index: 0, ideaId: "head-not-on-any-list" });
-    expect((await failure(submit(s.a, unknown.args))).code).toBe("22023");
-    const wrongPart = await prepare(s, s.a, { figureId, index: 0, ideaId: EXQUISITE_CORPSE_IDEAS.en.body[0].id });
-    expect((await failure(submit(s.a, wrongPart.args))).code).toBe("22023");
+    const prepared = await prepare(s, s.a, { figureId, index: 0, ideaId: EXQUISITE_CORPSE_IDEAS.en.head[0].id });
+    const { p_idea_text: _text, ...halfAnIdea } = prepared.args;
+    for (const args of [
+      { ...prepared.args, p_idea_id: EXQUISITE_CORPSE_IDEAS.en.head[0].id },
+      { ...prepared.args, p_idea_text: EXQUISITE_CORPSE_IDEAS.en.head[0].text },
+      halfAnIdea,
+    ]) {
+      expect((await failure(submit(s.a, args))).code).toBe("42501");
+    }
+    expect(await s.t.run((ctx) => ctx.db.query("exquisite_corpse_parts").collect())).toHaveLength(0);
     expect((await gameOf(s.a)).version).toBe(1);
   });
 });
@@ -348,7 +344,7 @@ describe("submit_exquisite_corpse_part", () => {
     expect(finished.recent_figures[0]).toMatchObject({ id: figureId, number: 1, starter_user_id: s.a.userId });
     expect(finished.recent_figures[0].finished_at).not.toBeNull();
     expect(finished.recent_figures[0].parts.map((part: { id: string }) => part.id)).toEqual([head.partId, body.partId, legs.partId, feet.partId]);
-    expect((await view(s.b)).ideas).toHaveLength(12);
+    expect((await view(s.b)).ideas).toHaveLength(50);
     expect((await view(s.a)).ideas).toEqual([]);
 
     const next = newUuid();
@@ -385,7 +381,7 @@ describe("submit_exquisite_corpse_part", () => {
     expect((await currentOf(s.a)).parts[0]).toMatchObject({
       drawing_media_asset_id: head.drawing.assetId,
       strip_media_asset_id: head.strip!.assetId,
-      idea: { id: idea.id, text: idea.text },
+      idea: { id: head.args.p_idea_id, text: head.args.p_idea_text },
     });
 
     // The body drawer's own part is hidden from the head drawer in the same way.
@@ -499,16 +495,13 @@ describe("submit_exquisite_corpse_part", () => {
     await bad({ p_drawing_media_asset_id: good.strip!.assetId });
     await bad({ p_strip_media_asset_id: good.drawing.assetId });
     // An upload that was reserved but never finished.
-    const [reserved] = await s.a.as.mutation(api.media.create_pending_media_upload, {
-      ...op(),
+    const [reserved] = await s.a.as.mutation(api.media.create_pending_media_upload, await sealedReservation(s.a, s.couple.coupleId, {
       p_reserved_parent_kind: "exquisite_corpse_part",
       p_reserved_parent_id: partId,
       p_upload_purpose: "exquisite_corpse_drawing",
       p_media_type: "drawing_payload",
-      p_file_extension: "pkdrawing",
-      p_couple_id: s.couple.coupleId,
       p_path_context: { game_id: s.gameId },
-    });
+    }));
     await bad({ p_drawing_media_asset_id: reserved.media_asset_id });
     await bad({ p_drawing_media_asset_id: newUuid() });
 
@@ -526,7 +519,8 @@ describe("submit_exquisite_corpse_part", () => {
     expect((await outbox(s.t)).filter((row) => row.kind === "game_turn_ready")).toHaveLength(1);
     expect((await gameOf(s.a)).version).toBe(2);
 
-    const changed = await failure(submit(s.a, { ...prepared.args, p_idea_id: EXQUISITE_CORPSE_IDEAS.en.head[0].id }));
+    const otherIdea = await sealedIdea(s.a, { figureId, partId: prepared.partId, index: 0 }, prepared.args.p_client_operation_id, EXQUISITE_CORPSE_IDEAS.en.head[0].id);
+    const changed = await failure(submit(s.a, { ...prepared.args, ...otherIdea }));
     expect(changed).toMatchObject({ code: "23505", message: expect.stringMatching(/replay hash mismatch/) });
     const otherStrip = await upload(s, s.a, prepared.partId, "exquisite_corpse_strip");
     expect((await failure(submit(s.a, { ...prepared.args, p_strip_media_asset_id: otherStrip.assetId }))).code).toBe("23505");
@@ -562,24 +556,21 @@ describe("media", () => {
     const strip = await upload(s, s.a, partId, "exquisite_corpse_strip");
     for (const file of [drawing, strip]) {
       expect(file.bucket).toBe("game-drawings");
-      expect(file.storagePath).toBe(`${s.couple.coupleId}/${s.gameId}/parts/${partId}/${file.assetId}.pkdrawing`);
+      expect(file.storagePath).toBe(`${s.couple.coupleId}/${s.gameId}/parts/${partId}/${file.assetId}.bin`);
     }
 
     const stranger = await createCouple(s.t);
-    const reserve = (user: TestUser, coupleId: string, gameId?: string, patch: { p_reserved_parent_kind?: string; p_upload_purpose?: string } = {}) =>
-      user.as.mutation(api.media.create_pending_media_upload, {
-        ...op(),
+    const outsider = (await enrollPair(s.t, stranger)).alice;
+    const reserve = async (user: TestUser, coupleId: string, gameId?: string, patch: { p_reserved_parent_kind?: string; p_upload_purpose?: string } = {}) =>
+      user.as.mutation(api.media.create_pending_media_upload, await sealedReservation(user, coupleId, {
         p_reserved_parent_kind: "exquisite_corpse_part",
-        p_reserved_parent_id: newUuid(),
         p_upload_purpose: "exquisite_corpse_drawing",
         p_media_type: "drawing_payload",
-        p_file_extension: "pkdrawing",
-        p_couple_id: coupleId,
         ...(gameId ? { p_path_context: { game_id: gameId } } : {}),
         ...patch,
-      });
+      }));
     expect((await failure(reserve(s.a, s.couple.coupleId))).message).toMatch(/require a game id/);
-    expect((await failure(reserve(stranger.first, stranger.coupleId, s.gameId))).code).toBe("42501");
+    expect((await failure(reserve(outsider, stranger.coupleId, s.gameId))).code).toBe("42501");
     expect((await failure(reserve(s.a, stranger.coupleId, s.gameId))).code).toBe("42501");
     expect((await failure(reserve(s.a, s.couple.coupleId, newUuid()))).code).toBe("42501");
     // The kind and the purpose go together.
@@ -590,7 +581,7 @@ describe("media", () => {
   test("the partner reads a strip at once, a drawing only after the figure is finished, and the drawer always", async () => {
     const s = await startGame();
     const figureId = newUuid();
-    const stranger = await createCouple(s.t);
+    const stranger = (await enrollPair(s.t, await createCouple(s.t))).alice;
     const head = await prepare(s, s.a, { figureId, index: 0 });
     // Nothing is attached yet, so nobody else can read either file.
     expect((await failure(signed(s.b, head.strip!.assetId))).code).toBe("42501");
@@ -603,7 +594,7 @@ describe("media", () => {
     expect((await failure(signed(s.b, head.drawing.assetId))).code).toBe("42501");
     for (const assetId of [head.strip!.assetId, head.drawing.assetId]) {
       expect(await signed(s.a, assetId)).toHaveLength(1);
-      expect((await failure(signed(stranger.first, assetId))).code).toBe("42501");
+      expect((await failure(signed(stranger, assetId))).code).toBe("42501");
     }
 
     const body = await send(s, s.b, { figureId, index: 1 });
@@ -616,7 +607,7 @@ describe("media", () => {
       expect(await signed(user, head.drawing.assetId)).toHaveLength(1);
       expect(await signed(user, body.drawing.assetId)).toHaveLength(1);
     }
-    expect((await failure(signed(stranger.first, head.drawing.assetId))).code).toBe("42501");
+    expect((await failure(signed(stranger, head.drawing.assetId))).code).toBe("42501");
     await settle(s);
   });
 
@@ -637,6 +628,7 @@ describe("media", () => {
 });
 
 describe("reveal seen", () => {
+  const sealedName = (user: TestUser, figureId: string, name: string) => user.seal("creature_name", figureId, figureId, name);
   const seen = (user: TestUser, figureId: string, name?: string) =>
     user.as.mutation(api.exquisiteCorpse.mark_exquisite_corpse_reveal_seen, {
       p_figure_id: figureId,
@@ -649,10 +641,11 @@ describe("reveal seen", () => {
     const mine = (user: TestUser) => view(user).then((data) => data.recent_figures[0].my_reveal_seen_at);
     expect(await mine(s.a)).toBeNull();
 
-    const first = await seen(s.b, figureId, "Bob");
-    expect(first).toEqual({ figure_id: figureId, reveal_seen_at: await transactionIso(s.t), name: "Bob" });
+    const bob = await sealedName(s.b, figureId, "Bob");
+    const first = await seen(s.b, figureId, bob);
+    expect(first).toEqual({ figure_id: figureId, reveal_seen_at: await transactionIso(s.t), name: bob, named_by_user_id: s.b.userId });
     tick(60);
-    expect(await seen(s.b, figureId, "Bob")).toEqual(first);
+    expect(await seen(s.b, figureId, bob)).toEqual(first);
     expect(await mine(s.b)).toBe(first.reveal_seen_at);
     expect(await mine(s.a)).toBeNull();
 
@@ -677,46 +670,50 @@ describe("reveal seen", () => {
     const { figureId } = await playFigure(s, s.a, s.b);
     expect((await view(s.a)).recent_figures[0].name).toBeNull();
 
-    expect(await seen(s.b, figureId, "  Sir   Wiggles\n")).toMatchObject({ name: "Sir Wiggles" });
+    const name = await sealedName(s.b, figureId, "Sir Wiggles");
+    expect(await seen(s.b, figureId, name)).toMatchObject({ name, named_by_user_id: s.b.userId });
     for (const user of [s.a, s.b]) {
-      expect((await view(user)).recent_figures[0].name).toBe("Sir Wiggles");
-      expect((await user.as.query(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: figureId }))?.name).toBe("Sir Wiggles");
+      expect((await view(user)).recent_figures[0].name).toBe(name);
+      expect((await user.as.query(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: figureId }))?.name).toBe(name);
     }
     await favoriteFigure(s.a, figureId);
     const saved = await s.a.as.query(api.favorites.get_favorite_summaries, { p_items: [{ kind: "corpse_figure", target_id: figureId }] });
-    expect(saved.map((row) => row.summary)).toMatchObject([{ number: 1, title: "Sir Wiggles" }]);
+    expect(saved.map((row) => row.summary)).toMatchObject([{ number: 1, title: name }]);
     await settle(s);
   });
 
-  test("the feet drawer cannot move on without a name, or with an empty or too long one", async () => {
+  test("the feet drawer cannot move on without a name, or with one that is not sealed", async () => {
     const s = await startGame();
     const { figureId } = await playFigure(s, s.a, s.b);
-    for (const name of [undefined, "", "  \n ", "a".repeat(41), "😀".repeat(41)]) {
-      expect((await failure(seen(s.b, figureId, name))).code).toBe("23514");
+    expect((await failure(seen(s.b, figureId))).code).toBe("23514");
+    for (const name of ["Bob", "", await sealedName(s.a, figureId, "Bob"), await s.b.seal("creature_name", figureId, newUuid(), "Bob"), await s.b.seal("creature_name", figureId, figureId, "")]) {
+      expect((await failure(seen(s.b, figureId, name))).code).toBe("42501");
     }
     expect((await view(s.b)).recent_figures[0]).toMatchObject({ name: null, my_reveal_seen_at: null });
-    expect(await seen(s.b, figureId, "😀".repeat(40))).toMatchObject({ name: "😀".repeat(40) });
+    expect(await seen(s.b, figureId, await sealedName(s.b, figureId, "😀".repeat(40)))).toMatchObject({ name: expect.stringMatching(/^p1\./) });
     await settle(s);
   });
 
   test("a retry with another name keeps the first name", async () => {
     const s = await startGame();
     const { figureId } = await playFigure(s, s.a, s.b);
-    const first = await seen(s.b, figureId, "Bob");
+    const bob = await sealedName(s.b, figureId, "Bob");
+    const first = await seen(s.b, figureId, bob);
     tick(60);
-    expect(await seen(s.b, figureId, "Robert")).toEqual(first);
+    expect(await seen(s.b, figureId, await sealedName(s.b, figureId, "Robert"))).toEqual(first);
     expect(await seen(s.b, figureId)).toEqual(first);
-    expect((await view(s.a)).recent_figures[0].name).toBe("Bob");
+    expect((await view(s.a)).recent_figures[0].name).toBe(bob);
     await settle(s);
   });
 
   test("the partner who did not draw the feet cannot name the creature", async () => {
     const s = await startGame();
     const { figureId } = await playFigure(s, s.a, s.b);
-    expect((await failure(seen(s.a, figureId, "Bob"))).code).toBe("22023");
+    expect((await failure(seen(s.a, figureId, await sealedName(s.a, figureId, "Bob")))).code).toBe("22023");
     expect(await seen(s.a, figureId)).toMatchObject({ name: null });
-    expect(await seen(s.b, figureId, "Bob")).toMatchObject({ name: "Bob" });
-    expect(await seen(s.a, figureId)).toMatchObject({ name: "Bob" });
+    const bob = await sealedName(s.b, figureId, "Bob");
+    expect(await seen(s.b, figureId, bob)).toMatchObject({ name: bob });
+    expect(await seen(s.a, figureId)).toMatchObject({ name: bob });
     await settle(s);
   });
 });
@@ -772,8 +769,7 @@ describe("history", () => {
     }
     expect(numbers(await history(s.a, { starredOnly: true }))).toEqual([1]);
     expect(numbers(await history(s.b, { starredOnly: true }))).toEqual([]);
-    const idea = EXQUISITE_CORPSE_IDEAS.en.head[0];
-    expect((await history(s.a)).figures[1].parts[0].idea).toEqual({ id: idea.id, text: idea.text });
+    expect((await history(s.a)).figures[1].parts[0].idea).toEqual({ id: one.head.args.p_idea_id, text: one.head.args.p_idea_text });
     await settle(s);
   });
 
@@ -829,7 +825,7 @@ describe("history", () => {
     const done = await playFigure(s, s.a, s.b);
     const open = newUuid();
     await send(s, s.b, { figureId: open, index: 0 });
-    const byId = (user: TestUser, id: string) => user.as.query(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: id });
+    const byId = (user: Pick<TestUser, "as">, id: string) => user.as.query(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: id });
     const listed = (await history(s.a)).figures.find((figure) => figure.id === done.figureId);
     expect(listed).toBeDefined();
     expect(await byId(s.a, done.figureId)).toEqual(listed);
@@ -896,7 +892,7 @@ describe("pushes", () => {
     // The payload holds ids only. It never names a drawing, a strip, or an idea.
     for (const row of rows) {
       const text = JSON.stringify(row);
-      for (const secret of [head.drawing.assetId, head.strip!.assetId, legs.drawing.assetId, feet.drawing.assetId, EXQUISITE_CORPSE_IDEAS.en.head[0].text]) {
+      for (const secret of [head.drawing.assetId, head.strip!.assetId, legs.drawing.assetId, feet.drawing.assetId, EXQUISITE_CORPSE_IDEAS.en.head[0].text, head.args.p_idea_id, head.args.p_idea_text]) {
         expect(text).not.toContain(secret);
       }
     }

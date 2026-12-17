@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { rulesFor } from "./lib/boardGameStore";
 import { movers, replay, type BoardGameKind } from "./lib/boardGames";
 import { newUuid } from "./lib/ids";
@@ -22,14 +23,16 @@ afterEach(() => {
 const tick = (seconds = 10) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 const nowIso = () => new Date().toISOString();
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser; byId: Record<string, TestUser> };
+type Player = Awaited<ReturnType<typeof enrollPair>>["alice"];
+type Mover = TestUser & { seal?: Player["seal"] };
+type Setup = { t: TestConvex; couple: TestCouple; a: Player; b: Player; byId: Record<string, Player> };
 type View = Awaited<ReturnType<typeof ensure>>;
 
-/** A couple with game settings. `a` is the first partner. */
+/** An enrolled couple with game settings. `a` is the first partner. */
 async function startCouple(): Promise<Setup> {
   const t = newTest();
   const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
+  const { alice: a, bob: b } = await enrollPair(t, couple);
   await a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "en" });
   return { t, couple, a, b, byId: { [a.userId]: a, [b.userId]: b } };
 }
@@ -47,19 +50,26 @@ async function gameOf(user: TestUser, kind: BoardGameKind): Promise<View> {
   return found;
 }
 
-function move(
-  user: TestUser,
-  game: Pick<View, "id" | "version">,
-  cell: number,
-  extra: { p_stake?: string | null; p_ludo_color?: "pink" | "lavender" | "gold" | "sky" | null } = {},
-) {
-  return user.as.mutation(api.boardGames.make_move, {
-    ...op(),
-    p_game_id: game.id,
-    p_expected_version: game.version,
-    p_move: cell,
-    ...extra,
-  });
+type MoveExtra = { p_stake?: string | null; p_ludo_color?: "pink" | "lavender" | "gold" | "sky" | null };
+type Numbered = Pick<View, "id" | "version" | "game_number">;
+
+/** A stake as the phone seals it: for this game number, under the move's operation id. */
+function sealedStake(user: Mover, game: Pick<View, "id" | "game_number">, revision: string, text: string) {
+  if (!user.seal) throw new Error("this player has no keys");
+  return user.seal("board_stake", `${game.id}:${game.game_number}`, revision, text);
+}
+
+async function moveArgs(user: Mover, game: Numbered, cell: number, extra: MoveExtra = {}) {
+  const operation = op();
+  const { p_stake, ...rest } = extra;
+  const stake = p_stake == null
+    ? {}
+    : { p_stake: await sealedStake(user, game, operation.p_client_operation_id, p_stake), p_game_number: game.game_number };
+  return { ...operation, p_game_id: game.id, p_expected_version: game.version, p_move: cell, ...rest, ...stake };
+}
+
+async function move(user: Mover, game: Numbered, cell: number, extra: MoveExtra = {}) {
+  return await user.as.mutation(api.boardGames.make_move, await moveArgs(user, game, cell, extra));
 }
 
 function rematch(user: TestUser, game: Pick<View, "id" | "version">) {
@@ -455,7 +465,7 @@ describe("refused moves", () => {
 
   test("an unknown game is 40001, so a move queued before a restore of the server is dropped", async () => {
     const s = await startCouple();
-    expect((await failure(move(s.a, { id: newUuid(), version: 1 }, 3))).code).toBe("40001");
+    expect((await failure(move(s.a, { id: newUuid(), version: 1, game_number: 1 }, 3))).code).toBe("40001");
     expect((await failure(rematch(s.a, { id: newUuid(), version: 1 }))).code).toBe("40001");
   });
 });
@@ -582,12 +592,15 @@ describe("Ludo colors", () => {
 });
 
 describe("stakes", () => {
-  test("the starter sets a stake with the first move, trimmed", async () => {
+  test("the starter sets a sealed stake with the first move, and both partners read the same envelope", async () => {
     const s = await startCouple();
     const game = await ensure(s.a, "connect_four");
-    const afterFirst = await move(s.a, game, 3, { p_stake: "  Loser makes coffee \n " });
-    expect(afterFirst).toMatchObject({ stake: "Loser makes coffee", stake_by_user_id: s.a.userId });
-    expect(await gameOf(s.b, "connect_four")).toMatchObject({ stake: "Loser makes coffee", stake_by_user_id: s.a.userId });
+    const afterFirst = await move(s.a, game, 3, { p_stake: "Loser makes coffee" });
+    expect(afterFirst).toMatchObject({ stake: expect.stringMatching(/^p1\./), stake_by_user_id: s.a.userId, stake_revision: expect.any(String) });
+    expect(unsealed(afterFirst.stake!)).toBe("Loser makes coffee");
+    const stored = (await gameRows(s.t))[0];
+    expect([stored.stake, stored.stake_revision]).toEqual([afterFirst.stake, afterFirst.stake_revision]);
+    expect(await gameOf(s.b, "connect_four")).toMatchObject({ stake: afterFirst.stake, stake_by_user_id: s.a.userId });
   });
 
   test("the stake stays through the game and the result", async () => {
@@ -595,7 +608,7 @@ describe("stakes", () => {
     const game = await ensure(s.a, "connect_four");
     const first = await move(s.a, game, 0, { p_stake: "Dinner" });
     const done = await playMoves(s, first, CONNECT_FOUR_WIN.slice(1));
-    expect(done).toMatchObject({ status: "finished", stake: "Dinner", stake_by_user_id: s.a.userId });
+    expect(done).toMatchObject({ status: "finished", stake: first.stake, stake_revision: first.stake_revision, stake_by_user_id: s.a.userId });
   });
 
   test("the partner cannot set a stake", async () => {
@@ -618,42 +631,59 @@ describe("stakes", () => {
     const game = await ensure(s.b, "connect_four");
     expect(game.first_user_id).toBe(s.b.userId);
     expect((await failure(move(s.a, game, 3, { p_stake: "Dinner" }))).code).toBe("42501");
-    expect(await move(s.b, game, 3, { p_stake: "Dinner" })).toMatchObject({ stake: "Dinner", stake_by_user_id: s.b.userId });
+    const set = await move(s.b, game, 3, { p_stake: "Dinner" });
+    expect(set).toMatchObject({ stake_by_user_id: s.b.userId });
+    expect(unsealed(set.stake!)).toBe("Dinner");
   });
 
-  test("a stake is at most 60 characters", async () => {
+  test("a stake is at most 240 bytes", async () => {
     const s = await startCouple();
     const long = await ensure(s.a, "connect_four");
-    expect(await failure(move(s.a, long, 3, { p_stake: "x".repeat(61) }))).toEqual({ code: "23514", message: "that stake is not allowed" });
+    expect((await failure(move(s.a, long, 3, { p_stake: "x".repeat(241) }))).code).toBe("42501");
     expect((await gameOf(s.a, "connect_four")).moves).toEqual([]);
-    expect(await move(s.a, long, 3, { p_stake: "x".repeat(60) })).toMatchObject({ stake: "x".repeat(60) });
+    expect(unsealed((await move(s.a, long, 3, { p_stake: "x".repeat(240) })).stake!)).toBe("x".repeat(240));
 
-    // Characters are counted, not UTF-16 units. A pizza is two units.
+    // Sixty pizzas are 240 bytes, and a sixty-first is too much.
     const emoji = await ensure(s.a, "dots_and_boxes");
-    expect((await failure(move(s.a, emoji, 0, { p_stake: "🍕".repeat(61) }))).code).toBe("23514");
-    expect(await move(s.a, emoji, 0, { p_stake: "🍕".repeat(60) })).toMatchObject({ stake: "🍕".repeat(60) });
+    expect((await failure(move(s.a, emoji, 0, { p_stake: "🍕".repeat(61) }))).code).toBe("42501");
+    expect(unsealed((await move(s.a, emoji, 0, { p_stake: "🍕".repeat(60) })).stake!)).toBe("🍕".repeat(60));
   });
 
-  test("a stake cannot hold a line break", async () => {
+  test("a stake that is not sealed for this game number and this move is refused and stored nowhere", async () => {
     const s = await startCouple();
     const game = await ensure(s.a, "connect_four");
-    for (const text of ["Dinner\nand a movie", "Dinner\r\nand", "a\u2028b", "a\u2029b"]) {
-      expect(await failure(move(s.a, game, 3, { p_stake: text }))).toEqual({ code: "23514", message: "that stake is not allowed" });
-    }
-    expect((await gameOf(s.a, "connect_four")).moves).toEqual([]);
+    const good = await moveArgs(s.a, game, 3, { p_stake: "Dinner" });
+    const revision = good.p_client_operation_id;
+    const { p_game_number: _number, ...withoutNumber } = good;
+    const sealedFor = (user: Player, id: string, number: number, at = revision, text = "Dinner", audience: "s" | "p" = "s") =>
+      user.seal("board_stake", `${id}:${number}`, at, text, audience);
+    const variants = [
+      { ...good, p_stake: "Dinner" },
+      withoutNumber,
+      { ...good, p_game_number: 2 },
+      { ...good, p_game_number: 0 },
+      { ...good, p_stake: await sealedFor(s.a, game.id, 2) },
+      { ...good, p_stake: await sealedFor(s.a, newUuid(), 1) },
+      { ...good, p_stake: await sealedFor(s.a, game.id, 1, newUuid()) },
+      { ...good, p_stake: await sealedFor(s.a, game.id, 1, revision, "Dinner", "p") },
+      { ...good, p_stake: await sealedFor(s.b, game.id, 1) },
+      { ...good, p_stake: await s.a.seal("board_mark", `${game.id}:1`, revision, "Dinner") },
+      { ...good, p_stake: await sealedFor(s.a, game.id, 1, revision, "") },
+      { ...good, p_stake: null },
+    ];
+    for (const args of variants) expect((await failure(s.a.as.mutation(api.boardGames.make_move, args))).code).toBe("42501");
+    expect(await gameOf(s.a, "connect_four")).toMatchObject({ moves: [], stake: null, version: game.version });
+    expect((await gameRows(s.t)).map((row) => [row.moves, row.stake])).toEqual([[[], undefined]]);
+    // A game number without a stake is half a stake.
+    expect((await failure(s.a.as.mutation(api.boardGames.make_move, { ...withoutNumber, p_stake: null, p_game_number: 1 }))).code).toBe("42501");
   });
 
-  test("an empty or blank stake means none", async () => {
+  test("no stake means none", async () => {
     const s = await startCouple();
-    for (const [index, kind] of (["connect_four", "dots_and_boxes", "ultimate_tic_tac_toe"] as const).entries()) {
-      const game = await ensure(s.a, kind);
-      const stake = [null, "", "   \n "][index];
-      const after = await move(s.a, game, 0, { p_stake: stake });
+    for (const kind of ["connect_four", "dots_and_boxes", "ultimate_tic_tac_toe"] as const) {
+      const after = await move(s.a, await ensure(s.a, kind), 0, { p_stake: null });
       expect(after).toMatchObject({ stake: null, stake_by_user_id: null, moves: [0] });
     }
-    const game = await ensure(s.a, "connect_four");
-    const second = await move(s.b, game, 1, { p_stake: "" });
-    expect(second.stake).toBeNull();
   });
 
   test("a stake does not save a move the rules refuse", async () => {
@@ -682,7 +712,7 @@ describe("client operations", () => {
   test("a retry after the relationship ended is refused and returns nothing", async () => {
     const s = await startCouple();
     const game = await ensure(s.a, "connect_four");
-    const args = { ...op(), p_game_id: game.id, p_expected_version: game.version, p_move: 3, p_stake: "Dinner" };
+    const args = await moveArgs(s.a, game, 3, { p_stake: "Dinner" });
     await s.a.as.mutation(api.boardGames.make_move, args);
     await endCouple(s.t, s.couple.coupleId, s.b.userId);
     expect((await failure(s.a.as.mutation(api.boardGames.make_move, args))).code).toBe("42501");
@@ -693,7 +723,8 @@ describe("client operations", () => {
     const game = await ensure(s.a, "connect_four");
     const args = { ...op(), p_game_id: game.id, p_expected_version: game.version, p_move: 3 };
     await s.a.as.mutation(api.boardGames.make_move, args);
-    for (const changed of [{ p_move: 4 }, { p_expected_version: 5 }, { p_stake: "Dinner" }, { p_ludo_color: "gold" as const }]) {
+    const stake = { p_stake: await sealedStake(s.a, game, args.p_client_operation_id, "Dinner"), p_game_number: game.game_number };
+    for (const changed of [{ p_move: 4 }, { p_expected_version: 5 }, stake, { p_ludo_color: "gold" as const }]) {
       expect(await failure(s.a.as.mutation(api.boardGames.make_move, { ...args, ...changed }))).toEqual({
         code: "23505",
         message: "client operation replay hash mismatch",
@@ -777,8 +808,8 @@ describe("history", () => {
       moves: ULTIMATE_WIN,
       winner_user_id: s.b.userId,
       win_line: [1, 4, 7],
-      stake: "Dinner",
-      stake_revision: null,
+      stake: withStake.stake,
+      stake_revision: withStake.stake_revision,
       started_at: started,
       finished_at: done.finished_at,
     };
@@ -883,8 +914,8 @@ describe("start_rematch", () => {
         moves: CONNECT_FOUR_WIN,
         winner_user_id: s.a.userId,
         win_line: [14, 21, 28, 35],
-        stake: "Dinner",
-        stake_revision: null,
+        stake: withStake.stake,
+        stake_revision: withStake.stake_revision,
         photo_media_asset_id: null,
         finished_at: done.finished_at,
       },
@@ -962,20 +993,22 @@ describe("start_rematch", () => {
 
 describe("hidden photo", () => {
   /** Creates a memory with one uploaded photo and returns its ids. */
-  async function addMemoryPhoto(s: Setup, owner = s.a) {
-    const up = await uploadAsset(s.t, owner, photo(s.couple.coupleId));
+  async function addPhotoFor(t: TestConvex, owner: Player, coupleId: string) {
+    const up = await uploadAsset(t, owner, photo(coupleId));
     const memoryId = newUuid();
+    const write = op();
     await owner.as.mutation(api.memories.create_memory, {
-      ...op(),
+      ...write,
       p_memory_id: memoryId,
-      p_title: "Beach weekend",
+      p_title: await owner.seal("memory_title", memoryId, write.p_client_operation_id, "Beach weekend"),
       p_memory_date: "2026-10-01",
       p_note_body: null,
       p_media_asset_ids: [up.assetId],
     });
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
     return { memoryId, assetId: up.assetId };
   }
+  const addMemoryPhoto = (s: Setup, owner = s.a) => addPhotoFor(s.t, owner, s.couple.coupleId);
 
   test("a couple without photos gets none, in every kind", async () => {
     const s = await startCouple();
@@ -1031,15 +1064,7 @@ describe("hidden photo", () => {
   test("another couple's photos are never picked", async () => {
     const s = await startCouple();
     const other = await createCouple(s.t);
-    const up = await uploadAsset(s.t, other.first, photo(other.coupleId));
-    await other.first.as.mutation(api.memories.create_memory, {
-      ...op(),
-      p_memory_id: newUuid(),
-      p_title: "Theirs",
-      p_memory_date: "2026-10-01",
-      p_note_body: null,
-      p_media_asset_ids: [up.assetId],
-    });
+    await addPhotoFor(s.t, (await enrollPair(s.t, other)).alice, other.coupleId);
     expect((await ensure(s.a, "dots_and_boxes")).photo_media_asset_id).toBeNull();
   });
 
@@ -1087,51 +1112,66 @@ describe("hidden photo", () => {
 });
 
 describe("marks", () => {
-  const MARK = "aGVsbG8=";
+  /** A mark as the phone seals it: for its own user id and a fresh revision, shared with the couple. */
+  const sealMark = async (user: Player, text: string, revision = newUuid()) => ({
+    p_drawing: await user.seal("board_mark", user.userId, revision, text),
+    p_revision: revision,
+  });
+  const setMark = (user: Player, mark: { p_drawing: string; p_revision: string } | { p_drawing: null }) =>
+    user.as.mutation(api.boardGames.set_board_game_mark, mark);
 
   test("a mark saves, updates and clears", async () => {
     const s = await startCouple();
     const timestamp = await transactionClock(s.t);
-    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK })).toEqual({ updated_at: timestamp(nowIso()) });
-    expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: { drawing: MARK, drawing_revision: null, updated_at: timestamp(nowIso()) }, partner: null });
+    const one = await sealMark(s.a, "hello");
+    expect(await setMark(s.a, one)).toEqual({ updated_at: timestamp(nowIso()) });
+    expect(await marks(s.a)).toEqual({
+      user_id: s.a.userId,
+      mine: { drawing: one.p_drawing, drawing_revision: one.p_revision, updated_at: timestamp(nowIso()) },
+      partner: null,
+    });
+    expect(unsealed((await marks(s.a)).mine!.drawing)).toBe("hello");
     const created = timestamp(nowIso());
 
     tick();
-    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "AAAA" })).toEqual({ updated_at: nowIso() });
-    expect((await marks(s.a)).mine).toEqual({ drawing: "AAAA", drawing_revision: null, updated_at: nowIso() });
+    const two = await sealMark(s.a, "again");
+    expect(await setMark(s.a, two)).toEqual({ updated_at: nowIso() });
+    expect((await marks(s.a)).mine).toEqual({ drawing: two.p_drawing, drawing_revision: two.p_revision, updated_at: nowIso() });
     const rows = await s.t.run((ctx) => ctx.db.query("board_game_marks").collect());
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ couple_id: s.couple.coupleId, user_id: s.a.userId, created_at: created, updated_at: nowIso() });
 
-    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null })).toBeNull();
+    expect(await setMark(s.a, { p_drawing: null })).toBeNull();
     expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: null, partner: null });
     expect(await s.t.run((ctx) => ctx.db.query("board_game_marks").collect())).toEqual([]);
-    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null })).toBeNull();
+    expect(await setMark(s.a, { p_drawing: null })).toBeNull();
   });
 
   test("saving the same mark again writes nothing, and changes stop at the hourly limit", async () => {
     const s = await startCouple();
-    const first = await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
+    const one = await sealMark(s.a, "one");
+    const two = await sealMark(s.a, "two");
+    const first = await setMark(s.a, one);
     tick();
-    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK })).toEqual(first);
-    for (let index = 1; index < 30; index += 1) {
-      await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: index % 2 === 0 ? MARK : "AAAA" });
-    }
-    const refused = await failure(s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "BBBB" }));
+    expect(await setMark(s.a, one)).toEqual(first);
+    for (let index = 1; index < 30; index += 1) await setMark(s.a, index % 2 === 0 ? one : two);
+    const refused = await failure(setMark(s.a, await sealMark(s.a, "three")));
     expect(refused.code).toBe("53300");
-    expect((await marks(s.a)).mine?.drawing).toBe("AAAA");
+    expect((await marks(s.a)).mine?.drawing).toBe(two.p_drawing);
   });
 
   test("the partner sees my mark as theirs, and each keeps their own", async () => {
     const s = await startCouple();
-    const first = await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
+    const markA = await sealMark(s.a, "a");
+    const markB = await sealMark(s.b, "b");
+    const first = await setMark(s.a, markA);
     tick();
-    const second = await s.b.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "AAAA" });
-    const mineA = { drawing: MARK, drawing_revision: null, updated_at: first!.updated_at };
-    const mineB = { drawing: "AAAA", drawing_revision: null, updated_at: second!.updated_at };
+    const second = await setMark(s.b, markB);
+    const mineA = { drawing: markA.p_drawing, drawing_revision: markA.p_revision, updated_at: first!.updated_at };
+    const mineB = { drawing: markB.p_drawing, drawing_revision: markB.p_revision, updated_at: second!.updated_at };
     expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: mineA, partner: mineB });
     expect(await marks(s.b)).toEqual({ user_id: s.b.userId, mine: mineB, partner: mineA });
-    await s.b.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null });
+    await setMark(s.b, { p_drawing: null });
     expect((await marks(s.a)).partner).toBeNull();
     expect((await marks(s.a)).mine).toEqual(mineA);
   });
@@ -1139,42 +1179,46 @@ describe("marks", () => {
   test("another couple's marks stay apart", async () => {
     const s = await startCouple();
     const other = await createCouple(s.t);
-    await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
+    await setMark(s.a, await sealMark(s.a, "mine"));
     expect(await marks(other.first)).toEqual({ user_id: other.first.userId, mine: null, partner: null });
   });
 
-  test("a mark that is not base64 is refused", async () => {
+  test("a mark that is not sealed for its owner and this revision is refused and stored nowhere", async () => {
     const s = await startCouple();
-    await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
-    for (const bad of ["", "not base64!", "abc", "aGVsbG8", "AA=A", "A===", "====", "aGVs bG8=", "aGVsbG8=\n", "aGVs-G8_"]) {
-      expect(await failure(s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: bad }))).toEqual({
-        code: "23514",
-        message: "that mark is not allowed",
-      });
-    }
-    expect((await marks(s.a)).mine?.drawing).toBe(MARK);
+    const kept = await sealMark(s.a, "kept");
+    await setMark(s.a, kept);
+    const revision = newUuid();
+    const sealedAs = (user: Player, over: { kind?: string; object?: string; revision?: string; text?: string; audience?: "s" | "p" }) =>
+      user.seal(over.kind ?? "board_mark", over.object ?? s.a.userId, over.revision ?? revision, over.text ?? "bad", over.audience ?? "s");
+    const variants: { p_drawing: string; p_revision?: string }[] = [
+      { p_drawing: "aGVsbG8=", p_revision: revision },
+      { p_drawing: "", p_revision: revision },
+      { p_drawing: await sealedAs(s.a, {}) },
+      { p_drawing: await sealedAs(s.a, {}), p_revision: newUuid() },
+      { p_drawing: await sealedAs(s.a, { text: "" }), p_revision: revision },
+      { p_drawing: await sealedAs(s.a, { audience: "p" }), p_revision: revision },
+      { p_drawing: await sealedAs(s.a, { object: s.b.userId }), p_revision: revision },
+      { p_drawing: await sealedAs(s.a, { kind: "board_stake" }), p_revision: revision },
+      { p_drawing: await sealedAs(s.b, {}), p_revision: revision },
+    ];
+    for (const args of variants) expect((await failure(s.a.as.mutation(api.boardGames.set_board_game_mark, args))).code).toBe("42501");
+    expect((await failure(s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null, p_revision: revision }))).code).toBe("42501");
+    expect((await marks(s.a)).mine?.drawing).toBe(kept.p_drawing);
   });
 
-  test("a mark is at most 48 KB once decoded", async () => {
+  test("a mark is at most 48 KB", async () => {
     const s = await startCouple();
-    // 65536 base64 characters decode to exactly 49152 bytes.
-    const biggest = "A".repeat(65536);
     const timestamp = await transactionClock(s.t);
-    expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: biggest })).toEqual({ updated_at: timestamp(nowIso()) });
-    // One more byte needs 65540 characters.
-    const tooBig = "A".repeat(65540);
-    expect(await failure(s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: tooBig }))).toEqual({
-      code: "23514",
-      message: "that mark is not allowed",
-    });
-    expect((await marks(s.a)).mine?.drawing).toBe(biggest);
-    // Padding shortens the decoded size: this is 65536 characters and 49150 bytes.
-    expect((await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: `${"A".repeat(65532)}AA==` }))?.updated_at).toBe(timestamp(nowIso()));
+    const biggest = await sealMark(s.a, "A".repeat(48 * 1024));
+    expect(await setMark(s.a, biggest)).toEqual({ updated_at: timestamp(nowIso()) });
+    const tooBig = await sealMark(s.a, "A".repeat(48 * 1024 + 1));
+    expect((await failure(setMark(s.a, tooBig))).code).toBe("42501");
+    expect((await marks(s.a)).mine?.drawing).toBe(biggest.p_drawing);
   });
 
   test("a mark does not need a started game", async () => {
     const s = await startCouple();
-    await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
+    await setMark(s.a, await sealMark(s.a, "hello"));
     expect(await gameRows(s.t)).toEqual([]);
   });
 });
@@ -1184,11 +1228,11 @@ describe("marks", () => {
 const ALL_KINDS = ["connect_four", "dots_and_boxes", "ultimate_tic_tac_toe", "ludo"] as const;
 const deepLink = (kind: BoardGameKind) => `paeonia://games/${kind.replaceAll("_", "-")}`;
 
-/** A couple whose partners both have a push device, so pushes reach the outbox. `locale` is the second partner's. */
-async function startPushCouple(locale?: string): Promise<Setup> {
+/** A couple whose partners both have a push device, so pushes reach the outbox. */
+async function startPushCouple(): Promise<Setup> {
   const s = await startCouple();
   await addDevice(s.t, s.a.userId);
-  await addDevice(s.t, s.b.userId, { locale });
+  await addDevice(s.t, s.b.userId);
   return s;
 }
 
@@ -1221,6 +1265,7 @@ describe("pushes", () => {
       deeplink: "paeonia://games/connect-four",
     });
     expect(JSON.stringify(row)).not.toContain("Dinner");
+    expect(JSON.stringify(row)).not.toContain(first.stake!);
 
     await move(s.b, first, 4);
     expect(await turnsOf(s, "game_turn_ready")).toEqual([
@@ -1253,16 +1298,15 @@ describe("pushes", () => {
   });
 
   test.each([
-    ["connect_four", CONNECT_FOUR_WIN, "Four in a Row"],
-    ["dots_and_boxes", DOTS_AND_BOXES_WIN, "Dots and Boxes"],
-    ["ultimate_tic_tac_toe", ULTIMATE_WIN, "Ultimate Tic-Tac-Toe"],
-    ["ludo", LUDO_WIN, "Ludo"],
-  ] as const)("%s: the move that ends the game queues one result push for the partner instead of a turn push", async (kind, moves, gameName) => {
+    ["connect_four", CONNECT_FOUR_WIN],
+    ["dots_and_boxes", DOTS_AND_BOXES_WIN],
+    ["ultimate_tic_tac_toe", ULTIMATE_WIN],
+    ["ludo", LUDO_WIN],
+  ] as const)("%s: the move that ends the game queues one result push for the partner instead of a turn push", async (kind, moves) => {
     const s = await startPushCouple();
     const players = movers(rulesFor(kind), moves)!;
     const finisher = players.at(-1) === 1 ? s.a : s.b;
     const receiver = finisher === s.a ? s.b : s.a;
-    const title = `${finisher === s.a ? "First Partner" : "Second Partner"} finished your game of ${gameName}`;
     const game = await ensure(s.a, kind);
     const beforeLast = await playMoves(s, game, moves.slice(0, -1));
     expect(await pushesOf(s.t, "game_result")).toEqual([]);
@@ -1273,7 +1317,8 @@ describe("pushes", () => {
     expect((await turnsOf(s, "game_turn_ready")).filter(([, token]) => token === turn)).toEqual([]);
     const [row, ...rest] = await pushesOf(s.t, "game_result");
     expect(rest).toEqual([]);
-    expect(row).toMatchObject({ recipient_user_id: receiver.userId, title, body: "See how it ended." });
+    expect(row).toMatchObject({ recipient_user_id: receiver.userId });
+    expect([row.title, row.body]).toEqual([undefined, undefined]);
     expect(row.payload).toEqual({
       type: "game_result",
       game_kind: kind,
@@ -1295,21 +1340,6 @@ describe("pushes", () => {
     await playMoves(s, await ensure(s.a, "connect_four"), CONNECT_FOUR_DRAW);
     const rows = await pushesOf(s.t, "game_result");
     expect(rows.map((row) => row.recipient_user_id)).toEqual([receiver.userId]);
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("pushes are in the recipient's language", async () => {
-    const s = await startPushCouple("nb-NO");
-    const game = await ensure(s.a, "connect_four");
-    await playMoves(s, game, CONNECT_FOUR_WIN);
-    const [turn] = await pushesOf(s.t, "game_turn_ready");
-    expect(turn).toMatchObject({ recipient_user_id: s.b.userId, title: "Din tur i Fire på rad", body: "Gjør trekket ditt." });
-    const [result] = await pushesOf(s.t, "game_result");
-    expect(result).toMatchObject({
-      recipient_user_id: s.b.userId,
-      title: "First Partner avsluttet spillet deres i Fire på rad",
-      body: "Se hvordan det endte.",
-    });
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -1623,8 +1653,12 @@ describe("relationship end", () => {
     const s = await startCouple();
     for (const kind of ALL_KINDS) await move(s.a, await ensure(s.a, kind), OPENING_MOVE[kind]);
     await playMoves(s, await gameOf(s.a, "connect_four"), CONNECT_FOUR_WIN.slice(1));
-    await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "aGVsbG8=" });
-    await s.b.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "AAAA" });
+    for (const user of [s.a, s.b]) {
+      const revision = newUuid();
+      await user.as.mutation(api.boardGames.set_board_game_mark, {
+        p_drawing: await user.seal("board_mark", user.userId, revision, "hello"), p_revision: revision,
+      });
+    }
     return s;
   }
 

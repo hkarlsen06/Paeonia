@@ -75,10 +75,14 @@ async function storage(p: Pair) {
 }
 
 describe("encrypted Piccante", () => {
-  test("a new couple's round is encrypted and refuses plaintext and misbound hides", async () => {
+  test("a round is encrypted and refuses plaintext and misbound hides", async () => {
     const s = await setup();
     await s.alice.as.mutation(api.piccante.choose_piccante_size, { ...await s.args(s.alice), p_size: 3 });
-    expect((await failure(s.alice.as.mutation(api.piccante.hide_piccante_chili, { ...await s.args(s.alice), p_tile: 0, p_note: NOTE }))).code).toBe("42501");
+    // The plaintext arguments no longer exist, and a hide without a sealed one is refused by the validator.
+    await expect(s.alice.as.mutation(api.piccante.hide_piccante_chili, { ...await s.args(s.alice), p_tile: 0, p_note: NOTE } as never))
+      .rejects.toThrow(/Unexpected field|Missing required field/);
+    await expect(s.alice.as.mutation(api.piccante.hide_piccante_chili, await s.args(s.alice) as never))
+      .rejects.toThrow(/Missing required field/);
     const operation = newUuid();
     const good = (await sealedHide(s.alice, s.gameId, 1, 3, 4, operation)).hide;
     const send = (hide: typeof good, id = operation) => failure(s.alice.as.mutation(api.piccante.hide_piccante_chili,
@@ -165,20 +169,16 @@ describe("encrypted Piccante", () => {
     expect(hidden!.sealed).toMatchObject({ openings: [], results: [], mine: null, pending_bite: null });
   });
 
-  test("a legacy round with hidden choices is never shown to an encrypted account and restarts keeping the score", async () => {
+  test("a round the server can't tell is sealed is never shown and takes no move", async () => {
     const s = await setup();
     await s.t.run(async ctx => {
       const game = await ctx.db.query("piccante_games").first();
-      const state = { ...newPiccanteState(s.alice.userId, s.bob.userId, 3, nowIso()), phase: "biting" as const, size: 3,
-        turn_user_id: s.bob.userId, chilis: [{ tile: 2, user_id: s.alice.userId, note: NOTE }, { tile: 6, user_id: s.bob.userId }] };
+      const state = { ...newPiccanteState(s.alice.userId, s.bob.userId, 3, nowIso()), sealed: undefined, phase: "biting" as const,
+        size: 3, turn_user_id: s.bob.userId };
       await ctx.db.patch(game!._id, { state, wins_by_user: { [s.alice.userId]: 2 }, games_finished: 2 });
     });
     expect((await view(s.bob)).game).toBeNull();
     expect((await failure(s.bob.as.mutation(api.piccante.bite_piccante_chocolate, { ...op(), p_game_id: s.gameId, p_expected_version: 1, p_tile: 0 }))).code).toBe("42501");
-    const restarted = await s.bob.as.mutation(api.piccante.ensure_piccante_game, {});
-    expect(restarted.game).toMatchObject({ game_number: 4, phase: "choosing", partner_wins: 2 });
-    expect(JSON.stringify(restarted)).not.toContain(NOTE);
-    expect((await s.t.run(ctx => ctx.db.query("piccante_games").first()))!.state.sealed).toBe(true);
   });
 });
 

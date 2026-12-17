@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { encryptedPair, enrollPair } from "./encryption.testHelpers";
 import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex } from "./test.setup";
+import { coupleMac, paddedWord, wordTagsFor, type CoupleMac } from "./wordGames.testHelpers";
 
 const START = Date.parse("2026-10-10T12:00:00.000Z");
 
@@ -23,36 +25,56 @@ afterEach(async () => {
 
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
-type Setup = { t: TestConvex; couple: TestCouple; a: TestUser; b: TestUser; gameId: string };
+type Setup = Awaited<ReturnType<typeof startGame>>;
+type Member = Setup["a"];
 
-/** A couple with devices and a game in play. `a` started it. */
-async function startGame(): Promise<Setup> {
-  const t = newTest();
+/** The MAC key of each partner's couple, which both phones derive from the epoch. */
+const macs = new Map<string, CoupleMac>();
+/** The envelope the server holds for each word locked in, by round and person. */
+const sealed = new Map<string, string>();
+const sealedWord = (user: Member, roundId: string) => sealed.get(`${roundId}:${user.userId}`);
+
+/** A couple with devices and a game in play. `a` started it. Both phones seal. */
+async function startGame() {
+  const pair = await encryptedPair();
+  const { t, alice: a, bob: b } = pair;
   scheduled = t;
-  const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
+  const mac = coupleMac();
+  macs.set(a.userId, mac);
+  macs.set(b.userId, mac);
   await addDevice(t, a.userId);
   await addDevice(t, b.userId);
   const { game_id } = await a.as.mutation(api.mindMeld.start_mind_meld_game, {});
-  return { t, couple, a, b, gameId: game_id };
+  return { t, couple: { coupleId: pair.coupleId }, a, b, gameId: game_id };
 }
 
-const view = (user: TestUser) => user.as.query(api.mindMeld.get_mind_meld, {});
-const lock = (user: TestUser, roundId: string, word: string, args = op()) =>
-  user.as.mutation(api.mindMeld.lock_mind_meld_word, { ...args, p_round_id: roundId, p_word: word });
-const count = (user: TestUser, roundId: string) => user.as.mutation(api.mindMeld.count_mind_meld_round, { p_round_id: roundId });
-const restart = (user: TestUser, gameId: string) => user.as.mutation(api.mindMeld.restart_mind_meld, { p_game_id: gameId });
-const history = (user: TestUser, limit = 30, before: number | null = null) =>
+const view = (user: Pick<Member, "as">) => user.as.query(api.mindMeld.get_mind_meld, {});
+
+/** What the phone sends to lock in a word: the sealed word and the keyed tags that decide the outcome. */
+async function lockRequest(user: Member, roundId: string, word: string, args = op()) {
+  const word_tags = await wordTagsFor(macs.get(user.userId)!, roundId, user.userId, word);
+  const p_word = await user.seal("mind_meld_word", roundId, args.p_client_operation_id, paddedWord(word), "g");
+  return { ...args, p_round_id: roundId, p_word, p_word_tags: word_tags };
+}
+const lock = async (user: Member, roundId: string, word: string, args = op()) => {
+  const request = await lockRequest(user, roundId, word, args);
+  const result = await user.as.mutation(api.mindMeld.lock_mind_meld_word, request);
+  sealed.set(`${roundId}:${user.userId}`, request.p_word);
+  return result;
+};
+const count = (user: Member, roundId: string) => user.as.mutation(api.mindMeld.count_mind_meld_round, { p_round_id: roundId });
+const restart = (user: Member, gameId: string) => user.as.mutation(api.mindMeld.restart_mind_meld, { p_game_id: gameId });
+const history = (user: Pick<Member, "as">, limit = 30, before: number | null = null) =>
   user.as.query(api.mindMeld.get_mind_meld_history, { p_before_game_number: before, p_limit: limit });
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
-async function current(user: TestUser) {
+async function current(user: Member) {
   const data = await view(user);
   return data.current!;
 }
 
 /** The open round of the game in play. */
-async function openRound(user: TestUser) {
+async function openRound(user: Member) {
   const round = (await current(user)).rounds.at(-1)!;
   expect(round.state).toBe("open");
   return round;
@@ -88,14 +110,15 @@ describe("access", () => {
   test("another couple cannot touch a game, a round, or a word", async () => {
     const s = await startGame();
     const round = await openRound(s.a);
-    const other = await createCouple(s.t);
-    expect((await failure(lock(other.first, round.id, "ocean"))).code).toBe("42501");
-    expect((await failure(count(other.first, round.id))).code).toBe("42501");
-    expect((await failure(other.first.as.mutation(api.mindMeld.mark_mind_meld_reveal_seen, { p_round_id: round.id }))).code).toBe("42501");
-    expect((await failure(other.first.as.mutation(api.mindMeld.mark_mind_meld_end_seen, { p_game_id: s.gameId }))).code).toBe("42501");
-    expect((await failure(restart(other.first, s.gameId))).code).toBe("42501");
-    expect((await failure(lock(other.first, newUuid(), "ocean"))).code).toBe("42501");
-    expect((await other.first.as.query(api.mindMeld.get_mind_meld, {})).current).toBeNull();
+    const other = (await enrollPair(s.t, await createCouple(s.t))).alice;
+    macs.set(other.userId, coupleMac());
+    expect((await failure(lock(other, round.id, "ocean"))).code).toBe("42501");
+    expect((await failure(count(other, round.id))).code).toBe("42501");
+    expect((await failure(other.as.mutation(api.mindMeld.mark_mind_meld_reveal_seen, { p_round_id: round.id }))).code).toBe("42501");
+    expect((await failure(other.as.mutation(api.mindMeld.mark_mind_meld_end_seen, { p_game_id: s.gameId }))).code).toBe("42501");
+    expect((await failure(restart(other, s.gameId))).code).toBe("42501");
+    expect((await failure(lock(other, newUuid(), "ocean"))).code).toBe("42501");
+    expect((await other.as.query(api.mindMeld.get_mind_meld, {})).current).toBeNull();
   });
 
   test("a partner who left cannot play after the relationship ends", async () => {
@@ -133,7 +156,7 @@ describe("start_mind_meld_game", () => {
   test("starts game 1 with an open round 1, and repeating it returns the same game", async () => {
     const t = newTest();
     scheduled = t;
-    const { first: a, second: b } = await createCouple(t);
+    const { alice: a, bob: b } = await enrollPair(t, await createCouple(t));
     expect(await view(a)).toMatchObject({ current: null, previous: null, stats: { melds: 0, fewest_rounds: null, games: 0 } });
 
     const started = await a.as.mutation(api.mindMeld.start_mind_meld_game, {});
@@ -191,11 +214,12 @@ describe("lock_mind_meld_word", () => {
     const s = await startGame();
     const round = await openRound(s.a);
     const locked = await lock(s.a, round.id, "  Volcano ");
+    const volcano = sealedWord(s.a, round.id)!;
     const timestamp = await transactionClock(s.t);
     expect(locked).toEqual({ round_id: round.id, round_state: "open", outcome: null, game_state: "playing", locked_at: timestamp(new Date(START).toISOString()) });
 
     const mine = (await current(s.a)).rounds[0];
-    expect(mine).toMatchObject({ my_word: "Volcano", my_locked_at: locked.locked_at, partner_locked: false, partner_word: null });
+    expect(mine).toMatchObject({ my_word: volcano, my_locked_at: locked.locked_at, partner_locked: false, partner_word: null });
     const theirs = (await current(s.b)).rounds[0];
     expect(theirs).toMatchObject({
       state: "open",
@@ -205,9 +229,8 @@ describe("lock_mind_meld_word", () => {
       partner_locked_at: locked.locked_at,
       partner_word: null,
     });
-    expect(JSON.stringify(await view(s.b))).not.toContain("Volcano");
-    expect(JSON.stringify(await view(s.b)).toLowerCase()).not.toContain("volcano");
-    expect(JSON.stringify(await history(s.b))).not.toContain("Volcano");
+    expect(JSON.stringify(await view(s.b))).not.toContain(volcano);
+    expect(JSON.stringify(await history(s.b))).not.toContain(volcano);
   });
 
   test("the second lock-in reveals both words to both partners", async () => {
@@ -215,8 +238,8 @@ describe("lock_mind_meld_word", () => {
     const { round, result } = await playRound(s, "Ocean", "Sushi");
     expect(result).toMatchObject({ round_id: round.id, round_state: "revealed", outcome: "miss", game_state: "playing" });
     for (const [user, mine, theirs] of [
-      [s.a, "Ocean", "Sushi"],
-      [s.b, "Sushi", "Ocean"],
+      [s.a, sealedWord(s.a, round.id), sealedWord(s.b, round.id)],
+      [s.b, sealedWord(s.b, round.id), sealedWord(s.a, round.id)],
     ] as const) {
       const shown = (await current(user)).rounds[0];
       expect(shown).toMatchObject({
@@ -278,27 +301,6 @@ describe("lock_mind_meld_word", () => {
     expect((await view(s.a)).stats).toEqual({ melds: 1, fewest_rounds: 10, games: 1 });
   });
 
-  test("a word either partner said in a revealed round cannot be used again", async () => {
-    const s = await startGame();
-    await playRound(s, "Ocean", "Sushi");
-    const round = await openRound(s.a);
-    const used = "that word was already used in this game";
-    for (const [user, word] of [
-      [s.a, "ocean"],
-      [s.a, "OCEAN "],
-      [s.a, "sushi"],
-      [s.b, "o cean"],
-      [s.b, "Sushi"],
-    ] as const) {
-      expect((await failure(lock(user, round.id, word))).message).toBe(used);
-    }
-    expect((await failure(lock(s.a, round.id, "ocean"))).code).toBe("23514");
-    expect((await current(s.a)).rounds[1].my_word).toBeNull();
-    // A near miss of an earlier word is fine.
-    await lock(s.a, round.id, "oceans");
-    expect((await current(s.a)).rounds[1].my_word).toBe("oceans");
-  });
-
   test("the partner's word in the open round is not a repeat, so the couple can meld", async () => {
     const s = await startGame();
     await playRound(s, "Ocean", "Sushi");
@@ -315,30 +317,16 @@ describe("lock_mind_meld_word", () => {
     expect(result.outcome).toBe("match");
   });
 
-  test("refuses words that break the rules", async () => {
+  test("a word that is not sealed, or has no tags to compare, is refused and stored nowhere", async () => {
     const s = await startGame();
     const round = await openRound(s.a);
-    const length = "word must be 1 to 30 characters in at most three words";
-    const cases: [string, string][] = [
-      ["", length],
-      ["   ", length],
-      ["a".repeat(31), length],
-      ["one two three four", length],
-      ["12345", "word must contain a letter"],
-      ["- - -", "word must contain a letter"],
-      ["wow!", "word has characters that are not allowed"],
-      ["a_b", "word has characters that are not allowed"],
-      ["smile 😀", "word has characters that are not allowed"],
-    ];
-    for (const [word, message] of cases) {
-      const error = await failure(lock(s.a, round.id, word));
-      expect(error).toEqual({ code: "23514", message });
+    const valid = await lockRequest(s.a, round.id, "ocean");
+    const { p_word_tags: _tags, ...untagged } = valid;
+    for (const request of [{ ...valid, p_word: "ocean" }, { ...valid, p_word: "" }, { ...valid, ...op() }, untagged]) {
+      expect((await failure(s.a.as.mutation(api.mindMeld.lock_mind_meld_word, request))).code).toBe("42501");
     }
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_words").collect())).toHaveLength(0);
-    // Letters of any alphabet, a phrase, and a hyphen are fine, with single spaces stored.
-    await lock(s.a, round.id, "  New    York ");
-    await lock(s.b, round.id, "дом-2");
-    expect((await current(s.a)).rounds[0]).toMatchObject({ my_word: "New York", partner_word: "дом-2" });
+    expect((await current(s.a)).rounds[0].my_word).toBeNull();
   });
 
   test("a word of another alphabet reveals and compares", async () => {
@@ -353,7 +341,7 @@ describe("lock_mind_meld_word", () => {
     await lock(s.a, round.id, "ocean");
     const again = await failure(lock(s.a, round.id, "sea"));
     expect(again).toEqual({ code: "23505", message: "you already locked in a word this round" });
-    expect((await current(s.a)).rounds[0].my_word).toBe("ocean");
+    expect((await current(s.a)).rounds[0].my_word).toBe(sealedWord(s.a, round.id));
     await lock(s.b, round.id, "sushi");
     expect((await failure(lock(s.b, round.id, "rice"))).message).toBe("this round is already finished");
   });
@@ -361,16 +349,18 @@ describe("lock_mind_meld_word", () => {
   test("a replay of the same operation returns the stored result and does not lock in twice", async () => {
     const s = await startGame();
     const round = await openRound(s.a);
-    const args = op();
-    const first = await lock(s.a, round.id, "ocean", args);
-    expect(await lock(s.a, round.id, " ocean ", args)).toEqual(first);
+    const request = await lockRequest(s.a, round.id, "ocean");
+    const send = (body: typeof request) => s.a.as.mutation(api.mindMeld.lock_mind_meld_word, body);
+    const first = await send(request);
+    expect(await send(request)).toEqual(first);
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_words").collect())).toHaveLength(1);
     expect(await s.t.run((ctx) => ctx.db.query("couple_activity_events").collect())).toHaveLength(1);
-    expect((await failure(lock(s.a, round.id, "Ocean", args))).message).toContain("replay hash mismatch");
+    const changed = await lockRequest(s.a, round.id, "Ocean", op(request.p_client_operation_id));
+    expect((await failure(send(changed))).message).toContain("replay hash mismatch");
 
     // The stored result stays what the first call saw, even after the round revealed.
     await lock(s.b, round.id, "sushi");
-    expect(await lock(s.a, round.id, "ocean", args)).toEqual(first);
+    expect(await send(request)).toEqual(first);
   });
 
   test("a bad round id is refused", async () => {
@@ -382,7 +372,9 @@ describe("lock_mind_meld_word", () => {
   test("accepts an uppercase round id", async () => {
     const s = await startGame();
     const round = await openRound(s.a);
-    const locked = await lock(s.a, round.id.toUpperCase(), "ocean");
+    // The phone seals for the lowercase id, which the server compares after normalizing the argument.
+    const request = { ...await lockRequest(s.a, round.id, "ocean"), p_round_id: round.id.toUpperCase() };
+    const locked = await s.a.as.mutation(api.mindMeld.lock_mind_meld_word, request);
     expect(locked.round_id).toBe(round.id);
   });
 });
@@ -401,7 +393,7 @@ describe("count_mind_meld_round", () => {
     const game = await current(s.b);
     expect(game).toMatchObject({ state: "melded", end_reason: null, ended_at: new Date().toISOString(), meld_number: 1 });
     expect(game.rounds).toHaveLength(1);
-    expect(game.rounds[0]).toMatchObject({ outcome: "near", counted_by_user_id: s.a.userId, my_word: "dogs", partner_word: "dog" });
+    expect(game.rounds[0]).toMatchObject({ outcome: "near", counted_by_user_id: s.a.userId, my_word: sealedWord(s.b, round.id), partner_word: sealedWord(s.a, round.id) });
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_words").collect())).toHaveLength(2);
     expect(await s.t.run((ctx) => ctx.db.query("mind_meld_rounds").collect())).toHaveLength(1);
     expect((await view(s.a)).stats).toEqual({ melds: 1, fewest_rounds: 1, games: 1 });
@@ -483,7 +475,7 @@ describe("streak", () => {
   test("a refused lock-in does not count", async () => {
     const s = await startGame();
     const round = await openRound(s.a);
-    await failure(lock(s.a, round.id, "wow!"));
+    await failure(lock(s.b, "not-a-uuid", "wow"));
     await lock(s.a, round.id, "ocean");
     await failure(lock(s.a, round.id, "sea"));
     expect(await s.t.run((ctx) => ctx.db.query("couple_activity_events").collect())).toHaveLength(1);
@@ -743,7 +735,7 @@ describe("restart_mind_meld", () => {
       my_end_seen_at: null,
     });
     // b's word for the open round is b's own and the other side never learns it.
-    expect(data.previous!.rounds[1]).toMatchObject({ state: "open", my_word: "salt", partner_word: null, partner_locked: false });
+    expect(data.previous!.rounds[1]).toMatchObject({ state: "open", my_word: sealedWord(s.b, open.id), partner_word: null, partner_locked: false });
     expect((await view(s.a)).previous).toBeNull();
 
     tick(30);
@@ -754,12 +746,14 @@ describe("restart_mind_meld", () => {
 
   test("the word locked in for the open round is never revealed", async () => {
     const s = await startGame();
-    await lock(s.a, (await openRound(s.a)).id, "secret");
+    const open = await openRound(s.a);
+    await lock(s.a, open.id, "secret");
+    const secret = sealedWord(s.a, open.id)!;
     await restart(s.b, s.gameId);
     const old = (await history(s.b)).games[0];
     expect(old).toMatchObject({ id: s.gameId, state: "ended", end_reason: "restart", rounds: [] });
-    expect(JSON.stringify(await history(s.b))).not.toContain("secret");
-    expect(JSON.stringify(await view(s.b))).not.toContain("secret");
+    expect(JSON.stringify(await history(s.b))).not.toContain(secret);
+    expect(JSON.stringify(await view(s.b))).not.toContain(secret);
     expect((await view(s.a)).previous).toMatchObject({ id: s.gameId });
     expect(JSON.stringify((await view(s.a)).previous!.rounds[0].partner_word)).toBe("null");
   });
@@ -807,7 +801,7 @@ describe("seen marks", () => {
   test("a reveal is seen per person and keeps the first time", async () => {
     const s = await startGame();
     const { round } = await playRound(s, "ocean", "sushi");
-    const mark = (user: TestUser) => user.as.mutation(api.mindMeld.mark_mind_meld_reveal_seen, { p_round_id: round.id });
+    const mark = (user: Member) => user.as.mutation(api.mindMeld.mark_mind_meld_reveal_seen, { p_round_id: round.id });
 
     const first = await mark(s.a);
     const timestamp = await transactionClock(s.t);
@@ -833,7 +827,7 @@ describe("seen marks", () => {
 
   test("an ending is seen per person and keeps the first time", async () => {
     const s = await startGame();
-    const mark = (user: TestUser) => user.as.mutation(api.mindMeld.mark_mind_meld_end_seen, { p_game_id: s.gameId });
+    const mark = (user: Member) => user.as.mutation(api.mindMeld.mark_mind_meld_end_seen, { p_game_id: s.gameId });
     expect((await failure(mark(s.a))).code).toBe("23514");
     await playRound(s, "fish", "fish");
 
@@ -976,15 +970,16 @@ describe("get_mind_meld_history", () => {
     expect(result.games.some((game) => game.id === third)).toBe(false);
 
     const [ended, melded] = result.games;
-    expect(ended).toMatchObject({ game_number: 2, ended_by_user_id: s.b.userId, rounds: [{ round_number: 1, my_word: "salt", partner_word: "pepper", outcome: "miss", counted_by_user_id: null }] });
+    const word = (user: Member, round: { id: string }) => sealedWord(user, round.id);
+    expect(ended).toMatchObject({ game_number: 2, ended_by_user_id: s.b.userId, rounds: [{ round_number: 1, my_word: word(s.a, ended.rounds[0]), partner_word: word(s.b, ended.rounds[0]), outcome: "miss", counted_by_user_id: null }] });
     expect(ended.ended_at).toBeTruthy();
-    expect(melded.rounds.map(({ id, ...round }) => [typeof id, round])).toEqual([
-      ["string", { round_number: 1, my_word: "ocean", partner_word: "sushi", outcome: "miss", counted_by_user_id: null }],
-      ["string", { round_number: 2, my_word: "fish", partner_word: "fish", outcome: "match", counted_by_user_id: null }],
+    expect(melded.rounds.map((round) => [round.round_number, round.my_word === word(s.a, round), round.partner_word === word(s.b, round), round.outcome, round.counted_by_user_id])).toEqual([
+      [1, true, true, "miss", null],
+      [2, true, true, "match", null],
     ]);
 
     const theirs = await history(s.b);
-    expect(theirs.games[1].rounds[0]).toMatchObject({ my_word: "sushi", partner_word: "ocean" });
+    expect(theirs.games[1].rounds[0]).toMatchObject({ my_word: word(s.b, theirs.games[1].rounds[0]), partner_word: word(s.a, theirs.games[1].rounds[0]) });
   });
 
   test("shows a counted near miss with who counted it", async () => {
@@ -992,7 +987,10 @@ describe("get_mind_meld_history", () => {
     const { round } = await playRound(s, "dog", "dogs");
     await count(s.b, round.id);
     expect((await history(s.a)).games[0].rounds).toEqual([
-      { id: round.id, round_number: 1, my_word: "dog", partner_word: "dogs", outcome: "near", counted_by_user_id: s.b.userId },
+      expect.objectContaining({
+        id: round.id, round_number: 1, my_word: sealedWord(s.a, round.id), partner_word: sealedWord(s.b, round.id),
+        outcome: "near", counted_by_user_id: s.b.userId,
+      }),
     ]);
   });
 

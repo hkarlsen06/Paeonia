@@ -1,17 +1,6 @@
 import type { ConvexError } from "convex/values";
 import { describe, expect, test } from "vitest";
-import {
-  canEndAt,
-  CHOICE_COUNT,
-  lineUsesDare,
-  mustEndAt,
-  normalizeDareWord,
-  pickChoices,
-  requireStoryLine,
-  seededRandom,
-  STORY_OPENINGS,
-  STORY_WORDS,
-} from "./storyChain";
+import { canEndAt, mustEndAt, STORY_OPENINGS, STORY_WORDS } from "./storyChain";
 import type { GameLanguage } from "./gameWords";
 import { collapseWhitespace, requireGameTitle } from "./text";
 
@@ -106,8 +95,8 @@ describe.each(LANGUAGES)("dare words %s", (language) => {
     expect(bad).toEqual([]);
   });
 
-  test("is accepted by the dare word rules", () => {
-    expect(words.filter((word) => normalizeDareWord(word.text) !== word.text)).toEqual([]);
+  test("is one lowercase word of 2 to 20 letters, as a dare word must be", () => {
+    expect(words.filter((word) => !/^\p{L}{2,20}$/u.test(word.text) || word.text !== word.text.toLowerCase().normalize("NFC"))).toEqual([]);
   });
 });
 
@@ -144,44 +133,6 @@ describe("collapseWhitespace", () => {
   });
 });
 
-describe("requireStoryLine", () => {
-  const message = "story line must be 2 to 240 characters";
-
-  test("returns the normalized text", () => {
-    expect(requireStoryLine("  Hunden   løp\nhjem. ")).toBe("Hunden løp hjem.");
-    expect(requireStoryLine("ok")).toBe("ok");
-  });
-
-  test.each([["", "empty"], ["a", "one character"], ["  a \n ", "one character with spaces"]])(
-    "rejects %j (%s)",
-    (input) => {
-      expect(failure(() => requireStoryLine(input)).data).toEqual({ code: "23514", message });
-    },
-  );
-
-  test("accepts 240 characters and rejects 241", () => {
-    expect(requireStoryLine("a".repeat(240))).toBe("a".repeat(240));
-    expect(failure(() => requireStoryLine("a".repeat(241))).data).toEqual({ code: "23514", message });
-  });
-
-  test("counts emoji as one character each", () => {
-    const emoji240 = "😀".repeat(240);
-    expect(requireStoryLine(emoji240)).toBe(emoji240);
-    expect(failure(() => requireStoryLine("😀".repeat(241))).data).toEqual({ code: "23514", message });
-    expect(failure(() => requireStoryLine("😀")).data).toEqual({ code: "23514", message });
-    expect(requireStoryLine("😀😀")).toBe("😀😀");
-  });
-
-  test("counts the length after whitespace collapses", () => {
-    const line = `${"a".repeat(120)}\n\n\n\n${"b".repeat(119)}`;
-    expect(requireStoryLine(line)).toBe(`${"a".repeat(120)} ${"b".repeat(119)}`);
-    expect(failure(() => requireStoryLine(`${"a".repeat(120)} ${"b".repeat(120)}`)).data).toEqual({
-      code: "23514",
-      message,
-    });
-  });
-});
-
 describe("requireGameTitle", () => {
   const message = "story title must be 1 to 40 characters";
 
@@ -205,69 +156,6 @@ describe("requireGameTitle", () => {
   });
 });
 
-describe("normalizeDareWord", () => {
-  const message = "dare word must be one word of 2 to 20 letters";
-
-  test.each([
-    ["Hund", "hund"],
-    ["  Café ", "café"],
-    ["Café", "café"],
-    ["smørbrød", "smørbrød"],
-    ["ÆØÅ", "æøå"],
-    ["LIGHTHOUSE", "lighthouse"],
-    ["ab", "ab"],
-    ["a".repeat(20), "a".repeat(20)],
-    ["é".repeat(20), "é".repeat(20)],
-    ["日本語", "日本語"],
-  ])("accepts %j", (input, expected) => {
-    expect(normalizeDareWord(input)).toBe(expected);
-  });
-
-  test.each([
-    [""],
-    ["   "],
-    ["a"],
-    ["a".repeat(21)],
-    ["é".repeat(21)],
-    ["two words"],
-    ["hund1"],
-    ["hund!"],
-    ["don't"],
-    ["well-known"],
-    ["😀😀"],
-  ])("rejects %j", (input) => {
-    expect(failure(() => normalizeDareWord(input)).data).toEqual({ code: "23514", message });
-  });
-});
-
-describe("lineUsesDare", () => {
-  test.each([
-    ["Hunden løp over jordet.", "hund", true],
-    ["Fra gårdshunden kom det en lyd.", "hund", true],
-    ["Hun løp hjem.", "hund", false],
-    ["They climbed the LIGHTHOUSE stairs.", "lighthouse", true],
-    ["They climbed the lighthouses.", "Lighthouse", true],
-    ["They climbed the stairs.", "lighthouse", false],
-    ["Ære være brunosten.", "ÆRE", true],
-    ["Smørbrødene var borte.", "smørbrød", true],
-  ])("%j with %j is %s", (line, word, expected) => {
-    expect(lineUsesDare(line, word)).toBe(expected);
-  });
-
-  test("treats composed and decomposed accents as the same", () => {
-    const composed = "Café";
-    const decomposed = "Café";
-    expect(composed).not.toBe(decomposed);
-    expect(lineUsesDare(`They met at the ${decomposed} door.`, composed)).toBe(true);
-    expect(lineUsesDare(`They met at the ${composed} door.`, decomposed)).toBe(true);
-    expect(lineUsesDare(`They met at the ${decomposed.toUpperCase()} door.`, "café")).toBe(true);
-  });
-
-  test("accepts what normalizeDareWord returns", () => {
-    expect(lineUsesDare("Hunden løp.", normalizeDareWord("  HUND "))).toBe(true);
-  });
-});
-
 describe("canEndAt and mustEndAt", () => {
   test("a line may end the story from line 8", () => {
     expect(canEndAt(1)).toBe(false);
@@ -282,115 +170,5 @@ describe("canEndAt and mustEndAt", () => {
     expect(mustEndAt(19)).toBe(false);
     expect(mustEndAt(20)).toBe(true);
     expect(mustEndAt(21)).toBe(true);
-  });
-});
-
-describe("seededRandom", () => {
-  const take = (seed: string, count = 8) => {
-    const random = seededRandom(seed);
-    return Array.from({ length: count }, () => random());
-  };
-
-  test("repeats the same sequence for the same seed", () => {
-    expect(take("game-1:4")).toEqual(take("game-1:4"));
-  });
-
-  test("gives other sequences for other seeds", () => {
-    expect(take("game-1:4")).not.toEqual(take("game-1:5"));
-    expect(take("game-1:4")).not.toEqual(take("game-2:4"));
-    expect(take("")).not.toEqual(take("a"));
-  });
-
-  test("stays in [0, 1) and is not constant", () => {
-    const values = take("range", 500);
-    expect(values.every((value) => value >= 0 && value < 1)).toBe(true);
-    expect(new Set(values).size).toBeGreaterThan(450);
-  });
-});
-
-describe("pickChoices", () => {
-  const pool = "abcdefghij".split("").map((id) => ({ id, text: id.toUpperCase() }));
-  const ids = (entries: readonly { id: string }[]) => entries.map((entry) => entry.id);
-
-  test("picks distinct entries from the pool", () => {
-    const { choices, reset } = pickChoices(pool, new Set(), CHOICE_COUNT, "game:1");
-    expect(choices).toHaveLength(3);
-    expect(new Set(ids(choices)).size).toBe(3);
-    for (const choice of choices) expect(pool).toContainEqual(choice);
-    expect(reset).toBe(false);
-  });
-
-  test("gives the same picks for the same inputs", () => {
-    const used = new Set(["a", "b"]);
-    expect(pickChoices(pool, used, 3, "game:1")).toEqual(pickChoices(pool, new Set(["b", "a"]), 3, "game:1"));
-  });
-
-  test("changes the picks with the seed", () => {
-    const picks = new Set(
-      Array.from({ length: 30 }, (_, turn) => ids(pickChoices(pool, new Set(), 3, `game:${turn}`).choices).join()),
-    );
-    expect(picks.size).toBeGreaterThan(10);
-  });
-
-  test("skips used entries", () => {
-    const used = new Set(["a", "b", "c", "d", "e", "f", "g"]);
-    for (let turn = 0; turn < 20; turn += 1) {
-      const { choices, reset } = pickChoices(pool, used, 3, `game:${turn}`);
-      expect(ids(choices).sort()).toEqual(["h", "i", "j"]);
-      expect(reset).toBe(false);
-    }
-  });
-
-  test("starts over with the whole pool when fewer than 3 are unused", () => {
-    const used = new Set(["a", "b", "c", "d", "e", "f", "g", "h"]);
-    const { choices, reset } = pickChoices(pool, used, 3, "game:1");
-    expect(reset).toBe(true);
-    expect(choices).toHaveLength(3);
-    expect(new Set(ids(choices)).size).toBe(3);
-    const seen = new Set<string>();
-    for (let turn = 0; turn < 40; turn += 1) {
-      for (const id of ids(pickChoices(pool, used, 3, `game:${turn}`).choices)) seen.add(id);
-    }
-    expect([...seen].some((id) => used.has(id))).toBe(true);
-  });
-
-  test("starts over when every entry is used", () => {
-    const used = new Set(ids(pool));
-    const { choices, reset } = pickChoices(pool, used, 3, "game:1");
-    expect(reset).toBe(true);
-    expect(choices).toHaveLength(3);
-  });
-
-  test("ignores used ids that are not in the pool", () => {
-    const used = new Set(["x", "y", "z"]);
-    expect(pickChoices(pool, used, 3, "game:1")).toEqual(pickChoices(pool, new Set(), 3, "game:1"));
-  });
-
-  test("does not change the pool", () => {
-    const before = ids(pool);
-    pickChoices(pool, new Set(["a"]), 3, "game:1");
-    pickChoices(pool, new Set(ids(pool)), 3, "game:1");
-    expect(ids(pool)).toEqual(before);
-  });
-
-  test("keeps the same picks across deploys", () => {
-    expect(ids(pickChoices(pool, new Set(), 3, "game:1").choices)).toMatchInlineSnapshot(`
-      [
-        "e",
-        "b",
-        "i",
-      ]
-    `);
-  });
-
-  test("works on the real catalogs", () => {
-    for (const language of LANGUAGES) {
-      const openings = pickChoices(STORY_OPENINGS[language], new Set(), CHOICE_COUNT, "game:7");
-      const words = pickChoices(STORY_WORDS[language], new Set(), CHOICE_COUNT, "game:7");
-      expect(openings.choices).toHaveLength(3);
-      expect(words.choices).toHaveLength(3);
-      for (const choice of openings.choices) expect(STORY_OPENINGS[language]).toContainEqual(choice);
-      for (const choice of words.choices) expect(STORY_WORDS[language]).toContainEqual(choice);
-    }
   });
 });

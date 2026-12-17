@@ -1,31 +1,76 @@
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
+import { enrollPair, encryptedPair } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { getByUuid } from "./lib/db";
 import { piccanteBackend } from "./lib/piccante";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import type { GameChatSource } from "./lib/gameChatSubjects";
 import { endCouple, failure, op } from "./media.testing";
-import { createCouple, createSignedInUser, newTest, type TestUser } from "./test.setup";
-const view = (u: TestUser) => u.as.query(api.piccante.get_piccante, {});
-async function setup() {
-  const t = newTest();
-  const couple = await createCouple(t);
-  const { first: a, second: b } = couple;
+import { createCouple, createSignedInUser, newTest } from "./test.setup";
+
+type Member = Awaited<ReturnType<typeof encryptedPair>>["alice"];
+const NOTE = "CANARY-PICCANTE-NOTE";
+const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+const view = (u: Member) => u.as.query(api.piccante.get_piccante, {});
+
+/** The hide the phone sends: a commitment and a gated opening for every tile, the chili's tile and the note, all sealed. */
+async function sealedHide(member: Member, gameId: string, gameNumber: number, size: number, chili: number, operation: string, note = "") {
+  const salts = Array.from({ length: size * size }, () => hex(crypto.getRandomValues(new Uint8Array(16))));
+  const object = `${gameId}:${gameNumber}`;
+  const opening = (tile: number) => `${tile === chili ? 1 : 0}${salts[tile].slice(0, 16)}`;
+  const commitments = await Promise.all(salts.map((salt, tile) =>
+    sha256Hex(`piccante_tile:${gameId}:${gameNumber}:${member.userId}:${tile}:${tile === chili ? 1 : 0}:${salt}`)));
+  const openings = await Promise.all(salts.map((_, tile) => member.seal("piccante_tile", `${object}:${tile}`, operation, opening(tile), "g")));
+  return {
+    salts,
+    hide: {
+      revision: operation, commitments, openings,
+      chili: await member.seal("piccante_chili", object, operation, `${String.fromCharCode(65 + chili)}${"s".repeat(16)}`, "g"),
+      note: await member.seal("piccante_note", object, operation, note.padEnd(240, " "), "g"),
+    },
+  };
+}
+
+async function setup(pair?: Awaited<ReturnType<typeof encryptedPair>>) {
+  const p = pair ?? await encryptedPair();
+  const { t, alice: a, bob: b, coupleId } = p;
   await a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "en" });
   const initial = await a.as.mutation(api.piccante.ensure_piccante_game, {});
   if (!initial.game) throw new Error("missing game");
   const gameId = initial.game.id;
   async function args(u = a) { return { ...op(), p_game_id: gameId, p_expected_version: (await view(u)).game!.version }; }
-  return { t, couple, a, b, gameId, args };
+  /** Hides the member's chili on `chili` and returns the salts that open each tile. */
+  async function hide(u: Member, chili: number, size = 3, note = "") {
+    const operation = newUuid();
+    const game = (await view(u)).game!;
+    const { hide, salts } = await sealedHide(u, gameId, game.game_number, size, chili, operation, note);
+    await u.as.mutation(api.piccante.hide_piccante_chili, {
+      ...op(operation), p_game_id: gameId, p_expected_version: game.version, p_sealed_hide: hide, p_game_number: game.game_number, p_size: size,
+    });
+    return salts;
+  }
+  return { t, couple: { coupleId }, a, b, gameId, args, hide };
 }
-async function ready() {
+
+async function ready(aliceTile = 0, bobTile = 8) {
   const s = await setup();
   await s.a.as.mutation(api.piccante.choose_piccante_size, { ...await s.args(), p_size: 3 });
-  await s.a.as.mutation(api.piccante.hide_piccante_chili, { ...await s.args(), p_tile: 0, p_note: "You owe me tea" });
-  await s.b.as.mutation(api.piccante.hide_piccante_chili, { ...await s.args(s.b), p_tile: 8, p_note: "You owe me cake" });
-  return s;
+  const aliceSalts = await s.hide(s.a, aliceTile, 3, NOTE);
+  const bobSalts = await s.hide(s.b, bobTile, 3, "");
+  const openings = (tile: number) => [
+    { p_user_id: s.a.userId, p_chili: tile === aliceTile, p_salt: aliceSalts[tile] },
+    { p_user_id: s.b.userId, p_chili: tile === bobTile, p_salt: bobSalts[tile] },
+  ];
+  /** `u` bites the tile and the phones open it, which settles the bite. */
+  async function bite(u: Member, tile: number) {
+    await u.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(u), p_tile: tile });
+    return await u.as.mutation(api.piccante.resolve_piccante_bite, { p_game_id: s.gameId, p_tile: tile, p_openings: openings(tile) });
+  }
+  return { ...s, openings, bite };
 }
+
 describe("Piccante authorization", () => {
   test("every public function refuses an unpaired user and an unentitled couple", async () => {
     const t = newTest();
@@ -33,15 +78,17 @@ describe("Piccante authorization", () => {
     const unpaid = await createCouple(t, { entitled: false });
     for (const u of [loner, unpaid.first]) {
       const args = { ...op(), p_game_id: newUuid(), p_expected_version: 1 };
+      const sealedHide = { revision: newUuid(), commitments: [], openings: [], chili: "p1.x", note: "p1.y" };
       const calls = [
         u.as.query(api.piccante.get_piccante, {}),
         u.as.mutation(api.piccante.sample_piccante_clock, {}),
         u.as.query(api.piccante.get_piccante_result, { p_game_number: 1 }),
         u.as.mutation(api.piccante.ensure_piccante_game, {}),
         u.as.mutation(api.piccante.choose_piccante_size, { ...args, p_size: 3 }),
-        u.as.mutation(api.piccante.hide_piccante_chili, { ...args, p_tile: 0 }),
+        u.as.mutation(api.piccante.hide_piccante_chili, { ...args, p_sealed_hide: sealedHide }),
         u.as.mutation(api.piccante.bite_piccante_chocolate, { ...args, p_tile: 0 }),
         u.as.mutation(api.piccante.sniff_piccante_chocolate, { ...args, p_tile: 0 }),
+        u.as.mutation(api.piccante.resolve_piccante_bite, { p_game_id: args.p_game_id, p_tile: 0, p_openings: [] }),
         u.as.mutation(api.piccante.start_piccante_rematch, args),
         u.as.mutation(api.piccante.mark_piccante_result_seen, { ...op(), p_game_id: args.p_game_id, p_game_number: 1 }),
       ];
@@ -50,13 +97,15 @@ describe("Piccante authorization", () => {
   });
   test("another entitled couple cannot mutate the named game or read its result", async () => {
     const s = await setup();
-    const other = (await createCouple(s.t)).first;
+    const other = (await enrollPair(s.t, await createCouple(s.t))).alice;
     const args = { ...await s.args(), ...op() };
+    const sealedHide = { revision: newUuid(), commitments: [], openings: [], chili: "p1.x", note: "p1.y" };
     const calls = [
       other.as.mutation(api.piccante.choose_piccante_size, { ...args, p_size: 3 }),
-      other.as.mutation(api.piccante.hide_piccante_chili, { ...args, p_tile: 0 }),
+      other.as.mutation(api.piccante.hide_piccante_chili, { ...args, p_sealed_hide: sealedHide }),
       other.as.mutation(api.piccante.bite_piccante_chocolate, { ...args, p_tile: 0 }),
       other.as.mutation(api.piccante.sniff_piccante_chocolate, { ...args, p_tile: 0 }),
+      other.as.mutation(api.piccante.resolve_piccante_bite, { p_game_id: s.gameId, p_tile: 0, p_openings: [] }),
       other.as.mutation(api.piccante.start_piccante_rematch, args),
       other.as.mutation(api.piccante.mark_piccante_result_seen, { ...op(), p_game_id: s.gameId, p_game_number: 1 }),
     ];
@@ -67,17 +116,23 @@ describe("Piccante authorization", () => {
     expect((await other.as.mutation(api.piccante.ensure_piccante_game, {})).game!.id).not.toBe(s.gameId);
   });
 });
+
 describe("Piccante integration", () => {
   test("both partners receive one future bite deadline and retries preserve it", async () => {
     const s = await ready();
     const args = { ...await s.args(s.b), p_tile: 1 };
-    const before = Date.now();
     const first = await s.b.as.mutation(api.piccante.bite_piccante_chocolate, args);
+    expect(await s.b.as.mutation(api.piccante.bite_piccante_chocolate, args)).toEqual(first);
+    const before = Date.now();
+    const settled = () => s.a.as.mutation(api.piccante.resolve_piccante_bite, { p_game_id: s.gameId, p_tile: 1, p_openings: s.openings(1) });
+    await settled();
     const a = (await view(s.a)).game!.bites;
     const b = (await view(s.b)).game!.bites;
+    expect(a).toHaveLength(1);
     expect(a).toEqual(b);
     expect(Date.parse(a[0].play_at)).toBeGreaterThan(before);
-    expect(await s.b.as.mutation(api.piccante.bite_piccante_chocolate, args)).toEqual(first);
+    // Opening the same tile again changes nothing.
+    await settled();
     expect((await view(s.a)).game!.bites).toEqual(a);
   });
   test("choosing owes neither person a move, and a competing choice fails at the version check", async () => {
@@ -93,14 +148,14 @@ describe("Piccante integration", () => {
     expect(chosen.game).toMatchObject({ starter_user_id: s.b.userId, turn_user_id: s.b.userId, phase: "hiding", size: 5 });
     expect((await failure(s.a.as.mutation(api.piccante.choose_piccante_size, { ...stale, p_size: 3 }))).code).toBe("40001");
     expect((await view(s.a)).game).toMatchObject({ starter_user_id: s.b.userId, size: 5 });
-    expect((await failure(s.a.as.mutation(api.piccante.hide_piccante_chili, { ...await s.args(), p_tile: 1 }))).code).toBe("42501");
-    await s.b.as.mutation(api.piccante.hide_piccante_chili, { ...await s.args(s.b), p_tile: 1 });
+    expect((await failure(s.hide(s.a, 1, 5))).code).toBe("42501");
+    await s.hide(s.b, 1, 5);
     expect((await view(s.a)).game!.turn_user_id).toBe(s.a.userId);
   });
   test("game chat keeps an unseen ending private until its viewer marks it seen", async () => {
     const s = await ready();
-    await s.b.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(s.b), p_tile: 1 });
-    await s.a.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(), p_tile: 8 });
+    await s.bite(s.b, 1);
+    await s.bite(s.a, 8);
     const source = { kind: "piccante", couple_id: s.couple.coupleId, game_number: 1 } satisfies GameChatSource;
     const result = await s.b.as.query(api.gameConversations.get_game_conversation, {
       p_couple_id: s.couple.coupleId, p_source: source,
@@ -115,18 +170,19 @@ describe("Piccante integration", () => {
   });
   test("hides secrets, sniffs privately, reveals own-chili burn and stores game chat result", async () => {
     const s = await ready();
-    expect((await view(s.b)).game).toMatchObject({ my_chili: 8, my_note: "You owe me cake", chilis: [], phase: "biting", turn_user_id: s.b.userId });
-    expect(JSON.stringify(await view(s.b))).not.toContain("You owe me tea");
+    expect((await view(s.b)).game).toMatchObject({ my_chili: null, my_note: null, chilis: [], phase: "biting", turn_user_id: s.b.userId });
+    expect(JSON.stringify(await view(s.b))).not.toContain(NOTE);
+    expect(JSON.stringify(await view(s.a))).not.toContain(NOTE);
     const beforeSniff = (await view(s.a)).game!;
     await s.b.as.mutation(api.piccante.sniff_piccante_chocolate, { ...await s.args(s.b), p_tile: 0 });
     const { version: _before, ...partnerBefore } = beforeSniff;
     const { version: _after, ...partnerAfter } = (await view(s.a)).game!;
     expect(partnerAfter).toEqual(partnerBefore);
-    expect((await view(s.b)).game!.my_sniff).toEqual({ tile: 0, has_chili: true });
-    await s.b.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(s.b), p_tile: 8 });
+    expect((await view(s.b)).game!.sealed!.sniff).toMatchObject({ tile: 0, user_id: s.a.userId });
+    await s.bite(s.b, 8);
     const end = await view(s.a);
     expect(end.game).toMatchObject({ phase: "finished", winner_user_id: s.a.userId, my_wins: 1, games_finished: 1 });
-    expect(end.game!.chilis).toHaveLength(2);
+    expect(end.game!.sealed!.results).toHaveLength(2);
     expect(end.unseen_result!.game_number).toBe(1);
     expect(await s.a.as.query(api.piccante.get_piccante_result, { p_game_number: 1 })).toMatchObject({ phase: "biting", chilis: [], bites: [] });
     const timeline = await s.a.as.query(api.gameConversations.get_game_chat_timeline, { p_couple_id: s.couple.coupleId, p_game_kind: "piccante", p_limit: 20 });
@@ -137,6 +193,7 @@ describe("Piccante integration", () => {
     const move = { ...await s.args(s.b), p_tile: 0 };
     const first = await s.b.as.mutation(api.piccante.bite_piccante_chocolate, move);
     expect(await s.b.as.mutation(api.piccante.bite_piccante_chocolate, move)).toEqual(first);
+    await s.b.as.mutation(api.piccante.resolve_piccante_bite, { p_game_id: s.gameId, p_tile: 0, p_openings: s.openings(0) });
     expect((await view(s.a)).game!.games_finished).toBe(1);
     expect((await failure(s.a.as.mutation(api.piccante.start_piccante_rematch, { ...await s.args(), p_expected_version: 1 }))).code).toBe("40001");
     await s.a.as.mutation(api.piccante.start_piccante_rematch, await s.args());
@@ -149,7 +206,7 @@ describe("Piccante integration", () => {
   });
   test("seen metadata changes the query without consuming a move version", async () => {
     const s = await ready();
-    await s.b.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(s.b), p_tile: 0 });
+    await s.bite(s.b, 0);
     const before = await view(s.a);
     for (let attempt = 0; attempt < 2; attempt++) {
       const seen = await s.a.as.mutation(api.piccante.mark_piccante_result_seen, {
@@ -178,9 +235,9 @@ describe("Piccante integration", () => {
     const before = await waits();
     await s.b.as.mutation(api.piccante.sniff_piccante_chocolate, { ...await s.args(s.b), p_tile: 1 });
     expect(await waits()).toEqual(before);
-    await s.b.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(s.b), p_tile: 1 });
+    await s.bite(s.b, 1);
     expect(await waits()).toEqual([]);
-    await s.a.as.mutation(api.piccante.bite_piccante_chocolate, { ...await s.args(), p_tile: 0 });
+    await s.bite(s.a, 0);
     expect((await waits())[0].key).toMatch(/^result:/);
     await s.t.run(async (ctx) => purgeCoupleContent(ctx, (await getByUuid(ctx, "couples", s.couple.coupleId))!));
     expect(await s.t.run(async ctx => [...await ctx.db.query("piccante_games").collect(), ...await ctx.db.query("piccante_results").collect()])).toEqual([]);
