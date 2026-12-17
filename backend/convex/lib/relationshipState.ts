@@ -1,8 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import { pairPartnerOf } from "./access";
 import { getByUuid, type ReaderCtx } from "./db";
-import { accountNameOf } from "./partnerNames";
-import { isEnvelope, namesProtected, sharedNameFor } from "./profileNames";
+import { isEnvelope, sharedNameFor } from "./profileNames";
 
 /** Port of `internal.get_current_relationship_state`. Returns the one row it returned, or null. */
 export async function getCurrentRelationshipState(
@@ -58,7 +57,7 @@ export async function getCurrentRelationshipState(
         .unique()
     : null;
   const visible = profile?.moderation_status === "visible";
-  const names = await partnerNames(ctx, userId, partnerUserId, profile, best, visible);
+  const names = await partnerNames(ctx, profile, best, visible);
   return {
     couple_id: best.couple.id,
     pair_id: best.couple.pair_id,
@@ -68,7 +67,7 @@ export async function getCurrentRelationshipState(
     accepted_invite: best.member.role === "partner",
     partner_user_id: partnerUserId,
     // The partner's own name and the viewer's nickname for them travel separately. The app joins them
-    // in `PartnerName`, so the settings screen can show both. Push copy uses `nameForViewer`.
+    // in `PartnerName`, so the settings screen can show both. The server holds no readable name.
     ...names,
     own_avatar_decoration: ownProfile?.avatar_decoration ?? null,
     partner_avatar_decoration: visible && best.current ? (profile?.avatar_decoration ?? null) : null,
@@ -85,23 +84,15 @@ export async function getCurrentRelationshipState(
 }
 
 /**
- * Legacy pairs get text. An encrypted pair gets envelopes only while the couple is current: the
- * partner's copy for this epoch and the viewer's own personal nickname, each with its revision.
+ * Envelopes only, and only while the couple is current: the partner's copy for this epoch and the
+ * viewer's own personal nickname, each with its revision.
  */
 async function partnerNames(
   ctx: ReaderCtx,
-  userId: string,
-  partnerUserId: string | null,
   profile: Doc<"profiles"> | null,
   best: { member: Doc<"couple_members">; couple: Doc<"couples">; current: boolean },
   visible: boolean,
 ) {
-  if (!await namesProtected(ctx, userId, partnerUserId)) {
-    return {
-      partner_account_name: visible ? accountNameOf(profile) : null,
-      partner_nickname: visible && best.current ? (best.member.partner_nickname ?? null) : null,
-    };
-  }
   const shown = visible && best.current;
   const shared = shown ? await sharedNameFor(ctx, profile, best.couple.id) : { name: null, revision: null };
   const nickname = shown && isEnvelope(best.member.partner_nickname) && best.member.nickname_revision

@@ -44,8 +44,6 @@ async function directory(ctx: ReaderCtx, userId: string, own: boolean) {
     ...(own && complete ? { installation: receipt } : {}),
     ...(own && current?.history_id ? { history_id: current.history_id } : {}),
     ...(own && current?.history_update ? { history_update: current.history_update.receipt } : {}),
-    ...(current?.import_revision ? { import_revision: current.import_revision } : {}),
-    ...(own && current?.import_phase && current.import_phase !== "complete" ? { import_phase: current.import_phase } : {}),
     accounts: accounts.map((account) => ({
       user_id: account.user_id, archive_id: account.archive_id, generation: account.generation,
       predecessor: account.predecessor, signing_key: account.signing_key, agreement_key: account.agreement_key,

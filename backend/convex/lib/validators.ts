@@ -1,5 +1,4 @@
 import { v, type GenericId, type VId, type VLiteral, type VUnion, type Validator } from "convex/values";
-import { REVIEW_DEMO_MEDIA_KEYS, type ReviewDemoMediaKey } from "./reviewDemoMedia";
 
 /** `v.union(v.literal(...))` with the literal types preserved. */
 export function literals<const T extends readonly [string, string, ...string[]]>(
@@ -146,20 +145,6 @@ export const liveActivityDelivery = literals("ring", "alert", "now", "quiet");
 export const gamePlayStyle = literals("together", "against");
 export const gameLanguage = literals("en", "nb");
 export const wordDifficulty = literals("easy", "medium", "hard");
-export const reviewScenario = literals(
-  "pre_paired_entitled",
-  "purchase_flow_unentitled",
-  "pre_paired_paywalled",
-);
-
-/** One stored file for every file of the App Review demo couple (`lib/reviewDemoMedia.ts`), by its key. */
-export const reviewDemoStagedMedia = v.object(
-  Object.fromEntries(REVIEW_DEMO_MEDIA_KEYS.map((key) => [key, v.id("_storage")])) as Record<
-    ReviewDemoMediaKey,
-    VId<GenericId<"_storage">>
-  >,
-);
-
 /**
  * What a person can favorite. Each kind has a loader in `lib/favorites.ts`, so adding a kind means
  * adding a name here and one loader there.

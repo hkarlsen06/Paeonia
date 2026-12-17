@@ -3,11 +3,9 @@ import { type MutationCtx, query, type QueryCtx } from "../_generated/server";
 import { findCurrentCouple } from "./access";
 import { requireUserId } from "./auth";
 import {
-  activeEncryptionDevice, currentEncryptionEpoch, encryptionAccount, encryptionRequired, refuseEncryption, verifySignature,
+  activeEncryptionDevice, currentEncryptionEpoch, encryptionAccount, refuseEncryption, verifySignature,
 } from "./encryption";
 import { mutation } from "./functions";
-import { withholdLegacyContent } from "./legacyFeeds";
-import { withholdLegacyGameContent } from "./legacyGameFeeds";
 
 /**
  * Before the first replacement, no retired installation has any epoch keys.
@@ -22,9 +20,7 @@ import { withholdLegacyGameContent } from "./legacyGameFeeds";
 async function checkReader(ctx: QueryCtx, route: string, proof: unknown) {
   const userId = await requireUserId(ctx);
   const owner = await encryptionAccount(ctx, userId);
-  if (proof === undefined && (!owner || owner.generation === 1)) {
-    return !!owner || await encryptionRequired(ctx, userId);
-  }
+  if (proof === undefined && (!owner || owner.generation === 1)) return;
   if (!owner || typeof proof !== "string" || proof.length > 512) return refuseEncryption();
   const [version, user, archive, device, couple, epoch, path, signature, extra] = proof.split(".", 9);
   if (extra !== undefined || version !== "read1" || user !== userId || path !== route ||
@@ -42,7 +38,6 @@ async function checkReader(ctx: QueryCtx, route: string, proof: unknown) {
     return refuseEncryption();
   }
   await verifySignature(verified.signing_key, proof.slice(0, proof.lastIndexOf(".")), signature);
-  return true;
 }
 
 type Definition<C, A extends PropertyValidators, R> = {
@@ -56,12 +51,10 @@ function withReader<C extends QueryCtx, A extends PropertyValidators, R>(route: 
     args,
     handler: async (ctx: C, input: ObjectType<typeof args>) => {
       const { p_reader, ...payload } = input as Record<string, unknown>;
-      const encrypted = await checkReader(ctx, route, p_reader);
+      await checkReader(ctx, route, p_reader);
       // Strip the extra field before the feature calculates its canonical
       // operation digest or stores a retry. No signature is persisted there.
-      const result = await def.handler(ctx, payload as ObjectType<A>);
-      if (!encrypted) return result;
-      return withholdLegacyGameContent(route, withholdLegacyContent(route, result)) as Awaited<R>;
+      return def.handler(ctx, payload as ObjectType<A>);
     },
   };
 }

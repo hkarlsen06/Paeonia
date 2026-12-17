@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import { findCurrentCouple, listActiveMembers } from "./access";
+import { listActiveMembers } from "./access";
 import { getByUuid, type ReaderCtx } from "./db";
 import { fail } from "./errors";
 
@@ -23,16 +23,6 @@ export async function requireUnbrokenPair(ctx: ReaderCtx, prior: Doc<"encryption
       q.eq(q.field("event_kind"), "relationship_deleted"),
     ))).first();
   if (changed) return refuseEncryption();
-}
-
-/** Only an isolated legacy deployment can accept old clients, and only before either person enrolls. */
-export async function encryptionRequired(ctx: ReaderCtx, userId: string): Promise<boolean> {
-  if (process.env.PAEONIA_LEGACY_UNENROLLED !== "1" || await encryptionAccount(ctx, userId)) return true;
-  const couple = await findCurrentCouple(ctx, userId);
-  if (!couple) return false;
-  const members = await listActiveMembers(ctx, couple.id);
-  const partner = members.find((member) => member.user_id !== userId);
-  return !!partner && !!(await encryptionAccount(ctx, partner.user_id));
 }
 
 export function refuseEncryption(): never {
@@ -77,17 +67,14 @@ export type SealedExpectation = {
   revision: string;
   audience: "s" | "p" | "g";
   maxBytes: number;
-  imported?: boolean;
 };
 
 export function sealedHeader(value: string) {
   if (typeof value !== "string" || !value.startsWith("p1.") || value.length > 16_777_216) return refuseEncryption();
   const parts = value.split(".", 15);
-  const [, scope, author, couple, epoch, device, archive, kind, object, revision, ownerWrap, sharedWrap, body, signature] = parts;
+  const [, audience, author, couple, epoch, device, archive, kind, object, revision, ownerWrap, sharedWrap, body, signature] = parts;
   if (parts.length !== 14 || ![author, device, archive].every((id) => uuid.test(id)) ||
     ![kind, object, revision].every((part) => token.test(part))) return refuseEncryption();
-  const imported = scope.startsWith("i");
-  const audience = imported ? scope.slice(1) : scope;
   if (audience === "p") {
     if (couple !== "-" || epoch !== "-" || sharedWrap !== "-") return refuseEncryption();
   } else if (audience === "s" || audience === "g") {
@@ -100,7 +87,7 @@ export function sealedHeader(value: string) {
   if (size < 0) return refuseEncryption();
   return {
     author, device, epoch: epoch === "-" ? null : epoch, couple: couple === "-" ? null : couple,
-    archive, kind, object, revision, audience, size, signature, imported,
+    archive, kind, object, revision, audience, size, signature,
   };
 }
 
@@ -132,7 +119,7 @@ export async function requireSealed(ctx: ReaderCtx, value: string, expected: Sea
     return refuseEncryption();
   }
   const header = sealedHeader(value);
-  if (header.imported !== (expected.imported ?? false) || header.author !== expected.userId || header.couple !== expected.coupleId ||
+  if (header.author !== expected.userId || header.couple !== expected.coupleId ||
     header.kind !== expected.kind || header.audience !== expected.audience ||
     header.object !== expected.object.toLowerCase() || header.revision !== expected.revision.toLowerCase() ||
     header.size > expected.maxBytes) return refuseEncryption();

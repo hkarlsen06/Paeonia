@@ -23,7 +23,7 @@ import { lettersEnabled } from "./lib/letters";
 import { literals } from "./lib/validators";
 import { findProfile, ownProfileRow, ownProfileSummaryRow, updateProfile } from "./lib/profiles";
 import { findCurrentCouple } from "./lib/access";
-import { isEnvelope, namesProtected, requireLostName, sealedNamePatch, shareProfileName, sharedNameFor } from "./lib/profileNames";
+import { isEnvelope, requireLostName, sealedNamePatch, shareProfileName, sharedNameFor } from "./lib/profileNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
 import { nowIso } from "./lib/time";
 
@@ -43,10 +43,11 @@ async function requireActiveProfile(ctx: MutationCtx, userId: string) {
 // ---- profile ----
 
 export const ensure_current_user = mutation({
+  // `p_private_client` is still sent by build 20261217.1735 and means nothing now.
   args: { p_private_client: v.optional(v.literal(true)) },
-  handler: async (ctx, { p_private_client }) => {
+  handler: async (ctx) => {
     // ensureCurrentUser refuses accounts with a pending or finished deletion.
-    const { userId } = await ensureCurrentUserWithStatus(ctx, p_private_client);
+    const { userId } = await ensureCurrentUserWithStatus(ctx);
     const profile = await findProfile(ctx, userId);
     return profile ? await ownProfileRow(ctx, profile) : null;
   },
@@ -61,8 +62,8 @@ export const ensure_current_user = mutation({
  */
 export const launch = mutation({
   args: { p_private_client: v.optional(v.literal(true)) },
-  handler: async (ctx, { p_private_client }) => {
-    const { userId, isBanned } = await ensureCurrentUserWithStatus(ctx, p_private_client);
+  handler: async (ctx) => {
+    const { userId, isBanned } = await ensureCurrentUserWithStatus(ctx);
     const profile = await findProfile(ctx, userId);
     return {
       profile: profile ? await ownProfileRow(ctx, profile) : null,
@@ -100,24 +101,15 @@ const sealedNameArgs = {
   p_shared_display_name: v.optional(v.union(v.null(), v.string())),
 };
 
-/** A legacy account sends text. An encrypted one sends envelopes the device already checked. */
+/** The device sends envelopes it already checked. Plain text is refused. */
 async function nameFromArgs(
   ctx: MutationCtx,
   userId: string,
   args: { p_display_name: string; p_name_revision?: string; p_shared_display_name?: string | null },
 ) {
-  if (isEnvelope(args.p_display_name) || await namesProtected(ctx, userId)) {
-    return await sealedNamePatch(ctx, userId, {
-      name: args.p_display_name, revision: args.p_name_revision, shared: args.p_shared_display_name,
-    });
-  }
-  // One or two words, so a double name like "Anne Marie" fits but a surname does not.
-  const words = args.p_display_name.split(/\s+/u).filter((word) => word !== "");
-  const displayName = words.join(" ");
-  if (words.length < 1 || words.length > 2 || charLength(displayName) > 80) {
-    fail("23514", "display name must be one or two names and at most 80 characters");
-  }
-  return { display_name: displayName };
+  return await sealedNamePatch(ctx, userId, {
+    name: args.p_display_name, revision: args.p_name_revision, shared: args.p_shared_display_name,
+  });
 }
 
 export const update_own_profile = mutation({
@@ -172,7 +164,7 @@ export const get_profile_name_share = query({
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
     const profile = await findProfile(ctx, userId);
-    if (!profile || profile.deleted_at !== undefined || !await namesProtected(ctx, userId)) return null;
+    if (!profile || profile.deleted_at !== undefined) return null;
     const couple = await findCurrentCouple(ctx, userId);
     const shared = couple ? await sharedNameFor(ctx, profile, couple.id) : { name: null };
     return { ...await ownProfileSummaryRow(ctx, profile), couple_id: couple?.id ?? null, shared: shared.name !== null };

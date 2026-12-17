@@ -40,18 +40,6 @@ export const encryptionTables = {
     history_update: v.optional(v.object({
       couple_id: v.string(), grant_id: v.optional(v.string()), receipt: v.string(),
     })),
-    import_phase: v.optional(v.union(v.literal("offered"), v.literal("active"), v.literal("complete"))),
-    import_revision: v.optional(v.string()),
-    import_progress: v.optional(v.object({
-      device: v.string(),
-      couple_id: v.optional(v.string()),
-      epoch_id: v.optional(v.string()),
-      nonce: v.string(),
-      source: v.string(),
-      cursor: v.optional(v.string()),
-      converted: v.number(),
-      unavailable: v.number(),
-    })),
     // Required by the signed install command. Only the current account serves a backup.
     backup: v.optional(v.string()),
     signature: v.optional(v.string()),

@@ -3,12 +3,10 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { fail } from "./errors";
 import { newUuid } from "./ids";
-import { withTouch } from "./db";
 import { nowIso } from "./time";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { DEFAULT_QUESTION_TIME_MINUTES } from "./questionTime";
 import { TERMS_VERSION } from "./terms";
-import { encryptionRequired } from "./encryption";
 
 type AuthProvider = "apple" | "google" | "unknown";
 
@@ -117,20 +115,6 @@ export async function requireUserIdIncludingBanned(ctx: QueryCtx): Promise<strin
 }
 
 /**
- * Port of `internal.auth_metadata_display_name`: the trimmed name, at most 80
- * characters, or undefined when there is none. Clerk sends `name`, or
- * `givenName` and `familyName`. A custom `display_name` claim wins.
- */
-export function displayNameFromIdentity(identity: UserIdentity): string | undefined {
-  const claims = identity as unknown as Record<string, unknown>;
-  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-  const joined = [text(identity.givenName), text(identity.familyName)].filter(Boolean).join(" ");
-  const raw = text(claims.display_name) || text(identity.name) || joined;
-  const trimmed = Array.from(raw).slice(0, 80).join("");
-  return trimmed === "" ? undefined : trimmed;
-}
-
-/**
  * The sign-in provider from an optional custom session claim `auth_provider`
  * ('apple' or 'google'). Without it, a googleusercontent.com
  * picture URL means google, anything else is 'unknown'.
@@ -149,45 +133,27 @@ export function authProviderFromIdentity(identity: UserIdentity): AuthProvider {
 
 /**
  * Provisions the signed-in user on first call and returns their uuid. Replaces
- * the `auth.users` triggers `create_profile_for_new_user` (profile row plus
- * default notification preferences) and
- * `sync_profile_display_name_from_auth_metadata` (a changed provider name
- * overwrites the profile display name). Idempotent. Mutations only.
+ * the `auth.users` trigger `create_profile_for_new_user` (profile row plus
+ * default notification preferences). The server keeps no copy of the provider name: the app
+ * seals it on the device once its keys exist. Idempotent. Mutations only.
  */
 export async function ensureCurrentUserWithStatus(
   ctx: MutationCtx,
-  privateClient = false,
 ): Promise<{ userId: string; isBanned: boolean }> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) {
     return fail("42501", "authenticated user required");
   }
-  const displayName = displayNameFromIdentity(identity);
   const existing = await findUserByClerkSubject(ctx, identity.subject);
 
   if (existing) {
     // A pending or finished deletion must never hand the account back out.
     await assertNoPendingAccountDeletion(ctx, existing.id);
-    // The provider still knows the name, but an encrypted account keeps no server copy of it.
-    if (privateClient || await encryptionRequired(ctx, existing.id)) {
-      if (existing.claim_display_name !== undefined) await ctx.db.patch(existing._id, { claim_display_name: undefined });
-    } else if (existing.claim_display_name !== displayName) {
-      await ctx.db.patch(existing._id, { claim_display_name: displayName });
-      const profile = await ctx.db
-        .query("profiles")
-        .withIndex("by_user_id", (q) => q.eq("user_id", existing.id))
-        .unique();
-      if (profile && profile.display_name !== displayName) {
-        await ctx.db.patch(profile._id, withTouch(profile, { display_name: displayName }));
-      }
-    }
     return { userId: existing.id, isBanned: existing.banned_at !== undefined };
   }
 
   const userId = newUuid();
   const now = nowIso();
-  // The app seals the provider name on the device once its keys exist.
-  const claimName = privateClient || await encryptionRequired(ctx, userId) ? undefined : displayName;
   await ctx.db.insert("users", {
     id: userId,
     clerk_user_id: identity.subject,
@@ -195,11 +161,9 @@ export async function ensureCurrentUserWithStatus(
     created_at: now,
     // The sign-in step says that continuing agrees to the terms, and this call follows it.
     accepted_terms_version: TERMS_VERSION,
-    claim_display_name: claimName,
   });
   await ctx.db.insert("profiles", {
     user_id: userId,
-    display_name: claimName,
     revision: 1,
     moderation_status: "visible",
     created_at: now,

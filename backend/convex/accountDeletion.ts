@@ -29,7 +29,6 @@ import { removePresenceRooms } from "./lib/presence";
 import { pushStatus } from "./lib/pushStatus";
 import { clearedForAccountDeletion, findProfile, updateProfile } from "./lib/profiles";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { discardLegacyMediaTicket } from "./lib/legacyMediaTickets";
 import { deleteUserInvitations, deleteUserRelationshipRecords, retireTypedSlots } from "./lib/relationshipRecords";
 import { tombstoneReportTargets } from "./lib/reports";
 import { nowIso } from "./lib/time";
@@ -214,9 +213,6 @@ export async function requestAccountDeletion(
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: invite.revoked_at ?? now }));
   }
   await deleteFirstDayDraft(ctx, userId);
-  const tickets = await ctx.db.query("legacy_media_uploads")
-    .withIndex("by_owner_user_id", q => q.eq("owner_user_id", userId)).take(16);
-  for (const ticket of tickets) await discardLegacyMediaTicket(ctx, ticket);
 
   // Remove every delivery and location path before the identity job runs.
   const widgetDevices = await ctx.db
@@ -546,7 +542,6 @@ const DELETED_USER_ROWS: UserRows[] = [
       .query("daily_question_shuffles")
       .withIndex("by_user_id_question_id_exclude_until", (q) => q.eq("user_id", userId))
       .take(limit),
-  (ctx, userId, limit) => ctx.db.query("review_demo_partners").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
   (ctx, userId, limit) => ctx.db.query("thread_read_states").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
   (ctx, userId, limit) =>
     ctx.db.query("daily_answer_seen_states").withIndex("by_user_id", (q) => q.eq("user_id", userId)).take(limit),
@@ -624,10 +619,6 @@ async function removeDeletedUserRows(ctx: MutationCtx, userId: string): Promise<
   await ctx.scheduler.runAfter(0, internal.retention.delete_user_client_operations, { p_user_id: userId });
   // Ending the relationship already removed the couple's presence rooms. This clears any left.
   await removePresenceRooms(ctx, [userId], "");
-  const user = await getByUuid(ctx, "users", userId);
-  if (user) {
-    await ctx.db.patch(user._id, { claim_display_name: undefined });
-  }
 }
 
 export const mark_account_deletion_completed = internalMutation({

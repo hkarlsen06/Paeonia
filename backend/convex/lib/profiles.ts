@@ -7,7 +7,7 @@ import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS }
 import { refreshStreakAfterProfileTimeZoneChange } from "./streaks";
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { requireMediaProtection } from "./mediaEncryption";
-import { namesProtected, ownSealedName } from "./profileNames";
+import { ownSealedName } from "./profileNames";
 import schema from "../schema";
 
 type ProfileColumns = Omit<Doc<"profiles">, "_id" | "_creationTime" | "user_id" | "revision" | "created_at" | "updated_at">;
@@ -45,7 +45,6 @@ export function clearedForAccountDeletion(): ProfilePatch {
 function profileRow(profile: Doc<"profiles">) {
   return {
     user_id: profile.user_id,
-    display_name: profile.display_name ?? null,
     profile_photo_asset_id: profile.profile_photo_asset_id ?? null,
     time_zone_id: profile.time_zone_id ?? null,
     time_zone_updated_at: profile.time_zone_updated_at ?? null,
@@ -63,7 +62,6 @@ function profileRow(profile: Doc<"profiles">) {
 function profileSummaryRow(profile: Doc<"profiles">) {
   return {
     user_id: profile.user_id,
-    display_name: profile.display_name ?? null,
     time_zone_id: profile.time_zone_id ?? null,
     time_zone_updated_at: profile.time_zone_updated_at ?? null,
     onboarding_completed_at: profile.onboarding_completed_at ?? null,
@@ -73,17 +71,12 @@ function profileSummaryRow(profile: Doc<"profiles">) {
   };
 }
 
-/** The caller's own name: sealed on an encrypted account (with its revision), else the legacy text. */
-async function ownName(ctx: ReaderCtx, profile: Doc<"profiles">) {
-  return await namesProtected(ctx, profile.user_id) ? ownSealedName(profile) : { display_name: profile.display_name ?? null };
+export async function ownProfileRow(_ctx: ReaderCtx, profile: Doc<"profiles">) {
+  return { ...profileRow(profile), ...ownSealedName(profile) };
 }
 
-export async function ownProfileRow(ctx: ReaderCtx, profile: Doc<"profiles">) {
-  return { ...profileRow(profile), ...await ownName(ctx, profile) };
-}
-
-export async function ownProfileSummaryRow(ctx: ReaderCtx, profile: Doc<"profiles">) {
-  return { ...profileSummaryRow(profile), ...await ownName(ctx, profile) };
+export async function ownProfileSummaryRow(_ctx: ReaderCtx, profile: Doc<"profiles">) {
+  return { ...profileSummaryRow(profile), ...ownSealedName(profile) };
 }
 
 export async function findProfile(ctx: ReaderCtx, userId: string): Promise<Doc<"profiles"> | null> {
@@ -168,7 +161,7 @@ export async function updateProfile(
     await queueOldMediaAssetIfOrphaned(ctx, ...oldIds);
   }
   await refreshStreakAfterProfileTimeZoneChange(ctx, updated.user_id, profile.time_zone_id, updated.time_zone_id);
-  if (profile.time_zone_id !== updated.time_zone_id || profile.display_name !== updated.display_name) {
+  if (profile.time_zone_id !== updated.time_zone_id) {
     const couple = await findCurrentCouple(ctx, updated.user_id);
     if (couple) {
       await enqueueLockScreenRefreshForPartner(ctx, {

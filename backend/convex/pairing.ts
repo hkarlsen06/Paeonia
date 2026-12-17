@@ -12,15 +12,12 @@ import { newUuid, optionalDateArg, optionalTimestampArg, optionalUuidArg, timest
 import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import { hashPairingInviteCode, locatorByHash, pairingInviteCodeFor, unusedInviteId } from "./lib/inviteCodes";
-import { findActiveReviewAccessCode, redeemReviewAccess, REVIEW_DEMO_FIRST_DAY_GIFTS } from "./lib/reviewAccess";
 import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { addDaysToInstant, nowIso } from "./lib/time";
-import { encryptionAccount, encryptionRequired } from "./lib/encryption";
-import { accountNameOf } from "./lib/partnerNames";
-import { namesProtected } from "./lib/profileNames";
+import { encryptionAccount } from "./lib/encryption";
 import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { findRestorableCouple, isActiveAccount, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
@@ -241,25 +238,6 @@ export const validate_my_pairing_invite = query({
   },
 });
 
-/** A 15 minute link to the visible profile photo the app shows for this person, or null. */
-async function profilePhotoUrl(ctx: ReaderCtx, profile: Doc<"profiles"> | null): Promise<string | null> {
-  if (!profile || profile.moderation_status !== "visible" || profile.deleted_at !== undefined) return null;
-  const asset = await getByUuid(ctx, "media_assets", profile.profile_photo_asset_id ?? profile.provider_profile_photo_asset_id);
-  if (
-    !asset || asset.encrypted_descriptor || await encryptionRequired(ctx, asset.owner_user_id) ||
-    !isUsableMediaAsset(asset)
-  ) {
-    return null;
-  }
-  return await signMediaUrl(asset.id, Math.floor(Date.now() / 1000) + 900);
-}
-
-/** Before a pair exists nothing can be shared, so an encrypted name stays off the preview. */
-async function previewName(ctx: ReaderCtx, viewerUserId: string, profile: Doc<"profiles"> | null) {
-  if (profile?.moderation_status !== "visible" || await namesProtected(ctx, viewerUserId, profile.user_id)) return null;
-  return accountNameOf(profile);
-}
-
 export const preview_pairing_invite = mutation({
   args: { p_invite_code: v.string() },
   handler: async (ctx, args) => {
@@ -270,31 +248,7 @@ export const preview_pairing_invite = mutation({
     const prefix = codeHash.slice(0, 12);
     await assertPairingInviteAttemptAllowed(ctx, userId, prefix);
 
-    // App Review demo codes bypass invites. They are looked up after the limiter, so they cannot be guessed past it.
     const locator = await locatorByHash(ctx, codeHash);
-    const reviewCode = locator ? null : await findActiveReviewAccessCode(ctx, args.p_invite_code);
-    if (reviewCode) {
-      const partner = reviewCode.seeded_partner_user_id
-        ? await ctx.db
-            .query("profiles")
-            .withIndex("by_user_id", (q) => q.eq("user_id", reviewCode.seeded_partner_user_id!))
-            .unique()
-        : null;
-      return [
-        {
-          invite_id: reviewCode.id,
-          inviter_user_id: reviewCode.seeded_partner_user_id ?? null,
-          inviter_display_name: await previewName(ctx, userId, partner),
-          inviter_photo_url: await profilePhotoUrl(ctx, partner),
-          expires_at: reviewCode.expires_at ?? addDaysToInstant(now, 1),
-          has_safety_warning: false,
-          can_restore: false,
-          restore_requested: false,
-          first_day_gifts: reviewCode.seeded_partner_user_id ? REVIEW_DEMO_FIRST_DAY_GIFTS : [],
-        },
-      ];
-    }
-
     const invite = await findInviteByCodeHash(ctx, codeHash, locator);
     if (!invite || invite.status !== "pending" || invite.expires_at <= now) {
       await recordAttempt(ctx, userId, prefix, false);
@@ -320,8 +274,8 @@ export const preview_pairing_invite = mutation({
         invite_id: invite.id,
         ...(locator?.slot ? { typed_id: locator.slot.id } : {}),
         inviter_user_id: invite.created_by_user_id,
-        inviter_display_name: await previewName(ctx, userId, inviter),
-        inviter_photo_url: await profilePhotoUrl(ctx, inviter),
+        inviter_display_name: null,
+        inviter_photo_url: null,
         expires_at: invite.expires_at,
         has_safety_warning: flagged,
         can_restore: canRestore,
@@ -480,14 +434,7 @@ export const accept_pairing_invite = mutation({
         await recordAttempt(ctx, userId, prefix, false);
         return { couple_id: null, refusal };
       };
-      // An App Review demo code is looked up only here, after every check that can throw. A throw
-      // between the lookup and the counted refusal would tell a guesser the code is wrong for free.
       const locator = await locatorByHash(ctx, codeHash);
-      const reviewCode = locator ? null : await findActiveReviewAccessCode(ctx, args.p_invite_code);
-      if (reviewCode) {
-        if (privateInviteId) return await refuse("pairing invite is not available");
-        return { couple_id: await redeemReviewAccess(ctx, reviewCode.id, userId), refusal: null };
-      }
       const invite = await findInviteByCodeHash(ctx, codeHash, locator);
       if (!invite || (privateInviteId && privateInviteId !== invite.id)) {
         return await refuse("pairing invite is not available");
@@ -653,7 +600,7 @@ export const answer_relationship_restore = mutation({
 
 // ---- cleanup (operator and cron) ----
 
-/** Pairing half of `internal.expire_stale_invites_and_review_codes`. The review code half lives in the access module. */
+/** Expires the pairing invites that ran out. */
 export const expire_stale_pairing_invites = internalMutation({
   args: { p_now: v.optional(v.union(v.null(), v.string())), p_limit: v.optional(v.number()) },
   handler: async (ctx, args): Promise<number> => {

@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import { findCurrentCouple } from "./access";
 import { type ReaderCtx, type WriterCtx, withTouch } from "./db";
-import { currentEncryptionEpoch, encryptionRequired, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
+import { currentEncryptionEpoch, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
 import { fail } from "./errors";
 import { uuidArg } from "./ids";
 
@@ -25,15 +25,7 @@ export function sharedNameRevision(nameRevision: string, epochId: string): strin
   return `${nameRevision}:${epochId}`.toLowerCase();
 }
 
-/** An encrypted pair, or a partner who protects names, gets no server-readable name. */
-export async function namesProtected(ctx: ReaderCtx, ...userIds: (string | null | undefined)[]): Promise<boolean> {
-  for (const userId of userIds) {
-    if (userId && await encryptionRequired(ctx, userId)) return true;
-  }
-  return false;
-}
-
-/** The owner's sealed name. A plaintext name left from before enrollment never goes back out. */
+/** The owner's sealed name. A plaintext name never goes out. */
 export function ownSealedName(profile: Doc<"profiles">) {
   return isEnvelope(profile.sealed_display_name) && profile.name_revision
     ? { display_name: profile.sealed_display_name, name_revision: profile.name_revision }

@@ -1,6 +1,5 @@
 import { defineSchema, defineTable } from "convex/server";
 import { encryptionTables } from "./lib/encryptionTables";
-import { legacyMediaTables } from "./lib/legacyMediaSchema";
 import { v } from "convex/values";
 import {
   activityKind,
@@ -26,8 +25,6 @@ import {
   reactionTargetKind,
   relationshipEndReason,
   relationshipStatus,
-  reviewDemoStagedMedia,
-  reviewScenario,
   storekitEnvironment,
   threadKind,
   locationPermission,
@@ -40,8 +37,7 @@ import { piccanteTables } from "./lib/piccante";
 import { consensioTables } from "./lib/consensio";
 import { guessMySpotTables } from "./lib/guessMySpot";
 import { mindMeldTables } from "./lib/mindMeld";
-import { placeField } from "./lib/places";
-import { LETTER_DELIVERY_KINDS, LETTER_STATES, LETTER_TEMPLATE_KEYS } from "./lib/letters";
+import { LETTER_DELIVERY_KINDS, LETTER_STATES } from "./lib/letters";
 
 // Conventions:
 // - Field names match the SQL columns. uuid columns are lowercase strings.
@@ -99,7 +95,6 @@ const moderation = {
 
 export default defineSchema({
   ...encryptionTables,
-  ...legacyMediaTables,
   // Maps the Clerk subject to the Paeonia user id. Replaces auth.users.
   users: defineTable({
     id: uuid,
@@ -109,8 +104,6 @@ export default defineSchema({
     // The date of the terms the sign-in step linked to when the account was created
     // (`TERMS_VERSION`). `created_at` is when the person agreed to them.
     accepted_terms_version: optString,
-    // Last display name seen in the Clerk claims, used to detect provider name changes.
-    claim_display_name: optString,
     // Set while the account is banned. Every session lookup treats a banned user as
     // signed out, and the access snapshot reports `account_status: "banned"`.
     banned_at: optTs,
@@ -233,7 +226,7 @@ export default defineSchema({
       "client_sequence",
     ]),
 
-  // FK: product_id -> subscription_products restrict; source_review_session_id -> review_access_sessions set null
+  // FK: product_id -> subscription_products restrict
   // Written only by entitlementGrants.ts, the cron that expires grants, and account deletion.
   // Deleted a year after it expired or was revoked (`retention.ts`).
   entitlement_grants: defineTable({
@@ -242,9 +235,8 @@ export default defineSchema({
     product_id: optUuid,
     grant_kind: grantKind,
     status: literals("active", "expired", "revoked"),
-    scope: literals("user", "review"),
+    scope: v.literal("user"),
     environment: v.optional(storekitEnvironment),
-    source_review_session_id: optUuid,
     reason: v.string(),
     granted_by: v.string(),
     granted_at: ts,
@@ -256,7 +248,6 @@ export default defineSchema({
   })
     .index("by_uuid", ["id"])
     .index("by_user_id_grant_kind_product_id", ["user_id", "grant_kind", "product_id"])
-    .index("by_source_review_session_id", ["source_review_session_id"])
     .index("by_status_expires_at", ["status", "expires_at"])
     .index("by_status_revoked_at", ["status", "revoked_at"])
     .index("by_user_id_status_expires_at", ["user_id", "status", "expires_at"]),
@@ -427,58 +418,6 @@ export default defineSchema({
   })
     .index("by_report_id", ["report_id"])
     .index("by_delete_after", ["delete_after"]),
-
-  // code_hash is unique. Deleted with its sessions 30 days after it expired or was revoked
-  // (`retention.ts`).
-  review_access_codes: defineTable({
-    id: uuid,
-    code_hash: v.string(),
-    seeded_partner_user_id: optUuid,
-    scenario: reviewScenario,
-    status: literals("active", "revoked", "expired"),
-    expires_at: optTs,
-    max_redemptions: v.number(),
-    redemption_count: v.number(),
-    created_at: ts,
-    revoked_at: optTs,
-  })
-    .index("by_uuid", ["id"])
-    .index("by_code_hash", ["code_hash"])
-    .index("by_status_expires_at", ["status", "expires_at"]),
-
-  // FK: code_id -> review_access_codes restrict; couple_id -> couples cascade; entitlement_grant_id -> entitlement_grants restrict
-  review_access_sessions: defineTable({
-    id: uuid,
-    code_id: uuid,
-    user_id: uuid,
-    seeded_partner_user_id: optUuid,
-    couple_id: optUuid,
-    entitlement_grant_id: optUuid,
-    scenario: reviewScenario,
-    auth_verified_at: ts,
-    redeemed_at: ts,
-    user_agent: optString,
-    app_version: optString,
-    device_info: v.optional(v.any()),
-  })
-    .index("by_uuid", ["id"])
-    .index("by_code_id_redeemed_at", ["code_id", "redeemed_at"])
-    .index("by_couple_id", ["couple_id"])
-    .index("by_user_id_redeemed_at", ["user_id", "redeemed_at"]),
-
-  // FK: user_id -> users cascade
-  review_demo_partners: defineTable({
-    slot: v.number(),
-    user_id: uuid,
-    display_name: v.string(),
-    // The files the next demo couple of this partner shows, uploaded by the mint script before it
-    // issues a code. Redeeming a code hands them to the couple's media assets and clears this.
-    staged_media: v.optional(reviewDemoStagedMedia),
-    created_at: ts,
-    updated_at: ts,
-  })
-    .index("by_slot", ["slot"])
-    .index("by_user_id", ["user_id"]),
 
   // FK: raw_payload_id -> storekit_payloads restrict
   storekit_notification_events: defineTable({
@@ -855,29 +794,6 @@ export default defineSchema({
     .index("by_answer_id_sort_order", ["answer_id", "sort_order"])
     .index("by_media_asset_id", ["media_asset_id"]),
 
-  // FK: answer_id -> daily_question_answers cascade
-  daily_answer_partner_choice: defineTable({
-    answer_id: uuid,
-    selected_user_id: uuid,
-  })
-    .index("by_answer_id", ["answer_id"]),
-
-  // The option an `either_or` answer picked. FK: answer_id -> daily_question_answers cascade. answer_id is unique.
-  daily_answer_option_choice: defineTable({
-    answer_id: uuid,
-    option: literals("a", "b"),
-  }).index("by_answer_id", ["answer_id"]),
-
-  // FK: answer_id -> daily_question_answers cascade
-  // couple_id repeats the answer's couple so `search_body` can search one couple's answers.
-  daily_answer_text: defineTable({
-    answer_id: uuid,
-    couple_id: uuid,
-    body: v.string(),
-  })
-    .index("by_answer_id", ["answer_id"])
-    .searchIndex("search_body", { searchField: "body", filterFields: ["couple_id"] }),
-
   // FK: instance_id -> daily_question_instances cascade. (instance_id, user_id) is unique.
   daily_question_answers: defineTable({
     sealed_text: optString,
@@ -963,9 +879,6 @@ export default defineSchema({
     sealed_fix: optString,
     couple_id: uuid,
     user_id: uuid,
-    latitude: v.optional(v.number()),
-    longitude: v.optional(v.number()),
-    accuracy_m: v.optional(v.number()),
     captured_at: ts,
     received_at: ts,
     updated_at: ts,
@@ -977,42 +890,15 @@ export default defineSchema({
     .index("by_couple_id_user_id", ["couple_id", "user_id"])
     .index("by_user_id_updated_at", ["user_id", "updated_at"]),
 
-  // The battery and weather one person shares with their partner right now (`memberStatus.ts`), and when
-  // they last left the app. One row per person in a couple. The person's phones write the battery, the
-  // server the weather (`memberStatusWeather.ts`), and `set_app_presence` the time they left. Each
-  // overwrites the last.
-  // Weather is kept only while the person shares their location and has not paused it. FK: couple_id ->
-  // couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
+  // The battery and busy status one person shares with their partner right now (`memberStatus.ts`), sealed by
+  // their phone, and when they last left the app (`set_app_presence`). One row per person in a couple. Each
+  // write overwrites the last. FK: couple_id -> couples cascade; user_id -> users cascade. (couple_id, user_id)
+  // is unique.
   member_status: defineTable({
     sealed_battery: v.optional(v.object({ value: v.string(), reported_at: ts, device: literals("phone", "pad") })),
     sealed_talk: v.optional(v.object({ value: v.string(), set_at: ts, quiet_through: ts })),
     couple_id: uuid,
     user_id: uuid,
-    battery: v.optional(
-      v.object({
-        // Whole percent, 0 to 100.
-        level: v.number(),
-        // Charging, or full while plugged in.
-        charging: v.boolean(),
-        // When the phone read it.
-        reported_at: ts,
-        // Which kind of device read it. A phone's reading wins over an iPad's (`report_battery`).
-        device: v.union(v.literal("phone"), v.literal("pad")),
-      }),
-    ),
-    weather: v.optional(
-      v.object({
-        // One decimal.
-        temperature_c: v.number(),
-        // A WeatherKit `WeatherCondition` raw value, such as "mostlyCloudy".
-        condition: v.string(),
-        // An SF Symbol name for the condition by day or night (`parseCurrentWeather`).
-        symbol: v.string(),
-        is_daylight: v.boolean(),
-        // The weather's own `asOf` time.
-        reported_at: ts,
-      }),
-    ),
     // When the person last left the app, while they show their presence (`set_app_presence`). An app
     // that stops without saying so leaves its time in the presence component instead (`lastInApp`).
     left_app_at: optTs,
@@ -1120,8 +1006,7 @@ export default defineSchema({
     end_date: date,
     together_from: date,
     first_day_set_at: ts,
-    place: v.optional(placeField),
-    // An encrypted account's place (`visit_place`), sealed for the operation in place_revision. Never with `place`.
+    // The place (`visit_place`), sealed for the operation in place_revision.
     sealed_place: optString,
     place_revision: optUuid,
     memory_prompt_dismissed_user_ids: v.optional(v.array(uuid)),
@@ -1277,7 +1162,7 @@ export default defineSchema({
     couple_id: uuid,
     author_user_id: uuid,
     recipient_user_id: uuid,
-    template_key: v.optional(literals(...LETTER_TEMPLATE_KEYS)),
+    // The sealed letter text (`letter_body`).
     body: v.optional(v.string()),
     media_asset_id: optUuid,
     delivery_kind: literals(...LETTER_DELIVERY_KINDS),
@@ -1466,18 +1351,7 @@ export default defineSchema({
     title_revision: optUuid,
     title_object: optUuid,
     memory_date: date,
-    // Where the memory happened, picked by a partner. City and country are stored with it so the
-    // memories map can count places without looking addresses up.
-    place: v.optional(
-      v.object({
-        name: v.string(),
-        latitude: v.number(),
-        longitude: v.number(),
-        city: optString,
-        country_code: optString,
-      }),
-    ),
-    // An encrypted account's place (`memory_place`), sealed for the operation in place_revision. Never with `place`.
+    // Where the memory happened, picked by a partner, sealed for the operation in place_revision (`memory_place`).
     sealed_place: optString,
     place_revision: optUuid,
     // The visit the partners made this memory for, from `create_memory`'s `p_visit_id`. Not a
@@ -1707,7 +1581,6 @@ export default defineSchema({
     shared_display_name: optString,
     avatar_decoration: v.optional(avatarDecoration),
     user_id: uuid,
-    display_name: optString,
     profile_photo_asset_id: optUuid,
     time_zone_id: optString,
     time_zone_updated_at: optTs,
@@ -1726,29 +1599,17 @@ export default defineSchema({
     shares_usage_notice: optString,
     // False while the person hides when they are in the app (`appPresence.ts`). Missing means shown.
     shows_presence: v.optional(v.boolean()),
-    // False while the person keeps their battery from their partner (`memberStatus.ts`). Missing means shared.
+    // True while the person shares their battery with their partner (`memberStatus.ts`). Missing means kept private.
     shares_battery: v.optional(v.boolean()),
     // When the person said yes to answering private topics such as Flirt, and which version of the
     // question they saw (`topics:set_private_topics_consent`). Missing before a yes and after they
     // take it back, which also deletes their answers there.
     private_topics_consent_at: optTs,
     private_topics_consent_notice: optString,
-    // Whether the person shows as busy to their partner (`memberStatus:set_talk_status`), by hand
-    // or from a Focus. A busy time without `busy_until` lasts until they turn it off. `set_at` is the
-    // phone's time of the last change, kept while free and after a busy time ends, so a change sent
-    // late never replaces a newer one. Missing until the first change.
-    talk_status: v.optional(v.object({
-      busy: v.boolean(),
-      busy_until: optTs,
-      source: literals("manual", "focus"),
-      set_at: ts,
-    })),
   })
     .index("by_user_id", ["user_id"])
     .index("by_profile_photo_asset_id", ["profile_photo_asset_id"])
-    .index("by_provider_profile_photo_asset_id", ["provider_profile_photo_asset_id"])
-    // The admin user search.
-    .searchIndex("search_display_name", { searchField: "display_name" }),
+    .index("by_provider_profile_photo_asset_id", ["provider_profile_photo_asset_id"]),
 
   // FK: question_version_id -> question_versions cascade. (question_version_id, answer_kind) is unique.
   question_answer_kinds: defineTable({
@@ -1834,9 +1695,7 @@ export default defineSchema({
     created_at: ts,
     updated_at: ts,
   })
-    .index("by_question_version_id_locale", ["question_version_id", "locale"])
-    // Content search over question wording (search.ts). The catalog is small, so one index serves every couple.
-    .searchIndex("search_prompt", { searchField: "prompt", filterFields: ["locale"] }),
+    .index("by_question_version_id_locale", ["question_version_id", "locale"]),
 
   // FK: question_id -> questions cascade. (question_id, version_number) is unique; one active version per question.
   question_versions: defineTable({
@@ -2141,10 +2000,9 @@ export default defineSchema({
     body_revision: optUuid,
     id: uuid,
     thread_id: uuid,
-    // The thread's couple, repeated so `search_body` can search one couple's messages.
+    // The thread's couple, repeated on the row.
     couple_id: uuid,
     sender_user_id: uuid,
-    body: optString,
     reply_to_message_id: optUuid,
     reply_to_answer_id: optUuid,
     reply_to_game_result_source: v.optional(gameChatSource),
@@ -2180,8 +2038,7 @@ export default defineSchema({
       "deleted_at",
       "created_at",
     ])
-    .index("by_couple_id_talk_state", ["couple_id", "talk.state"])
-    .searchIndex("search_body", { searchField: "body", filterFields: ["couple_id"] }),
+    .index("by_couple_id_talk_state", ["couple_id", "talk.state"]),
 
   // FK: user_id -> users cascade. push_token_hash is unique while disabled_at is null.
   user_devices: defineTable({
@@ -2262,8 +2119,6 @@ export default defineSchema({
     couple_id: uuid,
     sender_user_id: uuid,
     media_asset_id: uuid,
-    width: v.optional(v.number()),
-    height: v.optional(v.number()),
     sent_at: ts,
     updated_at: ts,
   })
@@ -2312,8 +2167,8 @@ export default defineSchema({
   // ---- games (new in Convex, see games.ts and docs/games/draw-and-guess.md) ----
   // Every games table has a couple_id index. Relationship cleanup deletes the rows (lib/gameRegistry.ts).
   // game_settings, game_invites, game_plays, game_play_days, game_hidden_waits, and game_seen_waits are shared by every game kind. The presence component keeps who
-  // has a game open (lib/presence.ts). games, game_moves, game_guesses, and
-  // game_used_words belong to Draw & Guess (lib/drawAndGuess.ts).
+  // has a game open (lib/presence.ts). games, game_moves and game_guesses
+  // belong to Draw & Guess (lib/drawAndGuess.ts).
 
   // FK: couple_id -> couples cascade. couple_id is unique. Shared by all games.
   game_settings: defineTable({
@@ -2340,10 +2195,6 @@ export default defineSchema({
     turn_user_id: uuid,
     turn_number: v.number(),
     current_round_id: optUuid,
-    // Three fixed choices, only while state is choosing_word. Only the drawer may read them.
-    word_choices: v.optional(
-      v.array(v.object({ difficulty: wordDifficulty, word_id: v.string(), word: v.string() })),
-    ),
     // Always kept: the shared total (word points) and each partner's own total (word points plus the speed bonus).
     shared_points: v.number(),
     points_by_user: v.record(v.string(), v.number()),
@@ -2374,8 +2225,6 @@ export default defineSchema({
     difficulty: literals("easy", "medium", "hard", "custom"),
     // Absent for a custom word.
     word_id: optString,
-    // Lowercase, single spaces.
-    word: optString,
     points: v.number(),
     // FK: media_assets restrict. A pkdrawing in the game-drawings bucket.
     drawing_media_asset_id: optUuid,
@@ -2412,24 +2261,10 @@ export default defineSchema({
     move_id: uuid,
     couple_id: uuid,
     user_id: uuid,
-    // Trimmed, lowercase, single spaces.
-    text: optString,
     correct: v.boolean(),
     created_at: ts,
   })
     .index("by_move_id_created_at", ["move_id", "created_at"])
-    .index("by_couple_id", ["couple_id"]),
-
-  // FK: game_id -> games cascade. Words already shown to the couple.
-  game_used_words: defineTable({
-    game_id: uuid,
-    couple_id: uuid,
-    language: gameLanguage,
-    difficulty: wordDifficulty,
-    word_id: v.string(),
-    created_at: ts,
-  })
-    .index("by_game_id_language_difficulty", ["game_id", "language", "difficulty"])
     .index("by_couple_id", ["couple_id"]),
 
   // The last invite each partner sent. (couple_id, kind, sender_user_id) is unique.
@@ -2793,7 +2628,6 @@ export default defineSchema({
   // FK: user_id -> users cascade.
   data_exports: defineTable({
     scope_hash: optString,
-    device_assembly: v.optional(v.boolean()),
     id: uuid,
     user_id: uuid,
     status: literals("preparing", "ready", "failed", "expired"),

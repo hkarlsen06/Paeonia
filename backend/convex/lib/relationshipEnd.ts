@@ -5,7 +5,6 @@ import { withUpdatedAt } from "./db";
 import { fail } from "./errors";
 import { retireEpoch } from "./encryptionTrust";
 import { encryptionAccount } from "./encryption";
-import { discardLegacyMediaTicket } from "./legacyMediaTickets";
 import { deleteFirstDayDraft, findFirstDayDraft } from "./firstDay";
 import { deleteCoupleCallReports, endLiveCallOfCouple } from "./calls";
 import { deleteHeartsForCouple } from "./hearts";
@@ -115,11 +114,6 @@ export async function endRelationshipForPair(
   // The live call ends first, while its row can still go in the couple chat.
   await endLiveCallOfCouple(ctx, couple.id);
   await retireEpoch(ctx, couple.id, now);
-  // Any remaining short-lived tickets are unusable as soon as the couple
-  // closes. Bound this work so a leave request can always proceed.
-  const tickets = await ctx.db.query("legacy_media_uploads")
-    .withIndex("by_couple_id", q => q.eq("couple_id", couple.id)).take(16);
-  for (const ticket of tickets) await discardLegacyMediaTicket(ctx, ticket);
   for (const member of members) {
     const vault = await encryptionAccount(ctx, member.user_id);
     if (vault?.history_update?.couple_id === couple.id) {

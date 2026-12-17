@@ -9,7 +9,6 @@ import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { currentEncryptionEpoch, decoded, encryptionAccount, refuseEncryption, verifySignature } from "./encryption";
 import { certificate, installation, publicAccount } from "./encryptionTables";
 import { newUuid, uuidArg } from "./ids";
-import { retireLegacyDerivatives } from "./legacyRetirement";
 import { retirePrivateInvite } from "./privateInvites";
 import { nowIso } from "./time";
 import { endLiveCallOfCouple } from "./calls";
@@ -136,7 +135,7 @@ export async function installVault(
     // Earlier-key recovery uses the owner's locally retained signed receipt.
     await ctx.db.patch(previous._id, {
       superseded_at: now, history_id: undefined, history_update: undefined,
-      backup: undefined, signature: undefined, import_progress: undefined,
+      backup: undefined, signature: undefined,
     });
     const devices = await ctx.db.query("encryption_devices")
       .withIndex("by_archive_id", (q) => q.eq("archive_id", previous.archive_id)).collect();
@@ -153,25 +152,11 @@ export async function installVault(
     await endLiveCallOfCouple(ctx, couple.id);
     await revokeLiveRooms(ctx, couple.id);
   }
-  const needsImport = previous
-    ? previous.import_phase === "active" || previous.import_phase === "offered"
-    : !!couple || await hasLegacyPersonalData(ctx, userId);
   await ctx.db.insert("encryption_accounts", {
     ...account, installation, history_id: historyId, created_at: now,
     history_update: installation.kind === "rotate" ? previous?.history_update : undefined,
-    import_phase: needsImport ? "offered" : undefined, import_revision: previous?.import_revision,
   });
   await addDevice(ctx, device);
-  if (!previous) await retireLegacyDerivatives(ctx, userId, couple?.id ?? null);
-}
-
-async function hasLegacyPersonalData(ctx: ReaderCtx, userId: string) {
-  const [profile, draft] = await Promise.all([
-    ctx.db.query("profiles").withIndex("by_user_id", q => q.eq("user_id", userId)).unique(),
-    ctx.db.query("first_day_drafts").withIndex("by_user_id", q => q.eq("user_id", userId)).unique(),
-  ]);
-  return !!(profile?.display_name || profile?.profile_photo_asset_id || profile?.provider_profile_photo_asset_id ||
-    draft?.drawing || draft?.answer);
 }
 
 export async function retireEpoch(ctx: WriterCtx, coupleId: string, at: string) {

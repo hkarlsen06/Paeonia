@@ -2,7 +2,6 @@ import type { Doc } from "../_generated/dataModel";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { requestHash, sha256Hex } from "./crypto";
 import type { ReaderCtx, WriterCtx } from "./db";
-import { encryptionRequired } from "./encryption";
 import { checkViolation, fail } from "./errors";
 import { stableStringify } from "./json";
 import { newUuid } from "./ids";
@@ -21,28 +20,9 @@ export type ClientOperationInput = {
   request: unknown;
 };
 
-// The prefix is assigned by the server in the same transaction as the write.
-// Timestamps cannot distinguish an old receipt from an encrypted write which
-// committed in the same millisecond as enrollment.
+// The server assigns the prefix in the same transaction as the write.
 const protectedPrefix = "p1:";
 const supportReport = (kind: string) => kind === "send_problem_report" || kind === "submit_content_report";
-
-export function isLegacyReceipt(row: Doc<"client_operations">): boolean {
-  return !supportReport(row.operation_kind) && !row.request_hash.startsWith(protectedPrefix);
-}
-
-/** An unenrolled partner may leave the couple and return to legacy access.
- * That cannot reopen a receipt from the former relationship. The leave and
- * pairing receipts themselves contain only lifecycle results. */
-async function belongsToFormerRelationship(ctx: ReaderCtx, row: Doc<"client_operations">) {
-  if (row.idempotency_scope === "relationship_lifecycle" || row.idempotency_scope === "pairing_invites") return false;
-  return !!await ctx.db.query("relationship_sync_events")
-    .withIndex("by_user_id_created_at_id", q => q.eq("user_id", row.user_id).gte("created_at", row.created_at))
-    .filter(q => q.and(
-      q.gt(q.field("_creationTime"), row._creationTime),
-      q.or(q.eq(q.field("event_kind"), "relationship_ended"), q.eq(q.field("event_kind"), "relationship_deleted")),
-    )).first();
-}
 
 /**
  * Port of `begin_client_operation` + `complete_client_operation`.
@@ -70,11 +50,8 @@ export async function runClientOperation<T>(
   }
 
   const hash = await requestHash(input.request);
-  // Evaluate on replay and at completion. A join or leave can change the
-  // caller's policy within this very operation. Reports disclosed to support
-  // only return the reporter's ticket ID.
-  const receiptHash = async () => !supportReport(input.operation_kind) && await encryptionRequired(ctx, userId)
-    ? protectedPrefix + hash : hash;
+  // Reports disclosed to support only return the reporter's ticket ID.
+  const receiptHash = () => supportReport(input.operation_kind) ? hash : protectedPrefix + hash;
   const existing = await ctx.db
     .query("client_operations")
     .withIndex("by_user_id_client_operation_id", (q) =>
@@ -83,8 +60,7 @@ export async function runClientOperation<T>(
     .unique();
 
   if (existing) {
-    if (existing.operation_kind !== input.operation_kind || existing.request_hash !== await receiptHash() ||
-        (isLegacyReceipt(existing) && await belongsToFormerRelationship(ctx, existing))) {
+    if (existing.operation_kind !== input.operation_kind || existing.request_hash !== receiptHash()) {
       fail("23505", "client operation replay hash mismatch");
     }
     if (existing.status === "succeeded") {
@@ -118,7 +94,7 @@ export async function runClientOperation<T>(
   const result = await work();
   const stored = (result === undefined ? null : result) as unknown;
   const completedAt = nowIso();
-  const request = await receiptHash();
+  const request = receiptHash();
   const response = await sha256Hex(stableStringify(stored ?? {}));
   // Keep normal replay matching unchanged. Only a receipt with a verified
   // membership at commit is eligible for a separate acknowledgment later.

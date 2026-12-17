@@ -1,7 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { findCurrentCouple, findRelationshipPairId, hasRelationshipBlock } from "./access";
 import { getByUuid, type ReaderCtx, type WriterCtx, withUpdatedAt } from "./db";
-import { nameForViewer } from "./partnerNames";
 import { createRelationshipSyncEvent } from "./syncEvents";
 import { scheduleDailyReminders } from "./reminderTimes";
 import { scheduleEveningReminder } from "./streaks";
@@ -177,7 +176,7 @@ export async function restoreRequestFor(ctx: ReaderCtx, userId: string) {
     return {
       invite_id: invite.id,
       partner_user_id: request.requesterUserId,
-      partner_name: await nameForViewer(ctx, userId, request.requesterUserId),
+      partner_name: null,
       partner_profile_photo_asset_id: visible
         ? profile.profile_photo_asset_id ?? profile.provider_profile_photo_asset_id ?? null
         : null,
