@@ -37,23 +37,15 @@ nonisolated extension DataExportRows {
         row["state"] = state
     }
 
-    /// A legacy choice was sealed for its author at import. An interrupted encrypted game keeps
-    /// the two original author wraps. Neither path includes the tile commitments or their salts.
+    /// An interrupted game keeps the two original author wraps, without the tile commitments or their salts.
     private func readInterruptedHide(row: inout Row, missing: Missing) throws {
         try own(row, "user_id")
         guard let number = row["game_number"] as? Int, number > 0,
               let size = row["size"] as? Int, (3...5).contains(size),
               row["tile"] == nil, row["note"] == nil else { throw DataExportServiceError.integrity }
         let key = try id(row, "game_id") + ":" + String(number)
-        if let choice = row.removeValue(forKey: "sealed_choice") {
-            let field = try Field("piccante_interrupted", key, id(row, "revision"), audience: .personal)
-            guard row["sealed_chili"] == nil, row["sealed_note"] == nil else { throw DataExportServiceError.integrity }
-            guard let item = try object(choice, field: field, row: row, as: "choice", missing: missing) else { return }
-            guard let tile = item["tile"] as? Int, (0..<(size * size)).contains(tile),
-                  item["note"] == nil || item["note"] is String else { throw DataExportServiceError.integrity }
-            row["tile"] = tile
-            row["note"] = item["note"]
-        } else if row["revision"] != nil {
+        guard row["sealed_choice"] == nil else { throw DataExportServiceError.integrity }
+        if row["revision"] != nil {
             guard let chili = row.removeValue(forKey: "sealed_chili"),
                   let note = row.removeValue(forKey: "sealed_note") else { throw DataExportServiceError.integrity }
             let fields: Row = ["revision": try id(row, "revision"), "chili": chili, "note": note]

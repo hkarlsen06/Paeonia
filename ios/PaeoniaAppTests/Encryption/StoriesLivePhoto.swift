@@ -86,7 +86,7 @@ final class StoriesLivePhoto: Sendable {
         guard let sealed = value as? String else { throw Failure.wire }
         let header = try ContentCipher.inspect(sealed)
         guard header.binding == binding, header.author == author.userID, header.device == author.deviceID,
-              header.couple == author.coupleID, header.epoch == author.epochID, !header.imported else {
+              header.couple == author.coupleID, header.epoch == author.epochID else {
             throw Failure.binding
         }
     }

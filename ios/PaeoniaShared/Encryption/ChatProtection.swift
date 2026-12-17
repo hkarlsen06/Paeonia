@@ -159,7 +159,7 @@ nonisolated enum ChatProtection {
 
 nonisolated extension ChatProtection {
     private static func message(_ source: Row, _ encryption: PaeoniaEncryption) throws -> Row {
-        let row = try withoutLegacyPreview(source)
+        let row = source
         let messageID = try id(row["message_id"])
         let sender = try id(row["sender_user_id"])
         var output = try body(row, prefix: "", encryption)
@@ -191,35 +191,9 @@ nonisolated extension ChatProtection {
         return try verifiedPlacement(row, decoded: output, summary: false, encryption)
     }
 
-    private static func withheldMessage(
-        _ row: Row, prefix: String, _ encryption: PaeoniaEncryption
-    ) throws -> Row {
-        let field = prefix + "body"
-        let sender = try id(row[prefix + "sender_user_id"])
-        let identity = try encryption.requireIdentity()
-        guard let marker = row["legacy_withheld"] as? NSNumber,
-              CFGetTypeID(marker) == CFBooleanGetTypeID(), marker.boolValue,
-              sender == identity.userID || sender == identity.partnerID,
-              row[field] is NSNull, row[field + "_revision"] == nil, row[prefix + "auth"] == nil else {
-            throw ContentProtectionError.wrongContext
-        }
-        if prefix.isEmpty {
-            guard (row["media_asset_ids"] as? [String])?.isEmpty == true,
-                  (row["media"] as? [Row])?.isEmpty == true, (row["reactions"] as? [Row])?.isEmpty == true,
-                  row["message_auth"] == nil else { throw ContentProtectionError.wrongContext }
-        }
-        var placeholder = row
-        placeholder["legacy_withheld"] = nil
-        placeholder[prefix + "unreadable"] = true
-        return placeholder
-    }
-
     private static func body(_ row: Row, prefix: String, _ encryption: PaeoniaEncryption) throws -> Row {
         let field = prefix + "body"
         guard row[prefix + "unreadable"] == nil else { throw ContentProtectionError.wrongContext }
-        if row["legacy_withheld"] != nil {
-            return try withheldMessage(row, prefix: prefix, encryption)
-        }
         guard let wire = row[field] as? String else {
             guard row[field] is NSNull, row[field + "_revision"] == nil else { throw ContentProtectionError.malformed }
             return row

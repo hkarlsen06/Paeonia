@@ -85,8 +85,9 @@ nonisolated struct ContentRetryStore: Sendable {
         if Self.latestOnly(header.binding.kind), old.binding.revision != header.binding.revision {
             return nil
         }
-        guard old.author == header.author, old.couple == header.couple, old.binding == header.binding,
-              !old.imported else { throw ContentProtectionError.revoked }
+        guard old.author == header.author, old.couple == header.couple, old.binding == header.binding else {
+            throw ContentProtectionError.revoked
+        }
         guard let archive = session.archives[old.archive] else { try stopRetry(in: session) }
         let key = Self.retryKey(archive, header: old)
         let expected = Self.commitment(for: entry.wire, data: data, key: key, epoch: entry.sourceEpoch)

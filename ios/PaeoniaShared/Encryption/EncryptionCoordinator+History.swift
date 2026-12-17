@@ -82,7 +82,7 @@ nonisolated extension ReleasedHistory {
     ) throws -> Self {
         let packet = try ContentCipher(value)
         let header = packet.header
-        guard !header.imported, header.author == session.identity.userID, header.binding.audience == .personal,
+        guard header.author == session.identity.userID, header.binding.audience == .personal,
               header.binding.kind == "accepted_history", UUID(uuidString: header.binding.revision) != nil else {
             throw ContentProtectionError.wrongContext
         }

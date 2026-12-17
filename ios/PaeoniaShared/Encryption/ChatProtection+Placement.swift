@@ -8,24 +8,6 @@ nonisolated extension ChatProtection {
         digest([reply, media.joined(separator: ","), once ? "1" : "0"].joined(separator: "|"))
     }
 
-    /// Historical unopened photos cannot be migrated. Strip the gate's
-    /// opaque file ID before creating an unavailable (non-actionable) row.
-    static func withoutLegacyPreview(_ row: Row) throws -> Row {
-        guard row["legacy_withheld"] != nil, row["view_once"] as? String == "unopened",
-              let media = row["media"] as? [Row], let item = media.first else { return row }
-        let empty = ["mime_type", "accessibility_text", "width", "height", "duration_ms"]
-        guard media.count == 1, item["encrypted_media"] == nil,
-              empty.allSatisfy({ item[$0] is NSNull }),
-              let asset = item["media_asset_id"] as? String, UUID(uuidString: asset) != nil,
-              (row["media_asset_ids"] as? [String]) == [asset] else {
-            throw ContentProtectionError.wrongContext
-        }
-        var hidden = row
-        hidden["media"] = [Row]()
-        hidden["media_asset_ids"] = [String]()
-        return hidden
-    }
-
     static func verifiedPlacement(
         _ row: Row, decoded: Row, summary: Bool, _ encryption: PaeoniaEncryption
     ) throws -> Row {
@@ -34,11 +16,9 @@ nonisolated extension ChatProtection {
         output[field] = nil
         output["verified_operation_id"] = nil
         output["verified_route"] = nil
-        output["verified_import"] = nil
         let wire = row[summary ? "last_message_body" : "body"] as? String
         guard let value = row[field] else {
-            try requireHistoricalOrEmpty(row, wire: wire, summary: summary)
-            if !summary, wire != nil { output["verified_import"] = true }
+            try requireEmpty(row, wire: wire, summary: summary)
             return output
         }
         let author = try id(row[summary ? "last_message_sender_user_id" : "sender_user_id"])
@@ -58,17 +38,12 @@ nonisolated extension ChatProtection {
         return output
     }
 
-    /// Imported messages had no signed routing information at send time.
-    /// Only a cryptographically marked import can take this path. A call,
-    /// tombstone or a consumed one-time photo carries no authored payload.
-    private static func requireHistoricalOrEmpty(_ row: Row, wire: String?, summary: Bool) throws {
-        if let wire, try !ContentCipher.inspect(wire).imported { throw ContentProtectionError.wrongContext }
+    /// Every sent message carries a signed placement. Only a call, tombstone or
+    /// a consumed one-time photo has none, and it carries no authored payload.
+    private static func requireEmpty(_ row: Row, wire: String?, summary: Bool) throws {
+        guard wire == nil else { throw ContentProtectionError.wrongContext }
         guard !summary, let media = row["media"] as? [Row] else { return }
-        for attachment in media {
-            guard let reference = attachment["encrypted_media"] as? Row,
-                  let descriptor = reference["encrypted_descriptor"] as? String,
-                  try ContentCipher.inspect(descriptor).imported else { throw ContentProtectionError.wrongContext }
-        }
+        guard media.isEmpty else { throw ContentProtectionError.wrongContext }
     }
 
     private nonisolated struct Placement {
@@ -100,7 +75,7 @@ nonisolated extension ChatProtection {
             guard (wire == nil) == (original == "-") else { throw ContentProtectionError.wrongContext }
             guard let wire else { return }
             let body = try ContentCipher.inspect(wire)
-            guard !body.imported, body.couple == proof.header.couple else { throw ContentProtectionError.wrongContext }
+            guard body.couple == proof.header.couple else { throw ContentProtectionError.wrongContext }
             if body.binding.revision == operation.encryptionID {
                 guard body.device == proof.header.device, body.epoch == proof.header.epoch,
                       ChatProtection.digest(wire) == original else { throw ContentProtectionError.wrongContext }

@@ -190,20 +190,10 @@ nonisolated struct DataExportHiddenGameTests {
             "user_id": fixture.userID, "game_number": 8, "game_id": round, "size": 3,
             "couple_id": fixture.pair.couple.encryptionID, "revision": revision
         ]
-        let binding = ContentBinding("piccante_interrupted", object: object, revision: revision, audience: .personal)
-        let json = #"{"tile":3,"note":"Bare meg 🫐"}"#
-        let data = Data(json.utf8) + Data(repeating: 32, count: 512 - json.utf8.count)
-        row["sealed_choice"] = try fixture.encryption.sealImported(data, for: binding)
-        let earlier = try open(table, row)
-        #expect(earlier["tile"] as? Int == 3)
-        #expect(earlier["note"] as? String == "Bare meg 🫐")
-        #expect(earlier["sealed_choice"] == nil)
         row["sealed_chili"] = try wire(
             "piccante_chili", "\u{4}1234567890123456", bytes: 17, gated: true, object: object
         )
         row["sealed_note"] = try wire("piccante_note", "Min tur", bytes: 240, gated: true, object: object)
-        #expect(throws: DataExportServiceError.integrity) { try open(table, row) }
-        row["sealed_choice"] = nil
         let recent = try open(table, row)
         #expect(recent["tile"] as? Int == 4)
         #expect(recent["note"] as? String == "Min tur")

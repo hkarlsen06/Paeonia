@@ -86,35 +86,6 @@ nonisolated struct DataExportRecoveryTests {
         await #expect(throws: DataExportServiceError.integrity) { try await fixture.download(wrongKind) }
     }
 
-    @Test func releasedBodyOfImportedLetterDoesNotRecoverItsTemplate() async throws {
-        let fixture = DataExportFixture()
-        let id = UUID().encryptionID
-        let revision = fixture.revision.encryptionID
-        func imported(_ kind: String, _ value: String) throws -> String {
-            let field = ContentBinding(kind, object: id, revision: revision, audience: .gated)
-            return try fixture.encryption.sealImported(Data(value.utf8), for: field)
-        }
-        let body = try imported("letter_body", fixture.marker)
-        let template = try imported("letter_template", "miss_you        ")
-        let row: DataExportFixture.Row = [
-            "id": id, "couple_id": fixture.pair.couple.encryptionID, "author_user_id": fixture.userID,
-            "body": body, "sealed_template": template, "content_revision": revision
-        ]
-        let bytes = try fixture.part([row], table: "letters")
-        fixture.encryption.install(try grant(fixture, item: body))
-        let receipt = try await fixture.download(bytes)
-        let zip = try Data(contentsOf: #require(receipt.files.first))
-        #expect(receipt.unavailable == 1)
-        #expect(receipt.needsRecovery)
-        #expect(zip.contains(Data(fixture.marker.utf8)))
-        #expect(zip.contains(Data("unavailable.json".utf8)))
-        #expect(zip.contains(Data("missing_key".utf8)))
-        #expect(zip.contains(Data("template_key".utf8)))
-        #expect(!zip.contains(Data("miss_you".utf8)))
-        #expect(!zip.contains(Data("p1.ig.".utf8)))
-        #expect(!zip.contains(Data(revision.utf8)))
-    }
-
     @Test func personalFieldsStayMissingWithOnlyReleasedRelationshipHistory() async throws {
         let fixture = DataExportFixture()
         let binding = ContentBinding(

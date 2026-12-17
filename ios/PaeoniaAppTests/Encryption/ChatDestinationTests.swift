@@ -43,25 +43,6 @@ nonisolated struct ChatDestinationTests {
         }
     }
 
-    @Test func anImportedMessageRemainsReadableWithoutClaimingItsOldPlacement() throws {
-        let fixture = try Fixture()
-        let id = UUID().encryptionID
-        let binding = ContentBinding("thread_body", object: id, revision: UUID().encryptionID)
-        let wire = try fixture.phone.sealImported(Data("Older".utf8), for: binding)
-        let page = try decoded([
-            "thread_id": fixture.thread.encryptionID, "message_id": id, "body": wire,
-            "sender_user_id": fixture.pair.bob.id.encryptionID, "body_revision": binding.revision,
-            "created_at": "2026-12-14T00:00:00Z", "moderation_status": "visible", "media": [], "reactions": [],
-            "verified_operation_id": UUID().encryptionID, "verified_import": false,
-        ], fixture)
-        let result = try page.checkedPage(threadID: fixture.thread, subjectID: fixture.subject)
-        let message = try #require(result.messages.first)
-        #expect(message.clientOperationID == nil)
-        #expect(message.isImported == true)
-        #expect(message.body == "Older")
-        #expect(!message.canEdit(by: fixture.pair.bob.id, now: message.createdAt))
-    }
-
     private func decoded(_ row: Row, _ fixture: Fixture) throws -> ThreadMessagesPageRow {
         let data = try fixture.live(ChatRecoveryTests.messages, ["messages": [row], "has_more": false] as Row)
         return try PaeoniaConvexClient.decoder.decode(ThreadMessagesPageRow.self, from: data)

@@ -209,7 +209,6 @@ nonisolated struct ThreadMessageRow: Decodable {
     let bodyRevision: UUID?
     var verifiedOperationID: UUID?
     var verifiedRoute: String?
-    var verifiedImport: Bool?
     var unreadable: Bool?
     let deletedAt: Date?
     let moderationStatus: String
@@ -306,8 +305,7 @@ nonisolated struct ThreadMessageRow: Decodable {
             talk: talk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
-            screenshotAt: screenshotAt,
-            isImported: verifiedImport
+            screenshotAt: screenshotAt
         )
     }
 
@@ -343,7 +341,6 @@ nonisolated struct ThreadMessageRow: Decodable {
         case bodyRevision = "body_revision"
         case verifiedOperationID = "verified_operation_id"
         case verifiedRoute = "verified_route"
-        case verifiedImport = "verified_import"
         case unreadable
         case deletedAt = "deleted_at"
         case moderationStatus = "moderation_status"

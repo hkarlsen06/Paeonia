@@ -157,8 +157,6 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     var screenshotAt: Date?
     /// The signed message is present, but this phone lacks a key for it.
     var unreadable: Bool?
-    /// A historical import has no signed original send to retain on edit.
-    var isImported: Bool?
 
     /// A row the server writes for a call or an ask to talk, not one anybody typed.
     var isCallOrTalk: Bool { call != nil || talk != nil }
@@ -175,7 +173,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// message has no text to change. A question's answers are not chat messages, so
     /// they never get here.
     func canEdit(by userID: UUID?, now: Date = .now) -> Bool {
-        isImported != true && senderUserID == userID && delivery == .sent && !isDeleted
+        senderUserID == userID && delivery == .sent && !isDeleted
             && threadID != nil && voice == nil
             && viewOnce == nil && !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && now.timeIntervalSince(createdAt) <= Self.editWindow
@@ -351,7 +349,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
             call: call, talk: talk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
-            screenshotAt: screenshotAt, unreadable: unreadable, isImported: isImported
+            screenshotAt: screenshotAt, unreadable: unreadable
         )
     }
 

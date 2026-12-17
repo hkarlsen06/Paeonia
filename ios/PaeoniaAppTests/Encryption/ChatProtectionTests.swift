@@ -26,33 +26,6 @@ struct ChatProtectionTests {
         return try #require((response["messages"] as? [Row])?.first)
     }
 
-    @Test func waitingForAnEarlierMessageDoesNotHideOtherChatsOrAcceptItsOldContents() throws {
-        let (alice, bob) = try EncryptionFixture.makePair()
-        let author = try alice.requireIdentity()
-        let id = UUID().encryptionID
-        let old: Row = [
-            "message_id": id, "sender_user_id": author.userID.encryptionID,
-            "legacy_withheld": true, "body": NSNull(), "media_asset_ids": [String](),
-            "media": [Row](), "reactions": [Row]()
-        ]
-        let opened = try page(old, bob)
-        #expect(opened["unreadable"] as? Bool == true)
-        #expect(opened["legacy_withheld"] == nil)
-        let overview: Row = [
-            "couple_id": try #require(author.coupleID).encryptionID, "last_message_id": id,
-            "last_message_sender_user_id": author.userID.encryptionID, "last_message_body": NSNull(),
-            "legacy_withheld": true
-        ]
-        let result = try reveal("threads:get_conversation_threads", [overview], bob)
-        #expect((result as? [Row])?.first?["last_message_unreadable"] as? Bool == true)
-        var changed = old
-        changed["body"] = "Older text must not reach the cache"
-        #expect(throws: (any Error).self) { try page(changed, bob) }
-        changed = old
-        changed["media_asset_ids"] = [UUID().encryptionID]
-        #expect(throws: (any Error).self) { try page(changed, bob) }
-    }
-
     @Test func twoPhonesReadAnIdenticalRetryAndRejectSubstitution() throws {
         let (alice, bob) = try EncryptionFixture.makePair()
         let author = try alice.requireIdentity()

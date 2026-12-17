@@ -6,7 +6,7 @@ nonisolated extension DataExportRows {
             try readMark(row: &row, missing: missing)
             return
         }
-        // A legacy history row without a protected stake has no game_id.
+        // A history row without a stake needs no game_id.
         if table == "board_game_history", row["stake"] == nil {
             row["stake_revision"] = nil
             return

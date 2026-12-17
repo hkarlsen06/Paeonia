@@ -6,29 +6,6 @@ nonisolated struct ChatPlacementTests {
     typealias Row = [String: Any]
     typealias Wire = ChatRecoveryTests
 
-    @Test func anUnimportableViewOncePhotoStaysClosedAndDoesNotBlockTheNextMessage() throws {
-        let fixture = try Wire.Fixture()
-        let asset = UUID().encryptionID
-        var item: Row = [
-            "media_asset_id": asset, "media_type": "image", "mime_type": NSNull(), "accessibility_text": NSNull(),
-            "width": NSNull(), "height": NSNull(), "duration_ms": NSNull(),
-        ]
-        var legacy: Row = [
-            "message_id": UUID().encryptionID, "sender_user_id": fixture.pair.alice.id.encryptionID,
-            "body": NSNull(), "media": [item], "media_asset_ids": [asset], "reactions": [Row](),
-            "view_once": "unopened", "legacy_withheld": true,
-        ]
-        let other = try fixture.message("Still here", from: fixture.phone)
-        let decoded = try fixture.page(Wire.messages, [legacy, other])
-        #expect(decoded.first?["unreadable"] as? Bool == true)
-        #expect((decoded.first?["media"] as? [Row])?.isEmpty == true)
-        #expect((decoded.first?["media_asset_ids"] as? [String])?.isEmpty == true)
-        #expect(decoded.last?["body"] as? String == "Still here")
-        item["accessibility_text"] = "untrusted"
-        legacy["media"] = [item]
-        #expect(throws: ContentProtectionError.wrongContext) { try fixture.page(Wire.messages, [legacy]) }
-    }
-
     @Test func sendProofCannotMoveToAnotherChatOrBecomeAQuote() throws {
         let fixture = try Wire.Fixture()
         try fixture.install(shared: true)

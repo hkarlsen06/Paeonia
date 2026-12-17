@@ -64,12 +64,9 @@ nonisolated struct SealedContentHeader: Sendable, Equatable {
     let device: UUID
     let archive: UUID
     let binding: ContentBinding
-    /// An imported legacy value has no cryptographic proof of historical authorship.
-    let imported: Bool
 
-    init(identity: EncryptionIdentity, archive: UUID, binding: ContentBinding, imported: Bool = false) throws {
+    init(identity: EncryptionIdentity, archive: UUID, binding: ContentBinding) throws {
         try binding.validate()
-        self.imported = imported
         author = identity.userID
         device = identity.deviceID
         self.archive = archive
@@ -82,8 +79,7 @@ nonisolated struct SealedContentHeader: Sendable, Equatable {
 
     init(fields: [Substring]) throws {
         guard fields.count == 12, fields[0] == "p1" else { throw ContentProtectionError.malformed }
-        imported = fields[1].hasPrefix("i")
-        guard let audience = ContentAudience(rawValue: String(fields[1].dropFirst(imported ? 1 : 0))) else {
+        guard let audience = ContentAudience(rawValue: String(fields[1])) else {
             throw ContentProtectionError.malformed
         }
         author = try Self.id(fields[2])
@@ -113,7 +109,7 @@ nonisolated struct SealedContentHeader: Sendable, Equatable {
 
     var encoded: String {
         [
-            "p1", (imported ? "i" : "") + binding.audience.rawValue, author.encryptionID, couple?.encryptionID ?? "-",
+            "p1", binding.audience.rawValue, author.encryptionID, couple?.encryptionID ?? "-",
             epoch?.encryptionID ?? "-", device.encryptionID, archive.encryptionID,
             binding.kind, binding.object, binding.revision
         ].joined(separator: ".")

@@ -188,23 +188,6 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    /// The import endpoint checks a snapshot again at commit. Keep this out of
-    /// the normal outbox. Both the signature and AEAD bind the provenance bit.
-    func sealImported(_ data: Data, for binding: ContentBinding) throws -> String {
-        try withKeys(online: true) { keys in
-            let header = try SealedContentHeader(
-                identity: keys.identity, archive: keys.archiveID, binding: binding, imported: true
-            )
-            let wire = try ContentCipher.seal(data, header: header, using: keys)
-            let imported = try ContentCipher(wire)
-            guard try imported.open(using: keys) == data else { throw ContentProtectionError.malformed }
-            if header.epoch != nil {
-                guard try imported.delivered(using: keys) == data else { throw ContentProtectionError.malformed }
-            }
-            return wire
-        }
-    }
-
     func inspect(_ value: String) throws -> SealedContentHeader {
         try ContentCipher.inspect(value)
     }
@@ -229,7 +212,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
         try withKeys { keys in
             let identity = keys.identity
             let header = proof.header
-            guard identity.coupleID != nil, header.couple == identity.coupleID, !header.imported,
+            guard identity.coupleID != nil, header.couple == identity.coupleID,
                   author == identity.userID || author == identity.partnerID, header.author == author,
                   header.binding == ContentBinding("thread_send", object: object, revision: header.binding.revision)
             else { throw ContentProtectionError.wrongContext }

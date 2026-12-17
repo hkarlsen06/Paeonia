@@ -48,7 +48,6 @@ struct ContentKeyAccessTests {
         #expect(try service.openText(text, for: message) == "a saved note")
         #expect(throws: ContentProtectionError.locked) { try service.requireOnlineIdentity() }
         #expect(throws: ContentProtectionError.locked) { try service.sealText("later", for: message) }
-        #expect(throws: ContentProtectionError.locked) { try service.sealImported(Data(), for: draft) }
         #expect(throws: ContentProtectionError.locked) { try service.sealEphemeral(Data(), for: gated) }
         #expect(throws: ContentProtectionError.locked) { try service.authenticationCode(Data(), domain: "game") }
         #expect(throws: ContentProtectionError.locked) { try service.openForExport(text, requester: pair.alice.id) }

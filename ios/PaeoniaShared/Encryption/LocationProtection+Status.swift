@@ -114,7 +114,7 @@ nonisolated extension LocationProtection {
                   let wire = raw["value"] as? String else { throw ContentProtectionError.missingKey }
             let message = try ContentCipher(wire)
             guard let epoch = message.header.epoch, epoch != current else { throw ContentProtectionError.missingKey }
-            guard !message.header.imported, message.payload.count == 128 + 28 else {
+            guard message.payload.count == 128 + 28 else {
                 throw ContentProtectionError.malformed
             }
             return nil
