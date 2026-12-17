@@ -1,14 +1,14 @@
 /**
  * Tickets come from `widget:create_widget_live_ticket`, `games:create_game_live_ticket`,
  * `calls:create_call_live_ticket` and `appPresence:create_presence_live_ticket` in Convex:
- * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel, ep?: epochId}).hex(hmacSha256(payload))`.
+ * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel, ep: epochId}).hex(hmacSha256(payload))`.
  * Convex already checked that the user may draw with this couple.
  * Without `ch` the socket joins the couple's widget canvas room. With `ch` it joins the
  * couple's room for that channel, so a game or a call does not share the canvas room's socket cap.
- * With `ep` the account must encrypt, and the socket may send only frames sealed for that epoch
- * (`admitsFrame` in sealed.ts).
+ * The socket may send only frames sealed for the epoch `ep` names (`admitsFrame` in sealed.ts). A
+ * ticket without `ep` is refused, so no room carries readable frames.
  */
-export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string; epochId?: string };
+export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string; epochId: string };
 
 /**
  * The channels a ticket may name: every game kind, `call` and `presence`. A game's channel is its
@@ -108,14 +108,14 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
   if (!claims || claims.rv !== undefined) return null;
   if (typeof claims.c !== "string" || typeof claims.u !== "string" || typeof claims.e !== "number") return null;
   if (claims.e <= now) return null;
-  if (claims.ep !== undefined && !(typeof claims.ep === "string" && epochPattern.test(claims.ep))) return null;
+  if (typeof claims.ep !== "string" || !epochPattern.test(claims.ep)) return null;
   if (claims.ch !== undefined && !isAllowedChannel(claims.ch)) return null;
   return {
     coupleId: claims.c,
     userId: claims.u,
     expiresAt: claims.e,
     ...(claims.ch !== undefined && { channel: claims.ch }),
-    ...(claims.ep !== undefined && { epochId: claims.ep }),
+    epochId: claims.ep,
   };
 }
 

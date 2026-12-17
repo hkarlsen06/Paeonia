@@ -99,7 +99,7 @@ class FakeState {
 const { CanvasRoom } = await import("./index.ts");
 const swift = JSON.parse(readFileSync(new URL("./swift-frames.json", import.meta.url), "utf8")) as Record<string, string>;
 
-type Ticket = { user: string; epoch?: string; channel?: string; expiresAt?: number };
+type Ticket = { user: string; epoch: string; channel?: string; expiresAt?: number };
 
 function makeRoom() {
   const state = new FakeState();
@@ -110,7 +110,7 @@ function makeRoom() {
       "X-Paeonia-Ticket-Expires": String(ticket.expiresAt ?? Date.now() + TICKET_TTL_MS),
       "X-Paeonia-Channel": ticket.channel ?? "",
       "X-Paeonia-Couple": swift.couple,
-      "X-Paeonia-Epoch": ticket.epoch ?? "",
+      "X-Paeonia-Epoch": ticket.epoch,
     });
     const response = await room.fetch(new Request("https://relay.test/canvas", { headers }));
     assert.equal(response.status, 101);
@@ -134,15 +134,25 @@ function shapedFrame(body: string, overrides: { epoch?: string } = {}) {
 test("a frame Swift sealed reaches the partner's sockets of the same epoch, and nobody else", async () => {
   const { room, connect, heard } = makeRoom();
   const alice = await connect({ user: swift.user, epoch: swift.epoch });
-  const older = await connect({ user: swift.partner });
+  const older = await connect({ user: swift.partner, epoch: randomUUID() });
   const bob = await connect({ user: swift.partner, epoch: swift.epoch });
-  // The partner's socket of an older build is neither counted nor heard.
+  // The partner's socket of another epoch is neither counted nor heard.
   assert.equal(bob.welcome.peers, 1);
   for (const frame of [swift.canvas, swift.canvasOps]) await room.webSocketMessage(alice.socket, frame);
   assert.deepEqual(heard(bob.socket), [swift.canvas, swift.canvasOps]);
   assert.deepEqual(heard(older.socket), []);
   assert.deepEqual(heard(alice.socket), []);
   assert.equal(alice.socket.closeCode, undefined);
+});
+
+test("a socket that names no epoch is refused before it joins", async () => {
+  const { room, state } = makeRoom();
+  const headers = new Headers({
+    "X-Paeonia-User": swift.user, "X-Paeonia-Ticket-Expires": String(Date.now() + TICKET_TTL_MS),
+    "X-Paeonia-Channel": "", "X-Paeonia-Couple": swift.couple, "X-Paeonia-Epoch": "",
+  });
+  assert.equal((await room.fetch(new Request("https://relay.test/canvas", { headers }))).status, 401);
+  assert.equal(state.sockets.length, 0);
 });
 
 test("a call frame Swift sealed passes in its call's room as it is", async () => {

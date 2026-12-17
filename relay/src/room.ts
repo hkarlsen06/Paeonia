@@ -17,10 +17,10 @@ export type Attachment = {
    */
   liveness?: { heardAt: number };
   /**
-   * Set when the ticket named an epoch: the socket may send only frames sealed for it (`admitsFrame`),
-   * and hears only sockets of the same epoch.
+   * The socket may send only frames sealed for the epoch its ticket named (`admitsFrame`), and hears
+   * only sockets of the same epoch.
    */
-  sealed?: { coupleId: string; epochId: string; channel?: string };
+  sealed: { coupleId: string; epochId: string; channel?: string };
 };
 
 /**
@@ -180,13 +180,13 @@ export function isExpired(attachment: Attachment, now: number): boolean {
  */
 export function deliveryFor(
   peer: Attachment,
-  sender: { userId: string; epochId: string | undefined },
+  sender: { userId: string; epochId: string },
   now: number,
 ): "send" | "expire" | "skip" {
   if (peer.userId === sender.userId || peer.hasLeft) return "skip";
   if (isExpired(peer, now)) return "expire";
-  // A sealed frame reaches only a socket that can open it, and a plaintext one never reaches an encrypted socket.
-  return peer.sealed?.epochId === sender.epochId ? "send" : "skip";
+  // A sealed frame reaches only a socket that can open it.
+  return peer.sealed.epochId === sender.epochId ? "send" : "skip";
 }
 
 /**

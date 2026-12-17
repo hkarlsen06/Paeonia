@@ -5,6 +5,7 @@ import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevoc
 
 const secret = "test-relay-secret";
 const now = Date.parse("2026-10-10T12:00:00.000Z");
+const epoch = "0b6c1a52-8f3e-4f1a-9d2b-6a7c8e9f0a1b";
 
 function sign(claims: object, key = secret): string {
   const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
@@ -12,8 +13,10 @@ function sign(claims: object, key = secret): string {
 }
 
 test("accepts a valid ticket", async () => {
-  const ticket = sign({ c: "couple-1", u: "user-1", e: now + 60_000 });
-  assert.deepEqual(await verifyTicket(ticket, secret, now), { coupleId: "couple-1", userId: "user-1", expiresAt: now + 60_000 });
+  const ticket = sign({ c: "couple-1", u: "user-1", e: now + 60_000, ep: epoch });
+  assert.deepEqual(await verifyTicket(ticket, secret, now), {
+    coupleId: "couple-1", userId: "user-1", expiresAt: now + 60_000, epochId: epoch,
+  });
 });
 
 test("rejects expired, forged, and malformed tickets", async () => {
@@ -28,14 +31,16 @@ test("rejects expired, forged, and malformed tickets", async () => {
 });
 
 test("a ticket without a channel joins the couple's canvas room", async () => {
-  const ticket = await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000 }), secret, now);
+  const ticket = await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ep: epoch }), secret, now);
   assert.equal(ticket?.channel, undefined);
   assert.equal(roomName(ticket!), "couple-1");
 });
 
 test("a ticket with an allowed channel joins that channel's room", async () => {
-  const ticket = await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ch: "draw_and_guess" }), secret, now);
-  assert.deepEqual(ticket, { coupleId: "couple-1", userId: "user-1", expiresAt: now + 60_000, channel: "draw_and_guess" });
+  const ticket = await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ch: "draw_and_guess", ep: epoch }), secret, now);
+  assert.deepEqual(ticket, {
+    coupleId: "couple-1", userId: "user-1", expiresAt: now + 60_000, channel: "draw_and_guess", epochId: epoch,
+  });
   assert.equal(roomName(ticket!), "couple-1:draw_and_guess");
 });
 
@@ -89,11 +94,10 @@ test("a ticket that may have been signed before the revocation is refused", () =
   assert.equal(signedBeforeRevocation(now + 30_000, undefined), false);
 });
 
-test("a ticket names the epoch an encrypted account must seal for", async () => {
-  const epoch = "0b6c1a52-8f3e-4f1a-9d2b-6a7c8e9f0a1b";
+test("a ticket names the epoch its socket must seal for, and one without it is refused", async () => {
   const ticket = await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ch: "call", ep: epoch }), secret, now);
   assert.deepEqual(ticket, { coupleId: "couple-1", userId: "user-1", expiresAt: now + 60_000, channel: "call", epochId: epoch });
-  assert.equal((await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000 }), secret, now))?.epochId, undefined);
+  assert.equal(await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000 }), secret, now), null);
   for (const ep of ["", "not-a-uuid", epoch.toUpperCase(), 7, null, [epoch]]) {
     assert.equal(await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ep }), secret, now), null, JSON.stringify(ep));
   }

@@ -55,11 +55,10 @@ import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevoc
  * so neither partner can keep a live connection to the other. A revocation that names a channel
  * reaches that room only, as when a partner turns "Show when I'm here" on or off.
  *
- * A ticket that names an epoch belongs to an account that must encrypt. Its socket may send only
- * frames sealed by its user for its couple, epoch and room (`admitsFrame` in sealed.ts), and a room
- * closes one that sends anything else with 4006. Sockets of different epochs never hear each other,
- * so no plaintext from an old build reaches an encrypted phone and no frame of a rotated epoch
- * reaches the new one. Convex revokes every room of the couple when its keys change
+ * Every ticket names an epoch. Its socket may send only frames sealed by its user for its couple,
+ * epoch and room (`admitsFrame` in sealed.ts), and a room closes one that sends anything else with
+ * 4006. Sockets of different epochs never hear each other, so no frame of a rotated epoch reaches
+ * the new one. Convex revokes every room of the couple when its keys change
  * (`revoke_rooms` in backend/convex/liveRelay.ts), so the sockets reconnect with tickets of the new
  * epoch.
  *
@@ -108,7 +107,7 @@ export default {
     headers.set("X-Paeonia-Ticket-Expires", String(ticket.expiresAt));
     headers.set("X-Paeonia-Channel", ticket.channel ?? "");
     headers.set("X-Paeonia-Couple", ticket.coupleId);
-    headers.set("X-Paeonia-Epoch", ticket.epochId ?? "");
+    headers.set("X-Paeonia-Epoch", ticket.epochId);
     // Rooms run in the EU only, so what the partners draw and say never leaves it on the way.
     return env.ROOMS.jurisdiction("eu").getByName(roomName(ticket)).fetch(new Request(request, { headers }));
   },
@@ -159,7 +158,8 @@ export class CanvasRoom extends DurableObject<Env> {
     const ticketExpiresAt = Number(request.headers.get("X-Paeonia-Ticket-Expires"));
     const channel = request.headers.get("X-Paeonia-Channel") || undefined;
     const checksLiveness = channel === "presence";
-    const epochId = request.headers.get("X-Paeonia-Epoch") || undefined;
+    const epochId = request.headers.get("X-Paeonia-Epoch");
+    if (!epochId) return new Response("Unauthorized", { status: 401 });
     const coupleId = request.headers.get("X-Paeonia-Couple") ?? "";
     const key = budgetKey(userId);
     let revocation: KeptRevocation | undefined;
@@ -197,7 +197,7 @@ export class CanvasRoom extends DurableObject<Env> {
     }
     const peers = sockets.filter((socket) => {
       const peer = this.getAttachment(socket);
-      return peer.userId !== userId && peer.sealed?.epochId === epochId;
+      return peer.userId !== userId && peer.sealed.epochId === epochId;
     });
     // If a socket just closed above, it may have written a newer budget to storage; otherwise reuse prefetched value.
     const kept =
@@ -217,7 +217,7 @@ export class CanvasRoom extends DurableObject<Env> {
       budget,
       ticketExpiresAt,
       ...(checksLiveness && { liveness: { heardAt: now } }),
-      ...(epochId !== undefined && { sealed: { coupleId, epochId, ...(channel !== undefined && { channel }) } }),
+      sealed: { coupleId, epochId, ...(channel !== undefined && { channel }) },
     };
     this.setAttachment(server, newAttachment, true);
     server.send(JSON.stringify({ type: "welcome", id: socketId, peers: peers.length }));
@@ -328,8 +328,8 @@ export class CanvasRoom extends DurableObject<Env> {
     } else if (bytes > MAX_MESSAGE_BYTES) {
       // Dropped unread, so the gate's time is bounded by the largest frame the room forwards. The app
       // never seals one this large (`LiveFrameSeal.maxSealedBytes`).
-    } else if (attachment.sealed && !admitsFrame({ userId: attachment.userId, ...attachment.sealed }, message)) {
-      // An encrypted account's socket sent something readable, or a frame for another couple, epoch or room.
+    } else if (!admitsFrame({ userId: attachment.userId, ...attachment.sealed }, message)) {
+      // The socket sent something readable, or a frame for another couple, epoch or room.
       this.close(ws, "refused");
       return;
     } else {
@@ -440,7 +440,7 @@ export class CanvasRoom extends DurableObject<Env> {
     from: Attachment = this.getAttachment(sender),
     now: number = Date.now(),
   ): void {
-    const origin = { userId: from.userId, epochId: from.sealed?.epochId };
+    const origin = { userId: from.userId, epochId: from.sealed.epochId };
     for (const peer of sockets) {
       const delivery = deliveryFor(this.getAttachment(peer), origin, now);
       if (delivery === "expire") {
