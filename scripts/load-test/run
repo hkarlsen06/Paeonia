@@ -5,7 +5,7 @@ Run on depressed-louis, never on the Mac:
 
   louis-run scripts/load-test/build
   ssh depressed-louis, then from the louis-run copy:
-  scripts/load-test/run --steps 5,10,20,25,30,35 --step 180
+  scripts/load-test/run --steps 10,20,25,30 --step 180
   scripts/load-test/report .build/load-test/results/<stamp>
 
 Each couple is two new production Clerk users marked paeonia_hosted_check and launched as private
