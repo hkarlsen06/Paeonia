@@ -460,3 +460,29 @@ test("a typed invitation cannot inherit acceptance from a different installation
   expect(await directory(bob)).not.toHaveProperty("private_invite");
   await denied(bob.as.mutation(api.typedInvites.exchange, confirmation));
 });
+
+test("expiry between the reply and the confirmation closes the route for both phones and refuses every later step", async () => {
+  const { alice, bob, addr, offer, reply, confirmation, expires } = await joined();
+  await bob.as.mutation(api.typedInvites.exchange, offer);
+  await alice.as.mutation(api.typedInvites.exchange, reply);
+  vi.setSystemTime(new Date(expires));
+  await denied(bob.as.mutation(api.typedInvites.exchange, confirmation));
+  await denied(bob.as.mutation(api.typedInvites.exchange, offer));
+  await denied(alice.as.mutation(api.typedInvites.exchange, reply));
+  for (const person of [alice, bob]) {
+    await denied(person.as.mutation(api.typedInvites.exchange, await signed(person, addr, "fail", "-")));
+    expect(await directory(person)).not.toHaveProperty("private_invite");
+  }
+});
+
+test("an issuer rotation after the reply closes the route for both phones, including for the new installation", async () => {
+  const { alice, bob, addr, offer, reply, confirmation } = await joined();
+  await bob.as.mutation(api.typedInvites.exchange, offer);
+  await alice.as.mutation(api.typedInvites.exchange, reply);
+  const next = await makeVault(alice, alice.account);
+  await alice.as.mutation(api.encryption.replace_vault, await replacement(alice, next, "rotate"));
+  await denied(bob.as.mutation(api.typedInvites.exchange, confirmation));
+  await denied(next.as.mutation(api.typedInvites.exchange, await signed(next, addr, "reply", reply.packet)));
+  await denied(next.as.mutation(api.typedInvites.exchange, await signed(next, addr, "fail", "-")));
+  for (const person of [alice, bob]) expect(await directory(person)).not.toHaveProperty("private_invite");
+});
