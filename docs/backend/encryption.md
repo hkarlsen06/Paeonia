@@ -1,6 +1,35 @@
 # How Paeonia protects a couple’s content
 
-Technical draft for the encrypted candidate. The earlier review build lacks these protections. Publication needs results for the actual distribution build and the scope of any exceptions. No outside party has reviewed this design or its code. See the [verification plan](encryption-checks.md) and [operations guide](operations.md).
+Technical draft for the encrypted 1.0.0 candidate. No outside party has reviewed this design or its code. See the [verification plan](encryption-checks.md) and [operations guide](operations.md).
+
+## Scope and status
+
+This draft describes `main` after the removal of legacy support (`refactor/remove-legacy-compat`, December 2026). The app has no unencrypted mode. The backend refuses private content that the phone has not sealed, from every account ([`requireSealed`](../../backend/convex/lib/encryption.ts)), and the app fails to read a plaintext field where it expects a sealed one. Build 20261207.2259, pulled from App Review on 2026-12-17, had no end-to-end encryption, and 1.0.0 can neither read nor import what it wrote.
+
+Phones seal messages, answers, photos, videos, voice messages, drawings, letters, the words and places in memories and plans, story captions, descriptions and transcripts, shared locations, battery readings, the name a person sets, partner nicknames, whether busy status came from a Focus filter, and private game choices. The service reads the metadata listed under [Who can open a message?](#who-can-open-a-message) and anything a person sends on purpose, such as a report copy or a problem report. The [App Privacy answers](../release/app-privacy.md) say what that means for App Store Connect.
+
+The main limits, each explained below:
+
+- The service sees who is paired, when things happen, dates, file sizes, game moves and scores, presence, whether a person is busy and until when, and call times.
+- The server decides when it releases an answer, a letter or a hidden game move. A dishonest server could release one early, though it could not read it.
+- Stored messages have no forward secrecy. A device that holds a key can open the history that key covers.
+- A device list shows what the service returned at the last check. It cannot prove the list is complete.
+- A compromised phone, a partner who copies what they see, or a malicious app update can disclose content.
+- Losing every way back to a key can lose history for good. Paeonia holds no spare key.
+
+Checked so far, as of 2026-12-17:
+
+- Tests in this repository: Swift unit and simulator tests, Convex handler tests and relay tests. The [verification plan](encryption-checks.md) lists them.
+- A ProVerif model of the typed invitation and a fuzz harness for its CPace bridge, described under [Typing an invitation](#typing-an-invitation).
+- Automated and model code reviews.
+
+Not done yet:
+
+- A recorded run of the [encryption checks](encryption-checks.md) at the signed candidate commit, including physical devices, extensions, real iCloud Keychain sync, and direct and relayed calls.
+- A [release record](../release/encryption-record.md) for a distribution-signed 1.0.0 build.
+- Any outside review or audit.
+
+Until the first two exist, public copy describes the design and makes no claim about a particular build. It never says the code was audited or independently reviewed.
 
 ## Who can open a message?
 
