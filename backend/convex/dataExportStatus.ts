@@ -16,7 +16,8 @@ export function exportRow(row: Doc<"data_exports">) {
   return {
     id: row.id,
     user_id: row.user_id,
-    device_assembly: row.device_assembly ?? false,
+    // Build 20261217.1735 still reads this. Every download is assembled on the phone.
+    device_assembly: true,
     status: row.status,
     progress: row.progress,
     include_files: row.include_files,
@@ -49,9 +50,7 @@ export const get_data_export = query({
     const expired = (row.status === "ready" || row.status === "preparing") && !(await hasExportAuthority(ctx, row));
     // A closed account has no live key directory. Give the app just the public locator it
     // needs to choose a local device key, including after an archive rotation.
-    const owner = !expired && row.status === "ready" && row.device_assembly
-      ? await closedAccount(ctx, row.user_id)
-      : null;
+    const owner = !expired && row.status === "ready" ? await closedAccount(ctx, row.user_id) : null;
     return {
       ...exportRow(expired ? { ...row, status: "expired" } : row),
       ...(owner ? { owner_archive_id: owner.archive_id } : {}),
@@ -75,7 +74,7 @@ export const get_export_keys = query({
     const userId = await requireUserIdIncludingBanned(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const row = await latestExport(ctx, userId);
-    if (!row?.device_assembly || row.status !== "ready" || row.id !== uuidArg(args.p_export_id)) return null;
+    if (!row || row.status !== "ready" || row.id !== uuidArg(args.p_export_id)) return null;
     const account = await closedAccount(ctx, userId);
     if (!account || account.archive_id !== uuidArg(args.p_archive_id)) return null;
     const device = await getByUuid(ctx, "encryption_devices", uuidArg(args.p_device_id));

@@ -46,16 +46,14 @@ const cursorArg = v.union(v.null(), v.string());
  * without a subscription. Limited to a few a day.
  */
 export const request_data_export = mutation({
+  // `p_device_assembly` is still sent by TestFlight build 20261217.1735. Every export is assembled on the phone, so it is ignored.
   args: { p_include_files: v.boolean(), p_language: v.string(), p_device_assembly: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const userId = await requireUserIdIncludingBanned(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const latest = await latestExport(ctx, userId);
     const authority = await exportAuthority(ctx, userId);
-    const deviceAssembly = authority.encrypted || args.p_device_assembly === true;
-    if (latest?.status === "preparing" && latest.scope_hash === authority.hash && !!latest.device_assembly === deviceAssembly) {
-      return exportRow(latest);
-    }
+    if (latest?.status === "preparing" && latest.scope_hash === authority.hash) return exportRow(latest);
 
     await consumeRateLimit(ctx, "dataExportRequest", userId);
     if (latest?.status === "ready" || latest?.status === "preparing") await expireDataExport(ctx, latest);
@@ -66,7 +64,6 @@ export const request_data_export = mutation({
       id,
       user_id: userId,
       scope_hash: authority.hash,
-      device_assembly: deviceAssembly,
       status: "preparing",
       locale: notificationLocaleLanguage(args.p_language),
       include_files: args.p_include_files,
@@ -133,13 +130,13 @@ function signingSecret(): string {
   return secret;
 }
 
-function signedMessage(partId: string, expires: number | string, proofHash?: string): string {
-  return proofHash ? `data-export3.${partId}.${expires}.${proofHash}` : `data-export.${partId}.${expires}`;
+function signedMessage(partId: string, expires: number | string, proofHash: string): string {
+  return `data-export3.${partId}.${expires}.${proofHash}`;
 }
 
 /**
- * A new phone binds each link to a fresh random proof. The proof stays out of the URL, server
- * arguments and database. An old client can use a link alone only for a legacy copy.
+ * The phone binds each link to a fresh random proof. The proof stays out of the URL, server
+ * arguments and database.
  */
 export const create_data_export_download_links = mutation({
   args: { p_export_id: v.string(), p_proof_hash: v.optional(v.string()) },
@@ -150,9 +147,7 @@ export const create_data_export_download_links = mutation({
       return fail("42501", "data export is not available");
     }
     const proofHash = args.p_proof_hash;
-    if (row.device_assembly ? !/^[a-f0-9]{64}$/.test(proofHash ?? "") : proofHash !== undefined) {
-      return fail("42501", "data export is not available");
-    }
+    if (!proofHash || !/^[a-f0-9]{64}$/.test(proofHash)) return fail("42501", "data export is not available");
     const site = process.env.CONVEX_SITE_URL;
     if (!site) throw new Error("CONVEX_SITE_URL is not set");
     const expiresAtSeconds = Math.min(
@@ -196,7 +191,7 @@ export const get_part_for_serve = internalQuery({
     if (!part?.storage_id || !row || row.status !== "ready" || !(await hasExportAuthority(ctx, row))) return null;
     const stored = await ctx.db.system.get(part.storage_id);
     if (!stored || stored.size !== part.byte_size) return null;
-    return { storage_id: part.storage_id, file_name: part.file_name, byte_size: stored.size, sealed: !!row.device_assembly };
+    return { storage_id: part.storage_id, file_name: part.file_name, byte_size: stored.size };
   },
 });
 
@@ -212,19 +207,19 @@ export const serve_data_export = httpAction(async (ctx, request) => {
   const secret = process.env.PAEONIA_MEDIA_URL_SECRET;
   if (!secret) return new Response("downloads are not configured", { status: 500 });
   const proof = request.headers.get("X-Paeonia-Export-Proof");
-  if (proof !== null && !/^[a-f0-9]{64}$/.test(proof)) return new Response("invalid download link", { status: 403 });
-  const expected = await hmacSha256Hex(secret, signedMessage(part, exp, proof ? await sha256Hex(proof) : undefined));
+  if (proof === null || !/^[a-f0-9]{64}$/.test(proof)) return new Response("invalid download link", { status: 403 });
+  const expected = await hmacSha256Hex(secret, signedMessage(part, exp, await sha256Hex(proof)));
   if (!timingSafeEqual(expected, sig.toLowerCase())) return new Response("invalid download link", { status: 403 });
   if (Number(exp) * 1000 <= Date.now()) return new Response("download link expired", { status: 403 });
 
   const target = await ctx.runQuery(internal.dataExport.get_part_for_serve, { part_id: part });
-  const blob = target && target.sealed === (proof !== null) ? await ctx.storage.get(target.storage_id) : null;
+  const blob = target ? await ctx.storage.get(target.storage_id) : null;
   if (!target || !blob) return new Response("not found", { status: 404 });
   return new Response(blob.stream(), {
     status: 200,
     headers: {
-      "Content-Type": target.sealed ? "application/octet-stream" : "application/zip",
-      "Content-Disposition": target.sealed ? "attachment" : `attachment; filename="${target.file_name}"`,
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": "attachment",
       "Content-Length": String(target.byte_size),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
@@ -243,7 +238,7 @@ export const export_scope = internalQuery({
 
 /** One page of an `own` or `couple` table. `scope_value` is the couple id for a couple table. */
 export const export_rows = internalQuery({
-  args: { user_id: v.string(), table: v.string(), scope_value: v.optional(v.string()), cursor: cursorArg, device_assembly: v.boolean() },
+  args: { user_id: v.string(), table: v.string(), scope_value: v.optional(v.string()), cursor: cursorArg },
   handler: async (ctx, args): Promise<{ rows: Row[]; cursor: string | null }> => {
     const spec = TABLE_EXPORTS[args.table as TableNames];
     if (!spec || spec.kind === "excluded" || spec.kind === "child") return fail("22023", "table is not exported by page");
@@ -268,14 +263,14 @@ export const export_rows = internalQuery({
       if (spec.kind === "couple" && spec.author && doc[spec.author] !== args.user_id) continue;
       const shaped = shapeRow(spec, doc, args.user_id);
       if (!shaped) continue;
-      if (args.table === "media_assets" && args.device_assembly) {
-        if (doc.encrypted_descriptor && eligibleFile(doc as Doc<"media_assets">, scope.all, true)) {
+      if (args.table === "media_assets") {
+        if (doc.encrypted_descriptor && eligibleFile(doc as Doc<"media_assets">, scope.all)) {
           shaped.reserved_by_client_operation_id = doc.reserved_by_client_operation_id;
         } else {
           delete shaped.encrypted_descriptor;
         }
       }
-      rows.push(args.device_assembly ? protectExportRow(args.table, shaped, args.user_id, scope) : shaped);
+      rows.push(protectExportRow(args.table, shaped, args.user_id, scope));
     }
     return { rows, cursor: page.isDone ? null : page.continueCursor };
   },
@@ -283,12 +278,12 @@ export const export_rows = internalQuery({
 
 /** The rows of a `child` table that hang off the given parent keys. */
 export const export_children = internalQuery({
-  args: { user_id: v.string(), table: v.string(), keys: v.array(v.string()), device_assembly: v.boolean() },
+  args: { user_id: v.string(), table: v.string(), keys: v.array(v.string()) },
   handler: async (ctx, args): Promise<Row[]> => {
     const spec = TABLE_EXPORTS[args.table as TableNames];
     if (!spec || spec.kind !== "child") return fail("22023", "table is not exported through a parent");
     if (args.keys.length > CHILD_BATCH_MAX) return fail("22023", "too many parent keys");
-    const scope = args.device_assembly ? await exportCoupleScope(ctx, args.user_id) : null;
+    const scope = await exportCoupleScope(ctx, args.user_id);
     const rows: Row[] = [];
     for (const key of args.keys) {
       const docs = (await (ctx.db.query(args.table as never) as any)
@@ -297,7 +292,7 @@ export const export_children = internalQuery({
       if (docs.length > CHILD_MAX) return fail("54000", `${args.table} has too many rows for one parent`);
       for (const doc of docs) {
         const shaped = shapeRow(spec, doc, args.user_id);
-        if (shaped) rows.push(scope ? protectExportRow(args.table, shaped, args.user_id, scope) : shaped);
+        if (shaped) rows.push(protectExportRow(args.table, shaped, args.user_id, scope));
       }
     }
     return rows;
@@ -332,9 +327,8 @@ export const export_referenced_rows = internalQuery({
   },
 });
 
-function eligibleFile(asset: Doc<"media_assets">, scope: string[], deviceAssembly: boolean) {
+function eligibleFile(asset: Doc<"media_assets">, scope: string[]) {
   if (!isExportableMedia(asset) || (asset.couple_id && !scope.includes(asset.couple_id))) return false;
-  if (!deviceAssembly) return true;
   if (asset.encrypted_descriptor) {
     requireOwnerDescriptor(asset, asset.encrypted_descriptor);
     return true;
@@ -345,14 +339,14 @@ function eligibleFile(asset: Doc<"media_assets">, scope: string[], deviceAssembl
 
 /** The archive path of each of the person's files that the export includes, for the `file` field of `media_assets` rows. */
 export const export_media_paths = internalQuery({
-  args: { user_id: v.string(), asset_ids: v.array(v.string()), device_assembly: v.boolean() },
+  args: { user_id: v.string(), asset_ids: v.array(v.string()) },
   handler: async (ctx, args): Promise<{ id: string; path: string }[]> => {
     if (args.asset_ids.length > MEDIA_PAGE_SIZE) return fail("22023", "too many ids");
     const found = [];
     const { all } = await exportCoupleScope(ctx, args.user_id);
     for (const id of args.asset_ids) {
       const asset = await getByUuid(ctx, "media_assets", id);
-      if (!asset || asset.owner_user_id !== args.user_id || !eligibleFile(asset, all, args.device_assembly) || !asset.storage_id) continue;
+      if (!asset || asset.owner_user_id !== args.user_id || !eligibleFile(asset, all) || !asset.storage_id) continue;
       if (await ctx.db.system.get(asset.storage_id)) found.push({ id, path: mediaFilePath(asset) });
     }
     return found;
@@ -366,7 +360,7 @@ export type MediaPlanEntry = { id: string; path: string; size: number };
  * archive and their stored size, and how many finished uploads it has to leave out.
  */
 export const export_media_page = internalQuery({
-  args: { user_id: v.string(), cursor: cursorArg, device_assembly: v.boolean() },
+  args: { user_id: v.string(), cursor: cursorArg },
   handler: async (ctx, args): Promise<{ files: MediaPlanEntry[]; skipped: number; cursor: string | null }> => {
     const page = await ctx.db
       .query("media_assets")
@@ -377,7 +371,7 @@ export const export_media_page = internalQuery({
     let skipped = 0;
     for (const asset of page.page) {
       if (asset.upload_status !== "finalized" || asset.bucket === "report-snapshots") continue;
-      const stored = eligibleFile(asset, all, args.device_assembly) && asset.storage_id ? await ctx.db.system.get(asset.storage_id) : null;
+      const stored = eligibleFile(asset, all) && asset.storage_id ? await ctx.db.system.get(asset.storage_id) : null;
       if (stored) files.push({ id: asset.id, path: mediaFilePath(asset), size: stored.size });
       else skipped += 1;
     }
@@ -387,13 +381,13 @@ export const export_media_page = internalQuery({
 
 /** The files of one zip part, read again by id so the part never trusts the plan's paths. */
 export const export_assets = internalQuery({
-  args: { user_id: v.string(), asset_ids: v.array(v.string()), device_assembly: v.boolean() },
+  args: { user_id: v.string(), asset_ids: v.array(v.string()) },
   handler: async (ctx, args) => {
     const found = [];
     const { all } = await exportCoupleScope(ctx, args.user_id);
     for (const id of args.asset_ids) {
       const asset = await getByUuid(ctx, "media_assets", id);
-      if (asset?.owner_user_id === args.user_id && eligibleFile(asset, all, args.device_assembly) && asset.storage_id) {
+      if (asset?.owner_user_id === args.user_id && eligibleFile(asset, all) && asset.storage_id) {
         found.push({ id: asset.id, path: mediaFilePath(asset), storage_id: asset.storage_id });
       }
     }
@@ -559,20 +553,6 @@ export const record_export_part = internalMutation({
     }
     await ctx.db.patch(part._id, { storage_id: args.storage_id, byte_size: args.byte_size });
     return true;
-  },
-});
-
-/** Counts files that were stored when planned but gone when the part was built. */
-export const add_skipped_files = internalMutation({
-  args: { export_id: v.string(), count: v.number() },
-  handler: async (ctx, args) => {
-    const row = await getByUuid(ctx, "data_exports", args.export_id);
-    if (row && row.status === "preparing" && args.count > 0) {
-      await ctx.db.patch(
-        row._id,
-        withUpdatedAt({ skipped_file_count: row.skipped_file_count + args.count, file_count: Math.max(0, row.file_count - args.count) }),
-      );
-    }
   },
 });
 

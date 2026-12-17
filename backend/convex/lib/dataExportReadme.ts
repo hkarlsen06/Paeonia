@@ -19,13 +19,9 @@ export type ReadmeInput = {
   generatedAt: string;
   userId: string;
   includeFiles: boolean;
-  deviceAssembly?: boolean;
   /** The zip files that make up this download, in order. */
   partNames: string[];
   files: ReadmeFile[];
-  /** How many photos, videos, voice messages and drawings are in the download, and how many could not be included. */
-  mediaCount: number;
-  mediaSkippedCount: number;
 };
 
 const GROUP_TITLES: Record<ExportGroup, Record<ExportLocale, string>> = {
@@ -83,14 +79,12 @@ function english(input: ReadmeInput): string {
     "This is a copy of the personal data Paeonia keeps about you. You can read it, keep it, or take it to another service. The data files are in JSON, a plain text format that programs and spreadsheets can open. The number after each file name is how many entries it has. Files with no entries are left out. A file that would be very big is split into numbered files, like `chat/thread_messages-001.json`, and together they hold all the entries.",
     "",
   ];
-  if (input.deviceAssembly) {
-    lines.push(
-      "Your device made this ZIP. Anyone who has it can read it. Keep it somewhere private.",
-      "",
-      "If this device could not open some items, `unavailable.json` in the first ZIP lists the affected files, fields and counts. In each affected record, `unavailable_fields` shows what is missing. For `missing_key`, try iCloud Keychain or a device you used before, then download a new copy. For `older_format`, contact us about the older items. If you see `verification_failed`, this device left out content because it could not confirm that it was unchanged. Your partner may be able to help you recover things you already shared. For help with an access request, write to contact@paeonia.no. Never send anyone a private key.",
-      "",
-    );
-  }
+  lines.push(
+    "Your device made this ZIP. Anyone who has it can read it. Keep it somewhere private.",
+    "",
+    "If this device could not open some items, `unavailable.json` in the first ZIP lists the affected files, fields and counts. In each affected record, `unavailable_fields` shows what is missing. For `missing_key`, try iCloud Keychain or a device you used before, then download a new copy. For `older_format`, contact us about the older items. If you see `verification_failed`, this device left out content because it could not confirm that it was unchanged. Your partner may be able to help you recover things you already shared. For help with an access request, write to contact@paeonia.no. Never send anyone a private key.",
+    "",
+  );
   if (multiple) {
     lines.push(
       `The download comes in ${input.partNames.length} zip files because it is big. Part 1 has this README. The data files and any photos, videos, voice messages and drawings are spread over the parts. Unzip them all into the same folder.`,
@@ -108,9 +102,7 @@ function english(input: ReadmeInput): string {
   );
   if (input.includeFiles) {
     lines.push(
-      input.deviceAssembly
-        ? "Look in the `files` folder for the photos, videos, voice messages and drawings your device could open. The `file` field in the media_assets JSON files gives the path. The `media_files` section of `manifest.json` counts files included and left out."
-        : `You uploaded ${input.mediaCount + input.mediaSkippedCount} photos, videos, voice messages and drawings. ${input.mediaCount} of them are in the \`files\` folder, in the original quality we store.${input.mediaSkippedCount > 0 ? ` ${input.mediaSkippedCount} could not be included because they were removed or are no longer stored.` : ""} \`files/media_assets.json\` says which file belongs to which entry, in the field \`file\`.`,
+      "Look in the `files` folder for the photos, videos, voice messages and drawings your device could open. The `file` field in the media_assets JSON files gives the path. The `media_files` section of `manifest.json` counts files included and left out.",
       "",
     );
   } else {
@@ -124,9 +116,7 @@ function english(input: ReadmeInput): string {
     "",
     "- Text is UTF-8. Dates and times are ISO 8601 in UTC, like `2026-10-21T08:30:00.000Z`. Dates without a time are `YYYY-MM-DD`.",
     "- Every entry has an `id` made of random letters and numbers. Other files point to it, for example an answer points to its question.",
-    input.deviceAssembly
-      ? "- A field may be empty because it was never set, was removed or could not be opened on this device."
-      : "- A field that is missing means we have nothing stored for it.",
+    "- A field may be empty because it was never set, was removed or could not be opened on this device.",
     "",
     "## What is not in this download",
     "",
@@ -170,14 +160,12 @@ function norwegian(input: ReadmeInput): string {
     "Dette er en kopi av personopplysningene Paeonia har om deg. Du kan lese dem, ta vare på dem eller ta dem med til en annen tjeneste. Datafilene er i JSON, et tekstformat som programmer og regneark kan åpne. Tallet etter hvert filnavn er hvor mange oppføringer filen har. Filer uten oppføringer er utelatt. En fil som ville blitt veldig stor, er delt i nummererte filer, som `chat/thread_messages-001.json`, og til sammen har de alle oppføringene.",
     "",
   ];
-  if (input.deviceAssembly) {
-    lines.push(
-      "Enheten din laget denne ZIP-filen. Alle som har filen, kan lese den. Oppbevar den på et privat sted.",
-      "",
-      "Hvis denne enheten ikke kunne åpne alt, viser `unavailable.json` i den første ZIP-filen hvilke filer og felt det gjelder, og hvor mange oppføringer som mangler. I hver berørte oppføring viser `unavailable_fields` hva som mangler. Ved `missing_key` kan du prøve iCloud-nøkkelring eller en enhet du har brukt før, og laste ned en ny kopi. Ta kontakt med oss om eldre innhold merket med `older_format`. Ser du `verification_failed`, har enheten utelatt innhold fordi den ikke kunne bekrefte at det var uendret. Partneren din kan kanskje hjelpe deg med å få tilbake det dere allerede har delt. Skriv til contact@paeonia.no hvis du trenger hjelp med innsyn. Send aldri en privat nøkkel til noen.",
-      "",
-    );
-  }
+  lines.push(
+    "Enheten din laget denne ZIP-filen. Alle som har filen, kan lese den. Oppbevar den på et privat sted.",
+    "",
+    "Hvis denne enheten ikke kunne åpne alt, viser `unavailable.json` i den første ZIP-filen hvilke filer og felt det gjelder, og hvor mange oppføringer som mangler. I hver berørte oppføring viser `unavailable_fields` hva som mangler. Ved `missing_key` kan du prøve iCloud-nøkkelring eller en enhet du har brukt før, og laste ned en ny kopi. Ta kontakt med oss om eldre innhold merket med `older_format`. Ser du `verification_failed`, har enheten utelatt innhold fordi den ikke kunne bekrefte at det var uendret. Partneren din kan kanskje hjelpe deg med å få tilbake det dere allerede har delt. Skriv til contact@paeonia.no hvis du trenger hjelp med innsyn. Send aldri en privat nøkkel til noen.",
+    "",
+  );
   if (multiple) {
     lines.push(
       `Nedlastingen kommer i ${input.partNames.length} zip-filer fordi den er stor. Del 1 har denne README-filen. Datafilene og eventuelle bilder, videoer, talemeldinger og tegninger er fordelt på delene. Pakk dem alle ut i samme mappe.`,
@@ -195,9 +183,7 @@ function norwegian(input: ReadmeInput): string {
   );
   if (input.includeFiles) {
     lines.push(
-      input.deviceAssembly
-        ? "I mappen `files` ligger bildene, videoene, talemeldingene og tegningene enheten din kunne åpne. Feltet `file` i JSON-filene for media_assets viser hvor hver fil ligger. Under `media_files` i `manifest.json` ser du hvor mange filer som er med, og hvor mange som mangler."
-        : `Du har lastet opp ${input.mediaCount + input.mediaSkippedCount} bilder, videoer, talemeldinger og tegninger. ${input.mediaCount} av dem ligger i mappen \`files\`, i originalkvaliteten vi har lagret.${input.mediaSkippedCount > 0 ? ` ${input.mediaSkippedCount} kunne ikke tas med fordi de er fjernet eller ikke lenger lagret.` : ""} \`files/media_assets.json\` viser hvilken fil som hører til hvilken oppføring, i feltet \`file\`.`,
+      "I mappen `files` ligger bildene, videoene, talemeldingene og tegningene enheten din kunne åpne. Feltet `file` i JSON-filene for media_assets viser hvor hver fil ligger. Under `media_files` i `manifest.json` ser du hvor mange filer som er med, og hvor mange som mangler.",
       "",
     );
   } else {
@@ -211,9 +197,7 @@ function norwegian(input: ReadmeInput): string {
     "",
     "- Tekst er UTF-8. Datoer og klokkeslett følger ISO 8601 i UTC, som `2026-10-21T08:30:00.000Z`. Datoer uten klokkeslett er `ÅÅÅÅ-MM-DD`.",
     "- Hver oppføring har en `id` av tilfeldige bokstaver og tall. Andre filer peker til den, for eksempel peker et svar til spørsmålet sitt.",
-    input.deviceAssembly
-      ? "- Et felt kan være tomt fordi det aldri ble fylt ut, er slettet eller ikke kunne åpnes på denne enheten."
-      : "- Et felt som mangler betyr at vi ikke har lagret noe i det.",
+    "- Et felt kan være tomt fordi det aldri ble fylt ut, er slettet eller ikke kunne åpnes på denne enheten.",
     "",
     "## Dette er ikke med i nedlastingen",
     "",

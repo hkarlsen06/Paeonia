@@ -56,8 +56,8 @@ export async function ownedRows(ctx: ReaderCtx, table: string, rows: Row[], scop
   }
 }
 
-/** These fields have no cleartext representation in a protected transport. Some older
- * tester rows predate enrollment. Export their remaining metadata and report the gap.
+/** These fields have no cleartext representation in a protected transport. A row that
+ * holds one as plaintext is exported without it, and the gap is reported.
  * The registry's author and game-specific selectors have already run. */
 const sealed: Record<string, Record<string, string>> = {
   profiles: { display_name: "profile_name" },
@@ -101,11 +101,6 @@ const sealed: Record<string, Record<string, string>> = {
 
 const retired: Record<string, string[]> = {
   profiles: ["talk_status"],
-  thread_messages: ["body"],
-  letters: ["template_key"],
-  daily_answer_text: ["body"],
-  daily_answer_option_choice: ["option"],
-  daily_answer_partner_choice: ["selected_user_id"],
   visits: ["place"],
   memories: ["place"],
   latest_partner_locations: ["latitude", "longitude", "accuracy_m"],
@@ -197,7 +192,7 @@ function eligibleEnvelope(value: unknown, userId: string, kind: string, scope: E
 }
 
 // After the registry removes the partner's secret and the unused openings, check both signed
-// fields of the requester's own hide and withhold any legacy plaintext from the transport.
+// fields of the requester's own hide and withhold any plaintext from the transport.
 function piccante(row: Row, userId: string, scope: ExportScope, missing: string[]) {
   const state = row.state;
   if (!record(state) || !Array.isArray(state.chilis) || !Array.isArray(state.sniffs)) return refuseEncryption();
@@ -222,8 +217,8 @@ function piccante(row: Row, userId: string, scope: ExportScope, missing: string[
   });
 }
 
-// Old notification rows can include a partner name, emoji or delivery-provider error. Reuse
-// the serializer for protected pushes, including on rows written before enrollment.
+// A notification row can include a partner name, emoji or delivery-provider error. Reuse
+// the serializer for protected pushes.
 function protectNotification(row: Row) {
   if (row.last_error !== undefined) row.last_error = safeDeliveryError(row.last_error);
   delete row.dedupe_key;
@@ -243,7 +238,7 @@ function protectMediaMetadata(row: Row, missing: string[]) {
   delete row.storage_path;
   delete row.last_storage_delete_error;
   if (row.encrypted_descriptor || row.upload_purpose === "problem_report_screenshot") return;
-  // A legacy SHA hashes the original file. Never carry it into a protected transport.
+  // A plain SHA hashes the original file. Never carry it into a protected transport.
   for (const key of ["sha256", "mime_type", "width", "height", "duration_ms"]) delete row[key];
   if (!row.deleted_at && row.upload_status === "finalized" && row.storage_delete_status === "none" &&
       row.moderation_status !== "removed" && row.moderation_status !== "rejected") {
@@ -269,7 +264,6 @@ export function protectExportRow(table: string, row: Row, userId: string, scope:
     return row;
   }
   if (table === "piccante_games" || table === "piccante_results") piccante(row, userId, scope, missing);
-  if (table === "users") delete row.claim_display_name;
   if (table === "board_game_history" && typeof row.stake === "string" && row.stake.startsWith("p1.") && !row.game_id) {
     return refuseEncryption();
   }

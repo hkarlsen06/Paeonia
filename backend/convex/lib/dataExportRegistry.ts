@@ -328,13 +328,6 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       nb: "Ganger du kjøpte tilbake en rekke som var brutt.",
     },
   }),
-  review_access_sessions: own("user_id", "by_user_id_redeemed_at", {
-    group: "subscription",
-    about: {
-      en: "Use of an App Review access code. Only App Store reviewers have these. Deleted 30 days after the code stopped working.",
-      nb: "Bruk av en tilgangskode for App Review. Bare de som vurderer appen for App Store har dem. Slettes 30 dager etter at koden sluttet å virke.",
-    },
-  }),
 
   // ---- relationship ----
   couple_members: own("user_id", "by_user_id_status_couple_id", {
@@ -455,21 +448,6 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     about: {
       en: "Your answers to the daily questions. The text, choices and photos are in the files next to this one.",
       nb: "Svarene dine på dagens spørsmål. Teksten, valgene og bildene ligger i filene ved siden av.",
-    },
-  }),
-  daily_answer_text: child("daily_question_answers", "id", "answer_id", "by_answer_id", {
-    group: "daily",
-    about: { en: "The text of your answers.", nb: "Teksten i svarene dine." },
-  }),
-  daily_answer_option_choice: child("daily_question_answers", "id", "answer_id", "by_answer_id", {
-    group: "daily",
-    about: { en: "The option you picked in either-or questions.", nb: "Valget du tok i enten-eller-spørsmål." },
-  }),
-  daily_answer_partner_choice: child("daily_question_answers", "id", "answer_id", "by_answer_id", {
-    group: "daily",
-    about: {
-      en: "Who you picked in questions that ask you to choose between the two of you.",
-      nb: "Hvem du valgte i spørsmål der du velger mellom dere to.",
     },
   }),
   daily_answer_media: child("daily_question_answers", "id", "answer_id", "by_answer_id_media_asset_id", {
@@ -793,7 +771,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   games: shared("by_couple_id_kind", {
     group: "games",
     about: { en: "Your Draw & Guess game: whose turn it is and the score.", nb: "Tegn og gjett-spillet deres: hvem sin tur det er og stillingen." },
-    hide: ["word_choices", "word_histories"],
+    hide: ["word_histories"],
   }),
   game_moves: shared("by_couple_id", {
     group: "games",
@@ -829,7 +807,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   mind_meld_words: yours("by_couple_id", "user_id", {
     group: "games",
-    hide: ["word_tags", "match_key"],
+    hide: ["word_tags"],
     about: { en: "The words you picked in Mind Meld.", nb: "Ordene du valgte i Tenk likt." },
   }),
   piccante_games: shared("by_couple_id", {
@@ -938,7 +916,6 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   partner_check_choices: excluded("Encrypted screen selection for an in-progress partner check. Expires in two minutes."),
   encryption_epochs: excluded("Wrapped relationship keys are for the trusted device, never the readable download."),
   encryption_history_pages: excluded("Only an approved device can open the grant for previously released items."),
-  legacy_media_uploads: excluded("Short-lived verification tickets for the device importing an older file."),
   client_operations: excluded(
     "Short-lived copies of the answers to what the phone sent, kept 30 days to stop a write from running twice. The content is exported from the real tables. Location updates are never stored here.",
   ),
@@ -958,8 +935,6 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   report_snapshots: excluded(
     "Copies of reported content, kept up to 180 days for review. They hold other people's content, protected by Art. 15(4).",
   ),
-  review_access_codes: excluded("Access codes for App Review. They belong to Paeonia, not to a person."),
-  review_demo_partners: excluded("Demo accounts for App Review. They are not real people."),
   storekit_notification_events: excluded(
     "Raw notices from Apple. The purchases they describe are in storekit_transactions.",
   ),
@@ -976,7 +951,6 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   questions: excluded("Paeonia's question catalog. It is the same for everyone and holds no personal data."),
   topic_catalog: excluded("Paeonia's question catalog. It is the same for everyone and holds no personal data."),
   subscription_products: excluded("Paeonia's list of App Store products. It is the same for everyone."),
-  game_used_words: excluded("Bookkeeping that stops a word from coming back. It holds no content the person wrote."),
   story_chain_used: excluded("Bookkeeping that stops an opening or word from coming back. It holds no content the person wrote."),
   consensio_used_topics: excluded("Bookkeeping that stops a topic from coming back. It holds no content the person wrote."),
   data_exports: excluded("The download job itself. It holds no data beyond the files, which expire after a few days."),

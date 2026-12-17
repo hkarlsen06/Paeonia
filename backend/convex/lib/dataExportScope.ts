@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import { requestHash } from "./crypto";
 import { getByUuid, type ReaderCtx } from "./db";
-import { currentEncryptionEpoch, encryptionAccount, encryptionRequired } from "./encryption";
+import { currentEncryptionEpoch, encryptionAccount } from "./encryption";
 import { nowIso } from "./time";
 
 export type ExportScope = { all: string[]; active: string[]; partners: Record<string, string> };
@@ -50,11 +50,11 @@ export async function exportAuthority(ctx: ReaderCtx, userId: string) {
     return [id, epoch?.id ?? null, epoch?.accepted_by ?? null];
   }));
   const hash = await requestHash([userId, account?.archive_id ?? null, change?.id ?? null, scope.all, scope.partners, epochs]);
-  return { hash, encrypted: account !== null || await encryptionRequired(ctx, userId) };
+  return { hash };
 }
 
 export async function hasExportAuthority(ctx: ReaderCtx, row: Doc<"data_exports">): Promise<boolean> {
   if (!row.scope_hash || (row.status === "ready" && (row.expires_at ?? "") <= nowIso())) return false;
   const current = await exportAuthority(ctx, row.user_id);
-  return row.scope_hash === current.hash && (!current.encrypted || row.device_assembly === true);
+  return row.scope_hash === current.hash;
 }
