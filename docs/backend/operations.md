@@ -91,6 +91,8 @@ The [local rehearsal](../../scripts/encryption-proof/restore) deliberately loads
 
 ### Watchdog and security alerts
 
+The network watchdog signs in every 45 seconds as a dedicated production Clerk user, `external_id` `network-watchdog-paeonia-v1`, which never opens the app, to check a signed-in query and subscription (described in the Tidex repo under backend/ops/CHECKS.md; recreate it with `signed_in_probe.py paeonia provision`). Leave it out of every Clerk cleanup, and delete only users marked `public_metadata.paeonia_hosted_check`, as `hosted-pairing` does.
+
 `/srv/backup/watchdog.sh` runs every 5 minutes for Tidex and Paeonia and emails on: `api.paeonia.no/version` failing, an unhealthy backend or Postgres, a Postgres process killed or a crash restart in its log, a storage error in the backend log (`out_of_retention`, `Write failed. Unsure if transaction committed`, `Lease Lost`), an old backup, anything waiting in `admin:operator_inbox`, memory pressure, out-of-memory events, turned-away requests and function timeouts. A timeout (`Function execution timed out`) shows only in the function log behind `npx convex logs`, never in `docker logs`, so the watchdog reads `/api/stream_function_logs` with the admin key. A failed nightly emails at once. Read the lines after `PROBLEMS:` in `sudo journalctl -u supabase-watchdog.service` to find the failing check.
 
 It also runs `/srv/backup/security-watch.py` (`--dry-run` previews), which emails once per change. What matters for agents:
