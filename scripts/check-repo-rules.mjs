@@ -645,6 +645,16 @@ for (const path of appSwift.filter((path) => path.startsWith("ios/PaeoniaApp/Fea
     });
 }
 
+// The App Store and the app link to these URLs (docs/marketing/app-contract.md).
+const MARKETING_ROUTES = [
+  ...["privacy", "terms", "support", "accessibility"].map((name) => `marketing/src/routes/[locale=locale]/${name}/+page.svelte`),
+  "marketing/src/routes/join/+page.svelte",
+  "marketing/static/.well-known/apple-app-site-association",
+];
+for (const path of MARKETING_ROUTES) {
+  if (!fileSet.has(path)) fail(`${path} is missing. The App Store and the app link to this URL, so restore it. See docs/marketing/app-contract.md.`);
+}
+
 const docMentions = spawnSync(
   "git",
   ["grep", "-I", "-n", "-o", ...(staged ? ["--cached"] : []), "-E", "(^|[^A-Za-z0-9_./-])(backend/)?docs/[A-Za-z0-9_./-]+\\.md", "--", ".", ":!*.md"],

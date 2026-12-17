@@ -1,11 +1,11 @@
 ---
 name: paeonia-ios
-description: Paeonia iOS app architecture. Use before changing Swift or SwiftUI code in the app, widget or extensions, especially state, persistence, live data or partner names.
+description: Paeonia iOS app architecture. Use before changing Swift or SwiftUI code in the app, widget or extensions, especially state, persistence, live data or partner names, or when the developer names a screen the way users see it (Us, Chats, Games, You).
 ---
 
 # Paeonia iOS
 
-Never silently drop a user's content. Only an explicit user action (deleting, leaving the relationship, signing out) removes local data.
+Never silently drop a user's content. Only an explicit user action (deleting, leaving the relationship, signing out) removes local data. Keep upgrades of the local store working, and extend `LocalStoreUpgradeTests` when you change the stored shape.
 
 Read the guide for the kind of change. Paths are relative to the repository root.
 
@@ -14,6 +14,7 @@ Read the guide for the kind of change. Paths are relative to the repository root
 | Architecture, state, persistence, concurrency, launch readiness | `docs/ios/architecture.md` |
 | Visual, interaction, motion, accessibility or widget | `docs/ios/design.md` |
 | A new screen or feature, or a developer scenario | `docs/ios/developer-scenarios.md` |
+| A screen the developer names as users see it (Us, Chats, Games, You) | `docs/ios/screens.md`, which maps it to code names |
 | Text a person reads | the `paeonia-copy` skill |
 
 ## Partner names

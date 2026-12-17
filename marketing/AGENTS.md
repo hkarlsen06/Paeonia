@@ -1,2 +1,1 @@
-- Keep route URLs stable, because the App Store and the app link to them ([the contract](../docs/marketing/app-contract.md) lists them). Read the contract before changing routing or deployment.
-- `paeonia.no` is the public web and Universal Links, and `api.paeonia.no` is the Convex API.
+- `paeonia.no` is the public site and the Universal Links domain, separate from `api.paeonia.no`. Keep route URLs stable because the App Store and the app link to them, and read [the contract](../docs/marketing/app-contract.md) before changing routing or deployment.
