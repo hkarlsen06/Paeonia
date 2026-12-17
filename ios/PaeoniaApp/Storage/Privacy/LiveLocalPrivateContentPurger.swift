@@ -241,7 +241,10 @@ extension LiveLocalPrivateContentPurger {
             LatestWidgetDrawing.shared.clear()
             CallQuickActions.clear()
         }
-        try await SiriEntityIndexer.shared.removeAllEntities()
+        // The owner is unchanged, so a stalled removal may finish after the unlock that waits here.
+        do {
+            try await SiriEntityIndexer.shared.removeAllEntities(within: .seconds(1))
+        } catch is SiriEntityRemovalStalled {}
         var failure: (any Error)?
         for group in [LocalPrivateFileGroup.approval, .exports, .caches] {
             do {

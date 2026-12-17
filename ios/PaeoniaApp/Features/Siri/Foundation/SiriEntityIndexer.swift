@@ -12,6 +12,25 @@ nonisolated protocol SiriEntityIndexClearing: Sendable {
     func removeAllEntities() async throws
 }
 
+/// A removal that outlived its deadline and keeps running. Core Spotlight and SiriKit can stop
+/// answering without failing: on an iPad, `INInteraction.deleteAll()` took over two minutes
+/// while sign-in and the encryption check waited on it.
+nonisolated struct SiriEntityRemovalStalled: Error {
+    let removal: Task<Void, any Error>
+}
+
+nonisolated extension SiriEntityIndexClearing {
+    /// `removeAllEntities`, waiting at most `deadline` before it throws `SiriEntityRemovalStalled`.
+    func removeAllEntities(within deadline: Duration) async throws {
+        let removal = Task { try await removeAllEntities() }
+        do {
+            try await PaeoniaConvexClient.withDeadline(deadline) { try await removal.value }
+        } catch let error as URLError where error.code == .timedOut {
+            throw SiriEntityRemovalStalled(removal: removal)
+        }
+    }
+}
+
 /// Keeps Spotlight's index of the couple's dates, memories and memory photos equal to what
 /// the person sees in the app. After a write to memories, dates, queued writes or access, it
 /// rebuilds the entities from the caches, indexes the new and changed ones and deletes the

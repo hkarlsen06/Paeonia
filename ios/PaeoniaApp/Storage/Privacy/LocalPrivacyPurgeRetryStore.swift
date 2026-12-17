@@ -56,6 +56,18 @@ nonisolated struct LocalPrivacyPurgeRequest: Codable, Equatable, Sendable {
         return request
     }
 
+    /// This request once Spotlight is empty, or nil when nothing else is left.
+    var finishingSpotlight: Self? {
+        var steps = pending
+        steps[.spotlight] = nil
+        return remaining(steps)
+    }
+
+    /// Whether `other` is this request, maybe with fewer steps left. A merge makes a new one.
+    func isSameRequest(as other: Self) -> Bool {
+        ownerUserID == other.ownerUserID && revision == other.revision
+    }
+
     nonisolated func merging(_ other: LocalPrivacyPurgeRequest) -> LocalPrivacyPurgeRequest {
         precondition(ownerUserID == other.ownerUserID)
         var request = Self(ownerUserID: ownerUserID, scope: scope.merging(other.scope))

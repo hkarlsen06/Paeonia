@@ -41,6 +41,38 @@ struct SiriIndexPrivacyPurgeTests {
         #expect(await spotlight.indexed.isEmpty)
         #expect(try await fixture.retryStore.request(for: ownerUserID) == nil)
     }
+
+    /// Spotlight or Siri that never answers held launch and sign-in on the spinner forever.
+    @Test func aSpotlightRemovalThatStallsHoldsUpNothingAndCountsWhenItAnswers() async throws {
+        let departing = UUID()
+        let later = UUID()
+        let spotlight = FakeSpotlightIndex(indexed: ["memory:bergen"], stalls: true)
+        let fixture = try PurgeFixture(spotlight: spotlight, spotlightDeadline: .milliseconds(50))
+        defer { fixture.removeDefaults() }
+
+        #expect(await fixture.purger.purge(ownerUserID: departing, scope: .departingUser) == .completed)
+        #expect(try await fixture.retryStore.request(for: departing) != nil)
+        // The next purge and retry do not wait on the removal that is still running.
+        #expect(await fixture.purger.purge(ownerUserID: later, scope: .relationshipAccessHidden) == .completed)
+        #expect(await fixture.purger.retryPendingPurges() == .completed)
+        #expect(await spotlight.removalCalls == 1)
+
+        await spotlight.answer()
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(2)
+        while try await fixture.retryStore.request(for: departing) != nil, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        // The late success finishes the purge queued before it started, without another removal.
+        #expect(try await fixture.retryStore.request(for: departing) == nil)
+        #expect(await spotlight.removalCalls == 1)
+        #expect(await spotlight.indexed.isEmpty)
+        // A purge queued after it started needs a removal of its own.
+        #expect(try await fixture.retryStore.request(for: later) != nil)
+        #expect(await fixture.purger.retryPendingPurges() == .completed)
+        #expect(await spotlight.removalCalls == 2)
+        #expect(try await fixture.retryStore.pendingRequests().isEmpty)
+    }
 }
 
 /// The real purge service, record store and retry ledger, with Spotlight faked at the OS boundary.
@@ -49,7 +81,7 @@ private struct PurgeFixture {
     let retryStore: UserDefaultsLocalPrivacyPurgeRetryStore
     private let suiteName = "SiriIndexPrivacyPurgeTests.\(UUID().uuidString)"
 
-    init(spotlight: FakeSpotlightIndex) throws {
+    init(spotlight: FakeSpotlightIndex, spotlightDeadline: Duration = .seconds(1)) throws {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         retryStore = UserDefaultsLocalPrivacyPurgeRetryStore(defaults: defaults)
         purger = LocalPrivacyPurgeService(
@@ -57,6 +89,7 @@ private struct PurgeFixture {
             privateContentPurger: NoPrivateFiles(),
             entityIndex: spotlight,
             retryStore: retryStore,
+            spotlightDeadline: spotlightDeadline,
             automaticallyRetry: false
         )
     }

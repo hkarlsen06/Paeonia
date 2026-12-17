@@ -65,6 +65,11 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
     private let automaticallyRetry: Bool
     private var scheduledRetry: Task<Void, Never>?
     private var volatileRetryRequests: [UUID: LocalPrivacyPurgeRequest] = [:]
+    private let spotlightDeadline: Duration
+    /// A Spotlight removal that outlived `spotlightDeadline`, and the requests queued when it
+    /// started. Launch, sign-in and every later purge wait on this queue, so meanwhile their
+    /// Spotlight steps stay queued but hold up nothing.
+    private var stalledSpotlightRemoval: (removal: SiriEntityRemovalStalled, covers: [LocalPrivacyPurgeRequest])?
 
     init(
         recordStore: any LocalPrivacyRecordPurging,
@@ -72,6 +77,7 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
         entityIndex: any SiriEntityIndexClearing = SiriEntityIndexer.shared,
         retryStore: any LocalPrivacyPurgeRetryStoring = UserDefaultsLocalPrivacyPurgeRetryStore.shared,
         retryDelay: Duration = .seconds(30),
+        spotlightDeadline: Duration = .seconds(1),
         automaticallyRetry: Bool = true
     ) {
         self.recordStore = recordStore
@@ -79,6 +85,7 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
         self.entityIndex = entityIndex
         self.retryStore = retryStore
         self.retryDelay = retryDelay
+        self.spotlightDeadline = spotlightDeadline
         self.automaticallyRetry = automaticallyRetry
     }
 
@@ -133,7 +140,11 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
             for request in try await retryStore.pendingRequests() {
                 _ = await attempt(request, persisted: true)
             }
-            if try await retryStore.pendingRequests().isEmpty, volatileRetryRequests.isEmpty {
+            let pending = try await retryStore.pendingRequests() + Array(volatileRetryRequests.values)
+            if pending.isEmpty {
+                return .completed
+            }
+            if !pending.contains(where: holdsUpPurge) {
                 return .completed
             }
         } catch {
@@ -156,7 +167,7 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
                 case .records:
                     try await removeRecords(ownerUserID: request.ownerUserID, scope: scope)
                 case .spotlight:
-                    try await entityIndex.removeAllEntities()
+                    try await removeSpotlightEntities(for: request)
                 }
                 pending[step] = nil
             } catch {
@@ -167,14 +178,59 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
         let remaining = request.remaining(pending)
         guard persisted else {
             volatileRetryRequests[request.ownerUserID] = remaining
-            return remaining == nil
+            return !holdsUpPurge(remaining)
         }
         do {
             try await retryStore.replace(request, with: remaining)
-            return try await retryStore.request(for: request.ownerUserID) == nil
+            return !holdsUpPurge(try await retryStore.request(for: request.ownerUserID))
         } catch {
             return false
         }
+    }
+
+    /// Whether `request` still has work the purge must finish before it counts as done. A
+    /// Spotlight removal that stalled is retried once it answers instead.
+    private func holdsUpPurge(_ request: LocalPrivacyPurgeRequest?) -> Bool {
+        guard let request else { return false }
+        return stalledSpotlightRemoval == nil || request.pending.keys.contains { $0 != .spotlight }
+    }
+
+    private func removeSpotlightEntities(for request: LocalPrivacyPurgeRequest) async throws {
+        if let stalledSpotlightRemoval { throw stalledSpotlightRemoval.removal }
+        do {
+            try await entityIndex.removeAllEntities(within: spotlightDeadline)
+        } catch let stalled as SiriEntityRemovalStalled {
+            // Only a purge changes the ledger, and this one holds the queue.
+            let queued = (try? await retryStore.pendingRequests()) ?? []
+            stalledSpotlightRemoval = (stalled, [request] + queued + volatileRetryRequests.values)
+            Task { [weak self] in
+                let succeeded = (try? await stalled.removal.value) != nil
+                guard let self else { return }
+                await LocalPrivacyPurgeQueue.shared.perform {
+                    await self.endStalledSpotlightRemoval(succeeded: succeeded)
+                }
+            }
+            throw stalled
+        }
+    }
+
+    /// A late success finishes the Spotlight step of the requests queued when the removal
+    /// started. Another removal would stall the same way and empty the next person's index.
+    private func endStalledSpotlightRemoval(succeeded: Bool) async {
+        guard let covers = stalledSpotlightRemoval?.covers else { return }
+        stalledSpotlightRemoval = nil
+        if succeeded {
+            func isCovered(_ request: LocalPrivacyPurgeRequest) -> Bool {
+                covers.contains { $0.isSameRequest(as: request) }
+            }
+            for (owner, request) in volatileRetryRequests where isCovered(request) {
+                volatileRetryRequests[owner] = request.finishingSpotlight
+            }
+            for request in (try? await retryStore.pendingRequests()) ?? [] where isCovered(request) {
+                try? await retryStore.replace(request, with: request.finishingSpotlight)
+            }
+        }
+        scheduleRetryIfNeeded()
     }
 
     private func removeRecords(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) async throws {
