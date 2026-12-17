@@ -15,8 +15,6 @@ import { literals } from "./validators";
 // The rules and decisions are in docs/games/mind-meld.md.
 
 export const MAX_ROUNDS = 10;
-export const MAX_WORD_LENGTH = 30;
-export const MAX_WORD_COUNT = 3;
 /** A sealed word is padded with trailing spaces to this many UTF-8 bytes, so its length never shows. */
 export const SEALED_WORD_BYTES = 128;
 /** Each list of edit tags holds this many, the rest filled with pads. Longer keys send only pads. */
@@ -86,16 +84,13 @@ export const mindMeldTables = {
     .index("by_reminder_sent_at_waiting_since", ["reminder_sent_at", "waiting_since"]),
 
   // FK: round_id -> mind_meld_rounds cascade. (round_id, user_id) is unique. The partner never reads
-  // `word` or `sealed_word` before the round is revealed. A row holds either the legacy pair
-  // (`word`, `match_key`) or the sealed trio (`sealed_word`, `word_revision`, `word_tags`).
+  // `sealed_word` before the round is revealed. A row holds the sealed trio
+  // (`sealed_word`, `word_revision`, `word_tags`).
   mind_meld_words: defineTable({
     round_id: v.string(),
     game_id: v.string(),
     couple_id: v.string(),
     user_id: v.string(),
-    /** Legacy only. As typed, with single spaces. */
-    word: v.optional(v.string()),
-    match_key: v.optional(v.string()),
     /** The gated envelope of the word, kind `mind_meld_word`, object the round id. */
     sealed_word: v.optional(v.string()),
     /** The lock-in operation id, the envelope's revision. */
@@ -113,31 +108,9 @@ export const mindMeldTables = {
 
 // --- Word rules -------------------------------------------------------------
 
-export type WordProblem = "empty" | "too_long" | "too_many_words" | "no_letters" | "bad_characters";
-
-/** The 23514 message for each problem. */
-export const WORD_PROBLEM_MESSAGES: Record<WordProblem, string> = {
-  empty: "word must be 1 to 30 characters in at most three words",
-  too_long: "word must be 1 to 30 characters in at most three words",
-  too_many_words: "word must be 1 to 30 characters in at most three words",
-  no_letters: "word must contain a letter",
-  bad_characters: "word has characters that are not allowed",
-};
-
 /** Trims and collapses every run of whitespace to one space. */
 export function normalizeWord(raw: string): string {
   return raw.trim().replace(/\s+/g, " ");
-}
-
-/** The first problem with a normalized word, or null when it can be locked in. */
-export function validateWord(word: string): WordProblem | null {
-  if (word === "") return "empty";
-  if (charLength(word) > MAX_WORD_LENGTH) return "too_long";
-  if (word.split(" ").length > MAX_WORD_COUNT) return "too_many_words";
-  if (!/^[\p{L}\p{M}\p{N} '’-]+$/u.test(word)) return "bad_characters";
-  // A few letters, such as the Greek ypogegrammeni, are accents once normalized and leave an empty key.
-  if (!/\p{L}/u.test(word) || matchKey(word) === "") return "no_letters";
-  return null;
 }
 
 /**
@@ -232,16 +205,6 @@ export function sealedRoundOutcome(a: WordTags, b: WordTags): RoundOutcome {
   return "miss";
 }
 
-/** Takes words or match keys. A near miss shows "So close!" and either partner may count it. */
-export function roundOutcome(wordA: string, wordB: string): RoundOutcome {
-  const a = matchKey(wordA);
-  const b = matchKey(wordB);
-  if (a === b) return "match";
-  if (stemKey(a) === stemKey(b)) return "near";
-  if (charLength(a) >= 5 && charLength(b) >= 5 && levenshteinAtMostOne(a, b)) return "near";
-  return "miss";
-}
-
 // --- Writes both files share ------------------------------------------------
 
 export type MindMeldGame = Doc<"mind_meld_games">;
@@ -266,34 +229,6 @@ export async function patchGame(ctx: WriterCtx, game: MindMeldGame, patch: Parti
   if (newest && newest._id !== game._id) {
     await ctx.db.patch(newest._id, withUpdatedAt({ version: newest.version + 1 }));
   }
-}
-
-/**
- * Drops plaintext words waiting in the open round of the game in play, so a word locked in before
- * the couple enrolled is never compared with a sealed one. The partner who locked it in writes it
- * again. Call it when the couple starts encrypting. Returns how many words it dropped.
- */
-export async function retireLegacyMindMeldWords(ctx: WriterCtx, coupleId: string): Promise<number> {
-  const game = await newestGame(ctx, coupleId);
-  if (game?.state !== "playing") return 0;
-  const round = await ctx.db
-    .query("mind_meld_rounds")
-    .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id))
-    .order("desc")
-    .first();
-  if (round?.state !== "open") return 0;
-  const words = await ctx.db
-    .query("mind_meld_words")
-    .withIndex("by_round_id_user_id", (q) => q.eq("round_id", round.id))
-    .collect();
-  const legacy = words.filter((word) => word.sealed_word === undefined);
-  if (legacy.length === 0) return 0;
-  for (const word of legacy) await ctx.db.delete(word._id);
-  if (legacy.length === words.length) {
-    await ctx.db.patch(round._id, withUpdatedAt({ waiting_since: undefined, reminder_sent_at: undefined }));
-  }
-  await patchGame(ctx, game);
-  return legacy.length;
 }
 
 // --- Hooks for the shared games code ------------------------------------------

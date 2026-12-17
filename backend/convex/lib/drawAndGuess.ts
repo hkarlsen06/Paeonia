@@ -2,15 +2,12 @@ import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
-import { encryptionRequired } from "./encryption";
-import { pickWordChoices, WORD_DIFFICULTIES, type GameLanguage, type WordChoice, type WordDifficulty } from "./gameWords";
 import type { GameBackend } from "./gameRegistry";
-import { enqueueGamePush, remindEachTurn, requireGameSettings, TURN_REMINDER_AFTER_MS } from "./games";
-import { charLength } from "./text";
+import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
 import { gameDrawingDescription } from "./gameDrawingDescriptions";
 import { addMs, nowIso } from "./time";
 
-// Draw & Guess: its tables (games, game_moves, game_guesses, game_used_words),
+// Draw & Guess: its tables (games, game_moves, game_guesses),
 // scoring, json shapes, and the hooks the shared games code calls (`drawAndGuessBackend` at the end).
 // The registered functions are in convex/drawAndGuess.ts. Helpers every game shares are in games.ts.
 
@@ -32,7 +29,7 @@ export const MAX_GUESS_LENGTH = 40;
 
 // --- Sealed rounds ----------------------------------------------------------
 //
-// An encrypted couple's round holds its word and guesses only as `p1` envelopes, and the server
+// A round holds its word and guesses only as `p1` envelopes, and the server
 // decides a guess by comparing two keyed codes the phones made with the pair secret. The drawer's
 // phone picks the three choices from the bundled catalog and the drawer's own sealed history, so the
 // server never learns the offered words or which one was drawn. Bindings: `DrawGuessProtection.swift`.
@@ -48,16 +45,6 @@ export const SEALED_TEXT_BYTES = 160;
 export const MAX_WORD_HISTORY_BYTES = 65_536;
 /** `authenticationCode` output: HMAC-SHA256 in lowercase hex. */
 export const ANSWER_TAG = /^[0-9a-f]{64}$/;
-
-/** A round whose word is sealed. Every write to it must be sealed too. */
-export function isSealedRound(move: Pick<GameMove, "sealed_word">): boolean {
-  return move.sealed_word !== undefined;
-}
-
-/** Whether a turn for this drawer is offered on the phone instead of from `game_used_words`. */
-export async function drawerPicksOnDevice(ctx: ReaderCtx, drawerUserId: string): Promise<boolean> {
-  return await encryptionRequired(ctx, drawerUserId);
-}
 
 // --- Lookups ----------------------------------------------------------------
 
@@ -98,46 +85,6 @@ export async function listGuesses(ctx: ReaderCtx, moveId: string): Promise<Doc<"
     .take(MAX_ATTEMPTS);
 }
 
-// --- Words ------------------------------------------------------------------
-
-/**
- * Picks the three words for a turn and marks them as seen. A difficulty whose words
- * were all seen starts over: its used rows are deleted first.
- */
-export async function drawWordChoices(
-  ctx: WriterCtx,
-  game: Pick<Game, "id" | "couple_id">,
-  language: GameLanguage,
-): Promise<WordChoice[]> {
-  const rows = {} as Record<WordDifficulty, Doc<"game_used_words">[]>;
-  const used = {} as Record<WordDifficulty, Set<string>>;
-  for (const difficulty of WORD_DIFFICULTIES) {
-    rows[difficulty] = await ctx.db
-      .query("game_used_words")
-      .withIndex("by_game_id_language_difficulty", (q) =>
-        q.eq("game_id", game.id).eq("language", language).eq("difficulty", difficulty),
-      )
-      .collect();
-    used[difficulty] = new Set(rows[difficulty].map((row) => row.word_id));
-  }
-  const { choices, reset } = pickWordChoices(language, used);
-  for (const difficulty of reset) {
-    for (const row of rows[difficulty]) await ctx.db.delete(row._id);
-  }
-  const now = nowIso();
-  for (const choice of choices) {
-    await ctx.db.insert("game_used_words", {
-      game_id: game.id,
-      couple_id: game.couple_id,
-      language,
-      difficulty: choice.difficulty,
-      word_id: choice.word_id,
-      created_at: now,
-    });
-  }
-  return choices;
-}
-
 // --- Writes -----------------------------------------------------------------
 
 /** Patches a game row and bumps `version`. */
@@ -154,21 +101,18 @@ export async function patchMove(ctx: WriterCtx, move: GameMove, patch: Partial<O
   return (await ctx.db.get(move._id))!;
 }
 
-/** Starts a turn for `drawerUserId`: new choices, fresh reminder clock. */
+/** Starts a turn for `drawerUserId` with a fresh reminder clock. The phone deals the word choices. */
 export async function beginTurn(
   ctx: WriterCtx,
   game: Game,
   drawerUserId: string,
   extra: Partial<Omit<Game, "_id" | "_creationTime">> = {},
 ): Promise<Game> {
-  const settings = await requireGameSettings(ctx, game.couple_id);
-  const onDevice = await drawerPicksOnDevice(ctx, drawerUserId);
   return await patchGame(ctx, game, {
     ...extra,
     state: "choosing_word",
     turn_user_id: drawerUserId,
     turn_number: game.turn_number + 1,
-    word_choices: onDevice ? undefined : await drawWordChoices(ctx, game, settings.language),
     turn_started_at: nowIso(),
     turn_reminder_sent_at: undefined,
   });
@@ -221,8 +165,8 @@ export function playerRecords(moves: GameMove[], userId: string) {
     first_try_solves: solves.filter((move) => (move.first_try_bonus ?? 0) > 0).length,
     average_solve_ms: average.length === 0 ? null : Math.round(average.reduce((sum, move) => sum + move.solve_ms!, 0) / average.length),
     fastest_solve_ms: fastest?.solve_ms ?? null,
-    fastest_solve_word: fastest?.word ?? null,
-    // A sealed round's word, for the phone to open. Legacy rounds keep the old shape.
+    fastest_solve_word: null,
+    // The sealed word of that round, for the phone to open.
     ...(fastest?.sealed_word === undefined
       ? {}
       : {
@@ -232,11 +176,6 @@ export function playerRecords(moves: GameMove[], userId: string) {
         }),
     drawings_solved: moves.filter((move) => move.drawer_user_id === userId && move.state === "solved").length,
   };
-}
-
-/** The letters of a word without spaces. A guesser can use at most this many minus 1 hints. */
-export function wordLetterCount(word: string): number {
-  return charLength(word.replaceAll(" ", ""));
 }
 
 // --- Reads ------------------------------------------------------------------
@@ -305,14 +244,14 @@ export async function roundJson(ctx: ReaderCtx, move: GameMove, withAttempts = t
   };
 }
 
-/** A legacy round's word, or a sealed round's envelope with `word` null. Never the answer tag. */
-export function roundWordJson(move: Pick<GameMove, "word" | "sealed_word">) {
-  return move.sealed_word === undefined ? { word: move.word ?? "" } : { word: null, sealed_word: move.sealed_word };
+/** The round's sealed word with `word` null. Never the answer tag. */
+export function roundWordJson(move: Pick<GameMove, "sealed_word">) {
+  return { word: null, sealed_word: move.sealed_word };
 }
 
-/** A legacy guess's text, or a sealed guess's envelope with `text` null. */
-export function guessTextJson(guess: Pick<Doc<"game_guesses">, "text" | "sealed_text">) {
-  return guess.sealed_text === undefined ? { text: guess.text ?? "" } : { text: null, sealed_text: guess.sealed_text };
+/** The guess's sealed text with `text` null. */
+export function guessTextJson(guess: Pick<Doc<"game_guesses">, "sealed_text">) {
+  return { text: null, sealed_text: guess.sealed_text };
 }
 
 // --- Hooks for the shared games code ----------------------------------------
@@ -352,7 +291,6 @@ export const drawAndGuessBackend: GameBackend = {
     (ctx, coupleId) => ctx.db.query("games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)),
     (ctx, coupleId) => ctx.db.query("game_moves").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
     (ctx, coupleId) => ctx.db.query("game_guesses").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
-    (ctx, coupleId) => ctx.db.query("game_used_words").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
   ],
 
   /**
@@ -398,16 +336,5 @@ export const drawAndGuessBackend: GameBackend = {
           (move.guesser_user_id === userId && move.guesser_result_seen_at === undefined)),
     );
     return unseen ? [{ kind: "draw_and_guess", key: `result:${unseen.id}` }] : [];
-  },
-
-  /**
-   * Words already offered for the open turn come from the old language. A drawer who picks on the
-   * phone gets choices for the new language from the settings in the next read.
-   */
-  async onLanguageChanged(ctx, coupleId, language) {
-    const game = await getGame(ctx, coupleId, "draw_and_guess");
-    if (game?.state === "choosing_word" && !(await drawerPicksOnDevice(ctx, game.turn_user_id))) {
-      await patchGame(ctx, game, { word_choices: await drawWordChoices(ctx, game, language) });
-    }
   },
 };

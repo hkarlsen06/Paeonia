@@ -13,19 +13,14 @@ import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { dataEpoch, enqueueGamePush, requirePartnerId } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
+import { refuseEncryption, requireSealed } from "./lib/encryption";
 import {
-  matchKey,
   MAX_ROUNDS,
   newestGame,
-  normalizeWord,
   patchGame,
-  roundOutcome,
   SEALED_WORD_BYTES,
   sealedRoundOutcome,
-  validateWord,
   validWordTags,
-  WORD_PROBLEM_MESSAGES,
   wordTags,
   type RoundOutcome,
   type WordTags,
@@ -147,15 +142,12 @@ async function loadOverview(ctx: ReaderCtx, coupleId: string): Promise<Overview>
   };
 }
 
-/** The word as stored, sealed or legacy. Its tags never leave the server. */
+/** The sealed word as stored. Its tags never leave the server. */
 function wordOf(word: Word): string | null {
-  return word.sealed_word ?? word.word ?? null;
+  return word.sealed_word ?? null;
 }
 
-/**
- * The partner's word, sealed or not, comes only with a revealed round. A sealed word comes with its
- * revision, which the phone needs to open it.
- */
+/** The partner's sealed word comes only with a revealed round, with the revision the phone needs to open it. */
 function roundJson(round: Round, words: Word[], userId: string) {
   const mine = words.find((word) => word.round_id === round.id && word.user_id === userId);
   const theirs = words.find((word) => word.round_id === round.id && word.user_id !== userId);
@@ -343,14 +335,11 @@ export const restart_mind_meld = readerMutation("mindMeld:restart_mind_meld", {
   },
 });
 
-/** A word as the lock-in stores it: the legacy pair, or the sealed envelope with its tags. */
-type LockedWord =
-  | { sealed: false; word: string; match_key: string }
-  | { sealed: true; sealed_word: string; word_revision: string; word_tags: WordTags };
+/** A word as the lock-in stores it: the sealed envelope with its tags. */
+type LockedWord = { sealed_word: string; word_revision: string; word_tags: WordTags };
 
 /**
- * The word a lock-in carries. A plaintext word is legacy, and only an unenrolled couple on a legacy
- * deployment may send it. A sealed word is checked against the round, its operation and the caller's
+ * The word a lock-in carries. It is checked against the round, its operation and the caller's
  * device before the operation is looked up, so a replay is authorized again.
  */
 async function lockedWord(
@@ -359,13 +348,6 @@ async function lockedWord(
   roundId: string,
   args: { p_word: string; p_word_tags?: WordTags; p_client_operation_id: string },
 ): Promise<LockedWord> {
-  const sealed = args.p_word_tags !== undefined || args.p_word.trimStart().startsWith("p1.") || (await encryptionRequired(ctx, userId));
-  if (!sealed) {
-    const word = normalizeWord(args.p_word);
-    const problem = validateWord(word);
-    if (problem) fail("23514", WORD_PROBLEM_MESSAGES[problem]);
-    return { sealed: false, word, match_key: matchKey(word) };
-  }
   const { round } = await requireRound(ctx, userId, roundId);
   const tags = args.p_word_tags;
   if (!tags || !validWordTags(tags)) return refuseEncryption();
@@ -374,7 +356,7 @@ async function lockedWord(
     userId, coupleId: round.couple_id, kind: "mind_meld_word", object: roundId, revision, audience: "g", maxBytes: SEALED_WORD_BYTES,
   });
   if (header.size !== SEALED_WORD_BYTES) return refuseEncryption();
-  return { sealed: true, sealed_word: args.p_word, word_revision: revision, word_tags: tags };
+  return { sealed_word: args.p_word, word_revision: revision, word_tags: tags };
 }
 
 /**
@@ -383,7 +365,7 @@ async function lockedWord(
  * a match ends the game (reason `rounds`). Counts toward the streak, once per round and person.
  * Queues the turn push after the first lock-in and the result push after the second.
  *
- * An encrypting couple sends `p_word` sealed and `p_word_tags`. The server compares only the tags,
+ * The phone sends `p_word` sealed and `p_word_tags`. The server compares only the tags,
  * drops them at the reveal, and never returns them. The phone blocks a repeat of an earlier word,
  * because only it can read the words.
  *
@@ -403,9 +385,7 @@ export const lock_mind_meld_word = readerMutation("mindMeld:lock_mind_meld_word"
       toClientOperation(args, {
         kind: "lock_mind_meld_word",
         scope: "games",
-        request: locked.sealed
-          ? ["lock_mind_meld_word", roundId, locked.sealed_word, locked.word_tags]
-          : ["lock_mind_meld_word", roundId, locked.word],
+        request: ["lock_mind_meld_word", roundId, locked.sealed_word, locked.word_tags],
       }),
       async () => {
         const { round, game } = await requireRound(ctx, userId, roundId);
@@ -416,20 +396,9 @@ export const lock_mind_meld_word = readerMutation("mindMeld:lock_mind_meld_word"
         if (words.some((item) => item.round_id === round.id && item.user_id === userId)) {
           fail("23505", "you already locked in a word this round");
         }
-        let partnerWord = words.find((item) => item.round_id === round.id && item.user_id === partnerId);
-        if (locked.sealed) {
-          // Locked in before the couple enrolled. It can't be compared, so the partner writes it again.
-          if (partnerWord && partnerWord.word_tags === undefined) {
-            await ctx.db.delete(partnerWord._id);
-            partnerWord = undefined;
-          }
-        } else {
-          if (partnerWord && partnerWord.word === undefined) return refuseEncryption();
-          const revealedIds = new Set((await roundsOf(ctx, game.id)).filter((item) => item.state === "revealed").map((item) => item.id));
-          if (words.some((item) => revealedIds.has(item.round_id) && item.match_key === locked.match_key)) {
-            fail("23514", "that word was already used in this game");
-          }
-        }
+        const partnerWord = words.find((item) => item.round_id === round.id && item.user_id === partnerId);
+        // Only tags can be compared. A word without them is never compared as text.
+        if (partnerWord && partnerWord.word_tags === undefined) return refuseEncryption();
 
         const now = nowIso();
         const mineId = await ctx.db.insert("mind_meld_words", {
@@ -437,9 +406,9 @@ export const lock_mind_meld_word = readerMutation("mindMeld:lock_mind_meld_word"
           game_id: game.id,
           couple_id: game.couple_id,
           user_id: userId,
-          ...(locked.sealed
-            ? { sealed_word: locked.sealed_word, word_revision: locked.word_revision, word_tags: locked.word_tags }
-            : { word: locked.word, match_key: locked.match_key }),
+          sealed_word: locked.sealed_word,
+          word_revision: locked.word_revision,
+          word_tags: locked.word_tags,
           locked_at: now,
         });
 
@@ -460,14 +429,10 @@ export const lock_mind_meld_word = readerMutation("mindMeld:lock_mind_meld_word"
             skipIfPresent: true,
           });
         } else {
-          if (locked.sealed) {
-            outcome = sealedRoundOutcome(partnerWord.word_tags!, locked.word_tags);
-            // The tags only decide this outcome. Nothing compares them later.
-            await ctx.db.patch(partnerWord._id, { word_tags: undefined });
-            await ctx.db.patch(mineId, { word_tags: undefined });
-          } else {
-            outcome = roundOutcome(partnerWord.word!, locked.word);
-          }
+          outcome = sealedRoundOutcome(partnerWord.word_tags!, locked.word_tags);
+          // The tags only decide this outcome. Nothing compares them later.
+          await ctx.db.patch(partnerWord._id, { word_tags: undefined });
+          await ctx.db.patch(mineId, { word_tags: undefined });
           await ctx.db.patch(
             round._id,
             withUpdatedAt({ state: "revealed" as const, outcome, revealed_at: now, waiting_since: undefined }),

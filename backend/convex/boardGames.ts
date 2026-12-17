@@ -26,8 +26,6 @@ import { refuseEncryption } from "./lib/encryption";
 import { consumeRateLimit } from "./lib/rateLimits";
 import {
   markVisibleToPartner,
-  MAX_MARK_BYTES,
-  protectedBoardWrite,
   requireSealedMark,
   requireSealedStake,
 } from "./lib/boardGameProtection";
@@ -36,8 +34,6 @@ import { newUuid, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
 import { LUDO_COLORS, type LudoColor } from "./lib/ludo";
 import { applyCoupleActivity } from "./lib/streaks";
-import { charLength } from "./lib/text";
-import { pickReviewDemoMove } from "./lib/reviewDemoMoves";
 import { nowIso } from "./lib/time";
 import { literals } from "./lib/validators";
 
@@ -52,10 +48,6 @@ const boardGameKind = literals(...BOARD_GAME_KINDS);
 const nullableString = v.optional(v.union(v.null(), v.string()));
 const ludoColor = literals(...LUDO_COLORS);
 
-/** A stake is 1 to 60 characters on one line. */
-const MAX_STAKE_CHARACTERS = 60;
-/** A legacy mark is at most 48 KB of PKDrawing data, sent as base64. */
-const MAX_MARK_BASE64_CHARS = (MAX_MARK_BYTES / 3) * 4;
 
 // --- Shared lookups ---------------------------------------------------------
 
@@ -97,7 +89,7 @@ function assertCurrentVersion(game: BoardGame, expectedVersion: number): void {
  * is null once its memory is gone. `my_color` and `partner_color` are the Ludo piece colors (`pink`, `lavender`,
  * `gold` or `sky`) and are null in the other games. `previous` is the last finished game after a rematch:
  * `{ game_number, first_user_id, moves, winner_user_id, win_line, stake, stake_revision, photo_media_asset_id, finished_at }`.
- * An enrolled couple's stake is sealed (see `lib/boardGameProtection.ts`) and `stake_revision` names its binding.
+ * A stake is sealed (see `lib/boardGameProtection.ts`) and `stake_revision` names its binding.
  */
 export const get_board_games = readerQuery("boardGames:get_board_games", {
   args: {},
@@ -116,8 +108,7 @@ export const get_board_games = readerQuery("boardGames:get_board_games", {
 
 /**
  * Both marks of the couple, each as `{ drawing, drawing_revision, updated_at }` or null while that
- * partner has none. `drawing` is base64 PKDrawing data for a legacy couple and the sealed mark with its
- * `drawing_revision` for an enrolled one. A personal mark, saved before the partner joined, is null for
+ * partner has none. `drawing` is the sealed mark and `drawing_revision` its binding. A personal mark, saved before the partner joined, is null for
  * the partner. It is its own subscription, so a move never resends the drawings.
  */
 export const get_board_game_marks = readerQuery("boardGames:get_board_game_marks", {
@@ -240,29 +231,18 @@ async function currentBoardGameView(ctx: ReaderCtx, userId: string, gameId: stri
 
 // --- Moves ------------------------------------------------------------------
 
-/** A stake as the move brings it. A sealed one was verified before the operation ran. */
-type StakeArg = { text: string | null; sealed: boolean; revision: string; gameNumber: number | undefined };
+/** A stake as the move brings it. It was verified before the operation ran. */
+type StakeArg = { text: string | null; revision: string; gameNumber: number | undefined };
 
 /**
- * The stake to store: null for none, the trimmed text, or the sealed value untouched. Fails with 23514 when
- * the stake is not allowed, and with 40001 when a sealed stake was written for another game number.
+ * The stake to store: null for none, or the sealed value untouched. Fails with 23514 when the stake is
+ * not allowed, and with 40001 when a sealed stake was written for another game number.
  */
 function normalizeStake(stake: StakeArg, game: BoardGame, userId: string): string | null {
-  if (stake.sealed) {
-    if (stake.text === null) return null;
-    if (stake.gameNumber !== game.game_number) fail("40001", "the game has changed");
-    if (game.moves.length !== 0 || game.first_user_id !== userId) fail("23514", "that stake is not allowed");
-    return stake.text;
-  }
-  const text = (stake.text ?? "").trim();
-  if (text === "") return null;
-  const allowed =
-    game.moves.length === 0 &&
-    game.first_user_id === userId &&
-    charLength(text) <= MAX_STAKE_CHARACTERS &&
-    !/[\n\r\u0085\u2028\u2029]/.test(text);
-  if (!allowed) fail("23514", "that stake is not allowed");
-  return text;
+  if (stake.text === null) return null;
+  if (stake.gameNumber !== game.game_number) fail("40001", "the game has changed");
+  if (game.moves.length !== 0 || game.first_user_id !== userId) fail("23514", "that stake is not allowed");
+  return stake.text;
 }
 
 /**
@@ -286,7 +266,7 @@ function pickedColors(
 
 /**
  * Applies `move` for `userId`, whose turn it must be, and does everything an accepted move brings: the
- * game row, the history entry, the streak activity, the partner's push and the demo partner's reply.
+ * game row, the history entry, the streak activity and the partner's push.
  * The caller has checked the version. Fails like `make_move` does.
  */
 async function playBoardMove(
@@ -305,7 +285,7 @@ async function playBoardMove(
   const after = rules.apply(before, move);
   if (after === null) return fail("23514", "that move is not allowed");
   const stake = stakeArg ? normalizeStake(stakeArg, game, userId) : null;
-  const stakeRevision = stake !== null && stakeArg?.sealed ? stakeArg.revision : undefined;
+  const stakeRevision = stake !== null ? stakeArg?.revision : undefined;
 
   const partnerId = await requirePartnerId(ctx, game.couple_id, userId);
   const colors = pickedColors(game, userId, partnerId, colorArg);
@@ -371,15 +351,14 @@ async function playBoardMove(
   });
   // The turn passed (or the game ended) when the mover is no longer the one to move. A Dots and Boxes extra turn queues nothing.
   if (updated.turn_user_id !== userId) await enqueueBoardGamePush(ctx, updated, userId, partnerId);
-  await scheduleReviewDemoTurn(ctx, updated);
 }
 
 /**
  * Plays one move: a column in Connect Four, a line in Dots and Boxes, a cell in Ultimate Tic-Tac-Toe.
  * It fails with 40001 `the game has changed` when `p_expected_version` is not the current version or
  * the game is over or gone, 42501 `it is not your turn`, and 23514 `that move is not allowed` for a move the
- * rules refuse. The starter can send `p_stake` with the first move only. An empty stake means none.
- * An enrolled starter sends the stake sealed as `board_stake` for `<game id>:<p_game_number>` and the move's
+ * rules refuse. The starter can send `p_stake` with the first move only. A null stake means none.
+ * The starter sends the stake sealed as `board_stake` for `<game id>:<p_game_number>` and the move's
  * client operation id, and the server stores it as sent. A sealed stake for another game number fails with 40001.
  * In Ludo, `p_ludo_color` is the mover's color for this game. It counts only with the mover's first move of the
  * game and only when it is not the partner's color. Any other pick is ignored and the move goes through.
@@ -388,8 +367,7 @@ async function playBoardMove(
  * A move that passes the turn queues `game_turn_ready` for the partner and a move that ends the game queues
  * `game_result` instead. A Dots and Boxes extra turn queues nothing. Both are skipped while the partner has
  * the game open, and their `round_id` is the turn token `<game number>:<move count>` (see `boardGameTurnToken`).
- * A move that ends the game also writes it to `board_game_history`. In an App Store review demo couple,
- * the demo partner answers a few seconds after each move that gives them the turn, and after a rematch they start.
+ * A move that ends the game also writes it to `board_game_history`.
  */
 export const make_move = readerMutation("boardGames:make_move", {
   args: {
@@ -408,17 +386,16 @@ export const make_move = readerMutation("boardGames:make_move", {
     const colorArg = args.p_ludo_color ?? null;
     // Access is checked on every call, a replay too, so a stored answer never outlives the couple.
     const found = await requireBoardGameById(ctx, userId, gameId);
-    const sealed = await protectedBoardWrite(ctx, userId, stakeText);
     const revision = uuidArg(args.p_client_operation_id);
-    // An empty legacy stake means none. A sealed stake is never trimmed or compared as text.
-    if (sealed && stakeText !== null) {
+    // A sealed stake is never trimmed or compared as text.
+    if (stakeText !== null) {
       await requireSealedStake(
         ctx,
         { userId, coupleId: found.couple_id, gameId, gameNumber: args.p_game_number, revision },
         stakeText,
       );
     } else if (args.p_game_number !== undefined) return refuseEncryption();
-    const stakeArg: StakeArg = { text: stakeText, sealed, revision, gameNumber: args.p_game_number };
+    const stakeArg: StakeArg = { text: stakeText, revision, gameNumber: args.p_game_number };
     const request: unknown[] = ["make_board_game_move", gameId, args.p_expected_version, args.p_move, stakeText, colorArg];
     if (args.p_game_number !== undefined) request.push(args.p_game_number);
 
@@ -500,8 +477,7 @@ export const start_rematch = readerMutation("boardGames:start_rematch", {
           turn_started_at: now,
           turn_reminder_sent_at: undefined,
         });
-        await scheduleReviewDemoTurn(ctx, updated);
-        // The new starter moves next. Starting the game yourself needs no push.
+              // The new starter moves next. Starting the game yourself needs no push.
         if (starterId !== userId) {
           await enqueueBoardGamePush(ctx, updated, userId, starterId);
           // No activity event is recorded for a rematch, so the partner's Lock Screen needs its own refresh.
@@ -518,66 +494,12 @@ export const start_rematch = readerMutation("boardGames:start_rematch", {
   },
 });
 
-// --- Review demo partner ----------------------------------------------------
-
-/** The demo partner answers after a pause a person would take, so the reply is not instant. */
-const DEMO_REPLY_MIN_MS = 3000;
-const DEMO_REPLY_SPREAD_MS = 4000;
-
-/**
- * Whether the turn is the App Store review demo partner's, the one account that never opens the app.
- * One indexed read, because every accepted move asks. This stays out of `lib/reviewAccess.ts` so
- * this query module's import graph stays small.
- */
-async function isReviewDemoPartnerTurn(ctx: ReaderCtx, game: BoardGame): Promise<boolean> {
-  if (game.status !== "playing" || game.turn_user_id === undefined) return false;
-  const session = await ctx.db
-    .query("review_access_sessions")
-    .withIndex("by_couple_id", (q) => q.eq("couple_id", game.couple_id))
-    .first();
-  return session?.seeded_partner_user_id === game.turn_user_id;
-}
-
-/** Queues the demo partner's reply when the turn is theirs. Call it after every change of whose turn it is. */
-async function scheduleReviewDemoTurn(ctx: WriterCtx, game: BoardGame): Promise<void> {
-  if (!(await isReviewDemoPartnerTurn(ctx, game))) return;
-  await ctx.scheduler.runAfter(DEMO_REPLY_MIN_MS + Math.random() * DEMO_REPLY_SPREAD_MS, internal.boardGames.play_review_demo_turn, {
-    p_game_id: game.id,
-    p_version: game.version,
-  });
-}
-
-/**
- * The demo partner's reply, queued by `scheduleReviewDemoTurn` for one version of a game. It plays
- * a move like the partner's phone would, and does nothing when that version is gone or the turn is not theirs.
- */
-export const play_review_demo_turn = internalMutation({
-  args: { p_game_id: v.string(), p_version: v.number() },
-  handler: async (ctx, args) => {
-    const game = await getByUuid(ctx, "board_games", args.p_game_id);
-    if (!game || game.version !== args.p_version || !(await isReviewDemoPartnerTurn(ctx, game))) return;
-    const state = replay(rulesFor(game.kind), game.moves);
-    if (state === null) return fail("XX000", "the stored game is not valid");
-    const move = pickReviewDemoMove(game.kind, state, Math.random);
-    await playBoardMove(ctx, game, game.turn_user_id!, move, { stake: null, color: null });
-  },
-});
-
 // --- Marks ------------------------------------------------------------------
 
-/** The decoded size of a canonical base64 string, or null when the text is not base64. */
-function base64ByteLength(text: string): number | null {
-  if (text.length === 0 || text.length > MAX_MARK_BASE64_CHARS || text.length % 4 !== 0) return null;
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return null;
-  const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
-  return (text.length / 4) * 3 - padding;
-}
-
 /**
- * Saves the caller's mark, base64 PKDrawing data that decodes to 1 to 49152 bytes, or removes it
- * when `p_drawing` is null. Fails with 23514 `that mark is not allowed` for anything else.
- * An enrolled caller sends the mark sealed as `board_mark` for their own user id and a fresh
- * `p_revision`: personal before the partner joins, shared with the couple afterwards.
+ * Saves the caller's mark, or removes it when `p_drawing` is null. The caller sends the mark sealed as
+ * `board_mark` for their own user id and a fresh `p_revision`: personal before the partner joins,
+ * shared with the couple afterwards.
  * Returns `{ updated_at }`, or null after a removal.
  */
 export const set_board_game_mark = readerMutation("boardGames:set_board_game_mark", {
@@ -587,9 +509,8 @@ export const set_board_game_mark = readerMutation("boardGames:set_board_game_mar
     await assertNoPendingAccountDeletion(ctx, userId);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const existing = await getBoardGameMark(ctx, coupleId, userId);
-    const sealed = await protectedBoardWrite(ctx, userId, args.p_drawing);
     let revision: string | undefined;
-    if (sealed && args.p_drawing !== null) {
+    if (args.p_drawing !== null) {
       const hasPartner = (await findPartnerId(ctx, coupleId, userId)) !== null;
       revision = await requireSealedMark(ctx, { userId, coupleId, hasPartner, revision: args.p_revision }, args.p_drawing);
     } else if (args.p_revision !== undefined) return refuseEncryption();
@@ -601,7 +522,6 @@ export const set_board_game_mark = readerMutation("boardGames:set_board_game_mar
       }
       return null;
     }
-    if (!sealed && base64ByteLength(args.p_drawing) === null) return fail("23514", "that mark is not allowed");
     if (existing?.drawing === args.p_drawing) return { updated_at: existing.updated_at };
     await consumeRateLimit(ctx, "boardGameMark", userId);
 

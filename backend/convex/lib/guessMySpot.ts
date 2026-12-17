@@ -8,10 +8,9 @@ import { roundWithPhoto } from "./gameMediaReferences";
 import type { GameBackend } from "./gameRegistry";
 import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
 import { isGamePresent } from "./presence";
-import { charLength } from "./text";
 import { addMs } from "./time";
 
-// Guess my spot: the tables, the scoring, the input rules, and the hooks the shared games code
+// Guess my spot: the tables, the scoring, and the hooks the shared games code
 // calls (`guessMySpotBackend` at the end). The registered functions are in convex/guessMySpot.ts.
 // The rules and decisions are in docs/games/guess-my-spot.md.
 
@@ -20,13 +19,10 @@ export const MAX_POINTS = 5000;
 export const FULL_POINTS_METERS = 25;
 /** A guess this far off scores none, about half the way around the earth. */
 export const ZERO_POINTS_METERS = 20_000_000;
-export const EARTH_RADIUS_KM = 6371.0088;
 /** The verdicts, by the most metres each allows. Further than `CLOSE_METERS` is "now you know where". */
 export const SPOT_ON_METERS = 1000;
 export const SO_CLOSE_METERS = 25_000;
 export const CLOSE_METERS = 300_000;
-export const PLACE_NAME_MAX = 120;
-export const PLACE_CITY_MAX = 80;
 /** The guesser of a round gets one push for a guess and a send made within this long of each other. */
 export const RESULT_PUSH_DELAY_MS = 60_000;
 
@@ -57,9 +53,8 @@ export const guessMySpotTables = {
     .index("by_turn_reminder_sent_at_turn_started_at", ["turn_reminder_sent_at", "turn_started_at"]),
 
   // FK: game_id -> guess_my_spot_games cascade; photo_media_asset_id -> media_assets. (game_id, round_number)
-  // and photo_media_asset_id are unique. The client makes `id`. The guesser never reads the spot,
-  // the place name or the date before `guessed_at` is set. A round holds either the legacy plain
-  // fields or the sealed ones, never both (lib/guessMySpotProtection.ts).
+  // and photo_media_asset_id are unique. The client makes `id`. The guesser never reads the
+  // sealed spot before `guessed_at` is set (lib/guessMySpotProtection.ts).
   guess_my_spot_rounds: defineTable({
     id: v.string(),
     game_id: v.string(),
@@ -70,26 +65,15 @@ export const guessMySpotTables = {
     photo_media_asset_id: v.string(),
     photo_width: v.optional(v.number()),
     photo_height: v.optional(v.number()),
-    /** Legacy rounds only. An encrypted round keeps the spot, place and date in `sealed_spot`. */
-    spot_latitude: v.optional(v.number()),
-    spot_longitude: v.optional(v.number()),
     /** Gated envelope of the spot, place and date, released to the guesser with the guess. */
     sealed_spot: v.optional(v.string()),
     /** The send's client operation id, the revision `sealed_spot` is bound to. */
     spot_revision: v.optional(v.string()),
-    place_name: v.optional(v.string()),
-    place_city: v.optional(v.string()),
-    /** ISO 3166-1 alpha-2, such as `NO`. */
-    place_country_code: v.optional(v.string()),
-    /** The day the photo was taken, `YYYY-MM-DD`. */
-    taken_on: v.optional(v.string()),
     sent_at: v.string(),
-    guess_latitude: v.optional(v.number()),
-    guess_longitude: v.optional(v.number()),
     /** The guesser's sealed pin, shared with the sender once guessed. */
     sealed_guess: v.optional(v.string()),
     guess_revision: v.optional(v.string()),
-    /** For an encrypted round, a partner's phone reports the distance once it opened both spots. */
+    /** A partner's phone reports the distance once it opened both spots. */
     distance_m: v.optional(v.number()),
     points: v.optional(v.number()),
     guessed_at: v.optional(v.string()),
@@ -111,21 +95,11 @@ export const guessMySpotTables = {
 
 export type GuessMySpotGame = Doc<"guess_my_spot_games">;
 export type GuessMySpotRound = Doc<"guess_my_spot_rounds">;
-export type Coordinate = { latitude: number; longitude: number };
 
-/** Whether the guesser has locked a guess, for legacy and encrypted rounds alike. */
+/** Whether the guesser has locked a guess. */
 export const isGuessed = (round: Pick<GuessMySpotRound, "guessed_at">) => round.guessed_at !== undefined;
 
 // --- Scoring ----------------------------------------------------------------
-
-/** The great-circle distance in whole metres (haversine on a sphere). */
-export function haversineMeters(a: Coordinate, b: Coordinate): number {
-  const rad = Math.PI / 180;
-  const dLat = (b.latitude - a.latitude) * rad;
-  const dLng = (b.longitude - a.longitude) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * EARTH_RADIUS_KM * 1000 * Math.asin(Math.min(1, Math.sqrt(h))));
-}
 
 /**
  * Up to 5000, on a log scale: every 10 times closer adds the same points (about 850), so the street
@@ -134,38 +108,6 @@ export function haversineMeters(a: Coordinate, b: Coordinate): number {
 export function pointsFor(distanceM: number): number {
   const d = Math.min(ZERO_POINTS_METERS, Math.max(FULL_POINTS_METERS, distanceM));
   return Math.round((MAX_POINTS * Math.log10(ZERO_POINTS_METERS / d)) / Math.log10(ZERO_POINTS_METERS / FULL_POINTS_METERS));
-}
-
-// --- Input rules ------------------------------------------------------------
-
-/** The coordinate rounded to 6 decimals (about 10 cm), or null when it is out of range. */
-export function coordinateArg(latitude: number, longitude: number): Coordinate | null | "latitude" | "longitude" {
-  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return "latitude";
-  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return "longitude";
-  const round = (value: number) => Math.round(value * 1e6) / 1e6;
-  return { latitude: round(latitude), longitude: round(longitude) };
-}
-
-/** Trimmed with every run of whitespace as one space. Undefined when nothing is left. */
-export function placeNameArg(raw: string | null | undefined, max = PLACE_NAME_MAX): string | undefined | "invalid" {
-  const name = (raw ?? "").trim().replace(/\s+/g, " ");
-  if (name === "") return undefined;
-  if (charLength(name) > max || /[\p{Cc}\p{Co}\p{Cn}]/u.test(name)) return "invalid";
-  return name;
-}
-
-/** Two ASCII capital letters, or undefined for none. */
-export function countryCodeArg(raw: string | null | undefined): string | undefined | "invalid" {
-  if (raw === null || raw === undefined || raw === "") return undefined;
-  return /^[A-Z]{2}$/.test(raw) ? raw : "invalid";
-}
-
-/** A real calendar date, `YYYY-MM-DD`, no later than tomorrow in UTC. */
-export function isTakenOn(value: string, nowMs: number): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const ms = Date.parse(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== value) return false;
-  return ms <= nowMs + 24 * 3_600_000;
 }
 
 // --- Lookups both files share -----------------------------------------------

@@ -8,17 +8,14 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid, requireByUuid } from "./lib/db";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
+import { refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail, uniqueViolation } from "./lib/errors";
 import { favoritesByOrdinalDesc } from "./lib/favoriteRows";
 import {
   assertCorpseAssetUsable,
   corpseGameJson,
-  dealIdeas,
-  deckSeed,
   drewFeet,
   figureJson,
-  findIdea,
   getCorpseGame,
   hasStrip,
   ideaCatalog,
@@ -36,7 +33,6 @@ import {
 import { dataEpoch, enqueueGamePush, getGameSettings, requireCoupleAccess, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
 import { applyCoupleActivity } from "./lib/streaks";
-import { requireGameTitle } from "./lib/text";
 import { nowIso } from "./lib/time";
 
 // Exquisite corpse functions. The rules and decisions are in docs/games/exquisite-corpse.md.
@@ -113,8 +109,8 @@ export const ensure_exquisite_corpse_game = readerMutation("exquisiteCorpse:ensu
  * `part_index`, `drawer_user_id`, `created_at`, `strip_media_asset_id`, `drawing_media_asset_id`, and `idea`. The drawing id and the idea are null
  * unless the caller drew the part or the figure is finished. The strip id is there for the head, body and legs.
  *
- * Only the drawer receives the public idea list for the next part. A verified phone deals
- * 12 entries locally so even the default chip stays private. Legacy games receive 12 directly.
+ * Only the drawer receives the public idea list for the next part. The phone deals
+ * 12 entries locally so even the default chip stays private.
  */
 export const get_exquisite_corpse = readerQuery("exquisiteCorpse:get_exquisite_corpse", {
   args: {},
@@ -144,9 +140,7 @@ export const get_exquisite_corpse = readerQuery("exquisiteCorpse:get_exquisite_c
 
     const settings = await getGameSettings(ctx, coupleId);
     const ideas = game && partnerId && settings && game.turn_user_id === userId
-      ? await encryptionRequired(ctx, userId)
-        ? ideaCatalog(settings.language, game.part_index)
-        : dealIdeas(settings.language, game.part_index, deckSeed(game))
+      ? ideaCatalog(settings.language, game.part_index)
       : [];
     return {
       user_id: userId,
@@ -202,34 +196,26 @@ export const submit_exquisite_corpse_part = readerMutation("exquisiteCorpse:subm
     if (!isPartIndex(partIndex)) fail("22023", "part index must be 0, 1, 2, or 3");
     if (hasStrip(partIndex) && stripId === undefined) fail("22023", "the head, the body and the legs need a strip");
     if (!hasStrip(partIndex) && stripId !== undefined) fail("22023", "the feet take no strip");
-    const encrypted = await encryptionRequired(ctx, userId);
     const game = await requireGame(ctx, userId, gameId);
     const existing = await getByUuid(ctx, "exquisite_corpse_figures", figureId);
     if (existing && existing.game_id === game.id && existing.finished_at === undefined &&
         existing.id !== game.figure_id) fail("23514", "this figure is out of date");
     const part = { id: partId, couple_id: game.couple_id, game_id: game.id };
-    const checkAssets = async () => {
-      await assertCorpseAssetUsable(ctx, userId, part, drawingId, "exquisite_corpse_drawing");
-      if (stripId !== undefined) await assertCorpseAssetUsable(ctx, userId, part, stripId, "exquisite_corpse_strip");
-    };
-    if (encrypted) {
-      if (ideaId !== undefined || ideaText !== undefined) {
-        if (ideaId === undefined || ideaText === undefined) return refuseEncryption();
-        const scope = {
-          userId, coupleId: game.couple_id, object: `${figureId}:${partId}:${partIndex}`, revision, audience: "g" as const,
-        };
-        // A fixed width keeps the server from identifying the selected entry by its length.
-        const id = await requireSealed(ctx, ideaId, { ...scope, kind: "creature_idea_id", maxBytes: 64 });
-        const text = await requireSealed(ctx, ideaText, { ...scope, kind: "creature_idea", maxBytes: 128 });
-        if (id.size !== 64 || text.size !== 128) return refuseEncryption();
-      }
-      await checkAssets();
-    } else {
-      if (ideaText !== undefined || ideaId?.trimStart().startsWith("p1.")) return refuseEncryption();
-      if (ideaId !== undefined && findIdea(partIndex, ideaId, "en") === null) fail("22023", "the idea is not on the list for this part");
+    if (ideaId !== undefined || ideaText !== undefined) {
+      if (ideaId === undefined || ideaText === undefined) return refuseEncryption();
+      const scope = {
+        userId, coupleId: game.couple_id, object: `${figureId}:${partId}:${partIndex}`, revision, audience: "g" as const,
+      };
+      // A fixed width keeps the server from identifying the selected entry by its length.
+      const id = await requireSealed(ctx, ideaId, { ...scope, kind: "creature_idea_id", maxBytes: 64 });
+      const text = await requireSealed(ctx, ideaText, { ...scope, kind: "creature_idea", maxBytes: 128 });
+      if (id.size !== 64 || text.size !== 128) return refuseEncryption();
     }
-    const request = ["submit_exquisite_corpse_part", gameId, figureId, partId, partIndex, drawingId, stripId ?? "", ideaId ?? ""];
-    if (encrypted) request.push(ideaText ?? "");
+    await assertCorpseAssetUsable(ctx, userId, part, drawingId, "exquisite_corpse_drawing");
+    if (stripId !== undefined) await assertCorpseAssetUsable(ctx, userId, part, stripId, "exquisite_corpse_strip");
+    const request = [
+      "submit_exquisite_corpse_part", gameId, figureId, partId, partIndex, drawingId, stripId ?? "", ideaId ?? "", ideaText ?? "",
+    ];
 
     return await runClientOperation(
       ctx,
@@ -250,16 +236,13 @@ export const submit_exquisite_corpse_part = readerMutation("exquisiteCorpse:subm
         } else if (!existing || existing.game_id !== game.id || existing.couple_id !== game.couple_id ||
             existing.number !== game.figure_number || existing.finished_at !== undefined) {
           fail("23514", "this figure is out of date");
-        } else if (encrypted) {
+        } else {
           await requireProtectedParts(ctx, figureId, partIndex);
         }
         if (await getByUuid(ctx, "exquisite_corpse_parts", partId)) uniqueViolation("exquisite_corpse_parts_pkey");
 
-        if (!encrypted) await checkAssets();
         const partnerId = await requirePartnerId(ctx, game.couple_id, userId);
-        const idea = ideaId === undefined ? null : ideaText !== undefined
-          ? { id: ideaId, text: ideaText }
-          : findIdea(partIndex, ideaId, (await requireGameSettings(ctx, game.couple_id)).language);
+        const idea = ideaId !== undefined && ideaText !== undefined ? { id: ideaId, text: ideaText } : null;
 
         const now = nowIso();
         if (partIndex === 0) {
@@ -353,18 +336,17 @@ export const mark_exquisite_corpse_reveal_seen = readerMutation("exquisiteCorpse
     const sentName = args.p_name ?? undefined;
     if (!namesIt && sentName !== undefined) fail("22023", "only the feet drawer names the creature");
     if (namesIt && figure.name === undefined && sentName === undefined) fail("23514", "the creature needs a name");
-    const encrypted = await encryptionRequired(ctx, userId);
-    if (encrypted && figure.name !== undefined && !figure.named_by_user_id) return refuseEncryption();
-    if (encrypted && sentName !== undefined) {
+    if (figure.name !== undefined && !figure.named_by_user_id) return refuseEncryption();
+    if (sentName !== undefined) {
       if (figure.name === undefined) await requireProtectedParts(ctx, figure.id, 4);
       const header = await requireSealed(ctx, sentName, {
         userId, coupleId: figure.couple_id, kind: "creature_name", object: figure.id, revision: figure.id,
         audience: "s", maxBytes: 160,
       });
       if (!header.size) return refuseEncryption();
-    } else if (sentName?.trimStart().startsWith("p1.")) return refuseEncryption();
-    const name = figure.name ?? (encrypted || sentName === undefined ? sentName : requireGameTitle(sentName, "creature name"));
-    const author = figure.named_by_user_id ?? (encrypted && namesIt && name ? userId : undefined);
+    }
+    const name = figure.name ?? sentName;
+    const author = figure.named_by_user_id ?? (namesIt && name ? userId : undefined);
 
     const now = nowIso();
     const earlier = revealSeenAt(figure, userId);

@@ -6,7 +6,6 @@ import * as draw from "./drawAndGuess";
 import { resumeFirstDay } from "./firstDay";
 import { getGameSettings } from "./games";
 import * as spots from "./guessMySpot";
-import { retireLegacyGameRounds } from "./legacyGames";
 import { resumeLocation } from "./locationEpoch";
 import * as meld from "./mindMeld";
 import { getPiccanteGame, newPiccanteState, preservePiccanteRound } from "./piccante";
@@ -41,10 +40,7 @@ export async function resumeAfterKeyChange(ctx: WriterCtx, firstNew: Period, own
   }
   const now = nowIso();
   await resumeFirstDay(ctx, couple, lost, now);
-  if (!previous) {
-    await retireLegacyGameRounds(ctx, couple, now);
-    return;
-  }
+  if (!previous) return;
   await resumeLocation(ctx, couple, lost, now);
   // Tags are derived from the current epoch, so even two intact archives can't score a cross-epoch guess.
   await resumeDrawing(ctx, couple, now, lost);
@@ -79,7 +75,7 @@ async function resumeDrawing(ctx: WriterCtx, couple: string, now: string, lost: 
   await draw.patchMove(ctx, move, { state: "missed", ended_at: now, word_tag: undefined,
     drawer_result_seen_at: now, guesser_result_seen_at: now });
   await draw.patchGame(ctx, game, { ...deck, state: "choosing_word", turn_number: game.turn_number + 1,
-    turn_started_at: now, turn_reminder_sent_at: undefined, word_choices: undefined });
+    turn_started_at: now, turn_reminder_sent_at: undefined });
 }
 
 async function resumeMeld(ctx: WriterCtx, couple: string, now: string, lost: Set<string>) {
@@ -102,7 +98,7 @@ async function resumeTopics(ctx: WriterCtx, couple: string, now: string) {
   if (!game) return;
   const [round] = await topics.newestRounds(ctx, game.id, 1);
   if (!round || topics.isGuessed(round)) return;
-  const language = (await getGameSettings(ctx, couple))?.language ?? round.language ?? "en";
+  const language = (await getGameSettings(ctx, couple))?.language ?? "en";
   await ctx.db.patch(round._id, { retired_at: now, spot_table: undefined, updated_at: now });
   await topics.patchGame(ctx, game, { turn_user_id: round.placer_user_id, turn_started_at: now,
     turn_reminder_sent_at: undefined, choices: await topics.drawTopicChoices(ctx, couple, language) });
@@ -135,8 +131,8 @@ async function resumePiccante(ctx: WriterCtx, couple: string, now: string, lost:
   if (!chilis.length && phase !== "finished") return;
   await preservePiccanteRound(ctx, game, now);
   const state = phase === "finished"
-    ? newPiccanteState(partner, starter, number + 1, now, true)
-    : newPiccanteState(starter, partner, number + 1, now, true);
+    ? newPiccanteState(partner, starter, number + 1, now)
+    : newPiccanteState(starter, partner, number + 1, now);
   await ctx.db.patch(game._id, { state, version: game.version + 1,
     turn_started_at: now, turn_reminder_sent_at: undefined, updated_at: now });
 }

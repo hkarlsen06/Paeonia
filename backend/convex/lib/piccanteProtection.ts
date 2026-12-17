@@ -3,7 +3,7 @@ import { refuseEncryption, requireSealed } from "./encryption";
 import { sha256Hex } from "./crypto";
 import type { PiccanteSealedHide, PiccanteState } from "./piccante";
 
-// Piccante for encrypted couples. Each hider commits to every tile, so the server can settle a
+// Piccante. Each hider commits to every tile, so the server can settle a
 // bite once a phone opens that one tile, without learning where the chili is beforehand.
 
 /** A tile opening and a chili are a 1-byte value and a 16-byte salt. */

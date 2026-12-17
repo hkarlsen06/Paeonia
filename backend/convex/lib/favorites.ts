@@ -163,7 +163,7 @@ const LOADERS: Record<FavoriteKind, Loader> = {
     return {
       ordinal: move.round_number,
       summary: summary(move.ended_at ?? move.started_at, {
-        number: move.round_number, title: move.word ?? null,
+        number: move.round_number, title: null,
         ...(move.sealed_word ? { sealed_title: move.sealed_word, title_round_id: move.id, title_author: move.drawer_user_id } : {}),
       }),
     };

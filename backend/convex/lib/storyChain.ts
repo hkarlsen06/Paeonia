@@ -7,19 +7,14 @@ import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
 import { currentEncryptionEpoch } from "./encryption";
-import { fail } from "./errors";
 import type { GameBackend } from "./gameRegistry";
 import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
 import type { GameLanguage } from "./gameWords";
-import { charLength, collapseWhitespace } from "./text";
 import { addMs, nowIso } from "./time";
 
 export type StoryOpening = { id: string; text: string };
 export type StoryWord = { id: string; text: string };
 
-/** A line is 2 to 240 characters after normalizing. Characters are code points. */
-const MIN_LINE_LENGTH = 2;
-const MAX_LINE_LENGTH = 240;
 /** The writer may end the story from this line number on. */
 const END_FROM_LINE = 8;
 /** The story always ends with this line number. */
@@ -39,40 +34,6 @@ export const STORY_WORDS: Record<GameLanguage, readonly StoryWord[]> = {
   nb: nbWords.words,
 };
 
-/** Normalizes a story line and checks its length (2 to 240 code points). Returns the normalized text. */
-export function requireStoryLine(input: string): string {
-  const text = collapseWhitespace(input);
-  const length = charLength(text);
-  if (length < MIN_LINE_LENGTH || length > MAX_LINE_LENGTH) {
-    fail("23514", "story line must be 2 to 240 characters");
-  }
-  return text;
-}
-
-/**
- * Validates a dare word the writer typed: one word of 2 to 20 letters in any script.
- * Returns it in NFC and lowercase.
- */
-export function normalizeDareWord(input: string): string {
-  const word = input.normalize("NFC").trim().toLowerCase().normalize("NFC");
-  if (!/^\p{L}{2,20}$/u.test(word)) {
-    fail("23514", "dare word must be one word of 2 to 20 letters");
-  }
-  return word;
-}
-
-function normalizeForMatch(value: string): string {
-  return value.normalize("NFC").toLowerCase();
-}
-
-/**
- * True when the line contains the dare word, ignoring case. "hunden" and "gårdshund"
- * both use "hund". The phone runs the same check.
- */
-export function lineUsesDare(line: string, word: string): boolean {
-  return normalizeForMatch(line).includes(normalizeForMatch(word));
-}
-
 /** From this line number on, the writer may make the line the last one. */
 export function canEndAt(lineNumber: number): boolean {
   return lineNumber >= END_FROM_LINE;
@@ -81,46 +42,6 @@ export function canEndAt(lineNumber: number): boolean {
 /** The last line is forced at this line number. */
 export function mustEndAt(lineNumber: number): boolean {
   return lineNumber >= MAX_LINES;
-}
-
-/** A deterministic random generator in [0, 1): an xmur3-style string hash feeding mulberry32. */
-export function seededRandom(seed: string): () => number {
-  let h = 1779033703 ^ seed.length;
-  for (let i = 0; i < seed.length; i += 1) {
-    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  h = Math.imul(h ^ (h >>> 16), 2246822507);
-  h = Math.imul(h ^ (h >>> 13), 3266489909);
-  let state = (h ^ (h >>> 16)) >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * Picks `count` distinct entries from `pool`, skipping ids the couple already used. Fewer than
- * `count` unused entries means the list starts over: the whole pool is eligible and `reset` is
- * true. The same pool, used set, count, and seed always give the same choices.
- */
-export function pickChoices<T extends { id: string }>(
-  pool: readonly T[],
-  used: ReadonlySet<string>,
-  count: number,
-  seed: string,
-): { choices: T[]; reset: boolean } {
-  const unused = pool.filter((entry) => !used.has(entry.id));
-  const reset = unused.length < count;
-  const candidates = reset ? [...pool] : unused;
-  const random = seededRandom(seed);
-  for (let i = candidates.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-  }
-  return { choices: candidates.slice(0, count), reset };
 }
 
 // --- Tables -----------------------------------------------------------------
@@ -188,34 +109,6 @@ export function storyJson(story: Story, userId: string) {
 
 // --- Openings and dare words --------------------------------------------------
 
-type LocatedEntry = { id: string; text: string; language: GameLanguage };
-
-/**
- * An opening by id, from the couple's language first and then the other one, so a pick made
- * before a language change still counts.
- */
-export function findOpening(id: string, language: GameLanguage): LocatedEntry | null {
-  return findIn(STORY_OPENINGS, id, language);
-}
-
-/** A dare word by id, from the couple's language first. Some words, such as "popcorn", are in both lists. */
-export function findWord(id: string, language: GameLanguage): LocatedEntry | null {
-  return findIn(STORY_WORDS, id, language);
-}
-
-function findIn(
-  catalogs: Record<GameLanguage, readonly { id: string; text: string }[]>,
-  id: string,
-  preferred: GameLanguage,
-): LocatedEntry | null {
-  const languages: GameLanguage[] = preferred === "en" ? ["en", "nb"] : ["nb", "en"];
-  for (const language of languages) {
-    const entry = catalogs[language].find((item) => item.id === id);
-    if (entry) return { ...entry, language };
-  }
-  return null;
-}
-
 async function usedIds(ctx: ReaderCtx, gameId: string, kind: ContentKind, language: GameLanguage): Promise<Set<string>> {
   const rows = await ctx.db
     .query("story_chain_used")
@@ -225,7 +118,7 @@ async function usedIds(ctx: ReaderCtx, gameId: string, kind: ContentKind, langua
 }
 
 /** The phone shuffles the public catalog using the couple's secret and filters used
- * entries by their keyed tags. Old plaintext ids never enter this feed. */
+ * entries by their keyed tags. Plaintext ids never enter this feed. */
 export async function protectedChoices(ctx: ReaderCtx, game: StoryChainGame, kind: ContentKind, language: GameLanguage) {
   const used = await usedIds(ctx, game.id, kind, language);
   return {
@@ -234,22 +127,6 @@ export async function protectedChoices(ctx: ReaderCtx, game: StoryChainGame, kin
     opening_choices: kind === "opening" ? STORY_OPENINGS[language].map(({ id, text }) => ({ opening_id: id, text })) : null,
     word_choices: kind === "word" ? STORY_WORDS[language].map(({ id, text }) => ({ word_id: id, word: text })) : null,
   };
-}
-
-/** The three openings of the turn: a pick from the unused ones, seeded by the game and the turn. */
-export async function openingChoices(ctx: ReaderCtx, game: StoryChainGame, language: GameLanguage) {
-  const pool = STORY_OPENINGS[language];
-  const used = await usedIds(ctx, game.id, "opening", language);
-  const { choices } = pickChoices(pool, used, CHOICE_COUNT, `${game.id}:opening:${game.turn_number}`);
-  return choices.map((entry) => ({ opening_id: entry.id, text: entry.text }));
-}
-
-/** The three dare words of the turn: a pick from the unused ones, seeded by the game and the turn. */
-export async function wordChoices(ctx: ReaderCtx, game: StoryChainGame, language: GameLanguage) {
-  const pool = STORY_WORDS[language];
-  const used = await usedIds(ctx, game.id, "word", language);
-  const { choices } = pickChoices(pool, used, CHOICE_COUNT, `${game.id}:word:${game.turn_number}`);
-  return choices.map((entry) => ({ word_id: entry.id, word: entry.text }));
 }
 
 /**

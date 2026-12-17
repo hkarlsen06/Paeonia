@@ -2,7 +2,7 @@ import type { ReaderCtx } from "./db";
 import { refuseEncryption, requireSealed } from "./encryption";
 import { fail } from "./errors";
 
-// Guess my spot for encrypted couples. The sender seals the spot, place and date; the server
+// Guess my spot. The sender seals the spot, place and date; the server
 // releases that envelope to the guesser only after their sealed guess is stored. A phone that
 // opened both reports the distance, and the server scores it.
 

@@ -8,34 +8,26 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
-import { encryptionRequired, refuseEncryption } from "./lib/encryption";
+import { refuseEncryption } from "./lib/encryption";
 import { fail, uniqueViolation } from "./lib/errors";
 import { favoritesByOrdinalDesc } from "./lib/favoriteRows";
 import { dataEpoch, enqueueGamePush, getGameSettings, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
 import {
   canEndAt,
-  findOpening,
-  findWord,
   getStoryChainGame,
-  lineUsesDare,
   markContentUsed,
   MAX_HISTORY_PAGE,
   mustEndAt,
-  normalizeDareWord,
-  openingChoices,
   patchStory,
   patchStoryChainGame,
   protectedChoices,
-  requireStoryLine,
   storyJson,
-  wordChoices,
   type Story,
   type StoryChainGame,
 } from "./lib/storyChain";
-import { choiceArgs, choiceTag, protectedStoryWrite, requireProtectedStory, requireStoryField } from "./lib/storyChainProtection";
+import { choiceArgs, choiceTag, requireProtectedStory, requireStoryField } from "./lib/storyChainProtection";
 import { applyCoupleActivity } from "./lib/streaks";
-import { requireGameTitle } from "./lib/text";
 import { nowIso } from "./lib/time";
 
 // Story Chain functions. The rules and decisions are in docs/games/story-chain.md. Rules and
@@ -134,12 +126,9 @@ export const get_story_chain = readerQuery("storyChain:get_story_chain", {
     const offersOpenings = isMyTurn && settings !== null && game.state === "choosing_opening";
     const offersWords =
       isMyTurn && settings !== null && game.state === "writing" && current?.state === "writing" && !mustEndAt(nextLineNumber);
-    const choices = (offersOpenings || offersWords) && await encryptionRequired(ctx, userId)
+    const choices = offersOpenings || offersWords
       ? await protectedChoices(ctx, game, offersOpenings ? "opening" : "word", settings.language)
-      : {
-          opening_choices: offersOpenings ? await openingChoices(ctx, game, settings.language) : null,
-          word_choices: offersWords ? await wordChoices(ctx, game, settings.language) : null,
-        };
+      : { opening_choices: null, word_choices: null };
 
     return {
       ...base,
@@ -195,21 +184,20 @@ export const start_story = readerMutation("storyChain:start_story", {
     const storyId = uuidArg(args.p_story_id);
     const openingId = args.p_opening_id ?? null;
     const text = args.p_opening_text ?? null;
-    const encrypted = await protectedStoryWrite(ctx, userId, openingId, text);
-    const tag = choiceTag(args, encrypted && openingId !== null);
+    const tag = choiceTag(args, openingId !== null);
     const revision = uuidArg(args.p_client_operation_id);
     const game = await requireGameById(ctx, userId, gameId);
     const existing = await getByUuid(ctx, "story_chain_stories", storyId);
     if (existing && existing.game_id === game.id && existing.state !== "finished" &&
         existing.id !== game.current_story_id) fail("23514", "the story is no longer active");
-    if (encrypted && openingId !== null) {
+    if (openingId !== null) {
       if (text === null) return refuseEncryption();
       const scope = { userId, coupleId: game.couple_id, object: storyId, revision };
       await requireStoryField(ctx, scope, "story_opening_id", openingId);
       await requireStoryField(ctx, scope, "story_opening", text);
     } else if (text !== null) return refuseEncryption();
     const request = ["start_story", gameId, storyId, openingId];
-    if (encrypted) request.push(text, tag ?? null, args.p_choice_language ?? null);
+    request.push(text, tag ?? null, args.p_choice_language ?? null);
     return await runClientOperation(
       ctx,
       userId,
@@ -220,10 +208,9 @@ export const start_story = readerMutation("storyChain:start_story", {
         if (existing) uniqueViolation("story_chain_stories_pkey");
         // Any language's opening is taken, so a pick made offline before a language change still counts.
         const { language } = await requireGameSettings(ctx, game.couple_id);
-        const opening = openingId === null ? null : text !== null
-          ? { id: openingId, text, language: args.p_choice_language ?? language }
-          : findOpening(openingId, language);
-        if (openingId !== null && !opening) fail("23514", "opening is not available");
+        const opening = openingId === null || text === null
+          ? null
+          : { id: openingId, text, language: args.p_choice_language ?? language };
 
         const now = nowIso();
         const storyNumber = game.story_count + 1;
@@ -273,23 +260,22 @@ export const add_story_line = readerMutation("storyChain:add_story_line", {
     const previousLineId = optionalUuidArg(args.p_previous_line_id);
     const dareWordId = args.p_dare_word_id ?? null;
     const dareInput = args.p_dare_word ?? null;
-    const encrypted = await protectedStoryWrite(ctx, userId, args.p_text, dareWordId, dareInput);
-    const tag = choiceTag(args, encrypted && dareWordId !== null);
+    const tag = choiceTag(args, dareWordId !== null);
     const revision = uuidArg(args.p_client_operation_id);
-    const text = encrypted ? args.p_text : requireStoryLine(args.p_text);
+    const text = args.p_text;
     const { story, game } = await requireStory(ctx, userId, storyId);
-    if (encrypted) {
-      requireProtectedStory(story);
-      const scope = { userId, coupleId: game.couple_id, object: `${storyId}:${lineId}`, revision };
-      await requireStoryField(ctx, scope, "story_line", text);
-      if (dareInput !== null) await requireStoryField(ctx, scope, "story_dare", dareInput);
-      if (dareWordId !== null) {
-        if (dareInput === null) return refuseEncryption();
-        await requireStoryField(ctx, scope, "story_dare_id", dareWordId);
-      }
+    requireProtectedStory(story);
+    const scope = { userId, coupleId: game.couple_id, object: `${storyId}:${lineId}`, revision };
+    await requireStoryField(ctx, scope, "story_line", text);
+    if (dareInput !== null) await requireStoryField(ctx, scope, "story_dare", dareInput);
+    if (dareWordId !== null) {
+      if (dareInput === null) return refuseEncryption();
+      await requireStoryField(ctx, scope, "story_dare_id", dareWordId);
     }
-    const request = ["add_story_line", storyId, lineId, text, args.p_is_last, dareInput, dareWordId];
-    if (encrypted) request.push(tag ?? null, args.p_choice_language ?? null, previousLineId ?? null);
+    const request = [
+      "add_story_line", storyId, lineId, text, args.p_is_last, dareInput, dareWordId,
+      tag ?? null, args.p_choice_language ?? null, previousLineId ?? null,
+    ];
     return await runClientOperation(
       ctx,
       userId,
@@ -308,28 +294,17 @@ export const add_story_line = readerMutation("storyChain:add_story_line", {
         const number = story.lines.length + 1;
         const previous = story.lines.at(-1);
         // The phone checks the previous dare. Never apply its answer to another turn.
-        if (encrypted && previous?.id !== previousLineId) fail("23514", "the story has moved on");
-        const dareToUse = previous?.dare_word;
-        if (!encrypted && dareToUse && !lineUsesDare(text, dareToUse)) fail("23514", "the line must use the dare word");
+        if (previous?.id !== previousLineId) fail("23514", "the story has moved on");
         if (args.p_is_last && !canEndAt(number)) fail("23514", "a story can end from line 8");
         const isLast = args.p_is_last || mustEndAt(number);
 
         let dare: { word: string; wordId?: string; language?: "en" | "nb" } | null = null;
-        if (dareWordId !== null || dareInput !== null) {
+        if (dareInput !== null) {
           if (isLast) fail("23514", "the last line can't give a word");
-          if (encrypted && dareInput !== null) {
-            dare = { word: dareInput };
-            if (dareWordId !== null) {
-              dare.wordId = dareWordId;
-              dare.language = args.p_choice_language ?? (await requireGameSettings(ctx, game.couple_id)).language;
-            }
-          } else if (dareWordId !== null) {
-            const { language } = await requireGameSettings(ctx, game.couple_id);
-            const entry = findWord(dareWordId, language);
-            if (!entry) return fail("23514", "dare word is not available");
-            dare = { word: entry.text, wordId: entry.id, language: entry.language };
-          } else {
-            dare = { word: normalizeDareWord(dareInput ?? "") };
+          dare = { word: dareInput };
+          if (dareWordId !== null) {
+            dare.wordId = dareWordId;
+            dare.language = args.p_choice_language ?? (await requireGameSettings(ctx, game.couple_id)).language;
           }
         }
 
@@ -343,7 +318,7 @@ export const add_story_line = readerMutation("storyChain:add_story_line", {
               number,
               author_user_id: userId,
               text,
-              ...(encrypted && { revision }),
+              revision,
               ...(dare ? { dare_word: dare.word } : {}),
               ...(dare?.wordId ? { dare_word_id: dare.wordId } : {}),
               created_at: now,
@@ -396,14 +371,11 @@ export const name_story = readerMutation("storyChain:name_story", {
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const storyId = uuidArg(args.p_story_id);
-    const encrypted = await protectedStoryWrite(ctx, userId, args.p_title);
-    const title = encrypted ? args.p_title : requireGameTitle(args.p_title, "story title");
+    const title = args.p_title;
     const revision = uuidArg(args.p_client_operation_id);
     const { story, game } = await requireStory(ctx, userId, storyId);
-    if (encrypted) {
-      requireProtectedStory(story);
-      await requireStoryField(ctx, { userId, coupleId: game.couple_id, object: storyId, revision }, "story_title", title);
-    }
+    requireProtectedStory(story);
+    await requireStoryField(ctx, { userId, coupleId: game.couple_id, object: storyId, revision }, "story_title", title);
     return await runClientOperation(
       ctx,
       userId,
@@ -418,7 +390,7 @@ export const name_story = readerMutation("storyChain:name_story", {
         await patchStory(ctx, story, {
           state: "finished",
           title,
-          ...(encrypted && { title_revision: revision }),
+          title_revision: revision,
           titled_by_user_id: userId,
           finished_at: now,
           seen_by: [userId],
@@ -442,7 +414,7 @@ export const name_story = readerMutation("storyChain:name_story", {
           dedupe_key: `story_chain_named:${story.id}`,
           skipIfPresent: true,
         });
-        return { story_id: story.id, title, ...(encrypted && { title_revision: revision, titled_by_user_id: userId }) };
+        return { story_id: story.id, title, title_revision: revision, titled_by_user_id: userId };
       },
     );
   },

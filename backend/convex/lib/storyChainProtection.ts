@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { ReaderCtx } from "./db";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
+import { refuseEncryption, requireSealed } from "./encryption";
 import type { GameLanguage } from "./gameWords";
 import type { Story } from "./storyChain";
 import { gameLanguage } from "./validators";
@@ -13,13 +13,7 @@ export const choiceArgs = {
 type Selection = { p_choice_tag?: string; p_choice_language?: GameLanguage };
 type Scope = { userId: string; coupleId: string; object: string; revision: string };
 
-export async function protectedStoryWrite(ctx: ReaderCtx, userId: string, ...inputs: (string | null)[]) {
-  if (await encryptionRequired(ctx, userId)) return true;
-  if (inputs.some((value) => value?.trimStart().startsWith("p1."))) return refuseEncryption();
-  return false;
-}
-
-/** An enrolled phone can only continue a story once its earlier turns are sealed.
+/** A phone can only continue a story once its earlier turns are sealed.
  * Old revisions need not be signed by a currently active device. */
 export function requireProtectedStory(story: Story) {
   if (((story.opening_id !== undefined || story.opening_text !== undefined) && !story.opening_revision) ||

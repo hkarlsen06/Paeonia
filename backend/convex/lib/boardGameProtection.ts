@@ -1,13 +1,13 @@
 import type { ReaderCtx } from "./db";
-import { encryptionRequired, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
+import { refuseEncryption, requireSealed, sealedHeader } from "./encryption";
 import { uuidArg } from "./ids";
 
-// Stakes and marks of enrolled couples arrive sealed by the phone. The server checks the seal's
+// Stakes and marks arrive sealed by the phone. The server checks the seal's
 // author, couple, epoch, binding and size and stores the ciphertext untouched.
 
 /** 60 characters of up to four UTF-8 bytes each. */
 const MAX_STAKE_BYTES = 240;
-/** The mark limit of the legacy route, in raw PKDrawing bytes. */
+/** The limit of a mark, in raw PKDrawing bytes. */
 export const MAX_MARK_BYTES = 48 * 1024;
 
 /** The binding object of a stake: one game number of one game row. */
@@ -17,16 +17,6 @@ export function stakeObject(gameId: string, gameNumber: number): string {
 
 function looksSealed(value: string | null): boolean {
   return value !== null && value.trimStart().startsWith("p1.");
-}
-
-/**
- * Whether this write must be sealed. A legacy writer never stores something that looks sealed,
- * so a later reader never has to guess which kind a value is.
- */
-export async function protectedBoardWrite(ctx: ReaderCtx, userId: string, value: string | null): Promise<boolean> {
-  if (await encryptionRequired(ctx, userId)) return true;
-  if (looksSealed(value)) return refuseEncryption();
-  return false;
 }
 
 /**
@@ -78,6 +68,5 @@ export async function requireSealedMark(
 
 /** A personal mark is for its owner only, so the partner sees none until it is saved again as shared. */
 export function markVisibleToPartner(drawing: string): boolean {
-  if (!looksSealed(drawing)) return true;
-  return sealedHeader(drawing).audience === "s";
+  return looksSealed(drawing) && sealedHeader(drawing).audience === "s";
 }

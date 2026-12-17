@@ -10,7 +10,6 @@ import type { GameBackend } from "./gameRegistry";
 import type { GameLanguage } from "./gameWords";
 import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
 import { isGamePresent } from "./presence";
-import { charLength } from "./text";
 import { addMs, nowIso } from "./time";
 import { gameLanguage } from "./validators";
 
@@ -19,8 +18,6 @@ import { gameLanguage } from "./validators";
 // The rules and decisions are in docs/games/consensio.md.
 
 export const MAX_SPOT = 100;
-export const SUBJECT_LENGTH = { min: 2, max: 60 } as const;
-export const END_LENGTH = { min: 1, max: 24 } as const;
 /** A guess this close to the spot is spot on. */
 export const SPOT_ON_DISTANCE = 3;
 /** The placer gets one push for a guess and a placement made within this long of each other. */
@@ -66,8 +63,7 @@ export const consensioTables = {
     .index("by_turn_reminder_sent_at_turn_started_at", ["turn_reminder_sent_at", "turn_started_at"]),
 
   // FK: game_id -> consensio_games cascade. (game_id, round_number) is unique. The client makes `id`.
-  // The guesser never reads `spot` or `sealed_spot` before `guessed_at` is set. A round holds either
-  // the legacy fields (`subject`, `left_end`, `right_end`, `spot`, `guess`) or the sealed ones.
+  // The guesser never reads `sealed_spot` before `guessed_at` is set.
   consensio_rounds: defineTable({
     id: v.string(),
     game_id: v.string(),
@@ -75,13 +71,6 @@ export const consensioTables = {
     round_number: v.number(),
     placer_user_id: v.string(),
     guesser_user_id: v.string(),
-    /** The catalog topic, or none for a topic the placer wrote. The text is stored, so a catalog edit never changes a round. */
-    topic_id: v.optional(v.string()),
-    language: v.optional(gameLanguage),
-    subject: v.optional(v.string()),
-    left_end: v.optional(v.string()),
-    right_end: v.optional(v.string()),
-    spot: v.optional(v.number()),
     /** The shared envelope of the topic (kind `consensio_topic`), a catalog topic or the placer's own. */
     sealed_topic: v.optional(v.string()),
     /** The gated envelope of the spot (kind `consensio_spot`). */
@@ -91,7 +80,6 @@ export const consensioTables = {
     /** The keyed score of every possible guess (see `spotTableDistance`). Cleared at the guess. */
     spot_table: v.optional(v.array(v.string())),
     placed_at: v.string(),
-    guess: v.optional(v.number()),
     /** The shared envelope of the guess (kind `consensio_guess`). */
     sealed_guess: v.optional(v.string()),
     /** The guess operation id, the revision of the guess envelope. */
@@ -131,7 +119,7 @@ export function pointsFor(distance: number): number {
   return Math.max(0, 5 - Math.floor(distance / 4));
 }
 
-/** True once the round has a guess, legacy or sealed. */
+/** True once the round has a guess. */
 export function isGuessed(round: Pick<ConsensioRound, "guessed_at">): boolean {
   return round.guessed_at !== undefined;
 }
@@ -158,11 +146,6 @@ export function spotTableDistance(table: string[], guessKey: string): number | n
   return distance <= MAX_SPOT ? distance : null;
 }
 
-/** True for a whole number from 0 to 100. */
-export function isSpot(value: number): boolean {
-  return Number.isInteger(value) && value >= 0 && value <= MAX_SPOT;
-}
-
 // --- Topics -----------------------------------------------------------------
 
 export type CatalogTopic = { id: string; subject: string; left: string; right: string };
@@ -173,11 +156,6 @@ export const TOPIC_CATALOGS: Record<GameLanguage, TopicCatalog> = {
   en: enTopics as TopicCatalog,
   nb: nbTopics as TopicCatalog,
 };
-
-export function catalogTopic(language: GameLanguage, topicId: string): TopicChoice | null {
-  const topic = TOPIC_CATALOGS[language].topics.find((item) => item.id === topicId);
-  return topic ? { topic_id: topic.id, language, subject: topic.subject, left_end: topic.left, right_end: topic.right } : null;
-}
 
 /**
  * Three topics of `language` the couple has not placed, in random order. When fewer than three are
@@ -215,34 +193,6 @@ export async function markTopicUsed(ctx: WriterCtx, coupleId: string, language: 
   await ctx.db.insert("consensio_used_topics", { couple_id: coupleId, language, topic_id: topicId, created_at: nowIso() });
 }
 
-/** Trims and collapses every run of whitespace, line breaks included, to one space. */
-export function normalizeTopicText(raw: string): string {
-  return raw.trim().replace(/\s+/g, " ");
-}
-
-export type OwnTopicProblem = "subject" | "end" | "same_ends" | "characters";
-
-export const OWN_TOPIC_MESSAGES: Record<OwnTopicProblem, string> = {
-  subject: "topic must have a subject of 2 to 60 characters",
-  end: "each end must be 1 to 24 characters",
-  same_ends: "the two ends must be different",
-  characters: "topic has characters that are not allowed",
-};
-
-/** The first problem with a normalized own topic, or null when it can be placed. */
-export function validateOwnTopic(subject: string, left: string, right: string): OwnTopicProblem | null {
-  const subjectLength = charLength(subject);
-  if (subjectLength < SUBJECT_LENGTH.min || subjectLength > SUBJECT_LENGTH.max) return "subject";
-  for (const end of [left, right]) {
-    const length = charLength(end);
-    if (length < END_LENGTH.min || length > END_LENGTH.max) return "end";
-  }
-  if (left.toLocaleLowerCase() === right.toLocaleLowerCase()) return "same_ends";
-  // Control, private-use and unassigned code points. Emoji and their joiners are fine.
-  if ([subject, left, right].some((text) => /[\p{Cc}\p{Co}\p{Cn}]/u.test(text))) return "characters";
-  return null;
-}
-
 // --- Lookups both files share -----------------------------------------------
 
 export async function getCoupleGame(ctx: ReaderCtx, coupleId: string): Promise<ConsensioGame | null> {
@@ -265,27 +215,6 @@ export async function newestRounds(ctx: ReaderCtx, gameId: string, count: number
 /** Patches a game and bumps its version. */
 export async function patchGame(ctx: WriterCtx, game: ConsensioGame, patch: Partial<ConsensioGame> = {}): Promise<void> {
   await ctx.db.patch(game._id, withUpdatedAt({ ...patch, version: game.version + 1 }));
-}
-
-/**
- * Takes back a legacy round still waiting for its guess, so a spot placed before the couple enrolled
- * never waits for a sealed guess it can't be scored against. The placer places again. Call it when
- * the couple starts encrypting. Returns true when it took a round back.
- */
-export async function retireLegacyConsensioRound(ctx: WriterCtx, coupleId: string, language: GameLanguage): Promise<boolean> {
-  const game = await getCoupleGame(ctx, coupleId);
-  if (!game) return false;
-  const [newest] = await newestRounds(ctx, game.id, 1);
-  if (!newest || isGuessed(newest) || newest.sealed_spot !== undefined) return false;
-  await ctx.db.delete(newest._id);
-  await patchGame(ctx, game, {
-    turn_user_id: newest.placer_user_id,
-    turn_started_at: nowIso(),
-    turn_reminder_sent_at: undefined,
-    choices: await drawTopicChoices(ctx, coupleId, language),
-    round_count: newest.round_number - 1,
-  });
-  return true;
 }
 
 // --- Hooks for the shared games code ------------------------------------------
