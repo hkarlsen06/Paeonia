@@ -17,15 +17,14 @@ Paeonia is ready to ship when:
 
 Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
-- [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. Verify the first sample opens in under a minute without help, the separate purchase works and the video timestamps match the attached cut.
+- [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. With nobody available, a fresh agent given only the notes and the video drives it. Verify the first sample opens in under a minute without help, the separate purchase works and the video timestamps match the attached cut.
 - [ ] Run the [review plan](app-review-recording.md#upload-and-submit) for the attached build. Confirm the notes, login and recording match in ASC and Alex is ready for this reviewer. Submit through the same command only when authorized.
 
 ## First encrypted candidate
 
-- [ ] Keep 1.0.0 build 20261207.2259 on manual hold and leave its submission and review codes alone. The encrypted candidate needs its own [review walkthrough and encryption declaration](encrypted-review.md), verified without access to a real couple’s keys. Keep its public version open.
+- [ ] Build 20261207.2259 was pulled from App Review on 2026-12-17. The encrypted candidate goes on version 1.0.0 with its own [review walkthrough](encrypted-review.md), verified without access to a real couple’s keys.
+- [ ] Answer export compliance on every candidate build: `usesNonExemptEncryption` is true, and Apple needs no declaration because the app uses only standard algorithms and is not sold in France. France stays off sale until an ANSSI declaration is filed and uploaded. File the US BIS self-classification report by 1 February after each year the app is on sale.
 - [ ] Complete the [encryption checks](../backend/encryption-checks.md) at the signed candidate commit, including device and extension checks, direct and relayed calls, delayed iCloud Keychain sync across devices, recovery without iCloud, loss, removal, new pairing and departure. The historical MVP deferrals below do not establish any of these properties.
-- [ ] Rehearse the [cutover and recovery](../backend/operations.md#bringing-up-encrypted-accounts), verify the retirement day, account for readable historical copies and close the legacy write path before publication.
-- [ ] By the first day without streak rest, correct the English and Bokmål privacy notices even if the new terms come later. Remove the promise that location matches let the streak rest. Older versions can still record days within 1 km for meeting letters. Keep the 45-day retention disclosure.
 - [x] The privacy policy, support page and terms describe the encrypted app since 2026-12-16, in English and Bokmål. Change them and the [date recorded at sign-in](../../backend/convex/lib/terms.ts) together. Enrollment does not imply acceptance.
 - [ ] Match the [technical draft](../backend/encryption.md), bilingual policies, terms date, support instructions, screenshots and privacy labels to the tested binary. Record scope, limitations and distribution evidence before making a public claim. The code has had no outside review, so never say it was audited or independently reviewed.
 
@@ -38,7 +37,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 `ios/app-store/README.md` has the upload workflow.
 
-- [ ] Retire old review codes only once that review has ended and the developer has authorized the transition. The held build went to review on 2026-12-07 with both subscriptions, their group, the streak restore and the retention message. Reviewers sign in with their own account and a code from the notes.
+- [ ] Revoke the review codes from the withdrawn build's notes before the encrypted submission. They pair a reviewer with the unencrypted demo couple, which the hosted backend no longer lets write.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](../features/calling.md#not-built)).
 - [ ] Before pressing Release, update `hero`, `contact` and the first answer in `faq.items` in both `marketing/src/lib/i18n/dictionaries/marketing.*.ts` files. Switch the launch email buttons to `https://apps.apple.com/us/app/paeonia/id6779833892` and deploy the site. Version 1.0.0 uses Manual Release because the App Store listing links to paeonia.no while it still offers launch notifications.
 

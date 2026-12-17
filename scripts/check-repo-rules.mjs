@@ -406,7 +406,7 @@ const LINE_RULES = [
   },
   {
     files: (path) => !isHomepageCopy(path) && (path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path)),
-    // The legal pages describe the encrypted app. The App Store listing still describes the held unencrypted build.
+    // The legal pages describe the encrypted app. The listing claims it only once the encrypted build is in the App Store.
     allow: [APP_STRINGS_FILE, TERMS_TEXT_FILE, "marketing/src/lib/i18n/dictionaries/legal.no.ts"],
     line: /\b(?:(?<!Paeonia is not )end[- ]to[- ]end|(?<!Paeonia er ikke )ende-til-ende|E2EE)/gi,
     message: "makes an encryption claim. Until the encrypted build is in the App Store, only the privacy policy, support page and terms describe encryption as it works.",

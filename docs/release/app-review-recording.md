@@ -1,6 +1,6 @@
 # App Review recording and rehearsal
 
-Use this for the next [encrypted candidate](encrypted-review.md). Leave build 20261207.2259, its attachment, notes and review accounts alone. Preparing the draft works offline. Upload and submission are separate choices.
+Use this for the [encrypted candidate](encrypted-review.md). Preparing the draft works offline. Upload and submission are separate choices.
 
 ## Record two phones
 
@@ -70,7 +70,7 @@ Keep the private invitation in the inbox. Never put an invitation, login code or
 
 ## Upload and submit
 
-Complete the [release checklist](checklist.md). Attach the exact valid build to the editable iOS version with manual release. The command uses the version and build from `record.json`. The tool refuses build 20261207.2259 and the [held version](../../ios/app-store/config.json). Change `heldReviewVersion` only when the developer lifts the hold.
+Complete the [release checklist](checklist.md). Attach the exact valid build to the editable iOS version with manual release. The command uses the version and build from `record.json`. The tool refuses build 20261207.2259.
 
 ```sh
 bun run app-store review "$CASE"                   # Read-only plan

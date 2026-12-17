@@ -1,6 +1,6 @@
 # Reviewing the encrypted candidate
 
-Private rehearsal for a later build. Leave the pending submission, its notes, demo accounts and access codes alone. Neither a saved password nor an invite can unlock an existing couple’s encrypted history.
+Private rehearsal for the encrypted candidate. Neither a saved password nor an invite can unlock an existing couple’s encrypted history.
 
 ## One reviewer, one iPhone
 

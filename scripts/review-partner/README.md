@@ -1,6 +1,6 @@
 # Alex, the automated review partner
 
-Use only for a later encrypted candidate. Leave the held build, its accounts and the hosted deployment alone. Each partner is a real encrypted client with its own keys. It can read what the reviewer shares with it. Use fictional content only.
+Rehearse on a local backend and reach the hosted one only for an authorized review. Each partner is a real encrypted client with its own keys. It can read what the reviewer shares with it. Use fictional content only.
 
 ## Rehearse on disposable data
 
