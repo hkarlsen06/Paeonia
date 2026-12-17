@@ -1,6 +1,6 @@
 ---
 name: typed-invitation-model
-description: ProVerif model of the typed invitation (CPace exchange, context hash, both confirmations, credential, first proposal). Use before changing TypedInvitationExchange, TypedInvitation+Negotiation, the CPace bridge or PrivatePairingInvitation's proof, when adding or removing a context field, and when someone asks what review the typed invitation has had.
+description: ProVerif model of the typed invitation (CPace exchange, context hash, both confirmations, credential, first proposal). Use before changing TypedInvitationExchange, TypedInvitation+Negotiation, the CPace bridge or InvitationCredential's proof, when adding or removing a context field, and when someone asks what review the typed invitation has had.
 ---
 
 # Typed invitation model
@@ -45,7 +45,7 @@ ProVerif 2.05 is built from source in `~/opt/proverif2.05` on depressed-louis (`
 | pake-cpace `compute_isk`, `derive_verifying_key`, `UnverifiedNegotiation::tag` and `verify_tag` | `isk`, `macKey`, `joinerTag`, `inviterTag` |
 | `scalar * point` and the identity refusals in `bridge.rs` and pake-cpace | `joinerPower`, `inviterPower`, `if K <> identity` |
 | `TypedInvitation.Negotiation.init` (HKDF) and `credential` | `credential` |
-| `PrivatePairingInvitation.issue`, `proof(for:)`, `authenticates` | `commitment`, `inviteProof` |
+| `InvitationCredential.issue`, `proof(for:)`, `authenticates` | `commitment`, `inviteProof` |
 | `RelationshipEpoch.context` | `epochContext` |
 | `RelationshipEpoch.makeProposal`, `Envelopes.challenge`, `KeyTransfer.seal` | the joiner's `epoch`, `challenge`, `seal`, signed output |
 | `AutomaticPartnerCheck.checkFirstProposal`, `RelationshipEpoch.signedWith`, `verify`, `open` | the inviter's lines after `InviterVerified` |

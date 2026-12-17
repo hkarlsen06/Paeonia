@@ -41,11 +41,11 @@ nonisolated extension TypedInvitation {
             #endif
         }
 
-        func credential(_ invitation: TypedInvitation, inviter: EncryptionAccount) throws -> PrivatePairingInvitation {
+        func credential(_ invitation: TypedInvitation, inviter: EncryptionAccount) throws -> InvitationCredential {
             guard let authenticatedKey, invitation.binding.inviter == inviter.userID else {
                 throw ContentProtectionError.unverified
             }
-            return try PrivatePairingInvitation.issue(
+            return try InvitationCredential.issue(
                 id: invitation.binding.invite, code: invitation.code.locator,
                 expiresAt: invitation.binding.expiresAt, accountHash: inviter.transcript.transcriptHash,
                 secret: authenticatedKey

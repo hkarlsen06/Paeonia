@@ -99,7 +99,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
     }
 
     private static func makeProposal(
-        _ pair: VerifiedPair, invite: PrivatePairingInvitation?, scan: PartnerScan? = nil,
+        _ pair: VerifiedPair, invite: InvitationCredential?, scan: PartnerScan? = nil,
         archive: PersonalArchive, installation: InstallationKeys
     ) throws -> Self {
         guard pair.active == nil, pair.own.transcript == archive.account.transcript else {
@@ -136,7 +136,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         return try confirmVerified(directory, archive: archive, installation: installation)
     }
 
-    func signedWith(_ invitation: PrivatePairingInvitation) throws -> Bool {
+    func signedWith(_ invitation: InvitationCredential) throws -> Bool {
         let wraps = try JSONDecoder().decode(Envelopes.self, from: envelope)
         guard let tag = wraps.inviteProof, wraps.scanProof == nil else { return false }
         return invitation.authenticates(tag, proposal: wraps.challenge(self))

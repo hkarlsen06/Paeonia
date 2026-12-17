@@ -4,7 +4,7 @@ import Foundation
 /// may choose whether to offer an invite, never whose account to trust.
 nonisolated struct AutomaticPartnerCheck: Sendable {
     let pair: VerifiedPair
-    let invitation: PrivatePairingInvitation?
+    let invitation: InvitationCredential?
     let canPropose: Bool
     let reserved: RelationshipEpoch?
 
@@ -12,7 +12,7 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
     var waitingForProposal: Bool { !canPropose && pair.active == nil }
 
     private init(
-        pair: VerifiedPair, invitation: PrivatePairingInvitation? = nil,
+        pair: VerifiedPair, invitation: InvitationCredential? = nil,
         canPropose: Bool, reserved: RelationshipEpoch? = nil
     ) {
         self.pair = pair
@@ -67,7 +67,7 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
         guard let route = directory.privateInvite,
               pair.epochs.isEmpty || (pair.epochs.count == 1 && pair.active != nil) else { return .manual }
         let store = EncryptionInvitationStore(local.vault.storage)
-        let invite: PrivatePairingInvitation
+        let invite: InvitationCredential
         if route.typed != nil {
             guard let origin = local.origin else { return .manual }
             let exchange = try TypedInvitationExchange(

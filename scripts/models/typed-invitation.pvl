@@ -93,7 +93,7 @@ letfun view(origin: bitstring, invite: bitstring, slot: bitstring, locator: bits
 letfun joinerTag(key: bitstring, session: bitstring, packetJ: G) = hmac(macKey(key), (session, packetJ)).
 letfun inviterTag(key: bitstring, packetI: G) = hmac(macKey(key), encoded(packetI)).
 
-(* TypedInvitation.Negotiation and PrivatePairingInvitation. *)
+(* TypedInvitation.Negotiation and InvitationCredential. *)
 letfun credential(key: bitstring, ctx: bitstring) = hkdf(key, ctx, credentialInfo).
 letfun commitment(cred: bitstring, invite: bitstring, locator: bitstring, expires: bitstring, inviter: bitstring) =
   hmac(cred, (share1, invite, locator, expires, sha256(inviter))).

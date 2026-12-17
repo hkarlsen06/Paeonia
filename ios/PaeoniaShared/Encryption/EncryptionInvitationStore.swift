@@ -114,7 +114,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         try save(entry, name: name(preview.id))
     }
 
-    func credential(_ route: PrivateInvitationRoute, pair: VerifiedPair) throws -> PrivatePairingInvitation? {
+    func credential(_ route: PrivateInvitationRoute, pair: VerifiedPair) throws -> InvitationCredential? {
         guard route.typed == nil else { return nil }
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         guard let stored = try entry(route.id), stored.accountHash == pair.own.transcript.transcriptHash,
@@ -124,11 +124,11 @@ nonisolated struct EncryptionInvitationStore: Sendable {
               try storage.read(Self.closed + route.id.encryptionID, synchronized: false) == nil,
               let expiry = try? Date(route.expiresAt, strategy: format)
         else { return nil }
-        let credential = try PrivatePairingInvitation(url: stored.url)
-        guard credential.id == route.id, credential.expires(with: expiry),
-              credential.matches(accountHash: inviter.transcript.transcriptHash) else { return nil }
-        try observe(route.id, couple: pair.coupleID, expiresAt: credential.expiresAt)
-        return credential
+        let link = try PrivatePairingInvitation(url: stored.url)
+        guard link.id == route.id, link.expires(with: expiry),
+              link.matches(accountHash: inviter.transcript.transcriptHash) else { return nil }
+        try observe(route.id, couple: pair.coupleID, expiresAt: link.expiresAt)
+        return link.credential
     }
 
     func observe(_ id: UUID, couple: UUID, expiresAt: Date) throws {
@@ -162,7 +162,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
 
     /// Reserve exactly one signed proposal before making either network
     /// write. Public receipts survive removal of the bearer until expiry.
-    func reserve(_ proposal: RelationshipEpoch, for credential: PrivatePairingInvitation) throws {
+    func reserve(_ proposal: RelationshipEpoch, for credential: InvitationCredential) throws {
         guard credential.expiresAt > .now else { throw ContentProtectionError.expired }
         if let existing = try claim(credential.id) {
             guard existing.transcript == proposal.transcript, existing.signature == proposal.signature else {

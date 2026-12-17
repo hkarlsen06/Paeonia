@@ -4,29 +4,25 @@ import Foundation
 /// The invitation is a bearer credential for the first conversation. Only the
 /// public six-character code and invite id belong in the join request. Never
 /// put this in the web link, a generic URL router or a synchronized item.
+/// Only a fresh random secret becomes a link, so a credential that a typed
+/// invitation derived can never be shared as one.
 nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
-    let id: UUID
-    let code: String
-    private let expiry: UInt64
-    private let commitment: Data
-    private let secret: SymmetricKey
+    // Private, so an initializer in another file can't set it to any credential.
+    private let stored: InvitationCredential
 
-    var description: String { "<private invite>" }
+    var credential: InvitationCredential { stored }
+    var id: UUID { credential.id }
+    var code: String { credential.code }
+    var expiresAt: Date { credential.expiresAt }
+    var description: String { credential.description }
     var debugDescription: String { description }
-    var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expiry)) }
 
-    static func issue(
-        id: UUID, code: String, expiresAt: Date, accountHash: String,
-        secret: SymmetricKey = SymmetricKey(size: .bits256)
-    ) throws -> Self {
-        guard valid(code), valid(expiry: expiresAt, now: .now), accountHash.utf8.count == 64 else {
-            throw ContentProtectionError.wrongContext
-        }
-        guard secret.bitCount == 256 else { throw ContentProtectionError.malformed }
-        let expiry = UInt64(expiresAt.timeIntervalSince1970)
-        let message = issuer(id: id, code: code, expiry: expiry, hash: accountHash)
-        let tag = HMAC<SHA256>.authenticationCode(for: message, using: secret)
-        return Self(id: id, code: code, expiry: expiry, commitment: Data(tag), secret: secret)
+    private init(_ credential: InvitationCredential) { stored = credential }
+
+    static func issue(id: UUID, code: String, expiresAt: Date, accountHash: String) throws -> Self {
+        try Self(.issue(
+            id: id, code: code, expiresAt: expiresAt, accountHash: accountHash, secret: SymmetricKey(size: .bits256)
+        ))
     }
 
     init(url: URL, now: Date = .now) throws {
@@ -39,31 +35,23 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
                 .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "=="),
               data.count == 88 else { throw ContentProtectionError.malformed }
         let code = String(raw.dropFirst(prefix.count).prefix(6))
-        guard Self.valid(code) else { throw ContentProtectionError.malformed }
-        self.init(
+        guard InvitationCredential.valid(code) else { throw ContentProtectionError.malformed }
+        self.init(InvitationCredential(
             id: data.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) },
             code: code,
             expiry: data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 16, as: UInt64.self).bigEndian },
             commitment: data.subdata(in: 24..<56), secret: SymmetricKey(data: data.suffix(32))
-        )
+        ))
         guard try self.url.absoluteString == raw else { throw ContentProtectionError.malformed }
-        guard Self.valid(expiry: expiresAt, now: now) else { throw ContentProtectionError.expired }
-    }
-
-    private init(id: UUID, code: String, expiry: UInt64, commitment: Data, secret: SymmetricKey) {
-        self.id = id
-        self.code = code
-        self.expiry = expiry
-        self.commitment = commitment
-        self.secret = secret
+        guard InvitationCredential.valid(expiry: expiresAt, now: now) else { throw ContentProtectionError.expired }
     }
 
     var url: URL {
         get throws {
-            var bytes = withUnsafeBytes(of: id.uuid) { Data($0) }
-            bytes.append(withUnsafeBytes(of: expiry.bigEndian) { Data($0) })
-            bytes.append(commitment)
-            bytes.append(secret.encryptionBytes)
+            var bytes = withUnsafeBytes(of: credential.id.uuid) { Data($0) }
+            bytes.append(withUnsafeBytes(of: credential.expiry.bigEndian) { Data($0) })
+            bytes.append(credential.commitment)
+            bytes.append(credential.secret.encryptionBytes)
             let fragment = bytes.base64EncodedString().replacingOccurrences(of: "+", with: "-")
                 .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
             guard let url = URL(string: "paeonia://connect/\(code)#pi1.\(fragment)") else {
@@ -71,6 +59,42 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
             }
             return url
         }
+    }
+
+    func matches(accountHash: String) -> Bool { credential.matches(accountHash: accountHash) }
+}
+
+/// Authenticates the first proposal of a link or a typed invitation.
+nonisolated struct InvitationCredential: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    let id: UUID
+    let code: String
+    fileprivate let expiry: UInt64
+    fileprivate let commitment: Data
+    fileprivate let secret: SymmetricKey
+
+    var description: String { "<private invite>" }
+    var debugDescription: String { description }
+    var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expiry)) }
+
+    static func issue(
+        id: UUID, code: String, expiresAt: Date, accountHash: String, secret: SymmetricKey
+    ) throws -> Self {
+        guard valid(code), valid(expiry: expiresAt, now: .now), accountHash.utf8.count == 64 else {
+            throw ContentProtectionError.wrongContext
+        }
+        guard secret.bitCount == 256 else { throw ContentProtectionError.malformed }
+        let expiry = UInt64(expiresAt.timeIntervalSince1970)
+        let message = issuer(id: id, code: code, expiry: expiry, hash: accountHash)
+        let tag = HMAC<SHA256>.authenticationCode(for: message, using: secret)
+        return Self(id: id, code: code, expiry: expiry, commitment: Data(tag), secret: secret)
+    }
+
+    fileprivate init(id: UUID, code: String, expiry: UInt64, commitment: Data, secret: SymmetricKey) {
+        self.id = id
+        self.code = code
+        self.expiry = expiry
+        self.commitment = commitment
+        self.secret = secret
     }
 
     func matches(accountHash: String) -> Bool {
@@ -96,11 +120,11 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
         Data("invite.share1.\(id.encryptionID).\(code).\(expiry).\(hash)".utf8)
     }
 
-    private static func valid(_ code: String) -> Bool {
+    fileprivate static func valid(_ code: String) -> Bool {
         code.utf8.count == 6 && code.utf8.allSatisfy { "0123456789ABCDEFGHJKMNPQRSTVWXYZ".utf8.contains($0) }
     }
 
-    private static func valid(expiry: Date, now: Date) -> Bool {
+    fileprivate static func valid(expiry: Date, now: Date) -> Bool {
         expiry > now && expiry.timeIntervalSince(now) <= 32 * 86_400
     }
 }

@@ -260,8 +260,8 @@ extension EncryptionInvitationLifecycleTests {
         try #require(try await other.resolve().state.waitingForInviteProposal)
         _ = try await phones.bob.resolve()
         let proposal = try #require(await phones.server.state.epochs.first)
-        #expect(try proposal.signedWith(invitation.token))
-        #expect(try !proposal.signedWith(token))
+        #expect(try proposal.signedWith(invitation.token.credential))
+        #expect(try !proposal.signedWith(token.credential))
 
         let manual = try await other.resolve()
         guard case .verify = manual.state.phase else { throw RestoreError.unexpected }
@@ -344,7 +344,7 @@ extension EncryptionInvitationLifecycleTests {
         case .differentSignature:
             try storage.removePrivateInvitationItem(named: name)
             claim.signature = Data([0])
-            try store.reserve(claim, for: invitation.token)
+            try store.reserve(claim, for: invitation.token.credential)
         }
 
         let manual = try await phone.resolve()

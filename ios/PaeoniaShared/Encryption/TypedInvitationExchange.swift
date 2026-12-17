@@ -10,7 +10,7 @@ nonisolated struct TypedInvitationExchange {
     enum Progress {
         case waiting
         case publish(Frame)
-        case verified(PrivatePairingInvitation)
+        case verified(InvitationCredential)
     }
 
     private let store: TypedInvitationStore
