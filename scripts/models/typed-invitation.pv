@@ -1,0 +1,27 @@
+(*
+  Promises 3 and 4 of the typed invitation, and the secrecy of what it derives.
+  proverif -lib scripts/models/typed-invitation.pvl scripts/models/typed-invitation.pv
+*)
+
+query row: bitstring, v: bitstring, sid: bitstring, Ya: G, Yb: G, cred: bitstring, challenge: bitstring, k: bitstring;
+  (* Promises 3 and 4, bound and mutual. Each phone that finishes has one partner with the same view. *)
+  inj-event(JoinerVerified(row, v, sid, Ya, Yb, cred)) ==>
+    inj-event(InviterReplied(row, v, sid, Ya, Yb)) || event(Compromised(row));
+  inj-event(InviterVerified(row, v, sid, Ya, Yb, cred)) ==>
+    inj-event(JoinerConfirmed(row, v, sid, Ya, Yb)) || event(Compromised(row));
+  (* The joiner releases its confirmation only after checking the inviter's. *)
+  inj-event(JoinerConfirmed(row, v, sid, Ya, Yb)) ==>
+    inj-event(InviterReplied(row, v, sid, Ya, Yb)) || event(Compromised(row));
+  (* The inviter accepts only the proposal its verified partner made. *)
+  inj-event(InviterAccepted(row, v, challenge, k)) ==>
+    inj-event(JoinerProposed(row, v, challenge, k)) || event(Compromised(row));
+  (* The credential and the relationship key it authenticates stay secret. *)
+  attacker(cred) && event(JoinerVerified(row, v, sid, Ya, Yb, cred)) ==> event(Compromised(row));
+  attacker(cred) && event(InviterVerified(row, v, sid, Ya, Yb, cred)) ==> event(Compromised(row));
+  attacker(k) && event(JoinerProposed(row, v, challenge, k)) ==> event(Compromised(row));
+  attacker(k) && event(InviterAccepted(row, v, challenge, k)) ==> event(Compromised(row));
+  (* Sanity. These two must be false: an honest pair finishes without the row leaking. *)
+  event(InviterVerified(row, v, sid, Ya, Yb, cred)) ==> event(Compromised(row));
+  event(InviterAccepted(row, v, challenge, k)) ==> event(Compromised(row)).
+
+process People()

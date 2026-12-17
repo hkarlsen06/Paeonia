@@ -1,0 +1,35 @@
+(*
+  Promise 2 of the typed invitation: nothing the service sees lets it test a secret row offline.
+  proverif -lib scripts/models/typed-invitation.pvl scripts/models/typed-invitation-weak.pv
+*)
+
+free testedRow: bitstring [private].
+weaksecret testedRow.
+
+(* An installation that types any number of invitations. With shows, it also shows the tested one, once. *)
+let Phone(shows: bool, id: bitstring, aid: bitstring, account: bitstring, accountSigning: sskey,
+          accountAgreement: askey) =
+  new did: bitstring;
+  new deviceSigning: sskey;
+  let device = deviceTranscript(id, aid, did, spk(deviceSigning)) in
+  out(c, sign(device, accountSigning));
+  (
+    if shows then Inviter(false, testedRow, id, aid, account, accountAgreement, did, device, deviceSigning)
+  ) | !Joiner(id, aid, account, accountAgreement, did, device, deviceSigning).
+
+let Person(shows: bool) =
+  new id: bitstring;
+  new aid: bitstring;
+  new accountSigning: sskey;
+  new accountAgreement: askey;
+  in(c, (generation: bitstring, predecessor: bitstring));
+  let account = accountTranscript(id, aid, generation, predecessor, spk(accountSigning), apk(accountAgreement)) in
+  out(c, account);
+  (
+    if shows then Phone(true, id, aid, account, accountSigning, accountAgreement)
+  ) | !Phone(false, id, aid, account, accountSigning, accountAgreement).
+
+(* The two people of one invitation, each with any number of installations. No other invitation is shown and
+   the attacker gives nobody a row to type: ProVerif does not finish with either. The skill says why that is
+   sound. *)
+process Person(true) | Person(false)

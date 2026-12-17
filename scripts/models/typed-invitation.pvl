@@ -1,0 +1,258 @@
+(*
+  The typed invitation: Paeonia's CPace exchange, the credential it derives and the first signed
+  proposal that credential authenticates. This library is the protocol. typed-invitation.pv and
+  typed-invitation-weak.pv hold the queries. What each query promises, the Swift and Rust every line
+  stands for and what the model leaves out are in .agents/skills/typed-invitation-model/SKILL.md.
+  Run it through scripts/models/typed-invitation.mjs, which also runs the broken variants.
+*)
+
+type G.        (* a Ristretto255 element *)
+type scalar.
+type sskey.    (* P-256 signing key *)
+type spkey.
+type askey.    (* P-256 agreement key *)
+type apkey.
+
+(* The service. It relays and stores every message, so the attacker reads and writes all of it. *)
+free c: channel.
+(* One person reading the two rows to the other. *)
+free typed: channel [private].
+
+const cpace1, account1, device1, typedRegister1, typedExchange1: bitstring.
+const stepOffer, stepReply, stepConfirmation, stepFail, noPacket: bitstring.
+const credentialInfo, share1, join1, epoch1, toCreator, toRecipient: bitstring.
+
+fun sha256(bitstring): bitstring.
+fun hmac(bitstring, bitstring): bitstring.              (* key, message *)
+fun hkdf(bitstring, bitstring, bitstring): bitstring.   (* input key, salt, info *)
+
+(* Ristretto255. h2c is calculate_generator: a point nobody knows the logarithm of. *)
+fun h2c(bitstring, bitstring, bitstring): G.            (* secret row, context, session ID *)
+const identity: G.                                      (* the all-zero encoding *)
+fun encoded(G): bitstring [data, typeConverter].        (* its 32 bytes *)
+(* pt(X, x) is X^x. sec(g, x, y) is g^(x*y), written with the joiner's scalar first so both phones
+   reach the same term without an equation. Raising a point is the only way to make either. *)
+fun pt(G, scalar): G [private].
+fun sec(G, scalar, scalar): G [private].
+fun joinerPower(G, scalar): G
+reduc
+  forall x: scalar; joinerPower(identity, x) = identity
+  otherwise forall g: G, y: scalar, x: scalar; joinerPower(pt(g, y), x) = sec(g, x, y)
+  otherwise forall X: G, x: scalar; joinerPower(X, x) = pt(X, x).
+fun inviterPower(G, scalar): G
+reduc
+  forall y: scalar; inviterPower(identity, y) = identity
+  otherwise forall g: G, x: scalar, y: scalar; inviterPower(pt(g, x), y) = sec(g, x, y)
+  otherwise forall X: G, y: scalar; inviterPower(X, y) = pt(X, y).
+
+(* pake-cpace: compute_isk over the session ID, the shared point and both messages, then derive_verifying_key. *)
+fun isk(bitstring, G, G, G): bitstring.                 (* session ID, K, the joiner's packet, the inviter's packet *)
+fun macKey(bitstring): bitstring.
+
+(* ECDSA. The public key recovers the message, so a signature hides nothing. *)
+fun spk(sskey): spkey.
+fun sign(bitstring, sskey): bitstring.
+reduc forall m: bitstring, k: sskey; signed(sign(m, k), spk(k)) = m.
+
+(* HPKE in Auth mode (KeyTransfer): plaintext, recipient, sender, authenticated context, encapsulation. *)
+fun apk(askey): apkey.
+fun seal(bitstring, apkey, askey, bitstring, bitstring): bitstring.
+reduc forall m: bitstring, to: askey, from: askey, aad: bitstring, n: bitstring;
+  open(seal(m, apk(to), from, aad, n), to, apk(from), aad) = m.
+
+(* EncryptionAccount.transcript and EncryptionDevice.transcript. aid is the account's archive ID. *)
+letfun accountTranscript(id: bitstring, aid: bitstring, generation: bitstring, predecessor: bitstring,
+                         signing: spkey, agreement: apkey) =
+  (account1, id, aid, generation, predecessor, signing, agreement).
+letfun deviceTranscript(id: bitstring, aid: bitstring, did: bitstring, signing: spkey) =
+  (device1, id, aid, did, signing).
+
+(* TypedInvitationExchange.context. *)
+letfun context(origin: bitstring, invite: bitstring, slot: bitstring, locator: bitstring, expires: bitstring,
+               couple: bitstring, joiner: bitstring, joinerDevice: bitstring,
+               inviter: bitstring, inviterDevice: bitstring) =
+  sha256((cpace1,
+    origin,
+    invite,
+    slot,
+    locator,
+    expires,
+    couple,
+    joiner,
+    joinerDevice,
+    inviter,
+    inviterDevice)).
+
+(* What both phones must agree on. The events carry it whole. *)
+letfun view(origin: bitstring, invite: bitstring, slot: bitstring, locator: bitstring, expires: bitstring,
+            couple: bitstring, joiner: bitstring, joinerDevice: bitstring,
+            inviter: bitstring, inviterDevice: bitstring) =
+  (origin, invite, slot, locator, expires, couple, joiner, joinerDevice, inviter, inviterDevice).
+
+(* UnverifiedNegotiation.tag: each side authenticates its own message. *)
+letfun joinerTag(key: bitstring, session: bitstring, packetJ: G) = hmac(macKey(key), (session, packetJ)).
+letfun inviterTag(key: bitstring, packetI: G) = hmac(macKey(key), encoded(packetI)).
+
+(* TypedInvitation.Negotiation and PrivatePairingInvitation. *)
+letfun credential(key: bitstring, ctx: bitstring) = hkdf(key, ctx, credentialInfo).
+letfun commitment(cred: bitstring, invite: bitstring, locator: bitstring, expires: bitstring, inviter: bitstring) =
+  hmac(cred, (share1, invite, locator, expires, sha256(inviter))).
+letfun inviteProof(cred: bitstring, invite: bitstring, locator: bitstring, expires: bitstring, inviter: bitstring,
+                   challenge: bitstring) =
+  hmac(cred, (join1, invite, locator, expires, commitment(cred, invite, locator, expires, inviter), challenge)).
+
+(* RelationshipEpoch.context for a couple's first proposal. *)
+letfun epochContext(couple: bitstring, epochID: bitstring, creator: bitstring, creatorArchive: bitstring,
+                    partnerArchive: bitstring, sender: bitstring) =
+  (epoch1, couple, epochID, creator, creatorArchive, partnerArchive, sender).
+
+(* TypedInvitation.Message.transcript. Only the service checks this signature. *)
+letfun frame(couple: bitstring, invite: bitstring, slot: bitstring, did: bitstring, step: bitstring,
+             packet: bitstring) =
+  (typedExchange1, couple, invite, slot, did, step, packet).
+
+(* The secret row reached the attacker by a route outside the protocol. *)
+event Compromised(bitstring).
+(* Secret row, view, session ID, the joiner's packet, the inviter's packet, then the credential. *)
+event InviterReplied(bitstring, bitstring, bitstring, G, G).
+event JoinerConfirmed(bitstring, bitstring, bitstring, G, G).
+event JoinerVerified(bitstring, bitstring, bitstring, G, G, bitstring).
+event InviterVerified(bitstring, bitstring, bitstring, G, G, bitstring).
+(* Secret row, view, the proposal's challenge (its context, both account hashes, both seals), the relationship key. *)
+event JoinerProposed(bitstring, bitstring, bitstring, bitstring).
+event InviterAccepted(bitstring, bitstring, bitstring, bitstring).
+
+(* The installation that shows the invitation. Role 1 in the bridge. *)
+let Inviter(leaks: bool, row: bitstring, id: bitstring, aid: bitstring, account: bitstring,
+            accountAgreement: askey, did: bitstring, device: bitstring, deviceSigning: sskey) =
+  (* The service names the invitation and its expiry. typedInvites.register answers the signed request with
+     the slot and the lookup, and TypedInvitationStore.issue draws the secret row. *)
+  in(c, (invite: bitstring, expires: bitstring));
+  out(c, sign((typedRegister1, invite, did), deviceSigning));
+  in(c, (slot: bitstring, locator: bitstring));
+  new yb: scalar;
+  (
+    (* The two rows on the screen, read to the other person. *)
+    out(typed, (locator, row))
+  ) | (
+    (* The row may reach the attacker at any time: a photo of the screen, a forwarded message. *)
+    if leaks then (event Compromised(row); out(c, row))
+  ) | (
+    (* The directory, the app's deployment and route.offer. The first context is the only one. *)
+    in(c, (origin: bitstring, couple: bitstring,
+           jID: bitstring, jAid: bitstring, jGeneration: bitstring, jPredecessor: bitstring,
+           jSigning: spkey, jAgreement: apkey,
+           jDid: bitstring, jDeviceSigning: spkey, jCertificate: bitstring, sid: bitstring, Ya: G));
+    let joiner = accountTranscript(jID, jAid, jGeneration, jPredecessor, jSigning, jAgreement) in
+    let joinerDevice = deviceTranscript(jID, jAid, jDid, jDeviceSigning) in
+    if signed(jCertificate, jSigning) = joinerDevice then
+    let ctx = context(origin, invite, slot, locator, expires, couple, joiner, joinerDevice, account, device) in
+    let v = view(origin, invite, slot, locator, expires, couple, joiner, joinerDevice, account, device) in
+    let Yb = inviterPower(h2c(row, ctx, sid), yb) in
+    (* The bridge releases the packet and its tag together, and neither for a refused point. The packet goes
+       out first here, whatever Ya is, so that ProVerif need not split it on Ya's shape. *)
+    out(c, Yb);
+    let K = inviterPower(Ya, yb) in
+    if K <> identity then (
+      let key = isk(sid, K, Ya, Yb) in
+      event InviterReplied(row, v, sid, Ya, Yb);
+      out(c, sign(frame(couple, invite, slot, did, stepReply, (Yb, inviterTag(key, Yb))), deviceSigning));
+      (* route.confirmation *)
+      in(c, tagJ: bitstring);
+      if tagJ = joinerTag(key, sid, Ya) then (
+        let cred = credential(key, ctx) in
+        event InviterVerified(row, v, sid, Ya, Yb, cred);
+        (* AutomaticPartnerCheck.checkFirstProposal: the joiner's first proposal, from the directory. *)
+        in(c, (epochID: bitstring, sDid: bitstring, sSigning: spkey, sCertificate: bitstring,
+               creatorSeal: bitstring, recipientSeal: bitstring, joinProof: bitstring, signature: bitstring));
+        if signed(sCertificate, jSigning) = deviceTranscript(jID, jAid, sDid, sSigning) then
+        let epoch = epochContext(couple, epochID, jID, jAid, aid, sDid) in
+        let challenge = (epoch, sha256(joiner), sha256(account), creatorSeal, recipientSeal) in
+        if signed(signature, sSigning) = (challenge, joinProof) then
+        if joinProof = inviteProof(cred, invite, locator, expires, account, challenge) then
+        let k = open(recipientSeal, accountAgreement, jAgreement, (epoch, toRecipient)) in
+        event InviterAccepted(row, v, challenge, k)
+      ) else (
+        out(c, sign(frame(couple, invite, slot, did, stepFail, noPacket), deviceSigning))
+      )
+    ) else (
+      out(c, sign(frame(couple, invite, slot, did, stepFail, noPacket), deviceSigning))
+    )
+  ).
+
+(* The installation where the other person types the invitation. Role 0 in the bridge. *)
+let Joiner(id: bitstring, aid: bitstring, account: bitstring, accountAgreement: askey,
+           did: bitstring, device: bitstring, deviceSigning: sskey) =
+  in(typed, (locator: bitstring, row: bitstring));
+  (* pairing.preview_pairing_invite and TypedInvitationStore.stage: only the first row reaches the lookup. *)
+  out(c, locator);
+  in(c, (invite: bitstring, slot: bitstring, expires: bitstring));
+  (* The directory and the app's deployment. The first context is the only one. *)
+  in(c, (origin: bitstring, couple: bitstring,
+         iID: bitstring, iAid: bitstring, iGeneration: bitstring, iPredecessor: bitstring,
+         iSigning: spkey, iAgreement: apkey,
+         iDid: bitstring, iDeviceSigning: spkey, iCertificate: bitstring));
+  let inviter = accountTranscript(iID, iAid, iGeneration, iPredecessor, iSigning, iAgreement) in
+  let inviterDevice = deviceTranscript(iID, iAid, iDid, iDeviceSigning) in
+  if signed(iCertificate, iSigning) = inviterDevice then
+  (* TypedInvitation.session and .randomness. The app makes both when the code is staged. They are made here
+     so that ProVerif keeps one pair per directory reading and can rebuild a trace for every attack. *)
+  new sid: bitstring;
+  new ya: scalar;
+  let ctx = context(origin, invite, slot, locator, expires, couple, account, device, inviter, inviterDevice) in
+  let v = view(origin, invite, slot, locator, expires, couple, account, device, inviter, inviterDevice) in
+  let Ya = joinerPower(h2c(row, ctx, sid), ya) in
+  out(c, sign(frame(couple, invite, slot, did, stepOffer, (sid, Ya)), deviceSigning));
+  (* route.reply *)
+  in(c, (Yb: G, tagI: bitstring));
+  let K = joinerPower(Yb, ya) in
+  if K <> identity then (
+    let key = isk(sid, K, Ya, Yb) in
+    if tagI = inviterTag(key, Yb) then (
+      event JoinerConfirmed(row, v, sid, Ya, Yb);
+      out(c, sign(frame(couple, invite, slot, did, stepConfirmation, joinerTag(key, sid, Ya)), deviceSigning));
+      let cred = credential(key, ctx) in
+      event JoinerVerified(row, v, sid, Ya, Yb, cred);
+      (* RelationshipEpoch.makeProposal: a fresh relationship key, sealed to both accounts. *)
+      new epochID: bitstring;
+      new k: bitstring;
+      new n1: bitstring;
+      new n2: bitstring;
+      let epoch = epochContext(couple, epochID, id, aid, iAid, did) in
+      let creatorSeal = seal(k, apk(accountAgreement), accountAgreement, (epoch, toCreator), n1) in
+      let recipientSeal = seal(k, iAgreement, accountAgreement, (epoch, toRecipient), n2) in
+      let challenge = (epoch, sha256(account), sha256(inviter), creatorSeal, recipientSeal) in
+      let joinProof = inviteProof(cred, invite, locator, expires, inviter, challenge) in
+      event JoinerProposed(row, v, challenge, k);
+      out(c, sign((challenge, joinProof), deviceSigning))
+    ) else (
+      out(c, sign(frame(couple, invite, slot, did, stepFail, noPacket), deviceSigning))
+    )
+  ) else (
+    out(c, sign(frame(couple, invite, slot, did, stepFail, noPacket), deviceSigning))
+  ).
+
+(* One approved installation: a device key that the account key certifies. It shows any number of invitations,
+   any of whose rows may leak, and types any number. *)
+let Installation(id: bitstring, aid: bitstring, account: bitstring, accountSigning: sskey, accountAgreement: askey) =
+  new did: bitstring;
+  new deviceSigning: sskey;
+  let device = deviceTranscript(id, aid, did, spk(deviceSigning)) in
+  out(c, sign(device, accountSigning));
+  !(new row: bitstring; Inviter(true, row, id, aid, account, accountAgreement, did, device, deviceSigning))
+  | !Joiner(id, aid, account, accountAgreement, did, device, deviceSigning).
+
+(* Any number of honest people with any number of installations each, and anyone typing a row the attacker
+   gave them. An account's generation and predecessor are whatever the service recorded. *)
+let People() =
+  !(in(c, (locator: bitstring, row: bitstring)); event Compromised(row); out(typed, (locator, row)))
+  | !(
+    new id: bitstring;
+    new aid: bitstring;
+    new accountSigning: sskey;
+    new accountAgreement: askey;
+    in(c, (generation: bitstring, predecessor: bitstring));
+    let account = accountTranscript(id, aid, generation, predecessor, spk(accountSigning), apk(accountAgreement)) in
+    out(c, account);
+    !Installation(id, aid, account, accountSigning, accountAgreement)
+  ).
