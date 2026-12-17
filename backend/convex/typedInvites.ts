@@ -60,7 +60,7 @@ const command = v.object({
 
 /** The first packet binds the joining device. Retries can only replay the same bytes.
  * Neither these records nor a successful upload authorize an encryption key. */
-function transition(
+export function transition(
   current: TypedRoute, { step, packet, device_id }: Infer<typeof command>, inviter: boolean,
 ): TypedRoute {
   const expected = inviter ? current.inviter_device_id : current.joiner_device_id;
