@@ -32,7 +32,7 @@ nonisolated extension TypedInvitation {
             packet = Data(output[..<32])
             confirmation = peer == nil ? nil : Data(output[32..<96])
             authenticatedKey = tag == nil ? nil : HKDF<SHA256>.deriveKey(
-                inputKeyMaterial: SymmetricKey(data: Data(output[96...])), salt: context,
+                inputKeyMaterial: SymmetricKey(data: output[96...]), salt: context,
                 info: Data("no.paeonia.typed-invitation.1".utf8), outputByteCount: 32
             )
             #else
