@@ -451,7 +451,6 @@ declare const fullApi: ApiFromModules<{
   lookBack: typeof lookBack;
   media: typeof media;
   memberStatus: typeof memberStatus;
-  memberStatusWeather: typeof memberStatusWeather;
   memories: typeof memories;
   mindMeld: typeof mindMeld;
   moderation: typeof moderation;
