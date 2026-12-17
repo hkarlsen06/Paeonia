@@ -146,8 +146,8 @@ nonisolated struct BoardProtectionTests {
         #expect(throws: ContentProtectionError.malformed) { try protect(.move, noNumber, pair.alice) }
         let blank = try protect(.move, base.merging(["p_stake": "   "]) { _, new in new }, pair.alice)
         #expect(blank["p_stake"] == nil && blank["p_game_number"] == nil)
-        let plain = try protect(.move, base, pair.alice)
-        #expect(plain["p_stake"] == nil && plain["p_game_number"] == nil)
+        let unstaked = try protect(.move, base, pair.alice)
+        #expect(unstaked["p_stake"] == nil && unstaked["p_game_number"] == nil)
         pair.alice.lock()
         #expect(throws: ContentProtectionError.locked) {
             try protect(.move, base.merging(["p_stake": "Dinner"]) { _, new in new }, pair.alice)
