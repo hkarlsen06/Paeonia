@@ -36,11 +36,15 @@ struct DailyQuestionHomeView: View {
         if family == .systemSmall {
             status(state)
         } else {
-            HStack(alignment: .top, spacing: 14) {
+            // With the largest text, as on an iPad, the names can't always sit beside the status without
+            // cutting one of them off. The status alone still says who has answered.
+            ViewThatFits(in: .vertical) {
+                HStack(alignment: .top, spacing: 14) {
+                    status(state)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    people(state)
+                }
                 status(state)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                people(state)
-                    .frame(width: 112)
             }
         }
     }
@@ -56,7 +60,8 @@ struct DailyQuestionHomeView: View {
                 .foregroundStyle(.paeoniaWidgetTextPrimary)
                 .lineLimit(4)
                 .minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
+                // Takes the free height itself, so no spacing around a spacer eats the room a second line needs.
+                .frame(maxHeight: .infinity, alignment: .topLeading)
             if let action = action(state) {
                 HomeWidgetActionPill(title: action)
             }
@@ -64,19 +69,21 @@ struct DailyQuestionHomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Who has answered, for the medium size.
+    /// Who has answered, for the medium size. The box is as wide as its names, up to half the widget,
+    /// so "Your partner" fits on one line. A name wider than that wraps.
     private func people(_ state: LockScreenQuestionState) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             person(name: String(localized: .widgetHomeQuestionYou), answered: state.meAnswered)
             person(name: partnerName, answered: state.partnerAnswered)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 12)
+        .frame(minWidth: 112, maxHeight: .infinity, alignment: .leading)
         .background(Color.paeoniaWidgetTextPrimary.paeoniaShade(.faint), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func person(name: String, answered: Bool) -> some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: answered ? "checkmark.circle.fill" : "circle.dotted")
                 .font(.body)
                 .foregroundStyle(answered ? Color.paeoniaWidgetAccentPrimary : Color.paeoniaWidgetTextSecondary)
@@ -85,7 +92,7 @@ struct DailyQuestionHomeView: View {
             Text(name)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.paeoniaWidgetTextPrimary)
-                .lineLimit(1)
+                .lineLimit(2)
         }
     }
 
