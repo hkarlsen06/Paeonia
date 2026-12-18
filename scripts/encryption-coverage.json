@@ -18,7 +18,8 @@
       "encryption_devices": {
         "export": "excluded",
         "metadata": [
-          "user_id", "archive_id", "id", "signing_key", "agreement_key", "certificate", "created_at", "revoked_at?"
+          "user_id", "archive_id", "id", "signing_key", "agreement_key", "certificate", "created_at", "revoked_at?",
+          "signed_out_at?"
         ]
       },
       "encryption_requests": {
@@ -1654,6 +1655,8 @@
         "scope:literal(history,personal,released)"
       ]
     },
+    "encryption.resume_device": {"kind": "mutation", "proof": ["proof"], "metadata": ["device_id", "archive_id"]},
+    "encryption.sign_out_device": {"kind": "mutation", "proof": ["proof"], "metadata": ["device_id", "archive_id"]},
     "exquisiteCorpse.ensure_exquisite_corpse_game": {"kind": "mutation", "proof": ["p_reader?"]},
     "exquisiteCorpse.get_exquisite_corpse": {"kind": "query", "proof": ["p_reader?"]},
     "exquisiteCorpse.get_exquisite_corpse_figure": {"kind": "query", "proof": ["p_reader?"], "metadata": ["p_figure_id"]},

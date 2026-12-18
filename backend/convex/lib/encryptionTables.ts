@@ -53,6 +53,10 @@ export const encryptionTables = {
     ...certificate.fields,
     created_at: v.string(),
     revoked_at: v.optional(v.string()),
+    // Set by the installation's own signed sign-out and cleared when it signs
+    // in again. It only hides the row from the owner's list. Unlike
+    // `revoked_at`, the certificate still verifies the current relationship key.
+    signed_out_at: v.optional(v.string()),
   })
     .index("by_uuid", ["id"])
     .index("by_user_id", ["user_id"])

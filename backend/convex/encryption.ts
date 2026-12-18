@@ -5,7 +5,7 @@ import { mutation } from "./lib/functions";
 import { findCurrentCouple, hasRelationshipBlock, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
-import { getByUuid, type ReaderCtx } from "./lib/db";
+import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
 import {
   activeEncryptionDevice, currentOwnerBackup, decoded, encryptionAccount, refuseEncryption, verifySignature,
 } from "./lib/encryption";
@@ -39,8 +39,10 @@ async function directory(ctx: ReaderCtx, userId: string, own: boolean) {
   // signed accounts can still be opened, but cannot prove a restore command.
   const receipt = current?.installation;
   const complete = receipt && (receipt.kind !== "released" || receipt.request_hash !== undefined);
+  const signedOut = devices.flatMap((device) => device.signed_out_at ? [device.id] : []);
   return {
     user_id: userId,
+    ...(own && signedOut.length ? { signed_out: signedOut } : {}),
     ...(own && complete ? { installation: receipt } : {}),
     ...(own && current?.history_id ? { history_id: current.history_id } : {}),
     ...(own && current?.history_update ? { history_update: current.history_update.receipt } : {}),
@@ -50,9 +52,37 @@ async function directory(ctx: ReaderCtx, userId: string, own: boolean) {
       ...(account.superseded_at ? { superseded_at: account.superseded_at } :
         own ? currentOwnerBackup(account) : {}),
     })),
-    devices: devices.map(({ _id, _creationTime, ...device }) => device),
+    devices: devices.map(({ _id, _creationTime, signed_out_at, ...device }) => device),
   };
 }
+
+/** The installation signs this itself, so a login without its keys cannot
+ * hide a device. Signing out keeps the keys on that device, so the same
+ * person can sign in there again and `resume_device` lists it again. */
+async function markSignedOut(
+  ctx: WriterCtx, args: { device_id: string; archive_id: string; proof: string }, signedOut: boolean,
+) {
+  const userId = await userForWrite(ctx);
+  const device = await activeEncryptionDevice(ctx, userId, uuidArg(args.device_id), uuidArg(args.archive_id));
+  const message = [signedOut ? "signout1" : "resume1", userId, device.archive_id, device.id].join(".");
+  await verifySignature(device.signing_key, message, args.proof);
+  if (Boolean(device.signed_out_at) !== signedOut) {
+    await ctx.db.patch(device._id, { signed_out_at: signedOut ? nowIso() : undefined });
+  }
+  return null;
+}
+
+const presence = { device_id: v.string(), archive_id: v.string(), proof: v.string() };
+
+export const sign_out_device = mutation({
+  args: presence,
+  handler: (ctx, args) => markSignedOut(ctx, args, true),
+});
+
+export const resume_device = mutation({
+  args: presence,
+  handler: (ctx, args) => markSignedOut(ctx, args, false),
+});
 
 /** Discovery only. A client must authenticate these keys independently before using them. */
 export const directory_state = query({
