@@ -53,7 +53,7 @@ If the first sample takes a minute or someone needs coaching, fix the step that 
 
 ## Prepare App Review Information
 
-Verify both email addresses reach one isolated inbox and sign in to different Paeonia accounts. Put only Alex's invitation in the inbox before the review. Replace unused invitations before they expire. Check the partner and inbox throughout review.
+Use the [review inbox](../../scripts/review-inbox/README.md) at https://review.paeonia.no. Verify both email addresses reach it and sign in to different Paeonia accounts. Put only Alex's invitation in the inbox before the review. Replace unused invitations before they expire. Check the partner and inbox throughout review.
 
 [Apple asks for a demo account with an expired subscription](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review/). Mark `expiredSandboxSubscription` only after checking the reserved buyer's expired sandbox transaction.
 

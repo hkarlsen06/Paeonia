@@ -1,0 +1,15 @@
+name = "paeonia-review-inbox"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+routes = [{ pattern = "review.paeonia.no", custom_domain = true }]
+
+[vars]
+DOMAIN = "review.paeonia.no"
+
+[[kv_namespaces]]
+binding = "MAIL"
+id = "e266cd9cdd644c1d95b214853c057d55"
+
+# Secrets, set with `scripts/wrangler secret put <NAME>` from this directory:
+# ACCOUNTS     JSON object of login names and passwords, such as {"appreview": "..."}
+# ADMIN_TOKEN  bearer token for /admin/messages, which adds Alex's invitation and lists messages
