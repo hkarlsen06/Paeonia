@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -55,6 +56,29 @@ test('credentials get a private temporary copy and read-only calls keep their wr
     if (before === undefined) delete process.env.ASC_PRIVATE_KEY_PATH;
     else process.env.ASC_PRIVATE_KEY_PATH = before;
     await rm(temporary, { recursive: true, force: true });
+  }
+});
+
+test('web commands keep the keychain that holds the Apple web session', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'paeonia-asc-web-'));
+  try {
+    for (const name of ['scripts/asc.mjs', 'scripts/lib/app-store-connect.mjs', 'ios/app-store/config.json']) {
+      await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
+      await copyFile(path.join(root, name), path.join(dir, name));
+    }
+    await writeFile(path.join(dir, 'ios/app-store/test-key.p8'), 'test key');
+    await writeFile(path.join(dir, 'ios/app-store/.env'), 'ASC_PRIVATE_KEY_PATH=test-key.p8\n');
+    const { cliVersion } = JSON.parse(await readFile(path.join(root, 'ios/app-store/config.json'), 'utf8'));
+    const fake = path.join(dir, 'asc');
+    await writeFile(fake, `#!/bin/sh\n[ "$1" = version ] && { echo ${cliVersion}; exit 0; }\n`
+      + 'echo "bypass=${ASC_BYPASS_KEYCHAIN:-unset} key=${ASC_PRIVATE_KEY_PATH:-unset}"\n', { mode: 0o755 });
+    const env = { ...process.env, ASC_BIN: fake };
+    for (const name of ['ASC_BYPASS_KEYCHAIN', 'ASC_PRIVATE_KEY_PATH', 'ASC_KEY_ID', 'ASC_ISSUER_ID']) delete env[name];
+    const run = (...args) => execFileSync(process.execPath, ['scripts/asc.mjs', ...args], { cwd: dir, env, encoding: 'utf8' });
+    assert.match(run('--read-only', 'apps', 'list'), /bypass=1 key=\/.+AuthKey\.p8/);
+    assert.match(run('web', 'privacy', 'pull'), /bypass=unset key=unset/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

@@ -48,6 +48,6 @@ After [rendering the films](../../video/README.md), copy each full-quality `paeo
 
 ## Direct CLI
 
-`bun run asc <command>` uses the pinned CLI and the same credentials, and permits writes. It hides the Apple web session, because the API key makes it set `ASC_BYPASS_KEYCHAIN`, so run `asc web …` commands with the pinned `asc` directly. The wrapper redirects common submission commands to the review workflow. For read-only diagnostics put the global flag first: `bun run asc --read-only apps list --bundle-id no.paeonia.app`.
+`bun run asc <command>` uses the pinned CLI and the same credentials, and permits writes. `bun run asc web …` uses the Apple web session from `asc web auth login` instead of the API key. The wrapper redirects common submission commands to the review workflow. For read-only diagnostics put the global flag first: `bun run asc --read-only apps list --bundle-id no.paeonia.app`.
 
 Verify changes to the helpers with `node --test scripts/test-app-store.mjs scripts/test-app-review.mjs` and `bun run app-store:validate`.
