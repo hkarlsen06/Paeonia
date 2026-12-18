@@ -27,6 +27,10 @@ final class EncryptionAccess {
     typealias PrepareHistory = @MainActor (EncryptionIdentity, EncryptionAccessState) async throws -> Void
     @ObservationIgnored private var prepareHistory: PrepareHistory?
     @ObservationIgnored private var hasSeenDirectory = false
+    /// The `lastChecked` the last reopen started from. A reopen that never reaches the server
+    /// leaves `lastChecked` unchanged, so the idle gate waits instead of retrying in a loop.
+    /// The directory feed, returning to the app and Try again still check meanwhile.
+    @ObservationIgnored private var reopenedAfter: Date??
     private let encryption: PaeoniaEncryption
     private let approvals: OfflineApprovalStore
 
@@ -68,6 +72,7 @@ final class EncryptionAccess {
 
     func close() {
         lastChecked = nil
+        reopenedAfter = nil
         needsConnection = false
         deferredRecoveryDevice = nil
         generation = UUID()
@@ -333,7 +338,9 @@ extension EncryptionAccess {
     /// so the gate can call it each time a check ends.
     func reopenIfLocked() async {
         guard userID != nil, !isWorking, state.phase == .ready, offlineMembership == nil,
-              let identity = activeIdentity, (try? encryption.requireOnlineIdentity()) != identity else { return }
+              let identity = activeIdentity, (try? encryption.requireOnlineIdentity()) != identity,
+              reopenedAfter != .some(lastChecked) else { return }
+        reopenedAfter = .some(lastChecked)
         await perform(.refresh)
     }
 

@@ -77,6 +77,19 @@ struct EncryptionLeaveJourneyTests {
         await reopened.reopenIfLocked()
         #expect(reopened.lastChecked == checked)
 
+        // Offline, a failed reopen leaves the check reading ready. The idle gate asks again,
+        // and waits for a check that reaches the server instead of retrying in a loop.
+        await link.network.setOffline(true)
+        try phone.encryption.purge()
+        await reopened.reopenIfLocked()
+        #expect(reopened.needsConnection)
+        let offlineCalls = await link.network.directoryCalls
+        await reopened.reopenIfLocked()
+        #expect(await link.network.directoryCalls == offlineCalls)
+        await link.network.setOffline(false)
+        await reopened.perform(.refresh)
+        #expect(relaunch.keysOpen(reopened, for: bob))
+
         // A removal stays a removal, even when a purge interrupts the check that finds it.
         await Self.change(pair.server) { $0.people[bob] = Self.revokingDevices(of: $0.people[bob]) }
         await link.hold.arm()
@@ -195,9 +208,11 @@ private nonisolated struct ServerLink: EncryptionRemote {
     let phone: RestorePhone
     let encryption: PaeoniaEncryption
     let hold = Hold()
+    let network = Network()
 
     func directory() async throws -> EncryptionDirectory {
         let generation = encryption.accessGeneration
+        try await network.call()
         await hold.passIfArmed()
         let directory = await phone.directory()
         guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
@@ -235,6 +250,19 @@ private nonisolated struct HeldPurger: LocalPrivateContentPurging {
     ) async throws {
         if group == .sealedOperations { await sealing.passIfArmed() }
         try await live.removePrivateFiles(group, ownerUserID: ownerUserID, scope: scope)
+    }
+}
+
+/// Counts directory reads and fails them like a phone without a connection.
+private actor Network {
+    private(set) var directoryCalls = 0
+    private var offline = false
+
+    func setOffline(_ value: Bool) { offline = value }
+
+    func call() throws {
+        directoryCalls += 1
+        if offline { throw URLError(.notConnectedToInternet) }
     }
 }
 
