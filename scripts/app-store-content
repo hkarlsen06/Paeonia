@@ -2,6 +2,12 @@
 # Fills the test couple's account on this worktree's local backend with made-up
 # content for App Store screenshots, in English or Norwegian.
 #
+# Its account steps no longer work: they write plaintext, which the backend has
+# refused since encryption enforcement (42501 "verified encryption required").
+# The 2026-12-18 App Store set was seeded by typing the content through the app
+# on two simulators signed in as the two accounts, then setting the streak, the
+# games' play count and the drawing time in the local database.
+#
 #   scripts/app-store-content --locale en|nb [--drawing <file.pkdrawing>]
 #       [--drawing-canvas-side 320] [--drawing-strokes N --drawing-points N
 #        --drawing-bounds x,y,width,height] [--partner-answer-only | --chat-only | --question-film]

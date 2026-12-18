@@ -2,7 +2,8 @@
 """Capture App Store PNGs from the real app on the test couple's seeded account.
 
 Run from the repository root after scripts/local-backend, scripts/app-store-content
-and scripts/sim-sign-in, with the simulator signed in as Hjalmar:
+and scripts/sim-sign-in, with the simulator signed in as Hjalmar. scripts/app-store-content
+can no longer seed the account steps; its header says how the current set was seeded.
 
     python3 scripts/capture-app-store-screenshots.py --locale en-US --ids ids.json \\
         --agent-device "<agent-device command with its --platform, --udid, --config and --session flags>" \\
