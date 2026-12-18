@@ -8,7 +8,8 @@ import Testing
 /// Bob leaves Alice on his phone. The server keeps naming the ended couple in his access
 /// snapshot, while his device directory drops it, so his keys belong to no couple. He gets
 /// the unpaired app back right away and after a relaunch, and only a real removal says
-/// this phone was removed.
+/// this phone was removed. A relationship purge locks the keys twice: first with the
+/// offline approval, then again when it deletes sealed retries.
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil))
 struct EncryptionLeaveJourneyTests {
@@ -43,7 +44,8 @@ struct EncryptionLeaveJourneyTests {
         #expect(access.issue == nil)
         #expect(model.keysOpen(access, for: bob))
 
-        // A relaunch purges the ended couple again while the first check reads the directory.
+        // A relaunch purges the ended couple again. Its first lock drops the first check's
+        // reply, and its second lock drops the reply of the check that follows.
         await model.syncService.stop()
         phone.encryption.lock()
         let relaunch = try phone.model(owner: bob, access: [left])
@@ -51,20 +53,36 @@ struct EncryptionLeaveJourneyTests {
         await link.hold.arm()
         let check = Task { await reopened.open(user: bob) { nil } }
         await link.hold.waitUntilHeld()
-        await relaunch.start()
+        await phone.sealing.arm()
+        let launch = Task { await relaunch.start() }
+        await phone.sealing.waitUntilHeld()
+        await link.hold.arm()
+        await link.hold.release()
+        await link.hold.waitUntilHeld()
+        await phone.sealing.release()
+        await launch.value
         await link.hold.release()
         await check.value
         #expect(relaunch.state == .unpaired)
         #expect(reopened.issue == nil)
         #expect(relaunch.keysOpen(reopened, for: bob))
 
+        // A purge that locks the keys after the check opened them leaves it reading ready.
+        // The gate checks again, and does nothing while the keys are open.
+        try phone.encryption.purge()
+        #expect(!relaunch.keysOpen(reopened, for: bob))
+        await reopened.reopenIfLocked()
+        #expect(relaunch.keysOpen(reopened, for: bob))
+        let checked = reopened.lastChecked
+        await reopened.reopenIfLocked()
+        #expect(reopened.lastChecked == checked)
+
         // A removal stays a removal, even when a purge interrupts the check that finds it.
         await Self.change(pair.server) { $0.people[bob] = Self.revokingDevices(of: $0.people[bob]) }
         await link.hold.arm()
         let removal = Task { await reopened.perform(.refresh) }
         await link.hold.waitUntilHeld()
-        try phone.approvals.invalidate()
-        phone.encryption.lock()
+        try phone.encryption.purge()
         await link.hold.release()
         _ = await removal.value
         #expect(reopened.issue == .revoked)
@@ -118,6 +136,8 @@ private final class LeavePhone {
     let approvals: OfflineApprovalStore
     let records: PaeoniaLocalStore
     let owners = InMemoryRootDeviceOwnerStore()
+    /// Holds a purge before it deletes sealed retries, the step that locks the keys again.
+    let sealing = Hold()
 
     init() throws {
         encryption = PaeoniaEncryption(retries: ContentRetryStore(directory: root.appending(path: "SealedOperations")))
@@ -143,12 +163,12 @@ private final class LeavePhone {
         let defaults = try #require(UserDefaults(suiteName: suite))
         let purger = LocalPrivacyPurgeService(
             recordStore: SwiftDataLocalPrivacyRecordStore(container: records.container),
-            privateContentPurger: LiveLocalPrivateContentPurger(
+            privateContentPurger: HeldPurger(live: LiveLocalPrivateContentPurger(
                 widgetSync: NoOpWidgetCanvasSync(), widgetCanvas: widgets.makeService(sharedDefaults: defaults),
                 partnerAvatar: nil, dailyAnswerMediaCache: nil, memoryMediaCache: nil, videoFileCache: nil,
                 profilePhotoCache: nil, temporaryDirectory: root, encryption: encryption, offlineApprovals: approvals,
                 mediaUploads: EncryptedMediaUploadStore(directory: root.appending(path: "EncryptedMediaUploads"))
-            ),
+            ), sealing: sealing),
             entityIndex: FakeSpotlightIndex(),
             retryStore: UserDefaultsLocalPrivacyPurgeRetryStore(defaults: defaults),
             automaticallyRetry: false
@@ -174,7 +194,7 @@ private final class LeavePhone {
 private nonisolated struct ServerLink: EncryptionRemote {
     let phone: RestorePhone
     let encryption: PaeoniaEncryption
-    let hold = DirectoryHold()
+    let hold = Hold()
 
     func directory() async throws -> EncryptionDirectory {
         let generation = encryption.accessGeneration
@@ -201,8 +221,25 @@ private nonisolated struct ServerLink: EncryptionRemote {
     func enroll(_ enrollment: DeviceEnrollment) throws { try phone.enroll(enrollment) }
 }
 
-/// Holds the next directory read open until the test releases it.
-private actor DirectoryHold {
+/// The app's purge, held before it deletes sealed retries.
+private nonisolated struct HeldPurger: LocalPrivateContentPurging {
+    let live: LiveLocalPrivateContentPurger
+    let sealing: Hold
+
+    func purge(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) async {
+        await live.purge(ownerUserID: ownerUserID, scope: scope)
+    }
+
+    func removePrivateFiles(
+        _ group: LocalPrivateFileGroup, ownerUserID: UUID, scope: LocalPrivacyPurgeScope
+    ) async throws {
+        if group == .sealedOperations { await sealing.passIfArmed() }
+        try await live.removePrivateFiles(group, ownerUserID: ownerUserID, scope: scope)
+    }
+}
+
+/// Holds the next pass open until the test releases it.
+private actor Hold {
     private var armed = false
     private var holding = false
     private var started: CheckedContinuation<Void, Never>?

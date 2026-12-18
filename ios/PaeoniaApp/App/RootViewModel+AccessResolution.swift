@@ -382,8 +382,9 @@ extension RootViewModel {
             inFlightAccessPrivacyPurge = nil
         }
         // The purge locked this phone's keys, but the encryption check still holds its
-        // last answer. Check again so the person who stays signed in gets them back.
-        if authService is ClerkAuthService, generation == accessResolutionGeneration {
+        // last answer. Check again so the person who stays signed in gets them back,
+        // even when a newer resolution took over. Sign-out closes the check first.
+        if authService is ClerkAuthService {
             Task { await EncryptionAccess.shared.perform(.refresh) }
         }
     }

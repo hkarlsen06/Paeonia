@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Covers the app while this device can't open the couple's protected things yet:
 /// first setup, getting back in on a new device, and the check between partners.
-/// The root shows it for every phase except `.ready`.
+/// The root shows it for every phase except `.ready`, and for a ready check whose keys
+/// a privacy purge locked.
 struct EncryptionGateView: View {
     let access: EncryptionAccess
     let signOut: () async -> Void
@@ -10,6 +11,10 @@ struct EncryptionGateView: View {
     var body: some View {
         EncryptionGateContent(model: EncryptionScreenModel(access: access), signOut: signOut)
         .encryptionIssueBanner(access)
+        .onChange(of: access.state.phase == .ready && !access.isWorking, initial: true) { _, idle in
+            // Outside the view's task, so the check survives the gate closing when it succeeds.
+            if idle { Task { await access.reopenIfLocked() } }
+        }
     }
 }
 

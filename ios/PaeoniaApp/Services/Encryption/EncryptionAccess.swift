@@ -195,6 +195,7 @@ final class EncryptionAccess {
 
     private func resolve(_ action: EncryptionAction, user: UUID, token: UUID) async -> EncryptionAccessIssue? {
         let ticket = approvals.generation
+        let keys = encryption.accessGeneration
         // A failed history step locks on its own. That lock must not restart the check.
         var preparing = false
         do {
@@ -213,7 +214,7 @@ final class EncryptionAccess {
             return nil
         } catch {
             guard generation == token else { return .unavailable }
-            if !preparing, action.isRefresh, approvals.generation != ticket {
+            if !preparing, action.isRefresh, approvals.generation != ticket || droppedByLock(error, since: keys) {
                 return checkAgain(after: action, token: token)
             }
             let failure = handle(error, action: action)
@@ -318,6 +319,22 @@ extension EncryptionAccess {
         guard action.isRefresh, generation == token else { return .unavailable }
         needsRefresh = true
         return nil
+    }
+
+    /// A relationship purge locks the keys twice. Only the first lock also clears the
+    /// offline approval, so the key generation is what shows the client dropped this reply.
+    private func droppedByLock(_ error: any Error, since keys: UInt64) -> Bool {
+        guard case ContentProtectionError.revoked = error else { return false }
+        return encryption.accessGeneration != keys
+    }
+
+    /// A privacy purge can lock the keys after a check opened them, which hides content
+    /// while the check still reads ready. Check again. Open keys make this do nothing,
+    /// so the gate can call it each time a check ends.
+    func reopenIfLocked() async {
+        guard userID != nil, !isWorking, state.phase == .ready, offlineMembership == nil,
+              let identity = activeIdentity, (try? encryption.requireOnlineIdentity()) != identity else { return }
+        await perform(.refresh)
     }
 
     private func readOfflineIfEligible(ticket: UInt64) async {
