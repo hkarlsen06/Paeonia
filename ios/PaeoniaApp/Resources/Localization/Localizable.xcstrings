@@ -47196,13 +47196,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Locations, hearts, call history, nicknames and recaps don't come back."
+            "value" : "Locations, hearts, nicknames and recaps don't come back."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Posisjoner, hjerter, anropslogg, kallenavn og tilbakeblikk kommer ikke tilbake."
+            "value" : "Posisjoner, hjerter, kallenavn og tilbakeblikk kommer ikke tilbake."
           }
         }
       }
