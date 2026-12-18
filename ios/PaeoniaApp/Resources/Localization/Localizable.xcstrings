@@ -35560,7 +35560,7 @@
       }
     },
     "home.visit.dateRange" : {
-      "comment" : "Dates on the Us tab visit card, such as 31 Dec to 3 Jan. %1$@ is the first day and %2$@ the last, each a day and a short month, with the year when the visit is a year or more away.",
+      "comment" : "Dates on the Us tab visit card, such as 31 Dec to 3 Jan. %1$@ is the first day and %2$@ the last. Within one month only one of them has the month, such as 20 to 23 Mar or Mar 20 to 23. They have the year when the visit is a year or more away.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
