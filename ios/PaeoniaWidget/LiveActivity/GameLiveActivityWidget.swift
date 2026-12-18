@@ -3,8 +3,8 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// The partner's game on the Lock Screen and in the Dynamic Island. It names the partner, the game
-/// and whose turn it is, opens that game, and shows nothing of the game itself. The views are in
+/// The partner's game on the Lock Screen and in the Dynamic Island. It says the game and whose turn
+/// it is, opens that game, and shows nothing of the game itself. The views are in
 /// GameLiveActivityViews.swift.
 struct GameLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
@@ -43,7 +43,7 @@ struct GameLiveActivityWidget: Widget {
         } compactLeading: {
             GameLiveActivityIcon(content: content, size: 24, speaksTitle: true)
         } compactTrailing: {
-            GameLiveActivityCompactName(content: content)
+            GameLiveActivityCompactStatus(content: content)
         } minimal: {
             GameLiveActivityIcon(content: content, size: 24, speaksTitle: true)
         }
@@ -54,7 +54,7 @@ struct GameLiveActivityWidget: Widget {
 
 private extension GameLiveActivityContent {
     init(_ context: ActivityViewContext<GameLiveActivityAttributes>) {
-        self.init(attributes: context.attributes, state: context.state, isStale: context.isStale)
+        self.init(state: context.state, isStale: context.isStale)
     }
 
     var url: URL? {
@@ -63,7 +63,7 @@ private extension GameLiveActivityContent {
 }
 
 private extension GameLiveActivityAttributes {
-    static let preview = GameLiveActivityAttributes(activityID: "preview", partnerName: "Robin")
+    static let preview = GameLiveActivityAttributes(activityID: "preview")
 }
 
 private extension GameLiveActivityAttributes.ContentState {
@@ -87,6 +87,7 @@ private extension GameLiveActivityAttributes.ContentState {
 } contentStates: {
     GameLiveActivityAttributes.ContentState.mindMeld
     GameLiveActivityAttributes.ContentState.yourTurn
+    GameLiveActivityAttributes.ContentState.theirTurn
     GameLiveActivityAttributes.ContentState.ended
 }
 

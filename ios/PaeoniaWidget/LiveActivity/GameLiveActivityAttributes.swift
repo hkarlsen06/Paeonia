@@ -46,6 +46,4 @@ nonisolated struct GameLiveActivityAttributes: ActivityAttributes {
 
     /// The server's id for this activity. The phone registers the activity's push token under it.
     var activityID: String
-    /// What this person calls their partner. Empty when the partner has no name.
-    var partnerName: String
 }

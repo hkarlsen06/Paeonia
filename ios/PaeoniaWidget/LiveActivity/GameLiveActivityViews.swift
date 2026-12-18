@@ -6,17 +6,15 @@ import SwiftUI
 // in the `live-activity-views` scenario, because simulator screenshots do not draw the island.
 
 /// What every presentation shows. An ended or stale activity no longer says the partner is there,
-/// and no longer says whose turn it is.
+/// and no longer says whose turn it is. It never names the partner: the words say they and them
+/// (de and dem in Bokmål).
 struct GameLiveActivityContent {
-    let partnerName: String
     let game: GameLiveActivityAttributes.Game
     let isPlaying: Bool
     /// Whose turn it is, or `none` once the activity ended or went stale.
     let turn: GameLiveActivityAttributes.Turn
 
-    init(attributes _: GameLiveActivityAttributes, state: GameLiveActivityAttributes.ContentState, isStale: Bool) {
-        // An older activity can outlive the session and its access to the partner's name.
-        partnerName = String(localized: .widgetLiveActivityPartnerFallback)
+    init(state: GameLiveActivityAttributes.ContentState, isStale: Bool) {
         game = state.gameKind
         isPlaying = state.phase == .playing && !isStale
         turn = isPlaying ? state.turn : .none
@@ -25,12 +23,12 @@ struct GameLiveActivityContent {
     var title: LocalizedStringResource {
         let gameName = String(localized: game.name)
         guard isPlaying else {
-            return .widgetLiveActivityWasPlaying(partnerName, gameName)
+            return .widgetLiveActivityWasPlaying(gameName)
         }
         switch turn {
         case .yours: return .widgetLiveActivityYourTurn
-        case .theirs: return .widgetLiveActivityWaitingFor(partnerName)
-        case .none: return .widgetLiveActivityPlaying(partnerName, gameName)
+        case .theirs: return .widgetLiveActivityWaitingFor
+        case .none: return .widgetLiveActivityPlaying(gameName)
         }
     }
 
@@ -39,9 +37,21 @@ struct GameLiveActivityContent {
             return .widgetLiveActivityOpenToCheck
         }
         switch turn {
-        case .yours: return .widgetLiveActivityGameWith(String(localized: game.name), partnerName)
+        case .yours: return .widgetLiveActivityGameWith(String(localized: game.name))
         case .theirs: return game.name
         case .none: return .widgetLiveActivityJoin
+        }
+    }
+
+    /// The short text at the right of the compact island, or nil once the partner may have left.
+    var compactStatus: LocalizedStringResource? {
+        guard isPlaying else {
+            return nil
+        }
+        switch turn {
+        case .yours: return .widgetLiveActivityYourTurn
+        case .theirs: return .widgetLiveActivityTheirTurn
+        case .none: return .widgetLiveActivityJoinShort
         }
     }
 
@@ -156,26 +166,23 @@ struct GameLiveActivityBadge: View {
     }
 }
 
-/// The trailing part of the compact island: the partner's name, or "Your turn" when it is.
-struct GameLiveActivityCompactName: View {
+/// The trailing part of the compact island: "Your turn", "Their turn" or "Join". Nothing once the
+/// partner may have left, where the dimmed icon is the whole island.
+struct GameLiveActivityCompactStatus: View {
     let content: GameLiveActivityContent
 
     var body: some View {
-        label
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(
-                content.isPlaying ? PaeoniaBrandColors.accent : PaeoniaBrandColors.textSecondary
-            )
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .allowsTightening(true)
-            .frame(maxWidth: 72)
-            // The icon beside it already says the whole line.
-            .accessibilityHidden(true)
-    }
-
-    private var label: Text {
-        content.turn == .yours ? Text(.widgetLiveActivityYourTurn) : Text(content.partnerName)
+        if let status = content.compactStatus {
+            Text(status)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(PaeoniaBrandColors.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .allowsTightening(true)
+                .frame(maxWidth: 72)
+                // The icon beside it already says the whole line.
+                .accessibilityHidden(true)
+        }
     }
 }
 

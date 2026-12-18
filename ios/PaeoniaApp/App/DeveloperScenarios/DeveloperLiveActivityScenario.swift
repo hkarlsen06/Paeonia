@@ -50,7 +50,7 @@
       let touring = DeveloperScenarioLaunch.destination() == .tour
       if !touring { await endAll() }
       let activity = try? Activity.request(
-        attributes: GameLiveActivityAttributes(activityID: UUID().uuidString, partnerName: "Robin"),
+        attributes: GameLiveActivityAttributes(activityID: UUID().uuidString),
         content: ActivityContent(state: .init(gameKind: game, phase: .playing, turn: .none), staleDate: nil),
         pushType: nil
       )

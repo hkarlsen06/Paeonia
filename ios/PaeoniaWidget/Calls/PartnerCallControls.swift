@@ -33,8 +33,8 @@ struct PartnerVideoCallControl: ControlWidget {
     }
 }
 
-/// The control's label, with the partner's short name from the snapshot the Lock Screen widgets
-/// read. Without a partner, such as after sign-out, it says to open Paeonia, which is what a tap does.
+/// The control's label: "Call them" while the snapshot the Lock Screen widgets read says there is a
+/// partner. Without one, such as after sign-out, it says to open Paeonia, which is what a tap does.
 struct PartnerCallControlLabel: ControlValueProvider {
     let video: Bool
 
@@ -44,10 +44,11 @@ struct PartnerCallControlLabel: ControlValueProvider {
 
     func currentValue() async throws -> String {
         await LockScreenStateService.refreshWithinDeadline()
-        guard let name = LockScreenStateService.loadCache()?.snapshot.partner?.shortName else {
+        // The cache exists only while the person has an active couple.
+        guard LockScreenStateService.loadCache() != nil else {
             return String(localized: video ? .widgetCallControlVideoNeedsApp : .widgetCallControlCallNeedsApp)
         }
-        return String(localized: video ? .widgetCallControlVideoNamed(name) : .widgetCallControlCallNamed(name))
+        return String(localized: video ? .widgetCallControlVideoPaired : .widgetCallControlCallPaired)
     }
 }
 #endif

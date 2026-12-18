@@ -94,24 +94,6 @@
         }
       }
     },
-    "widget.callControl.call.named" : {
-      "comment" : "Label of the control that calls the partner, in Control Center, on the Lock Screen and on the Action button. %@ is the partner's name or nickname.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ring %@"
-          }
-        }
-      }
-    },
     "widget.callControl.call.needsApp" : {
       "comment" : "Label of the control that calls the partner while Paeonia does not know the partner yet, such as after signing out. Tapping it opens Paeonia.",
       "extractionState" : "manual",
@@ -126,6 +108,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpne Paeonia for å ringe"
+          }
+        }
+      }
+    },
+    "widget.callControl.call.paired" : {
+      "comment" : "Label of the control that calls the partner, in Control Center, on the Lock Screen and on the Action button. Refers to the partner as them (Bokmål: dem).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call them"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring dem"
           }
         }
       }
@@ -166,24 +166,6 @@
         }
       }
     },
-    "widget.callControl.video.named" : {
-      "comment" : "Label of the control that starts a video call with the partner, in Control Center, on the Lock Screen and on the Action button. %@ is the partner's name or nickname.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video call %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Videosamtale med %@"
-          }
-        }
-      }
-    },
     "widget.callControl.video.needsApp" : {
       "comment" : "Label of the video call control while Paeonia does not know the partner yet, such as after signing out. Tapping it opens Paeonia.",
       "extractionState" : "manual",
@@ -198,6 +180,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpne Paeonia for videosamtale"
+          }
+        }
+      }
+    },
+    "widget.callControl.video.paired" : {
+      "comment" : "Label of the control that starts a video call with the partner, in Control Center, on the Lock Screen and on the Action button. Refers to the partner as them (Bokmål: dem).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video call them"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosamtale med dem"
           }
         }
       }
@@ -959,19 +959,19 @@
       }
     },
     "widget.liveActivity.gameWith" : {
-      "comment" : "Second line of the game Live Activity when it is this person's turn. First argument is the game's name, second is what the person calls their partner. Example: Four in a Row with Robin",
+      "comment" : "Second line of the game Live Activity when it is this person's turn. %@ is the game's name. Refers to the partner as them (Bokmål: dem). Example: Four in a Row with them",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ with %2$@"
+            "value" : "%@ with them"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ med %2$@"
+            "value" : "%@ med dem"
           }
         }
       }
@@ -1030,38 +1030,20 @@
         }
       }
     },
-    "widget.liveActivity.partnerFallback" : {
-      "comment" : "Used in the partner's game Live Activity when the partner has no name yet. Example: Your partner is playing Mind Meld",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your partner"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partneren din"
-          }
-        }
-      }
-    },
     "widget.liveActivity.playing" : {
-      "comment" : "Live Activity on the Lock Screen and in the Dynamic Island while the partner has a game open. First argument is what the person calls their partner, second is the game's name. Example: Robin is playing Mind Meld",
+      "comment" : "Live Activity on the Lock Screen and in the Dynamic Island while the partner has a game open. %@ is the game's name. Refers to the partner as they (Bokmål: de). Example: They're playing Mind Meld",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ is playing %2$@"
+            "value" : "They're playing %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ spiller %2$@"
+            "value" : "De spiller %@"
           }
         }
       }
@@ -1084,38 +1066,56 @@
         }
       }
     },
-    "widget.liveActivity.waitingFor" : {
-      "comment" : "Title of the game Live Activity when the game waits for the partner to move. The argument is what the person calls their partner. Example: Waiting for Robin",
+    "widget.liveActivity.theirTurn" : {
+      "comment" : "Very short text at the right of the compact Dynamic Island when the partner's game waits for the partner to move. Pairs with \"Your turn\". Keep it to one or two short words. Refers to the partner as their (Bokmål: deres).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for %@"
+            "value" : "Their turn"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Venter på %@"
+            "value" : "Deres tur"
+          }
+        }
+      }
+    },
+    "widget.liveActivity.waitingFor" : {
+      "comment" : "Title of the game Live Activity when the game waits for the partner to move. Refers to the partner as them (Bokmål: dem).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for them"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter på dem"
           }
         }
       }
     },
     "widget.liveActivity.wasPlaying" : {
-      "comment" : "Live Activity after it stopped updating, so the partner may have left the game. First argument is the partner's name, second is the game's name. Example: Robin was playing Mind Meld",
+      "comment" : "Live Activity after it stopped updating, so the partner may have left the game. %@ is the game's name. Refers to the partner as they (Bokmål: de). Example: They were playing Mind Meld",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ was playing %2$@"
+            "value" : "They were playing %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ spilte %2$@"
+            "value" : "De spilte %@"
           }
         }
       }

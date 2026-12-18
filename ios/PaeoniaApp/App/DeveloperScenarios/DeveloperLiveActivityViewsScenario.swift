@@ -3,7 +3,7 @@
 
   nonisolated extension DeveloperScenario {
     static let liveActivityViews = DeveloperScenario(
-      "live-activity-views", "Games · Robin's game Live Activity, every view",
+      "live-activity-views", "Games · The partner's game Live Activity, every view",
       "The production Lock Screen view and the compact, minimal and expanded Dynamic Island views, "
         + "playing with no turn, your turn, their turn, stale and ended, laid out on an ordinary screen",
       .games
@@ -14,8 +14,6 @@
   /// the Lock Screen and the Dynamic Island. Simulator screenshots do not draw the real island, so
   /// this is where a check sees the island views. It is not the real island.
   struct DeveloperLiveActivityViewsScenarioView: View {
-    private static let attributes = GameLiveActivityAttributes(activityID: "scenario", partnerName: "Robin")
-
     private struct Sample: Identifiable {
       let label: String
       let content: GameLiveActivityContent
@@ -58,11 +56,7 @@
       _ turn: GameLiveActivityAttributes.Turn,
       isStale: Bool
     ) -> GameLiveActivityContent {
-      GameLiveActivityContent(
-        attributes: attributes,
-        state: .init(gameKind: game, phase: phase, turn: turn),
-        isStale: isStale
-      )
+      GameLiveActivityContent(state: .init(gameKind: game, phase: phase, turn: turn), isStale: isStale)
     }
 
     private func lockScreen(_ content: GameLiveActivityContent) -> some View {
@@ -75,7 +69,7 @@
       HStack(spacing: 0) {
         GameLiveActivityIcon(content: content, size: 24, speaksTitle: true)
         Spacer(minLength: 96)
-        GameLiveActivityCompactName(content: content)
+        GameLiveActivityCompactStatus(content: content)
       }
       .padding(.horizontal, 8)
       .frame(width: 236, height: 37)

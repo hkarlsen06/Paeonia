@@ -18,10 +18,9 @@ nonisolated extension LocalizedStringResource {
     static var widgetLiveActivityJoinShort: LocalizedStringResource { widget("widget.liveActivity.joinShort") }
     static var widgetLiveActivityPlayShort: LocalizedStringResource { widget("widget.liveActivity.playShort") }
     static var widgetLiveActivityYourTurn: LocalizedStringResource { widget("widget.liveActivity.yourTurn") }
+    static var widgetLiveActivityTheirTurn: LocalizedStringResource { widget("widget.liveActivity.theirTurn") }
+    static var widgetLiveActivityWaitingFor: LocalizedStringResource { widget("widget.liveActivity.waitingFor") }
     static var widgetLiveActivityOpenToCheck: LocalizedStringResource { widget("widget.liveActivity.openToCheck") }
-    static var widgetLiveActivityPartnerFallback: LocalizedStringResource {
-        widget("widget.liveActivity.partnerFallback")
-    }
     static var widgetGameLudo: LocalizedStringResource { widget("widget.game.ludo") }
     static var widgetGameDrawAndGuess: LocalizedStringResource { widget("widget.game.drawAndGuess") }
     static var widgetGameConnectFour: LocalizedStringResource { widget("widget.game.connectFour") }
@@ -34,37 +33,28 @@ nonisolated extension LocalizedStringResource {
     static var widgetGameStoryChain: LocalizedStringResource { widget("widget.game.storyChain") }
     static var widgetGameExquisiteCorpse: LocalizedStringResource { widget("widget.game.exquisiteCorpse") }
 
-    static func widgetLiveActivityWaitingFor(_ arg1: String) -> LocalizedStringResource {
+    static func widgetLiveActivityGameWith(_ arg1: String) -> LocalizedStringResource {
         LocalizedStringResource(
-            "widget.liveActivity.waitingFor",
+            "widget.liveActivity.gameWith",
             defaultValue: "\(arg1)",
             table: "Localizable",
             bundle: widgetStrings
         )
     }
 
-    static func widgetLiveActivityGameWith(_ arg1: String, _ arg2: String) -> LocalizedStringResource {
-        LocalizedStringResource(
-            "widget.liveActivity.gameWith",
-            defaultValue: "\(arg1)\(arg2)",
-            table: "Localizable",
-            bundle: widgetStrings
-        )
-    }
-
-    static func widgetLiveActivityPlaying(_ arg1: String, _ arg2: String) -> LocalizedStringResource {
+    static func widgetLiveActivityPlaying(_ arg1: String) -> LocalizedStringResource {
         LocalizedStringResource(
             "widget.liveActivity.playing",
-            defaultValue: "\(arg1)\(arg2)",
+            defaultValue: "\(arg1)",
             table: "Localizable",
             bundle: widgetStrings
         )
     }
 
-    static func widgetLiveActivityWasPlaying(_ arg1: String, _ arg2: String) -> LocalizedStringResource {
+    static func widgetLiveActivityWasPlaying(_ arg1: String) -> LocalizedStringResource {
         LocalizedStringResource(
             "widget.liveActivity.wasPlaying",
-            defaultValue: "\(arg1)\(arg2)",
+            defaultValue: "\(arg1)",
             table: "Localizable",
             bundle: widgetStrings
         )
