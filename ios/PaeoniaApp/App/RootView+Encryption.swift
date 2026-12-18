@@ -158,7 +158,7 @@ extension RootView {
         .onChange(of: access.lastChecked) { _, checked in
             guard checked != nil, !access.needsConnection else { return }
             bannerCenter.networkRestored()
-            if access.state.phase != .unavailable { bannerCenter.dismiss(for: .encryptionUnavailable) }
+            bannerCenter.keysChecked(phase: access.state.phase)
         }
         .onChange(of: viewModel.currentActiveCoupleID) { previous, _ in
             if previous != nil { bannerCenter.clearPartnerBanners() }

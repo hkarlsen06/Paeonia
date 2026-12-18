@@ -10,7 +10,7 @@ enum PaeoniaBannerSource: Equatable {
     case appLock, locationPermission, avatarDecoration, batterySharing, presenceSharing, partnerContact
     case paywallLocation, partnerContactAccess, privacyRequestsLoad
     case dataExportLoad, dataExportRequest, dataExportDownload, dataExportDelete
-    case encryptionCode, encryptionUnavailable
+    case encryptionCode, encryptionUnavailable, encryptionRevoked
     case mailComposer, widgetDrawingSave, storyPost, openDailyChat, firstSteps, waitingForAnswer
     case chatDelivery(ThreadChatSubject), chatEdit(ThreadChatSubject), chatLoad(ThreadChatSubject)
     case boardMark

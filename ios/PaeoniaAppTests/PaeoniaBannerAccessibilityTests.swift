@@ -114,6 +114,19 @@ struct PaeoniaBannerAccessibilityTests {
         #expect(center.lastAcknowledgedID == nil)
     }
 
+    /// A purge can make the client drop a check's reply, which reads as removal. The
+    /// banner stays until dismissed, so the next check that succeeds must remove it.
+    @Test func aCheckThatSucceedsClearsARemovalNotice() {
+        let center = PaeoniaBannerCenter()
+        let removed = EncryptionAccessIssue.revoked
+        let notice = removed.banner
+        center.show(notice, for: removed.bannerSource(needsConnection: false, phase: .unavailable))
+        center.keysChecked(phase: .unavailable)
+        #expect(center.content == notice)
+        center.keysChecked(phase: .ready)
+        #expect(center.content == nil)
+    }
+
     @Test func recoveryOfAnOlderOperationCannotDismissANewerErrorWithTheSameText() {
         let center = PaeoniaBannerCenter()
         let offline = EncryptionAccessIssue.offline.banner

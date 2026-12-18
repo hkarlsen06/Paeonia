@@ -54,6 +54,28 @@ extension EncryptionAccessIssue {
     }
 }
 
+extension EncryptionAccessIssue {
+    /// The source that lets a later check dismiss this banner.
+    func bannerSource(needsConnection: Bool, phase: EncryptionAccessState.Phase) -> PaeoniaBannerSource? {
+        switch self {
+        case .wrongCode: .encryptionCode
+        case .revoked: .encryptionRevoked
+        case .unavailable where needsConnection || phase == .unavailable: .encryptionUnavailable
+        default: nil
+        }
+    }
+}
+
+extension PaeoniaBannerCenter {
+    /// A check that succeeded makes an earlier key failure stale. That includes a removal
+    /// reported for a reply that a privacy purge dropped.
+    func keysChecked(phase: EncryptionAccessState.Phase) {
+        guard phase != .unavailable else { return }
+        dismiss(for: .encryptionUnavailable)
+        dismiss(for: .encryptionRevoked)
+    }
+}
+
 extension View {
     /// Shows each issue once in the shared banner, then clears it.
     func encryptionIssueBanner(_ access: EncryptionAccess) -> some View {
@@ -70,13 +92,10 @@ private struct EncryptionIssueBannerModifier: ViewModifier {
         content
             .onChange(of: access.issue, initial: true) { _, issue in
                 guard let issue else { return }
-                let source: PaeoniaBannerSource? = switch issue {
-                case .wrongCode: .encryptionCode
-                case .unavailable where access.needsConnection || access.state.phase == .unavailable:
-                    .encryptionUnavailable
-                default: nil
-                }
-                bannerCenter?.show(issue.banner, for: source)
+                bannerCenter?.show(
+                    issue.banner,
+                    for: issue.bannerSource(needsConnection: access.needsConnection, phase: access.state.phase)
+                )
                 access.clearIssue()
             }
     }
