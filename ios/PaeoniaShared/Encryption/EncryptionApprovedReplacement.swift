@@ -79,6 +79,8 @@ extension EncryptionCoordinator {
         let authorization = VaultReplacement.Authorization(
             kind: "released", requestID: request.id.encryptionID, requestHash: record.evidence.requestHash
         )
+        // Another installation may have signed in since the first try.
+        try await signOutOtherInstallations()
         try await remote.replace(VaultReplacement(
             account: record.account, device: record.device, proof: record.evidence.proof, authorization: authorization
         ))

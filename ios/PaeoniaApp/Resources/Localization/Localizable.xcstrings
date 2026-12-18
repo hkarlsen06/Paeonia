@@ -20126,19 +20126,19 @@
       }
     },
     "encryption.issue.signOut.message" : {
-      "comment" : "Sign-outs on other devices could not be confirmed. Replacing keys has been stopped.",
+      "comment" : "Sign-outs on other devices could not be confirmed, so the key was not replaced.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your key hasn’t changed. Try signing out the other devices again."
+            "value" : "Your key hasn’t changed. Try again."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nøkkelen er uendret. Prøv å logge ut de andre enhetene igjen."
+            "value" : "Nøkkelen er uendret. Prøv igjen."
           }
         }
       }
@@ -20828,19 +20828,19 @@
       }
     },
     "encryption.recovery.partner.confirm.message" : {
-      "comment" : "A partner can release eligible shared content only.",
+      "comment" : "A partner can release eligible shared content only. The new key signs the person out on their other devices.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You’ll get a new key and check codes again. Private drafts and unopened letters stay locked."
+            "value" : "You’ll get a new key and check codes again. Your other devices will be signed out. Private drafts and unopened letters stay locked."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du får ny nøkkel, og dere sjekker kodene igjen. Private utkast og uåpnede brev forblir låst."
+            "value" : "Du får ny nøkkel, og dere sjekker kodene igjen. De andre enhetene dine blir logget ut. Private utkast og uåpnede brev forblir låst."
           }
         }
       }
@@ -22947,6 +22947,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Begynne på nytt?"
+          }
+        }
+      }
+    },
+    "encryption.startOver.signsOut" : {
+      "comment" : "Fact on the start-over screen: a new key signs the person out of Paeonia on every other device.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other devices will be signed out."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De andre enhetene dine blir logget ut."
           }
         }
       }

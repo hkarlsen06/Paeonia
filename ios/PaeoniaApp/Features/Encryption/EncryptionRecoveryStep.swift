@@ -207,6 +207,7 @@ struct EncryptionRecoveryStep: View {
             secondary: back(to: repair == nil ? .choices : .check)
         ) {
             EncryptionFacts {
+                EncryptionFact(symbol: "rectangle.portrait.and.arrow.right", text: .encryptionStartOverSignsOut)
                 EncryptionFact(symbol: "icloud.slash", text: .encryptionRenewFactLocalKey)
                 EncryptionFact(symbol: "person.2", text: .encryptionStartOverCodes)
             }

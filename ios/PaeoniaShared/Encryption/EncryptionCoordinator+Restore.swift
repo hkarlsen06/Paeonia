@@ -75,6 +75,7 @@ extension EncryptionCoordinator {
         let (change, secret) = try replacement(previous, archive: archive, keys: keys, reason: .abandon)
         let record = VaultReceipt(change)
         let repair = try VaultRestoration(records: suffix + [record], archive: archive)
+        try await signOutOtherInstallations()
         try stage(archive, keys: keys, secret: secret)
         try vault.remember(record, synchronize: false)
         try Task.checkCancellation()

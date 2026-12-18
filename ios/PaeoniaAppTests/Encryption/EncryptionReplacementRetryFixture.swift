@@ -221,8 +221,10 @@ nonisolated struct ApprovingPhone: EncryptionRemote {
     var vault: EncryptionVault { EncryptionVault(user: phone.user, storage: phone.storage) }
 
     /// One coordinator kept across calls, as the app keeps it while a request waits.
-    func coordinator() -> EncryptionCoordinator {
-        EncryptionCoordinator(vault: vault, remote: self, endOtherSignIns: {})
+    func coordinator(
+        endOtherSignIns: @escaping @Sendable () async throws -> Void = {}
+    ) -> EncryptionCoordinator {
+        EncryptionCoordinator(vault: vault, remote: self, endOtherSignIns: endOtherSignIns)
     }
 
     func resolve(_ action: EncryptionAction = .refresh) async throws -> EncryptionResolution {

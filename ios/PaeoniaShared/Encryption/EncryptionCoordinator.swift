@@ -153,17 +153,23 @@ actor EncryptionCoordinator {
         return current
     }
 
+    /// Every new personal key, whether from removing devices, starting over
+    /// or a partner's approval, first signs out this person's other
+    /// installations. They hold the old key, and each one removes its data at
+    /// its next launch. Nothing is staged or sent until that is confirmed.
+    /// Only a deliberate change calls this. Replaying an exact signed receipt
+    /// after a server restore must never sign people out.
+    func signOutOtherInstallations() async throws {
+        try await endOtherSignIns()
+        try Task.checkCancellation()
+    }
+
     func replace(
         _ previous: EncryptionAccount, with archive: PersonalArchive,
         keys: InstallationKeys, reason: VaultReplacement.Reason, witness: EncryptionDevice? = nil
     ) async throws {
         let (change, secret) = try replacement(previous, archive: archive, keys: keys, reason: reason)
-        if case .rotate = reason {
-            // Only an explicitly authorized rotation. Replaying an exact
-            // signed receipt after a server restore must never sign people out.
-            try await endOtherSignIns()
-            try Task.checkCancellation()
-        }
+        try await signOutOtherInstallations()
         try stage(archive, keys: keys, secret: secret)
         try vault.remember(VaultReceipt(change), synchronize: false)
         if case .released(let request) = reason, let pending {
