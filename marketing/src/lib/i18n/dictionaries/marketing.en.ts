@@ -23,7 +23,7 @@ export const marketingEn = {
     screenshots: [
       {
         src: 'home',
-        alt: "The Us tab in Paeonia showing both partners' photos and short notes on a dark map, a 412-day streak, Today's question with a sealed envelope, a 12-day countdown until Elena lands in Oslo, and Elena's drawing of a plane.",
+        alt: "The Us tab in Paeonia showing both partners' photos and short notes on a dark map, a 412-day streak, Elena's answer to today's question waiting in a sealed envelope, a 12-day countdown until Elena lands in Oslo, and Elena's drawing of a plane.",
       },
       {
         src: 'ludo',
@@ -41,15 +41,15 @@ export const marketingEn = {
     screens: [
       {
         src: 'games',
-        alt: 'The Games tab under Right now, with a Ludo card showing Elena is here now and Your turn, above a Draw & Guess card showing Your turn to guess.',
+        alt: "The Games tab with 10 days in a row and 165 days played together. Under Right now, a Ludo card shows Elena is here now and Your turn, above a finished Draw & Guess round with both partners' points.",
       },
       {
         src: 'draw-guess-solved',
-        alt: 'A solved round of Draw & Guess showing a drawing of a smiling yellow snail with a pink shell, green letter tiles spelling SNAIL, Got it!, a time of 1 min 21 sec, points for both partners, and emoji reactions.',
+        alt: 'A solved round of Draw & Guess showing a drawing of a smiling yellow snail with a pink shell, green letter tiles spelling SNAIL, Got it!, points for both partners, and emoji reactions.',
       },
       {
         src: 'connect-four',
-        alt: "A Four in a Row board with pink star discs and lavender heart discs. The newest heart disc glows, and the line below says Your turn while Elena isn't here right now.",
+        alt: "A Four in a Row board with pink star discs and lavender heart discs. The newest heart disc glows, the line below says Your turn, and Elena's photo at the top shows she is here now.",
       },
       {
         src: 'mind-meld',
@@ -134,7 +134,7 @@ export const marketingEn = {
         screens: [
           {
             src: 'questions',
-            alt: "The Chats tab with your couple chat, Just us, pinned at the top, a Waiting for you card showing Elena answered today's question about your first meal together, and the card for extra question topics below.",
+            alt: "The Chats tab with your couple chat, Just us, at the top, a card showing Elena answered today's question about your first meal together, and question topics below.",
           },
           {
             src: 'question-chat',
@@ -153,11 +153,11 @@ export const marketingEn = {
         screens: [
           {
             src: 'memories',
-            alt: 'The Memories tab listing shared memories by month, including Cabin weekend in Krødsherad, A day in Copenhagen, and Beach day, each with photos and a note preview.',
+            alt: 'The Memories tab with a map of your places at the top, then shared memories by month, including Cabin weekend in Noresund and A day in Copenhagen, each with photos and a note preview.',
           },
           {
             src: 'memory',
-            alt: 'The Cabin weekend memory from Norefjell, Krødsherad, showing a photo of a cabin reflected in a lake, separate notes from both partners, and a link to its chat.',
+            alt: 'The Cabin weekend memory from Norefjell, Noresund, showing a photo of a cabin reflected in a lake and separate notes from both partners.',
           },
         ],
       },

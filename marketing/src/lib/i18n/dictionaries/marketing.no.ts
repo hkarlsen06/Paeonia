@@ -23,7 +23,7 @@ export const marketingNo = {
     screenshots: [
       {
         src: 'home',
-        alt: 'Oss-fanen i Paeonia med bildene og korte notater fra begge på et mørkt kart, en rekke på 412 dager, dagens spørsmål med en forseglet konvolutt, en nedtelling på 12 dager til Elena lander i Oslo og Elenas tegning av et fly.',
+        alt: 'Oss-fanen i Paeonia med bildene og korte notater fra begge på et mørkt kart, en rekke på 412 dager, Elenas svar på dagens spørsmål i en forseglet konvolutt, en nedtelling på 12 dager til Elena lander i Oslo og Elenas tegning av et fly.',
       },
       {
         src: 'ludo',
@@ -41,7 +41,7 @@ export const marketingNo = {
     screens: [
       {
         src: 'games',
-        alt: 'Spill-fanen under Akkurat nå, med et Ludo-kort som viser at Elena er her nå og at det er din tur, over et Tegn og gjett-kort der det er din tur til å gjette.',
+        alt: 'Spill-fanen med 10 dager på rad og 165 dager spilt sammen. Under Akkurat nå viser et Ludo-kort at Elena er her nå og at det er din tur, over en ferdig runde i Tegn og gjett med poengene til begge.',
       },
       {
         src: 'draw-guess-solved',
@@ -49,7 +49,7 @@ export const marketingNo = {
       },
       {
         src: 'connect-four',
-        alt: 'Et Fire på rad-brett med rosa brikker med stjerne og lavendelfargede brikker med hjerte. Den nyeste hjertebrikken lyser, og linjen under sier at det er din tur mens Elena ikke er her akkurat nå.',
+        alt: 'Et Fire på rad-brett med rosa brikker med stjerne og lavendelfargede brikker med hjerte. Den nyeste hjertebrikken lyser, linjen under sier at det er din tur, og bildet av Elena øverst viser at hun er her nå.',
       },
       {
         src: 'mind-meld',
@@ -134,7 +134,7 @@ export const marketingNo = {
         screens: [
           {
             src: 'questions',
-            alt: 'Chatter-fanen med parchatten deres, Bare oss, festet øverst, et kort under Venter på deg som viser at Elena har svart på dagens spørsmål om det første måltidet sammen, og kortet med flere spørsmål etter tema under.',
+            alt: 'Chatter-fanen med parchatten deres, Bare oss, øverst, et kort som viser at Elena har svart på dagens spørsmål om det første måltidet sammen, og spørsmål etter tema under.',
           },
           {
             src: 'question-chat',
@@ -153,11 +153,11 @@ export const marketingNo = {
         screens: [
           {
             src: 'memories',
-            alt: 'Minner-fanen med felles minner sortert etter måned, blant annet hyttehelg i Krødsherad, en dag i København og en stranddag, hvert med bilder og en forhåndsvisning av notatet.',
+            alt: 'Minner-fanen med et kart over stedene deres øverst og felles minner sortert etter måned, blant annet hyttehelg i Noresund og en dag i København, hvert med bilder og en forhåndsvisning av notatet.',
           },
           {
             src: 'memory',
-            alt: 'Minnet fra hyttehelgen på Norefjell i Krødsherad med et bilde av en hytte som speiler seg i et vann, hvert deres notat under og en lenke til chatten for minnet.',
+            alt: 'Minnet fra hyttehelgen på Norefjell i Noresund med et bilde av en hytte som speiler seg i et vann og hvert deres notat under.',
           },
         ],
       },
