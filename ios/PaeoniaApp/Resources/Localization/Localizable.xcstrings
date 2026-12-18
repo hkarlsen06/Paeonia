@@ -35559,6 +35559,24 @@
         }
       }
     },
+    "home.visit.dateRange" : {
+      "comment" : "Dates on the Us tab visit card when a visit runs into the next year, such as 31 Dec – 3 Jan. %1$@ is the first day and %2$@ the last, each a day and a short month.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ – %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@–%2$@"
+          }
+        }
+      }
+    },
     "home.visit.label" : {
       "comment" : "Small heading on the Us tab card and title of the screen about the next time the partners meet in person",
       "extractionState" : "manual",

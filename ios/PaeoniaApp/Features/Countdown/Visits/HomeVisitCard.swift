@@ -72,7 +72,7 @@ struct HomeVisitCard: View {
             visitCard(
                 headline: phase.headline ?? "",
                 count: daysToGo,
-                details: [place, visit.dateRangeText()]
+                details: [place, visit.shortDateRangeText(now: now)]
             )
         }
     }
