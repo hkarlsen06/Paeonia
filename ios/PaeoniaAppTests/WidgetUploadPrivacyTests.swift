@@ -66,9 +66,39 @@ struct WidgetUploadPrivacyTests {
         let key = WidgetPendingPublication.storageKey
         defaults.set(defaults.data(forKey: key), forKey: "welcome")
         #expect(source.pendingSnapshot == nil)
-        #expect(throws: (any Error).self) { try source.markPending(payload, contentHash: marker) }
+        // Replacing a marker it can't read leaves the signed-in upload alone.
+        try source.markPending(payload, contentHash: marker)
         source.clearAll()
         #expect(destination.pendingSnapshot?.publicationID == payload.publicationID)
+    }
+
+    /// A crash before the app's own defaults reach disk, or a restore to a new phone, can lose
+    /// the sealed record while the marker stays. The next send must replace it, not fail forever.
+    @Test func aSendReplacesAMarkerWhoseRecordIsGone() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let store = WidgetPendingUploadStore(defaults: defaults)
+        defer {
+            store.clearAll()
+            defaults.removePersistentDomain(forName: suite)
+        }
+        func drawing() -> WidgetDrawingUploadPayload {
+            WidgetDrawingUploadPayload(
+                drawingData: Data(marker.utf8), canvasSide: 256, strokeCount: 3, pointCount: 12,
+                bounds: .zero, accessibilityText: marker
+            )
+        }
+        try store.markPending(drawing(), contentHash: marker)
+        let key = WidgetPendingPublication.storageKey
+        let bytes = try #require(defaults.data(forKey: key))
+        let fields = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        let recordID = try #require(fields["recordID"] as? String)
+        UserDefaults.standard.removeObject(forKey: "paeonia.widget.privateUpload.1.\(key).\(recordID)")
+        #expect(store.hasPending && store.pendingSnapshot == nil)
+
+        let next = drawing()
+        try store.markPending(next, contentHash: marker)
+        #expect(store.pendingSnapshot?.publicationID == next.publicationID)
     }
 
     @Test func legacyCallNamesAreRemovedWithoutDroppingThePartnerId() throws {

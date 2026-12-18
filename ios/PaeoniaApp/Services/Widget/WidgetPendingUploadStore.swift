@@ -172,10 +172,10 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
         )
         snapshot.uploadOwner = uploadOwner
         return try Self.lock.withLock {
+            // A marker whose sealed record is gone, say after a crash or a restore to a new phone,
+            // can never be sent. Replace it, or no later drawing can be sent either. On a locked
+            // phone the new record can't be written, so the old marker stays.
             let previous = readSnapshotUnlocked()
-            if previous == nil, defaults.data(forKey: key) != nil {
-                throw CocoaError(.fileReadCorruptFile)
-            }
             // Re-marking a retry must retain its operations and retry clock.
             guard previous?.publicationID != payload.publicationID else { return previous }
             try writeSnapshotUnlocked(snapshot)
