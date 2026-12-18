@@ -344,25 +344,14 @@ actor ThreadChatService: ThreadChatServicing {
     }
 
     nonisolated func liveRoundUpdates(ownerUserID: UUID, coupleID: UUID, questionID: UUID) -> AsyncStream<Void> {
-        let results = gateway.liveRounds(coupleID: coupleID, questionID: questionID)
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task {
-                // Read before the first result, so a purge that starts while this
-                // writer is suspended makes every later save a no-op.
-                let generation = await cache.purgeGeneration()
-                for await rounds in results {
-                    guard !Task.isCancelled else { break }
-                    guard await cache.saveLiveRounds(
-                        rounds,
-                        ownerUserID: ownerUserID,
-                        subjectID: questionID,
-                        unlessPurgedSince: generation
-                    ) else { break }
-                    continuation.yield()
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        let gateway = gateway
+        return following({ gateway.liveRounds(coupleID: coupleID, questionID: questionID) }) { rounds, generation in
+            await self.cache.saveLiveRounds(
+                rounds,
+                ownerUserID: ownerUserID,
+                subjectID: questionID,
+                unlessPurgedSince: generation
+            )
         }
     }
 
