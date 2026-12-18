@@ -8,15 +8,22 @@ extension LockScreenSnapshot {
     var partnerFirstName: String {
         partner?.shortName ?? String(localized: .widgetLockScreenPartnerFallback)
     }
+
+    /// The same name inside a sentence, where the fallback is lowercase: "Waiting for your partner".
+    var partnerNameInSentence: String {
+        partner?.shortName ?? String(localized: .widgetLockScreenPartnerFallbackInSentence)
+    }
 }
 
 extension LockScreenQuestionState {
     /// The status line, such as "Alex answered! Answer to see theirs." It never has a word of an answer.
-    func text(partnerName: String) -> String {
+    func text(for snapshot: LockScreenSnapshot?) -> String {
         switch self {
         case .waiting: String(localized: .widgetLockScreenQuestionWaiting)
-        case .partnerAnswered: String(localized: .widgetLockScreenQuestionPartnerAnswered(partnerName))
-        case .waitingForPartner: String(localized: .widgetLockScreenQuestionWaitingForPartner(partnerName))
+        case .partnerAnswered:
+            String(localized: .widgetLockScreenQuestionPartnerAnswered(snapshot?.partnerFirstName ?? ""))
+        case .waitingForPartner:
+            String(localized: .widgetLockScreenQuestionWaitingForPartner(snapshot?.partnerNameInSentence ?? ""))
         case .bothAnswered: String(localized: .widgetLockScreenQuestionBothAnswered)
         }
     }

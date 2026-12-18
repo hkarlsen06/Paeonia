@@ -1518,6 +1518,24 @@
         }
       }
     },
+    "widget.lockScreen.partnerFallbackInSentence" : {
+      "comment" : "Used inside a sentence in a widget, such as \"Waiting for your partner\", in place of the partner's name when it is not known.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "partneren din"
+          }
+        }
+      }
+    },
     "widget.lockScreen.question.bothAnswered" : {
       "comment" : "Status line in the daily question widget when both have answered.",
       "extractionState" : "manual",

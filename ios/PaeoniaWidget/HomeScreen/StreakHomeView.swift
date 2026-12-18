@@ -67,7 +67,7 @@ struct StreakHomeView: View {
         let partner = entry.snapshot?.partnerFirstName ?? ""
         return switch streak.ring {
         case .both: String(localized: .widgetHomeStreakBoth)
-        case .me: String(localized: .widgetHomeStreakWaitingForPartner(partner))
+        case .me: String(localized: .widgetHomeStreakWaitingForPartner(entry.snapshot?.partnerNameInSentence ?? ""))
         case .partner: String(localized: .widgetHomeStreakYourTurn(partner))
         case .neither: String(localized: streak.count < 1 ? .widgetHomeStreakStart : .widgetHomeStreakNeither)
         }

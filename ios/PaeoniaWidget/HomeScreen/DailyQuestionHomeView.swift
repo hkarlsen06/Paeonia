@@ -55,7 +55,7 @@ struct DailyQuestionHomeView: View {
                 symbol: "bubble.left.and.bubble.right.fill",
                 title: Text(.widgetLockScreenQuestionName)
             )
-            Text(state.text(partnerName: partnerName))
+            Text(state.text(for: entry.snapshot))
                 .font(family == .systemSmall ? .subheadline.weight(.semibold) : .title3.weight(.semibold))
                 .foregroundStyle(.paeoniaWidgetTextPrimary)
                 .lineLimit(4)
