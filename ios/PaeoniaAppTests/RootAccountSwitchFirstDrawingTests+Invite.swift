@@ -6,7 +6,7 @@ extension RootAccountSwitchFirstDrawingTests {
     @Test func leavingAnUnverifiedInviteRestoresTheDrawingAndDate() async throws {
         let phone = try PhoneWithAnotherAccount(previousDrawing: previousDrawing)
         let welcome = phone.makeWelcomeFlow()
-        let drawing = try await makeFirstDrawing(in: welcome, phone: phone)
+        let drawing = try await makeFirstDrawing(in: welcome, phone: phone, widget: previousDrawing)
         let date = try #require(PairingStartDate(rawValue: "2024-02-29").date())
         welcome.saveStartDate(date)
         welcome.inviteCodeSaved()
@@ -25,7 +25,7 @@ extension RootAccountSwitchFirstDrawingTests {
     func anInviteHoldsSetupAcrossSignInAndRelaunchUntilThePersonChooses(restore: Bool) async throws {
         let phone = try PhoneWithAnotherAccount(previousDrawing: previousDrawing)
         let welcome = phone.makeWelcomeFlow()
-        let drawing = try await makeFirstDrawing(in: welcome, phone: phone)
+        let drawing = try await makeFirstDrawing(in: welcome, phone: phone, widget: previousDrawing)
         welcome.saveStartDate(try #require(PairingStartDate(rawValue: "2024-02-29").date()))
         welcome.inviteCodeSaved()
         await welcome.sessionStarted(ownerUserID: userID.uuidString)
@@ -52,7 +52,7 @@ extension RootAccountSwitchFirstDrawingTests {
     @Test func aDifferentAccountCannotAdoptAnInterruptedSetup() async throws {
         let phone = try PhoneWithAnotherAccount(previousDrawing: previousDrawing)
         let welcome = phone.makeWelcomeFlow()
-        _ = try await makeFirstDrawing(in: welcome, phone: phone)
+        _ = try await makeFirstDrawing(in: welcome, phone: phone, widget: previousDrawing)
         welcome.inviteCodeSaved()
         await welcome.sessionStarted(ownerUserID: userID.uuidString)
         let other = UUID().uuidString
@@ -80,5 +80,23 @@ extension RootAccountSwitchFirstDrawingTests {
         #expect(phone.drafts.draft(for: key) != nil)
         #expect(!resumed.hasWaitingDrawing)
         #expect(await phone.widgetCanvas.loadSavedDrawing() == previousDrawing)
+    }
+
+    /// Tap I'm inviting, skip the date, draw and send. Returns the drawing as saved.
+    /// `widget` is the widget's drawing, which none of this may change.
+    func makeFirstDrawing(
+        in welcome: WelcomeFlowModel, phone: PhoneWithAnotherAccount, widget: Data?
+    ) async throws -> Data {
+        welcome.chooseStart(carrying: nil)
+        welcome.skipStartDate()
+        #expect(welcome.step == .drawing)
+        let drawingScreen = welcome.drawingViewModel()
+        drawingScreen.updateDrawing(firstDayStroke())
+        await drawingScreen.save()
+        welcome.finishDrawing()
+        #expect(welcome.step == .signIn(.start))
+        // Nothing on the widget changed before sign-in.
+        #expect(await phone.widgetCanvas.loadSavedDrawing() == widget)
+        return try #require(await phone.welcomeCanvas.loadSavedDrawing())
     }
 }

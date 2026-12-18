@@ -262,9 +262,9 @@ struct RootAccountSwitchFirstDrawingTests {
     let previousDrawing = Data("previous person's drawing".utf8)
 
     /// The phone still holds the data of someone whose session ended without a sign-out.
-    /// A new person starts a couple, makes the first drawing and signs in. The previous
-    /// person's widget drawing and its "not sent yet" marker are cleared, and the new
-    /// person's first drawing is what waits on the widget for their invite screen to send.
+    /// Launch clears it, as a sign-out would: their widget drawing and its "not sent yet"
+    /// marker. A new person then starts a couple, makes the first drawing and signs in, and
+    /// their first drawing is what waits on the widget for their invite screen to send.
     @Test func aFirstDrawingMadeBeforeSignInOutlivesTheClearingOfAnotherAccountsData() async throws {
         let phone = try PhoneWithAnotherAccount(previousDrawing: previousDrawing)
         let welcome = phone.makeWelcomeFlow()
@@ -284,7 +284,8 @@ struct RootAccountSwitchFirstDrawingTests {
         )
         await viewModel.start()
 
-        let firstDrawing = try await makeFirstDrawing(in: welcome, phone: phone)
+        // Launch already cleared the previous person's widget drawing.
+        let firstDrawing = try await makeFirstDrawing(in: welcome, phone: phone, widget: nil)
         await viewModel.signInWithGoogle()
 
         let purgedSession = await syncService.configuredSessions.first.flatMap { $0 }
@@ -297,21 +298,6 @@ struct RootAccountSwitchFirstDrawingTests {
         #expect(welcome.hasWaitingDrawing)
         #expect(await phone.welcomeCanvas.loadSavedDrawing() == nil)
         #expect(!phone.welcomePending.hasPending)
-    }
-
-    /// Tap I'm inviting, skip the date, draw and send. Returns the drawing as saved.
-    func makeFirstDrawing(in welcome: WelcomeFlowModel, phone: PhoneWithAnotherAccount) async throws -> Data {
-        welcome.chooseStart(carrying: nil)
-        welcome.skipStartDate()
-        #expect(welcome.step == .drawing)
-        let drawingScreen = welcome.drawingViewModel()
-        drawingScreen.updateDrawing(firstDayStroke())
-        await drawingScreen.save()
-        welcome.finishDrawing()
-        #expect(welcome.step == .signIn(.start))
-        // Nothing of the previous person's changed before sign-in.
-        #expect(await phone.widgetCanvas.loadSavedDrawing() == previousDrawing)
-        return try #require(await phone.welcomeCanvas.loadSavedDrawing())
     }
 }
 
