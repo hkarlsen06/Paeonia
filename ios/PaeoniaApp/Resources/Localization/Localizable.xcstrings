@@ -35560,19 +35560,19 @@
       }
     },
     "home.visit.dateRange" : {
-      "comment" : "Dates on the Us tab visit card when a visit runs into the next year, such as 31 Dec – 3 Jan. %1$@ is the first day and %2$@ the last, each a day and a short month.",
+      "comment" : "Dates on the Us tab visit card, such as 31 Dec to 3 Jan. %1$@ is the first day and %2$@ the last, each a day and a short month, with the year when the visit is a year or more away.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ – %2$@"
+            "value" : "%1$@ to %2$@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@–%2$@"
+            "value" : "%1$@ til %2$@"
           }
         }
       }

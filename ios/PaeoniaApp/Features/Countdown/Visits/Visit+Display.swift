@@ -23,9 +23,8 @@ nonisolated extension Visit {
         return (start..<end).formatted(style)
     }
 
-    /// The Us tab card's dates, such as 20–23 Nov or 31 Dec – 3 Jan. The countdown above them
-    /// gives the day, so they skip the weekdays, and the year unless the visit starts a year or
-    /// more from `now`.
+    /// The Us tab card's dates, such as 31 Dec to 3 Jan. The countdown above them gives the day,
+    /// so they skip the weekdays, and the year unless the visit starts a year or more from `now`.
     func shortDateRangeText(now: Date = Date(), calendar: Calendar = .current) -> String {
         guard let start = startDay(calendar: calendar), let end = endDay(calendar: calendar) else { return "" }
         var day = Date.FormatStyle.dateTime.day().month(.abbreviated)
@@ -34,16 +33,7 @@ nonisolated extension Visit {
         let yearAway = calendar.date(byAdding: .year, value: 1, to: now) ?? .distantFuture
         if start >= yearAway { day = day.year() }
         guard end > start else { return start.formatted(day) }
-        let sameYear = calendar.isDate(start, equalTo: end, toGranularity: .year)
-        guard sameYear || start >= yearAway else {
-            // The interval style adds both years whenever the years differ.
-            return String(localized: .homeVisitDateRange(start.formatted(day), end.formatted(day)))
-        }
-        var range = Date.IntervalFormatStyle().day().month(.abbreviated)
-        if start >= yearAway { range = range.year() }
-        range.calendar = calendar
-        range.timeZone = calendar.timeZone
-        return (start..<end).formatted(range)
+        return String(localized: .homeVisitDateRange(start.formatted(day), end.formatted(day)))
     }
 
     /// "Together until Thu 12 Nov", the Us tab card's title while the partners are together
