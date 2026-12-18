@@ -305,7 +305,9 @@ actor LiveAuthGateway: AuthGateway {
 
     func signOut() async throws {
         // Needs the account's token, so it runs before Clerk forgets the session.
-        await ConvexPushRegistrationService.disableRegisteredDevice(client: client)
+        async let push: Void = ConvexPushRegistrationService.disableRegisteredDevice(client: client)
+        async let listing: Void = EncryptionGateway.signOutInstallation(client: client)
+        _ = await (push, listing)
         try await Self.signOutOfClerk()
     }
 

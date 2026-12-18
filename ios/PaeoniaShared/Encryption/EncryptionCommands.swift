@@ -167,4 +167,10 @@ nonisolated protocol EncryptionRemote: Sendable {
     func accept(_ acceptance: EpochAcceptance) async throws
     func restore(_ receipt: EpochRestoration) async throws
     func restoreArchives(_ repair: VaultRestoration) async throws
+    func resume(_ presence: InstallationPresence) async throws
+}
+
+nonisolated extension EncryptionRemote {
+    /// Directories that never list a signed-out installation have nothing to undo.
+    func resume(_ presence: InstallationPresence) throws {}
 }

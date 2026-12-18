@@ -28,6 +28,27 @@ nonisolated struct EncryptionGateway: EncryptionRemote, TypedInvitationRelay {
         try await client.mutation("encryption:replace_vault", args: change)
     }
 
+    func resume(_ presence: InstallationPresence) async throws {
+        try await client.mutation("encryption:resume_device", args: presence)
+    }
+
+    /// Takes this installation off the person's device list on their other
+    /// devices. Call it before signing out of Clerk, while requests still carry
+    /// the account's token. It waits at most `timeout` and never fails sign-out.
+    /// Offline, or with no open keys, the installation stays listed until it
+    /// signs in again or the person removes their other devices.
+    static func signOutInstallation(
+        client: PaeoniaConvexClient, encryption: PaeoniaEncryption = .shared, timeout: Duration = .seconds(3)
+    ) async {
+        guard let presence = try? encryption.signOutStatement() else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { try? await client.mutation("encryption:sign_out_device", args: presence) }
+            group.addTask { try? await Task.sleep(for: timeout) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     func request(_ proposal: DeviceProposal) async throws -> EncryptionRequest {
         try await client.mutation("encryption:request_device", args: proposal)
     }

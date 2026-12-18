@@ -133,6 +133,16 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
+    /// This installation's signed sign-out, made while its keys are open.
+    func signOutStatement() throws -> InstallationPresence {
+        try withKeys { keys in
+            try InstallationPresence(
+                .signedOut, user: keys.identity.userID, archive: keys.archiveID,
+                device: keys.identity.deviceID, key: keys.signingKey
+            )
+        }
+    }
+
     /// Decoding can run off the main actor for a while. Check again at
     /// delivery, before updating negotiation state or the replay window.
     func requireLiveSender(_ device: UUID, for recipient: EncryptionIdentity) throws {

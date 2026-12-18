@@ -244,6 +244,7 @@ nonisolated struct ApprovingPhone: EncryptionRemote {
     func accept(_ acceptance: EpochAcceptance) async throws { try await phone.accept(acceptance) }
     func restore(_ receipt: EpochRestoration) async throws { try await phone.restore(receipt) }
     func restoreArchives(_ repair: VaultRestoration) async throws { try await phone.restoreArchives(repair) }
+    func resume(_ presence: InstallationPresence) async throws { try await phone.resume(presence) }
 
     func replace(_ change: VaultReplacement) async throws {
         let consumed = try await board.admit(change)

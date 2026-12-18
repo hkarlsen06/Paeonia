@@ -8,12 +8,15 @@ nonisolated struct EncryptionPerson: Codable, Sendable {
     var installation: VaultInstallation?
     var historyID: UUID?
     var historyUpdate: String?
+    /// The owner's installations that signed out (`InstallationPresence`).
+    var signedOut: [UUID]?
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
         case accounts, devices, installation
         case historyUpdate = "history_update"
         case historyID = "history_id"
+        case signedOut = "signed_out"
     }
 
     /// Public history is trusted only backwards from a verified head.

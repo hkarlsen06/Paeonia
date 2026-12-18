@@ -71,6 +71,7 @@ nonisolated struct RestorePhone: EncryptionRemote {
     }
     func restore(_ receipt: EpochRestoration) async throws { try await server.restore(receipt, from: self) }
     func restoreArchives(_ repair: VaultRestoration) async throws { try await server.restoreArchives(repair) }
+    func resume(_ presence: InstallationPresence) async throws { try await server.mark(presence, for: user) }
 
     func request(_ proposal: DeviceProposal) throws -> EncryptionRequest { throw RestoreError.unexpected }
     func fetchRequest(_ id: UUID) throws -> EncryptionRequest { throw RestoreError.unexpected }
@@ -128,6 +129,21 @@ actor RestoreDirectory {
         attempts = []
         rotation = nil
         receipt = nil
+    }
+
+    /// Checked the way `encryption.ts` checks `sign_out_device` and `resume_device`.
+    func mark(_ presence: InstallationPresence, for user: UUID) throws {
+        var owner = try #require(state.people[user])
+        let device = try owner.device(presence.deviceID)
+        try #require(device.revokedAt == nil && device.archiveID == presence.archiveID)
+        let kind = presence.change == .signedOut ? "signout1" : "resume1"
+        try [kind, user.encryptionID, presence.archiveID.encryptionID, presence.deviceID.encryptionID]
+            .joined(separator: ".")
+            .verify(signature: presence.proof, key: P256.Signing.PublicKey(x963Representation: device.signingKey))
+        let others = (owner.signedOut ?? []).filter { $0 != presence.deviceID }
+        let hidden = presence.change == .signedOut ? others + [presence.deviceID] : others
+        owner.signedOut = hidden.isEmpty ? nil : hidden
+        state.people[user] = owner
     }
 
     func create(_ command: VaultCreation) {

@@ -4,7 +4,7 @@ import Testing
 @testable import PaeoniaApp
 
 /// A new personal key signs out the person's other installations first, the way
-/// removing devices does.
+/// removing devices does. A plain sign-out takes one installation off the list.
 nonisolated struct EncryptionInstallationSignOutTests {
     /// Counts how often a replacement asked Clerk to end the other sign-ins.
     nonisolated final class SignIns: Sendable {
@@ -137,6 +137,37 @@ nonisolated struct EncryptionInstallationSignOutTests {
         guard case .verify = try await restarted.resolve().state.phase else { throw RestoreError.unexpected }
         #expect(signIns.calls == 1)
         #expect(await board.replacements.count == 2)
+    }
+
+    @Test func aSignedOutInstallationLeavesTheListUntilItSignsInAgain() async throws {
+        let pair = try await RestorePair()
+        let phone = try await pair.confirm().alice
+        let tablet = try ApprovingPhone(phone: copiedCloud(from: pair.alice), board: ApprovalBoard(server: pair.server))
+        let added = try await tablet.resolve()
+        try #require(added.state.phase == .ready)
+        let tabletID = try #require(added.state.devices.first(where: \.current)?.id)
+        let both = Set([phone.identity.deviceID, tabletID])
+        #expect(try await Set(pair.alice.resolve().state.devices.map(\.id)) == both)
+
+        // The phone that holds the relationship key signs out, with its keys still open.
+        let keys = PaeoniaEncryption.inMemory()
+        keys.install(phone)
+        try await pair.server.mark(keys.signOutStatement(), for: pair.alice.user)
+
+        let listed = try await tablet.resolve()
+        #expect(listed.state.phase == .ready)
+        #expect(listed.state.devices.map(\.id) == [tabletID])
+        #expect(listed.session?.identity.epochID == phone.identity.epochID)
+        let partner = try await pair.bob.resolve()
+        #expect(partner.state.phase == .ready)
+        #expect(partner.session?.identity.epochID == phone.identity.epochID)
+
+        // Signing in again on the phone, with the keys it kept, lists it again.
+        let back = try await pair.alice.resolve()
+        #expect(back.state.phase == .ready)
+        #expect(back.session?.identity == phone.identity)
+        #expect(Set(back.state.devices.map(\.id)) == both)
+        #expect(try await Set(tablet.resolve().state.devices.map(\.id)) == both)
     }
 
     /// Another installation of the same person, with what iCloud Keychain synchronized.

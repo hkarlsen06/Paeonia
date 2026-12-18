@@ -331,7 +331,9 @@ extension EncryptionCoordinator {
     private func presentation(_ directory: EncryptionDirectory, endpoint: Endpoint) -> EncryptionAccessState {
         let accountID = endpoint.archive.account.archiveID
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-        let devices = directory.account.devices.filter { $0.archiveID == accountID && $0.revokedAt == nil }
+        let devices = directory.account.devices.filter {
+            $0.archiveID == accountID && $0.revokedAt == nil && directory.account.listed($0, current: endpoint.keys.id)
+        }
         return EncryptionAccessState(
             phase: .ready,
             devices: devices.map { device in
