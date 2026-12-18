@@ -41,6 +41,7 @@ nonisolated struct EncryptionGateway: EncryptionRemote, TypedInvitationRelay {
         client: PaeoniaConvexClient, encryption: PaeoniaEncryption = .shared, timeout: Duration = .seconds(3)
     ) async {
         guard let presence = try? encryption.signOutStatement() else { return }
+        encryption.beginSignOut()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await client.mutation("encryption:sign_out_device", args: presence) }
             group.addTask { try? await Task.sleep(for: timeout) }

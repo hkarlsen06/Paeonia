@@ -308,7 +308,12 @@ actor LiveAuthGateway: AuthGateway {
         async let push: Void = ConvexPushRegistrationService.disableRegisteredDevice(client: client)
         async let listing: Void = EncryptionGateway.signOutInstallation(client: client)
         _ = await (push, listing)
-        try await Self.signOutOfClerk()
+        do {
+            try await Self.signOutOfClerk()
+        } catch {
+            PaeoniaEncryption.shared.cancelSignOut()
+            throw error
+        }
     }
 
     private func startAccountDeletion() async throws -> AccountDeletionStartResponse {

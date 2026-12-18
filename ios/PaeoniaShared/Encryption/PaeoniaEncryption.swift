@@ -22,6 +22,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
         var keys: EncryptionSession?
         var offline = false
         var generation: UInt64 = 0
+        var signingOut = false
     }
 
     private let session = Mutex(State())
@@ -40,6 +41,12 @@ nonisolated final class PaeoniaEncryption: Sendable {
     /// unlocked a moment later. Polling the same directory leaves it intact.
     var accessGeneration: UInt64 { session.withLock { $0.generation } }
     var isOffline: Bool { session.withLock { $0.offline } }
+
+    /// From the start of a sign-out until its purge, a directory refresh must
+    /// not list this installation again. A failed sign-out cancels it.
+    var isSigningOut: Bool { session.withLock { $0.signingOut } }
+    func beginSignOut() { session.withLock { $0.signingOut = true } }
+    func cancelSignOut() { session.withLock { $0.signingOut = false } }
 
     func install(_ keys: EncryptionSession) {
         install(keys, offline: false)
@@ -70,6 +77,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
 
     func purge() throws {
         lock()
+        cancelSignOut()
         try retryLock.withLock { _ in try retries?.removeAll() }
     }
 

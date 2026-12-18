@@ -47,6 +47,9 @@ actor EncryptionCoordinator {
     let vault: EncryptionVault
     let remote: any EncryptionRemote
     private let endOtherSignIns: @Sendable () async throws -> Void
+    /// True while this installation signs out. A directory refresh in that
+    /// window sees it signed out and must not list it again.
+    let signingOut: @Sendable () -> Bool
     var pending: Pending?
     /// Kept across refreshes, so the recovery screen still says so after the
     /// next directory event. The person's next action clears it.
@@ -56,11 +59,13 @@ actor EncryptionCoordinator {
 
     init(
         vault: EncryptionVault, remote: any EncryptionRemote,
-        endOtherSignIns: @escaping @Sendable () async throws -> Void = { throw ContentProtectionError.locked }
+        endOtherSignIns: @escaping @Sendable () async throws -> Void = { throw ContentProtectionError.locked },
+        signingOut: @escaping @Sendable () -> Bool = { false }
     ) {
         self.vault = vault
         self.remote = remote
         self.endOtherSignIns = endOtherSignIns
+        self.signingOut = signingOut
     }
 
     func resolve(

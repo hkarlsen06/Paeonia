@@ -13,7 +13,8 @@ extension EncryptionCoordinator {
         return EncryptionCoordinator(
             vault: EncryptionVault(user: user, storage: keychain),
             remote: EncryptionGateway(client: client, receivedDirectory: receivedDirectory),
-            endOtherSignIns: { try await signIns.endOthers() }
+            endOtherSignIns: { try await signIns.endOthers() },
+            signingOut: { PaeoniaEncryption.shared.isSigningOut }
         )
     }
 }

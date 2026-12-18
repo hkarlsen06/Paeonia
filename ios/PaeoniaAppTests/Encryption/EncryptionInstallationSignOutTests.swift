@@ -170,6 +170,31 @@ nonisolated struct EncryptionInstallationSignOutTests {
         #expect(try await Set(tablet.resolve().state.devices.map(\.id)) == both)
     }
 
+    @Test func aRefreshWhileSigningOutKeepsTheInstallationOffTheList() async throws {
+        let pair = try await RestorePair()
+        let phone = try await pair.confirm().alice
+        let tablet = try ApprovingPhone(phone: copiedCloud(from: pair.alice), board: ApprovalBoard(server: pair.server))
+        let tabletID = try #require(try await tablet.resolve().state.devices.first(where: \.current)?.id)
+
+        let keys = PaeoniaEncryption.inMemory()
+        keys.install(phone)
+        try await pair.server.mark(keys.signOutStatement(), for: pair.alice.user)
+        keys.beginSignOut()
+
+        // The directory changes before the sign-out ends, and the phone resolves again.
+        let signingOut = EncryptionCoordinator(
+            vault: EncryptionVault(user: pair.alice.user, storage: pair.alice.storage), remote: pair.alice,
+            endOtherSignIns: {}, signingOut: { keys.isSigningOut }
+        )
+        _ = try await signingOut.resolve()
+        #expect(try await tablet.resolve().state.devices.map(\.id) == [tabletID])
+
+        // The sign-out's purge clears the mark, so the next sign-in lists it again.
+        try keys.purge()
+        _ = try await signingOut.resolve()
+        #expect(try await Set(tablet.resolve().state.devices.map(\.id)) == [phone.identity.deviceID, tabletID])
+    }
+
     /// Another installation of the same person, with what iCloud Keychain synchronized.
     private func copiedCloud(from source: RestorePhone) throws -> RestorePhone {
         let copy = RestorePhone(user: source.user, peer: source.peer, server: source.server)

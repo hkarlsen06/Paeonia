@@ -19,7 +19,7 @@ extension EncryptionCoordinator {
         if !directory.account.devices.contains(where: { $0.id == endpoint.keys.id }) {
             return try await addInstallation(endpoint, owner: directory.account, allowEnrollment: allowEnrollment)
         }
-        if directory.account.signedOut?.contains(endpoint.keys.id) == true {
+        if directory.account.signedOut?.contains(endpoint.keys.id) == true, !signingOut() {
             // Signed in again with the keys it kept at sign-out. If this fails,
             // the next check lists it again. Opening must not wait for it.
             let presence = try InstallationPresence(
