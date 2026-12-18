@@ -57,17 +57,20 @@ actor WidgetPhotoPublisher {
         guard generation == ticket, !Task.isCancelled else { return }
         let changed = try LocalPrivacyWriteGuard.shared.write(ownerUserID: identity.userID, token: token) {
             guard WidgetSyncIdentityStore.shared.load().currentUserID == identity.userID else { return false }
-            return try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
-                guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return false }
-                if let photo {
+            if let photo {
+                return try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
+                    guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return false }
                     try photo.publish(in: container)
-                } else {
-                    let url = container.appending(path: WidgetPhotoFiles.payloadPath)
-                    let existed = FileManager.default.fileExists(atPath: url.path)
-                    WidgetPhotoProjection.remove(in: container)
-                    return existed
+                    return true
                 }
-                return true
+            }
+            // A busy lock must not keep a withdrawn photo on the widget.
+            return try WidgetPayloadFileLock.removing(in: container) {
+                guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return false }
+                let url = container.appending(path: WidgetPhotoFiles.payloadPath)
+                let existed = FileManager.default.fileExists(atPath: url.path)
+                WidgetPhotoProjection.remove(in: container)
+                return existed
             }
         }
         if changed { WidgetPhotoWidgetReloader.reload() }

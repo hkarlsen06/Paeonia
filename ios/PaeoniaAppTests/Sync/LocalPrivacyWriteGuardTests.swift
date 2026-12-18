@@ -138,7 +138,7 @@ struct LocalPrivacyWriteGuardTests {
         #expect(throws: WidgetPayloadFileLock.Busy.self) {
             try WidgetPayloadFileLock.withExclusiveAccess(in: container, waitingAtMost: .milliseconds(100)) {}
         }
-        #expect(try WidgetPayloadFileLock.removing(in: container) { true })
+        #expect(WidgetPayloadFileLock.removing(in: container, waitingAtMost: .milliseconds(100)) { true })
     }
 
     /// At the test's own priority, so its waits on these threads are no priority inversion.

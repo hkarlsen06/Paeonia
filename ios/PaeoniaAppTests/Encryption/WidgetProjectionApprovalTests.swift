@@ -87,6 +87,23 @@ struct WidgetProjectionApprovalTests {
         #expect(!Approval.permitsPreview(in: container, defaults: defaults, drawing: true))
     }
 
+    @Test func aBusyLockKeepsAnUnchangedApprovalAndRemovesAChangedOne() throws {
+        defer { cleanup() }
+        try publish()
+        let held = try holdLock()
+        defer {
+            flock(held, LOCK_UN)
+            close(held)
+        }
+        try Approval.install(session, waiting: false, in: container)
+        #expect(Approval.permitsPreview(in: container, defaults: defaults, drawing: true))
+        #expect(WidgetPhotoProjection.isShowing(photo, in: container))
+
+        try Approval.install(personal(archive: UUID()), waiting: true, in: container)
+        #expect(!Approval.permitsPreview(in: container, defaults: defaults, drawing: true))
+        #expect(!WidgetPhotoProjection.isShowing(photo, in: container))
+    }
+
     @Test func removalStillWinsWhileWaitingAndAnOlderCheckCannotEraseANewerPublication() async throws {
         defer { cleanup() }
         try publish()
@@ -228,6 +245,15 @@ struct WidgetProjectionApprovalTests {
     private func publishPhoto(_ id: UUID) throws {
         let projection = try WidgetPhotoProjection(bytes: image, assetID: id, sentAt: .now)
         try WidgetPayloadFileLock.withExclusiveAccess(in: container) { try projection.publish(in: container) }
+    }
+
+    /// A separate open file description, so the app's own lock attempts find it busy.
+    private func holdLock() throws -> Int32 {
+        let path = container.appendingPathComponent(".widget-payload.lock").path
+        let descriptor = open(path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        try #require(descriptor >= 0)
+        try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+        return descriptor
     }
 
     private func cleanup() {

@@ -15,23 +15,38 @@ nonisolated enum WidgetPayloadFileLock {
     static func withExclusiveAccess<Result>(
         in containerURL: URL, waitingAtMost limit: Duration = wait, _ body: () throws -> Result
     ) throws -> Result {
-        let path = containerURL.appendingPathComponent(".widget-payload.lock").path
-        let descriptor = Darwin.open(path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { Darwin.close(descriptor) }
-        try lock(descriptor, waitingAtMost: limit)
-        defer { flock(descriptor, LOCK_UN) }
+        let descriptor = try acquire(in: containerURL, waitingAtMost: limit)
+        defer { release(descriptor) }
         return try body()
     }
 
     /// For a body that only removes widget files. Removing a file never shows anything private,
-    /// so after the wait it runs without the lock rather than leave the files in place.
-    static func removing<Result>(in containerURL: URL, _ body: () throws -> Result) throws -> Result {
+    /// so when the lock stays busy, or can't be taken at all, it runs without the lock rather than
+    /// leave the files in place.
+    static func removing<Result>(
+        in containerURL: URL, waitingAtMost limit: Duration = wait, _ body: () throws -> Result
+    ) rethrows -> Result {
+        let descriptor = try? acquire(in: containerURL, waitingAtMost: limit)
+        defer { descriptor.map(release) }
+        return try body()
+    }
+
+    private static func acquire(in containerURL: URL, waitingAtMost limit: Duration) throws -> Int32 {
+        let path = containerURL.appendingPathComponent(".widget-payload.lock").path
+        let descriptor = Darwin.open(path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         do {
-            return try withExclusiveAccess(in: containerURL, body)
-        } catch is Busy {
-            return try body()
+            try lock(descriptor, waitingAtMost: limit)
+        } catch {
+            Darwin.close(descriptor)
+            throw error
         }
+        return descriptor
+    }
+
+    private static func release(_ descriptor: Int32) {
+        flock(descriptor, LOCK_UN)
+        Darwin.close(descriptor)
     }
 
     private static func lock(_ descriptor: Int32, waitingAtMost limit: Duration) throws {

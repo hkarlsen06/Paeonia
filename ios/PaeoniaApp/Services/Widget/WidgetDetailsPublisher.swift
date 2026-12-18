@@ -84,16 +84,24 @@ actor WidgetDetailsPublisher {
     ) {
         try? privacy.write(ownerUserID: identity.userID, token: token) {
             guard WidgetSyncIdentityStore.shared.load().currentUserID == identity.userID else { return }
-            try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
-                guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
-                let url = container.appending(path: WidgetPrivateDetails.path)
-                do {
-                    try FileManager.default.createDirectory(
-                        at: url.deletingLastPathComponent(), withIntermediateDirectories: true
-                    )
-                    try WidgetProjection.write(JSONEncoder().encode(details), to: url, in: container)
-                } catch {
-                    // Purge only while this writer still owns the session and the file lock.
+            let url = container.appending(path: WidgetPrivateDetails.path)
+            do {
+                try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
+                    guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
+                    do {
+                        try FileManager.default.createDirectory(
+                            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+                        )
+                        try WidgetProjection.write(JSONEncoder().encode(details), to: url, in: container)
+                    } catch {
+                        // Purge only while this writer still owns the session and the file lock.
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                }
+            } catch is WidgetPayloadFileLock.Busy {
+                // These details may withdraw a location the older file still shows. Remove it.
+                try WidgetPayloadFileLock.removing(in: container, waitingAtMost: .zero) {
+                    guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
                     try? FileManager.default.removeItem(at: url)
                 }
             }

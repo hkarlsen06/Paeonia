@@ -53,15 +53,42 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
         do {
             try rotate(session, waiting: waiting, in: container)
         } catch is WidgetPayloadFileLock.Busy {
-            // An unchanged approval could outlive this login. Without the lock, only removing is safe.
-            try revoke(in: container)
+            // Without the lock, only an approval this install would leave as it is may stay.
+            // Anything else is removed, never written. The next check installs it.
+            guard let current = try? read(in: container), keeps(current, session, waiting: waiting) else {
+                return try revoke(in: container)
+            }
         }
     }
 
-    private static func rotate(_ session: EncryptionSession, waiting: Bool, in container: URL) throws {
+    /// Callers run on the main actor, so wait only briefly. A busy lock keeps an unchanged approval.
+    private static let installWait: Duration = .milliseconds(250)
+
+    private static func installation(_ session: EncryptionSession) -> [String] {
         let me = session.identity
-        let installation = ["widget1", me.userID.encryptionID, session.archiveID.encryptionID, me.deviceID.encryptionID]
-        try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
+        return ["widget1", me.userID.encryptionID, session.archiveID.encryptionID, me.deviceID.encryptionID]
+    }
+
+    /// The scope a ready session approves, or nil when its relationship keys are incomplete.
+    private static func approvedScope(_ session: EncryptionSession) -> [String]? {
+        let me = session.identity
+        if me.coupleID != nil || me.partnerID != nil || me.epochID != nil {
+            guard me.coupleID != nil, me.partnerID != nil,
+                  let epoch = me.epochID, session.epochs[epoch] != nil else { return nil }
+        }
+        return installation(session) + [
+            me.coupleID?.encryptionID ?? "-", me.partnerID?.encryptionID ?? "-", me.epochID?.encryptionID ?? "-"
+        ]
+    }
+
+    /// Whether `install` leaves this approval exactly as it is.
+    private static func keeps(_ approval: Self, _ session: EncryptionSession, waiting: Bool) -> Bool {
+        if waiting { return approval.scope.starts(with: installation(session)) }
+        return approval.scope == approvedScope(session)
+    }
+
+    private static func rotate(_ session: EncryptionSession, waiting: Bool, in container: URL) throws {
+        try WidgetPayloadFileLock.withExclusiveAccess(in: container, waitingAtMost: installWait) {
             let url = container.appending(path: path)
             if FileManager.default.fileExists(atPath: url.path) {
                 // A locked keychain is temporary. Never treat that as another account.
@@ -71,19 +98,12 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
             // Waiting cannot grant a new pair. Keep only the same installation's
             // existing scope, subject to the server's device and membership checks.
             if waiting {
-                if previous?.scope.starts(with: installation) != true { try revoke(in: container) }
+                if previous?.scope.starts(with: installation(session)) != true { try revoke(in: container) }
                 return
             }
-            if me.coupleID != nil || me.partnerID != nil || me.epochID != nil {
-                guard me.coupleID != nil, me.partnerID != nil,
-                      let epoch = me.epochID, session.epochs[epoch] != nil else {
-                    return try revoke(in: container)
-                }
-            }
-            let pair = installation + [me.coupleID?.encryptionID ?? "-", me.partnerID?.encryptionID ?? "-"]
-            let scope = pair + [me.epochID?.encryptionID ?? "-"]
+            guard let scope = approvedScope(session) else { return try revoke(in: container) }
             guard previous?.scope != scope else { return }
-            if previous?.scope.starts(with: pair) != true { try revoke(in: container) }
+            if previous?.scope.starts(with: Array(scope.prefix(6))) != true { try revoke(in: container) }
             let header = (scope + [route]).joined(separator: ".")
             let signature = try session.signingKey.signature(for: Data(header.utf8)).rawRepresentation
             let proof = Data((header + "." + signature.base64EncodedString()).utf8)

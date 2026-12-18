@@ -129,7 +129,7 @@ enum LockScreenStateService {
 
     private static func removeCache() {
         guard let containerURL else { return }
-        try? WidgetPayloadFileLock.removing(in: containerURL) {
+        WidgetPayloadFileLock.removing(in: containerURL) {
             try? FileManager.default.removeItem(at: containerURL.appendingPathComponent(LockScreenCache.relativePath))
             try? FileManager.default.removeItem(at: containerURL.appending(path: WidgetPrivateDetails.path))
         }
