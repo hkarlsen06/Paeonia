@@ -66,10 +66,13 @@ export const directory_state = query({
       .withIndex("by_approver_time", (q) => q.eq("approver_id", userId).gt("expires_at", nowIso()))
       .order("desc").take(16);
     const current = account.accounts.find((row) => !("superseded_at" in row));
-    const pending = requests.filter((row) => !row.approval && !row.consumed_at &&
+    const pending = requests.filter((row) => !row.approval && !row.consumed_at && !row.declined_at &&
       row.approver_archive_id === current?.archive_id);
+    const declined = await declinedRequests(ctx, userId);
     if (!couple || await hasRelationshipBlock(ctx, couple.pair_id)) {
-      return { account, requests: pending.filter((row) => row.scope === "personal"), epochs: [] };
+      return {
+        account, requests: pending.filter((row) => row.scope === "personal"), epochs: [], declined_requests: declined,
+      };
     }
     const members = await listActiveMembers(ctx, couple.id);
     const peer = members.find((item) => item.user_id !== userId);
@@ -83,9 +86,23 @@ export const directory_state = query({
       private_invite: privateInvite ?? undefined,
       requests: pending.filter((row) => row.scope === "personal" || row.couple_id === couple.id),
       epochs: epochs.map(({ _id, _creationTime, ...epoch }) => epoch),
+      declined_requests: declined,
     };
   },
 });
+
+/**
+ * The person's own requests that the other device or the partner declined. The asking device
+ * reads this from the directory it already watches, so it can say no came back instead of
+ * waiting for the code to run out. `newRequest` caps a person at eight requests, so eight rows
+ * cover every one that can still be open.
+ */
+async function declinedRequests(ctx: ReaderCtx, userId: string) {
+  const own = await ctx.db.query("encryption_requests")
+    .withIndex("by_user_id", (q) => q.eq("user_id", userId)).order("desc").take(8);
+  const declined = own.filter((row) => row.declined_at !== undefined).map((row) => row.id);
+  return declined.length ? declined : undefined;
+}
 
 export const create_vault = mutation({
   args: { account: vault, device: certificate, proof: v.string() },
@@ -129,7 +146,9 @@ export const decline_device = mutation({
     const userId = await userForWrite(ctx);
     const { request } = await checkedRequest(ctx, id);
     if (request.user_id !== userId && request.approver_id !== userId) return refuseEncryption();
-    await ctx.db.delete(request._id);
+    // Marked rather than deleted, so the asking device sees the decline in its directory.
+    // Retention deletes the row once it expires, and until then it counts toward the cap.
+    await ctx.db.patch(request._id, { declined_at: nowIso(), approval: undefined });
     return null;
   },
 });

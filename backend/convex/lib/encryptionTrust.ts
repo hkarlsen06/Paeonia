@@ -174,7 +174,9 @@ export async function retireEpoch(ctx: WriterCtx, coupleId: string, at: string) 
 
 export async function checkedRequest(ctx: ReaderCtx, id: string) {
   const request = await getByUuid(ctx, "encryption_requests", uuidArg(id));
-  if (!request || request.consumed_at || request.expires_at <= nowIso()) return refuseEncryption();
+  if (!request || request.consumed_at || request.declined_at || request.expires_at <= nowIso()) {
+    return refuseEncryption();
+  }
   await assertNoPendingAccountDeletion(ctx, request.user_id);
   const account = await encryptionAccount(ctx, request.user_id);
   if (account?.archive_id !== request.archive_id) return refuseEncryption();

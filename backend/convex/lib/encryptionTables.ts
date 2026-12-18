@@ -88,6 +88,9 @@ export const encryptionTables = {
     approved_by: v.optional(v.string()),
     signature: v.optional(v.string()),
     consumed_at: v.optional(v.string()),
+    // Set by `decline_device`. The row stays until it expires, so the asking device can tell
+    // a no from an expired code.
+    declined_at: v.optional(v.string()),
   })
     .index("by_uuid", ["id"])
     .index("by_user_id", ["user_id"])

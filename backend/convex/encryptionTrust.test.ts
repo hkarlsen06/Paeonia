@@ -215,7 +215,27 @@ describe("personal recovery", () => {
     await alice.as.mutation(api.encryption.decline_device, { id: r.id });
     await denied(readRequest(alice, r.id));
     await denied(alice.as.mutation(api.encryption.enroll_device, enrollment));
-    expect(await t.run((ctx) => ctx.db.query("encryption_requests").collect())).toEqual([]);
+    const stored = await t.run((ctx) => ctx.db.query("encryption_requests").collect());
+    expect(stored).toMatchObject([{ id: r.id, declined_at: expect.any(String) }]);
+    expect(stored[0]).not.toHaveProperty("approval");
+  });
+
+  test("a decline reaches the asking device's directory and closes the request until it expires", async () => {
+    const t = newTest();
+    const alice = await provision(t);
+    const r = await request(alice, await installation(alice.account), "personal");
+    const other = await request(alice, await installation(alice.account), "personal");
+    expect((await directory(alice)).declined_requests).toBeUndefined();
+    await alice.as.mutation(api.encryption.decline_device, { id: r.id });
+    const state = await directory(alice);
+    expect(state.declined_requests).toEqual([r.id]);
+    expect(state.requests.map((row) => row.id)).toEqual([other.id]);
+    await denied(readRequest(alice, r.id));
+    await denied(alice.as.mutation(api.encryption.approve_device, await approval(r, alice.phone)));
+    await denied(alice.as.mutation(api.encryption.decline_device, { id: r.id }));
+    vi.setSystemTime(Date.parse(r.expires_at));
+    await t.mutation(internal.retention.prune_expired_rows, {});
+    expect((await directory(alice)).declined_requests).toBeUndefined();
   });
 
   test("the export exception for a banned account never opens the pairing directory", async () => {
@@ -317,6 +337,7 @@ describe("partner recovery", () => {
     const actor = role === "requester" ? alice : bob;
     await actor.as.mutation(api.encryption.decline_device, { id: r.id });
     expect((await directory(bob)).requests).toEqual([]);
+    expect((await directory(alice)).declined_requests).toEqual([r.id]);
     await denied(readRequest(alice, r.id));
     await denied(bob.as.mutation(api.encryption.approve_device, grant));
     await denied(alice.as.mutation(api.encryption.replace_vault, await replacement(alice, next, r)));
