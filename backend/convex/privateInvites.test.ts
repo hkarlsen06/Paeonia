@@ -204,3 +204,47 @@ describe("private invitation eligibility", () => {
     expect(await directory(bob)).not.toHaveProperty("private_invite");
   });
 });
+
+describe("sealed invite preview", () => {
+  const sealed = "pv1." + "A".repeat(56_038);
+  const set = api.pairing.set_invite_preview;
+  const lookup = api.pairing.preview_pairing_invite;
+  const stored = (t: Awaited<ReturnType<typeof pending>>["t"], inviteId: string) => t.run(ctx =>
+    ctx.db.query("pairing_invite_secrets").withIndex("by_invite_id", q => q.eq("invite_id", inviteId)).unique());
+
+  test("only the inviter stores a well-formed preview, and the person with the code gets it back", async () => {
+    const { t, alice, bob, invite } = await pending();
+    const args = { p_invite_id: invite.invite_id, p_preview: sealed };
+    expect(await failure(bob.as.mutation(set, args))).toMatchObject({ code: "22023" });
+    for (const bad of ["pv2.AAAA", "pv1.", "pv1.AA+A", "pv1.AA=", "pv1." + "A".repeat(64_000)]) {
+      expect(await failure(alice.as.mutation(set, { ...args, p_preview: bad }))).toMatchObject({ code: "22023" });
+    }
+    expect(await alice.as.mutation(set, { ...args, p_invite_id: invite.invite_id.toUpperCase() }))
+      .toEqual({ invite_id: invite.invite_id });
+    const [preview] = await bob.as.mutation(lookup, { p_invite_code: invite.invite_code });
+    expect(preview).toMatchObject({ sealed_preview: sealed, inviter_display_name: null, inviter_photo_url: null });
+    expect((await stored(t, invite.invite_id))?.sealed_preview).toBe(sealed);
+  });
+
+  test("an invite that can't be joined drops its preview and takes no new one", async () => {
+    const { t, alice, bob, invite, args } = await pending();
+    await alice.as.mutation(set, { p_invite_id: invite.invite_id, p_preview: sealed });
+    expect((await bob.as.mutation(join, args)).couple_id).toBeTruthy();
+    expect((await stored(t, invite.invite_id))?.sealed_preview).toBeUndefined();
+    expect(await failure(alice.as.mutation(set, { p_invite_id: invite.invite_id, p_preview: sealed })))
+      .toMatchObject({ code: "22023" });
+  });
+
+  test("a new invite drops the preview of the one it replaces", async () => {
+    const { t, alice, invite } = await pending();
+    await alice.as.mutation(set, { p_invite_id: invite.invite_id, p_preview: sealed });
+    await alice.as.mutation(create, { ...op(), p_expires_at: new Date(Date.now() + 60_000).toISOString() });
+    expect((await stored(t, invite.invite_id))?.sealed_preview).toBeUndefined();
+  });
+
+  test("a lookup before the inviter sealed one says so", async () => {
+    const { bob, invite } = await pending();
+    const [preview] = await bob.as.mutation(lookup, { p_invite_code: invite.invite_code });
+    expect(preview).toMatchObject({ sealed_preview: null });
+  });
+});

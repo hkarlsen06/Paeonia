@@ -33,6 +33,8 @@ export const LIMITS = {
   // account may make bound how many couples a guesser can reach. Nobody mistypes a code 20 times a day.
   pairingInviteMiss: { rate: 20, period: 24 * HOUR, capacity: 20 },
   pairingInviteCreate: { rate: 30, period: HOUR },
+  // The inviter's sealed name and photo. A phone sends it once per invite, name and photo.
+  pairingInvitePreview: { rate: 30, period: HOUR },
   // A new public locator per device. Reopening the same invitation costs nothing.
   typedInviteCreate: { rate: 32, period: HOUR },
   // Picking a check method updates the partner's open screen and schedules one expiry.

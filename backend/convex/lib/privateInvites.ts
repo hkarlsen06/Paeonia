@@ -22,6 +22,12 @@ export function inviteSecret(ctx: ReaderCtx, inviteId: string) {
     .withIndex("by_invite_id", q => q.eq("invite_id", inviteId)).unique();
 }
 
+/** The sealed name and photo only serve someone deciding whether to join. */
+export async function dropInvitePreview(ctx: WriterCtx, inviteId: string) {
+  const secret = await inviteSecret(ctx, inviteId);
+  if (secret?.sealed_preview !== undefined) await ctx.db.patch(secret._id, { sealed_preview: undefined });
+}
+
 export async function canUseLocator(ctx: ReaderCtx, invite: Doc<"pairing_invites">, slot: TypedSlot) {
   const [secret, archive] = await Promise.all([
     inviteSecret(ctx, invite.id),

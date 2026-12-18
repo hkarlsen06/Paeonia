@@ -359,6 +359,9 @@ export default defineSchema({
         failed: v.optional(v.boolean()),
       })),
     })),
+    // The inviter's name and photo, sealed with a key from the private link ("pv1." + base64url).
+    // Only someone holding the link opens it. Dropped once the invite can no longer be joined.
+    sealed_preview: v.optional(v.string()),
     created_at: ts,
   })
     .index("by_invite_id", ["invite_id"])

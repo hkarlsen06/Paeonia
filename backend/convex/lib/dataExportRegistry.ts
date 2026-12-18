@@ -927,7 +927,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   ),
   typed_invite_locators: excluded("Temporary invitation lookup hashes and issuing device identifiers."),
   pairing_invite_secrets: excluded(
-    "Invitation routing, account key identifiers and temporary key exchange packets.",
+    "Invitation routing, account key identifiers, temporary key exchange packets and the inviter's name and photo sealed for the join screen, which the server can't open.",
   ),
   report_snapshot_assets: excluded(
     "Copies of reported files, kept up to 180 days for review. They hold other people's content, protected by Art. 15(4).",

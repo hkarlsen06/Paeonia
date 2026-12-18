@@ -21,7 +21,7 @@ import { encryptionAccount } from "./lib/encryption";
 import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { findRestorableCouple, isActiveAccount, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
-import { canUseLocator, inviteSecret, recordPrivateInvite } from "./lib/privateInvites";
+import { canUseLocator, dropInvitePreview, inviteSecret, recordPrivateInvite } from "./lib/privateInvites";
 import { retireTypedSlots } from "./lib/relationshipRecords";
 
 export { hashPairingInviteCode } from "./lib/inviteCodes";
@@ -117,6 +117,7 @@ async function issueInvite(
   const { id, codeHash } = await unusedInviteId(ctx);
   for (const invite of pending) {
     await retireTypedSlots(ctx, invite.id);
+    await dropInvitePreview(ctx, invite.id);
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: now }));
   }
   await ctx.db.insert("pairing_invites", {
@@ -212,6 +213,34 @@ export const rotate_pairing_invite = mutation({
   },
 });
 
+/** "pv1." and the base64url of an AES-GCM box. The app pads every card to one size. */
+const SEALED_PREVIEW = /^pv1\.[A-Za-z0-9_-]+$/;
+const SEALED_PREVIEW_LIMIT = 64_000;
+
+/**
+ * Stores the inviter's name and photo, sealed on their phone with a key from the private link,
+ * so the person who opens the link sees who invited them. The server can't open it.
+ */
+export const set_invite_preview = mutation({
+  args: { p_invite_id: v.string(), p_preview: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const inviteId = uuidArg(args.p_invite_id);
+    if (args.p_preview.length > SEALED_PREVIEW_LIMIT || !SEALED_PREVIEW.test(args.p_preview)) {
+      fail("22023", "invite preview is malformed");
+    }
+    await consumeRateLimit(ctx, "pairingInvitePreview", userId);
+    const invite = await getByUuid(ctx, "pairing_invites", inviteId);
+    const secret = invite ? await inviteSecret(ctx, invite.id) : null;
+    if (!invite || !secret || invite.created_by_user_id !== userId || invite.status !== "pending" ||
+        invite.expires_at <= nowIso()) {
+      fail("22023", "pairing invite is not available");
+    }
+    await ctx.db.patch(secret._id, { sealed_preview: args.p_preview });
+    return { invite_id: invite.id };
+  },
+});
+
 export const validate_my_pairing_invite = query({
   args: { p_invite_id: v.union(v.null(), v.string()), p_invite_code: v.union(v.null(), v.string()) },
   handler: async (ctx, args) => {
@@ -276,6 +305,8 @@ export const preview_pairing_invite = mutation({
         inviter_user_id: invite.created_by_user_id,
         inviter_display_name: null,
         inviter_photo_url: null,
+        // Sealed with the private link, so a typed code, which has none, gets no copy.
+        ...(locator ? {} : { sealed_preview: (await inviteSecret(ctx, invite.id))?.sealed_preview ?? null }),
         expires_at: invite.expires_at,
         has_safety_warning: flagged,
         can_restore: canRestore,
@@ -364,6 +395,7 @@ async function markInviteAccepted(
   coupleId: string,
 ): Promise<void> {
   await retireTypedSlots(ctx, invite.id);
+  await dropInvitePreview(ctx, invite.id);
   await ctx.db.patch(
     invite._id,
     withUpdatedAt({
@@ -614,6 +646,7 @@ export const expire_stale_pairing_invites = internalMutation({
       .withIndex("by_status_expires_at", (q) => q.eq("status", "pending").lte("expires_at", now))
       .take(limit);
     for (const invite of stale) {
+      await dropInvitePreview(ctx, invite.id);
       await ctx.db.patch(invite._id, withUpdatedAt({ status: "expired" as const }));
     }
     return stale.length;

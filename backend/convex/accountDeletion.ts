@@ -30,6 +30,7 @@ import { pushStatus } from "./lib/pushStatus";
 import { clearedForAccountDeletion, findProfile, updateProfile } from "./lib/profiles";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { deleteUserInvitations, deleteUserRelationshipRecords, retireTypedSlots } from "./lib/relationshipRecords";
+import { dropInvitePreview } from "./lib/privateInvites";
 import { tombstoneReportTargets } from "./lib/reports";
 import { nowIso } from "./lib/time";
 import { deleteUserWidgetPhotos } from "./lib/widgetPhotos";
@@ -210,6 +211,7 @@ export async function requestAccountDeletion(
     .collect();
   for (const invite of invites) {
     await retireTypedSlots(ctx, invite.id);
+    await dropInvitePreview(ctx, invite.id);
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: invite.revoked_at ?? now }));
   }
   await deleteFirstDayDraft(ctx, userId);
