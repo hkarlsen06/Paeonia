@@ -34,7 +34,7 @@ nonisolated struct WidgetPrivateDetails: Codable, Equatable, Sendable {
             safe.snapshot.locationExpiresAt = time.addingTimeInterval(3_600)
             safe.snapshot.distance = distance
             safe.snapshot.weather = weather
-            safe.snapshot.partner = .init(name: nil, usesNickname: false, timeZoneID: timeZoneID)
+            safe.snapshot.partner = .init(timeZoneID: timeZoneID)
         }
         return safe
     }

@@ -9,9 +9,7 @@ extension LockScreenSnapshot {
         let startOfToday = calendar.startOfDay(for: now)
         return LockScreenSnapshot(
             generatedAt: now,
-            partner: Partner(
-                name: String(localized: .widgetSamplePartnerName), usesNickname: false, timeZoneID: "Asia/Tokyo"
-            ),
+            partner: Partner(timeZoneID: "Asia/Tokyo"),
             startedOn: LockScreenCalendarDate(containing: now.addingTimeInterval(-412 * dayLength), in: calendar),
             dates: sampleDates(now: now, calendar: calendar),
             distance: Distance(meters: 7_750_000, asOf: now),

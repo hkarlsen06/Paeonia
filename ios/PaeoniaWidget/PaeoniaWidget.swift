@@ -30,7 +30,6 @@ private extension PaeoniaWidgetEntry {
             content: .drawing(
                 PaeoniaWidgetDrawingContent(
                     image: image,
-                    authorName: "Hjalmar",
                     savedAt: .now
                 )
             )

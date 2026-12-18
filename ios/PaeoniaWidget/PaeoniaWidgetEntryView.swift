@@ -29,7 +29,7 @@ struct PaeoniaWidgetEntryView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The drawing fills the height on the left. The author, the time and the
+    /// The drawing fills the height on the left. The title, the time and the
     /// refresh button go in the column beside it.
     private var mediumLayout: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -103,13 +103,7 @@ struct PaeoniaWidgetEntryView: View {
 
     private func drawingAccessibilityLabel(for content: PaeoniaWidgetDrawingContent) -> Text {
         if let text = content.accessibilityText, !text.isEmpty { return Text(text) }
-        if let authorName = content.authorName, !authorName.isEmpty {
-            let author = String(localized: .widgetDrawingAccessibility(authorName))
-            let missing = String(localized: .drawingDescriptionMissing)
-            return Text(verbatim: "\(author). \(missing)")
-        } else {
-            return Text(.drawingDescriptionMissing)
-        }
+        return Text(.drawingDescriptionMissing)
     }
 
     private var redactedContent: some View {
@@ -166,21 +160,11 @@ struct PaeoniaWidgetEntryView: View {
     }
 
     private var footerLeadingContent: some View {
-        footerLeadingLabel
+        Text(footerTitle)
             .font(PaeoniaWidgetTypography.title(family: family))
             .foregroundStyle(.paeoniaWidgetTextPrimary)
             // No shrinking: widget text stays at 11 pt or larger.
             .lineLimit(family == .systemLarge ? 1 : 2)
-    }
-
-    @ViewBuilder
-    private var footerLeadingLabel: some View {
-        if let authorName = drawingContent?.authorName, !authorName.isEmpty {
-            Text(verbatim: authorName)
-                .privacySensitive()
-        } else {
-            Text(footerTitle)
-        }
     }
 
     private var footerTitle: LocalizedStringResource {

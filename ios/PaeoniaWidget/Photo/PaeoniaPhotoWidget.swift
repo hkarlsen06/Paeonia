@@ -27,7 +27,7 @@ struct PhotoWidgetEntry: TimelineEntry, Sendable {
 enum PhotoWidgetContent: Sendable {
     /// The partner has put no photo here, or the person has no couple.
     case empty
-    case photo(image: UIImage, senderName: String?)
+    case photo(UIImage)
 }
 
 /// Reads `Widget/photo.json` and the copy for `family`. Anything missing or unreadable shows the
@@ -47,7 +47,7 @@ enum PhotoWidgetStore {
         else {
             return .empty
         }
-        return .photo(image: image, senderName: nil)
+        return .photo(image)
     }
 }
 
@@ -117,16 +117,15 @@ struct PhotoWidgetEntryView: View {
         switch entry.content {
         case .empty:
             emptyState
-        case let .photo(_, senderName):
+        case .photo:
             // StandBy can show the widget while the phone is locked.
             if redactionReasons.contains(.privacy) {
                 hiddenState
             } else {
-                // The image still has a VoiceOver element when the sender has no name.
+                // The photo is the background, so this clear layer is its VoiceOver element.
                 Color.clear
-                    .overlay(alignment: .bottomLeading) { nameLabel(senderName) }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(photoAccessibilityLabel(senderName))
+                    .accessibilityLabel(Text(.widgetPhotoAccessibility))
                     .accessibilityAddTraits(.isImage)
                     .privacySensitive()
             }
@@ -135,41 +134,18 @@ struct PhotoWidgetEntryView: View {
 
     @ViewBuilder
     private var background: some View {
-        if case let .photo(image, _) = entry.content, !redactionReasons.contains(.privacy) {
+        if case let .photo(image) = entry.content, !redactionReasons.contains(.privacy) {
             Image(uiImage: image)
                 .resizable()
                 // Clear and tinted Home Screens would paint the photo in one color.
                 .widgetAccentedRenderingMode(.fullColor)
                 .scaledToFill()
                 .privacySensitive()
-                // The name label above carries the photo's VoiceOver label.
+                // The clear layer above carries the photo's VoiceOver label.
                 .accessibilityHidden(true)
         } else {
             Color.paeoniaWidgetBackground
         }
-    }
-
-    @ViewBuilder
-    private func nameLabel(_ senderName: String?) -> some View {
-        if let senderName, !senderName.isEmpty {
-            Text(verbatim: senderName)
-                .font(PaeoniaWidgetTypography.metadata(family: family))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.paeoniaWidgetBackground.paeoniaShade(.dense), in: Capsule())
-                .padding(12)
-                .privacySensitive()
-        }
-    }
-
-    private func photoAccessibilityLabel(_ senderName: String?) -> Text {
-        if let senderName, !senderName.isEmpty {
-            return Text(.widgetPhotoAccessibility(senderName))
-        }
-        return Text(.widgetPhotoAccessibilityUnnamed)
     }
 
     private var emptyState: some View {

@@ -72,11 +72,10 @@ struct CountdownChoice: AppEntity, Identifiable {
     static func all(now: Date = .now, calendar: Calendar = .current) -> [CountdownChoice] {
         guard let snapshot = LockScreenStateService.loadCache()?.snapshot else { return [next] }
         let today = LockScreenCalendarDate(containing: now, in: calendar)
-        let partnerName = snapshot.partnerFirstName
         let items = LockScreenDates.items(in: snapshot.dates, today: today).map { item in
             CountdownChoice(
                 id: item.id,
-                title: item.title(partnerName: partnerName),
+                title: item.title,
                 subtitle: item.date.startOfDay(in: calendar)?.formatted(.dateTime.day().month(.abbreviated).year()),
                 symbol: item.symbol
             )

@@ -11,7 +11,6 @@ enum PaeoniaWidgetContent: Sendable {
 
 struct PaeoniaWidgetDrawingContent: Sendable {
     let image: UIImage
-    let authorName: String?
     let savedAt: Date?
     var accessibilityText: String?
 }
@@ -61,7 +60,7 @@ enum PaeoniaWidgetStore {
         }
 
         // A missing or corrupt image must not fall back to the doodle while the
-        // real author and time stay visible, so decode it before choosing content.
+        // real time stays visible, so decode it before choosing content.
         let previewURL = containerURL.appendingPathComponent(previewPath)
         guard let imageData = try? WidgetProjection.read(previewURL, in: containerURL),
               let image = image(from: imageData, maxPixelSide: maxPixelSide) else {
@@ -71,7 +70,6 @@ enum PaeoniaWidgetStore {
         return .drawing(
             PaeoniaWidgetDrawingContent(
                 image: image,
-                authorName: nil,
                 savedAt: payload.createdAt,
                 accessibilityText: payload.accessibilityText
             )
@@ -104,7 +102,6 @@ enum PaeoniaWidgetStore {
 
 private struct PaeoniaWidgetCurrentPayload: Decodable {
     let schemaVersion: Int
-    let authorName: String?
     let createdAt: Date?
     let renderedAt: Date?
     let rendererVersion: Int

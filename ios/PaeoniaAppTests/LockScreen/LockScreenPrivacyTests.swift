@@ -13,7 +13,7 @@ struct LockScreenPrivacyTests {
             battery: .init(level: 76, charging: true, reportedAt: now),
             weather: .init(temperatureC: 28, condition: marker, symbol: marker, isDaylight: true, reportedAt: now)
         )
-        snapshot.partner = .init(name: marker, usesNickname: true, timeZoneID: marker)
+        snapshot.partner = .init(timeZoneID: marker)
         snapshot.games = .init(myTurnCount: 3, firstMyTurnKind: marker)
         snapshot.startedOn = date
         snapshot.dates = .init(
@@ -41,7 +41,7 @@ struct LockScreenPrivacyTests {
         let now = Date()
         var snapshot = LockScreenTestSupport.snapshot()
         snapshot.coupleID = couple
-        snapshot.partner = .init(name: "PRIVATE-WIDGET-NAME", usesNickname: true, timeZoneID: "UTC")
+        snapshot.partner = .init(timeZoneID: "UTC")
         let details = WidgetPrivateDetails(
             ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now, startedOn: date,
             dates: .init(countdowns: [], birthdays: [.init(isMine: false, birthday: date)]),
@@ -49,7 +49,6 @@ struct LockScreenPrivacyTests {
         )
         var cache = LockScreenCache(fetchedAt: now, snapshot: snapshot)
         let result = details.merged(into: cache, owner: owner, now: now).snapshot
-        #expect(result.partner?.name == nil)
         #expect(result.partner?.timeZoneID == details.timeZoneID)
         #expect(result.distance == details.distance)
         #expect(result.startedOn == details.startedOn)

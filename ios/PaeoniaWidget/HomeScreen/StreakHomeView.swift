@@ -64,11 +64,10 @@ struct StreakHomeView: View {
 
     /// Says who still has to take part today.
     private func caption(_ streak: LockScreenStreak) -> String {
-        let partner = entry.snapshot?.partnerFirstName ?? ""
-        return switch streak.ring {
+        switch streak.ring {
         case .both: String(localized: .widgetHomeStreakBoth)
-        case .me: String(localized: .widgetHomeStreakWaitingForPartner(entry.snapshot?.partnerNameInSentence ?? ""))
-        case .partner: String(localized: .widgetHomeStreakYourTurn(partner))
+        case .me: String(localized: .widgetHomeStreakWaitingForPartner)
+        case .partner: String(localized: .widgetHomeStreakYourTurn)
         case .neither: String(localized: streak.count < 1 ? .widgetHomeStreakStart : .widgetHomeStreakNeither)
         }
     }

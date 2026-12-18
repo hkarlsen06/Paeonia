@@ -17,10 +17,6 @@ struct CountdownHomeView: View {
         )
     }
 
-    private var partnerName: String {
-        entry.snapshot?.partnerFirstName ?? ""
-    }
-
     var body: some View {
         if entry.snapshot == nil {
             HomeWidgetUnavailableView(
@@ -154,9 +150,9 @@ struct CountdownHomeView: View {
     @ViewBuilder
     private func title(_ item: LockScreenDateItem) -> some View {
         if item.isPrivateTitle {
-            Text(item.title(partnerName: partnerName)).privacySensitive()
+            Text(item.title).privacySensitive()
         } else {
-            Text(item.title(partnerName: partnerName))
+            Text(item.title)
         }
     }
 

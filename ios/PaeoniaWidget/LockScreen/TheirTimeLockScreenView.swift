@@ -12,9 +12,9 @@ struct TheirTimeLockScreenView: View {
     }
 
     var body: some View {
-        if let clock, let partner = entry.snapshot?.partner {
+        if let clock {
             if family == .accessoryRectangular {
-                rectangular(clock, partner: partner)
+                rectangular(clock)
             } else {
                 TheirTimeClockFace(clock: clock, date: entry.date)
             }
@@ -23,9 +23,9 @@ struct TheirTimeLockScreenView: View {
         }
     }
 
-    private func rectangular(_ clock: LockScreenPartnerClock, partner: LockScreenSnapshot.Partner) -> some View {
+    private func rectangular(_ clock: LockScreenPartnerClock) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label { Text(partnerName(partner)) } icon: { Image(systemName: "clock") }
+            Label { Text(.widgetLockScreenTheirTimeTitle) } icon: { Image(systemName: "clock") }
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -38,10 +38,6 @@ struct TheirTimeLockScreenView: View {
             offsetLabel(clock.offset(at: entry.date, from: .autoupdatingCurrent))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func partnerName(_ partner: LockScreenSnapshot.Partner) -> String {
-        partner.shortName ?? String(localized: .widgetLockScreenPartnerFallback)
     }
 
     private func offsetLabel(_ offset: LockScreenPartnerClock.Offset) -> some View {

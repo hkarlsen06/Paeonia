@@ -17,7 +17,7 @@ struct NextCountdownLockScreenView: View {
                 Label {
                     // A countdown title is the couple's own text. The system hides it
                     // while the phone is locked and shows it after Face ID.
-                    Text(countdown.item.title(partnerName: entry.snapshot?.partnerFirstName ?? ""))
+                    Text(countdown.item.title)
                         .privacySensitive(countdown.item.isPrivateTitle)
                 } icon: {
                     Image(systemName: countdown.item.symbol)

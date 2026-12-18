@@ -21,8 +21,9 @@ nonisolated struct WidgetSharePayload: Codable, Equatable {
     var revisionID: String
     /// Identifies the exact local publication independently of later description corrections.
     var localPublicationID: UUID?
-    /// Display name of whoever saved this drawing, shown on the widget. This is
-    /// the only identity detail in the payload; keep other private content out.
+    /// Display name of whoever saved this drawing. The app reads it back; the
+    /// widget never shows it. This is the only identity detail in the payload;
+    /// keep other private content out.
     let authorName: String?
     let createdAt: Date
     let renderedAt: Date

@@ -12,9 +12,9 @@ struct TheirBatteryLockScreenView: View {
         if let snapshot = entry.snapshot {
             let battery = LockScreenBattery(snapshot.battery, now: entry.date)
             if family == .accessoryInline {
-                inline(battery, partnerName: snapshot.partnerFirstName)
+                inline(battery)
             } else {
-                circular(battery, partnerName: snapshot.partnerFirstName)
+                circular(battery)
             }
         } else {
             LockScreenUnavailableView(symbol: "battery.75percent", title: .widgetLockScreenTheirBatteryName)
@@ -22,14 +22,14 @@ struct TheirBatteryLockScreenView: View {
     }
 
     @ViewBuilder
-    private func inline(_ battery: LockScreenBattery, partnerName: String) -> some View {
+    private func inline(_ battery: LockScreenBattery) -> some View {
         switch battery {
         case let .level(percent, isCharging):
             let level = LockScreenBattery.percentText(percent, locale: .current)
             Label {
                 Text(isCharging
-                    ? .widgetLockScreenTheirBatteryCharging(partnerName, level)
-                    : .widgetLockScreenTheirBatteryLevel(partnerName, level))
+                    ? .widgetLockScreenTheirBatteryCharging(level)
+                    : .widgetLockScreenTheirBatteryLevel(level))
             } icon: {
                 Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
             }
@@ -41,7 +41,7 @@ struct TheirBatteryLockScreenView: View {
     }
 
     @ViewBuilder
-    private func circular(_ battery: LockScreenBattery, partnerName: String) -> some View {
+    private func circular(_ battery: LockScreenBattery) -> some View {
         switch battery {
         case let .level(percent, isCharging):
             let level = LockScreenBattery.percentText(percent, locale: .current)
@@ -63,8 +63,8 @@ struct TheirBatteryLockScreenView: View {
             .widgetAccentable()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(isCharging
-                ? .widgetLockScreenTheirBatteryCharging(partnerName, level)
-                : .widgetLockScreenTheirBatteryLevel(partnerName, level)))
+                ? .widgetLockScreenTheirBatteryCharging(level)
+                : .widgetLockScreenTheirBatteryLevel(level)))
         case .tooOld:
             TheirStatusPlaceholderCircle(symbol: "battery.0percent", label: .widgetLockScreenTheirBatteryTooOld)
         case .notShared:
@@ -73,7 +73,7 @@ struct TheirBatteryLockScreenView: View {
     }
 }
 
-/// "Their weather": the partner's name, the symbol and temperature where they are, and Apple's
+/// "Their weather": the symbol and temperature where the partner is, and Apple's
 /// Weather mark, which WeatherKit requires wherever its data shows. Only the rectangular family has
 /// room for the mark, so the widget comes in no other size.
 struct TheirWeatherLockScreenView: View {
@@ -82,7 +82,7 @@ struct TheirWeatherLockScreenView: View {
     var body: some View {
         if let snapshot = entry.snapshot {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: snapshot.partnerFirstName)
+                Text(.widgetLockScreenTheirWeatherTitle)
                     .font(.headline)
                     .minimumScaleFactor(0.8)
                     .widgetAccentable()

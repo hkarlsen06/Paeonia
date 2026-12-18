@@ -2,7 +2,7 @@
 import SwiftUI
 import WidgetKit
 
-/// "Right now" on the Home Screen: the partner's name and local time, and the weather where they are,
+/// "Right now" on the Home Screen: the partner's local time, and the weather where they are,
 /// their battery and how far apart the couple is. A value that is not shared or too old shows a dash.
 /// While it shows a temperature, it also shows Apple's Weather mark.
 struct RightNowHomeView: View {
@@ -30,7 +30,7 @@ struct RightNowHomeView: View {
         } else {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
+                    HomeWidgetHeader(symbol: "clock", title: Text(.widgetHomeRightNowTitle))
                     Spacer(minLength: 0)
                     Text(verbatim: timeText)
                         .font(.system(size: 44, weight: .bold, design: .rounded))
@@ -57,7 +57,7 @@ struct RightNowHomeView: View {
 
     private func smallContent(_ snapshot: LockScreenSnapshot, time: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HomeWidgetHeader(symbol: "clock", title: Text(verbatim: snapshot.partnerFirstName))
+            HomeWidgetHeader(symbol: "clock", title: Text(.widgetHomeRightNowTitle))
             Spacer(minLength: 0)
             HomeWidgetHeroText(text: time)
             Spacer(minLength: 6)
@@ -103,8 +103,8 @@ struct RightNowHomeView: View {
             let level = LockScreenBattery.percentText(percent, locale: .current)
             value(level, symbol: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
                 .accessibilityLabel(Text(isCharging
-                    ? .widgetLockScreenTheirBatteryCharging(snapshot.partnerFirstName, level)
-                    : .widgetLockScreenTheirBatteryLevel(snapshot.partnerFirstName, level)))
+                    ? .widgetLockScreenTheirBatteryCharging(level)
+                    : .widgetLockScreenTheirBatteryLevel(level)))
         case .tooOld:
             missing(symbol: "battery.0percent", reason: .widgetLockScreenTheirBatteryTooOld)
         case .notShared:

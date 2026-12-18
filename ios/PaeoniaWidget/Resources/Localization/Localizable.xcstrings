@@ -220,24 +220,6 @@
         }
       }
     },
-    "widget.drawing.accessibility" : {
-      "comment" : "VoiceOver label for the drawing in the widget. %@ is the name of who drew it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drawing from %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tegning fra %@"
-          }
-        }
-      }
-    },
     "widget.drawing.action" : {
       "comment" : "Small call to action shown when the widget displays a cached drawing preview.",
       "extractionState" : "manual",
@@ -509,19 +491,19 @@
       }
     },
     "widget.home.countdown.birthdayPartner" : {
-      "comment" : "Countdown widget title for the partner's birthday. %@ is the partner's first name.",
+      "comment" : "Countdown widget title for the partner's birthday, beside \"Your birthday\". Refers to the partner as their (Bokmål: deres).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@'s birthday"
+            "value" : "Their birthday"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bursdagen til %@"
+            "value" : "Bursdagen deres"
           }
         }
       }
@@ -814,8 +796,26 @@
         }
       }
     },
+    "widget.home.question.them" : {
+      "comment" : "Row label in the medium question widget for the partner, beside a check mark once they have answered. Pairs with \"You\". Refers to the partner as them (Bokmål: dem). Space is tight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Them"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem"
+          }
+        }
+      }
+    },
     "widget.home.question.you" : {
-      "comment" : "Row label in the medium question widget for the person who owns the phone.",
+      "comment" : "Row label in the medium question widget for the person who owns the phone. Pairs with \"Them\" for the partner.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -864,6 +864,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Akkurat nå"
+          }
+        }
+      }
+    },
+    "widget.home.rightNow.title" : {
+      "comment" : "Small heading above the partner's local time in the Right now Home Screen widget, beside a clock symbol. Space is very tight in the small widget. Refers to the partner as their (Bokmål: hos dem, at their place).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their time"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hos dem"
           }
         }
       }
@@ -923,37 +941,37 @@
       }
     },
     "widget.home.streak.waitingForPartner" : {
-      "comment" : "Caption under the streak ring when the viewer took part today and the partner has not. %@ is the partner's first name.",
+      "comment" : "Caption under the streak ring when the viewer took part today and the partner has not. Refers to the partner as them (Bokmål: dem).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for %@"
+            "value" : "Waiting for them"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Venter på %@"
+            "value" : "Venter på dem"
           }
         }
       }
     },
     "widget.home.streak.yourTurn" : {
-      "comment" : "Caption under the streak ring when the partner took part today and the viewer has not. %@ is the partner's first name.",
+      "comment" : "Caption under the streak ring when the partner took part today and the viewer has not. Refers to the partner as they (Bokmål: de).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ checked in. Your turn."
+            "value" : "They checked in. Your turn."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ er med. Din tur."
+            "value" : "De er med. Din tur."
           }
         }
       }
@@ -1500,42 +1518,6 @@
         }
       }
     },
-    "widget.lockScreen.partnerFallback" : {
-      "comment" : "Used in a Lock Screen widget in place of the partner's name when it is not known.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your partner"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partneren din"
-          }
-        }
-      }
-    },
-    "widget.lockScreen.partnerFallbackInSentence" : {
-      "comment" : "Used inside a sentence in a widget, such as \"Waiting for your partner\", in place of the partner's name when it is not known.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "your partner"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "partneren din"
-          }
-        }
-      }
-    },
     "widget.lockScreen.question.bothAnswered" : {
       "comment" : "Status line in the daily question widget when both have answered.",
       "extractionState" : "manual",
@@ -1591,19 +1573,19 @@
       }
     },
     "widget.lockScreen.question.partnerAnswered" : {
-      "comment" : "Status line in the daily question widget when the partner has answered and the viewer has not. %@ is the partner's first name.",
+      "comment" : "Status line in the daily question widget when the partner has answered and the viewer has not. Widgets never show the partner's name, so this refers to the partner as they (Bokmål: de).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ answered"
+            "value" : "They answered"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ har svart"
+            "value" : "De svarte"
           }
         }
       }
@@ -1627,19 +1609,19 @@
       }
     },
     "widget.lockScreen.question.waitingForPartner" : {
-      "comment" : "Status line in the daily question widget when the viewer has answered and the partner has not. %@ is the partner's first name.",
+      "comment" : "Status line in the daily question widget when the viewer has answered and the partner has not. Refers to the partner as them (Bokmål: dem).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for %@"
+            "value" : "Waiting for them"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Venter på %@"
+            "value" : "Venter på dem"
           }
         }
       }
@@ -1723,19 +1705,19 @@
       }
     },
     "widget.lockScreen.theirBattery.charging" : {
-      "comment" : "One line on the Lock Screen while the partner's phone charges. %1$@ is the partner's name, %2$@ a percentage such as 64 %.",
+      "comment" : "One line on the Lock Screen while the partner's phone charges, and the VoiceOver label of the battery gauges. %@ is a percentage such as 64 %. Refers to the partner as their (Bokmål: deres).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ is charging, %2$@"
+            "value" : "Their battery: %@, charging"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ lader, %2$@"
+            "value" : "Deres batteri: %@, lader"
           }
         }
       }
@@ -1759,19 +1741,19 @@
       }
     },
     "widget.lockScreen.theirBattery.level" : {
-      "comment" : "One line on the Lock Screen. %1$@ is the partner's name, %2$@ a percentage such as 64 %.",
+      "comment" : "One line on the Lock Screen, and the VoiceOver label of the battery gauges. %@ is a percentage such as 64 %. Refers to the partner as their (Bokmål: deres).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ has %2$@ battery"
+            "value" : "Their battery: %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ har %2$@ batteri"
+            "value" : "Deres batteri: %@"
           }
         }
       }
@@ -2004,6 +1986,24 @@
         }
       }
     },
+    "widget.lockScreen.theirTime.title" : {
+      "comment" : "Small heading above the partner's local time in the rectangular Lock Screen widget, beside a clock symbol. Space is tight. Refers to the partner as their (Bokmål: hos dem, at their place).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their time"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hos dem"
+          }
+        }
+      }
+    },
     "widget.lockScreen.theirWeather.description" : {
       "comment" : "Gallery description of the partner's weather Lock Screen widget. The weather only comes while both partners share their location.",
       "extractionState" : "manual",
@@ -2054,6 +2054,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Været er ikke delt"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.theirWeather.title" : {
+      "comment" : "Heading above the temperature where the partner is, in the rectangular Lock Screen weather widget. Space is tight. Refers to the partner as their (Bokmål: hos dem, at their place).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their weather"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Været hos dem"
           }
         }
       }
@@ -2173,37 +2191,19 @@
       }
     },
     "widget.photo.accessibility" : {
-      "comment" : "VoiceOver label for the photo in the widget. %@ is the name of who sent it.",
+      "comment" : "VoiceOver label for the photo the partner put in the widget. Refers to the partner as them (Bokmål: dem).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo from %@"
+            "value" : "Photo from them"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bilde fra %@"
-          }
-        }
-      }
-    },
-    "widget.photo.accessibility.unnamed" : {
-      "comment" : "VoiceOver label for the photo in the widget when the sender's name is unknown.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo from your partner"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilde fra partneren din"
+            "value" : "Bilde fra dem"
           }
         }
       }
@@ -2227,19 +2227,19 @@
       }
     },
     "widget.photo.empty.message" : {
-      "comment" : "Photo widget line under the empty title. Invites the person to ask for a photo.",
+      "comment" : "Photo widget line under the empty title. Invites the person to ask the partner for a photo. Refers to the partner as them (Bokmål: dem).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask your partner to send you one in Paeonia."
+            "value" : "Ask them to send you one in Paeonia."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Be partneren din sende deg et i Paeonia."
+            "value" : "Be dem sende deg et i Paeonia."
           }
         }
       }
@@ -2299,7 +2299,7 @@
       }
     },
     "widget.placeholder.title" : {
-      "comment" : "Primary placeholder invitation shown inside the widget before a real drawing exists.",
+      "comment" : "Primary placeholder invitation shown inside the drawing widget before a real drawing exists. Refers to the partner as them (Bokmål: dem).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -2311,7 +2311,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tegn noe til partneren din"
+            "value" : "Tegn noe til dem"
           }
         }
       }
@@ -2384,24 +2384,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Første date"
-          }
-        }
-      }
-    },
-    "widget.sample.partnerName" : {
-      "comment" : "Made-up partner name in the widget gallery previews. Pick a short first name that is common for any gender.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sam"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kim"
           }
         }
       }

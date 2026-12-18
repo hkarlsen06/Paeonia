@@ -15,7 +15,7 @@ struct DailyQuestionLockScreenView: View {
                 Label { Text(.widgetLockScreenQuestionName) } icon: { Image(systemName: "bubble.left.fill") }
                     .font(.caption.weight(.semibold))
                     .widgetAccentable()
-                Text(state.text(for: entry.snapshot))
+                Text(state.text)
                     .font(.headline)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)

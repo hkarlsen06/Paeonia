@@ -1,29 +1,16 @@
 #if WIDGET_EXTENSION
 import Foundation
 
-/// Words the Lock Screen and Home Screen widgets share.
-extension LockScreenSnapshot {
-    /// What the widget calls the partner: the server's nickname for them when the viewer set one,
-    /// otherwise the first word of their name, otherwise "Your partner".
-    var partnerFirstName: String {
-        partner?.shortName ?? String(localized: .widgetLockScreenPartnerFallback)
-    }
-
-    /// The same name inside a sentence, where the fallback is lowercase: "Waiting for your partner".
-    var partnerNameInSentence: String {
-        partner?.shortName ?? String(localized: .widgetLockScreenPartnerFallbackInSentence)
-    }
-}
+// Words the Lock Screen and Home Screen widgets share. A widget never gets the partner's name, so
+// the words say they, them and their (de, dem and deres in Bokmål).
 
 extension LockScreenQuestionState {
-    /// The status line, such as "Alex answered! Answer to see theirs." It never has a word of an answer.
-    func text(for snapshot: LockScreenSnapshot?) -> String {
+    /// The status line, such as "They answered". It never has a word of an answer.
+    var text: String {
         switch self {
         case .waiting: String(localized: .widgetLockScreenQuestionWaiting)
-        case .partnerAnswered:
-            String(localized: .widgetLockScreenQuestionPartnerAnswered(snapshot?.partnerFirstName ?? ""))
-        case .waitingForPartner:
-            String(localized: .widgetLockScreenQuestionWaitingForPartner(snapshot?.partnerNameInSentence ?? ""))
+        case .partnerAnswered: String(localized: .widgetLockScreenQuestionPartnerAnswered)
+        case .waitingForPartner: String(localized: .widgetLockScreenQuestionWaitingForPartner)
         case .bothAnswered: String(localized: .widgetLockScreenQuestionBothAnswered)
         }
     }
@@ -41,17 +28,17 @@ extension LockScreenCountdown.Remaining {
 }
 
 extension LockScreenDateItem {
-    /// "Trip to Bergen", "Your birthday", "Alex's birthday" or "Together again".
-    func title(partnerName: String) -> String {
+    /// "Trip to Bergen", "Your birthday", "Their birthday" or "Together again".
+    var title: String {
         switch kind {
         case let .countdown(title): title
         case .birthday(isMine: true): String(localized: .widgetHomeCountdownBirthdayYours)
-        case .birthday(isMine: false): String(localized: .widgetHomeCountdownBirthdayPartner(partnerName))
+        case .birthday(isMine: false): String(localized: .widgetHomeCountdownBirthdayPartner)
         case .visit: String(localized: .widgetHomeCountdownVisit)
         }
     }
 
-    /// Only the countdown title is the couple's own text. A name is not hidden on a locked phone.
+    /// Only the countdown title is the couple's own text, so only it is hidden on a locked phone.
     var isPrivateTitle: Bool {
         if case .countdown = kind { return true }
         return false
