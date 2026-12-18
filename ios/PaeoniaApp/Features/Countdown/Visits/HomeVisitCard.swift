@@ -84,10 +84,11 @@ struct HomeVisitCard: View {
             .transition(.opacity)
     }
 
-    /// The headline with one line under it, two lines in all, so the tiles under it stay on the
-    /// first screen. A `count` in the headline rolls when it changes, at midnight or after an edit.
+    /// The headline with the details under it, on one line when they fit and otherwise one line
+    /// each, so the dates never break in the middle. A `count` in the headline rolls when it
+    /// changes, at midnight or after an edit.
     private func visitCard(headline: String, count: Int? = nil, details: [String?]) -> some View {
-        let detail = details.compactMap(\.self).joined(separator: " · ")
+        let lines = details.compactMap(\.self)
         return PaeoniaCard(padding: PaeoniaSpacing.space12) {
             HStack(spacing: PaeoniaSpacing.space12) {
                 icon
@@ -97,13 +98,17 @@ struct HomeVisitCard: View {
                         .foregroundStyle(.paeoniaTextPrimary)
                         .paeoniaRollingNumber(Double(count ?? 0))
                         .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: count)
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.subheadline)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                            .monospacedDigit()
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                            .multilineTextAlignment(.leading)
+                    if !lines.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            detailText(lines.joined(separator: " · "))
+                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(lines, id: \.self) { line in
+                                    detailText(line)
+                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                                }
+                            }
+                        }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -115,6 +120,14 @@ struct HomeVisitCard: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func detailText(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .monospacedDigit()
+            .multilineTextAlignment(.leading)
     }
 
     private var icon: some View {
