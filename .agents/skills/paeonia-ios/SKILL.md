@@ -19,7 +19,7 @@ Read the guide for the kind of change. Paths are relative to the repository root
 
 ## Partner names
 
-`PartnerName` decides the name a person sees for their partner, nickname included. A widget gets the name from App Group data written from the resolved name (`WidgetSyncIdentityStore`), or from a server field that already applied the nickname. Push titles and `sender_name` come from the server.
+`PartnerName` decides the name a person sees for their partner in the app, nickname included. Widgets, Live Activities and controls never get the partner's name: they say they, them and their (de, dem and deres in Bokmål). Pushes name nobody.
 
 ## Live data
 
