@@ -62,6 +62,34 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
     }
 
     func matches(accountHash: String) -> Bool { credential.matches(accountHash: accountHash) }
+
+    /// The longest sealed preview the server stores, in characters.
+    static let previewLimit = 64_000
+
+    /// Seals the inviter's name and photo for the join screen. The key comes from
+    /// the link's secret, so only someone holding the link can open it, never the
+    /// server. A typed invitation has no secret before its exchange, so it never has one.
+    func sealPreview(_ plaintext: Data) throws -> String {
+        let box = try AES.GCM.seal(plaintext, using: credential.previewKey, authenticating: credential.previewContext)
+        guard let combined = box.combined else { throw ContentProtectionError.malformed }
+        let sealed = "pv1." + combined.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        guard sealed.utf8.count <= Self.previewLimit else { throw ContentProtectionError.malformed }
+        return sealed
+    }
+
+    /// Opens a preview sealed for this exact link. Anything else fails, including a
+    /// preview of another invitation or one the server changed.
+    func openPreview(_ sealed: String) throws -> Data {
+        guard sealed.utf8.count <= Self.previewLimit, sealed.hasPrefix("pv1.") else {
+            throw ContentProtectionError.malformed
+        }
+        var text = sealed.dropFirst(4).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.utf8.count % 4) % 4)
+        guard let combined = Data(base64Encoded: text) else { throw ContentProtectionError.malformed }
+        let box = try AES.GCM.SealedBox(combined: combined)
+        return try AES.GCM.open(box, using: credential.previewKey, authenticating: credential.previewContext)
+    }
 }
 
 /// Authenticates the first proposal of a link or a typed invitation.
@@ -110,6 +138,16 @@ nonisolated struct InvitationCredential: Sendable, CustomStringConvertible, Cust
 
     func authenticates(_ proof: Data, proposal: String) -> Bool {
         HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: challenge(proposal), using: secret)
+    }
+
+    /// Binds the preview to this link: its invite, code, expiry and the inviter's commitment.
+    fileprivate var previewContext: Data {
+        Data("invite.preview1.\(id.encryptionID).\(code).\(expiry).\(commitment.base64EncodedString())".utf8)
+    }
+
+    /// HKDF keeps this key apart from the secret's two HMAC uses, the issuer tag and the join proof.
+    fileprivate var previewKey: SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, info: previewContext, outputByteCount: 32)
     }
 
     private func challenge(_ proposal: String) -> Data {

@@ -49,7 +49,7 @@ extension RootView {
 
     private func checkJoinCode(_ invite: PendingJoinInvite) async -> Bool {
         guard await pairingJoinViewModel.checkCode(
-            invite.code, currentUserID: viewModel.currentSession?.id, hasCredential: invite.reference != nil
+            invite.code, currentUserID: viewModel.currentSession?.id, reference: invite.reference
         ) else {
             if let error = pairingJoinViewModel.lastError {
                 bannerCenter.show(error.banner, for: .pairingCode)

@@ -32,17 +32,21 @@ final class PairingJoinViewModel {
     typealias Stage = @MainActor (UUID, String, String, PairingInvitePreview) throws -> UUID
     private let stage: Stage
     private let retire: @MainActor (UUID, String) -> Void
+    typealias OpenCard = @MainActor (UUID, PairingInvitePreview, String) -> PairingInviteCard?
+    private let openCard: OpenCard
 
     init(
         pairingService: (any PairingServicing)? = nil,
         operationProvider: (any SyncClientOperationProviding)? = nil,
         retire: @escaping @MainActor (UUID, String) -> Void = PrivatePairingInvites.retire,
-        stage: @escaping Stage = PrivatePairingInvites.stage
+        stage: @escaping Stage = PrivatePairingInvites.stage,
+        openCard: @escaping OpenCard = PrivatePairingInvites.openPreview
     ) {
         self.pairingService = pairingService ?? (try? RemotePairingService.live())
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
         self.retire = retire
         self.stage = stage
+        self.openCard = openCard
     }
 
     var isBusy: Bool {
@@ -91,8 +95,9 @@ final class PairingJoinViewModel {
 
     /// Looks up who a code belongs to without joining. A failed check keeps the
     /// earlier preview, so the join screen under the code sheet stays as it was.
+    /// `reference` is the saved link or typed code, which opens the inviter's sealed name and photo.
     func checkCode(
-        _ codeInput: String, currentUserID: String?, hasCredential: Bool = false, replacingCheck: Bool = false
+        _ codeInput: String, currentUserID: String?, reference: UUID? = nil, replacingCheck: Bool = false
     ) async -> Bool {
         guard !isAccepting, !isChecking || replacingCheck else { return false }
         // Opening another link can replace a pending preview. An older reply
@@ -107,7 +112,7 @@ final class PairingJoinViewModel {
 
         lastError = nil
         if let known = knownPreview(for: code, userID: currentUserID) {
-            return show(known, code: code, userID: currentUserID, hasCredential: hasCredential)
+            return show(known, code: code, userID: currentUserID, hasCredential: reference != nil)
         }
 
         guard let pairingService else {
@@ -117,7 +122,10 @@ final class PairingJoinViewModel {
         do {
             let preview = try await pairingService.previewInvite(codeInput: code)
             guard activeCheck == request, !Task.isCancelled else { return false }
-            return show(preview, code: code, userID: currentUserID, hasCredential: hasCredential)
+            return show(
+                preview.map { opened($0, reference: reference, code: code) },
+                code: code, userID: currentUserID, hasCredential: reference != nil
+            )
         } catch {
             guard activeCheck == request, !error.isCancellation else { return false }
             return fail(.checkFailed(PaeoniaFailure(error)))
@@ -240,6 +248,15 @@ final class PairingJoinViewModel {
         }
 
         return nil
+    }
+
+    /// Adds the inviter's name and photo from the sealed card, when the saved link opens it.
+    private func opened(_ preview: PairingInvitePreview, reference: UUID?, code: String) -> PairingInvitePreview {
+        guard let reference, let card = openCard(reference, preview, code) else { return preview }
+        var opened = preview
+        opened.inviterDisplayName = card.name ?? preview.inviterDisplayName
+        opened.inviterPhotoData = card.photo
+        return opened
     }
 
     private func show(_ preview: PairingInvitePreview?, code: String, userID: String?, hasCredential: Bool) -> Bool {

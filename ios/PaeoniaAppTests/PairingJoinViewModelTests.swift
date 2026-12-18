@@ -272,7 +272,7 @@ extension PairingJoinViewModelTests {
         #expect(await !model.checkCode(partnerCode, currentUserID: userID))
         #expect(model.lastError == .refused(.missingGroup))
         #expect(model.preview(for: partnerCode) == nil)
-        #expect(await model.checkCode(partnerCode, currentUserID: userID, hasCredential: true))
+        #expect(await model.checkCode(partnerCode, currentUserID: userID, reference: UUID()))
         #expect(await !model.checkCode(partnerCode, currentUserID: userID))
         #expect(model.lastError == .refused(.missingGroup))
         let partial = try #require(PendingJoinInvite(code: partnerCode))
@@ -453,3 +453,32 @@ private final class CountingOperationProvider: SyncClientOperationProviding {
     }
 }
 // swiftlint:enable async_without_await unavailable_function
+
+extension PairingJoinViewModelTests {
+    @Test func theSavedLinkOpensTheInvitersNameAndPhotoForTheJoinScreen() async throws {
+        var preview = makePreview()
+        preview.inviterDisplayName = nil
+        preview.sealedPreview = "pv1.AAAA"
+        let code = partnerCode
+        let card = PairingInviteCard(name: "Robin", photo: Data([1]))
+        let open: PairingJoinViewModel.OpenCard = { _, preview, checked in
+            preview.sealedPreview != nil && checked == code ? card : nil
+        }
+        let linked = PairingJoinViewModel(
+            pairingService: JoinFlowPairingService(preview: preview),
+            operationProvider: CountingOperationProvider(), openCard: open
+        )
+        #expect(await linked.checkCode(partnerCode, currentUserID: userID, reference: UUID()))
+        let shown = try #require(linked.preview(for: partnerCode))
+        #expect(shown.inviterDisplayName == "Robin")
+        #expect(shown.inviterPhotoData == Data([1]))
+        #expect(linked.drawingConsent(for: partnerCode, restore: false)?.partnerName == "Robin")
+
+        let typed = PairingJoinViewModel(
+            pairingService: JoinFlowPairingService(preview: preview),
+            operationProvider: CountingOperationProvider(), openCard: open
+        )
+        #expect(await typed.checkCode(partnerCode, currentUserID: userID))
+        #expect(typed.preview(for: partnerCode) == preview)
+    }
+}

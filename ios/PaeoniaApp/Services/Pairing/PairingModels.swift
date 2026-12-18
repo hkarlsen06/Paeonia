@@ -169,12 +169,14 @@ nonisolated struct PairingInviteValidation: Decodable, Equatable, Sendable {
 nonisolated struct PairingInvitePreview: Decodable, Equatable, Sendable {
     let inviteID: UUID
     let inviterUserID: UUID
-    let inviterDisplayName: String?
+    /// From the opened card. Never decoded from the server, which could name anyone.
+    var inviterDisplayName: String?
     let expiresAt: Date
     let hasSafetyWarning: Bool
     /// Only present when the lookup identified a private, device-specific code.
     var typedID: UUID?
-    /// A signed link to the inviter's profile photo. It works for about 15 minutes.
+    /// A signed link to the inviter's profile photo. Never decoded from the server, for the
+    /// same reason as the name. Local scenarios set it.
     var inviterPhotoURL: URL?
     /// The two were a couple before, and what they shared can still come back if both say yes.
     var canRestore = false
@@ -183,18 +185,22 @@ nonisolated struct PairingInvitePreview: Decodable, Equatable, Sendable {
     /// What the inviter made before this person joined, which waits for them to unwrap.
     /// Empty for a flagged or restorable invite.
     var firstDayGifts: [PairingInviteGift] = []
+    /// The inviter's name and photo, sealed with the private link (`PairingInviteCard`).
+    /// Nil for a typed code and for an inviter whose phone hasn't sealed one yet.
+    var sealedPreview: String?
+    /// The photo from the opened card. Never decoded from the server.
+    var inviterPhotoData: Data?
 
     enum CodingKeys: String, CodingKey {
         case inviteID = "invite_id"
         case inviterUserID = "inviter_user_id"
-        case inviterDisplayName = "inviter_display_name"
         case expiresAt = "expires_at"
         case hasSafetyWarning = "has_safety_warning"
         case typedID = "typed_id"
-        case inviterPhotoURL = "inviter_photo_url"
         case canRestore = "can_restore"
         case restoreRequested = "restore_requested"
         case firstDayGifts = "first_day_gifts"
+        case sealedPreview = "sealed_preview"
     }
 }
 

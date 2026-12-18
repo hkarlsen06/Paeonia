@@ -18,6 +18,57 @@ enum PrivatePairingInvites {
         return try credential.url
     }
 
+    /// Seals this person's name and photo with their private link and stores the result
+    /// on the invite, so whoever opens the link sees who invited them. The server can't open it.
+    /// Each invite, name and photo is sent once. A photo that hasn't loaded yet is tried again.
+    static func publishPreview(
+        for invite: PairingInvite, ownerID: String, name: String?, photoAssetID: UUID?
+    ) async throws {
+        guard let owner = UUID(uuidString: ownerID) else { throw ContentProtectionError.wrongContext }
+        let account = try PaeoniaEncryption.shared.invitationOwner(owner, online: false)
+        let key = PublishedPreview(invite: invite.id, account: account, name: name, photo: photoAssetID)
+        guard !published.contains(key) else { return }
+        let photo: Data? = if let photoAssetID,
+            let original = await ProfilePhotoImageProviderFactory.shared?.profilePhotoData(
+                for: photoAssetID, ownerID: owner
+            ) {
+            await PairingInviteCard.thumbnail(of: original)
+        } else {
+            nil
+        }
+        let card = PairingInviteCard(name: name, photo: photo)
+        guard !card.isEmpty else { return }
+        let credential = try store(for: owner).share(
+            id: invite.id, code: invite.code, expiresAt: invite.expiresAt, accountHash: account
+        )
+        let sealed = try credential.sealPreview(card.encoded())
+        let client = try PaeoniaConvexClientProvider.shared.client()
+        let _: InvitePreviewReceipt = try await client.mutation(
+            "pairing:set_invite_preview", args: InvitePreviewRequest(inviteID: invite.id, preview: sealed)
+        )
+        guard photoAssetID == nil || card.photo != nil else { throw ContentProtectionError.missingKey }
+        published.insert(key)
+    }
+
+    private struct PublishedPreview: Hashable {
+        let invite: UUID
+        let account: String
+        let name: String?
+        let photo: UUID?
+    }
+
+    private static var published: Set<PublishedPreview> = []
+
+    /// Opens the inviter's sealed name and photo with the link this phone holds. Nil for a
+    /// typed code, which has no link, and for a preview that isn't sealed for this exact link.
+    static func openPreview(_ reference: UUID, preview: PairingInvitePreview, code: String) -> PairingInviteCard? {
+        guard let sealed = preview.sealedPreview, preview.typedID == nil,
+              let credential = try? store().incoming(reference),
+              credential.id == preview.inviteID, credential.code == code,
+              let data = try? credential.openPreview(sealed) else { return nil }
+        return PairingInviteCard.decoded(data)
+    }
+
     static func capture(_ url: URL) throws -> UUID? {
         guard url.fragment() != nil else { return nil }
         let credential = try PrivatePairingInvitation(url: url)
@@ -127,6 +178,24 @@ enum PrivatePairingInvites {
             ))
         }
         return EncryptionInvitationStore(EncryptionKeychain(invitationInbox: deployment, installation: installation))
+    }
+}
+
+nonisolated private struct InvitePreviewRequest: Encodable {
+    let inviteID: UUID
+    let preview: String
+
+    enum CodingKeys: String, CodingKey {
+        case inviteID = "p_invite_id"
+        case preview = "p_preview"
+    }
+}
+
+nonisolated private struct InvitePreviewReceipt: Decodable {
+    let inviteID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case inviteID = "invite_id"
     }
 }
 

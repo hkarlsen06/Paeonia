@@ -12,6 +12,7 @@ struct PairingInviteView: View {
 
     private let userID: String?
     private let displayName: String?
+    private let photoAssetID: UUID?
     private let showsManageSubscription: Bool
     private let joinCodeSubmission: PairingCodeSubmission
     private let onRefreshAccess: () -> Void
@@ -38,6 +39,7 @@ struct PairingInviteView: View {
     ) {
         userID = session?.id
         displayName = session?.displayName
+        photoAssetID = session?.profilePhotoAssetID
         self.showsManageSubscription = showsManageSubscription
         _viewModel = State(initialValue: viewModel)
         _firstDayModel = State(initialValue: firstDayModel)
@@ -55,6 +57,8 @@ struct PairingInviteView: View {
                     firstDay: firstDayModel,
                     showsManageSubscription: showsManageSubscription,
                     joinCodeSubmission: joinCodeSubmission,
+                    ownName: displayName,
+                    ownPhotoAssetID: photoAssetID,
                     onRefreshAccess: onRefreshAccess,
                     onSignOut: onSignOut,
                     onDeleteAccount: onDeleteAccount

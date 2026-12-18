@@ -222,15 +222,8 @@ struct PairingJoinView: View {
             }
             // Clearing the checked code must not shrink the footer while the
             // invitation and its photos are still fading out.
-            if !showsWaiting, let preview = shownPreview {
-                Text(
-                    preview.inviterDisplayName?.trimmedNonEmpty.map { .pairingJoinSavedWork($0) }
-                        ?? .pairingJoinSavedWorkFallback
-                )
-                .accessibilityIdentifier("pairing.join.savedWork")
-                if hasInterruptedSetup {
-                    Text(.welcomeResumeJoinWarning)
-                }
+            if !showsWaiting, shownPreview != nil, hasInterruptedSetup {
+                Text(.welcomeResumeJoinWarning)
             }
         }
         .font(PaeoniaTypography.caption)
@@ -283,7 +276,7 @@ extension PairingJoinView {
     private func checkCode() async {
         guard let invite, invite.refusal == nil,
               !(await viewModel.checkCode(
-                  invite.code, currentUserID: session?.id, hasCredential: invite.reference != nil, replacingCheck: true
+                  invite.code, currentUserID: session?.id, reference: invite.reference, replacingCheck: true
               )),
               !Task.isCancelled,
               case let .refused(refusal) = viewModel.lastError

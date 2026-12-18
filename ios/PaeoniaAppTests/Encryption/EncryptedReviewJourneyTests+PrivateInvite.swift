@@ -187,7 +187,7 @@ extension EncryptedReviewJourneyTests {
         let owner = second.user.encryptionID
         let pending = captured.pending
         guard let reference = pending.reference,
-              await model.checkCode(pending.code, currentUserID: owner, hasCredential: true),
+              await model.checkCode(pending.code, currentUserID: owner, reference: pending.reference),
               let preview = model.preview(for: pending.code), preview.inviteID == inviteID,
               preview.inviterUserID == inviter, preview.typedID == captured.slot else {
             throw Failure.stage("private preview")

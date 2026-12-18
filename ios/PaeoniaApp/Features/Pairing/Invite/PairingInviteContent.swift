@@ -11,6 +11,9 @@ struct PairingInviteContent: View {
     /// Adds the button that opens Apple's subscription sheet to the footer.
     let showsManageSubscription: Bool
     let joinCodeSubmission: PairingCodeSubmission
+    /// This person's name and photo, sealed into the invite for the join screen.
+    let ownName: String?
+    let ownPhotoAssetID: UUID?
     let onRefreshAccess: () -> Void
     let onSignOut: () -> Void
     let onDeleteAccount: () -> Void
@@ -35,6 +38,11 @@ struct PairingInviteContent: View {
         return prepared.share
     }
 
+    private var previewKey: [String?]? {
+        guard share.privateURL != nil else { return nil }
+        return shareKey.map { $0?.uuidString } + [ownName, ownPhotoAssetID?.uuidString]
+    }
+
     private var shielded: Bool { isSceneCaptured || scenePhase == .background || AppLockModel.shared.isLocked }
     private var visibleURL: URL? { shielded ? nil : share.privateURL }
 
@@ -50,6 +58,7 @@ struct PairingInviteContent: View {
                 bannerCenter.dismiss(for: .pairingInvite)
             }
             .onChange(of: shareKey, initial: true) { prepareShare() }
+            .task(id: previewKey) { await publishPreview(previewKey) }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     refreshOnForeground()
@@ -257,6 +266,25 @@ private extension PairingInviteContent {
         } catch {
             prepared = (shareKey, .failed)
             bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .pairingShare)
+        }
+    }
+
+    /// Seals this person's name and photo into the invite, so the partner who opens the
+    /// link sees who they are joining. A failure leaves "Your partner" on their screen.
+    func publishPreview(_ key: [String?]?) async {
+        guard key != nil, let invite = viewModel.invite, let ownerID = viewModel.userID else { return }
+        #if DEBUG
+        if sampleScan != nil { return }
+        #endif
+        for delay in [5, 20, 60] {
+            do {
+                try await PrivatePairingInvites.publishPreview(
+                    for: invite, ownerID: ownerID, name: ownName, photoAssetID: ownPhotoAssetID
+                )
+                return
+            } catch {
+                guard (try? await Task.sleep(for: .seconds(delay))) != nil else { return }
+            }
         }
     }
 

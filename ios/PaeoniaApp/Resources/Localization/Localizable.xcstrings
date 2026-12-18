@@ -47081,42 +47081,6 @@
         }
       }
     },
-    "pairing.join.savedWork" : {
-      "comment" : "Disclosure above Join. %@ is the inviter. Drawings and first answers on the account are shared, and the inviter’s existing date takes priority.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Joining shares any drawing and first answer saved to your account with %@. Your start date is used if theirs is missing."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Har du lagret en tegning eller et første svar på kontoen, deles det med %@ når du blir med. Startdatoen din brukes hvis partneren din ikke har valgt en."
-          }
-        }
-      }
-    },
-    "pairing.join.savedWorkFallback" : {
-      "comment" : "Join disclosure when the inviter has no display name. Refers to items saved to the account, separate from any work kept on the phone.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Joining shares any drawing and first answer saved to your account with this partner. Your start date is used if theirs is missing."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Har du lagret en tegning eller et første svar på kontoen, deles det med denne partneren når du blir med. Startdatoen din brukes hvis partneren din ikke har valgt en."
-          }
-        }
-      }
-    },
     "pairing.join.title" : {
       "comment" : "Main button on the screen for joining a partner. %@ is the partner's name.",
       "extractionState" : "manual",

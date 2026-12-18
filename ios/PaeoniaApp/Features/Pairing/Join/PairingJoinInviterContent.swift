@@ -26,7 +26,7 @@ struct PairingJoinInviterContent: View {
                 ownPhotoAssetID: session?.profilePhotoAssetID,
                 partnerName: inviterName ?? "",
                 partnerPhotoAssetID: nil,
-                partnerPhotoProvider: InviterPhotoProvider(url: preview?.inviterPhotoURL),
+                partnerPhotoProvider: InviterPhotoProvider(url: preview?.inviterPhotoURL, data: preview?.inviterPhotoData),
                 isWaiting: isJoining
             )
             // The inviter's photo loads once per invite, so a new code starts a new load.
