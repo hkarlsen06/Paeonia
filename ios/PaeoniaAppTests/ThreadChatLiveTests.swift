@@ -68,6 +68,32 @@ struct ThreadChatLiveTests {
         await observing.value
     }
 
+    /// The app ends a protected subscription when its keys change, such as when this phone
+    /// learns of another device of the partner. A message from that device that reaches the
+    /// server afterwards still shows in the open chat, in its place by date.
+    @Test func aMessageAfterTheSubscriptionEndsStillAppearsInTheOpenChat() async {
+        let fixture = ChatTestFixture()
+        let source = fixture.gateway.liveSource
+        await fixture.cache.saveSummaries([fixture.summary], ownerUserID: fixture.ownerUserID)
+        let viewModel = fixture.makeViewModel()
+        let observing = Task { await viewModel.observeLiveUpdates() }
+        let morning = fixture.partnerMessage(body: "Good morning", at: 1)
+        let evening = fixture.partnerMessage(body: "See you tonight", at: 10)
+        await source.push([morning, evening])
+        #expect(await waitForMain { viewModel.messages.map(\.body) == ["Good morning", "See you tonight"] })
+
+        source.end()
+        await source.push([morning, fixture.partnerMessage(body: "Written offline", at: 5), evening])
+
+        let appeared = await waitForMain {
+            viewModel.messages.map(\.body) == ["Good morning", "Written offline", "See you tonight"]
+        }
+        #expect(appeared)
+        #expect(source.subscriptionCount.value == 2)
+        observing.cancel()
+        await observing.value
+    }
+
     @Test func aThreadThePartnerStartsOpensTheMessageSubscription() async {
         let fixture = ChatTestFixture()
         let source = fixture.gateway.liveSource

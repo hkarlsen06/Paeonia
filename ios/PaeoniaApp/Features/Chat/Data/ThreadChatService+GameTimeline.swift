@@ -55,21 +55,11 @@ extension ThreadChatService {
     nonisolated func liveGameTimelineUpdates(ownerUserID: UUID, subject: GameChatSubject)
         -> AsyncStream<Void>
     {
-        let updates = gateway.liveGameTimeline(subject: subject)
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task {
-                let generation = await cache.purgeGeneration()
-                for await page in updates {
-                    guard
-                        await saveGameTimeline(
-                            page, ownerUserID: ownerUserID, subject: subject,
-                            older: false, generation: generation)
-                    else { break }
-                    continuation.yield()
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        let gateway = gateway
+        return following({ gateway.liveGameTimeline(subject: subject) }) { page, generation in
+            await self.saveGameTimeline(
+                page, ownerUserID: ownerUserID, subject: subject,
+                older: false, generation: generation)
         }
     }
 

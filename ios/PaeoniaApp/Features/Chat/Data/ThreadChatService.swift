@@ -371,25 +371,14 @@ actor ThreadChatService: ThreadChatServicing {
         subjectID: UUID,
         threadID: UUID
     ) -> AsyncStream<Void> {
-        let results = gateway.liveMessages(threadID: threadID, subjectID: subjectID)
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task {
-                // Read before the first result, so a purge that starts while this
-                // writer is suspended makes every later save a no-op.
-                let generation = await cache.purgeGeneration()
-                for await page in results {
-                    guard !Task.isCancelled else { break }
-                    guard await saveLiveMessages(
-                        page,
-                        ownerUserID: ownerUserID,
-                        subjectID: subjectID,
-                        purgeGeneration: generation
-                    ) else { break }
-                    continuation.yield()
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        let gateway = gateway
+        return following({ gateway.liveMessages(threadID: threadID, subjectID: subjectID) }) { page, generation in
+            await self.saveLiveMessages(
+                page,
+                ownerUserID: ownerUserID,
+                subjectID: subjectID,
+                purgeGeneration: generation
+            )
         }
     }
 

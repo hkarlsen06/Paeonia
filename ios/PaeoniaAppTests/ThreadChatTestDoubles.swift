@@ -117,6 +117,15 @@ final class LiveMessageSource: @unchecked Sendable {
         _ = await waitUntil { open.value != nil }
         open.value?.yield(page)
     }
+
+    /// Ends the open subscription, as the app does when its keys change. The next push
+    /// waits for a new subscription.
+    func end() {
+        open.mutate { continuation in
+            continuation?.finish()
+            continuation = nil
+        }
+    }
 }
 
 actor ChatTestGateway: ThreadChatGateway {
