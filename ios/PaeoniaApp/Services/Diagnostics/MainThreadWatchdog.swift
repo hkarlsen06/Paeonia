@@ -13,12 +13,26 @@ import Synchronization
 /// frame pointers and logs the return addresses. It logs the stack again at 10 and 30 seconds and
 /// each minute after, so a stack that stays the same shows a wait, and one that changes shows work
 /// that never yields. When the main thread answers again, it logs how long the stall lasted.
+///
+/// A main thread that waits on a lock shows only the wait. With each stack it also logs the app's
+/// other threads that wait on a lock or a file lock, or run app code, so the holder shows too.
+/// Idle threads are left out. Until a stall, this costs only a lookup of a few symbols at start.
 nonisolated final class MainThreadWatchdog: Sendable {
     enum Event: Sendable, Equatable {
         /// The main thread has not answered for `seconds`. `stack` holds its return addresses,
-        /// innermost first, and is empty when the stack couldn't be read.
-        case stalled(seconds: Int, stack: [UInt])
+        /// innermost first, and is empty when the stack couldn't be read. `threads` holds the
+        /// other threads it may be waiting for.
+        case stalled(seconds: Int, stack: [UInt], threads: [ThreadStack])
         case answered(afterSeconds: Int)
+    }
+
+    /// Another thread's return addresses, innermost first. `ids` are the thread IDs the unified log
+    /// prints after the process ID, so a thread's own log lines can be found. Threads with the same
+    /// stack, such as a pool's idle workers, share one entry.
+    struct ThreadStack: Sendable, Equatable {
+        var ids: [UInt64]
+        let name: String
+        let stack: [UInt]
     }
 
     private static let shared = MainThreadWatchdog(report: log)
@@ -51,15 +65,15 @@ nonisolated final class MainThreadWatchdog: Sendable {
     @MainActor
     func start() {
         guard isStarted.compareExchange(expected: false, desired: true, ordering: .relaxed).exchanged else { return }
-        let main = MainThreadSampler.Target.current()
+        let main = ThreadSampler.Target.current()
         let thread = Thread { [self] in watch(main) }
         thread.name = "no.paeonia.app.main-thread-watchdog"
         thread.qualityOfService = .userInitiated
         thread.start()
     }
 
-    private func watch(_ main: MainThreadSampler.Target) {
-        let sampler = MainThreadSampler(main)
+    private func watch(_ main: ThreadSampler.Target) {
+        let sampler = ThreadSampler(main)
         // The first read runs the sampling code once while nothing is stuck, so a later read finds
         // everything it needs already loaded.
         _ = sampler.stack()
@@ -83,7 +97,8 @@ nonisolated final class MainThreadWatchdog: Sendable {
                         report(.answered(afterSeconds: Int(waited.rounded())))
                     }
                 } else if waited >= nextReport {
-                    report(.stalled(seconds: Int(waited.rounded()), stack: sampler.stack()))
+                    let stack = sampler.stack()
+                    report(.stalled(seconds: Int(waited.rounded()), stack: stack, threads: sampler.otherThreads()))
                     nextReport = Self.reportTime(after: nextReport)
                 }
             }
@@ -124,23 +139,48 @@ nonisolated extension MainThreadWatchdog {
         switch event {
         case let .answered(seconds):
             logger.notice("main thread answered after \(seconds) s")
-        case let .stalled(seconds, stack) where stack.isEmpty:
-            logger.notice("main thread stalled \(seconds) s, stack unreadable")
-        case let .stalled(seconds, stack):
-            // The raw line comes first and needs no dyld lock. `dladdr` below takes it, so if the
-            // main thread is stuck holding it, this line is all that gets out.
-            let raw = stack.map { "0x" + String($0, radix: 16) }.joined(separator: " ")
+        case let .stalled(seconds, stack, threads):
+            // The raw lines come first and need no dyld lock. `dladdr` below takes it, so if a
+            // stuck thread holds it, these lines are all that gets out.
             let app = "0x" + String(appBase, radix: 16)
-            logger.notice("main thread stalled \(seconds) s, app at \(app, privacy: .public): \(raw, privacy: .public)")
-            let frames = stack.enumerated().map { "#\($0) \(describe($1))" }
-            let lines = stride(from: 0, to: frames.count, by: framesPerLine).map {
-                frames[$0..<min($0 + framesPerLine, frames.count)].joined(separator: " | ")
-            }
-            for (index, line) in lines.enumerated() {
+            if stack.isEmpty {
+                logger.notice("main thread stalled \(seconds) s, stack unreadable")
+            } else {
                 logger.notice(
-                    "main thread stalled \(seconds) s, stack \(index + 1)/\(lines.count): \(line, privacy: .public)"
+                    "main thread stalled \(seconds) s, app at \(app, privacy: .public): \(raw(stack), privacy: .public)"
                 )
             }
+            for thread in threads {
+                let line = "\(label(thread)): \(raw(thread.stack))"
+                logger.notice("main thread stalled \(seconds) s, \(line, privacy: .public)")
+            }
+            logLines(of: stack, as: "main thread stalled \(seconds) s, stack")
+            for thread in threads {
+                logLines(of: thread.stack, as: "main thread stalled \(seconds) s, \(label(thread)) stack")
+            }
+        }
+    }
+
+    private static func raw(_ stack: [UInt]) -> String {
+        stack.map { "0x" + String($0, radix: 16) }.joined(separator: " ")
+    }
+
+    /// `thread 0x19b66`, as the unified log writes thread IDs, or `3 threads 0x19b66 ...` for a
+    /// shared stack, and the name of the first one when it has one.
+    private static func label(_ thread: ThreadStack) -> String {
+        let shown = thread.ids.prefix(4).map { "0x" + String($0, radix: 16) }.joined(separator: " ")
+        let more = thread.ids.count > 4 ? " +\(thread.ids.count - 4)" : ""
+        let ids = (thread.ids.count == 1 ? "thread " : "\(thread.ids.count) threads ") + shown + more
+        return thread.name.isEmpty ? ids : "\(ids) \(thread.name)"
+    }
+
+    private static func logLines(of stack: [UInt], as prefix: String) {
+        let frames = stack.enumerated().map { "#\($0) \(describe($1))" }
+        let lines = stride(from: 0, to: frames.count, by: framesPerLine).map {
+            frames[$0..<min($0 + framesPerLine, frames.count)].joined(separator: " | ")
+        }
+        for (index, line) in lines.enumerated() {
+            logger.notice("\(prefix, privacy: .public) \(index + 1)/\(lines.count): \(line, privacy: .public)")
         }
     }
 
@@ -160,13 +200,17 @@ nonisolated extension MainThreadWatchdog {
     }
 }
 
-// MARK: Reading the main thread's stack
+// MARK: Reading stacks
 
-/// Reads a thread's return addresses from another thread. Its buffer is allocated up front, because
-/// the suspended thread may hold the allocator's lock, and nothing between suspend and resume may
+/// Reads threads' return addresses from another thread. Its buffer is allocated up front, because
+/// a suspended thread may hold the allocator's lock, and nothing between suspend and resume may
 /// allocate or take a lock.
-nonisolated private final class MainThreadSampler {
+nonisolated private final class ThreadSampler {
     private static let maxFrames = 128
+    /// Different stacks logged at most, so one stall cannot flood the log.
+    private static let maxThreads = 24
+    /// How far above its stack pointer a thread's frames may lie, when its stack bounds are unknown.
+    private static let stackReach: UInt = 8 << 20
     /// Clears pointer signatures from return addresses that system code stores signed.
     private static let addressMask: UInt = 0x0000_000F_FFFF_FFFF
 
@@ -188,15 +232,24 @@ nonisolated private final class MainThreadSampler {
         }
     }
 
-    private let thread: thread_act_t
-    private let stackTop: UInt
-    private let stackBottom: UInt
+    private let main: Target
     private let frames = UnsafeMutablePointer<UInt>.allocate(capacity: maxFrames)
+    /// Where the kernel calls that wait for a lock or a file lock start. Waits on a condition, a
+    /// semaphore or a timer are left out, because idle system threads sit in them.
+    private let waits: [UInt]
+    /// This app's code, so a thread that runs it, or waits under it, can be told from an idle one.
+    private let app: Range<UInt>
 
-    init(_ target: Target) {
-        thread = target.thread
-        stackTop = target.stackTop
-        stackBottom = target.stackBottom
+    init(_ main: Target) {
+        self.main = main
+        // dlsym takes the dyld lock, so this runs once at start, while nothing is stuck.
+        let names = [
+            "__psynch_mutexwait", "__psynch_rw_rdlock", "__psynch_rw_wrlock", "__ulock_wait", "__ulock_wait2",
+            "flock", "__fcntl"
+        ]
+        let everywhere = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        waits = names.compactMap { dlsym(everywhere, $0).map { UInt(bitPattern: $0) & Self.addressMask } }
+        app = Self.appCode()
     }
 
     deinit {
@@ -204,10 +257,46 @@ nonisolated private final class MainThreadSampler {
     }
 
     func stack() -> [UInt] {
-        Array(UnsafeBufferPointer(start: frames, count: capture()))
+        let count = capture(main.thread, within: main.stackBottom..<main.stackTop)
+        return Array(UnsafeBufferPointer(start: frames, count: count))
     }
 
-    private func capture() -> Int {
+    /// The threads other than main and this one that wait in one of `waits` or have app code on
+    /// their stack. Idle pool threads and run loops have neither.
+    func otherThreads() -> [MainThreadWatchdog.ThreadStack] {
+        var list: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &list, &count) == KERN_SUCCESS, let list else { return [] }
+        let watchdog = mach_thread_self()
+        defer {
+            for index in 0..<Int(count) { mach_port_deallocate(mach_task_self_, list[index]) }
+            vm_deallocate(
+                mach_task_self_, vm_address_t(UInt(bitPattern: list)),
+                vm_size_t(Int(count) * MemoryLayout<thread_act_t>.stride)
+            )
+            mach_port_deallocate(mach_task_self_, watchdog)
+        }
+        var found: [MainThreadWatchdog.ThreadStack] = []
+        for index in 0..<Int(count) {
+            let thread = list[index]
+            guard thread != watchdog, thread != main.thread else { continue }
+            let stack = Array(UnsafeBufferPointer(start: frames, count: capture(thread, within: nil)))
+            guard let innermost = stack.first else { continue }
+            let waiting = waits.contains { innermost >= $0 && innermost < $0 + 64 }
+            guard waiting || stack.contains(where: app.contains) else { continue }
+            let (id, name) = Self.identity(of: thread)
+            if let same = found.firstIndex(where: { $0.stack == stack }) {
+                found[same].ids.append(id)
+            } else if found.count < Self.maxThreads {
+                found.append(.init(ids: [id], name: name, stack: stack))
+            }
+        }
+        return found
+    }
+
+    /// Reads the thread's frames into `frames`. Nil `bounds` means the stack runs up from the
+    /// stack pointer, at most `stackReach`.
+    private func capture(_ thread: thread_act_t, within bounds: Range<UInt>?) -> Int {
         #if arch(arm64)
         guard thread_suspend(thread) == KERN_SUCCESS else { return 0 }
         defer { thread_resume(thread) }
@@ -221,10 +310,12 @@ nonisolated private final class MainThreadSampler {
             }
         }
         guard read == KERN_SUCCESS else { return 0 }
+        let stackPointer = UInt(state.__sp)
         return walk(
             programCounter: UInt(state.__pc) & Self.addressMask,
             linkRegister: UInt(state.__lr) & Self.addressMask,
-            framePointer: UInt(state.__fp)
+            framePointer: UInt(state.__fp),
+            within: bounds ?? stackPointer..<stackPointer &+ Self.stackReach
         )
         #else
         return 0
@@ -233,13 +324,14 @@ nonisolated private final class MainThreadSampler {
 
     /// Follows the chain of frame records up the suspended stack. A function that makes no frame of
     /// its own, such as a system call's wrapper, keeps its caller only in the link register.
-    private func walk(programCounter: UInt, linkRegister: UInt, framePointer start: UInt) -> Int {
+    private func walk(
+        programCounter: UInt, linkRegister: UInt, framePointer start: UInt, within stack: Range<UInt>
+    ) -> Int {
         frames[0] = programCounter
         var count = 1
         var framePointer = start
         var record: (UInt, UInt) = (0, 0)
-        while count < Self.maxFrames, framePointer & 0x7 == 0,
-              framePointer >= stackBottom, framePointer < stackTop {
+        while count < Self.maxFrames, framePointer & 0x7 == 0, stack.contains(framePointer) {
             var size: vm_size_t = 0
             let copied = withUnsafeMutablePointer(to: &record) { pointer in
                 vm_read_overwrite(
@@ -265,5 +357,46 @@ nonisolated private final class MainThreadSampler {
             count += 1
         }
         return min(count, Self.maxFrames)
+    }
+
+    /// The system-wide thread ID and the thread's name, read from the kernel without its locks.
+    private static func identity(of thread: thread_act_t) -> (id: UInt64, name: String) {
+        var identifier = thread_identifier_info_data_t()
+        var extended = thread_extended_info_data_t()
+        let id = info(thread, THREAD_IDENTIFIER_INFO, &identifier) ? identifier.thread_id : 0
+        let name = info(thread, THREAD_EXTENDED_INFO, &extended) ? text(extended.pth_name) : ""
+        return (id, name)
+    }
+
+    private static func info<Info>(_ thread: thread_act_t, _ flavor: Int32, _ value: inout Info) -> Bool {
+        var count = mach_msg_type_number_t(MemoryLayout<Info>.size / MemoryLayout<natural_t>.size)
+        return withUnsafeMutablePointer(to: &value) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_info(thread, thread_flavor_t(flavor), $0, &count)
+            }
+        } == KERN_SUCCESS
+    }
+
+    /// A C string kept in a fixed-size array.
+    private static func text<Characters>(_ characters: Characters) -> String {
+        withUnsafeBytes(of: characters) { String(bytes: $0.prefix { $0 != 0 }, encoding: .utf8) ?? "" }
+    }
+
+    /// The address range of this image's `__TEXT` segment, which holds its code.
+    private static func appCode() -> Range<UInt> {
+        let header = #dsohandle.assumingMemoryBound(to: mach_header_64.self)
+        var command = #dsohandle + MemoryLayout<mach_header_64>.size
+        for _ in 0..<header.pointee.ncmds {
+            let load = command.loadUnaligned(as: load_command.self)
+            if load.cmd == LC_SEGMENT_64 {
+                let segment = command.loadUnaligned(as: segment_command_64.self)
+                if text(segment.segname) == "__TEXT" {
+                    let base = UInt(bitPattern: #dsohandle)
+                    return base..<base + UInt(segment.vmsize)
+                }
+            }
+            command += Int(load.cmdsize)
+        }
+        return 0..<0
     }
 }
