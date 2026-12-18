@@ -20557,6 +20557,78 @@
         }
       }
     },
+    "encryption.recovery.declined.askAgain" : {
+      "comment" : "Button after a request to get in on a new device was declined. Sends the same kind of request again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask again"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør igjen"
+          }
+        }
+      }
+    },
+    "encryption.recovery.declined.message" : {
+      "comment" : "Line under the title after a request to get in on a new device was declined. The buttons below ask again or show the other ways in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can ask again or get in another way."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan spørre igjen eller komme inn på en annen måte."
+          }
+        }
+      }
+    },
+    "encryption.recovery.declined.partner.title" : {
+      "comment" : "Title on a new device after the partner declined its request to get in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined by your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvist av partneren din"
+          }
+        }
+      }
+    },
+    "encryption.recovery.declined.personal.title" : {
+      "comment" : "Title on a new device after the person's other device declined its request to get in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined on your other device"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvist på den andre enheten din"
+          }
+        }
+      }
+    },
     "encryption.recovery.device.detail" : {
       "comment" : "Approval by the same user on an existing device.",
       "extractionState" : "manual",

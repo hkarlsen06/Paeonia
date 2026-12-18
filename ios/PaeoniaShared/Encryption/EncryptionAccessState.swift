@@ -47,6 +47,9 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
     }
 
     var keyWasReplaced = false
+    /// The other device or the partner declined this device's last request. Shown
+    /// on the recovery screen until the person tries a way in.
+    var declinedRequest: RecoveryScope?
     enum AutomaticCheck: String, Codable, Sendable { case invitation, continuity }
     var automaticCheck: AutomaticCheck?
     var waitingForInviteProposal = false

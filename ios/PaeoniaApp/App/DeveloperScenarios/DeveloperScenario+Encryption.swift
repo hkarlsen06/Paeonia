@@ -130,6 +130,9 @@
           fixture: .init(DeveloperEncryptionFixture.request(.personal, expired: true), offline: true)
         )
       },
+      encryptionScene("encryption-request-declined", "Declined request", "The other device said no to this one") {
+        DeveloperEncryptionScreen(fixture: .declined(.personal))
+      },
       encryptionScene("encryption-approve-history", "Earlier history", "A partner requesting shared history") {
         DeveloperEncryptionScreen(fixture: .init(.ready, requests: [.history]))
       },

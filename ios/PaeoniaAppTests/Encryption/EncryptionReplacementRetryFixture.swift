@@ -17,6 +17,8 @@ actor ApprovalBoard {
     private var dropReply = false
     private var released: [String] = []
     private var pages: [UUID: [Int: (request: UUID, packet: Data)]] = [:]
+    /// Declined requests and the person who asked.
+    private var declinedBy: [UUID: UUID] = [:]
 
     init(server: RestoreDirectory) { self.server = server }
 
@@ -174,10 +176,18 @@ actor ApprovalBoard {
         }
     }
 
+    /// Like `decline_device`: the request is refused from now on, and the
+    /// asker's directory lists it as declined.
     func decline(_ id: UUID, by user: UUID) throws {
         let request = try #require(requests[id])
         try #require(request.userID == user || request.approverID == user)
         requests[id] = nil
+        declinedBy[id] = request.userID
+    }
+
+    func declined(by user: UUID) -> [UUID]? {
+        let ids = declinedBy.filter { $0.value == user }.map(\.key)
+        return ids.isEmpty ? nil : ids
     }
 
     func enroll(_ enrollment: DeviceEnrollment, for user: UUID) async throws {
@@ -223,7 +233,7 @@ nonisolated struct ApprovingPhone: EncryptionRemote {
         let base = await phone.directory()
         return EncryptionDirectory(
             account: base.account, partner: base.partner, coupleID: base.coupleID, epochs: base.epochs,
-            requests: await board.visible(to: phone.user)
+            requests: await board.visible(to: phone.user), declinedRequests: await board.declined(by: phone.user)
         )
     }
 

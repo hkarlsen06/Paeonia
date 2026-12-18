@@ -14,8 +14,15 @@ struct EncryptionRecoveryStep: View {
     @State private var page: Page = .check
     @State private var isConfirmingPartner = false
     @State private var isConfirmingStartOver = false
+    /// The decline shows first. Once the person moves on, Back leads to the usual check.
+    @State private var showsDecline = true
 
     private var displaced: Bool { repair == nil && model.state.keyWasReplaced }
+
+    private var declined: RecoveryScope? {
+        guard repair == nil, showsDecline else { return nil }
+        return model.state.declinedRequest
+    }
 
     private var title: LocalizedStringResource {
         if repair != nil { return .encryptionRepairMissingTitle }
@@ -30,11 +37,29 @@ struct EncryptionRecoveryStep: View {
     var body: some View {
         Group {
             switch page {
-            case .check: check
+            case .check:
+                if let declined {
+                    decline(declined)
+                } else {
+                    check
+                }
             case .choices: choices
             case .startOver: startOver
             case .earlierKey(let offer): earlierKey(offer)
             }
+        }
+        .alert(Text(.encryptionRecoveryPartnerConfirmTitle), isPresented: $isConfirmingPartner) {
+            Button(role: .destructive) {
+                model.run(.request(.released))
+            } label: {
+                Text(.encryptionRecoveryPartnerConfirmButton)
+            }
+            .accessibilityIdentifier("encryption.recovery.partner.confirm")
+            Button(role: .cancel) {} label: {
+                Text(.commonCancel)
+            }
+        } message: {
+            Text(.encryptionRecoveryPartnerConfirmMessage)
         }
         .onChange(of: model.state) {
             // Another device can change the key while this person reviews a recovery option.
@@ -58,19 +83,55 @@ struct EncryptionRecoveryStep: View {
             secondary: signOut
         ) {
             if repair == nil {
-                Button { page = .choices } label: {
-                    Text(.encryptionRecoveryOtherWays)
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                        .paeoniaTapTarget()
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isWorking)
-                .accessibilityIdentifier("encryption.recovery.otherWays")
+                otherWays
             } else {
                 startOverOption
             }
         }
+    }
+
+    /// The other device or the partner said no. Asking the partner again starts
+    /// a new key, so it confirms first, as the choice row does.
+    private func decline(_ scope: RecoveryScope) -> some View {
+        let personal = scope == .personal
+        let canAsk = personal || partnerAvailable
+        return EncryptionStep(
+            symbol: "hand.raised",
+            tone: .attention,
+            title: personal ? .encryptionRecoveryDeclinedPersonalTitle : .encryptionRecoveryDeclinedPartnerTitle,
+            message: .encryptionRecoveryDeclinedMessage,
+            primary: canAsk ? OnboardingStepAction(
+                title: .encryptionRecoveryDeclinedAskAgain,
+                isLoading: model.activity == .updatingRequest, isEnabled: !model.isWorking,
+                identifier: "encryption.recovery.declined.askAgain"
+            ) {
+                if personal {
+                    model.run(.request(.personal))
+                } else {
+                    isConfirmingPartner = true
+                }
+            } : nil,
+            secondary: signOut
+        ) {
+            otherWays
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("encryption.recovery.declined")
+    }
+
+    private var otherWays: some View {
+        Button {
+            showsDecline = false
+            page = .choices
+        } label: {
+            Text(.encryptionRecoveryOtherWays)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaAccentPrimary)
+                .paeoniaTapTarget()
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isWorking)
+        .accessibilityIdentifier("encryption.recovery.otherWays")
     }
 
     private var choices: some View {
@@ -111,19 +172,6 @@ struct EncryptionRecoveryStep: View {
             detail: .encryptionRecoveryPartnerDetail
         ) { isConfirmingPartner = true }
         .accessibilityIdentifier("encryption.recovery.partner")
-        .alert(Text(.encryptionRecoveryPartnerConfirmTitle), isPresented: $isConfirmingPartner) {
-            Button(role: .destructive) {
-                model.run(.request(.released))
-            } label: {
-                Text(.encryptionRecoveryPartnerConfirmButton)
-            }
-            .accessibilityIdentifier("encryption.recovery.partner.confirm")
-            Button(role: .cancel) {} label: {
-                Text(.commonCancel)
-            }
-        } message: {
-            Text(.encryptionRecoveryPartnerConfirmMessage)
-        }
     }
 
     private var startOverOption: some View {

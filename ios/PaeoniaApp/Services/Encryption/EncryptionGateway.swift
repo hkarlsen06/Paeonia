@@ -36,7 +36,8 @@ nonisolated struct EncryptionGateway: EncryptionRemote, TypedInvitationRelay {
         do {
             return try await client.query("encryption:device_request", args: ["id": id.encryptionID])
         } catch PaeoniaConvexError.server(code: "42501", message: _) {
-            // Consumed, declined and expired requests are indistinguishable.
+            // The server refuses consumed, declined and expired requests alike.
+            // The directory lists the declined ones.
             throw ContentProtectionError.expired
         }
     }

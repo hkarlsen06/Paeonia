@@ -11,6 +11,7 @@ extension EncryptionCoordinator {
             available = false
         }
         var state = EncryptionAccessState(phase: .recovery(partnerAvailable: available))
+        state.declinedRequest = declinedRequest
         if let head = try directory.account.current() {
             let pins = try vault.pins()
             state.keyWasReplaced = pins.contains { $0.user == vault.user && $0.generation < head.generation }
@@ -103,17 +104,25 @@ extension EncryptionCoordinator {
             try? await remote.decline(waiting.request.id)
             return try await unlock(fetch(), allowEnrollment: true)
         }
+        let id = waiting.request.id
         let receipt: EncryptionRequest
         do {
-            guard try waiting.request.expiration > .now else { throw ContentProtectionError.expired }
-            receipt = try await remote.fetchRequest(waiting.request.id)
+            // A decline wins over an expiry, so a no that came just before
+            // the code ran out still reads as a no.
+            guard !directory.declined(id), try waiting.request.expiration > .now else {
+                throw ContentProtectionError.expired
+            }
+            receipt = try await remote.fetchRequest(id)
         } catch ContentProtectionError.expired {
-            if waiting.staged != nil { try vault.stopApproval(waiting.request.id) }
+            if waiting.staged != nil { try vault.stopApproval(id) }
             // The final write may have committed before the network went away.
             // A missing request proves nothing. Re-open only what the current
             // directory, installation certificate and local keys authenticate.
             pending = nil
-            return try await unlock(fetch(), allowEnrollment: false)
+            noteDecline(of: waiting.request, in: directory)
+            let latest = try await fetch()
+            noteDecline(of: waiting.request, in: latest)
+            return try await unlock(latest, allowEnrollment: false)
         }
         guard try receipt.transcript == waiting.request.transcript,
               try directory.account.current()?.transcript == waiting.owner.transcript else {
@@ -133,6 +142,13 @@ extension EncryptionCoordinator {
         let retained = try receipt.scope == .released &&
             latest.account.current()?.transcript == waiting.owner.transcript
         return try await unlock(latest, allowEnrollment: retained)
+    }
+
+    /// The server refuses a declined request like an expired one. Only the
+    /// directory tells them apart. A history request has no recovery screen.
+    private func noteDecline(of request: EncryptionRequest, in directory: EncryptionDirectory) {
+        guard request.scope != .history, directory.declined(request.id) else { return }
+        declinedRequest = request.scope
     }
 
     private func acceptTransfer(

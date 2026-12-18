@@ -48,6 +48,9 @@ actor EncryptionCoordinator {
     let remote: any EncryptionRemote
     private let endOtherSignIns: @Sendable () async throws -> Void
     var pending: Pending?
+    /// Kept across refreshes, so the recovery screen still says so after the
+    /// next directory event. The person's next action clears it.
+    var declinedRequest: RecoveryScope?
     var recoveredItems: [UUID: [String: SymmetricKey]] = [:]
     private var busy = false
 
@@ -66,18 +69,22 @@ actor EncryptionCoordinator {
         guard !busy else { throw CancellationError() }
         busy = true
         defer { busy = false }
+        if case .refresh = action {} else { declinedRequest = nil }
         let pins = try vault.pins()
         let directory: EncryptionDirectory
         switch try await restoreOwner(fetch(), pins: pins, action: action) {
         case .current(let current): directory = current
         case .offer(let phase):
             pending = nil
+            declinedRequest = nil
             return EncryptionResolution(.init(phase: phase))
         }
         if case .enableCloudRecovery(let device) = action {
             return try await enableCloudRecovery(on: device, in: directory, until: cloudDeadline)
         }
-        return try await apply(action, to: directory)
+        let result = try await apply(action, to: directory)
+        if case .recovery = result.state.phase {} else { declinedRequest = nil }
+        return result
     }
 
     private func apply(

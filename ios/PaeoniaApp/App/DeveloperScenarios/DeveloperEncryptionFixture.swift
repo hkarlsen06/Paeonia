@@ -101,6 +101,13 @@
       return EncryptionUnconfirmedReview(service: service) { owner }
     }
 
+    /// The other device or the partner said no to this device's request.
+    static func declined(_ scope: RecoveryScope) -> Self {
+      var value = Self(.recovery(partnerAvailable: true))
+      value.state.declinedRequest = scope
+      return value
+    }
+
     static func request(_ scope: RecoveryScope, expired: Bool = false) -> EncryptionAccessState.Phase {
       .request(code: transferCode(scope), expires: .now.addingTimeInterval(expired ? -60 : 600), scope: scope)
     }
@@ -117,6 +124,7 @@
       case .repair:
         unlock()
       case .request(let scope):
+        state.declinedRequest = nil
         state.phase = Self.request(scope)
       case .approve(let id, let code):
         return approve(id, code: code)

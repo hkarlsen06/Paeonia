@@ -95,6 +95,20 @@ extension EncryptionJourneyUITests {
         XCTAssertFalse(item("request.refresh", in: app).exists)
     }
 
+    func testADeclinedRequestOffersAskingAgainAndTheOtherWaysIn() {
+        let app = launch("request-declined")
+        visible("recovery.declined", in: app)
+        visible("recovery.otherWays", in: app)
+        XCTAssertFalse(item("recovery.refresh", in: app).exists)
+        XCTAssertFalse(item("request.refresh", in: app).exists)
+        capture(app, "declined-en")
+        tap("recovery.declined.askAgain", in: app)
+        visible("code.shown", in: app)
+        tap("request.cancelOwn", in: app)
+        visible("recovery.refresh", in: app)
+        XCTAssertFalse(item("recovery.declined", in: app).exists)
+    }
+
     func testOlderServerSettingsNeedAnExplicitDecision() {
         let app = launch("repair", norwegian: true)
         visible("repair.confirm", in: app)

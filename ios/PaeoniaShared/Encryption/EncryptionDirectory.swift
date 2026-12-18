@@ -64,11 +64,19 @@ nonisolated struct EncryptionDirectory: Decodable, Sendable {
     let epochs: [RelationshipEpoch]
     let requests: [EncryptionRequest]
     var privateInvite: PrivateInvitationRoute?
+    /// This account's own requests that the other device or the partner declined.
+    /// The server sends none when there are none.
+    var declinedRequests: [UUID]?
 
     enum CodingKeys: String, CodingKey {
         case account, partner, epochs, requests
         case coupleID = "couple_id"
         case privateInvite = "private_invite"
+        case declinedRequests = "declined_requests"
+    }
+
+    func declined(_ request: UUID) -> Bool {
+        declinedRequests?.contains(request) == true
     }
 
     func verifiedOwner(_ archive: PersonalArchive, installation: InstallationKeys) throws {
