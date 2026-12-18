@@ -30,7 +30,8 @@
         "metadata": [
           "id", "user_id", "archive_id", "device.user_id", "device.archive_id", "device.id", "device.signing_key",
           "device.agreement_key", "scope:literal(history,personal,released)", "couple_id?", "epoch_id?", "approver_id", "approver_archive_id",
-          "created_at", "expires_at", "approved_by?", "signature?", "consumed_at?", "history_id?"
+          "created_at", "expires_at", "approved_by?", "signature?", "consumed_at?",
+          "created_at", "expires_at", "approved_by?", "signature?", "declined_at?", "history_id?"
         ]
       },
       "encryption_history_pages": {
