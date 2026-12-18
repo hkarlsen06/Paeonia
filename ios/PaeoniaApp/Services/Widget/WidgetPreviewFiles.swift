@@ -15,7 +15,7 @@ nonisolated enum WidgetPreviewFiles {
     }
 
     static func revokeWidgetVisibleFiles(in containerURL: URL, fileManager: FileManager) throws -> Bool {
-        try WidgetPayloadFileLock.withExclusiveAccess(in: containerURL) {
+        try WidgetPayloadFileLock.removing(in: containerURL) {
             var failure: (any Error)?
             do {
                 try WidgetProjectionKeychain.previews(in: containerURL).remove()

@@ -50,6 +50,15 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     /// device or relationship can publish in this same container.
     #if !WIDGET_EXTENSION
     static func install(_ session: EncryptionSession, waiting: Bool, in container: URL) throws {
+        do {
+            try rotate(session, waiting: waiting, in: container)
+        } catch is WidgetPayloadFileLock.Busy {
+            // An unchanged approval could outlive this login. Without the lock, only removing is safe.
+            try revoke(in: container)
+        }
+    }
+
+    private static func rotate(_ session: EncryptionSession, waiting: Bool, in container: URL) throws {
         let me = session.identity
         let installation = ["widget1", me.userID.encryptionID, session.archiveID.encryptionID, me.deviceID.encryptionID]
         try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
@@ -190,7 +199,7 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     }
 
     func signedOut(in container: URL) throws {
-        try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
+        try WidgetPayloadFileLock.removing(in: container) {
             guard self == (try? Self.read(in: container)) else { return }
             try Self.revoke(in: container)
         }
