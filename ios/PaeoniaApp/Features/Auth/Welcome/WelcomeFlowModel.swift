@@ -205,12 +205,36 @@ final class WelcomeFlowModel {
         guard let snapshot = await widgetCanvas.loadSavedSnapshot() else {
             return nil
         }
+        // The size lives with the widget's copy. While that is gone, the upload still waiting
+        // knows it, so a drawing from a larger iPad canvas is not cropped.
+        let pendingSide = widgetPendingUploads.pendingSnapshot.map { CGFloat($0.canvasSide) }
         return await rasterizer.renderPNG(
             fromDrawingData: snapshot.drawingData,
-            canvasSide: snapshot.canvasSide ?? WidgetDrawingViewModel.fallbackCanvasSide,
+            canvasSide: snapshot.canvasSide ?? pendingSide ?? WidgetDrawingViewModel.fallbackCanvasSide,
             pixelWidth: 900
         )
         .flatMap(UIImage.init(data:))
+    }
+
+    /// Puts the first drawing back on this person's own widget while it waits for a partner.
+    /// Sign-in puts it there before the keys exist, and setting them up the first time removes
+    /// that copy, so the widget showed its placeholder.
+    func showFirstDrawingOnWidget(authorName: String?) async {
+        guard let pending = widgetPendingUploads.pendingSnapshot, pending.isFirstDay,
+              !(await widgetCanvas.isShowingSavedDrawing()),
+              let snapshot = await widgetCanvas.loadSavedSnapshot(),
+              WidgetCanvasUploadService.sha256Hex(of: snapshot.drawingData) == pending.contentHash
+        else { return }
+        let side = snapshot.canvasSide ?? CGFloat(pending.canvasSide)
+        try? await widgetCanvas.saveDescribedDrawing(
+            snapshot.drawingData,
+            canvasSize: CGSize(width: side, height: side),
+            authorName: authorName ?? snapshot.authorName,
+            createdAt: snapshot.createdAt ?? pending.markedAt,
+            revisionID: nil,
+            accessibilityText: pending.accessibilityText,
+            publicationID: pending.publicationID
+        )
     }
 
     // MARK: Steps after profile setup

@@ -299,6 +299,7 @@ extension RootView {
         }
         if identity.coupleID != nil { try? await client.shareProfileNameIfNeeded() }
         guard !Task.isCancelled, encryptionUser == user, unlockedIdentity == identity else { return }
+        await showOwnDrawingOnWidget(identity)
         // Right after pairing the partner's phone waits for this photo, first drawing and
         // answer, for the celebration and the first-day gift. Share them alongside the rest.
         async let granted: Void = grantAfterPairing(identity, client: client)
@@ -308,6 +309,18 @@ extension RootView {
         guard !Task.isCancelled, unlockedIdentity == identity, identity.coupleID != nil else { return }
         await performWidgetSyncIfPaired(viewModel.state)
         await granted
+    }
+
+    /// Before pairing the widget shows only this person's own first drawing, and only on the phone
+    /// it knows as theirs. Until the invite screen nothing told it, so the widget step's widget
+    /// stayed on its placeholder and took the keys' approval for someone else's, removing it.
+    private func showOwnDrawingOnWidget(_ identity: EncryptionIdentity) async {
+        guard allowsSystemIntegrations, identity.coupleID == nil else { return }
+        let name = viewModel.currentSession?.displayName
+        WidgetSyncIdentityStore.shared.save(
+            WidgetSyncIdentity(currentUserID: identity.userID, currentDisplayName: name, partnerDisplayName: nil)
+        )
+        await viewModel.welcomeFlow.showFirstDrawingOnWidget(authorName: name)
     }
 
     /// Asks again a few times when a share fails, while this identity stays unlocked. Each step is
