@@ -160,19 +160,19 @@ export async function authorizedMediaReference(ctx: ReaderCtx, userId: string, a
     return mediaReference(asset, asset.encrypted_descriptor);
   }
   const shared = asset.shared_encrypted_descriptor;
-  if (!shared) {
-    // Right after pairing, the owner's phone still has to wrap its personal photo or first drawing
-    // for the couple. Say so apart from a refusal, so the partner's phone asks again shortly. Once
-    // the owner has replaced their keys, nothing can wrap it any more.
+  const header = shared ? sealedHeader(shared) : undefined;
+  // Right after pairing, the owner's phone still has to wrap its personal photo or first drawing
+  // for the couple, also a photo it wrapped for an earlier couple. Say so apart from a refusal, so
+  // the partner's phone asks again shortly. Once the owner has replaced their keys, nothing can
+  // wrap it any more.
+  if (!shared || (header?.couple && !(await canAccessCoupleContent(ctx, userId, header.couple)))) {
     const owner = await encryptionAccount(ctx, asset.owner_user_id);
     return owner?.archive_id === sealedHeader(asset.encrypted_descriptor).archive
       ? fail(mediaNotSharedYet.code, mediaNotSharedYet.message)
       : refuseEncryption();
   }
-  const header = sealedHeader(shared);
-  if (!header.couple || header.author !== asset.owner_user_id ||
+  if (!header?.couple || header.author !== asset.owner_user_id ||
       (asset.couple_id !== undefined && asset.couple_id !== header.couple) ||
-      !(await canAccessCoupleContent(ctx, userId, header.couple)) ||
       !(await canAccessCoupleContent(ctx, asset.owner_user_id, header.couple))) return refuseEncryption();
   return mediaReference(asset, shared);
 }

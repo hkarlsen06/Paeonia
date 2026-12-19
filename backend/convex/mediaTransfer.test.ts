@@ -228,6 +228,34 @@ test("only the selected personal profile photo can be released to a verified par
   expect((await t.fetch(url.pathname + url.search)).status).toBe(404);
 });
 
+test("a profile photo wrapped for an earlier couple waits for this couple's wrapping", async () => {
+  const pair = await encryptedPair();
+  const { alice, bob, t } = pair;
+  const up = await protectedUpload(pair, {
+    purpose: "profile_photo", kind: "profile_photo", audience: "p", parentId: alice.userId,
+  });
+  await up.finish();
+  const revision = newUuid();
+  await alice.as.mutation(api.identity.update_own_profile, {
+    p_display_name: await alice.seal("profile_name", alice.userId, revision, "Alice", "p"),
+    p_name_revision: revision, p_profile_photo_asset_id: up.assetId,
+  });
+  const args = await grant(pair, up, "profile_photo");
+  // Alice wrapped the photo in a couple she has since left, then paired with Bob.
+  const earlier = args.p_shared_descriptor.split(".");
+  earlier[3] = newUuid();
+  await t.run(async (ctx) => {
+    const asset = await getByUuid(ctx, "media_assets", up.assetId);
+    await ctx.db.patch(asset!._id, { shared_encrypted_descriptor: earlier.join(".") });
+  });
+
+  await expect(link(bob, up.assetId)).rejects.toMatchObject({ data: mediaNotSharedYet });
+  expect((await alice.as.query(api.media.list_pre_pair_media, scope(pair))).items)
+    .toMatchObject([{ media: { id: up.assetId } }]);
+  await alice.as.mutation(api.media.share_pre_pair_media, args);
+  expect((await link(bob, up.assetId))[0].media?.encrypted_descriptor).toBe(args.p_shared_descriptor);
+});
+
 test("a widget photo projects only an authenticated descriptor to restore its dimensions", async () => {
   const pair = await encryptedPair();
   const { t, alice, bob } = pair;
