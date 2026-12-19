@@ -97,6 +97,15 @@ nonisolated enum DeliveredNotifications {
         Task { await AppBadgeLiveFeed.clear() }
     }
 
+    /// Opening a new relationship's keys forgets what an earlier one left, except the alert that
+    /// the partner joined this one. A phone that opens them in the background must keep it.
+    static func clearAll(keepingJoinOf couple: UUID) async {
+        await remove { info in
+            (info["type"] as? String) != "partner_joined" || uuid(info["couple_id"]) != couple
+        }
+        await AppBadgeLiveFeed.clear()
+    }
+
     private static func uuid(_ value: Any?) -> UUID? {
         (value as? String).flatMap(UUID.init(uuidString:))
     }

@@ -235,7 +235,7 @@ extension LiveLocalPrivateContentPurger {
         await purgeDerivedCaches(scope: .relationshipAccessHidden)
         CallPartner.clearCache()
         LockScreenWidgetReloader.reloadControls()
-        DeliveredNotifications.clearAll()
+        await DeliveredNotifications.clearAll(keepingJoinOf: couple)
         await MainActor.run {
             SiriAppContext.shared.dailyChallenge = nil
             LatestWidgetDrawing.shared.clear()
