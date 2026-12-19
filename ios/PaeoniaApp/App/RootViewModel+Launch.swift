@@ -32,18 +32,26 @@ extension RootViewModel {
         }
     }
 
-    /// Restores the session at launch, or when no session is on screen.
-    func refreshAuthRoute() async {
+    /// The keys changed while the call ran, such as after a partner ended the relationship,
+    /// which cut it off. They settle within a moment, and this is how the route learns.
+    private func restoreRetryingKeyChange() async -> Result<RestoredSession?, any Error> {
         let restore = launchRestore ?? startRestore()
         launchRestore = nil
         var result = await restore.value
-        // The keys changed while the call ran, such as after a partner ended the relationship,
-        // which cut it off. They settle within a moment, and this is how the route learns.
         for delay in [Duration.milliseconds(500), .seconds(2)] {
             guard case let .failure(error) = result, error is ContentProtectionError,
                   (try? await Task.sleep(for: delay)) != nil else { break }
             result = await startRestore().value
         }
+        return result
+    }
+
+    /// Restores the session at launch, or when no session is on screen.
+    func refreshAuthRoute() async {
+        let result = await restoreRetryingKeyChange()
+        // A key change also cancels the unlock that asked, and the one that replaces it asks
+        // again. A failure cut off that way says nothing about the session.
+        if case .failure = result, Task.isCancelled { return }
         do {
             let restored = try result.get()
             await apply(AuthRoute(session: restored?.session), launchAccess: restored?.access)

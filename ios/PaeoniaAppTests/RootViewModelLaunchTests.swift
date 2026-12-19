@@ -100,6 +100,22 @@ struct RootViewModelLaunchTests {
         #expect(launch.viewModel.notice == .sessionLoadFailed)
     }
 
+    /// A key change cuts off the check and cancels the unlock that asked for it. The unlock
+    /// that replaces it asks again, so the cut-off check signs nobody out.
+    @Test func aCheckCutOffByAKeyChangeSignsNobodyOut() async throws {
+        let launch = try await makePairedLaunch(launchAccess: nil, restoreError: ContentProtectionError.locked)
+
+        let start = Task { await launch.viewModel.start() }
+        await launch.auth.waitForRestore()
+        await launch.auth.releaseRestore()
+        try await Task.sleep(for: .milliseconds(100))
+        start.cancel()
+        await start.value
+
+        #expect(launch.viewModel.notice == nil)
+        #expect(launch.viewModel.state == .paired)
+    }
+
     @Test func launchDoesNotShowSavedHomeWhenThePhoneHoldsAnotherAccountsData() async throws {
         let launch = try await makePairedLaunch(
             launchAccess: .pairedForFlowTest(ownerUserID: userID),
