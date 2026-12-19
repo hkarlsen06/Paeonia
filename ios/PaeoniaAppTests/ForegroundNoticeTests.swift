@@ -87,6 +87,39 @@ struct ForegroundNoticeTests {
         #expect(!ForegroundScreen.widgetDrawing.showsLive(.coupleChat))
     }
 
+    /// The server holds no readable name, so the open app names the partner in its own banner.
+    @Test(arguments: [
+        ("Your partner answered too", "Now you can see the answer.", "Mia answered too", "Now you can see the answer."),
+        (
+            "Partneren din svarte også", "Svar for å se hva partneren din sa.",
+            "Mia svarte også", "Svar for å se hva Mia sa."
+        ),
+        (
+            "Time to call your partner", "Answer to see what your partner said.",
+            "Time to call Mia", "Answer to see what Mia said."
+        ),
+        ("Du og partneren din er koblet sammen", "", "Du og Mia er koblet sammen", ""),
+        ("Your partner", "Drew something for you", "Mia", "Drew something for you"),
+    ])
+    func noticeNamesThePartner(title: String, message: String, namedTitle: String, namedMessage: String) {
+        let notice = PaeoniaForegroundNotice(title: title, message: message, deepLink: nil, showsPartnerAvatar: true)
+        let named = notice.naming(partner: "Mia")
+
+        #expect(named.title == namedTitle)
+        #expect(named.message == namedMessage)
+        #expect(named.id == notice.id)
+    }
+
+    @Test func noticeKeepsItsWordsWithoutAName() {
+        let notice = PaeoniaForegroundNotice(
+            title: "Your partner answered too", message: "Your partnership", deepLink: nil, showsPartnerAvatar: true
+        )
+
+        #expect(notice.naming(partner: nil) == notice)
+        #expect(notice.naming(partner: " ") == notice)
+        #expect(notice.naming(partner: "Mia").message == "Your partnership")
+    }
+
     @Test func chatLinkIsHeldBackOnlyInThatChat() {
         let questionID = UUID()
 

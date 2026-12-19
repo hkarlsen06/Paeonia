@@ -319,6 +319,9 @@ extension RootView {
             .onChange(of: LiveConvexConnection.shared.connectionState) { _, state in
                 if state == .connected { bannerCenter.networkRestored() }
             }
+            .onChange(of: mayPresentProtectedContent ? viewModel.currentPartnerDisplayName : nil, initial: true) {
+                PaeoniaNotificationRouter.shared.partnerName = $1
+            }
     }
 
     private func showBanner(for notice: RootNotice?) {
