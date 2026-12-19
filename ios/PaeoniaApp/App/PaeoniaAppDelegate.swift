@@ -111,11 +111,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         // The sender took a message back. Its alert goes, and so do its text and files in the
         // chat history on this phone, which would otherwise show it until the chat is opened.
         if let deletedMessageID = DeliveredNotifications.deletedMessageID(in: userInfo) {
-            await DeliveredNotifications.clearMessage(deletedMessageID)
-            if let ownerUserID = identityStore.load().currentUserID {
-                await ThreadChatServiceFactory.makeDefault()
-                    .applyRemoteDeletion(ownerUserID: ownerUserID, messageID: deletedMessageID)
-            }
+            await clearTakenBackMessage(deletedMessageID)
             return .newData
         }
         if (userInfo["type"] as? String) == "badge_update" {
@@ -127,11 +123,22 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             await WidgetPhotoPublisher.shared.refresh(ownerUserID: identityStore.load().currentUserID)
             return .newData
         }
+        // The partner's celebration waits for this phone's check and shares, and the
+        // widget can show their drawing only once the keys open.
+        if type == "partner_joined" {
+            await PairingShares.afterPartnerJoined()
+        }
         // The canvas service reloads the widget when it writes new files. An
         // extra reload here would spend the widget's daily budget on every push.
         await widgetSync.sync(identity: identityStore.load())
         await DeliveredNotifications.reconcile()
         return .newData
+    }
+
+    nonisolated private func clearTakenBackMessage(_ messageID: UUID) async {
+        await DeliveredNotifications.clearMessage(messageID)
+        guard let ownerUserID = identityStore.load().currentUserID else { return }
+        await ThreadChatServiceFactory.makeDefault().applyRemoteDeletion(ownerUserID: ownerUserID, messageID: messageID)
     }
 
     /// Reminders the app sends about the partner, which name them but are not something they did.

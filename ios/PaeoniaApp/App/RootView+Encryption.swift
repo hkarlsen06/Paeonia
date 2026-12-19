@@ -344,25 +344,10 @@ extension RootView {
         let soon: [Duration] = [.zero, .seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)]
         for delay in soon + Array(repeating: .seconds(120), count: 10) {
             if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
-            guard await sharesFailed(identity, client: client) else { return }
+            guard await PairingShares.failed(client: client, isCurrent: { unlockedIdentity == identity }) else {
+                return
+            }
         }
-    }
-
-    /// One round of the shares. True when one failed and this identity is still unlocked. Content
-    /// whose key this phone lost can never be shared, so that is not tried again.
-    private func sharesFailed(_ identity: EncryptionIdentity, client: PaeoniaConvexClient) async -> Bool {
-        let steps: [() async throws -> Void] = [
-            { try await client.shareProfileNameIfNeeded() },
-            { try await client.rewrapPrePairMedia() },
-            { try await client.grantFirstDayAnswer() },
-            { _ = try await LiveBoardGamesGateway(client: client).shareMarkDrawnBeforePairing() },
-        ]
-        var failed = false
-        for step in steps {
-            guard !Task.isCancelled, unlockedIdentity == identity else { return false }
-            do { try await step() } catch ContentProtectionError.missingKey {} catch { failed = true }
-        }
-        return failed && !Task.isCancelled && unlockedIdentity == identity
     }
 }
 
