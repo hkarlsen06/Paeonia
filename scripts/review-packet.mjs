@@ -101,8 +101,8 @@ export async function reviewPacket(directory, { draft = false, video = resolve(d
   const result = report.rehearsal;
   require(result?.packetSHA256 === digest, 'Rehearse this exact build, video and draft before continuing.');
   for (const name of checks) require(result[name] === true, `Complete the rehearsal check for ${name}.`);
-  require(Number.isFinite(result.secondsToFirstSample) && result.secondsToFirstSample > 0 && result.secondsToFirstSample < 60,
-    'Rehearse access to the first sample in under a minute.');
+  require(Number.isFinite(result.secondsToFirstSample) && result.secondsToFirstSample > 0 && result.secondsToFirstSample < 300,
+    'Rehearse access to the first sample in under five minutes.');
   const extraBytes = privateDetailsBytes ?? report.privateDetailsBytes;
   require(Number.isSafeInteger(extraBytes) && extraBytes > 0 && Buffer.byteLength(notes) + extraBytes <= 4000,
     'Count the private inbox details and keep the entire note within 4,000 bytes.');

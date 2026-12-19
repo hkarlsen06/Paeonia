@@ -49,7 +49,7 @@ Give someone new to Paeonia a clean install on one iPhone. Use a spare [review s
 3. Have them sign out and use Sign in with the unpaired buyer. Confirm the code arrives in the same inbox. They should reach the paywall and subscribe in the sandbox without another invitation. Only the disposable buyer can use Start over.
 4. Check the timestamps against the video. Confirm that the recording covers calls, screen sharing and streak restore, which Alex cannot demonstrate.
 
-If the first sample takes a minute or someone needs coaching, fix the step that stopped them. Repeat with fresh accounts. Copy the successful draft's `packetSHA256` into `review.json` and mark only checks that passed. The tool checks the record and reported results. It cannot verify the footage or a person's experience.
+If the first sample takes five minutes, any single wait lasts a minute, or someone needs coaching, fix the step that stopped them. Repeat with fresh accounts. Copy the successful draft's `packetSHA256` into `review.json` and mark only checks that passed. The tool checks the record and reported results. It cannot verify the footage or a person's experience.
 
 ## Prepare App Review Information
 
