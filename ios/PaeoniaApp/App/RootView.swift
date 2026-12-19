@@ -203,7 +203,11 @@ struct RootView: View {
                 }
                 // The Lock Screen widgets come into view as the app leaves, so
                 // one reload here picks up everything that changed while it was open.
+                // WidgetKit can hold a reload the app asked for in the background for
+                // half an hour, and the drawing and photo widgets then kept an older
+                // picture. A reload from the app in front goes ahead at once.
                 if oldPhase == .active, phase == .inactive, allowsSystemIntegrations {
+                    WidgetTimelineReloads.reload([PaeoniaAppGroup.widgetKind, WidgetPhotoFiles.kind])
                     LockScreenWidgetReloader.reload()
                 }
                 // A no given on another phone stops counting here too.
