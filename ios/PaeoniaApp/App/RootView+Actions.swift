@@ -177,6 +177,9 @@ extension RootView {
             permissionPrimerCoordinator.dismiss()
             permissionPrimerCoordinator.resumeFirstSteps(for: nil)
             isUsageQuestionPresented = false
+            // The celebration before the keys check loads the first day without the paired
+            // scaffold, whose disappearance would otherwise end it.
+            postPairingFlow.reset()
         }
         switch state {
         case .paired where inviterTaskIsOpen && mayPresentProtectedContent:

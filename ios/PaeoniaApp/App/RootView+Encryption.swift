@@ -252,9 +252,10 @@ extension RootView {
         )
         .pairingCelebrationColumn()
         .background(.paeoniaBackgroundPrimary)
-        // The paired scaffold starts the first day prefetch too. A repeat is ignored.
+        // The paired scaffold starts the first day prefetch too. A repeat is ignored. Locked
+        // keys drop what loaded, as the paired scaffold does when it goes away.
         .onChange(of: opened ? postPairingContext : nil, initial: true) { _, context in
-            if let context { postPairingFlow.prepare(context) }
+            if let context { postPairingFlow.prepare(context) } else { postPairingFlow.reset() }
         }
     }
 
