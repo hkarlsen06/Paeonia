@@ -185,12 +185,12 @@ extension RootView {
                     celebrationBeforeCheck(handoff)
                         .id(handoff)
                 } else if handoff.showsHeart {
-                    PairingConnectionHeart(showsRetry: handoff.showsOptions, signOut: {
+                    PairingConnectionHeart(showsRetry: handoff.showsOptions, isChecking: access.isWorking, signOut: {
                         // The directory can resolve while the alert is open.
                         guard handoff == nextHandoff, handoff.showsOptions else { return }
                         signOut()
                     }, deleteAccount: deleteAccount) { await retryPairing() }
-                    .disabled(access.isWorking || viewModel.isWorking)
+                    .disabled(viewModel.isWorking)
                     .encryptionIssueBanner(access)
                 } else if allowed {
                     routedRootContent

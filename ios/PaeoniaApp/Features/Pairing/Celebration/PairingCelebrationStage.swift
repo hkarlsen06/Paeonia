@@ -4,6 +4,9 @@ import SwiftUI
 /// completion announcement or celebration timeline belongs on this screen.
 struct PairingConnectionHeart: View {
     let showsRetry: Bool
+    /// A check of the keys is running. It holds back only Check again, so a check that hangs
+    /// never keeps this person from signing out or deleting their account.
+    var isChecking = false
     let signOut: () -> Void
     /// A wait that never ends, such as a partner who deleted their account meanwhile, must
     /// still let this person leave for good.
@@ -18,7 +21,7 @@ struct PairingConnectionHeart: View {
     var body: some View {
         PairingCelebrationStage(
             title: .encryptionWaitingCheckButton, showsAction: showsRetry,
-            identifier: "pairing.connecting.refresh", action: checkAgain,
+            identifier: "pairing.connecting.refresh", action: checkAgain, isActionEnabled: !checking && !isChecking,
             signOut: showsRetry ? signOut : nil, deleteAccount: deleteAccount
         ) { field in
             ZStack {
@@ -34,7 +37,6 @@ struct PairingConnectionHeart: View {
             .accessibilityLabel(Text(.encryptionInviteWaitTitle))
             .accessibilityIdentifier("pairing.connecting")
         }
-        .disabled(checking)
         .animation(PaeoniaMotion.buttonPress, value: showsRetry)
         .pairingCelebrationColumn()
         .background {
@@ -62,6 +64,7 @@ struct PairingCelebrationStage<Content: View>: View {
     let showsAction: Bool
     let identifier: String
     let action: () -> Void
+    var isActionEnabled = true
     var signOut: (() -> Void)?
     var deleteAccount: (() -> Void)?
     @ViewBuilder let content: (PairingCelebrationParticleProjection) -> Content
@@ -100,7 +103,7 @@ struct PairingCelebrationStage<Content: View>: View {
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: String(localized: title))
             .opacity(showsAction ? 1 : 0)
             .allowsHitTesting(showsAction)
-            .disabled(!showsAction)
+            .disabled(!showsAction || !isActionEnabled)
             .accessibilityHidden(true, isEnabled: !showsAction)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .layoutPriority(1)
