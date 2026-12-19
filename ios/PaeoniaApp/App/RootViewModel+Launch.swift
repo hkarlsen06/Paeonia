@@ -36,8 +36,16 @@ extension RootViewModel {
     func refreshAuthRoute() async {
         let restore = launchRestore ?? startRestore()
         launchRestore = nil
+        var result = await restore.value
+        // The keys changed while the call ran, such as after a partner ended the relationship,
+        // which cut it off. They settle within a moment, and this is how the route learns.
+        for delay in [Duration.milliseconds(500), .seconds(2)] {
+            guard case let .failure(error) = result, error is ContentProtectionError,
+                  (try? await Task.sleep(for: delay)) != nil else { break }
+            result = await startRestore().value
+        }
         do {
-            let restored = try await restore.value.get()
+            let restored = try result.get()
             await apply(AuthRoute(session: restored?.session), launchAccess: restored?.access)
             if restored == nil { await removeDataOfEndedSession() }
             // Clerk may have dropped the session of an account deleted elsewhere before this launch.

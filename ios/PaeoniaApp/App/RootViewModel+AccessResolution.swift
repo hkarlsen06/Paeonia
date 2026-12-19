@@ -43,7 +43,9 @@ extension RootViewModel {
 
         let resolution: AccessRouteResolution
         do {
-            resolution = try await accessRouteService.resolveAccess(hasPendingInvite: hasPendingInvite)
+            resolution = try await resolveAccessRetryingKeyChange(
+                accessRouteService, hasPendingInvite: hasPendingInvite
+            )
         } catch {
             resolution = await fallbackAccessResolution(for: session, previous: previous)
         }
@@ -278,6 +280,22 @@ extension RootViewModel {
                 hasPendingInvite: hasPendingInvite
             )
         )
+    }
+
+    /// A lock or unlock while the call ran cuts it off with `ContentProtectionError`, which says
+    /// nothing about access. The keys settle within a moment, so ask again before falling back to
+    /// what this phone saved, which can still show a relationship that just ended.
+    private func resolveAccessRetryingKeyChange(
+        _ service: any AccessRouteServicing, hasPendingInvite: Bool
+    ) async throws -> AccessRouteResolution {
+        for delay in [Duration.milliseconds(500), .seconds(2)] {
+            do {
+                return try await service.resolveAccess(hasPendingInvite: hasPendingInvite)
+            } catch is ContentProtectionError {
+                try await Task.sleep(for: delay)
+            }
+        }
+        return try await service.resolveAccess(hasPendingInvite: hasPendingInvite)
     }
 
     func beginAccessResolution() -> Int {
