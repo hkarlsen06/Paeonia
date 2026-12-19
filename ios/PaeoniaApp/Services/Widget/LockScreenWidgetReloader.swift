@@ -15,9 +15,7 @@ nonisolated enum LockScreenWidgetReloader {
             .set(Date(), forKey: LockScreenCache.invalidatedAtKey)
         Task { @MainActor in
             await WidgetDetailsPublisher.shared.refresh()
-            for kind in SnapshotWidgetKind.all {
-                WidgetCenter.shared.reloadTimelines(ofKind: kind)
-            }
+            WidgetTimelineReloads.reload(SnapshotWidgetKind.all)
         }
         reloadControls()
     }

@@ -1,6 +1,4 @@
 import Foundation
-// WidgetCenter is not marked Sendable, but reloading from the main actor is safe.
-@preconcurrency import WidgetKit
 
 /// The photo widget's server calls. Sends go straight to the server while the screen waits,
 /// so a failed send keeps the photo on screen with a retry.
@@ -66,7 +64,7 @@ nonisolated enum WidgetPhotoGatewayFactory {
 nonisolated enum WidgetPhotoWidgetReloader {
     static func reload() {
         Task { @MainActor in
-            WidgetCenter.shared.reloadTimelines(ofKind: WidgetPhotoFiles.kind)
+            WidgetTimelineReloads.reload([WidgetPhotoFiles.kind])
         }
     }
 }
