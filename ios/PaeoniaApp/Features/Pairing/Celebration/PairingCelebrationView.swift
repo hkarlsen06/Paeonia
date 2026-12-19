@@ -138,7 +138,8 @@ struct PairingCelebrationView: View {
         .task(id: currentProfilePhotoAssetID) {
             await currentPhoto.load(assetID: currentProfilePhotoAssetID, provider: profilePhotoProvider)
         }
-        .task(id: partnerProfilePhotoAssetID) {
+        // The stand-in can come before the asset, when the keys open during the celebration.
+        .task(id: PartnerPhotoRequest(assetID: partnerProfilePhotoAssetID, hasStandIn: partnerPhotoStandIn != nil)) {
             await partnerPhoto.load(
                 assetID: partnerProfilePhotoAssetID, provider: profilePhotoProvider, standIn: partnerPhotoStandIn
             )
@@ -253,6 +254,11 @@ struct PairingCelebrationView: View {
         PaeoniaHaptics.pairingCelebrationDismissed()
         onDismiss()
     }
+}
+
+private struct PartnerPhotoRequest: Equatable {
+    let assetID: UUID?
+    let hasStandIn: Bool
 }
 
 #Preview("Intro") {
