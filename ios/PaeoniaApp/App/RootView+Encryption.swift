@@ -311,11 +311,10 @@ extension RootView {
         if let name = viewModel.currentSession?.displayName {
             _ = try? await client.seedProfileNameIfAbsent(name)
         }
-        if identity.coupleID != nil { try? await client.shareProfileNameIfNeeded() }
         guard !Task.isCancelled, encryptionUser == user, unlockedIdentity == identity else { return }
         await showOwnDrawingOnWidget(identity)
-        // Right after pairing the partner's phone waits for this photo, first drawing and
-        // answer, for the celebration and the first-day gift. Share them alongside the rest.
+        // Right after pairing the partner's phone waits for this name, photo, first drawing
+        // and answer, for the celebration and the first-day gift. Share them alongside the rest.
         async let granted: Void = grantAfterPairing(identity, client: client)
         await viewModel.refreshAuthRoute()
         guard !Task.isCancelled, encryptionUser == user, unlockedIdentity == identity else { return }
@@ -337,28 +336,31 @@ extension RootView {
         await viewModel.welcomeFlow.showFirstDrawingOnWidget(authorName: name)
     }
 
-    /// Asks again a few times when a share fails, while this identity stays unlocked. Each step is
-    /// safe to resend. A photo or drawing whose key this phone lost can never be shared, so that
-    /// alone is not tried again.
+    /// Asks again when a share fails, while this identity stays unlocked: soon, then every two
+    /// minutes for about 20 minutes. A sleep that ran out while the app was suspended asks as soon
+    /// as it opens. Each step is safe to resend.
     private func grantAfterPairing(_ identity: EncryptionIdentity, client: PaeoniaConvexClient) async {
         guard identity.coupleID != nil else { return }
-        for delay in [Duration.zero, .seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)] {
+        let soon: [Duration] = [.zero, .seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)]
+        for delay in soon + Array(repeating: .seconds(120), count: 10) {
             if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
             guard await sharesFailed(identity, client: client) else { return }
         }
     }
 
-    /// One round of the shares. True when one failed and this identity is still unlocked.
+    /// One round of the shares. True when one failed and this identity is still unlocked. Content
+    /// whose key this phone lost can never be shared, so that is not tried again.
     private func sharesFailed(_ identity: EncryptionIdentity, client: PaeoniaConvexClient) async -> Bool {
         let steps: [() async throws -> Void] = [
-            { do { try await client.rewrapPrePairMedia() } catch ContentProtectionError.missingKey {} },
+            { try await client.shareProfileNameIfNeeded() },
+            { try await client.rewrapPrePairMedia() },
             { try await client.grantFirstDayAnswer() },
             { _ = try await LiveBoardGamesGateway(client: client).shareMarkDrawnBeforePairing() },
         ]
         var failed = false
         for step in steps {
             guard !Task.isCancelled, unlockedIdentity == identity else { return false }
-            do { try await step() } catch { failed = true }
+            do { try await step() } catch ContentProtectionError.missingKey {} catch { failed = true }
         }
         return failed && !Task.isCancelled && unlockedIdentity == identity
     }
