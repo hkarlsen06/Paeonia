@@ -15,6 +15,8 @@ nonisolated extension PaeoniaConvexClient {
         var cursor: String?
         var visited = Set<String>()
         var missingKey = false
+        // A failed photo must not hold back the first drawing. The caller asks again later.
+        var failure: (any Error)?
         repeat {
             try Task.checkCancellation()
             guard try encryption.requireIdentity() == identity else { throw ContentProtectionError.revoked }
@@ -31,12 +33,25 @@ nonisolated extension PaeoniaConvexClient {
                 }
                 try Task.checkCancellation()
                 guard try encryption.requireIdentity() == identity else { throw ContentProtectionError.revoked }
-                try await mutation("media:share_pre_pair_media", args: grant)
+                failure = try await share(grant) ?? failure
             }
             cursor = page.cursor
             if let cursor, !visited.insert(cursor).inserted { throw ContentProtectionError.malformed }
         } while cursor != nil
-        if missingKey { throw ContentProtectionError.missingKey }
+        // The caller does not ask again for a key this phone lost, so another failure comes first.
+        let lostKey: (any Error)? = missingKey ? ContentProtectionError.missingKey : nil
+        if let failure = failure ?? lostKey { throw failure }
+    }
+
+    /// Sends one grant. Returns a failure the listing can step past.
+    private func share(_ grant: MediaTransferGrant) async throws -> (any Error)? {
+        do {
+            try await mutation("media:share_pre_pair_media", args: grant)
+            return nil
+        } catch {
+            if error.isCancellation || (error as? ContentProtectionError) == .revoked { throw error }
+            return error
+        }
     }
 }
 

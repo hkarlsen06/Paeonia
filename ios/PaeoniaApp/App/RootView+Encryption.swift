@@ -291,26 +291,49 @@ extension RootView {
     private func resumeAfterUnlock(_ identity: EncryptionIdentity, user: UUID) async {
         guard !Task.isCancelled, encryptionUser == user,
               let client = try? PaeoniaConvexClientProvider.shared.client() else { return }
+        // A registration that started while the keys were being set up was cut off, and
+        // only a success is remembered, so this sends just the ones still missing.
+        registerForRemoteNotificationsIfSignedIn(viewModel.currentSession?.id)
         if let name = viewModel.currentSession?.displayName {
             _ = try? await client.seedProfileNameIfAbsent(name)
         }
         if identity.coupleID != nil { try? await client.shareProfileNameIfNeeded() }
         guard !Task.isCancelled, encryptionUser == user, unlockedIdentity == identity else { return }
+        // Right after pairing the partner's phone waits for this photo, first drawing and
+        // answer, for the celebration and the first-day gift. Share them alongside the rest.
+        async let granted: Void = grantAfterPairing(identity, client: client)
         await viewModel.refreshAuthRoute()
         guard !Task.isCancelled, encryptionUser == user, unlockedIdentity == identity else { return }
         await viewModel.startSyncIfNeeded()
         guard !Task.isCancelled, unlockedIdentity == identity, identity.coupleID != nil else { return }
         await performWidgetSyncIfPaired(viewModel.state)
-        await grantAfterPairing(identity, client: client)
+        await granted
     }
 
+    /// Asks again a few times when a share fails, while this identity stays unlocked. Each step is
+    /// safe to resend. A photo or drawing whose key this phone lost can never be shared, so that
+    /// alone is not tried again.
     private func grantAfterPairing(_ identity: EncryptionIdentity, client: PaeoniaConvexClient) async {
-        guard !Task.isCancelled, unlockedIdentity == identity else { return }
-        try? await client.rewrapPrePairMedia()
-        guard !Task.isCancelled, unlockedIdentity == identity else { return }
-        try? await client.grantFirstDayAnswer()
-        guard !Task.isCancelled, unlockedIdentity == identity else { return }
-        _ = try? await LiveBoardGamesGateway(client: client).shareMarkDrawnBeforePairing()
+        guard identity.coupleID != nil else { return }
+        for delay in [Duration.zero, .seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)] {
+            if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
+            guard await sharesFailed(identity, client: client) else { return }
+        }
+    }
+
+    /// One round of the shares. True when one failed and this identity is still unlocked.
+    private func sharesFailed(_ identity: EncryptionIdentity, client: PaeoniaConvexClient) async -> Bool {
+        let steps: [() async throws -> Void] = [
+            { do { try await client.rewrapPrePairMedia() } catch ContentProtectionError.missingKey {} },
+            { try await client.grantFirstDayAnswer() },
+            { _ = try await LiveBoardGamesGateway(client: client).shareMarkDrawnBeforePairing() },
+        ]
+        var failed = false
+        for step in steps {
+            guard !Task.isCancelled, unlockedIdentity == identity else { return false }
+            do { try await step() } catch { failed = true }
+        }
+        return failed && !Task.isCancelled && unlockedIdentity == identity
     }
 }
 
