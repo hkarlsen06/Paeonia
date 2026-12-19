@@ -20,10 +20,13 @@ nonisolated enum PostPairingGiftLoad: Sendable {
     case ready(PostPairingGift)
     /// The partner made a drawing, but it did not download.
     case failed(PaeoniaFailure)
-    /// Asking again shortly can work: the partner's phone has not wrapped their drawing for
-    /// the couple yet, which takes a second or two after pairing, or the read failed for a
-    /// reason that passes, such as this phone switching to the couple's keys.
+    /// The partner's drawing is on the canvas, and asking again shortly can work: their phone
+    /// has not wrapped it for the couple yet, which takes a second or two after pairing or
+    /// waits until that phone opens, or this phone is still switching to the couple's keys.
     case pending
+    /// The canvas did not read, for a reason that can pass, such as this phone switching to
+    /// the couple's keys. Nothing says yet whether there is a gift.
+    case unreadable
 }
 
 /// Reads the partner's drawing for the first day sequence. It never throws, so a
@@ -56,7 +59,7 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
             }
             revisions = recent
         } catch {
-            return .pending
+            return .unreadable
         }
         let showable = revisions.filter { $0.payloadMediaAssetID != nil }
         guard let giftIndex = showable.firstIndex(where: { $0.authorUserID == partnerUserID }),

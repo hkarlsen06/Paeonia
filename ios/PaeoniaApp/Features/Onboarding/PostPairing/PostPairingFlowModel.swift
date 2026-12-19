@@ -167,16 +167,24 @@ final class PostPairingFlowModel {
     }
 
     /// The celebration names the gift as soon as it is here. A gift opened before an
-    /// app kill comes back open.
+    /// app kill comes back open. A canvas that does not read is asked again for `giftWait`,
+    /// or for as long as a gift is on its way.
     private func loadGift(_ context: PostPairingContext) async {
         async let installed = WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
+        let readDeadline = ContinuousClock.now + giftWait
         var giftLoad = await loader.partnerGift(
             partnerUserID: context.partnerUserID,
             currentUserID: context.currentUserID
         )
         var tries = 0
-        while case .pending = giftLoad, isCurrent(context), !hasWaitedForGift {
-            isGiftExpected = true
+        while isCurrent(context), !hasWaitedForGift {
+            if case .pending = giftLoad {
+                isGiftExpected = true
+            } else if case .unreadable = giftLoad, isGiftExpected || ContinuousClock.now < readDeadline {
+                // Ask again.
+            } else {
+                break
+            }
             let delay = pendingDelays.isEmpty ? .seconds(1) : pendingDelays[min(tries, pendingDelays.count - 1)]
             tries += 1
             guard (try? await Task.sleep(for: delay)) != nil, isCurrent(context) else {
@@ -194,7 +202,7 @@ final class PostPairingFlowModel {
         isWidgetInstalled = isInstalled
         isGiftExpected = false
         switch giftLoad {
-        case .none, .pending:
+        case .none, .pending, .unreadable:
             break
         case let .ready(loadedGift):
             gift = PostPairingGiftModel(gift: loadedGift, isOpened: progress(for: context).openedGift)
@@ -218,16 +226,17 @@ final class PostPairingFlowModel {
     // MARK: Steps
 
     /// Shows the gift, or ends the sequence when there is none or it went back
-    /// already. Waits up to `loadTimeout` for the gift, or as long as one is on its way.
+    /// already. Waits for the gift's load up to `giftWait`, and shows that it waits
+    /// once `loadTimeout` has passed.
     func start() async {
         guard !hasStarted, let context else {
             return
         }
         if giftDeadline == nil { giftDeadline = .now + giftWait }
         await waitForLoad()
-        if isGiftExpected, !isLoaded {
+        if !isLoaded {
             isWaitingForGift = true
-            while !isLoaded, !Task.isCancelled, self.context == context {
+            while !isLoaded, !hasWaitedForGift, !Task.isCancelled, self.context == context {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             isWaitingForGift = false

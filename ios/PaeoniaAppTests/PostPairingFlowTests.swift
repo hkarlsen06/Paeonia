@@ -178,14 +178,14 @@ struct PostPairingFlowModelTests {
         store: TestPairingCelebrationStore,
         loader: PostPairingFakeLoader,
         widgetKinds: [String] = [],
-        loadTimeout: Duration = .seconds(5),
+        loadTimeout: Duration = .seconds(5), giftWait: Duration = .seconds(20),
         drawing: WidgetDrawingViewModel? = nil
     ) -> PostPairingFlowModel {
         PostPairingFlowModel(
             store: store,
             loader: loader,
             widgetConfigurations: PostPairingWidgets(kinds: widgetKinds),
-            loadTimeout: loadTimeout,
+            loadTimeout: loadTimeout, giftWait: giftWait,
             drawingViewModel: drawing
         )
     }
@@ -286,7 +286,8 @@ struct PostPairingFlowModelTests {
         let model = makeModel(
             store: store,
             loader: PostPairingFakeLoader(gift: .ready(.sample), giftDelay: .seconds(2)),
-            loadTimeout: .milliseconds(50)
+            loadTimeout: .milliseconds(50),
+            giftWait: .milliseconds(300)
         )
 
         model.prepare(context)
