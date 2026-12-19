@@ -12,6 +12,9 @@ nonisolated struct WidgetDrawingRevisionSummary: Decodable, Sendable {
     let bounds: WidgetDrawingBounds?
     let createdAt: Date
     var descriptionVersion: Int64?
+    /// The partner made this drawing before pairing and their phone has not wrapped it for
+    /// the couple yet. It shows in a moment, so the first-day gift waits for it.
+    var payloadAwaitingShare: Bool?
 
     enum CodingKeys: String, CodingKey {
         case revisionID = "revision_id"
@@ -20,6 +23,7 @@ nonisolated struct WidgetDrawingRevisionSummary: Decodable, Sendable {
         case bounds
         case createdAt = "created_at"
         case descriptionVersion = "revision_description_version"
+        case payloadAwaitingShare = "payload_awaiting_share"
     }
 }
 

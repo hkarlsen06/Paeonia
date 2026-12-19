@@ -27,10 +27,11 @@ nonisolated struct MediaMissLog: Sendable {
     }
 
     /// Whether a failed signed URL request is worth remembering. A lost connection, a timeout,
-    /// a transient 5xx/408/429 gateway error, a cancelled request and a refusal for too many
-    /// requests are likely to work on a later try.
+    /// a transient 5xx/408/429 gateway error, a cancelled request, a refusal for too many
+    /// requests and a partner's media that is not shared yet are likely to work on a later try.
     static func isLasting(_ error: any Error) -> Bool {
         if error is ContentProtectionError { return false }
+        if error as? PaeoniaConvexError == .mediaNotSharedYet { return false }
         if error is URLError || error.isCancellation || MediaLinkPacing.isTooManyRequests(error) {
             return false
         }

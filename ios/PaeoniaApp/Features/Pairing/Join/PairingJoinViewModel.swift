@@ -21,6 +21,9 @@ final class PairingJoinViewModel {
 
     /// The user the preview was checked for. A different user checks again.
     private(set) var checkedUserID: String?
+    /// The inviter's photo from the invitation card this person joined. It outlives the
+    /// checked code, so the pairing celebration shows it while the partner's own photo loads.
+    private var joinedInviterPhoto: (userID: UUID, data: Data)?
     /// An accept whose answer never arrived, so it may have paired the couple.
     /// Retrying the same code reuses its operation, and the server replays the
     /// stored result instead of failing because the couple now exists. The retry
@@ -147,6 +150,8 @@ final class PairingJoinViewModel {
         guard let attempt = joinAttempt(invite, ownerID: ownerID, restore: restore, preview: preview) else {
             return fail(.privateInvite)
         }
+        // The live update that pairs the two can come before this request's answer.
+        joinedInviterPhoto = preview.inviterPhotoData.map { (preview.inviterUserID, $0) }
 
         do {
             let result = try await pairingService.acceptInvite(
@@ -223,6 +228,15 @@ final class PairingJoinViewModel {
     func endSession() {
         clearCheckedCode()
         unconfirmedAccept = nil
+        joinedInviterPhoto = nil
+    }
+
+    /// The photo on the invitation this person joined, when `partnerID` sent it.
+    func invitationPhoto(of partnerID: UUID?) -> Data? {
+        guard let partnerID, let joinedInviterPhoto, joinedInviterPhoto.userID == partnerID else {
+            return nil
+        }
+        return joinedInviterPhoto.data
     }
 
     /// The server's answers for an invite that was used, ran out, was replaced, or

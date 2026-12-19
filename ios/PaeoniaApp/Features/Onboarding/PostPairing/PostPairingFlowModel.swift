@@ -20,6 +20,8 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
 /// has no sequence.
 ///
 /// `prepare` starts loading the partner's drawing while the celebration still plays.
+/// Right after pairing the partner's phone takes a second or two to wrap their drawing
+/// for the couple, so a gift on its way is asked for again until `giftWait` runs out.
 /// `start` then decides from what loaded and from this phone's progress for the couple
 /// (`PostPairingProgress`). A gift that was opened but has no drawing back yet shows
 /// again already open until a reply option is chosen. Once a drawing went back
@@ -75,6 +77,11 @@ final class PostPairingFlowModel {
     private(set) var drawingViewModel: WidgetDrawingViewModel?
     /// The drawing screen is open over the gift.
     private(set) var isDrawing = false
+    /// The partner's drawing is on its way and not here yet. The celebration already names
+    /// it, and `start` waits for it.
+    private(set) var isGiftExpected = false
+    /// `start` is waiting for a gift on its way. The view shows that something loads.
+    private(set) var isWaitingForGift = false
     /// The partner's drawing did not load. The view shows the banner and clears it.
     private(set) var giftFailure: PaeoniaFailure?
     /// Today's question opens next unless the person chose another way to reply.
@@ -86,6 +93,8 @@ final class PostPairingFlowModel {
     @ObservationIgnored private let loader: any PostPairingDataLoading
     @ObservationIgnored private let widgetConfigurations: any WidgetConfigurationProviding
     @ObservationIgnored private let loadTimeout: Duration
+    @ObservationIgnored private let giftWait: Duration
+    @ObservationIgnored private let pendingDelays: [Duration]
     @ObservationIgnored private let injectedDrawingViewModel: WidgetDrawingViewModel?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var pendingGiftFailure: PaeoniaFailure?
@@ -102,12 +111,16 @@ final class PostPairingFlowModel {
         loader: any PostPairingDataLoading = LivePostPairingDataLoader(),
         widgetConfigurations: any WidgetConfigurationProviding = WidgetCenterConfigurations(),
         loadTimeout: Duration = .seconds(2),
+        giftWait: Duration = .seconds(20),
+        pendingDelays: [Duration] = [.milliseconds(500), .seconds(1), .seconds(1), .seconds(2), .seconds(3)],
         drawingViewModel: WidgetDrawingViewModel? = nil
     ) {
         self.store = store
         self.loader = loader
         self.widgetConfigurations = widgetConfigurations
         self.loadTimeout = loadTimeout
+        self.giftWait = giftWait
+        self.pendingDelays = pendingDelays
         injectedDrawingViewModel = drawingViewModel
     }
 
@@ -139,6 +152,8 @@ final class PostPairingFlowModel {
         drawingViewModel = nil
         isDrawing = false
         giftFailure = nil
+        isGiftExpected = false
+        isWaitingForGift = false
         isFinished = false
         destination = .firstDayAnswer
         pendingGiftFailure = nil
@@ -151,17 +166,32 @@ final class PostPairingFlowModel {
     /// app kill comes back open.
     private func loadGift(_ context: PostPairingContext) async {
         async let installed = WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
-        let giftLoad = await loader.partnerGift(
+        let deadline = ContinuousClock.now + giftWait
+        var giftLoad = await loader.partnerGift(
             partnerUserID: context.partnerUserID,
             currentUserID: context.currentUserID
         )
+        var tries = 0
+        while case .pending = giftLoad, isCurrent(context), ContinuousClock.now < deadline {
+            isGiftExpected = true
+            let delay = pendingDelays.isEmpty ? .seconds(1) : pendingDelays[min(tries, pendingDelays.count - 1)]
+            tries += 1
+            guard (try? await Task.sleep(for: delay)) != nil, isCurrent(context) else {
+                break
+            }
+            giftLoad = await loader.partnerGift(
+                partnerUserID: context.partnerUserID,
+                currentUserID: context.currentUserID
+            )
+        }
         let isInstalled = await installed
         guard isCurrent(context) else {
             return
         }
         isWidgetInstalled = isInstalled
+        isGiftExpected = false
         switch giftLoad {
-        case .none:
+        case .none, .pending:
             break
         case let .ready(loadedGift):
             gift = PostPairingGiftModel(gift: loadedGift, isOpened: progress(for: context).openedGift)
@@ -178,12 +208,19 @@ final class PostPairingFlowModel {
     // MARK: Steps
 
     /// Shows the gift, or ends the sequence when there is none or it went back
-    /// already. Waits up to `loadTimeout` for the gift.
+    /// already. Waits up to `loadTimeout` for the gift, or as long as one is on its way.
     func start() async {
         guard !hasStarted, let context else {
             return
         }
         await waitForLoad()
+        if isGiftExpected, !isLoaded {
+            isWaitingForGift = true
+            while !isLoaded, !Task.isCancelled, self.context == context {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            isWaitingForGift = false
+        }
         guard !Task.isCancelled, self.context == context, !hasStarted else {
             return
         }

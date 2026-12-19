@@ -32,6 +32,11 @@ struct PostPairingFlowView: View {
                         .task(id: screen.analyticsName) { PaeoniaAnalytics.screen(screen.analyticsName) }
                         .id(screen.viewID)
                         .transition(.opacity)
+                } else if model.isWaitingForGift {
+                    // The partner's phone is still wrapping the gift, a second or two at most.
+                    ProgressView()
+                        .controlSize(.large)
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

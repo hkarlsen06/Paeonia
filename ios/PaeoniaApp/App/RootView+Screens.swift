@@ -380,6 +380,7 @@ extension RootView {
             currentProfilePhotoAssetID: viewModel.currentProfilePhotoAssetID,
             partnerDisplayName: viewModel.currentPartnerDisplayName,
             partnerProfilePhotoAssetID: viewModel.currentPartnerProfilePhotoAssetID,
+            partnerPhotoStandIn: pairingJoinViewModel.invitationPhoto(of: viewModel.currentPartnerUserID),
             playsIntro: viewModel.pendingPairingCelebration,
             continuingHeart: pairingHeart.trip != nil || (pairingHandoff != .idle && !viewModel.isReunionCelebration),
             isReunion: viewModel.isReunionCelebration,
@@ -387,7 +388,7 @@ extension RootView {
             // goes back to Home.
             dismissTitle: viewModel.isReunionCelebration
                 ? .pairingCelebrationReunionButton
-                : postPairingFlow.gift == nil
+                : postPairingFlow.gift == nil && !postPairingFlow.isGiftExpected
                 ? .pairingCelebrationGetStartedButton
                 : .onboardingFirstDayGiftButton(partnerNameForCopy),
             onIntroComplete: {

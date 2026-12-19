@@ -39,6 +39,8 @@ struct MediaDownloadCheckTests {
         #expect(MediaMissLog.isLasting(denied))
         #expect(!MediaMissLog.isLasting(Self.refusal))
         #expect(!MediaMissLog.isLasting(CancellationError()))
+        // Right after pairing, the partner's phone wraps their photo for the couple within seconds.
+        #expect(!MediaMissLog.isLasting(PaeoniaConvexError.mediaNotSharedYet))
     }
 
     private static let refusal = PaeoniaConvexError.server(

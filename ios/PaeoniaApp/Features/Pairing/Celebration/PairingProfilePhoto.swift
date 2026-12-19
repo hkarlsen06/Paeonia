@@ -15,12 +15,34 @@ final class PairingProfilePhoto {
     /// first try fails. A failed photo is tried again while the view is shown.
     private(set) var isLoading = false
 
-    /// The asset `image` was decoded from.
+    /// The asset `image` was decoded from. Nil while `image` is the stand-in.
     @ObservationIgnored private var shownAssetID: UUID?
 
-    func load(assetID: UUID?, provider: (any ProfilePhotoImageProviding)?) async {
+    /// Right after pairing the partner's phone may take a second or two to share the
+    /// photo, and the reveal comes about three seconds in, so the first tries come quickly.
+    static let retryDelays: [Duration] = [
+        .milliseconds(400), .milliseconds(600), .seconds(1), .seconds(2), .seconds(5), .seconds(15), .seconds(30),
+        .seconds(60)
+    ]
+
+    /// `standIn` is a photo of the same person this phone already holds, such as the one on
+    /// the invitation the joiner opened. It shows at once and the real photo replaces it.
+    func load(assetID: UUID?, provider: (any ProfilePhotoImageProviding)?, standIn: Data? = nil) async {
+        if image == nil, let standIn,
+           let decoded = await MemoryImageDecoding.downsample(
+               standIn, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
+           ) {
+            guard !Task.isCancelled else {
+                return
+            }
+            image = image ?? decoded
+        }
+
         guard let assetID else {
-            image = nil
+            // The partner's profile can arrive after the stand-in.
+            if standIn == nil {
+                image = nil
+            }
             shownAssetID = nil
             isLoading = false
             return
@@ -31,10 +53,10 @@ final class PairingProfilePhoto {
             return
         }
 
-        isLoading = true
+        isLoading = image == nil
         // The celebration stops waiting after the first failure, and the photo
-        // replaces the initials when a later try gets it.
-        let decoded = await ProfilePhotoRetry.load(onFailure: { isLoading = false }) {
+        // replaces the initials or the stand-in when a later try gets it.
+        let decoded = await ProfilePhotoRetry.load(delays: Self.retryDelays, onFailure: { isLoading = false }) {
             await Self.decodedImage(for: assetID, provider: provider)
         }
         guard !Task.isCancelled else {

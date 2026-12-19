@@ -395,6 +395,11 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
     /// limit gives the call back after a wait, so a write that gets it keeps retrying.
     static let tooManyRequestsCode = "53300"
 
+    /// Right after pairing, the partner's phone still has to wrap their personal photo or
+    /// first drawing for the couple (`mediaNotSharedYet` in the backend). Asking again
+    /// shortly works, so this is never a lasting miss or a loss of access.
+    static let mediaNotSharedYet = PaeoniaConvexError.server(code: "55000", message: "media is not shared yet")
+
     var description: String {
         switch self {
         case .notAuthenticated:

@@ -32,6 +32,8 @@ struct PairingCelebrationView: View {
     let currentProfilePhotoAssetID: UUID?
     let partnerDisplayName: String?
     let partnerProfilePhotoAssetID: UUID?
+    /// The partner's photo from the invitation this person joined, shown until their own loads.
+    let partnerPhotoStandIn: Data?
     let playsIntro: Bool
     /// The two came back together through a restore, so VoiceOver says so.
     let isReunion: Bool
@@ -46,6 +48,7 @@ struct PairingCelebrationView: View {
         currentProfilePhotoAssetID: UUID? = nil,
         partnerDisplayName: String? = nil,
         partnerProfilePhotoAssetID: UUID? = nil,
+        partnerPhotoStandIn: Data? = nil,
         playsIntro: Bool,
         continuingHeart: Bool = false,
         isReunion: Bool = false,
@@ -58,6 +61,7 @@ struct PairingCelebrationView: View {
         self.currentProfilePhotoAssetID = currentProfilePhotoAssetID
         self.partnerDisplayName = partnerDisplayName
         self.partnerProfilePhotoAssetID = partnerProfilePhotoAssetID
+        self.partnerPhotoStandIn = partnerPhotoStandIn
         self.playsIntro = playsIntro
         self.isReunion = isReunion
         self.dismissTitle = dismissTitle
@@ -135,7 +139,9 @@ struct PairingCelebrationView: View {
             await currentPhoto.load(assetID: currentProfilePhotoAssetID, provider: profilePhotoProvider)
         }
         .task(id: partnerProfilePhotoAssetID) {
-            await partnerPhoto.load(assetID: partnerProfilePhotoAssetID, provider: profilePhotoProvider)
+            await partnerPhoto.load(
+                assetID: partnerProfilePhotoAssetID, provider: profilePhotoProvider, standIn: partnerPhotoStandIn
+            )
         }
         .onDisappear(perform: stopCelebration)
     }

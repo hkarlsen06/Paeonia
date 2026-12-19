@@ -20,6 +20,10 @@ nonisolated enum PostPairingGiftLoad: Sendable {
     case ready(PostPairingGift)
     /// The partner made a drawing, but it did not download.
     case failed(PaeoniaFailure)
+    /// Asking again shortly can work: the partner's phone has not wrapped their drawing for
+    /// the couple yet, which takes a second or two after pairing, or the read failed for a
+    /// reason that passes, such as this phone switching to the couple's keys.
+    case pending
 }
 
 /// Reads the partner's drawing for the first day sequence. It never throws, so a
@@ -43,31 +47,38 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
         // marker clears only once the drawing is on the canvas, so one of the two shows it.
         let firstDrawingWaits = pendingUploads.pendingSnapshot?.isFirstDay == true
         // Without the canvas and its newest revisions there is no telling whether a
-        // gift exists, so a failure here ends the sequence quietly.
-        guard let state = try? await gateway.getCanvasState(),
-              let revisions = try? await gateway.listRevisions(
-                  canvasID: state.canvasID,
-                  limit: Self.revisionsToSearch,
-                  createdBefore: nil,
-                  createdBeforeRevisionID: nil
-              )
-        else {
-            return .none
+        // gift exists. Right after pairing a read can fail while the keys change, so the
+        // caller asks again until its own deadline.
+        let revisions: [WidgetDrawingRevisionSummary]
+        do {
+            guard let recent = try await recentRevisions() else {
+                return .none
+            }
+            revisions = recent
+        } catch {
+            return .pending
         }
         let showable = revisions.filter { $0.payloadMediaAssetID != nil }
         guard let giftIndex = showable.firstIndex(where: { $0.authorUserID == partnerUserID }),
               let mediaAssetID = showable[giftIndex].payloadMediaAssetID
         else {
-            return .none
+            let awaitsShare = revisions.contains {
+                $0.authorUserID == partnerUserID && $0.payloadAwaitingShare == true
+            }
+            return awaitsShare ? .pending : .none
         }
-        let revision = showable[giftIndex]
         let drewBeforeJoining = firstDrawingWaits
             || showable[..<giftIndex].contains { $0.authorUserID == currentUserID }
+        let reference = WidgetDrawingReference(
+            revisionID: showable[giftIndex].revisionID, mediaAssetID: mediaAssetID, authorUserID: partnerUserID
+        )
+        return await gift(reference, of: showable[giftIndex], drewBeforeJoining: drewBeforeJoining)
+    }
 
+    private func gift(
+        _ reference: WidgetDrawingReference, of revision: WidgetDrawingRevisionSummary, drewBeforeJoining: Bool
+    ) async -> PostPairingGiftLoad {
         do {
-            let reference = WidgetDrawingReference(
-                revisionID: revision.revisionID, mediaAssetID: mediaAssetID, authorUserID: partnerUserID
-            )
             guard let data = try await gateway.downloadPayload(reference, using: downloader) else {
                 return .failed(.other)
             }
@@ -81,7 +92,23 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
                 drewBeforeJoining: drewBeforeJoining
             ))
         } catch {
+            if error is ContentProtectionError || error as? PaeoniaConvexError == .mediaNotSharedYet {
+                return .pending
+            }
             return .failed(PaeoniaFailure(error))
         }
+    }
+
+    /// The canvas's newest revisions, or nil when there is no canvas.
+    private func recentRevisions() async throws -> [WidgetDrawingRevisionSummary]? {
+        guard let state = try await gateway.getCanvasState() else {
+            return nil
+        }
+        return try await gateway.listRevisions(
+            canvasID: state.canvasID,
+            limit: Self.revisionsToSearch,
+            createdBefore: nil,
+            createdBeforeRevisionID: nil
+        )
     }
 }
