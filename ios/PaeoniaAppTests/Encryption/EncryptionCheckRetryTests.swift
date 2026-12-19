@@ -36,25 +36,62 @@ struct EncryptionCheckRetryTests {
         #expect(access.canOpen(user: pair.alice.user, couple: couple))
         #expect(access.needsConnection)
     }
+
+    /// A refusal after a gateway error is the server's answer. It must not keep the retries
+    /// going or show the person as offline.
+    @Test func aRefusalAfterAGatewayErrorStopsTheRetries() async throws {
+        let pair = try await RestorePair()
+        _ = try await pair.confirm()
+        let phone = BadGatewayPhone(pair.alice)
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let access = EncryptionAccess(
+            encryption: .inMemory(), approvals: OfflineApprovalStore(in: root),
+            coordinator: EncryptionCoordinator(
+                vault: EncryptionVault(user: pair.alice.user, storage: pair.alice.storage), remote: phone
+            ),
+            retryDelays: [.milliseconds(20), .milliseconds(20), .milliseconds(20)]
+        )
+
+        phone.failNextReads(1)
+        phone.refuseAfterFailures()
+        await access.open(user: pair.alice.user) { nil }
+        #expect(access.needsConnection)
+        for _ in 0..<200 where access.needsConnection {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!access.needsConnection)
+        let reads = phone.reads
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(phone.reads == reads)
+    }
 }
 
 /// Fails directory reads the way a proxy in front of the server does.
 private nonisolated final class BadGatewayPhone: EncryptionRemote {
     let phone: RestorePhone
     private let failures = Mutex(0)
+    private let refusing = Mutex(false)
+    private let readCount = Mutex(0)
 
     init(_ phone: RestorePhone) {
         self.phone = phone
     }
 
+    var reads: Int { readCount.withLock { $0 } }
+
     func failNextReads(_ count: Int) { failures.withLock { $0 = count } }
 
+    func refuseAfterFailures() { refusing.withLock { $0 = true } }
+
     func directory() async throws -> EncryptionDirectory {
+        readCount.withLock { $0 += 1 }
         let fails = failures.withLock { left in
             defer { left = max(left - 1, 0) }
             return left > 0
         }
         if fails { throw PaeoniaConvexError.http(status: 502, body: "Bad gateway") }
+        if refusing.withLock({ $0 }) { throw PaeoniaConvexError.http(status: 403, body: "Forbidden") }
         return await phone.directory()
     }
 

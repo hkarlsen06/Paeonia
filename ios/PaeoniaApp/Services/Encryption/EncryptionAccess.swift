@@ -430,6 +430,9 @@ extension EncryptionAccess {
         if action.isRefresh {
             lock()
             state.phase = .unavailable
+            // The server answered, or this phone failed by itself. Neither waits for a connection.
+            needsConnection = false
+            retry.reset()
         }
         if case ContentProtectionError.revoked = error {
             issue = .revoked
