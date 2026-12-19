@@ -6,7 +6,8 @@ Both accounts receive their codes there.
 
 Copy the whole message titled "Invite from Alex".
 In Paeonia, tap Paste or "I was invited" > Paste.
-Choose "Continue with email" and enter the inbox address.
+Choose "Continue with email", not Apple or Google, and enter the inbox address.
+The invitation works once, and only for that account.
 Turn on encryption and confirm joining.
 
 Alex is an automated partner with paid access. For up to 24 hours,
