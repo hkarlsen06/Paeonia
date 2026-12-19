@@ -33,7 +33,7 @@ struct PostPairingFlowView: View {
                         .id(screen.viewID)
                         .transition(.opacity)
                 } else if model.isWaitingForGift {
-                    // The partner's phone is still wrapping the gift, a second or two at most.
+                    // The partner's phone is still wrapping the gift, or is locked. `giftWait` ends the wait.
                     ProgressView()
                         .controlSize(.large)
                         .transition(.opacity)

@@ -21,7 +21,8 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
 ///
 /// `prepare` starts loading the partner's drawing while the celebration still plays.
 /// Right after pairing the partner's phone takes a second or two to wrap their drawing
-/// for the couple, so a gift on its way is asked for again until `giftWait` runs out.
+/// for the couple, or longer when it is locked. A gift on its way is asked for again
+/// while the celebration names it, and until `giftWait` after the person asks for it.
 /// `start` then decides from what loaded and from this phone's progress for the couple
 /// (`PostPairingProgress`). A gift that was opened but has no drawing back yet shows
 /// again already open until a reply option is chosen. Once a drawing went back
@@ -99,6 +100,8 @@ final class PostPairingFlowModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var pendingGiftFailure: PaeoniaFailure?
     @ObservationIgnored private var hasStarted = false
+    /// `giftWait` after the person asked for the gift. Nil until they ask.
+    @ObservationIgnored private var giftDeadline: ContinuousClock.Instant?
     /// The gift's load for the current context has settled.
     @ObservationIgnored private var isLoaded = false
     /// Read with the gift while the celebration plays, so the landed drawing knows what
@@ -158,6 +161,7 @@ final class PostPairingFlowModel {
         destination = .firstDayAnswer
         pendingGiftFailure = nil
         hasStarted = false
+        giftDeadline = nil
         isLoaded = false
         isWidgetInstalled = nil
     }
@@ -166,13 +170,12 @@ final class PostPairingFlowModel {
     /// app kill comes back open.
     private func loadGift(_ context: PostPairingContext) async {
         async let installed = WidgetNudgeModel.isWidgetInstalled(configurations: widgetConfigurations)
-        let deadline = ContinuousClock.now + giftWait
         var giftLoad = await loader.partnerGift(
             partnerUserID: context.partnerUserID,
             currentUserID: context.currentUserID
         )
         var tries = 0
-        while case .pending = giftLoad, isCurrent(context), ContinuousClock.now < deadline {
+        while case .pending = giftLoad, isCurrent(context), !hasWaitedForGift {
             isGiftExpected = true
             let delay = pendingDelays.isEmpty ? .seconds(1) : pendingDelays[min(tries, pendingDelays.count - 1)]
             tries += 1
@@ -205,6 +208,13 @@ final class PostPairingFlowModel {
         !Task.isCancelled && self.context == context
     }
 
+    /// The person asked for the gift `giftWait` ago and it is still on its way. Until they ask,
+    /// the celebration keeps naming it: the partner's phone may be in a pocket and share it
+    /// only once they open the app.
+    private var hasWaitedForGift: Bool {
+        giftDeadline.map { ContinuousClock.now >= $0 } ?? false
+    }
+
     // MARK: Steps
 
     /// Shows the gift, or ends the sequence when there is none or it went back
@@ -213,6 +223,7 @@ final class PostPairingFlowModel {
         guard !hasStarted, let context else {
             return
         }
+        if giftDeadline == nil { giftDeadline = .now + giftWait }
         await waitForLoad()
         if isGiftExpected, !isLoaded {
             isWaitingForGift = true

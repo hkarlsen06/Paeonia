@@ -37,6 +37,22 @@ struct PostPairingGiftWaitTests {
         #expect(loader.calls == 3)
     }
 
+    /// The partner's phone may be in a pocket and share the gift only once it opens. The
+    /// celebration keeps naming it, and `giftWait` counts from when the person asks for it.
+    @Test func aGiftIsAwaitedAsLongAsTheCelebrationLasts() async {
+        let ready = PostPairingGiftLoad.ready(PostPairingGift(drawing: PKDrawing()))
+        let loader = GiftSequenceLoader(Array(repeating: .pending, count: 6) + [ready])
+        let (model, _) = makeModel(loader, giftWait: .milliseconds(300))
+
+        model.prepare(context)
+        #expect(await waitUntil { loader.calls >= 6 })
+        #expect(model.isGiftExpected)
+        await model.start()
+
+        #expect(model.screen == .gift)
+        #expect(model.gift != nil)
+    }
+
     @Test func aGiftStillOnItsWayAtTheDeadlineEndsTheSequence() async {
         let (model, _) = makeModel(GiftSequenceLoader([.pending]), giftWait: .milliseconds(300))
 

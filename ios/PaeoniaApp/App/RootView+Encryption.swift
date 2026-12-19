@@ -225,13 +225,22 @@ extension RootView {
         #endif
     }
 
-    // Keep the paired scaffold, including its first-day prefetch, behind the
-    // gate. Without names or asset IDs the celebration uses its local labels.
+    // Keep the paired scaffold behind the gate. Without names or asset IDs the
+    // celebration uses its local labels. A partner's phone that confirms late, say
+    // from a pocket, opens the keys during or after the celebration. The same
+    // celebration then shows both profiles and the way to the gift.
     private func celebrationBeforeCheck(_ handoff: RootPairingHandoff) -> some View {
-        PairingCelebrationView(
-            currentDisplayName: nil,
+        let opened = mayPresentProtectedContent
+        return PairingCelebrationView(
+            currentDisplayName: opened ? viewModel.currentSession?.displayName : nil,
+            currentProfilePhotoAssetID: opened ? viewModel.currentProfilePhotoAssetID : nil,
+            partnerDisplayName: opened ? viewModel.currentPartnerDisplayName : nil,
+            partnerProfilePhotoAssetID: opened ? viewModel.currentPartnerProfilePhotoAssetID : nil,
+            partnerPhotoStandIn: opened
+                ? pairingJoinViewModel.invitationPhoto(of: viewModel.currentPartnerUserID) : nil,
             playsIntro: viewModel.pendingPairingCelebration,
             continuingHeart: pairingHeart.trip != nil || pairingHandoff.showsHeart,
+            dismissTitle: opened ? celebrationDismissTitle : .pairingCelebrationGetStartedButton,
             onIntroComplete: {
                 guard handoff == nextHandoff else { return }
                 viewModel.consumePairingCelebration()
@@ -243,6 +252,10 @@ extension RootView {
         )
         .pairingCelebrationColumn()
         .background(.paeoniaBackgroundPrimary)
+        // The paired scaffold starts the first day prefetch too. A repeat is ignored.
+        .onChange(of: opened ? postPairingContext : nil, initial: true) { _, context in
+            if let context { postPairingFlow.prepare(context) }
+        }
     }
 
     private func keepPairingHeart(_ handoff: RootPairingHandoff) -> Bool {

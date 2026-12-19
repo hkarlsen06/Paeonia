@@ -284,7 +284,7 @@ extension RootView {
     /// Who the first day sequence is for, while the celebration that leads to it or the
     /// sequence is up. Nil for the person who started the couple and for a reunion,
     /// which have no first day sequence.
-    private var postPairingContext: PostPairingContext? {
+    var postPairingContext: PostPairingContext? {
         guard (viewModel.isPairingCelebrationPresented && viewModel.celebrationLeadsToFirstDay)
             || viewModel.isFirstDayPresented,
               let currentUserID = viewModel.currentSession.flatMap({ UUID(uuidString: $0.id) }),
@@ -384,13 +384,7 @@ extension RootView {
             playsIntro: viewModel.pendingPairingCelebration,
             continuingHeart: pairingHeart.trip != nil || (pairingHandoff != .idle && !viewModel.isReunionCelebration),
             isReunion: viewModel.isReunionCelebration,
-            // The prefetched gift turns the last button into the way to it. A reunion
-            // goes back to Home.
-            dismissTitle: viewModel.isReunionCelebration
-                ? .pairingCelebrationReunionButton
-                : postPairingFlow.gift == nil && !postPairingFlow.isGiftExpected
-                ? .pairingCelebrationGetStartedButton
-                : .onboardingFirstDayGiftButton(partnerNameForCopy),
+            dismissTitle: celebrationDismissTitle,
             onIntroComplete: {
                 viewModel.consumePairingCelebration()
             },
@@ -400,6 +394,18 @@ extension RootView {
         )
         .analyticsScreen("pairing_celebration")
         .pairingCelebrationColumn()
+    }
+
+    /// The celebration's last button. The prefetched gift turns it into the way to
+    /// the gift. A reunion goes back to Home. A partner's phone that is locked shares
+    /// their name with the gift once it opens, so until then the gift has no name.
+    var celebrationDismissTitle: LocalizedStringResource {
+        if viewModel.isReunionCelebration { return .pairingCelebrationReunionButton }
+        guard postPairingFlow.gift != nil || postPairingFlow.isGiftExpected else {
+            return .pairingCelebrationGetStartedButton
+        }
+        return viewModel.currentPartnerDisplayName?.trimmedNonEmpty
+            .map { .onboardingFirstDayGiftButton($0) } ?? .homeGiftReview
     }
 
     var pairedScreenAnimation: Animation? {
