@@ -10,6 +10,8 @@ import UserNotifications
 /// closed (`backend/convex/lib/badges.ts`).
 nonisolated struct AppBadgeLiveFeed: LiveFeed {
     var setIconBadge: @Sendable (Int) async -> Void = AppBadgeLiveFeed.setBadge
+    /// The pause before subscribing again after a subscription finished on its own (`LiveResubscription`).
+    var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     func run(session: SyncSession, live: LiveQueryService) async {
         guard session.activeCoupleID != nil else {
@@ -19,8 +21,12 @@ nonisolated struct AppBadgeLiveFeed: LiveFeed {
         }
 
         var lastIcon: Int?
+        var pacing = LiveResubscription(live: live, sleep: sleep)
         while !Task.isCancelled {
-            lastIcon = await follow(live: live, previousIcon: lastIcon)
+            pacing.opening()
+            let followed = await follow(live: live, previousIcon: lastIcon)
+            lastIcon = followed.icon
+            guard await pacing.shouldSubscribeAgain(after: followed.end) else { return }
         }
     }
 
@@ -31,10 +37,13 @@ nonisolated struct AppBadgeLiveFeed: LiveFeed {
     }
 
     /// Follows one subscription until the server says its counts can change with the clock, such
-    /// as a story leaving the Us tab. A query reruns only when a row it read changes, so a new
-    /// subscription with a new key is what counts again then.
-    private func follow(live: LiveQueryService, previousIcon: Int?) async -> Int? {
+    /// as a story leaving the Us tab, or until it finishes. A query reruns only when a row it read
+    /// changes, so a new subscription with a new key is what counts again then.
+    private func follow(
+        live: LiveQueryService, previousIcon: Int?
+    ) async -> (icon: Int?, end: LiveResubscription.End) {
         var lastIcon = previousIcon
+        var receivedValue = false
         let results = live.subscribe(
             "badges:get_badges", args: ["p_refresh_key": UUID().uuidString], as: ServerBadges.self
         )
@@ -51,26 +60,38 @@ nonisolated struct AppBadgeLiveFeed: LiveFeed {
             clock?.cancel()
         }
         for await event in events {
-            guard !Task.isCancelled, case let .result(result) = event else { break }
-            guard case let .value(badges) = result else { continue }
-            // Each value counts from the server's clock when it ran, so it replaces the last wait.
-            clock?.cancel()
-            clock = badges.nextChange.map { wait in
-                Task {
-                    guard (try? await Task.sleep(for: wait)) != nil else { return }
-                    continuation.yield(.clockPassed)
+            guard !Task.isCancelled else { break }
+            guard case let .result(result) = event else { return (lastIcon, .renew) }
+            switch result {
+            case .failure:
+                continue
+            case let .value(badges):
+                receivedValue = true
+                // Each value counts from the server's clock when it ran, so it replaces the last wait.
+                clock?.cancel()
+                clock = badges.nextChange.map { wait in
+                    Task {
+                        guard (try? await Task.sleep(for: wait)) != nil else { return }
+                        continuation.yield(.clockPassed)
+                    }
                 }
+                lastIcon = await show(badges.counts, previousIcon: lastIcon)
             }
-            await AppBadges.shared.update(badges.counts)
-            let icon = max(0, badges.counts.icon)
-            guard icon != lastIcon else { continue }
-            await setIconBadge(icon)
-            if lastIcon != nil {
-                try? await PaeoniaConvexClientProvider.shared.client().mutation("badges:sync_badge")
-            }
-            lastIcon = icon
         }
-        return lastIcon
+        return (lastIcon, .finished(receivedValue: receivedValue))
+    }
+
+    /// Puts `counts` on the tabs and the icon, and returns the icon number. A changed number after
+    /// the first goes to this person's other phones too.
+    private func show(_ counts: AppBadgeCounts, previousIcon: Int?) async -> Int {
+        await AppBadges.shared.update(counts)
+        let icon = max(0, counts.icon)
+        guard icon != previousIcon else { return icon }
+        await setIconBadge(icon)
+        if previousIcon != nil {
+            try? await PaeoniaConvexClientProvider.shared.client().mutation("badges:sync_badge")
+        }
+        return icon
     }
 
     /// Nothing waits: zero on the icon and on every tab.

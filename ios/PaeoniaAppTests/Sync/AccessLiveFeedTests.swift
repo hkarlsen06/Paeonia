@@ -29,6 +29,11 @@ final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {
     func sendEncoded(_ data: Data) {
         continuations.value.last?.yield(.value(data))
     }
+
+    /// Fails the newest subscription, like the server refusing it.
+    func fail(_ error: any Error) {
+        continuations.value.last?.finish(throwing: error)
+    }
 }
 
 struct AccessLiveFeedTests {

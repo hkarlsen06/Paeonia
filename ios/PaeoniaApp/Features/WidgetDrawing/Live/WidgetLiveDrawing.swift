@@ -125,6 +125,11 @@ final class WidgetLiveDrawing {
         self.init(connection: WidgetLiveConnection(coupleID: coupleID), spot: spot, role: role)
     }
 
+    /// A screen that lets its room go without `stop()` must not leave the socket open, or the
+    /// connection asking for tickets. Its run task keeps the connection alive until it stops. The
+    /// claim and this room's own tasks hold it weakly, so they end with it.
+    isolated deinit { connection.stop() }
+
     /// Joins the room while this screen's spot is in front, and leaves it while it is not.
     func start(drawing: PKDrawing = PKDrawing()) {
         tracker.reset(to: drawing)

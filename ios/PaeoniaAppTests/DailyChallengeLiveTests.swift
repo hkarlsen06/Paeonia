@@ -237,6 +237,34 @@ struct DailyChallengeLiveTests {
         task.cancel()
         await task.value
     }
+
+    /// After a partner deleted their account, the server refused the daily query and the feed asked
+    /// again every 20 to 50 ms. Right after pairing it also refuses until both phones have the
+    /// couple's keys, so the feed waits and asks again. A refused day, such as one saved before a
+    /// new pairing, goes straight to today's query instead.
+    @Test(arguments: [false, true])
+    func aRefusalWaitsBeforeAskingAgain(followsADay: Bool) async throws {
+        let cache = LockedSnapshotCache()
+        if followsADay {
+            cache.save(row(dayID: dayID, endsAt: Date().addingTimeInterval(3_600)), ownerUserID: user)
+        }
+        let transport = DailyPushTransport()
+        let feed = DailyChallengeLiveFeed(cache: cache, liveWrites: DailyChallengeLiveWriteClock())
+        let live = liveService(transport)
+        let session = SyncSession(userID: user, activeCoupleID: couple)
+        let task = Task { await feed.run(session: session, live: live) }
+        defer { task.cancel() }
+        let path = followsADay ? Self.dayPath : Self.todayPath
+        let started = ContinuousClock.now
+
+        await transport.fail(
+            PaeoniaConvexError.server(code: PaeoniaConvexError.accessDeniedCode, message: "refused"), to: path
+        )
+
+        #expect(await waitUntil { transport.openedPaths.value == [path, Self.todayPath] })
+        // Today's query after a refused day opens at once. After a refused today it waits a second.
+        #expect((ContinuousClock.now - started >= .seconds(1)) == !followsADay)
+    }
 }
 
 // MARK: - Encrypted answers the feed must refuse or mark

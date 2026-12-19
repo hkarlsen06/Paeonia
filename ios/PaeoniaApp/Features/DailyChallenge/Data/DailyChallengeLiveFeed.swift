@@ -49,6 +49,13 @@ nonisolated struct DailyChallengeLiveFeed: LiveFeed {
         self.sleep = sleep
     }
 
+    /// How one subscription ended: today's query found a couple day, or the feed decides what next
+    /// (`LiveResubscription`).
+    private enum Followed: Sendable {
+        case day(DayWindow)
+        case end(LiveResubscription.End)
+    }
+
     func run(session: SyncSession, live: LiveQueryService) async {
         guard session.activeCoupleID != nil else {
             return
@@ -56,28 +63,34 @@ nonisolated struct DailyChallengeLiveFeed: LiveFeed {
 
         let owner = session.userID
         var window = cache.load(ownerUserID: owner).flatMap(DayWindow.init)
+        var pacing = LiveResubscription(live: live, sleep: sleep)
         while !Task.isCancelled {
+            let end: LiveResubscription.End
+            pacing.opening()
             if let followed = window, followed.endsAt > now() {
-                await follow(followed, owner: owner, live: live)
-                guard !Task.isCancelled else {
-                    return
-                }
-                // The day ended, or the server rejected it (for example another
-                // couple's). Either way, find today's day again.
+                end = await follow(followed, owner: owner, live: live)
+                // The day ended, the server rejected it (for example another couple's), or the
+                // subscription finished. Either way, find today's day again.
                 window = nil
             } else {
-                window = await followToday(key: Self.freshKey(), owner: owner, live: live)
-                guard !Task.isCancelled else {
-                    return
+                switch await followToday(key: Self.freshKey(), owner: owner, live: live) {
+                case let .day(found):
+                    window = found
+                    end = .renew
+                case let .end(ended):
+                    end = ended
                 }
+            }
+            guard !Task.isCancelled, await pacing.shouldSubscribeAgain(after: end) else {
+                return
             }
         }
     }
 
-    /// Follows one couple day until it ends, or until the server rejects the day
-    /// before it sends a result.
-    private func follow(_ window: DayWindow, owner: UUID, live: LiveQueryService) async {
-        let _: DayWindow? = await first(until: window.endsAt) {
+    /// Follows one couple day until it ends, until the server rejects the day before it sends a
+    /// result, or until the subscription finishes.
+    private func follow(_ window: DayWindow, owner: UUID, live: LiveQueryService) async -> LiveResubscription.End {
+        let followed = await first(until: window.endsAt) {
             var receivedResult = false
             let results = live.subscribe(
                 "daily:get_daily_challenge_snapshot",
@@ -92,52 +105,58 @@ nonisolated struct DailyChallengeLiveFeed: LiveFeed {
                         store(row, owner: owner)
                     }
                 case let .failure(error):
+                    // The server rejects a day that is not this couple's, such as one saved before
+                    // a new pairing. Today's query finds theirs.
                     if !receivedResult, error is PaeoniaConvexError {
-                        return nil
+                        return .end(.renew)
                     }
                 }
             }
-            return nil
+            return .end(.finished(receivedValue: receivedResult))
         }
+        guard case let .end(end) = followed else { return .renew }
+        return end
     }
 
-    /// Follows today's query until it reports a couple day that has not ended, or
-    /// until the renewal time, when the caller opens a new subscription.
-    private func followToday(key: String, owner: UUID, live: LiveQueryService) async -> DayWindow? {
+    /// Follows today's query until it reports a couple day that has not ended, until the renewal
+    /// time, when the caller opens a new subscription, or until the subscription finishes.
+    private func followToday(key: String, owner: UUID, live: LiveQueryService) async -> Followed {
         await first(until: todayRenewalDate()) {
+            var receivedResult = false
             let results = live.subscribe(
                 "daily:get_today_daily_challenge_snapshot",
                 args: ["p_day_key": key],
                 as: [DailyChallengeRemoteSnapshotRow].self
             )
             for await result in results {
-                guard case let .value(rows) = result, let row = rows.first else {
+                switch result {
+                case let .value(rows):
+                    receivedResult = true
+                    guard let row = rows.first else { continue }
+                    store(row, owner: owner)
+                    if let window = DayWindow(row), window.endsAt > now() {
+                        return .day(window)
+                    }
+                case .failure:
                     continue
                 }
-                store(row, owner: owner)
-                if let window = DayWindow(row), window.endsAt > now() {
-                    return window
-                }
             }
-            return nil
+            return .end(.finished(receivedValue: receivedResult))
         }
     }
 
-    /// The first value `body` returns, or nil when `deadline` passes first. Either
-    /// way the other side is cancelled.
-    private func first<Value: Sendable>(
-        until deadline: Date,
-        _ body: @escaping @Sendable () async -> Value?
-    ) async -> Value? {
-        await withTaskGroup(of: Value?.self) { group in
+    /// What `body` returns, or a renewal when `deadline` passes first. Either way the other side is
+    /// cancelled.
+    private func first(until deadline: Date, _ body: @escaping @Sendable () async -> Followed) async -> Followed {
+        await withTaskGroup(of: Followed.self) { group in
             group.addTask { await body() }
             group.addTask {
                 try? await sleep(.seconds(max(0, deadline.timeIntervalSince(now()))))
-                return nil
+                return .end(.renew)
             }
-            let finished = await group.next()
+            let finished = await group.next() ?? .end(.renew)
             group.cancelAll()
-            return finished.flatMap { $0 }
+            return finished
         }
     }
 

@@ -33,6 +33,12 @@ final class DailyPushTransport: LiveQueryTransport, @unchecked Sendable {
         _ = await waitUntil { streams.value.contains { $0.path == path } }
         streams.value.last { $0.path == path }?.continuation.yield(.value(data))
     }
+
+    /// Fails the newest subscription to `path`, like the server refusing it.
+    func fail(_ error: any Error, to path: String) async {
+        _ = await waitUntil { streams.value.contains { $0.path == path } }
+        streams.value.last { $0.path == path }?.continuation.finish(throwing: error)
+    }
 }
 
 /// Builds what the server sends for snapshot rows: each visible answer text sealed by its

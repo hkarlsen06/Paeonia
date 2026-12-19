@@ -65,7 +65,8 @@ class WidgetLiveConnection {
     var onPresenceData: ((Data) -> Void)?
     /// The socket closed. Not called after `stop()`.
     var onDisconnect: (() -> Void)?
-    /// The server gave no ticket, so the connection stopped trying.
+    /// The server gave no ticket or refused one for good (`endsTrying`), so the connection stopped
+    /// trying. A `start()` after `stop()` tries again.
     var onUnavailable: (() -> Void)?
 
     private let coupleID: UUID
@@ -214,12 +215,19 @@ class WidgetLiveConnection {
 }
 
 extension WidgetLiveConnection {
+    /// The next ticket. Nil when none will come: the server has no relay, or it refused this person
+    /// for good (`endsTrying`). Throws an error worth another try.
     private func nextTicket() async throws -> WidgetLiveTicket? {
         if let initialTicket {
             self.initialTicket = nil
             return initialTicket
         }
-        return try await ticketProvider(coupleID)
+        do {
+            return try await ticketProvider(coupleID)
+        } catch let error where Self.endsTrying(error) {
+            // Signed out or refused: asking again would fail the same way for good.
+            return nil
+        }
     }
 
     private func run() async {
@@ -239,7 +247,7 @@ extension WidgetLiveConnection {
                 await waitBeforeRetry()
                 continue
             }
-            // No relay is set up on the server. Drawing works as before.
+            // No relay is set up on the server, or this person can't have a ticket now. Drawing works as before.
             guard let ticket, !Task.isCancelled else {
                 if !Task.isCancelled { onUnavailable?() }
                 return
@@ -268,6 +276,25 @@ extension WidgetLiveConnection {
             if !isCleanSessionRollover {
                 await waitBeforeRetry()
             }
+        }
+    }
+
+    /// Whether a ticket error means this person can't have a ticket now: signed out, no access to
+    /// the room, or keys that are locked or revoked. A network or rate-limit error is worth another try.
+    nonisolated static func endsTrying(_ error: any Error) -> Bool {
+        switch error {
+        case let error as PaeoniaConvexError:
+            switch error {
+            case .notAuthenticated, .http(status: 401, _), .http(status: 403, _),
+                 .server(code: PaeoniaConvexError.accessDeniedCode?, message: _):
+                return true
+            case .server, .http:
+                return false
+            }
+        case let error as ContentProtectionError:
+            return error == .locked || error == .revoked
+        default:
+            return false
         }
     }
 

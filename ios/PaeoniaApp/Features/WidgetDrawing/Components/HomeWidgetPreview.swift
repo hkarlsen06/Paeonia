@@ -132,8 +132,10 @@ struct HomeWidgetCard: View {
     @State private var showsWaiting = false
     @State private var pendingPublication: UUID?
     /// Shows the partner's canvas while they draw on it. Nil without a couple.
-    /// Built when the card first appears, since `init` runs on every Home update.
+    /// Built when the card first appears, since `init` runs on every Home update, and again for a new couple.
     @State private var live: WidgetLiveDrawing?
+    /// The couple `live` was built for.
+    @State private var liveCoupleID: UUID?
     @Environment(\.homeWidgetPreviewLoader) private var loader
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -173,10 +175,15 @@ struct HomeWidgetCard: View {
             guard !Task.isCancelled else { return }
             showsWaiting = WidgetPendingUploadStore.shared.pendingSnapshot?.publicationID == pendingPublication
         }
-        .task {
-            if live == nil, let coupleID {
-                live = WidgetLiveDrawing(coupleID: coupleID, spot: .place(.tab(.us)), role: .watching)
+        .task(id: coupleID) {
+            if liveCoupleID != coupleID {
+                // A room never outlives its couple, so leaving or signing out closes it.
+                live?.stop()
+                live = coupleID.map { WidgetLiveDrawing(coupleID: $0, spot: .place(.tab(.us)), role: .watching) }
+                liveCoupleID = coupleID
             }
+            // The card may have gone before this task ran, and then nothing would stop the room.
+            guard !Task.isCancelled else { return }
             live?.start()
         }
         .onDisappear {
