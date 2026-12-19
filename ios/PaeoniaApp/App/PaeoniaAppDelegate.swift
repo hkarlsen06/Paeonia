@@ -40,6 +40,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         _ = CallCenter.shared
         // Off the main thread, because setting the category can block for a moment.
         Task.detached(priority: .utility) { PaeoniaAudioSession.useAmbient() }
+        // A privacy purge's map tile clear that the app quit before MapLibre finished. Before
+        // any map view exists, so MapLibre runs it ahead of every map read.
+        MapTileCache.shared.finishPendingClear()
         return true
     }
 

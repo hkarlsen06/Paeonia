@@ -1,6 +1,5 @@
 import AppIntents
 import Foundation
-import MapLibre
 
 actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let widgetSync: any WidgetCanvasSyncing
@@ -382,7 +381,7 @@ extension LiveLocalPrivateContentPurger {
     /// The map tiles MapLibre kept on disk show the areas around both partners' places.
     @MainActor
     private static func clearMapTiles() async throws {
-        try await MLNOfflineStorage.shared.clearAmbientCache()
+        try await MapTileCache.shared.clear()
     }
 
     nonisolated static func removeTemporaryVoiceFiles(in temporaryDirectory: URL) {
