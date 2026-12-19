@@ -14,8 +14,11 @@ nonisolated struct SavedLaunchState: Sendable {
 
 extension RootViewModel {
     /// `launchAccess` is the access state the launch call already returned. With
-    /// it the route settles without another server call.
-    func resolveAccessRoute(for session: AuthSession, launchAccess: RemoteAccessSnapshot? = nil) async {
+    /// it the route settles without another server call. With `keepingRouteOnFailure`, a failed
+    /// call keeps the route on screen instead of the one this phone saved.
+    func resolveAccessRoute(
+        for session: AuthSession, launchAccess: RemoteAccessSnapshot? = nil, keepingRouteOnFailure: Bool = false
+    ) async {
         let generation = beginAccessResolution()
         let previous = route.session.map { AuthUserIdentity.matches($0.id, session.id) } == true
             ? route.accessResolution : nil
@@ -47,7 +50,11 @@ extension RootViewModel {
                 accessRouteService, hasPendingInvite: hasPendingInvite
             )
         } catch {
-            resolution = await fallbackAccessResolution(for: session, previous: previous)
+            if keepingRouteOnFailure, let previous {
+                resolution = previous
+            } else {
+                resolution = await fallbackAccessResolution(for: session, previous: previous)
+            }
         }
         savedPreview?.cancel()
         await finishAccessResolution(generation, resolution: resolution, for: session)

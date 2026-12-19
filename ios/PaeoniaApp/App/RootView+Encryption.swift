@@ -15,6 +15,18 @@ extension RootView {
         )
     }
 
+    /// The keys open for this person, but not for the couple the route names. The directory
+    /// drops an ended couple as soon as the partner leaves or deletes their account, often
+    /// before the access feed reports the end, and that feed runs only with ordinary sync,
+    /// which waits for keys that match the route. Each finished check changes the value,
+    /// so Try again also asks for the route.
+    private var routeBehindKeys: Date? {
+        let access = EncryptionAccess.shared
+        guard let user = encryptionUser, !access.isWorking, access.canOpen(user: user, couple: nil),
+              !viewModel.keysOpen(access, for: user) else { return nil }
+        return access.lastChecked
+    }
+
     private var encryptionUser: UUID? {
         guard allowsSystemIntegrations, viewModel.authService is ClerkAuthService,
               let id = viewModel.currentSession?.id else { return nil }
@@ -93,6 +105,16 @@ extension RootView {
                   access.userID == user, viewModel.currentActiveCoupleID != couple,
                   let session = viewModel.currentSession, handoff.showsHeart, !previewingPair else { return }
             await viewModel.resolveAccessRoute(for: session)
+        }
+        .task(id: routeBehindKeys) {
+            // A new couple reaches the route and the directory together. Give the directory
+            // its moment first, so a pairing goes on to its check instead of a route fetch.
+            // The access feed can lag the directory, so ask again a few times.
+            for delay in [Duration.seconds(1), .seconds(3), .seconds(10), .seconds(30)] {
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard !Task.isCancelled, routeBehindKeys != nil else { return }
+                await viewModel.refreshRouteFromServer()
+            }
         }
         .task(id: handoff) {
             guard case let .connecting(session, reason) = handoff else { return }
