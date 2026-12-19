@@ -50,10 +50,7 @@ enum PairingShares {
     ) async -> EncryptionIdentity? {
         var nextCheck = ContinuousClock.now
         while ContinuousClock.now < deadline, !Task.isCancelled, mayGoOn(access, user: user) {
-            if let identity = access.activeIdentity, identity.coupleID != nil,
-               access.canOpen(user: user, couple: identity.coupleID) {
-                return identity
-            }
+            if let identity = opened(access, user: user) { return identity }
             // A check takes about a second. The last one starts early enough to end in time.
             if !access.isWorking, ContinuousClock.now >= nextCheck, ContinuousClock.now < deadline - .seconds(4) {
                 nextCheck = .now + .seconds(2)
@@ -62,7 +59,14 @@ enum PairingShares {
                 return nil
             }
         }
-        return nil
+        // A check that ends just past the deadline still opened the keys.
+        return Task.isCancelled || !mayGoOn(access, user: user) ? nil : opened(access, user: user)
+    }
+
+    private static func opened(_ access: EncryptionAccess, user: UUID) -> EncryptionIdentity? {
+        guard let identity = access.activeIdentity, identity.coupleID != nil,
+              access.canOpen(user: user, couple: identity.coupleID) else { return nil }
+        return identity
     }
 
     /// The wake stops once the open app takes over, the phone locks, the person signs out or
