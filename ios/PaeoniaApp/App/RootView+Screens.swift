@@ -281,6 +281,11 @@ extension RootView {
         viewModel.isFirstDayPresented || deepLink == .firstDayAnswer
     }
 
+    /// A pairing celebration, before or after the keys open, or the first day sequence is up.
+    var showsPairingOnboarding: Bool {
+        viewModel.isPairingCelebrationPresented || showsFirstDay
+    }
+
     /// Who the first day sequence is for, while the celebration that leads to it or the
     /// sequence is up. Nil for the person who started the couple and for a reunion,
     /// which have no first day sequence.

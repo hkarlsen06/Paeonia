@@ -284,8 +284,10 @@ extension RootView {
         guard let notice else {
             return
         }
+        // The celebration and the first day sequence show the partner's news themselves, and a
+        // banner there would cover their buttons.
         guard mayPresentProtectedContent, viewModel.inFlightAccessPrivacyPurge == nil,
-              viewModel.currentSession != nil else {
+              viewModel.currentSession != nil, !showsPairingOnboarding else {
             PaeoniaNotificationRouter.shared.consumeForegroundNotice()
             return
         }
