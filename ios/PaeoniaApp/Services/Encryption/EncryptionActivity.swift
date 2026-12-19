@@ -83,7 +83,15 @@ extension EncryptionAction {
         if case ContentProtectionError.expired = error { return .expired }
         if PaeoniaFailure(error) == .offline { return .offline }
         if case .request = phase { return .unavailable }
-        return error is URLError ? .unavailable : nil
+        return Self.missedTheServer(error) ? .unavailable : nil
+    }
+
+    /// The call did not reach Paeonia or its reply never came back: no connection, a timeout, or
+    /// a gateway error such as a proxy's 502. Like a timeout, it says nothing about this device.
+    static func missedTheServer(_ error: any Error) -> Bool {
+        if error is URLError { return true }
+        guard case let PaeoniaConvexError.http(status, _) = error else { return false }
+        return status >= 500 || status == 408 || status == 429
     }
 
     /// The rotation screen already presents the error beside Retry. A second

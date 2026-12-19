@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class EncryptionAccess {
-    static let shared = EncryptionAccess()
+    static let shared = EncryptionAccess(retryDelays: EncryptionCheckRetry.delays)
 
     private(set) var state = EncryptionAccessState()
     private(set) var issue: EncryptionAccessIssue?
@@ -33,17 +33,20 @@ final class EncryptionAccess {
     @ObservationIgnored private var reopenedAfter: Date??
     private let encryption: PaeoniaEncryption
     private let approvals: OfflineApprovalStore
+    @ObservationIgnored private let retry: EncryptionCheckRetry
 
     init(
         encryption: PaeoniaEncryption = .shared,
         approvals: OfflineApprovalStore = .shared,
         coordinator: EncryptionCoordinator? = nil,
-        consentLifetime: Duration = .seconds(30)
+        consentLifetime: Duration = .seconds(30),
+        retryDelays: [Duration] = []
     ) {
         self.encryption = encryption
         self.approvals = approvals
         self.coordinator = coordinator
         self.consentLifetime = consentLifetime
+        retry = EncryptionCheckRetry(delays: retryDelays)
     }
 
     func clearIssue() { issue = nil }
@@ -74,6 +77,7 @@ final class EncryptionAccess {
         lastChecked = nil
         reopenedAfter = nil
         needsConnection = false
+        retry.reset()
         deferredRecoveryDevice = nil
         generation = UUID()
         coordinator = nil
@@ -222,12 +226,25 @@ final class EncryptionAccess {
             if !preparing, action.isRefresh, approvals.generation != ticket || droppedByLock(error, since: keys) {
                 return checkAgain(after: action, token: token)
             }
-            let failure = handle(error, action: action)
-            if action.isRefresh, PaeoniaFailure(error) == .offline {
-                await readOfflineIfEligible(ticket: ticket)
-            }
-            return failure
+            return await failed(action, error, ticket: ticket, token: token)
         }
+    }
+
+    private func failed(
+        _ action: EncryptionAction, _ error: any Error, ticket: UInt64, token: UUID
+    ) async -> EncryptionAccessIssue? {
+        let failure = handle(error, action: action)
+        guard action.isRefresh else { return failure }
+        if PaeoniaFailure(error) == .offline {
+            await readOfflineIfEligible(ticket: ticket)
+        }
+        if needsConnection {
+            retry.schedule { [weak self] in
+                guard let self, generation == token, needsConnection else { return }
+                await perform(.refresh)
+            }
+        }
+        return failure
     }
 }
 
@@ -314,6 +331,7 @@ extension EncryptionAccess {
         deviceChange = .next(after: deviceChange, activity: activity, from: state, to: presentation)
         state = presentation
         needsConnection = false
+        retry.reset()
         lastChecked = checked
     }
 
@@ -403,7 +421,7 @@ extension EncryptionAccess {
     private func handle(_ error: any Error, action: EncryptionAction) -> EncryptionAccessIssue? {
         if error is CancellationError, !action.isCloudSave { return nil }
         if let result = action.recoverableIssue(error, in: state.phase) {
-            if result == .offline || (!action.isCloudSave && error is URLError) {
+            if result == .offline || (!action.isCloudSave && EncryptionAction.missedTheServer(error)) {
                 needsConnection = true
                 if state.phase == .checking { state.phase = .unavailable }
             }
