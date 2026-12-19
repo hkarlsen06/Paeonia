@@ -66,7 +66,7 @@ class WidgetLiveConnection {
     /// The socket closed. Not called after `stop()`.
     var onDisconnect: (() -> Void)?
     /// The server gave no ticket or refused one for good (`endsTrying`), so the connection stopped
-    /// trying. A `start()` after `stop()` tries again.
+    /// trying. The next `start()` tries again, such as when the screen comes back.
     var onUnavailable: (() -> Void)?
 
     private let coupleID: UUID
@@ -249,7 +249,7 @@ extension WidgetLiveConnection {
             }
             // No relay is set up on the server, or this person can't have a ticket now. Drawing works as before.
             guard let ticket, !Task.isCancelled else {
-                if !Task.isCancelled { onUnavailable?() }
+                if !Task.isCancelled { stopTrying() }
                 return
             }
 
@@ -277,6 +277,12 @@ extension WidgetLiveConnection {
                 await waitBeforeRetry()
             }
         }
+    }
+
+    /// A refusal can pass, such as keys that were changing, so a later `start()` asks again.
+    private func stopTrying() {
+        runTask = nil
+        onUnavailable?()
     }
 
     /// Whether a ticket error means this person can't have a ticket now: signed out, no access to

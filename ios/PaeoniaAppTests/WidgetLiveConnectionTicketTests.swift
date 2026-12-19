@@ -28,6 +28,25 @@ struct WidgetLiveConnectionTicketTests {
         #expect(asks.value == 1)
     }
 
+    /// Keys that were changing refuse a ticket for now. The screen's next start asks again.
+    @Test func aRefusedConnectionAsksAgainOnTheNextStart() async {
+        let asks = LockedBox(0)
+        let unavailable = LockedBox(0)
+        let connection = WidgetLiveConnection(coupleID: UUID(), ticketProvider: { _ in
+            asks.mutate { $0 += 1 }
+            throw ContentProtectionError.locked
+        })
+        connection.onUnavailable = { unavailable.mutate { $0 += 1 } }
+        connection.start()
+        defer { connection.stop() }
+        #expect(await waitUntil { unavailable.value == 1 })
+
+        connection.start()
+
+        #expect(await waitUntil { unavailable.value == 2 })
+        #expect(asks.value == 2)
+    }
+
     @Test func aNetworkErrorAsksForAnotherTicket() async {
         let asks = LockedBox(0)
         let unavailable = LockedBox(false)
