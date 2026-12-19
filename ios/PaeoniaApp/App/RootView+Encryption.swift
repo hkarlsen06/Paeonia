@@ -189,7 +189,7 @@ extension RootView {
                         // The directory can resolve while the alert is open.
                         guard handoff == nextHandoff, handoff.showsOptions else { return }
                         signOut()
-                    }) { await retryPairing() }
+                    }, deleteAccount: deleteAccount) { await retryPairing() }
                     .disabled(access.isWorking || viewModel.isWorking)
                     .encryptionIssueBanner(access)
                 } else if allowed {
@@ -211,7 +211,7 @@ extension RootView {
 
     @ViewBuilder
     private func encryptionGate(_ access: EncryptionAccess) -> some View {
-        let gate = EncryptionGateView(access: access) { await viewModel.signOut() }
+        let gate = EncryptionGateView(access: access, deleteAccount: deleteAccount) { await viewModel.signOut() }
             .environment(\.encryptionAcceptedInvite, acceptedInvite(for: access.state))
         #if DEBUG
         if let fixture = localPartnerCheck {

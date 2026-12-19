@@ -5,6 +5,9 @@ import SwiftUI
 struct PairingConnectionHeart: View {
     let showsRetry: Bool
     let signOut: () -> Void
+    /// A wait that never ends, such as a partner who deleted their account meanwhile, must
+    /// still let this person leave for good.
+    var deleteAccount: (() -> Void)?
     let retry: () async -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,7 +19,7 @@ struct PairingConnectionHeart: View {
         PairingCelebrationStage(
             title: .encryptionWaitingCheckButton, showsAction: showsRetry,
             identifier: "pairing.connecting.refresh", action: checkAgain,
-            signOut: showsRetry ? signOut : nil
+            signOut: showsRetry ? signOut : nil, deleteAccount: deleteAccount
         ) { field in
             ZStack {
                 PairingCelebrationHeartCore()
@@ -60,6 +63,7 @@ struct PairingCelebrationStage<Content: View>: View {
     let identifier: String
     let action: () -> Void
     var signOut: (() -> Void)?
+    var deleteAccount: (() -> Void)?
     @ViewBuilder let content: (PairingCelebrationParticleProjection) -> Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,7 +78,7 @@ struct PairingCelebrationStage<Content: View>: View {
                         if let signOut {
                             let halfHeart = field.initialHeartScale * PairingCelebrationTiming.heartSize / 2
                             let belowHeart = field.center.y + halfHeart + PaeoniaSpacing.space8
-                            PairingWaitOptions(signOut: signOut)
+                            PairingWaitOptions(signOut: signOut, deleteAccount: deleteAccount)
                                 .frame(height: max(0, proxy.size.height - belowHeart))
                                 .transition(.opacity)
                         }
@@ -105,11 +109,13 @@ struct PairingCelebrationStage<Content: View>: View {
     }
 }
 
-/// Below the heart, without moving it. Keep Sign out in reach when the
-/// message needs to scroll at larger text sizes.
+/// Below the heart, without moving it. Keep Sign out and Delete account in reach when
+/// the message needs to scroll at larger text sizes.
 private struct PairingWaitOptions: View {
     let signOut: () -> Void
+    let deleteAccount: (() -> Void)?
     @State private var isConfirmingSignOut = false
+    @State private var isConfirmingDelete = false
 
     var body: some View {
         ScrollView {
@@ -122,13 +128,22 @@ private struct PairingWaitOptions: View {
                     .frame(maxWidth: .infinity)
                     // The heart already reads the waiting message.
                     .accessibilityHidden(true)
-                Button {
-                    isConfirmingSignOut = true
-                } label: {
-                    Text(.authSignOutButton)
+                if let deleteAccount {
+                    AccountActionLinks(
+                        signOutTitle: .authSignOutButton,
+                        onSignOut: { isConfirmingSignOut = true },
+                        onDeleteAccount: { isConfirmingDelete = true }
+                    )
+                    .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: deleteAccount)
+                } else {
+                    Button {
+                        isConfirmingSignOut = true
+                    } label: {
+                        Text(.authSignOutButton)
+                    }
+                    .buttonStyle(PaeoniaQuietButtonStyle())
+                    .accessibilityIdentifier("pairing.connecting.signOut")
                 }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-                .accessibilityIdentifier("pairing.connecting.signOut")
             }
         }
         .defaultScrollAnchor(.bottom)

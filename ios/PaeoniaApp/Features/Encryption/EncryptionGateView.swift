@@ -6,10 +6,13 @@ import SwiftUI
 /// a privacy purge locked.
 struct EncryptionGateView: View {
     let access: EncryptionAccess
+    var deleteAccount: (() -> Void)?
     let signOut: () async -> Void
 
     var body: some View {
-        EncryptionGateContent(model: EncryptionScreenModel(access: access), signOut: signOut)
+        EncryptionGateContent(
+            model: EncryptionScreenModel(access: access), deleteAccount: deleteAccount, signOut: signOut
+        )
         .encryptionIssueBanner(access)
         .onChange(of: access.state.phase == .ready && !access.isWorking, initial: true) { _, idle in
             // Outside the view's task, so the check survives the gate closing when it succeeds.
@@ -21,9 +24,12 @@ struct EncryptionGateView: View {
 /// The gate for a fixed state, so every phase can be previewed.
 struct EncryptionGateContent: View {
     let model: EncryptionScreenModel
+    /// Offered where the check cannot go on, so nobody is held there with only Sign out.
+    var deleteAccount: (() -> Void)?
     let signOut: () async -> Void
 
     @State private var isConfirmingSignOut = false
+    @State private var isConfirmingDelete = false
     @State private var isSigningOut = false
     @State private var checkStalled = false
 
@@ -187,8 +193,25 @@ struct EncryptionGateContent: View {
                     .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isSigningOut))
                     .disabled(model.isWorking && !stalled)
                     .accessibilityIdentifier("encryption.signOut")
+
+                    deleteAccountButton
                 }
             }
+        }
+    }
+
+    /// Deleting the account needs no keys, so it stays offered while the check can't finish.
+    @ViewBuilder private var deleteAccountButton: some View {
+        if let deleteAccount {
+            Button {
+                isConfirmingDelete = true
+            } label: {
+                Text(.authDeleteAccountButton)
+            }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .disabled(isSigningOut)
+            .accessibilityIdentifier("encryption.deleteAccount")
+            .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: deleteAccount)
         }
     }
 }
