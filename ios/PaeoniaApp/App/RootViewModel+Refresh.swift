@@ -24,15 +24,6 @@ extension RootViewModel {
         await refreshAccessKeepingSession()
     }
 
-    /// Asks the server for the route and keeps the current one when the call fails. The root
-    /// asks when the keys moved on before the route did. That can happen during a pairing too,
-    /// and the route saved on this phone may still be from before it.
-    func refreshRouteFromServer() async {
-        guard case let .limitedAuthenticated(session) = authRoute else { return }
-        await resolveAccessRoute(for: session, keepingRouteOnFailure: true)
-        await startSyncIfNeeded()
-    }
-
     /// Confirms the user has read the relationship-ended notice. Marks the notice
     /// seen on the backend so it does not reappear after the next sync, then
     /// re-resolves access to land on the user's real next state (usually unpaired).

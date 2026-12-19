@@ -284,6 +284,37 @@ extension RootViewModelFlowTests {
         #expect(await save.value)
     }
 
+    // MARK: - Route refresh
+
+    /// The partner left. The access feed's ended notice is still purging when the root asks the
+    /// server for the route again, because the keys moved on, and that call fails offline.
+    @Test(.timeLimit(.minutes(1)))
+    func aFailedRouteRefreshKeepsTheEndedNoticeThatIsStillPurging() async throws {
+        let store = InMemoryAccessSyncSnapshotRepository()
+        let syncService = TestPaeoniaSyncService()
+        let access = OfflineAfterFirstAccessRouteService(first: .pairedForFlowTest(ownerUserID: userID))
+        let viewModel = makeViewModel(
+            auth: FlowAuthService(restoredSession: completeSession),
+            access: access,
+            store: store,
+            syncService: syncService
+        )
+        await viewModel.start()
+        #expect(viewModel.state == .paired)
+
+        await syncService.holdRelationshipPurge()
+        try await store.save(.testEnded(ownerUserID: userID))
+        await syncService.waitForHeldRelationshipPurge()
+
+        let refresh = Task { await viewModel.refreshRouteFromServer() }
+        // A refresh that took over would wait for the purge once its call failed.
+        _ = await waitUntil(timeout: .milliseconds(300)) { await access.callCount > 1 }
+        await syncService.releaseRelationshipPurge()
+        await refresh.value
+
+        #expect(await waitUntil { @MainActor in viewModel.state == .relationshipEndedNotice })
+    }
+
     // MARK: - Account deletion
 
     @Test func cancellingTheAppleSheetKeepsTheAccount() async {

@@ -14,11 +14,8 @@ nonisolated struct SavedLaunchState: Sendable {
 
 extension RootViewModel {
     /// `launchAccess` is the access state the launch call already returned. With
-    /// it the route settles without another server call. With `keepingRouteOnFailure`, a failed
-    /// call keeps the route on screen instead of the one this phone saved.
-    func resolveAccessRoute(
-        for session: AuthSession, launchAccess: RemoteAccessSnapshot? = nil, keepingRouteOnFailure: Bool = false
-    ) async {
+    /// it the route settles without another server call.
+    func resolveAccessRoute(for session: AuthSession, launchAccess: RemoteAccessSnapshot? = nil) async {
         let generation = beginAccessResolution()
         let previous = route.session.map { AuthUserIdentity.matches($0.id, session.id) } == true
             ? route.accessResolution : nil
@@ -50,14 +47,30 @@ extension RootViewModel {
                 accessRouteService, hasPendingInvite: hasPendingInvite
             )
         } catch {
-            if keepingRouteOnFailure, let previous {
-                resolution = previous
-            } else {
-                resolution = await fallbackAccessResolution(for: session, previous: previous)
-            }
+            resolution = await fallbackAccessResolution(for: session, previous: previous)
         }
         savedPreview?.cancel()
         await finishAccessResolution(generation, resolution: resolution, for: session)
+    }
+
+    /// Asks the server for the route, for when the keys moved on before the route did. It takes
+    /// over only with an answer and only when no other resolution started meanwhile, such as the
+    /// access feed's report that the relationship ended, whose purge may still run. A failed call
+    /// changes nothing, because the route saved on this phone can be from before a pairing.
+    func refreshRouteFromServer() async {
+        guard case let .limitedAuthenticated(session) = authRoute, let accessRouteService,
+              inFlightAccessPrivacyPurge == nil, route.isAccessSettled else { return }
+        let started = accessResolutionGeneration
+        let hasPendingInvite = inviteStore.loadInvite(for: session.id) != nil
+        // The root stops asking once the keys move on, and an answer that is on its way still counts.
+        let answer = Task {
+            try await resolveAccessRetryingKeyChange(accessRouteService, hasPendingInvite: hasPendingInvite)
+        }
+        guard let resolution = try? await answer.value, started == accessResolutionGeneration,
+              let currentSession, AuthUserIdentity.matches(currentSession.id, session.id),
+              route.isAccessSettled, route.accessResolution != resolution else { return }
+        await finishAccessResolution(beginAccessResolution(), resolution: resolution, for: session)
+        await startSyncIfNeeded()
     }
 
     /// Cold launch with a session and a saved paired access state on this phone:

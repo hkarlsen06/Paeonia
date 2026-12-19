@@ -580,6 +580,10 @@ actor TestPaeoniaSyncService {
     private let isSignedIn: (@Sendable () async -> Bool)?
     /// Stands in for what the purge deletes from the phone.
     private let purgeLocalData: (@Sendable () async -> Void)?
+    private var holdsRelationshipPurge = false
+    private var isHoldingRelationshipPurge = false
+    private var heldPurgeWaiters: [CheckedContinuation<Void, Never>] = []
+    private var heldPurgeRelease: CheckedContinuation<Void, Never>?
 
     init(
         privacyRetryResults: [LocalPrivacyPurgeRetryResult] = [],
@@ -636,7 +640,30 @@ actor TestPaeoniaSyncService {
     ) async -> LocalPrivacyPurgeResult {
         relationshipAccessPurgeOwnerUserIDs.append(ownerUserID)
         relationshipAccessPurgePermanence.append(permanently)
+        if holdsRelationshipPurge {
+            holdsRelationshipPurge = false
+            isHoldingRelationshipPurge = true
+            heldPurgeWaiters.forEach { $0.resume() }
+            heldPurgeWaiters = []
+            await withCheckedContinuation { heldPurgeRelease = $0 }
+            isHoldingRelationshipPurge = false
+        }
         return .completed
+    }
+
+    /// The next relationship purge waits for `releaseRelationshipPurge()`.
+    func holdRelationshipPurge() {
+        holdsRelationshipPurge = true
+    }
+
+    func waitForHeldRelationshipPurge() async {
+        guard !isHoldingRelationshipPurge else { return }
+        await withCheckedContinuation { heldPurgeWaiters.append($0) }
+    }
+
+    func releaseRelationshipPurge() {
+        heldPurgeRelease?.resume()
+        heldPurgeRelease = nil
     }
 }
 

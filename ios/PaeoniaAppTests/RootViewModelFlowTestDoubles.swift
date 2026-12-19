@@ -127,6 +127,28 @@ enum FlowTestError: Error {
     case unavailable
 }
 
+/// Answers the first call, then fails as a phone without a connection does.
+actor OfflineAfterFirstAccessRouteService: AccessRouteServicing {
+    private let first: AccessRouteResolution
+    private(set) var callCount = 0
+
+    init(first: AccessRouteResolution) {
+        self.first = first
+    }
+
+    func resolveAccess(hasPendingInvite _: Bool) async throws -> AccessRouteResolution {
+        callCount += 1
+        guard callCount == 1 else { throw URLError(.notConnectedToInternet) }
+        return first
+    }
+
+    func markRelationshipEndedNoticeSeen(coupleID _: UUID) async throws {}
+
+    func markFirstDayFinished(coupleID _: UUID) async throws {}
+
+    func markReunionCelebrationSeen(coupleID _: UUID) async throws {}
+}
+
 actor FlowAuthService: AuthServicing {
     private var session: AuthSession?
     private let signInSession: AuthSession?
