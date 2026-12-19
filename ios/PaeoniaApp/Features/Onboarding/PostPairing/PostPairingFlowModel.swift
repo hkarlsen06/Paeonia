@@ -240,6 +240,11 @@ final class PostPairingFlowModel {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             isWaitingForGift = false
+            if !isLoaded, hasWaitedForGift, self.context == context {
+                // The wait is over, so a read still under way no longer matters.
+                loadTask?.cancel()
+                isGiftExpected = false
+            }
         }
         guard !Task.isCancelled, self.context == context, !hasStarted else {
             return
