@@ -4,6 +4,7 @@ import { seedCatalog, textQuestions } from "./daily.setup";
 import { enrollSolo, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { FIRST_DAY_QUESTION_KEY } from "./lib/firstDay";
+import { mediaNotSharedYet } from "./lib/mediaEncryption";
 import { mediaAssetHasLiveReference } from "./lib/mediaOrphans";
 import { failure, op, setMediaEnv, uploadAsset, widgetPayloadArgs, type Uploaded } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, grantLifetime, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
@@ -275,10 +276,9 @@ describe("accept_pairing_invite with a first day draft", () => {
     });
     const [canvas] = await partner.as.query(api.widget.get_widget_canvas, {});
     expect(canvas).toMatchObject({ active_revision_id: drawing.parentId, payload_media_asset_id: null });
-    expect(await failure(partner.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: drawing.assetId }))).toEqual({
-      code: "42501",
-      message: "verified encryption required",
-    });
+    // Until the inviter's phone wraps it, the partner's phone is told to ask again shortly.
+    expect(await failure(partner.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: drawing.assetId })))
+      .toEqual(mediaNotSharedYet);
 
     // No visible pushes for the partner. The inviter hears that their partner joined.
     expect(state.outbox.filter((row) => row.recipient_user_id === partner.userId && row.apns_push_type === "alert")).toEqual([]);

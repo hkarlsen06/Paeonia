@@ -6,6 +6,7 @@ import { materializeFirstDayDrafts } from "./lib/firstDay";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { op, setMediaEnv } from "./media.testing";
+import { mediaNotSharedYet } from "./lib/mediaEncryption";
 import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
 import { addDevice, type TestUser } from "./test.setup";
 
@@ -166,6 +167,12 @@ test("an offline inviter's first drawing waits for the verified, correctly scope
   const [hidden] = await bob.as.query(api.widget.get_widget_canvas, {});
   expect(hidden.payload_media_asset_id).toBeNull();
   expect(hidden.bounds).toBeNull();
+  // Bob's first day waits for the gift rather than skipping it.
+  const gift = async (viewer: typeof bob) =>
+    (await viewer.as.query(api.widget.get_widget_drawing_revisions, { p_canvas_id: hidden.canvas_id }))
+      .find((row) => row.revision_id === up.parentId);
+  expect(await gift(bob)).toMatchObject({ payload_media_asset_id: null, payload_awaiting_share: true });
+  expect(await gift(alice)).toMatchObject({ payload_media_asset_id: up.assetId, payload_awaiting_share: false });
   for (const extra of [
     { p_partner_id: newUuid() }, { p_epoch_id: newUuid() }, { p_couple_id: newUuid() },
     { p_bounds: args.p_bounds }, { p_bounds: undefined }, { p_bounds: { sealed: share.p_bounds.sealed } },
@@ -178,6 +185,7 @@ test("an offline inviter's first drawing waits for the verified, correctly scope
   expect((await get()).items).toEqual([]);
   const [shown] = await bob.as.query(api.widget.get_widget_canvas, {});
   expect(shown.bounds).toEqual(share.p_bounds);
+  expect(await gift(bob)).toMatchObject({ payload_media_asset_id: up.assetId, payload_awaiting_share: false });
   const [file] = await link(bob, up.assetId);
   expect(file.media?.encrypted_descriptor).toBe(share.p_shared_descriptor);
   expect((await link(alice, up.assetId))[0].media?.encrypted_descriptor).toBe(up.descriptor);
@@ -205,7 +213,8 @@ test("only the selected personal profile photo can be released to a verified par
   await expect(publish()).rejects.toThrow();
   await select(up.assetId);
   expect((await get()).items).toMatchObject([{ media: { id: up.assetId } }]);
-  await expect(link(bob, up.assetId)).rejects.toThrow();
+  // Until Alice's phone wraps it, Bob's phone hears to ask again rather than a refusal.
+  await expect(link(bob, up.assetId)).rejects.toMatchObject({ data: mediaNotSharedYet });
   await expect(bob.as.mutation(api.media.share_pre_pair_media, { ...args, p_partner_id: alice.userId })).rejects.toThrow();
   await publish();
   expect((await get()).items).toEqual([]);

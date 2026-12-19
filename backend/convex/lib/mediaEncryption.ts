@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx } from "./db";
-import { currentEncryptionEpoch, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
+import { currentEncryptionEpoch, encryptionAccount, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
 import { fail } from "./errors";
 import { mediaByteLimit } from "./mediaAssets";
 import { MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
@@ -145,6 +145,9 @@ export function mediaReference(asset: Asset, descriptor: string) {
   };
 }
 
+/** The owner has not yet wrapped this personal media for the couple. */
+export const mediaNotSharedYet = { code: "55000", message: "media is not shared yet" } as const;
+
 /** Invoke only after canReadMediaAsset succeeds. A personal envelope never leaves its owner.
  * A superseded partner never receives the new couple's wrapping, or vice versa. */
 export async function authorizedMediaReference(ctx: ReaderCtx, userId: string, asset: Asset) {
@@ -157,7 +160,15 @@ export async function authorizedMediaReference(ctx: ReaderCtx, userId: string, a
     return mediaReference(asset, asset.encrypted_descriptor);
   }
   const shared = asset.shared_encrypted_descriptor;
-  if (!shared) return refuseEncryption();
+  if (!shared) {
+    // Right after pairing, the owner's phone still has to wrap its personal photo or first drawing
+    // for the couple. Say so apart from a refusal, so the partner's phone asks again shortly. Once
+    // the owner has replaced their keys, nothing can wrap it any more.
+    const owner = await encryptionAccount(ctx, asset.owner_user_id);
+    return owner?.archive_id === sealedHeader(asset.encrypted_descriptor).archive
+      ? fail(mediaNotSharedYet.code, mediaNotSharedYet.message)
+      : refuseEncryption();
+  }
   const header = sealedHeader(shared);
   if (!header.couple || header.author !== asset.owner_user_id ||
       (asset.couple_id !== undefined && asset.couple_id !== header.couple) ||

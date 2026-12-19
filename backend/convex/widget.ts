@@ -36,6 +36,7 @@ import {
   widgetDrawingPayloadHashFields,
 } from "./lib/widgetDrawings";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
+import { firstDayDrawingArchiveState } from "./lib/firstDay";
 
 const nullableInt = v.optional(v.union(v.null(), v.number()));
 
@@ -225,6 +226,19 @@ export const get_lock_screen_state = query({
  * `p_created_before_revision_id` are the oldest revision the app has, and give the page just
  * before it. Deleted, hidden and unfinished revisions come back with their payload fields null.
  */
+/**
+ * A drawing the partner made before pairing stays hidden until their phone wraps it for the couple,
+ * a second or two after pairing. Says so, so the first-day gift waits for it instead of skipping it.
+ */
+async function awaitsOwnerShare(
+  ctx: ReaderCtx, revision: Doc<"widget_drawing_revisions">, asset: Doc<"media_assets">, viewer: string,
+): Promise<boolean> {
+  return revision.deleted_at === undefined && revision.moderation_status === "visible" &&
+    viewer !== asset.owner_user_id && asset.storage_path.startsWith("drafts/") &&
+    !asset.shared_encrypted_descriptor && isUsableMediaAsset(asset) &&
+    (await firstDayDrawingArchiveState(ctx, asset)) === "retained";
+}
+
 export const get_widget_drawing_revisions = readerQuery("widget:get_widget_drawing_revisions", {
   args: {
     p_canvas_id: v.string(),
@@ -254,6 +268,7 @@ export const get_widget_drawing_revisions = readerQuery("widget:get_widget_drawi
       if (!asset) return null;
       const visible = payloadIsVisible(revision, asset, userId);
       return {
+        payload_awaiting_share: !visible && await awaitsOwnerShare(ctx, revision, asset, userId),
         canvas_id: revision.canvas_id,
         revision_id: revision.id,
         author_user_id: revision.author_user_id,
