@@ -1,3 +1,4 @@
+import ActivityKit
 @preconcurrency import ConvexMobile
 import Foundation
 import UserNotifications
@@ -6,18 +7,22 @@ nonisolated struct DeliveredNotificationReference: Equatable, Sendable {
     let identifier: String
     let notificationID: String?
     let expiresAt: Date?
+    let turnGame: GameLiveActivityAttributes.Game?
 
-    init(identifier: String, notificationID: String?, expiresAt: Date?) {
+    init(identifier: String, userInfo: [AnyHashable: Any]) {
         self.identifier = identifier
-        self.notificationID = notificationID
-        self.expiresAt = expiresAt
+        notificationID = (userInfo["notification_id"] as? String)
+            .flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
+        expiresAt = (userInfo["notification_expires_at"] as? String).flatMap(PaeoniaConvexClient.parseISO8601)
+        if userInfo["type"] as? String == "game_turn_ready", let kind = userInfo["game_kind"] as? String {
+            turnGame = GameLiveActivityAttributes.Game(rawValue: kind)
+        } else {
+            turnGame = nil
+        }
     }
 
     init(_ notification: UNNotification) {
-        identifier = notification.request.identifier
-        let info = notification.request.content.userInfo
-        notificationID = (info["notification_id"] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
-        expiresAt = (info["notification_expires_at"] as? String).flatMap(PaeoniaConvexClient.parseISO8601)
+        self.init(identifier: notification.request.identifier, userInfo: notification.request.content.userInfo)
     }
 }
 
@@ -47,9 +52,7 @@ nonisolated struct DeliveredNotificationsLiveFeed: LiveFeed {
         while !Task.isCancelled {
             let instant = now()
             let references = await center.notifications()
-            await DeliveredNotifications.remove(
-                references.filter { $0.expiresAt.map { $0 <= instant } ?? false }, from: center
-            )
+            await DeliveredNotifications.removeExpiredOrCovered(references, at: instant, from: center)
             guard !Task.isCancelled else { return }
             await withTaskGroup(of: Void.self) { group in
                 let ids = Array(Set(references.compactMap(\.notificationID)))
@@ -82,6 +85,39 @@ nonisolated struct DeliveredNotificationsLiveFeed: LiveFeed {
 }
 
 extension DeliveredNotifications {
+    /// A turn alert can arrive before iOS gives the app the Live Activity's update token.
+    /// Keep the fallback until this phone actually shows "Your turn" for that game.
+    private static func shownTurn(
+        state: ActivityState, content: ActivityContent<GameLiveActivityAttributes.ContentState>, at now: Date
+    ) -> GameLiveActivityAttributes.Game? {
+        guard state == .active, content.state.phase == .playing, content.state.turn == .yours,
+              content.staleDate.map({ $0 > now }) ?? true else { return nil }
+        return content.state.gameKind
+    }
+
+    static func removeExpiredOrCovered(
+        _ references: [DeliveredNotificationReference], at now: Date, from center: any DeliveredNotificationCenter
+    ) async {
+        let turns = references.contains { $0.turnGame != nil }
+            ? Activity<GameLiveActivityAttributes>.activities.compactMap {
+                shownTurn(state: $0.activityState, content: $0.content, at: now)
+            } : []
+        await remove(references.filter { reference in
+            if let expiry = reference.expiresAt, expiry <= now { return true }
+            return reference.turnGame.map(turns.contains) ?? false
+        }, from: center)
+    }
+
+    static func clearTurnIfShown(
+        state: ActivityState, content: ActivityContent<GameLiveActivityAttributes.ContentState>,
+        at now: Date = Date(),
+        from center: any DeliveredNotificationCenter = SystemDeliveredNotificationCenter()
+    ) async {
+        guard let game = shownTurn(state: state, content: content, at: now) else { return }
+        let alerts = await center.notifications()
+        await remove(alerts.filter { $0.turnGame == game }, from: center)
+    }
+
     static func remove(
         _ references: [DeliveredNotificationReference], from center: any DeliveredNotificationCenter
     ) async {
@@ -98,9 +134,7 @@ extension DeliveredNotifications {
         let center = SystemDeliveredNotificationCenter()
         let instant = Date()
         let references = await center.notifications()
-        await DeliveredNotifications.remove(
-            references.filter { $0.expiresAt.map { $0 <= instant } ?? false }, from: center
-        )
+        await removeExpiredOrCovered(references, at: instant, from: center)
         let ids = Array(Set(references.compactMap(\.notificationID)))
         struct Arguments: Encodable {
             let notificationIDs: [String]

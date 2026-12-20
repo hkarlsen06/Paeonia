@@ -135,10 +135,24 @@ final class LiveActivityTokenService {
             }
         }
         activityTasks[id] = Task {
-            for await state in activity.activityStateUpdates where state == .ended || state == .dismissed {
-                break
+            let content = Task {
+                for await _ in activity.contentUpdates {
+                    await clearTurnIfShown()
+                }
             }
-            tokens.cancel()
+            defer {
+                tokens.cancel()
+                content.cancel()
+            }
+            await clearTurnIfShown()
+            for await state in activity.activityStateUpdates {
+                if state == .ended || state == .dismissed { break }
+                if state == .active { await clearTurnIfShown() }
+            }
+        }
+
+        func clearTurnIfShown() async {
+            await DeliveredNotifications.clearTurnIfShown(state: activity.activityState, content: activity.content)
         }
     }
 

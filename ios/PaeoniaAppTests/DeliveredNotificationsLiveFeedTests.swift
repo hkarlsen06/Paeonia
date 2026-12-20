@@ -1,3 +1,4 @@
+import ActivityKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
@@ -66,10 +67,40 @@ struct DeliveredNotificationsLiveFeedTests {
         #expect(await center.notifications() == [newer])
     }
 
+    @Test
+    func liveActivityCatchingUpRemovesOnlyItsOwnTurnAlert() async {
+        func alert(_ type: String, _ game: String = "dots_and_boxes") -> DeliveredNotificationReference {
+            DeliveredNotificationReference(
+                identifier: "\(type):\(game)", userInfo: ["type": type, "game_kind": game]
+            )
+        }
+        let fallback = alert("game_turn_ready")
+        let others = [alert("game_turn_ready", "ludo"), alert("game_invite"), alert("game_result")]
+        let center = NotificationCenterStub([fallback] + others)
+        let now = Date()
+        var state = GameLiveActivityAttributes.ContentState(gameKind: .dotsAndBoxes, phase: .playing, turn: .theirs)
+        func update(_ status: ActivityState, staleDate: Date? = nil) async {
+            let content = ActivityContent(state: state, staleDate: staleDate)
+            await DeliveredNotifications.clearTurnIfShown(state: status, content: content, at: now, from: center)
+        }
+        await update(.active)
+        state.turn = .yours
+        await update(.stale)
+        await update(.active, staleDate: now)
+        await update(.dismissed)
+        state.phase = .ended
+        await update(.active)
+        #expect(await center.notifications() == [fallback] + others)
+
+        state.phase = .playing
+        await update(.active, staleDate: now.addingTimeInterval(900))
+        #expect(await center.notifications() == others)
+    }
+
     private func reference(_ identifier: String, expiresAt: Date? = nil) -> DeliveredNotificationReference {
-        DeliveredNotificationReference(
-            identifier: identifier, notificationID: UUID().uuidString.lowercased(), expiresAt: expiresAt
-        )
+        var info = ["notification_id": UUID().uuidString]
+        info["notification_expires_at"] = expiresAt.map(PaeoniaConvexClient.formatISO8601)
+        return DeliveredNotificationReference(identifier: identifier, userInfo: info)
     }
 
     private func waitUntil(_ condition: () async -> Bool) async {
