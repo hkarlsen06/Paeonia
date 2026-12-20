@@ -25,9 +25,7 @@ struct GameConversationHeader: View {
                 Text(.gamesConversationUnavailable)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
-            } else if loadState == .loading {
-                ProgressView().tint(.paeoniaAccentPrimary)
-            } else {
+            } else if loadState != .loading {
                 PaeoniaLoadFailureView(
                     failure: loadState == .offline ? .offline : .other,
                     offlineTitle: .gamesConversationOfflineTitle,
@@ -137,7 +135,7 @@ struct GameConversationHeader: View {
                 Text(verbatim: participants.partnerName).foregroundStyle(.paeoniaPartnerText)
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            ShrinkToFitWidth {
+            WordTrailLayout {
                 MindMeldTrailView(
                     pairs: game.rounds.map {
                         (
@@ -146,7 +144,13 @@ struct GameConversationHeader: View {
                             isCounted: $0.countedByUserID != nil
                         )
                     }, style: .detail, rowSpacing: PaeoniaSpacing.space8)
+                    .fixedSize()
+                    .visualEffect { content, proxy in
+                        let width = proxy.bounds(of: .named(WordTrailLayout.space))?.width
+                        return content.scaleEffect(WordTrailLayout.scale(proxy.size, to: width), anchor: .top)
+                    }
             }
+            .coordinateSpace(.named(WordTrailLayout.space))
         }
     }
 
@@ -194,29 +198,25 @@ struct GameConversationHeader: View {
     }
 }
 
-/// Draws its content at its own width and shrinks it, like a picture, where the
-/// card is narrower. The words keep their places instead of wrapping.
-private struct ShrinkToFitWidth<Content: View>: View {
-    @ViewBuilder let content: Content
-    @State private var natural = CGSize.zero
-    @State private var available: CGFloat = 0
+/// The word trail shrinks as a whole. Give the table its scaled height on
+/// the first measurement, before it positions the reply and the other messages.
+private struct WordTrailLayout: Layout {
+    static let space = "GameConversationHeader.trail"
 
-    private var scale: CGFloat {
-        guard natural.width > 0, available > 0 else { return 1 }
-        return min(1, available / natural.width)
+    static func scale(_ natural: CGSize, to width: CGFloat?) -> CGFloat {
+        guard let width, natural.width > 0 else { return 1 }
+        return min(1, width / natural.width)
     }
 
-    var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: natural.height * scale)
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { available = $0 }
-            .overlay(alignment: .top) {
-                content
-                    .fixedSize()
-                    .onGeometryChange(for: CGSize.self, of: \.size) { natural = $0 }
-                    .scaleEffect(scale, anchor: .top)
-            }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let trail = subviews.first else { return .zero }
+        let size = trail.sizeThatFits(.unspecified)
+        let width = min(size.width, proposal.width ?? size.width)
+        return CGSize(width: width, height: size.height * Self.scale(size, to: width))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: .unspecified)
     }
 }
 

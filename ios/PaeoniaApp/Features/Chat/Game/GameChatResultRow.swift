@@ -8,9 +8,15 @@ struct GameChatResultRow: View {
     let onReply: () -> Void
     let onRetry: () -> Void
 
+    // A spinner-only card shifts the chat once for the spinner and again
+    // for the game. Keep the line tappable while waiting for the first result.
+    private var isLoading: Bool {
+        card.isExpanded && card.result == nil && card.loadState == .loading
+    }
+
     var body: some View {
         Group {
-            if card.isExpanded {
+            if card.isExpanded && !isLoading {
                 expanded
             } else {
                 toggle
@@ -48,15 +54,18 @@ struct GameChatResultRow: View {
     private var toggle: some View {
         Button(action: onToggle) { line }
             .buttonStyle(.paeoniaPressableRow)
-            .accessibilityValue(
-                Text(card.isExpanded ? .gamesConversationResultExpanded : .gamesConversationResultCollapsed)
-            )
+            .accessibilityValue(toggleValue)
             .accessibilityIdentifier("game.conversation.result.\(card.reference.id.uuidString.lowercased())")
+    }
+
+    private var toggleValue: Text {
+        if isLoading { return Text(.commonLoading) }
+        return Text(card.isExpanded ? .gamesConversationResultExpanded : .gamesConversationResultCollapsed)
     }
 
     /// The day divider above already names the day, so the line shows only the time.
     private var line: some View {
-        GameChatResultLine(isExpanded: card.isExpanded, isFilled: !card.isExpanded) {
+        GameChatResultLine(isExpanded: card.isExpanded, isFilled: !card.isExpanded || isLoading, isLoading: isLoading) {
             Text(.gamesConversationResultTitle)
         } time: {
             Text(card.reference.finishedAt, format: .dateTime.hour().minute())
@@ -69,6 +78,7 @@ struct GameChatResultLine<Title: View, Time: View>: View {
     let isExpanded: Bool
     /// False when the line heads an open result, whose card draws the background.
     let isFilled: Bool
+    var isLoading = false
     @ViewBuilder let title: Title
     @ViewBuilder let time: Time
 
@@ -84,6 +94,8 @@ struct GameChatResultLine<Title: View, Time: View>: View {
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                 .imageScale(.small)
                 .foregroundStyle(.paeoniaTextSecondary)
+                .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: .paeoniaAccentPrimary))
+                .controlSize(.mini)
                 .accessibilityHidden(true)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))

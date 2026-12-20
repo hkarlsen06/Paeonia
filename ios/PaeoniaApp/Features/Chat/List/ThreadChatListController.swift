@@ -96,6 +96,10 @@ final class ThreadChatListController: NSObject {
             updateInProgress = false
             return
         }
+        if request == nil, updateGameRows() {
+            updateInProgress = false
+            return
+        }
         let sectionDaysChanged = changesSections && !Self.haveSameDays(sections, latestSections)
         if changesSections { reload() }
         if let request {
@@ -116,6 +120,52 @@ final class ThreadChatListController: NSObject {
             olderLoadInProgress = false
             olderLoadWaitsForDrag = false
         }
+    }
+
+    /// An expanded result also updates its group. Let the table resize those
+    /// cells in place. Drags, pagination and messages keep the usual anchor.
+    private func updateGameRows() -> Bool {
+        guard canAdjustBottomAnchor, !olderLoadInProgress, !UIAccessibility.isReduceMotionEnabled,
+              sections.count == latestSections.count else { return false }
+        let days = sections.indices.filter { sections[$0] != latestSections[$0] }
+        guard days.count == 1, let section = days.first,
+              sections[section].day == latestSections[section].day else { return false }
+        let old = sections[section].items
+        let new = latestSections[section].items
+        guard old.count == new.count else {
+            return toggleGameRun(from: old, to: new, section: section)
+        }
+        let changed = old.indices.filter { old[$0] != new[$0] }
+        for row in changed {
+            let id = old[row].id
+            guard id == new[row].id, id.hasPrefix(ThreadChatProjection.gameResultRowPrefix)
+                || id.hasPrefix(ThreadChatProjection.gameRunRowPrefix) else { return false }
+        }
+        sections = latestSections
+        tableView.reconfigureRows(at: changed.map { IndexPath(row: $0, section: section) })
+        return true
+    }
+
+    /// Newest first, so the individual games sit immediately before the
+    /// group's heading. Only animate a single run with everything else unchanged.
+    private func toggleGameRun(from old: [ThreadChatListItem], to new: [ThreadChatListItem], section: Int) -> Bool {
+        let opens = new.count > old.count
+        let (closed, open) = opens ? (old, new) : (new, old)
+        guard let start = closed.indices.first(where: { closed[$0] != open[$0] }),
+              closed[start].id.hasPrefix(ThreadChatProjection.gameRunRowPrefix) else { return false }
+        let end = start + open.count - closed.count
+        guard open[end].id == closed[start].id,
+              open[start..<end].allSatisfy({ $0.id.hasPrefix(ThreadChatProjection.gameResultRowPrefix) }),
+              open.dropFirst(end + 1).elementsEqual(closed.dropFirst(start + 1)) else { return false }
+        let rows = (start..<end).map { IndexPath(row: $0, section: section) }
+        sections = latestSections
+        if opens {
+            tableView.insertRows(at: rows, with: .fade)
+        } else {
+            tableView.deleteRows(at: rows, with: .fade)
+        }
+        tableView.reconfigureRows(at: [IndexPath(row: opens ? end : start, section: section)])
+        return true
     }
 
     private func applyBottomInset() {
