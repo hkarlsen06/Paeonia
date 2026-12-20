@@ -56,7 +56,9 @@ struct PaeoniaAdaptiveGrid: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        let width = proposal.width ?? minimumColumnWidth
+        // SwiftUI can probe with an unbounded proposal before it knows the
+        // window width. A column count needs a finite width even for that probe.
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minimumColumnWidth
         let heights = cachedRowHeights(width: width, subviews: subviews, cache: &cache)
         let spacing = rowSpacing * CGFloat(max(heights.count - 1, 0))
         return CGSize(width: width, height: heights.reduce(0, +) + spacing)

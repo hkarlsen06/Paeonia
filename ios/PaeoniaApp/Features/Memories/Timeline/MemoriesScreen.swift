@@ -18,8 +18,6 @@ struct MemoriesScreen: View {
     @State private var isCreating = false
     @State private var isShowingStories = false
     @State private var isShowingMap = false
-    /// iPad landscape: memories sit in a grid of cards instead of one column.
-    @State private var isWideLayout = false
     /// How many memories the timeline builds. More come in near the end.
     @State private var memoryLimit = PaeoniaPageLimit()
     /// A memory's screen zooms out of the card that opened it.
@@ -135,16 +133,18 @@ struct MemoriesScreen: View {
                     .contentMargins(for: .container, edges: .horizontal)
                 }
             } else if !viewModel.hasLoadedOnce {
-                PaeoniaLoadingState { MemoryTimelinePlaceholder() }
+                PaeoniaWindowLayout { wide in
+                    PaeoniaLoadingState { MemoryTimelinePlaceholder(wide: wide) }
+                }
             } else if viewModel.timeline.isEmpty {
                 emptyState
             } else {
-                timeline
+                PaeoniaWindowLayout { wide in timeline(wide: wide) }
             }
         }
         // Crossfade the first read, and the first save or last deletion.
-        .animation(PaeoniaMotion.stateChange, value: viewModel.hasLoadedOnce)
-        .animation(PaeoniaMotion.stateChange, value: viewModel.timeline.isEmpty)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.hasLoadedOnce)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.timeline.isEmpty)
     }
 
     /// Newest first, in month sections. The headers scroll with the cards: a pinned header
@@ -161,57 +161,50 @@ struct MemoriesScreen: View {
     /// "Our places", once a memory or a Guess my spot round is on the map, so the map is
     /// found without the toolbar button. On a wide iPad it is the first card in the grid.
     @ViewBuilder
-    private var mapCard: some View {
-        let content = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
+    private func mapCard(_ content: MemoriesMapContent, wide: Bool) -> some View {
         if !content.placed.isEmpty {
             MemoriesMapCard(content: content) { isShowingMap = true }
                 // The month headers below carry their own top padding, and the wide grid has none.
-                .padding(.top, isWideLayout ? 0 : PaeoniaSpacing.space16)
+                .padding(.top, wide ? 0 : PaeoniaSpacing.space16)
         }
     }
 
-    private var timeline: some View {
-        ScrollView {
-            storiesRow
-                .contentMargins(for: .container, edges: .horizontal)
-                .padding(.top, PaeoniaSpacing.space16)
-                .paeoniaReadableWidth(
-                    isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-                )
-            timelineCards
-            // A newly saved memory glides into place (and a deleted one closes up)
-            // rather than reflowing the feed in a single frame.
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: memoryIDs)
+    private func timeline(wide: Bool) -> some View {
+        let map = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
+        let animation = reduceMotion ? nil : PaeoniaMotion.stateChange
+        return ScrollView {
+            VStack(spacing: 0) {
+                storiesRow
+                    .padding(.top, PaeoniaSpacing.space16)
+                timelineCards(map: map, wide: wide)
+                    // The month headers carry their own top padding, and the wide grid has none.
+                    .padding(.top, wide ? PaeoniaSpacing.space16 : 0)
+            }
+            // Stories and placed game rounds can arrive after the memories themselves.
+            .animation(animation, value: stories?.stories.isEmpty == false)
+            .animation(animation, value: map.placed.isEmpty)
+            .animation(animation, value: memoryIDs)
             .contentMargins(for: .container, edges: .horizontal)
-            // The month headers carry their own top padding, and the wide grid has none.
-            .padding(.top, isWideLayout ? PaeoniaSpacing.space16 : 0)
             .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth(
-                isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-            )
+            .paeoniaReadableWidth(wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth)
         }
         .onScrollNearEnd { memoryLimit.showMore(of: memoryIDs.count) }
-        .paeoniaWideLayout($isWideLayout)
         .refreshable { await viewModel.refresh() }
     }
 
     /// Built up front, a page at a time (`onScrollNearEnd`). The cards differ in height.
     @ViewBuilder
-    private var timelineCards: some View {
-        if isWideLayout {
-            PaeoniaAdaptiveGrid(
-                minimumColumnWidth: 340,
-                columnSpacing: PaeoniaSpacing.space16,
-                rowSpacing: PaeoniaSpacing.space16
-            ) {
-                mapCard
+    private func timelineCards(map: MemoriesMapContent, wide: Bool) -> some View {
+        if wide {
+            PaeoniaAdaptiveGrid.memoryCards {
+                mapCard(map, wide: wide)
                 // Most months hold only a memory or two, so month sections would
                 // leave most of each grid row empty. Every card shows its own date.
                 memoryLinks(shownMonths.flatMap(\.memories))
             }
         } else {
             LazyVStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                mapCard
+                mapCard(map, wide: wide)
                 ForEach(shownMonths) { month in
                     monthHeader(month)
                     memoryLinks(month.memories)
@@ -336,30 +329,48 @@ private struct MemoryCardScrollDepth: ViewModifier {
     }
 }
 
+private extension PaeoniaAdaptiveGrid {
+    static var memoryCards: Self {
+        Self(minimumColumnWidth: 340, columnSpacing: PaeoniaSpacing.space16, rowSpacing: PaeoniaSpacing.space16)
+    }
+}
+
 private struct MemoryTimelinePlaceholder: View {
+    let wide: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            PaeoniaSkeletonLine(width: 108, height: PaeoniaSpacing.space16)
-            ForEach(0..<2, id: \.self) { _ in
-                PaeoniaCard {
-                    MemoryCardPreview {
-                        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                            PaeoniaSkeletonLine(width: 80)
-                            PaeoniaSkeletonLine(width: 140, height: PaeoniaSpacing.space20)
-                            PaeoniaSkeletonLine(width: 160)
-                            PaeoniaSkeletonLine(width: 108)
-                        }
-                    } picture: {
-                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
-                            .fill(Color.paeoniaTextPrimary.paeoniaShade(.faint))
-                            .aspectRatio(1, contentMode: .fit)
-                    }
+            if wide {
+                PaeoniaAdaptiveGrid.memoryCards {
+                    ForEach(0..<6, id: \.self) { _ in card }
                 }
+            } else {
+                PaeoniaSkeletonLine(width: 108, height: PaeoniaSpacing.space16)
+                ForEach(0..<2, id: \.self) { _ in card }
             }
         }
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
-        .paeoniaReadableWidth()
-        .frame(maxHeight: .infinity, alignment: .top)
+        .paeoniaReadableWidth(wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .clipped()
+    }
+
+    private var card: some View {
+        PaeoniaCard {
+            MemoryCardPreview {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                    PaeoniaSkeletonLine(width: 80)
+                    PaeoniaSkeletonLine(width: 140, height: PaeoniaSpacing.space20)
+                    PaeoniaSkeletonLine(width: 160)
+                    PaeoniaSkeletonLine(width: 108)
+                }
+            } picture: {
+                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    .fill(Color.paeoniaTextPrimary.paeoniaShade(.faint))
+                    .aspectRatio(1, contentMode: .fit)
+            }
+        }
     }
 }

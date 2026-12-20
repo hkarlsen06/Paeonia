@@ -80,6 +80,19 @@ extension View {
     }
 }
 
+/// Choose a full-width screen's columns in its first layout pass. A width reported
+/// through state draws the phone layout first on a landscape iPad.
+struct PaeoniaWindowLayout<Content: View>: View {
+    @ViewBuilder var content: (Bool) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            content(proxy.size.width >= PaeoniaSpacing.wideLayoutMinWidth)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
 nonisolated extension GeometryProxy {
     /// The width between the system's side margins (`.contentMargins(for: .container)`).
     var widthInsideMargins: CGFloat {

@@ -11,7 +11,7 @@ struct GamesRootView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            content
+            ZStack { content }
                 .animation(PaeoniaMotion.stateChange, value: viewModel.screen)
                 .analyticsScreen("games")
                 .paeoniaTabBackdrop()
@@ -104,25 +104,35 @@ private struct GamesHubPlaceholder: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        PaeoniaLoadingState {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-                section(compact: false)
-                section(compact: true)
+        PaeoniaWindowLayout { wide in
+            PaeoniaLoadingState {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+                    section(compact: false, wide: wide)
+                    section(compact: true, wide: wide)
+                }
+                .contentMargins(for: .container, edges: .horizontal)
+                .padding(.top, PaeoniaSpacing.space16)
+                .paeoniaReadableWidth(wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
             }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.top, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth()
-            .frame(maxHeight: .infinity, alignment: .top)
-            .clipped()
         }
     }
 
-    private func section(compact: Bool) -> some View {
+    private func section(compact: Bool, wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             PaeoniaSkeletonLine(width: compact ? 124 : 96, height: PaeoniaSpacing.space20)
-            HStack(spacing: PaeoniaSpacing.space16) {
-                card(compact: compact)
-                if compact, !dynamicTypeSize.isAccessibilitySize { card(compact: true) }
+            if compact {
+                let grid = GamesHubView.compactGrid(for: dynamicTypeSize)
+                grid {
+                    ForEach(0..<(wide ? 8 : 4), id: \.self) { _ in card(compact: true) }
+                }
+            } else {
+                HStack(spacing: PaeoniaSpacing.sectionSpacing) {
+                    card(compact: false)
+                    if wide { card(compact: false) }
+                }
             }
         }
     }

@@ -18,7 +18,6 @@ struct GamesHubView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var cardSpace
     @State private var isChangingSettings = false
-    @State private var isWideLayout = false
     @State private var cardFrames = CardFrames()
     @State private var viewportHeight: CGFloat = 0
     @State private var openedCard: (kind: GameKind, anchor: UnitPoint)?
@@ -27,14 +26,16 @@ struct GamesHubView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                sections
-                    .contentMargins(for: .container, edges: .horizontal)
-                    .padding(.top, PaeoniaSpacing.space16)
-                    .padding(.bottom, PaeoniaSpacing.space32)
-                    .paeoniaReadableWidth(
-                        isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-                    )
+            PaeoniaWindowLayout { wide in
+                ScrollView {
+                    sections(wide: wide)
+                        .contentMargins(for: .container, edges: .horizontal)
+                        .padding(.top, PaeoniaSpacing.space16)
+                        .padding(.bottom, PaeoniaSpacing.space32)
+                        .paeoniaReadableWidth(
+                            wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
+                        )
+                }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
                 viewportHeight = height
@@ -49,7 +50,6 @@ struct GamesHubView: View {
                 self.openedCard = nil
             }
         }
-        .paeoniaWideLayout($isWideLayout)
         .refreshable { await viewModel.refresh() }
         .navigationTitle(Text(.mainTabGames))
         .navigationBarTitleDisplayMode(.inline)
@@ -87,7 +87,7 @@ struct GamesHubView: View {
         .environment(\.gameHubIsCovered, isShowingGame)
     }
 
-    private var sections: some View {
+    private func sections(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             let featured = viewModel.hubFeaturedGames
             let pick = viewModel.hubTodaysPick
@@ -97,15 +97,16 @@ struct GamesHubView: View {
             }
             if !featured.isEmpty {
                 section(.gamesHubSectionRightNow) {
-                    featuredGrid(featured)
+                    featuredGrid(featured, wide: wide)
                 }
             } else if let pick {
                 section(.gamesHubSectionTodaysPick) {
-                    featuredGrid([pick])
+                    featuredGrid([pick], wide: wide)
                 }
             }
             section(featured.isEmpty && pick == nil ? nil : .gamesHubSectionMore) {
-                LazyVGrid(columns: gridColumns, spacing: PaeoniaSpacing.space16) {
+                let grid = Self.compactGrid(for: dynamicTypeSize)
+                grid {
                     ForEach(viewModel.hubGridGames, id: \.kind) { game in
                         card(for: game, isCompact: true)
                             .gameHubTilePicture(for: game.kind, viewModel: viewModel)
@@ -118,16 +119,26 @@ struct GamesHubView: View {
         // follows the cards that end up under "Right now" rather than any one of them.
         // The play-days strip and Today's pick move the sections the same way.
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: viewModel.hubFeaturedGames.map(\.kind))
+        .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: viewModel.hubGridGames.map(\.kind))
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: viewModel.playDays.total > 0)
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: viewModel.hubTodaysPick?.kind)
+    }
+
+    /// The loading cards and the games should wrap at the same widths.
+    static func compactGrid(for typeSize: DynamicTypeSize) -> PaeoniaAdaptiveGrid {
+        PaeoniaAdaptiveGrid(
+            minimumColumnWidth: typeSize.isAccessibilitySize ? PaeoniaSpacing.wideContentWidth : 150,
+            columnSpacing: PaeoniaSpacing.space16,
+            rowSpacing: PaeoniaSpacing.space16
+        )
     }
 
     /// One card per row, two on a wide iPad. A `Grid` rather than a lazy grid, so the
     /// two cards in a row share the taller one's height. A grid with one card has one
     /// column, so on a wide iPad that card gets an empty column beside it and keeps the
     /// width it has in a full row.
-    private func featuredGrid(_ featured: [any GameHubModel]) -> some View {
-        let perRow = isWideLayout ? 2 : 1
+    private func featuredGrid(_ featured: [any GameHubModel], wide: Bool) -> some View {
+        let perRow = wide ? 2 : 1
         let spacing = PaeoniaSpacing.sectionSpacing
         return Grid(horizontalSpacing: spacing, verticalSpacing: spacing) {
             ForEach(Array(stride(from: 0, to: featured.count, by: perRow)), id: \.self) { start in
@@ -229,15 +240,6 @@ struct GamesHubView: View {
             }
             content()
         }
-    }
-
-    /// Two tiles across on every iPhone, more on iPad. With the largest text sizes a tile
-    /// takes the full width, so its name and status still fit.
-    private var gridColumns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize {
-            return [GridItem(.flexible(), alignment: .top)]
-        }
-        return [GridItem(.adaptive(minimum: 150), spacing: PaeoniaSpacing.space16, alignment: .top)]
     }
 }
 
