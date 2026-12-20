@@ -15,12 +15,20 @@ struct HomeMapAvatarPoints: Equatable {
         return partner.x < own.x ? .leading : .trailing
     }
 
-    /// Holds each avatar inside the open map. Only a couple on opposite sides of the world
-    /// can be too far apart for the widest zoom, and then an avatar waits at the edge, on
-    /// the side its partner is.
+    /// Holds each avatar inside the open map. Near a pole, both places can be
+    /// far past one edge. Project them toward the center together so a small
+    /// turn doesn't sweep both avatars along that edge.
     func kept(inside bounds: CGRect) -> Self {
+        let overflow = max(
+            0, bounds.minY - max(own.y, partner.y), min(own.y, partner.y) - bounds.maxY,
+            bounds.minX - max(own.x, partner.x), min(own.x, partner.x) - bounds.maxX
+        )
+        let span = max(bounds.width, bounds.height, 1)
+        let scale = span / (span + 2 * overflow)
         func keep(_ point: CGPoint) -> CGPoint {
-            CGPoint(x: min(max(point.x, bounds.minX), bounds.maxX), y: min(max(point.y, bounds.minY), bounds.maxY))
+            let x = bounds.midX + (point.x - bounds.midX) * scale
+            let y = bounds.midY + (point.y - bounds.midY) * scale
+            return CGPoint(x: min(max(x, bounds.minX), bounds.maxX), y: min(max(y, bounds.minY), bounds.maxY))
         }
         return Self(own: keep(own), partner: keep(partner))
     }

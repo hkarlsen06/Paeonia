@@ -144,7 +144,7 @@ extension HomeMapLayout {
         // Ease out the horizontal clearance as soon as they fit vertically.
         // Dropping all of it on that frame makes the portraits snap sideways.
         let distance = abs(kept.own.y - kept.partner.y)
-        let clearance = min(1, max(0, 1 - (distance - vertical) / PaeoniaSpacing.space24))
+        let clearance = min(1, max(0, 1 - (distance - vertical) / PaeoniaSpacing.space40))
         let spacing = min(horizontal, metrics.avatarBounds.width)
         guard abs(kept.own.x - kept.partner.x) < spacing, clearance > 0 else { return kept }
         let half = spacing / 2

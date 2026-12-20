@@ -206,13 +206,9 @@ struct HomeMapLibreView: UIViewRepresentable {
             var lean = atan2(dx, -dy) * 180 / .pi - 90
             while lean > 90 { lean -= 180 }
             while lean <= -90 { lean += 180 }
-            // Near vertical, asin's slope goes to infinity. Ease the last part of
-            // the turn into north-up by letting the zoom give a little instead.
-            // At 160 points of separation, the last part of the turn stays
-            // below one degree per point and the gap stays about 144 points or more.
             let spacing = hypot(dx, dy) * 512 * pow(2, zoom)
             let fraction = min(1, Double(area.height) / max(spacing, 1))
-            let mostLean = max(asin(fraction) * 180 / .pi, 90 - 135 * (1 - fraction))
+            let mostLean = allowedLean(heightFraction: fraction)
             if abs(lean) > mostLean {
                 direction = lean - (lean > 0 ? mostLean : -mostLean)
             }
@@ -222,6 +218,19 @@ struct HomeMapLibreView: UIViewRepresentable {
             zoom = min(zoom, max(log2(worldSize(turnedBy: direction) / 512), log2(widest / 512)))
         }
         return (zoom, direction)
+    }
+
+    /// Near vertical, the slope of asin goes to infinity. Let the zoom give a
+    /// little as the map returns north up. At 160 points of separation the
+    /// turn stays below a degree per point and the gap stays about 144 points.
+    private static func allowedLean(heightFraction: Double) -> Double {
+        let fit = asin(heightFraction) * 180 / .pi
+        let limit = 90 - 135 * (1 - heightFraction)
+        // Round the corner between the two slopes over six degrees. An abrupt
+        // change in zoom speed here is especially visible on a wide map.
+        let width = min(6, 90 - limit)
+        let overlap = width - abs(fit - limit)
+        return max(fit, limit) + (overlap > 0 ? overlap * overlap / (4 * width) : 0)
     }
 
     /// Two points on the Web Mercator square.
