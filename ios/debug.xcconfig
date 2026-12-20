@@ -7,6 +7,10 @@
 // Reuse compiled Swift/Clang artifacts across worktrees via Xcode's local LLVM CAS cache.
 COMPILATION_CACHE_ENABLE_CACHING = YES
 
+// Default Debug optimization for PaeoniaApp; override on the command line (e.g.
+// PAEONIA_APP_SWIFT_OPT=-Osize) to benchmark the Release-optimized app binary with tests.
+PAEONIA_APP_SWIFT_OPT = -Onone
+
 // Convex deployment. `https:/$()/` keeps xcconfig from reading `//` as a comment.
 PAEONIA_CONVEX_URL = https:/$()/api.paeonia.no
 

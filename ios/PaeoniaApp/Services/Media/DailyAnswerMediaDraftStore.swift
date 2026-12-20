@@ -17,12 +17,17 @@ nonisolated final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, Dai
     private static let cacheLimitBytes = 16 * 1_024 * 1_024
     private static let cache = Mutex<CacheState>(CacheState())
 
+    private struct CacheKey: Hashable, Sendable {
+        let directoryPath: String
+        let instanceID: UUID
+    }
+
     private struct CacheState: Sendable {
-        var entries: [String: Data] = [:]
-        var order: [String] = []
+        var entries: [CacheKey: Data] = [:]
+        var order: [CacheKey] = []
         var totalBytes = 0
 
-        mutating func insert(_ data: Data, forKey key: String) {
+        mutating func insert(_ data: Data, forKey key: CacheKey) {
             remove(key)
             guard data.count <= FileDailyAnswerMediaDraftStore.cacheLimitBytes else { return }
             while totalBytes + data.count > FileDailyAnswerMediaDraftStore.cacheLimitBytes, let oldest = order.first {
@@ -33,15 +38,15 @@ nonisolated final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, Dai
             totalBytes += data.count
         }
 
-        mutating func remove(_ key: String) {
+        mutating func remove(_ key: CacheKey) {
             if let existing = entries.removeValue(forKey: key) {
                 totalBytes -= existing.count
                 order.removeAll { $0 == key }
             }
         }
 
-        mutating func removePrefix(_ prefix: String) {
-            let matching = entries.keys.filter { $0.hasPrefix(prefix) }
+        mutating func removeDirectory(_ directoryPath: String) {
+            let matching = entries.keys.filter { $0.directoryPath == directoryPath }
             for key in matching {
                 remove(key)
             }
@@ -49,9 +54,11 @@ nonisolated final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, Dai
     }
 
     let directoryURL: URL
+    private let normalizedDirectoryPath: String
 
     init(directoryURL: URL = FileDailyAnswerMediaDraftStore.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
+        normalizedDirectoryPath = directoryURL.standardizedFileURL.path
     }
 
     static func live() -> FileDailyAnswerMediaDraftStore {
@@ -61,25 +68,24 @@ nonisolated final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, Dai
     func writeStagedMedia(_ data: Data, instanceID: UUID) throws {
         let url = fileURL(for: instanceID)
         try AppStoragePrivacy.write(data, to: url)
-        let key = cacheKey(for: url)
+        let key = CacheKey(directoryPath: normalizedDirectoryPath, instanceID: instanceID)
         Self.cache.withLock { $0.insert(data, forKey: key) }
     }
 
     func stagedMediaData(instanceID: UUID) -> Data? {
-        let url = fileURL(for: instanceID)
-        let key = cacheKey(for: url)
+        let key = CacheKey(directoryPath: normalizedDirectoryPath, instanceID: instanceID)
         if let cached = Self.cache.withLock({ $0.entries[key] }) {
             return cached
         }
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let data = try? Data(contentsOf: fileURL(for: instanceID)) else { return nil }
         Self.cache.withLock { $0.insert(data, forKey: key) }
         return data
     }
 
     func removeStagedMedia(instanceID: UUID) {
-        let url = fileURL(for: instanceID)
-        let key = cacheKey(for: url)
+        let key = CacheKey(directoryPath: normalizedDirectoryPath, instanceID: instanceID)
         Self.cache.withLock { $0.remove(key) }
+        let url = fileURL(for: instanceID)
         guard FileManager.default.fileExists(atPath: url.path) else {
             return
         }
@@ -87,16 +93,11 @@ nonisolated final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, Dai
     }
 
     func clearAll() {
-        let prefix = directoryURL.standardizedFileURL.path + "/"
-        Self.cache.withLock { $0.removePrefix(prefix) }
+        Self.cache.withLock { $0.removeDirectory(normalizedDirectoryPath) }
         guard FileManager.default.fileExists(atPath: directoryURL.path) else {
             return
         }
         try? FileManager.default.removeItem(at: directoryURL)
-    }
-
-    private func cacheKey(for url: URL) -> String {
-        url.standardizedFileURL.path
     }
 
     private func fileURL(for instanceID: UUID) -> URL {

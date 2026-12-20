@@ -134,6 +134,11 @@ for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
     -destination) AUTO_DEVICE=0; EXPECT_DESTINATION=1 ;;
     # Explicit hardware only. Synthetic accounts and temporary files. The two
     # WebRTC peers use loopback, generated frames and a private audio source.
+    -only-testing:PaeoniaAppTests/Wave1ConcurrencyCryptoBenchmarks|-only-testing:PaeoniaAppTests/Wave1ConcurrencyCryptoBenchmarks/*|\
+    -only-testing:PaeoniaAppTests/Wave2IOLocksCachesBenchmarks|-only-testing:PaeoniaAppTests/Wave2IOLocksCachesBenchmarks/*|\
+    -only-testing:PaeoniaAppTests/Wave3ChatTopicsSearchBenchmarks|-only-testing:PaeoniaAppTests/Wave3ChatTopicsSearchBenchmarks/*|\
+    -only-testing:PaeoniaAppTests/Wave4And5Benchmarks|-only-testing:PaeoniaAppTests/Wave4And5Benchmarks/*|\
+    -only-testing:PaeoniaAppTests/Wave6RemainingHotspotsBenchmarks|-only-testing:PaeoniaAppTests/Wave6RemainingHotspotsBenchmarks/*|\
     -only-testing:PaeoniaAppTests/RealKeychainTests|\
     -only-testing:PaeoniaAppTests/CallLoopbackTests|\
     -only-testing:PaeoniaAppTests/CallSignalSealTests|\

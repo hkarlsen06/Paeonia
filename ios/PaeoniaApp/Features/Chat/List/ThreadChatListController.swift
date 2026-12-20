@@ -18,7 +18,7 @@ final class ThreadChatListController: NSObject {
 
     /// What the table shows. SwiftUI's latest sections wait in `latestSections` for the next apply.
     private(set) var sections: [ThreadChatListSection] = []
-    private var latestSections: [ThreadChatListSection] = []
+    var latestSections: [ThreadChatListSection] = []
     private var latestRequest: ThreadChatScrollRequest?
     private var appliedRequestID: UUID?
     private var latestBottomInset: CGFloat = 0
@@ -75,8 +75,12 @@ final class ThreadChatListController: NSObject {
         }
     }
 
-    private var hasPendingRequest: Bool {
+    var hasPendingRequest: Bool {
         latestRequest.map { $0.id != appliedRequestID } ?? false
+    }
+
+    func commitLatestSections() {
+        sections = latestSections
     }
 
     private func scheduleApply() {
@@ -180,7 +184,7 @@ final class ThreadChatListController: NSObject {
         }
     }
 
-    private static func haveSameDays(_ lhs: [ThreadChatListSection], _ rhs: [ThreadChatListSection]) -> Bool {
+    static func haveSameDays(_ lhs: [ThreadChatListSection], _ rhs: [ThreadChatListSection]) -> Bool {
         guard lhs.count == rhs.count else { return false }
         for index in lhs.indices where lhs[index].day != rhs[index].day {
             return false
@@ -211,111 +215,7 @@ final class ThreadChatListController: NSObject {
     }
 }
 
-// MARK: - Incremental updates
-
 extension ThreadChatListController {
-    private struct IncrementalPlan {
-        var deletions: [IndexPath] = []
-        var insertions: [IndexPath] = []
-        var reconfigures: [IndexPath] = []
-        var structuralCount: Int { deletions.count + insertions.count }
-
-        /// Inserted rows already have their new content.
-        mutating func record(_ diff: CollectionDifference<String>, section: Int) -> Set<Int> {
-            var insertedRows = Set<Int>()
-            for change in diff {
-                switch change {
-                case let .remove(offset, _, _):
-                    deletions.append(IndexPath(row: offset, section: section))
-                case let .insert(offset, _, _):
-                    insertions.append(IndexPath(row: offset, section: section))
-                    insertedRows.insert(offset)
-                }
-            }
-            return insertedRows
-        }
-    }
-
-    /// Applies small in-place version changes or single-end row inserts/deletes without
-    /// tearing down every visible SwiftUI cell via `reloadData()`.
-    private func tryIncrementalUpdate(wasPinned: Bool) -> Bool {
-        guard let plan = makeIncrementalPlan(wasPinned: wasPinned) else { return false }
-        applyIncrementalPlan(plan, wasPinned: wasPinned)
-        return true
-    }
-
-    private func makeIncrementalPlan(wasPinned: Bool) -> IncrementalPlan? {
-        guard Self.haveSameDays(sections, latestSections) else { return nil }
-        var plan = IncrementalPlan()
-        for sectionIndex in sections.indices {
-            let oldItems = sections[sectionIndex].items
-            let newItems = latestSections[sectionIndex].items
-            guard oldItems != newItems else { continue }
-            guard appendSectionDiff(
-                oldItems: oldItems, newItems: newItems, section: sectionIndex,
-                allowStructural: wasPinned || hasPendingRequest, into: &plan
-            ) else { return nil }
-        }
-        return plan
-    }
-
-    private func appendSectionDiff(
-        oldItems: [ThreadChatListItem],
-        newItems: [ThreadChatListItem],
-        section: Int,
-        allowStructural: Bool,
-        into plan: inout IncrementalPlan
-    ) -> Bool {
-        let oldIDs = oldItems.map(\.id)
-        let newIDs = newItems.map(\.id)
-        if oldIDs == newIDs {
-            for row in oldItems.indices where oldItems[row].version != newItems[row].version {
-                plan.reconfigures.append(IndexPath(row: row, section: section))
-            }
-            return true
-        }
-        // While scrolled up in history, structural changes rely on `reloadPreservingVisibleAnchor`
-        // so the reading position never shifts when rows arrive at either end.
-        guard allowStructural else { return false }
-        let diff = newIDs.difference(from: oldIDs)
-        guard plan.structuralCount + diff.removals.count + diff.insertions.count <= 20 else { return false }
-        let insertedRows = plan.record(diff, section: section)
-        let oldVersions = Dictionary(uniqueKeysWithValues: oldItems.map { ($0.id, $0.version) })
-        for (row, item) in newItems.enumerated() where !insertedRows.contains(row) {
-            if let oldVersion = oldVersions[item.id], oldVersion != item.version {
-                plan.reconfigures.append(IndexPath(row: row, section: section))
-            }
-        }
-        return true
-    }
-
-    private func applyIncrementalPlan(_ plan: IncrementalPlan, wasPinned: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        UIView.performWithoutAnimation {
-            if plan.deletions.isEmpty, plan.insertions.isEmpty {
-                sections = latestSections
-            } else {
-                tableView.performBatchUpdates {
-                    sections = latestSections
-                    if !plan.deletions.isEmpty { tableView.deleteRows(at: plan.deletions, with: .none) }
-                    if !plan.insertions.isEmpty { tableView.insertRows(at: plan.insertions, with: .none) }
-                }
-            }
-            if !plan.reconfigures.isEmpty {
-                let visible = Set(tableView.indexPathsForVisibleRows ?? [])
-                let visibleChanged = plan.reconfigures.filter { visible.contains($0) }
-                if !visibleChanged.isEmpty {
-                    tableView.reconfigureRows(at: visibleChanged)
-                }
-            }
-        }
-        if !plan.deletions.isEmpty || !plan.insertions.isEmpty {
-            maintainBottomAnchorIfNeeded(wasPinnedToBottom: wasPinned)
-        }
-        CATransaction.commit()
-    }
-
     /// Reloads and moves the offset so the first visible row keeps its place on screen.
     private func reloadPreservingVisibleAnchor() {
         var anchor: (id: String, screenY: CGFloat)?

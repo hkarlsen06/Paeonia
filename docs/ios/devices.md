@@ -36,7 +36,7 @@ To share a screen with motion on it, press "Del skjermen din", screenshot, and t
 
 ## Measuring smoothness
 
-Measure speed, heat and battery on `scripts/devices install --release-build`.
+Measure speed, heat and battery on `scripts/devices install --release-build` (fast incremental `-Osize` build; add `--full-release-build` when you specifically need whole-module + ThinLTO matching App Store archives).
 
 For heat in a video call, ask the developer to place the call by hand: the call screen keeps its controls up in a Paeonia that `agent-device` drove, and restarting Paeonia ends the call. Cold Harbor's Time Profiler also stops after about a second ("Device got disconnected") while an `agent-device` runner runs there. `xcrun devicectl device capture screenshot --device <udid> --destination <png>` checks the screen without a runner. Record both phones at once with `xcrun xctrace record --template 'Time Profiler' --instrument 'Activity Monitor' --instrument 'Thermal State' --instrument 'Core Animation FPS' --all-processes --time-limit 30s --device <udid> --output <scratch>/<name>.trace`.
 

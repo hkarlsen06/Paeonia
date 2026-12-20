@@ -13,9 +13,19 @@ fi
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paeonia-xcode.sh"
 
 MODE="text"
-if [ "${1:-}" = "--json" ]; then
-  MODE="json"
-fi
+EXTRA_ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json)
+      MODE="json"
+      shift
+      ;;
+    *)
+      EXTRA_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
 
 DEFAULT_HEARTBEAT_INTERVAL=20
 MIN_HEARTBEAT_INTERVAL=15
@@ -74,7 +84,8 @@ QUEUE_START="$(date +%s)"
   -configuration "$CONFIGURATION" \
   -destination "$DESTINATION" \
   ${PROVISIONING:+"$PROVISIONING"} \
-  "$ACTION" >"$LOG_FILE" 2>&1 &
+  "$ACTION" \
+  ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} >"$LOG_FILE" 2>&1 &
 XCODEBUILD_PID=$!
 xa_start_heartbeat build
 wait "$XCODEBUILD_PID"

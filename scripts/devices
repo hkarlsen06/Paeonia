@@ -5,12 +5,14 @@
 # and what to leave alone.
 #
 #   scripts/devices status                       which device is connected, and who holds it
-#   scripts/devices install [--release-build] [<device>...]
+#   scripts/devices install [--release-build|--full-release-build] [<device>...]
 #                                                build this worktree for devices, then install
 #                                                and launch on the ones named, or on every
-#                                                connected one. --release-build builds the
-#                                                optimized Release configuration, for measuring
-#                                                speed, heat or battery
+#                                                connected one. --release-build builds Release
+#                                                (-Osize) incrementally with singlefile/no-LTO
+#                                                for fast local speed, heat and battery checks;
+#                                                --full-release-build adds wholemodule + ThinLTO
+#                                                matching App Store archives
 #   scripts/devices <device> <command...>        one agent-device command on that device
 #   scripts/devices logs <device> <start> [category]
 #                                                collect its system log since <start>
@@ -184,7 +186,12 @@ cmd_status() {
 
 cmd_install() {
   local configuration=Debug
+  local extra_build_args=()
   if [[ "${1:-}" == --release-build ]]; then
+    configuration=Release
+    extra_build_args=(SWIFT_COMPILATION_MODE=singlefile SWIFT_LTO=NO)
+    shift
+  elif [[ "${1:-}" == --full-release-build ]]; then
     configuration=Release
     shift
   fi
@@ -199,7 +206,7 @@ cmd_install() {
     require_connected "$device"
   done
   XCODE_BUILD_AGENT_CONFIGURATION="$configuration" XCODE_BUILD_AGENT_DESTINATION="generic/platform=iOS" \
-    "$ROOT/scripts/xcode-build-agent.sh" | tail -1
+    "$ROOT/scripts/xcode-build-agent.sh" ${extra_build_args[@]+"${extra_build_args[@]}"} | tail -1
   local app=""
   for plist in "$HOME"/Library/Developer/Xcode/DerivedData/Paeonia-*/info.plist; do
     if [[ "$(/usr/libexec/PlistBuddy -c "Print WorkspacePath" "$plist" 2>/dev/null)" == "$ROOT/"* ]]; then

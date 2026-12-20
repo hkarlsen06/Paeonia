@@ -213,7 +213,17 @@ struct Wave1ConcurrencyCryptoBenchmarks {
         let owner = UUID()
         let partner = PerfBench.deterministicUUID(60_001)
         let couple = PerfBench.deterministicUUID(60_002)
-        let chatCache = FileThreadChatCache.shared
+        let tempDir = PerfBench.tempDirectory("SiriChats")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let chatCache = FileThreadChatCache(directoryURL: tempDir)
+        let chatService = ThreadChatService(
+            gateway: ChatTestGateway(
+                threadID: PerfBench.deterministicUUID(60_999),
+                messageID: PerfBench.deterministicUUID(60_998)
+            ),
+            cache: chatCache,
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
         let baseDate = Date(timeIntervalSince1970: 1_750_000_000)
 
         var summaries: [ThreadChatSummary] = []
@@ -290,11 +300,11 @@ struct Wave1ConcurrencyCryptoBenchmarks {
         ) {
             let snapshot = await SiriChats.snapshot(
                 for: coupleInfo,
-                preloadedMemories: memories
+                preloadedMemories: memories,
+                service: chatService
             )
             #expect(snapshot.messages.count == 800)
         }
-        await chatCache.clearAll()
         #expect(summary.iterations == 5)
     }
 }

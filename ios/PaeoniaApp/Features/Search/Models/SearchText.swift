@@ -32,7 +32,95 @@ nonisolated enum SearchText {
 
     /// Every word appears in the text, also inside another word, so "ferie" finds "sommerferie".
     static func containsEveryWord(_ words: [String], in text: String) -> Bool {
-        words.allSatisfy { text.range(of: $0, options: options) != nil }
+        for word in words where !containsWord(word, in: text) {
+            return false
+        }
+        return true
+    }
+
+    private static func containsWord(_ word: String, in text: String) -> Bool {
+        guard !word.isEmpty else { return true }
+        if let asciiResult = asciiContainsWord(word, in: text) {
+            return asciiResult
+        }
+        return text.range(of: word, options: options) != nil
+    }
+
+    private static func asciiContainsWord(_ word: String, in text: String) -> Bool? {
+        let outer = word.utf8.withContiguousStorageIfAvailable { (needle) -> Bool? in
+            for idx in 0..<needle.count where needle[idx] >= 0x80 {
+                return nil
+            }
+            let inner = text.utf8.withContiguousStorageIfAvailable { (haystack) -> Bool? in
+                asciiCaseInsensitiveContains(needle: needle, in: haystack)
+            }
+            return inner.flatMap { $0 }
+        }
+        return outer.flatMap { $0 }
+    }
+
+    /// Returns `true` on an exact ASCII case-insensitive match, `false` when `haystack` is pure
+    /// ASCII with no match, or `nil` when `haystack` has non-ASCII bytes and needs Unicode fallback.
+    private static func asciiCaseInsensitiveContains(
+        needle: UnsafeBufferPointer<UInt8>,
+        in haystack: UnsafeBufferPointer<UInt8>
+    ) -> Bool? {
+        let needleCount = needle.count
+        let haystackCount = haystack.count
+        guard needleCount <= haystackCount else {
+            return hasNonASCII(haystack, from: 0) ? nil : false
+        }
+        let first = lowercaseASCII(needle[0])
+        let lastStart = haystackCount - needleCount
+        var sawNonASCII = false
+        var idx = 0
+        while idx <= lastStart {
+            let byte = haystack[idx]
+            if byte >= 0x80 { sawNonASCII = true }
+            if lowercaseASCII(byte) == first,
+               matchesASCIISubstring(needle: needle, in: haystack, at: idx, sawNonASCII: &sawNonASCII) {
+                return true
+            }
+            idx += 1
+        }
+        if !sawNonASCII && !hasNonASCII(haystack, from: idx) {
+            return false
+        }
+        return nil
+    }
+
+    @inline(__always)
+    private static func lowercaseASCII(_ byte: UInt8) -> UInt8 {
+        (byte >= 0x41 && byte <= 0x5A) ? (byte | 0x20) : byte
+    }
+
+    @inline(__always)
+    private static func hasNonASCII(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Bool {
+        var idx = start
+        while idx < bytes.count {
+            if bytes[idx] >= 0x80 { return true }
+            idx += 1
+        }
+        return false
+    }
+
+    @inline(__always)
+    private static func matchesASCIISubstring(
+        needle: UnsafeBufferPointer<UInt8>,
+        in haystack: UnsafeBufferPointer<UInt8>,
+        at start: Int,
+        sawNonASCII: inout Bool
+    ) -> Bool {
+        var offset = 1
+        while offset < needle.count {
+            let current = haystack[start + offset]
+            if current >= 0x80 { sawNonASCII = true }
+            if lowercaseASCII(current) != lowercaseASCII(needle[offset]) {
+                return false
+            }
+            offset += 1
+        }
+        return true
     }
 
     /// The text around the first matched word, cut at word breaks, with "…" where it was cut.

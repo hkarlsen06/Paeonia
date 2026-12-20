@@ -178,14 +178,16 @@ nonisolated enum PerfBench {
             summary.name, summary.medianMs, summary.p95Ms, summary.minMs, cpuText, extra
         )
         fputs(line + "\n", stdout)
-        fflush(stdout)
-        guard let path = ProcessInfo.processInfo.environment["PAEONIA_BENCH_OUT"], !path.isEmpty else {
-            return
+        let encodedPayload: String? = (try? JSONEncoder().encode(summary)).flatMap { String(data: $0, encoding: .utf8) }
+        if let encodedPayload {
+            fputs("PERF_BENCH_JSON|\(encodedPayload)\n", stdout)
+            Attachment.record(encodedPayload, named: "perfbench-\(summary.name).json")
         }
-        guard let encoded = try? JSONEncoder().encode(summary), var payload = String(data: encoded, encoding: .utf8)
+        fflush(stdout)
+        guard let path = ProcessInfo.processInfo.environment["PAEONIA_BENCH_OUT"], !path.isEmpty,
+              let encodedPayload
         else { return }
-        payload.append("\n")
-        let bytes = Data(payload.utf8)
+        let bytes = Data((encodedPayload + "\n").utf8)
         outputLock.withLock { _ in
             let url = URL(fileURLWithPath: path)
             try? FileManager.default.createDirectory(

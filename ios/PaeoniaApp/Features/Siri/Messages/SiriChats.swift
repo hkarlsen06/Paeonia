@@ -23,8 +23,12 @@ nonisolated enum SiriChats {
     }
 
     @concurrent
-    static func snapshot(for couple: SiriCouple, preloadedMemories: [MemoryRecord]? = nil) async -> Snapshot {
-        let service = ThreadChatServiceFactory.makeDefault()
+    static func snapshot(
+        for couple: SiriCouple,
+        preloadedMemories: [MemoryRecord]? = nil,
+        service: (any ThreadChatServicing)? = nil
+    ) async -> Snapshot {
+        let service = service ?? ThreadChatServiceFactory.makeDefault()
         let summaries = await service.cachedThreadSummaries(ownerUserID: couple.ownerUserID)
             .filter { $0.coupleID == couple.coupleID && canExpose($0) }
         let marks = await service.chatReadMarks(ownerUserID: couple.ownerUserID)
