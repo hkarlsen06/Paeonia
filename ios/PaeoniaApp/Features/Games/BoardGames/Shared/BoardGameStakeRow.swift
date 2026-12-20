@@ -43,6 +43,7 @@ struct BoardGameStakeRow: View {
     let partnerName: String
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFocused: Bool
     @State private var isEditing = false
     /// A character was refused because the stake is full. The counter turns red until the text gets shorter.
@@ -51,7 +52,6 @@ struct BoardGameStakeRow: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity)
-            .animation(PaeoniaMotion.stateChange, value: isEditing)
             .onChange(of: state) { _, newState in
                 if newState != .writable {
                     isEditing = false
@@ -199,7 +199,8 @@ struct BoardGameStakeRow: View {
     // MARK: Editing
 
     private func beginEditing() {
-        isEditing = true
+        // The hint changes the height of the whole column beside a wide board.
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isEditing = true }
     }
 
     private func enforceLimit(_ text: String) {
@@ -216,7 +217,7 @@ struct BoardGameStakeRow: View {
 
     private func finishEditing() {
         guard isEditing else { return }
-        isEditing = false
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isEditing = false }
         didOverflow = false
         draft = BoardGameStake.committed(draft) ?? ""
     }

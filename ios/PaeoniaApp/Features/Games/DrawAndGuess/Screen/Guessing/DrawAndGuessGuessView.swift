@@ -188,36 +188,11 @@ struct DrawAndGuessGuessView: View {
     @ViewBuilder
     private var revealSections: some View {
         if let reveal = viewModel.reveal {
-            let transition = reduceMotion ? AnyTransition.opacity : .paeoniaRise
-            VStack(spacing: PaeoniaSpacing.space16) {
-                if timeline.titleShown {
-                    DrawAndGuessRevealTitle(
-                        title: reveal.isSolved ? .gamesDrawAndGuessRevealTitle : .gamesDrawAndGuessMissedTitle,
-                        isFocused: $isTitleFocused,
-                        solveMs: reveal.solveMs,
-                        earnedSpeedBonus: viewModel.revealEarnedSpeedBonus,
-                        animates: !timeline.wasSkipped && !reduceMotion
-                    )
-                    .transition(transition)
-                }
-                if timeline.panelShown, let score = viewModel.revealScore {
-                    DrawAndGuessScorePanel(
-                        score: score,
-                        me: viewModel.me,
-                        partner: viewModel.partner,
-                        isCounting: timeline.scoreCounting,
-                        countProgress: timeline.scoreProgress,
-                        animates: !timeline.wasSkipped && !reduceMotion,
-                        isHeldOffline: viewModel.sendState == .heldOnPhone
-                    )
-                    .transition(transition)
-                }
-                // The server has to know the round is over before it takes a reaction to it.
-                if timeline.actionsShown, reveal.isConfirmed {
-                    DrawAndGuessReactionRow(viewModel: viewModel)
-                        .transition(transition)
-                }
-            }
+            DrawAndGuessRevealRows(
+                viewModel: viewModel, timeline: timeline, reveal: reveal,
+                title: reveal.isSolved ? .gamesDrawAndGuessRevealTitle : .gamesDrawAndGuessMissedTitle,
+                isFocused: $isTitleFocused, isDrawer: false
+            )
         }
     }
 
@@ -229,20 +204,11 @@ struct DrawAndGuessGuessView: View {
             DrawAndGuessGuessActions(viewModel: viewModel, isRevealed: isRevealed)
                 .transition(.opacity)
         }
-        if isRevealed, timeline.buttonShown {
-            Button {
-                PaeoniaHaptics.gameContinued()
-                Task { await viewModel.continueFromReveal() }
-            } label: {
-                GameContinueLabel(
-                    title: viewModel.isNextTurnMine ? .gamesDrawAndGuessHandoffDraw : .gamesDrawAndGuessHandoffContinue,
-                    partnerName: viewModel.partnerName,
-                    continuation: viewModel.continuation
-                )
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .transition(reduceMotion ? .opacity : .paeoniaRise)
-            .accessibilityIdentifier("draw.reveal.continue")
+        if isRevealed {
+            DrawAndGuessContinueButton(
+                viewModel: viewModel, timeline: timeline,
+                title: viewModel.isNextTurnMine ? .gamesDrawAndGuessHandoffDraw : .gamesDrawAndGuessHandoffContinue
+            )
         }
     }
 
@@ -381,32 +347,5 @@ private struct DrawAndGuessReplayAccessibility: ViewModifier {
                     }
                 }
             }
-    }
-}
-
-/// The reveal's one headline, such as "Got it!".
-struct DrawAndGuessRevealTitle: View {
-    let title: LocalizedStringResource
-    var isFocused: AccessibilityFocusState<Bool>.Binding
-    /// How long the guess took, shown under the headline. Nil shows nothing.
-    let solveMs: Int?
-    let earnedSpeedBonus: Bool
-    let animates: Bool
-
-    var body: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Text(title)
-                .font(PaeoniaTypography.collectionHeroTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused(isFocused)
-                .accessibilityIdentifier("draw.reveal.title")
-            if let solveMs {
-                DrawAndGuessSolveTime(ms: solveMs, earnedSpeedBonus: earnedSpeedBonus, animates: animates)
-            }
-        }
     }
 }

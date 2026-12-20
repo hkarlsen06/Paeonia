@@ -50,9 +50,6 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     @Environment(\.callBubbleSource) private var overlay
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The height of the right column's rows in the wide layout.
-    @State private var wideRowsHeight: CGFloat = 0
-    @State private var wideBottomHeight: CGFloat = 0
     /// Where a board that bleeds fits, in the column's coordinates (`BoardGameGlide.space`).
     @State private var bleedSlotFrame: CGRect = .zero
 
@@ -264,49 +261,35 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     // MARK: Wide
 
     private func wide(_ proxy: GeometryProxy) -> some View {
-        let size = proxy.size
         let side = GameMetrics.squareSide(in: proxy)
-        // A tall bottom, such as a result panel on a landscape phone, would leave
-        // the rows above it no room. It then scrolls with them.
-        let scrollsBottom = GameMetrics.scrollsActions(wideBottomHeight, in: size.height)
-        let rowsHeight = wideRowsHeight + (scrollsBottom ? 0 : wideBottomHeight)
-        // Keep the players, status and actions together beside the board.
-        let columnHeight = min(size.height, rowsHeight > 0 ? rowsHeight : side)
         return HStack(alignment: .center, spacing: PaeoniaSpacing.space32) {
             board
                 .frame(width: side, height: side)
                 .partnerOverlayRegion(.playfield)
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(spacing: PaeoniaSpacing.space12) {
-                        header.partnerOverlayRegion(.boardSideHeader).boardPartnerLayout()
-                        colorRow.partnerOverlayRegion(.avoid)
-                        stakeRow.partnerOverlayRegion(.avoid)
-                        statusRow.partnerOverlayRegion(.avoid)
-                        if scrollsBottom { wideBottom }
-                    }
-                    .padding(.vertical, PaeoniaSpacing.space8)
-                    .animation(PaeoniaMotion.stateChange, value: content.stake)
-                    .animation(PaeoniaMotion.stateChange, value: content.colorChoice != nil)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideRowsHeight = $0 }
+            GameSideColumn(height: proxy.size.height) {
+                VStack(spacing: PaeoniaSpacing.space12) {
+                    header.partnerOverlayRegion(.boardSideHeader).boardPartnerLayout()
+                    colorRow.partnerOverlayRegion(.avoid)
+                    stakeRow.partnerOverlayRegion(.avoid)
+                    statusRow.partnerOverlayRegion(.avoid)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .partnerOverlayScrollContent()
-                .scrollDismissesKeyboard(.interactively)
-                if !scrollsBottom { wideBottom }
+                .padding(.vertical, PaeoniaSpacing.space8)
+            } actions: {
+                bottomStack.padding(.vertical, PaeoniaSpacing.space12)
             }
-            .frame(width: GameMetrics.sideColumnWidth(in: proxy), height: columnHeight)
+            .frame(width: GameMetrics.sideColumnWidth(in: proxy))
+            .scrollDismissesKeyboard(.interactively)
+            .animation(
+                reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow),
+                value: content.result != nil
+            )
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.partnerStatus)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.stake)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.colorChoice != nil)
         }
         .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-    }
-
-    private var wideBottom: some View {
-        bottomStack
-            .partnerOverlayRegion(.avoid)
-            .padding(.vertical, PaeoniaSpacing.space12)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideBottomHeight = $0 }
     }
 }
 

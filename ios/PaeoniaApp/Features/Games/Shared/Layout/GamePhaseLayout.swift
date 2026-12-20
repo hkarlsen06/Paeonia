@@ -43,9 +43,6 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     @State private var scrollTask: Task<Void, Never>?
     @State private var userIsReading = false
     @State private var userIsScrolling = false
-    @State private var wideBottomHeight: CGFloat = 0
-    /// The height of the scrolling rows in the wide layout.
-    @State private var wideContentHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -180,49 +177,25 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
 
     private func wide(_ proxy: GeometryProxy) -> some View {
         let side = GameMetrics.squareSide(in: proxy, heightRatio: squareHeightRatio)
-        let height = proxy.size.height
-        // A tall cluster, such as four rows of tiles on a landscape phone, would
-        // leave the rows above it no room. It then scrolls with them.
-        let scrollsBottom = GameMetrics.scrollsActions(wideBottomHeight, in: height)
-        // Keep the controls together beside the square. Tall content scrolls.
-        let rowsHeight = wideContentHeight + (scrollsBottom ? 0 : wideBottomHeight)
         let squareHeight = side * squareHeightRatio
-        let columnHeight = min(height, rowsHeight > 0 ? rowsHeight : squareHeight)
         return HStack(alignment: .center, spacing: PaeoniaSpacing.space32) {
             square(side)
                 .frame(width: side, height: squareHeight)
                 .partnerOverlayRegion(.playfield)
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(spacing: PaeoniaSpacing.space12) {
-                        header
-                        footer
-                        if scrollsBottom {
-                            measuredWideBottom
-                        }
-                    }
-                    .padding(.vertical, PaeoniaSpacing.space8)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideContentHeight = $0 }
+            GameSideColumn(height: proxy.size.height) {
+                VStack(spacing: PaeoniaSpacing.space12) {
+                    header
+                    footer
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .partnerOverlayScrollContent()
-                if !scrollsBottom {
-                    measuredWideBottom
-                        .partnerOverlayRegion(.avoid)
-                }
+                .padding(.vertical, PaeoniaSpacing.space8)
+            } actions: {
+                pinnedBottomContent.padding(.vertical, PaeoniaSpacing.space12)
             }
-            .frame(width: GameMetrics.sideColumnWidth(in: proxy), height: columnHeight)
+            .frame(width: GameMetrics.sideColumnWidth(in: proxy))
             .partnerOverlayRegion(.tools)
-            .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: columnHeight)
         }
         .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var measuredWideBottom: some View {
-        pinnedBottomContent
-            .padding(.vertical, PaeoniaSpacing.space12)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideBottomHeight = $0 }
     }
 
     private var pinnedBottom: some View {

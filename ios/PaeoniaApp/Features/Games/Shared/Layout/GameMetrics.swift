@@ -19,8 +19,10 @@ nonisolated enum GameMetrics {
     }
 
     /// Above this share the board and results need to scroll together with their actions.
+    static let maxPinnedShare: CGFloat = 0.55
+
     static func scrollsActions(_ actionsHeight: CGFloat, in height: CGFloat) -> Bool {
-        actionsHeight > height * 0.55
+        actionsHeight > height * maxPinnedShare
     }
 
     /// Leaves most of a smaller window for the board or canvas.

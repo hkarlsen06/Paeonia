@@ -66,27 +66,11 @@ struct DrawAndGuessDrawerResultView: View {
             footer
         } bottom: {
             keepDrawingButton
-            if isRevealed, timeline.buttonShown, viewModel.isPartnerChoosingNextWord {
-                Text(.gamesDrawAndGuessWaitChoosing(viewModel.partnerName))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("draw.reveal.partnerChoosing")
-            }
-            if isRevealed, timeline.buttonShown {
-                Button {
-                    PaeoniaHaptics.gameContinued()
-                    Task { await viewModel.continueFromReveal() }
-                } label: {
-                    GameContinueLabel(
-                        title: .gamesDrawAndGuessHandoffContinue,
-                        partnerName: viewModel.partnerName,
-                        continuation: viewModel.continuation
-                    )
-                }
-                .buttonStyle(PaeoniaPrimaryButtonStyle())
-                .transition(reduceMotion ? .opacity : .paeoniaRise)
-                .accessibilityIdentifier("draw.reveal.continue")
+            if isRevealed {
+                DrawAndGuessContinueButton(
+                    viewModel: viewModel, timeline: timeline, title: .gamesDrawAndGuessHandoffContinue,
+                    showsWaitingLine: viewModel.isPartnerChoosingNextWord
+                )
             }
         }
         .animation(PaeoniaMotion.stateChange, value: viewModel.isPartnerChoosingNextWord)
@@ -249,39 +233,14 @@ extension DrawAndGuessDrawerResultView {
         }
     }
 
-    @ViewBuilder
     private func revealSections(_ reveal: DrawAndGuessReveal) -> some View {
-        let transition = reduceMotion ? AnyTransition.opacity : .paeoniaRise
-        VStack(spacing: PaeoniaSpacing.space16) {
-            if timeline.titleShown {
-                DrawAndGuessRevealTitle(
-                    title: reveal.isSolved
-                        ? .gamesDrawAndGuessResultGotIt(viewModel.partnerName)
-                        : .gamesDrawAndGuessResultMissed(viewModel.partnerName),
-                    isFocused: $isTitleFocused,
-                    solveMs: reveal.solveMs,
-                    earnedSpeedBonus: viewModel.revealEarnedSpeedBonus,
-                    animates: !timeline.wasSkipped && !reduceMotion
-                )
-                .transition(transition)
-            }
-            if timeline.panelShown, let score = viewModel.revealScore {
-                DrawAndGuessScorePanel(
-                    score: score,
-                    me: viewModel.me,
-                    partner: viewModel.partner,
-                    isCounting: timeline.scoreCounting,
-                    countProgress: timeline.scoreProgress,
-                    animates: !timeline.wasSkipped && !reduceMotion,
-                    isHeldOffline: viewModel.sendState == .heldOnPhone
-                )
-                .transition(transition)
-            }
-            if timeline.actionsShown {
-                DrawAndGuessReactionRow(viewModel: viewModel)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
-            }
-        }
+        DrawAndGuessRevealRows(
+            viewModel: viewModel, timeline: timeline, reveal: reveal,
+            title: reveal.isSolved
+                ? .gamesDrawAndGuessResultGotIt(viewModel.partnerName)
+                : .gamesDrawAndGuessResultMissed(viewModel.partnerName),
+            isFocused: $isTitleFocused, isDrawer: true
+        )
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: partnersReaction)
     }
 
