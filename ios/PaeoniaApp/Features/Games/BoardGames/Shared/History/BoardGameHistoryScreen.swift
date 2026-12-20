@@ -8,16 +8,14 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
     let players: BoardGameViewModel<Board>
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             content
                 // The placeholder, a failure, the empty state and the list crossfade.
                 .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
                 .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
                 .animation(PaeoniaMotion.stateChange, value: viewModel.games.isEmpty)
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 .padding(.bottom, PaeoniaSpacing.space32)
-                .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
         .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }

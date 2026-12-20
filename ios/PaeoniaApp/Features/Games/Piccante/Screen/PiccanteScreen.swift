@@ -16,6 +16,7 @@ struct PiccanteScreen: View {
         GeometryReader { proxy in
             ScrollView {
                 content(availableHeight: max(0, proxy.size.height - PaeoniaSpacing.space20 * 2))
+                    .paeoniaReadableWidth(in: proxy)
             }
             .scrollBounceBehavior(.basedOnSize)
             .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
@@ -89,8 +90,6 @@ extension PiccanteScreen {
         .animation(PaeoniaMotion.stateChange, value: loadStage)
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.meaningfulMoment, value: phaseIdentity)
         .padding(.vertical, PaeoniaSpacing.space20)
-        .contentMargins(for: .container, edges: .horizontal)
-        .paeoniaReadableWidth()
     }
 
     @ViewBuilder fileprivate func gameContent(_ game: RemotePiccanteGame) -> some View {

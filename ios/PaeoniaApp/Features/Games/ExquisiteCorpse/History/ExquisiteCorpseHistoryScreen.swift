@@ -8,7 +8,7 @@ struct ExquisiteCorpseHistoryScreen: View {
     @ScaledMetric(relativeTo: .caption) private var columnMinimum: CGFloat = 104
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.wideContentWidth) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 header
                     .frame(maxWidth: PaeoniaSpacing.readableContentWidth, alignment: .leading)
@@ -20,10 +20,8 @@ struct ExquisiteCorpseHistoryScreen: View {
             }
             // The spinner, a failure, the empty state and the list crossfade.
             .animation(PaeoniaMotion.stateChange, value: viewModel.phase)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth(PaeoniaSpacing.wideContentWidth)
         }
         .scrollBounceBehavior(.basedOnSize)
         .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }

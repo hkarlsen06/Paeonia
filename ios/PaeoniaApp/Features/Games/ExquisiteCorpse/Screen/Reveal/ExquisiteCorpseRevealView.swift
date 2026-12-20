@@ -159,10 +159,9 @@ struct ExquisiteCorpseRevealView: View {
                     buttons
                 }
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth()
+            .paeoniaReadableWidth(in: proxy)
         }
         .scrollBounceBehavior(.basedOnSize)
         .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)

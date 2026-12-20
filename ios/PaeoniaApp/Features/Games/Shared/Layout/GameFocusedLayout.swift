@@ -27,11 +27,10 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
             ScrollView {
                 VStack(spacing: 0) {
                     content
-                        .contentMargins(for: .container, edges: .horizontal)
                         .padding(.vertical, PaeoniaSpacing.space16)
                         .frame(minHeight: fillsHeight ? max(0, proxy.size.height - barHeight) : 0, alignment: .top)
-                        .paeoniaReadableWidth(contentWidth)
-                    if scrollsBottom, Bottom.self != EmptyView.self { bar }
+                        .paeoniaReadableWidth(in: proxy, maxWidth: contentWidth)
+                    if scrollsBottom, Bottom.self != EmptyView.self { bar(in: proxy) }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -39,7 +38,7 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .modifier(BottomBar(ridesKeyboard: barRidesKeyboard) {
                 if !scrollsBottom, Bottom.self != EmptyView.self {
-                    bar
+                    bar(in: proxy)
                         .background(barBackground)
                         .paeoniaBannerBottomEdge()
                 }
@@ -47,13 +46,12 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
         }
     }
 
-    private var bar: some View {
+    private func bar(in proxy: GeometryProxy) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             bottom
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .paeoniaReadableWidth(in: proxy, maxWidth: PaeoniaSpacing.focusedContentWidth)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
     }
 }

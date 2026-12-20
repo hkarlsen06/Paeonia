@@ -21,7 +21,7 @@ struct GuessMySpotRoundDetail: View {
     }
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
             VStack(spacing: PaeoniaSpacing.space16) {
                 GuessMySpotPhotoPane(
                     image: image, failed: photoFailed, retry: loadPhoto,
@@ -39,8 +39,6 @@ struct GuessMySpotRoundDetail: View {
                 }
             }
             .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .toolbar {

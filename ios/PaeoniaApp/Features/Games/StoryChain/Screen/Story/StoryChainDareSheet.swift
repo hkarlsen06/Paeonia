@@ -14,7 +14,7 @@ struct StoryChainDareSheet: View {
     @FocusState private var isFieldFocused: Bool
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 heading
                 VStack(spacing: PaeoniaSpacing.space12) {
@@ -31,10 +31,8 @@ struct StoryChainDareSheet: View {
                 }
                 ownWordSection
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space32)
             .padding(.bottom, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)

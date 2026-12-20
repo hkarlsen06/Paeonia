@@ -28,14 +28,12 @@ struct GamesHubView: View {
     var body: some View {
         ScrollViewReader { proxy in
             PaeoniaWindowLayout { wide in
-                ScrollView {
+                PaeoniaReadableScroll(
+                    maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
+                ) {
                     sections(wide: wide)
-                        .contentMargins(for: .container, edges: .horizontal)
                         .padding(.top, PaeoniaSpacing.space16)
                         .padding(.bottom, PaeoniaSpacing.space32)
-                        .paeoniaReadableWidth(
-                            wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-                        )
                 }
                 // Keep the last row in view when a resize changes the column count.
                 // A short list at launch still grows down from the top.

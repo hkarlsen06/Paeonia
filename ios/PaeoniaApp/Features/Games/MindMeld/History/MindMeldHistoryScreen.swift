@@ -8,7 +8,7 @@ struct MindMeldHistoryScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 records
                 content
@@ -17,10 +17,8 @@ struct MindMeldHistoryScreen: View {
             .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
             .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
             .animation(PaeoniaMotion.stateChange, value: viewModel.games.isEmpty)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
         .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }

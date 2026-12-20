@@ -118,6 +118,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         let side = narrowSide(in: proxy)
         return ScrollView {
             narrowContent(side: side)
+                .paeoniaReadableWidth(in: proxy)
         }
         .scrollPosition($scrollPosition)
         .scrollBounceBehavior(.basedOnSize)
@@ -169,10 +170,8 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
             contentHeight = height
             take(contentHeight: height, side: side)
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaSpacing.space16)
-        .paeoniaReadableWidth()
     }
 
     private func wide(_ proxy: GeometryProxy) -> some View {

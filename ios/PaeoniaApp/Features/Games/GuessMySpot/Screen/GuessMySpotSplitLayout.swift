@@ -15,7 +15,7 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
     var body: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
-                ScrollView {
+                PaeoniaReadableScroll {
                     VStack(spacing: PaeoniaSpacing.space16) {
                         header
                         pane { photo }.frame(height: 180)
@@ -26,9 +26,7 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
                         bottom
                             .partnerOverlayRegion(.avoid)
                     }
-                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.vertical, PaeoniaSpacing.space12)
-                    .paeoniaReadableWidth()
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)

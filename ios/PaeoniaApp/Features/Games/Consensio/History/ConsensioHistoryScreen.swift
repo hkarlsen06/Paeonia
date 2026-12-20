@@ -10,7 +10,7 @@ struct ConsensioHistoryScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 records
                 content
@@ -19,10 +19,8 @@ struct ConsensioHistoryScreen: View {
             .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
             .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
             .animation(PaeoniaMotion.stateChange, value: viewModel.rounds.isEmpty)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
         .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
@@ -317,7 +315,7 @@ struct ConsensioHistoryDetailScreen: View {
     }
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
             VStack(spacing: PaeoniaSpacing.space24) {
                 Text(verbatim: round.subject)
                     .font(PaeoniaTypography.heroTitle)
@@ -337,9 +335,7 @@ struct ConsensioHistoryDetailScreen: View {
                 )))
                 verdict
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationBarTitleDisplayMode(.inline)

@@ -159,7 +159,7 @@ struct GamesSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PaeoniaReadableScroll {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                     GameSettingsOptions(playStyle: $playStyle, language: $language)
                         .disabled(viewModel.isSavingSettings)
@@ -169,10 +169,8 @@ struct GamesSettingsSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     GameMarkSettingsRow(viewModel: viewModel)
                 }
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 .padding(.bottom, PaeoniaSpacing.space24)
-                .paeoniaReadableWidth()
             }
             .scrollBounceBehavior(.basedOnSize)
             .background(.paeoniaBackgroundPrimary)

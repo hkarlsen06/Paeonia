@@ -121,9 +121,8 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
                     details
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
                 }
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
-                .paeoniaReadableWidth()
+                .paeoniaReadableWidth(in: proxy)
             }
             .scrollBounceBehavior(.basedOnSize)
         }

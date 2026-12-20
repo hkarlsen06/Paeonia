@@ -101,15 +101,13 @@ struct DrawAndGuessHistoryDetailScreen: View {
     private static let maxSide: CGFloat = 640
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(spacing: PaeoniaSpacing.space20) {
                 drawing
                 replayRow
                 details
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)

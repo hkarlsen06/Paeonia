@@ -8,17 +8,15 @@ struct StoryChainHistoryScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 filterPicker
                 content
             }
             // The placeholder, a failure, the empty state and the list crossfade.
             .animation(PaeoniaMotion.stateChange, value: viewModel.phase)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
         .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }

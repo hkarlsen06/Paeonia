@@ -24,7 +24,7 @@ struct MindMeldHistoryDetailScreen: View {
     let game: RemoteMindMeldHistoryGame
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
             VStack(spacing: PaeoniaSpacing.space32) {
                 Text(verbatim: headerLine)
                     .font(PaeoniaTypography.title)
@@ -34,9 +34,7 @@ struct MindMeldHistoryDetailScreen: View {
                     .accessibilityIdentifier("mindMeld.history.detail.header")
                 MindMeldTrailView(pairs: pairs, style: .detail)
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space24)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .scrollBounceBehavior(.basedOnSize)
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)

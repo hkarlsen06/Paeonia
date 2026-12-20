@@ -60,7 +60,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             if !boardBleeds, GameMetrics.isWide(proxy.size) {
                 wide(proxy)
             } else if dynamicTypeSize.isAccessibilitySize {
-                scrolling
+                scrolling(in: proxy)
             } else if boardBleeds {
                 bleeding.boardPartnerLayout()
             } else {
@@ -182,11 +182,11 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         .coordinateSpace(.named(BoardGameGlide.space))
     }
 
-    private var scrolling: some View {
+    private func scrolling(in proxy: GeometryProxy) -> some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 header
-                    .contentMargins(for: .container, edges: .horizontal)
+                    .paeoniaReadableWidth(in: proxy)
                 boardSlot
                     .aspectRatio(boardBleeds ? 1 : nil, contentMode: .fit)
                 Group {
@@ -195,7 +195,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                     stakeRow
                     if content.result != nil { bottomStack }
                 }
-                .contentMargins(for: .container, edges: .horizontal)
+                .paeoniaReadableWidth(in: proxy)
             }
             .animation(PaeoniaMotion.stateChange, value: content.stake)
             .animation(PaeoniaMotion.stateChange, value: content.colorChoice != nil)

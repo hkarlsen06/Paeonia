@@ -55,7 +55,7 @@ struct BoardMarkEditorView: View {
     }
 
     private var content: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
             VStack(spacing: PaeoniaSpacing.space24) {
                 Text(.boardGamesMarkIntro)
                     .font(PaeoniaTypography.body)
@@ -85,10 +85,8 @@ struct BoardMarkEditorView: View {
 
                 BoardMarkPreviews(color: color, style: previewStyle)
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space24)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsControls)
         }
         .scrollBounceBehavior(.basedOnSize)
