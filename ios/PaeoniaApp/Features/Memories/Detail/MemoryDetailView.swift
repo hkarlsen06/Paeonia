@@ -187,8 +187,8 @@ struct MemoryDetailView: View {
                         isShown: selection.wrappedValue == media.mediaAssetID,
                         accessibilityText: media.accessibilityText, provider: mediaImageProvider,
                         height: height, cornerRadius: 0, letterboxes: true, badgeInsets: viewport.badgeInsets,
-                        onTapImage: { mediaAssetID, _ in
-                            presentImageViewer(initialMediaAssetID: mediaAssetID, mediaItems: mediaItems)
+                        onTapImage: { mediaAssetID, image in
+                            presentImageViewer(mediaAssetID, preview: image, mediaItems: mediaItems)
                         }
                     )
                 }
@@ -329,13 +329,14 @@ extension MemoryDetailView {
     /// Opens the full-screen viewer on the tapped photo, with every photo of the memory
     /// to swipe through. Each page loads the full-resolution photo itself; the carousel
     /// only holds smaller copies. A video plays in its own viewer, so it is left out.
-    private func presentImageViewer(initialMediaAssetID: UUID?, mediaItems: [MemoryMediaSnapshot]) {
+    private func presentImageViewer(_ initialMediaAssetID: UUID?, preview: UIImage, mediaItems: [MemoryMediaSnapshot]) {
         guard let initialMediaAssetID else { return }
         let provider = mediaImageProvider
         let items = mediaItems.filter { !$0.isVideo }.map { media in
             let mediaAssetID = media.mediaAssetID
             return PaeoniaImageViewerItem(
-                id: mediaAssetID, accessibilityText: PhotoDescription.label(media.accessibilityText),
+                id: mediaAssetID, loadingPreview: mediaAssetID == initialMediaAssetID ? preview : nil,
+                accessibilityText: PhotoDescription.label(media.accessibilityText),
                 saveDataLoader: { await provider?.imageData(for: mediaAssetID, context: media.mediaContext) },
                 livePhotoClip: media.motionAssetID.map {
                     MemoryLivePhotoMotion.clip(for: $0, context: media.mediaContext)
@@ -349,10 +350,7 @@ extension MemoryDetailView {
                 )
             }
         }
-        imageViewerSelection = PaeoniaImageViewerSelection(
-            items: items,
-            initialItemID: initialMediaAssetID.uuidString
-        )
+        imageViewerSelection = PaeoniaImageViewerSelection(items: items, initialItemID: initialMediaAssetID.uuidString)
     }
 }
 

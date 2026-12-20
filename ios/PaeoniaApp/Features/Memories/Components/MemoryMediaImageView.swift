@@ -274,7 +274,7 @@ struct MemoryMediaImageView: View {
             imageViewerSelection = PaeoniaImageViewerSelection(
                 items: [
                     PaeoniaImageViewerItem(
-                        id: mediaAssetID,
+                        id: mediaAssetID, loadingPreview: image,
                         accessibilityText: PhotoDescription.label(accessibilityText),
                         saveDataLoader: { await provider.imageData(for: mediaAssetID, context: context) },
                         livePhotoClip: motionAssetID.map { MemoryLivePhotoMotion.clip(for: $0, context: context) },

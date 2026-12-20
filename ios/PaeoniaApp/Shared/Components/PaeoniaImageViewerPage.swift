@@ -3,7 +3,8 @@ import UIKit
 
 struct PaeoniaImageViewerPage: View {
     let item: PaeoniaImageViewerItem
-    let initialImage: UIImage?
+    let loadingPreview: UIImage?
+    let fadesIn: Bool
     let loader: (@Sendable () async throws -> UIImage?)?
     let isSelected: Bool
     let zoomControls: PaeoniaImageZoomController
@@ -27,7 +28,8 @@ struct PaeoniaImageViewerPage: View {
         onTap: @escaping () -> Void
     ) {
         self.item = item
-        self.initialImage = photo.image
+        self.loadingPreview = photo.loadingPreview
+        self.fadesIn = photo.image == nil && photo.loadingPreview == nil
         self.loader = photo.load
         self.isSelected = isSelected
         self.zoomControls = zoomControls
@@ -49,7 +51,7 @@ struct PaeoniaImageViewerPage: View {
                     onZoomStateChanged: onZoomStateChanged,
                     onTap: onTap,
                     // A photo the viewer was handed shows at once. One that loads fades in.
-                    fadesIn: initialImage == nil,
+                    fadesIn: fadesIn,
                     livePhoto: livePhoto
                 )
                 .accessibilityElement(children: .ignore)
@@ -68,9 +70,7 @@ struct PaeoniaImageViewerPage: View {
                     retry: { loadAttempt += 1 }
                 )
             } else {
-                ProgressView()
-                    .tint(.white.opacity(0.8))
-                    .accessibilityLabel(Text(.imageViewerLoading))
+                loading
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,6 +87,20 @@ struct PaeoniaImageViewerPage: View {
             }
         }
         .onDisappear { livePhoto?.stop() }
+    }
+
+    @ViewBuilder private var loading: some View {
+        if let loadingPreview {
+            Image(uiImage: loadingPreview)
+                .resizable()
+                .scaledToFit()
+                .accessibilityIgnoresInvertColors()
+                .accessibilityLabel(Text(.imageViewerLoading))
+        } else {
+            ProgressView()
+                .tint(.white.opacity(0.8))
+                .accessibilityLabel(Text(.imageViewerLoading))
+        }
     }
 
     private func loadImageIfNeeded() async {

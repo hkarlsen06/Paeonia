@@ -5,6 +5,9 @@ struct PaeoniaImageViewerItem: Identifiable {
     struct Photo {
         /// Shows at once, until `load` replaces it with the full photo.
         var image: UIImage?
+        /// A thumbnail to display only during a read. Saving, zoom and Retry
+        /// still depend on the original photo.
+        var loadingPreview: UIImage?
         var load: (@Sendable () async throws -> UIImage?)?
         /// The original file bytes, so Save writes the original without re-encoding.
         var saveData: (@Sendable () async throws -> Data?)?
@@ -50,6 +53,7 @@ struct PaeoniaImageViewerItem: Identifiable {
     init(
         id: String,
         image: UIImage? = nil,
+        loadingPreview: UIImage? = nil,
         accessibilityText: String? = nil,
         saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
         livePhotoClip: (@Sendable () async throws -> URL)? = nil,
@@ -58,20 +62,22 @@ struct PaeoniaImageViewerItem: Identifiable {
         self.id = id
         self.accessibilityText = accessibilityText
         self.media = .photo(Photo(
-            image: image, load: imageLoader, saveData: saveDataLoader, livePhotoClip: livePhotoClip
+            image: image, loadingPreview: loadingPreview, load: imageLoader, saveData: saveDataLoader,
+            livePhotoClip: livePhotoClip
         ))
     }
 
     init(
         id: UUID,
         image: UIImage? = nil,
+        loadingPreview: UIImage? = nil,
         accessibilityText: String? = nil,
         saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
         livePhotoClip: (@Sendable () async throws -> URL)? = nil,
         imageLoader: @escaping @Sendable () async throws -> UIImage?
     ) {
         self.init(
-            id: id.uuidString, image: image, accessibilityText: accessibilityText,
+            id: id.uuidString, image: image, loadingPreview: loadingPreview, accessibilityText: accessibilityText,
             saveDataLoader: saveDataLoader, livePhotoClip: livePhotoClip, imageLoader: imageLoader
         )
     }

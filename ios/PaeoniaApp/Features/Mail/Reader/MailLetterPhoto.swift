@@ -66,7 +66,7 @@ struct MailLetterPhoto: View {
         let mediaAssetID = mediaAssetID
         let description = String(localized: .mailReaderPhoto)
         let item = if let provider = attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared {
-            PaeoniaImageViewerItem(id: mediaAssetID, accessibilityText: description) {
+            PaeoniaImageViewerItem(id: mediaAssetID, loadingPreview: image, accessibilityText: description) {
                 guard let data = await provider.imageData(for: mediaAssetID, context: context) else { return nil }
                 return await MemoryImageDecoding.downsample(
                     data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize

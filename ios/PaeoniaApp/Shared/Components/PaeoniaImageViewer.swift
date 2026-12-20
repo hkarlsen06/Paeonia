@@ -20,7 +20,6 @@ struct PaeoniaImageViewerOverlay: View {
     @State private var failedItemIDs: Set<String> = []
     @State private var zoomControls = PaeoniaImageZoomController()
     @State private var videoTransport = PaeoniaVideoTransport()
-    @State private var controlsHeight: CGFloat = 200
     @State private var bannerCenter = PaeoniaBannerCenter()
     @State private var chromeHidden = false
     @State private var dragOffset: CGFloat = 0
@@ -147,16 +146,13 @@ struct PaeoniaImageViewerOverlay: View {
     /// At large text sizes or in a short window, controls scroll within their
     /// own space while the photo stays visible above them.
     private func controls(maxHeight: CGFloat) -> some View {
-        ScrollView {
+        PaeoniaFittingScroll(maxHeight: maxHeight) {
             PaeoniaImageViewerControls(
                 index: selectedIndex, count: items.count, zoom: zoomControls,
                 previous: { changePage(by: -1) }, next: { changePage(by: 1) }
             )
             .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(controlsHeight, maxHeight))
     }
 
     private var pages: some View {
