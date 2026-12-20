@@ -25,7 +25,10 @@ extension HomeMapLayout {
 
             // Address the card column directly when landing on the checklist.
             ScrollViewReader { proxy in
-                cardsColumn(width: columnWidth, sideMargin: screen.sideMargin)
+                cardsColumn(sideMargin: screen.sideMargin)
+                    // The map extends below the screen for the fade. Letting the
+                    // column fill that stack puts the last cards beyond a full scroll.
+                    .frame(width: columnWidth, height: max(0, screen.visibleBottom - screen.topInset))
                     .environment(\.homeScrollProxy, proxy)
                     .environment(\.homeIsMapColumn, true)
             }
@@ -50,7 +53,7 @@ extension HomeMapLayout {
         .accessibilityHidden(true)
     }
 
-    private func cardsColumn(width: CGFloat, sideMargin: CGFloat) -> some View {
+    private func cardsColumn(sideMargin: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 if !reservesMapSpace {
@@ -65,7 +68,6 @@ extension HomeMapLayout {
             .sharesHomeTileExtent()
             .padding(.vertical, PaeoniaSpacing.space16)
         }
-        .frame(width: width)
         .scrollIndicators(.hidden)
         // The bar's blur would stop in a hard line where the map starts, so the cards fade
         // out under the bar instead.
