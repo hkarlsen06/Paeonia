@@ -111,7 +111,7 @@ struct MemoriesMapEmptyPanel: View {
                 MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
             }
             .scrollBounceBehavior(.basedOnSize)
-            .onScrollNearEnd { limit.showMore(of: records.count) }
+            .onScrollNearEnd(showMore: $limit, of: records.count)
         }
         .padding([.horizontal, .top], PaeoniaSpacing.space20)
         .padding(.bottom, PaeoniaSpacing.space8)
@@ -143,7 +143,7 @@ struct MemoriesUnplacedSheet: View {
             PaeoniaReadableScroll(maxWidth: .infinity) {
                 MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
             }
-            .onScrollNearEnd { limit.showMore(of: records.count) }
+            .onScrollNearEnd(showMore: $limit, of: records.count)
             .closesOnSwipeRight { dismiss() }
             .navigationTitle(Text(.memoriesMapUnplacedTitle))
             .navigationBarTitleDisplayMode(.inline)

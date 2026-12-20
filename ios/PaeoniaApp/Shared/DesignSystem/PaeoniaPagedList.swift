@@ -6,16 +6,54 @@ import SwiftUI
 // way down. Rows of one fixed height can stay lazy, because the guess is then right.
 
 extension View {
-    /// Calls `action` once the end of the scroll content is within a screen, and again each time
-    /// the content grows while it stays that close, so the next page is built or fetched before
-    /// the person reaches it. Put it on the scroll view.
-    func onScrollNearEnd(_ action: @escaping () -> Void) -> some View {
-        onScrollGeometryChange(for: CGFloat?.self) { geometry in
-            let isNearEnd = geometry.visibleRect.maxY > geometry.contentSize.height - geometry.containerSize.height
-            return isNearEnd ? geometry.contentSize.height : nil
-        } action: { _, nearEndHeight in
-            if nearEndHeight != nil { action() }
+    /// Stay at the same point on the page when text wraps or the grid
+    /// changes column count. A short page still opens at the top.
+    func keepsReadingPosition(hasMore: Bool = false) -> some View {
+        modifier(ReadingPosition(hasMore: hasMore))
+    }
+
+    /// Build another page of rows that are already on the phone.
+    func onScrollNearEnd(showMore limit: Binding<PaeoniaPageLimit>, of total: Int) -> some View {
+        onScrollNearEnd(hasMore: limit.wrappedValue.count < total) {
+            limit.wrappedValue.showMore(of: total)
         }
+    }
+
+    /// Load the next page within a screen of the end, and again each time
+    /// the content grows while it stays that close.
+    func onScrollNearEnd(hasMore: Bool, _ action: @escaping () -> Void) -> some View {
+        keepsReadingPosition(hasMore: hasMore)
+            .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+                let remaining = geometry.contentSize.height - geometry.visibleRect.maxY
+                return remaining < geometry.containerSize.height ? geometry.contentSize.height : nil
+            } action: { _, nearEndHeight in
+                if hasMore, nearEndHeight != nil { action() }
+            }
+    }
+}
+
+nonisolated extension ScrollGeometry {
+    /// The fraction of the page already scrolled. The container already
+    /// excludes the insets, while the visible rect reaches under the bars.
+    var readingAnchor: UnitPoint? {
+        let offset = contentOffset.y + contentInsets.top
+        let travel = contentSize.height - containerSize.height
+        guard offset > 1, travel > 1 else { return nil }
+        return offset >= travel - 1 ? .bottom : UnitPoint(x: 0.5, y: offset / travel)
+    }
+}
+
+private struct ReadingPosition: ViewModifier {
+    let hasMore: Bool
+    @State private var anchor: UnitPoint?
+
+    func body(content: Content) -> some View {
+        content
+            .defaultScrollAnchor(hasMore ? nil : anchor, for: .sizeChanges)
+            .onScrollPhaseChange { _, phase, context in
+                // Appending the next page must leave the current one in place.
+                if phase == .idle { anchor = hasMore ? nil : context.geometry.readingAnchor }
+            }
     }
 }
 

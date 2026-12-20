@@ -18,7 +18,9 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
                 .padding(.bottom, PaeoniaSpacing.space32)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
+        .onScrollNearEnd(hasMore: viewModel.hasMore) {
+            Task { await viewModel.loadMoreIfNeeded() }
+        }
         .refreshable { await viewModel.load() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.boardGamesHistoryTitle))

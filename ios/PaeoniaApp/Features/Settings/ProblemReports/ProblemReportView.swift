@@ -33,7 +33,7 @@ struct ProblemReportView: View {
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space24)
         }
-        .onScrollNearEnd { historyLimit.showMore(of: viewModel.reports?.count ?? 0) }
+        .onScrollNearEnd(showMore: $historyLimit, of: viewModel.reports?.count ?? 0)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneBar(isFocused: isMessageFocused)

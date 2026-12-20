@@ -20,7 +20,6 @@ struct GamesHubView: View {
     @State private var isChangingSettings = false
     @State private var cardFrames = CardFrames()
     @State private var viewportHeight: CGFloat = 0
-    @State private var isAtEnd = false
     @State private var openedCard: (kind: GameKind, anchor: UnitPoint)?
     @State private var markEditor: BoardMarkEditorModel?
     @State private var tutorial: GameTutorial?
@@ -35,15 +34,7 @@ struct GamesHubView: View {
                         .padding(.top, PaeoniaSpacing.space16)
                         .padding(.bottom, PaeoniaSpacing.space32)
                 }
-                // Keep the last row in view when a resize changes the column count.
-                // A short list at launch still grows down from the top.
-                .defaultScrollAnchor(isAtEnd ? .bottom : nil, for: .sizeChanges)
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.y + geometry.contentInsets.top > 1
-                        && geometry.visibleRect.maxY >= geometry.contentSize.height - 1
-                } action: { _, atEnd in
-                    isAtEnd = atEnd
-                }
+                .keepsReadingPosition()
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
                 viewportHeight = height

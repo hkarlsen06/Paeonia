@@ -24,7 +24,9 @@ struct ExquisiteCorpseHistoryScreen: View {
             .padding(.bottom, PaeoniaSpacing.space32)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onScrollNearEnd { Task { await viewModel.loadMoreIfNeeded() } }
+        .onScrollNearEnd(hasMore: viewModel.hasMore) {
+            Task { await viewModel.loadMoreIfNeeded() }
+        }
         .refreshable { await viewModel.refresh() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.exquisiteCorpseHistoryTitle))

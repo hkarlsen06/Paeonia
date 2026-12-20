@@ -171,6 +171,7 @@ struct MemoriesScreen: View {
 
     private func timeline(wide: Bool) -> some View {
         let map = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
+        let ids = memoryIDs
         let animation = reduceMotion ? nil : PaeoniaMotion.stateChange
         return PaeoniaReadableScroll(
             maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
@@ -185,10 +186,10 @@ struct MemoriesScreen: View {
             // Stories and placed game rounds can arrive after the memories themselves.
             .animation(animation, value: stories?.stories.isEmpty == false)
             .animation(animation, value: map.placed.isEmpty)
-            .animation(animation, value: memoryIDs)
+            .animation(animation, value: ids)
             .padding(.bottom, PaeoniaSpacing.space32)
         }
-        .onScrollNearEnd { memoryLimit.showMore(of: memoryIDs.count) }
+        .onScrollNearEnd(showMore: $memoryLimit, of: ids.count)
         .refreshable { await viewModel.refresh() }
     }
 

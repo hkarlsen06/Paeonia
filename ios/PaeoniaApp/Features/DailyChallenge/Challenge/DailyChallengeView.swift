@@ -84,7 +84,7 @@ struct DailyChallengeScreen: View {
                 // Leave room above the floating tab bar.
                 .padding(.bottom, PaeoniaSpacing.sectionSpacing)
             }
-            .onScrollNearEnd { recentLimit.showMore(of: content.recent.count) }
+            .onScrollNearEnd(showMore: $recentLimit, of: content.recent.count)
             .refreshable { await refresh() }
             .task(id: focusedQuestionIDs.wrappedValue) {
                 await focusQuestionIfNeeded(proxy)
