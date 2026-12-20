@@ -152,16 +152,23 @@ extension PairedHomeView {
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: usesMapHeader)
+        // Rotating across the column breakpoint replaces the scroll view.
+        // Give the new one the same place on the page, before it appears.
+        .defaultScrollAnchor(reading?.anchor, for: .initialOffset)
+        .defaultScrollAnchor(reading?.anchor, for: .sizeChanges)
         .onPreferenceChange(HomeIsCoveredKey.self) { covered in
             headerUnderSheet = covered ? usesMapHeader : nil
         }
         .onScrollPhaseChange { _, phase, context in
-            let geometry = context.geometry
-            if phase == .idle, geometry.contentOffset.y + geometry.contentInsets.top <= 1 {
+            let anchor = context.geometry.readingAnchor
+            if phase == .idle, anchor == nil {
                 reading = nil
-            } else if reading == nil {
+                return
+            }
+            if reading == nil {
                 reading = HomeReadingPosition(usesMapHeader: usesMapHeader, popUps: shownPopUps)
             }
+            if phase == .idle { reading?.anchor = anchor }
         }
         .toolbar {
             if !drawsOwnHeader {
@@ -307,6 +314,7 @@ extension PairedHomeView {
 private struct HomeReadingPosition {
     let usesMapHeader: Bool
     let popUps: [HomePopUpCard]
+    var anchor: UnitPoint?
 }
 
 /// A second unread row, a locked question or another planned call can change
