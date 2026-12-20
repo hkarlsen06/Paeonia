@@ -109,6 +109,10 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             .accessibilityHidden(true)
 
             textBlock
+                // The prompt can wrap to more lines than its placeholder. Reveal the
+                // words and action together in their new positions as the card grows.
+                .id(isLoading)
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
         // Grid cards can fill their row's height, with extra room at the bottom.
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
