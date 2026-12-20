@@ -155,6 +155,25 @@ struct HomeMapCouple {
     let currentCoordinate: CLLocationCoordinate2D
     let partnerCoordinate: CLLocationCoordinate2D
     let partnerWasStaleAtLastRefresh: Bool
+    /// Cached once per coordinate pair so 120 Hz camera ticks never allocate `CLLocation` objects.
+    let isNear: Bool
+
+    init(
+        current: LocationPoint,
+        partner: LocationPoint,
+        currentCoordinate: CLLocationCoordinate2D,
+        partnerCoordinate: CLLocationCoordinate2D,
+        partnerWasStaleAtLastRefresh: Bool
+    ) {
+        self.current = current
+        self.partner = partner
+        self.currentCoordinate = currentCoordinate
+        self.partnerCoordinate = partnerCoordinate
+        self.partnerWasStaleAtLastRefresh = partnerWasStaleAtLastRefresh
+        self.isNear = CLLocation(latitude: currentCoordinate.latitude, longitude: currentCoordinate.longitude)
+            .distance(from: CLLocation(latitude: partnerCoordinate.latitude, longitude: partnerCoordinate.longitude))
+            < CoupleMapFraming.minimumSpanMeters / CoupleMapFraming.paddingFactor
+    }
 
     /// Close enough that the map shows one city, so both avatars sit side by side in the middle.
     /// Within a stone's throw on fresh places. A place from a day ago or more says nothing about now,
@@ -167,12 +186,6 @@ struct HomeMapCouple {
                 capturedAt: partner.capturedAt, now: now, wasStaleAtLastRefresh: partnerWasStaleAtLastRefresh
             ) == .stale
         )
-    }
-
-    var isNear: Bool {
-        CLLocation(latitude: currentCoordinate.latitude, longitude: currentCoordinate.longitude)
-            .distance(from: CLLocation(latitude: partnerCoordinate.latitude, longitude: partnerCoordinate.longitude))
-            < CoupleMapFraming.minimumSpanMeters / CoupleMapFraming.paddingFactor
     }
 }
 

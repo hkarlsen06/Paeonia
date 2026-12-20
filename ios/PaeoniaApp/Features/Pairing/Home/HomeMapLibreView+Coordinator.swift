@@ -259,11 +259,31 @@ extension HomeMapLibreView {
     }
 }
 
+/// The clamped map fade-in state during the first half of the launch intro. Once `progress`
+/// reaches `1`, it stays unchanged for the rest of the flight and every later pan or zoom.
+struct HomeMapIntroFade: Equatable {
+    let progress: Double
+    let fromPreview: Bool
+}
+
 /// The projection the map last drew. A class, so a new one each frame updates only the
 /// views that read it.
 @Observable
 final class HomeMapCamera {
     var projection: HomeMapProjection?
+    var introFade: HomeMapIntroFade?
+
+    func update(_ next: HomeMapProjection?) {
+        if projection != next {
+            projection = next
+        }
+        let nextFade = next.map {
+            HomeMapIntroFade(progress: min(1, $0.introProgress * 2), fromPreview: $0.introFromPreview)
+        }
+        if introFade != nextFade {
+            introFade = nextFade
+        }
+    }
 }
 
 /// The points under the portraits during the intro, and the displayed positions after it.

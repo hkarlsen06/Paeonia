@@ -31,7 +31,7 @@ extension LiveSyncCoordinator {
         guard let session = runningSession else {
             return
         }
-        for (index, feed) in feeds.enumerated() {
+        for (index, feed) in resolvedFeeds().enumerated() {
             guard let topics = feed.activation.topics else {
                 continue
             }
@@ -50,7 +50,7 @@ extension LiveSyncCoordinator {
         guard let session = runningSession, !touched.isEmpty else {
             return
         }
-        for (index, feed) in feeds.enumerated() {
+        for (index, feed) in resolvedFeeds().enumerated() {
             guard let topics = feed.activation.topics, !topics.isDisjoint(with: touched) else {
                 continue
             }
@@ -65,7 +65,7 @@ extension LiveSyncCoordinator {
         guard scopedTasks[index] == nil else {
             return
         }
-        let feed = feeds[index]
+        let feed = resolvedFeeds()[index]
         let live = live
         let previous = retiredTasks[index]
         scopedTasks[index] = Task.detached {
@@ -99,7 +99,7 @@ extension LiveSyncCoordinator {
             return
         }
         lingerTimers[index] = nil
-        guard let topics = feeds[index].activation.topics,
+        guard let topics = resolvedFeeds()[index].activation.topics,
               topics.isDisjoint(with: heldTopics),
               let task = scopedTasks.removeValue(forKey: index)
         else {

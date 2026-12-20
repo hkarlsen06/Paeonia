@@ -47,7 +47,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @State private var flights = HeartFlights()
     /// Changes on every frame the camera moves, so only the views that place things on the
     /// map read it, not this body.
-    @State private var camera = HomeMapCamera()
+    @State var camera = HomeMapCamera()
     @State private var mapLocations: HomeMapLocations?
     @State var markerMeasurements = StoryMarkerMeasurements()
     @State var explorer = HomeMapExplorer()
@@ -251,28 +251,15 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// The heart between the avatars when they sit together, and the hearts flying between them.
     private func heartLayer(_ couple: HomeMapCouple, _ screen: HomeMapScreen) -> some View {
         band(couple, screen) { metrics in
-            let points = points(couple, metrics)
-            let markers = drawsAppleMap ? appleMotion.frame?.markers : mapProjection?.markers
-            // During a crossing the space for the heart closes before it
-            // opens on the other side. Keep the portraits clear.
-            let room = (points.separation - avatarSize) / HomeStoriesStrip.heartGap
-            let heartOpacity = markers.map { $0.heart * min(1, max(0, room)) } ?? (couple.isNear ? 1 : rowHeartFade)
-            if heartOpacity > 0, hearts != nil {
-                let middle = CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
-                // Together, the bar leaves the distance out and this heart says it, so VoiceOver
-                // hears it here. A day-old place stops reading as together while the screen stays open.
-                TimelineView(.everyMinute) { context in
-                    togetherHeart
-                        .accessibilityValue(couple.isTogether(at: context.date)
-                            ? Text(.homeMapTogetherAccessibility) : Text(verbatim: ""))
-                        .accessibilityIdentifier("home.map.heart")
-                }
-                .opacity(metrics.avatarOpacity(at: middle) * heartOpacity)
-                .position(middle)
-                .allowsHitTesting(couple.isNear)
-            }
-            KissLayer(start: points.own, end: points.partner, tapKisses: flights.kisses)
-                .allowsHitTesting(false)
+            let endpoints = HomeMapEndpointCache(
+                waiting: waitingPoints(metrics), landing: landingPoints(couple, metrics)
+            )
+            HomeMapHeartOverlay(
+                couple: couple, metrics: metrics, endpoints: endpoints, avatarSize: avatarSize,
+                hasHearts: hearts != nil, drawsAppleMap: drawsAppleMap, reduceMotion: reduceMotion,
+                previewedMap: previewedMap, camera: camera, appleMotion: appleMotion,
+                explorer: explorer, flights: flights, heart: togetherHeart
+            )
         }
     }
 
@@ -306,7 +293,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     private func retainMapLocations() {
         guard case let .ready(current, partner, _) = mapState else {
             mapLocations = nil
-            camera.projection = nil
+            camera.update(nil)
             keepsAppleMap = false
             return
         }
@@ -335,7 +322,10 @@ extension HomeMapLayout {
             .padding(.leading, -screen.mapBleed.width)
             .padding(.trailing, -screen.mapTrailingBleed)
             .padding(.top, -screen.mapBleed.height)
-            .opacity(mapOpacity(couple))
+            .modifier(HomeMapIntroOpacity(
+                camera: camera, drawsAppleMap: drawsAppleMap, hasCouple: couple != nil,
+                tilesAvailable: mapTiles.tiles == .available, reduceMotion: reduceMotion, previewedMap: previewedMap
+            ))
 
             if couple != nil {
                 mapControls(metrics)
@@ -378,7 +368,7 @@ extension HomeMapLayout {
         }
         .onAppear {
             keepsAppleMap = true
-            camera.projection = nil
+            camera.update(nil)
             explorer.detach()
         }
         .onDisappear { appleMotion.stop() }
@@ -404,7 +394,7 @@ extension HomeMapLayout {
                 let projection = projection.offsetBy(screen.pageOffset)
                 guard camera.projection != projection else { return }
                 let landed = camera.projection?.introProgress != 1 && projection.introProgress == 1
-                camera.projection = projection
+                camera.update(projection)
                 if landed {
                     previewedMap = false
                     retainMapLocations()

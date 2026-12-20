@@ -58,7 +58,7 @@ private actor LocalPrivacyPurgeQueue {
 
 actor LocalPrivacyPurgeService: LocalPrivacyPurging {
     private let recordStore: any LocalPrivacyRecordPurging
-    private let privateContentPurger: any LocalPrivateContentPurging
+    private var privateContentPurgerStorage: (any LocalPrivateContentPurging)?
     private let entityIndex: any SiriEntityIndexClearing
     private let retryStore: any LocalPrivacyPurgeRetryStoring
     private let retryDelay: Duration
@@ -73,7 +73,7 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
 
     init(
         recordStore: any LocalPrivacyRecordPurging,
-        privateContentPurger: any LocalPrivateContentPurging = LiveLocalPrivateContentPurger(),
+        privateContentPurger: (any LocalPrivateContentPurging)? = nil,
         entityIndex: any SiriEntityIndexClearing = SiriEntityIndexer.shared,
         retryStore: any LocalPrivacyPurgeRetryStoring = UserDefaultsLocalPrivacyPurgeRetryStore.shared,
         retryDelay: Duration = .seconds(30),
@@ -81,12 +81,21 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
         automaticallyRetry: Bool = true
     ) {
         self.recordStore = recordStore
-        self.privateContentPurger = privateContentPurger
+        self.privateContentPurgerStorage = privateContentPurger
         self.entityIndex = entityIndex
         self.retryStore = retryStore
         self.retryDelay = retryDelay
         self.spotlightDeadline = spotlightDeadline
         self.automaticallyRetry = automaticallyRetry
+    }
+
+    private func resolvedPrivateContentPurger() -> any LocalPrivateContentPurging {
+        if let privateContentPurgerStorage {
+            return privateContentPurgerStorage
+        }
+        let purger = LiveLocalPrivateContentPurger()
+        privateContentPurgerStorage = purger
+        return purger
     }
 
     @discardableResult
@@ -114,7 +123,7 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
             persisted = false
         }
 
-        await privateContentPurger.purge(ownerUserID: ownerUserID, scope: scope)
+        await resolvedPrivateContentPurger().purge(ownerUserID: ownerUserID, scope: scope)
         await MainActor.run {
             SiriAppContext.shared.messageDraft = nil
             SiriAppContext.shared.dailyChallenge = nil
@@ -161,7 +170,7 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
             do {
                 switch step {
                 case .files(let group):
-                    try await privateContentPurger.removePrivateFiles(
+                    try await resolvedPrivateContentPurger().removePrivateFiles(
                         group, ownerUserID: request.ownerUserID, scope: scope
                     )
                 case .records:

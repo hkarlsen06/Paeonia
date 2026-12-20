@@ -18,51 +18,25 @@ extension HomeMapLayout {
         own: AnyView, partner: AnyView, couple: HomeMapCouple?, screen: HomeMapScreen
     ) -> some View {
         band(couple, screen) { metrics in
-            let points = points(couple, metrics)
-            // On a short map there is no room to go around each other
-            // when the two change sides. Pass the partner behind you.
-            let scale = drawsAppleMap ? 1 : mapProjection?.markers?.scale ?? 1
-            let behind = min(1, max(0, points.separation / max(avatarSize * scale, 1) - 0.35))
-            own.scaleEffect(scale).opacity(metrics.avatarOpacity(at: points.own))
-                .position(points.own)
-                .zIndex(1)
-            partner.scaleEffect(scale).opacity(metrics.avatarOpacity(at: points.partner) * behind)
-                .environment(\.partnerStatusEdge, points.partnerOuterEdge)
-                .environment(\.storyMarkerLabelOpacity, labelOpacity(points, metrics, scale: scale))
-                .position(points.partner)
+            let endpoints = HomeMapEndpointCache(
+                waiting: waitingPoints(metrics),
+                landing: couple.map { landingPoints($0, metrics) }
+            )
+            HomeMapAvatarsOverlay(
+                own: own,
+                partner: partner,
+                hasCouple: couple != nil,
+                metrics: metrics,
+                endpoints: endpoints,
+                avatarSize: avatarSize,
+                drawsAppleMap: drawsAppleMap,
+                reduceMotion: reduceMotion,
+                previewedMap: previewedMap,
+                camera: camera,
+                appleMotion: appleMotion,
+                explorer: explorer
+            )
         }
-    }
-
-    /// Tall labels can cross even when the portraits have room to pass.
-    /// Fade the ones behind the other marker as their edges meet.
-    private func labelOpacity(_ points: HomeMapAvatarPoints, _ metrics: HomeMapMetrics, scale: CGFloat) -> Double {
-        let width = min(metrics.avatarBounds.width, 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8)
-        let height = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
-        let overlap = min(
-            width * scale - abs(points.own.x - points.partner.x),
-            height * scale - abs(points.own.y - points.partner.y)
-        )
-        return min(1, max(0, 1 - overlap / max(1, avatarSize * scale / 2)))
-    }
-
-    /// Follow the camera's current projection instead of animating to its destination.
-    /// Without the intro, before the map's first frame, use the same math that places the map.
-    /// While tiles are offline the intro still runs. Showing the destination
-    /// before its first frame would send both portraits back to the start.
-    func points(_ couple: HomeMapCouple?, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
-        guard let couple else { return waitingPoints(metrics) }
-        if reduceMotion && explorer.start == nil { return landingPoints(couple, metrics) }
-        if drawsAppleMap {
-            if let markers = appleMotion.frame?.markers { return markers.points.clamped(to: metrics.avatarBounds) }
-            return previewedMap ? waitingPoints(metrics) : landingPoints(couple, metrics)
-        }
-        guard let mapProjection, mapProjection.introProgress > 0 else { return waitingPoints(metrics) }
-        if mapProjection.introProgress < 1 {
-            return introPoints(mapProjection.points, couple, metrics, mapProjection)
-        }
-        guard let points = mapProjection.markers?.points else { return landingPoints(couple, metrics) }
-        // A person exploring can take a portrait past the edge, then bring it back.
-        return explorer.start == nil ? points.clamped(to: metrics.avatarBounds) : points
     }
 
     /// Work from the same projection as the camera. Keep its positions in
@@ -82,27 +56,6 @@ extension HomeMapLayout {
         return HomeMapMarkers(
             points: pinned.offsetBy(metrics.screen.mapBleed), heart: couple.isNear ? 1 : 0, scale: min(1, scale)
         )
-    }
-
-    func introPoints(
-        _ raw: HomeMapAvatarPoints,
-        _ couple: HomeMapCouple,
-        _ metrics: HomeMapMetrics,
-        _ projection: HomeMapProjection
-    ) -> HomeMapAvatarPoints {
-        // The map carries the avatars to where they land, so only a start the camera could
-        // not reach is left to make up.
-        let end = landingPoints(couple, metrics)
-        let points = raw.duringIntro(
-            rawStart: projection.introStart,
-            waiting: waitingPoints(metrics),
-            rawEnd: end,
-            end: end,
-            progress: projection.introProgress
-        )
-        // The endpoints already allow for both markers. Reapplying a left/right
-        // spacing rule mid-turn flips them the instant one passes the other.
-        return points.kept(inside: metrics.avatarBounds)
     }
 
     /// Where the map's intro takes the avatars from and to, in the map view's points.
@@ -176,26 +129,7 @@ extension HomeMapLayout {
         )
     }
 
-    /// Faint while it previews the world, once it has loaded, so it fades in instead of
-    /// appearing. The map fades in over the first half of the intro, from the preview's
-    /// faintness when it showed the world.
-    func mapOpacity(_ couple: HomeMapCouple?) -> Double {
-        guard !drawsAppleMap else { return 1 }
-        guard couple != nil else { return mapTiles.tiles == .available ? Self.previewOpacity : 0 }
-        guard !reduceMotion else { return 1 }
-        let start = mapProjection?.introFromPreview ?? previewedMap ? Self.previewOpacity : 0
-        guard let mapProjection else { return start }
-        return start + (1 - start) * min(1, mapProjection.introProgress * 2)
-    }
-
     static var previewOpacity: Double { 0.5 }
-
-    /// Apart, the heart that sat between the avatars in the row stays between them as the
-    /// map flies in from the world preview, and fades out over the start of the flight.
-    var rowHeartFade: Double {
-        guard !drawsAppleMap, !reduceMotion, mapProjection?.introFromPreview ?? previewedMap else { return 0 }
-        return max(0, 1 - (mapProjection?.introProgress ?? 0) * 3)
-    }
 
     private func separated(
         _ points: HomeMapAvatarPoints, isNear: Bool, in metrics: HomeMapMetrics

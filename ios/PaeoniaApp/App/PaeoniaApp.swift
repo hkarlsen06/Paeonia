@@ -243,9 +243,14 @@ private struct LaunchedRoot {
 
     init(usesClerk: Bool) {
         if usesClerk {
-            AppStoragePrivacy.prepare()
-            WidgetPrivacyMigration.prepare()
-            try? DataExportWorkspace.purge()
+            // One-flag preference migration stays synchronous before any private preference read;
+            // filesystem sweeps run off the main thread so `PaeoniaApp.init` does not block UIKit.
+            try? AppPrivatePreferences.migrate(in: .standard)
+            Task.detached(priority: .utility) {
+                AppStoragePrivacy.prepareBackgroundWork()
+                WidgetPrivacyMigration.prepare()
+                try? DataExportWorkspace.purge()
+            }
         }
         let sessionIsActive: (@MainActor () -> Bool?)? = usesClerk ? PaeoniaApp.clerkSessionIsActive : nil
         let appleIsLinked: (@MainActor () async -> Bool)? = usesClerk ? ClerkSignInMethodLinker.appleIsLinked : nil
@@ -265,7 +270,9 @@ private struct LaunchedRoot {
         // A push that starts the partner's game activity launches the app in the background.
         LiveActivityTokenService.shared.resumeAfterLaunch()
         if #available(iOS 27.3, *) {
-            PaeoniaChatShortcuts.updateAppShortcutParameters()
+            Task.detached(priority: .utility) {
+                PaeoniaChatShortcuts.updateAppShortcutParameters()
+            }
         }
     }
 }

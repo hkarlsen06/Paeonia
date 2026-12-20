@@ -146,6 +146,9 @@ struct KissLayer: View {
     /// Whether the low-frequency ambient heart drifts between the avatars too. The
     /// small heart row leaves it out.
     var showsAmbient = true
+    /// Optional dynamic endpoints read only while a kiss is actively flying, so idle
+    /// `KissLayer` never subscribes to 120 Hz map camera updates.
+    var liveEndpoints: (() -> (start: CGPoint, end: CGPoint))?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.callScreenCoversApp) private var callScreenCoversApp
@@ -168,12 +171,13 @@ struct KissLayer: View {
         if !reduceMotion {
             TimelineView(.animation(minimumInterval: nil, paused: isIdle)) { context in
                 let now = context.date
+                let endpoints = (!isIdle ? liveEndpoints?() : nil) ?? (start, end)
                 ZStack {
-                    if showsAmbient, let state = ambientState(at: now) {
+                    if showsAmbient, let state = ambientState(at: now, start: endpoints.start, end: endpoints.end) {
                         heart(state)
                     }
                     ForEach(tapKisses) { kiss in
-                        if let state = tapState(kiss, at: now) {
+                        if let state = tapState(kiss, at: now, start: endpoints.start, end: endpoints.end) {
                             heart(state)
                         }
                     }
@@ -222,7 +226,7 @@ struct KissLayer: View {
         return AmbientFlight(plan: plan, slotStart: Double(slot) * slotPeriod, startOffset: startOffset)
     }
 
-    private func ambientState(at date: Date) -> KissMath.State? {
+    private func ambientState(at date: Date, start: CGPoint, end: CGPoint) -> KissMath.State? {
         let time = date.timeIntervalSinceReferenceDate
         let flight = Self.ambientFlight(slot: Int(floor(time / Self.slotPeriod)))
         let phase = time - flight.slotStart
@@ -234,7 +238,7 @@ struct KissLayer: View {
         return KissMath.state(plan: flight.plan, start: start, end: end, progress: progress)
     }
 
-    private func tapState(_ kiss: TapKiss, at date: Date) -> KissMath.State? {
+    private func tapState(_ kiss: TapKiss, at date: Date, start: CGPoint, end: CGPoint) -> KissMath.State? {
         let elapsed = date.timeIntervalSince(kiss.bornAt)
         guard elapsed >= 0, elapsed <= kiss.plan.flightDuration else {
             return nil

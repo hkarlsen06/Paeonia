@@ -27,17 +27,37 @@ final class LiveCommunicationCallSystem: CallSystem {
     }
 
     /// The Paeonia mark on the system call screen's button that opens the app. The system uses
-    /// only the alpha, on a square of 40 points.
+    /// only the alpha, on a square of 40 points. Cached on disk per app build so cold launch
+    /// reads ~1.5 KB instead of rasterizing and PNG-encoding on the main thread every launch.
     private static func iconTemplate() -> Data? {
+        let cacheURL = iconTemplateCacheURL()
+        if let cacheURL, let cached = try? Data(contentsOf: cacheURL), !cached.isEmpty {
+            return cached
+        }
         let mark = UIImage(resource: .paeoniaMark)
         let side: CGFloat = 120
         let width = side * 0.9
         let height = width * mark.size.height / mark.size.width
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
+        let png = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
             mark.draw(in: CGRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height))
         }
+        if let cacheURL, !png.isEmpty {
+            Task.detached(priority: .utility) {
+                try? png.write(to: cacheURL, options: .atomic)
+            }
+        }
+        return png
+    }
+
+    private static func iconTemplateCacheURL() -> URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "0"
+        let safeVersion = version.replacingOccurrences(of: "/", with: "_")
+        return caches.appending(path: "call-icon-template-\(safeVersion).png")
     }
 
     func start(delegate: any CallSystemDelegate) {

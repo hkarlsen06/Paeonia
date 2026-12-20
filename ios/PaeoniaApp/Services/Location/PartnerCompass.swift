@@ -7,29 +7,34 @@ final class PartnerCompass: NSObject {
     private(set) var heading: Double?
     private(set) var coordinate: CLLocationCoordinate2D?
 
-    @ObservationIgnored private let manager = CLLocationManager()
+    @ObservationIgnored private var managerStorage: CLLocationManager?
     @ObservationIgnored private weak var referenceBody: (any CLBodyIdentifiable)?
     @ObservationIgnored private var isRequested = false
     @ObservationIgnored private var isRunning = false
 
-    override init() {
-        super.init()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.distanceFilter = 10
-        manager.headingFilter = 1
+    private func resolvedManager() -> CLLocationManager {
+        if let managerStorage { return managerStorage }
+        let created = CLLocationManager()
+        created.delegate = self
+        created.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        created.distanceFilter = 10
+        created.headingFilter = 1
+        managerStorage = created
+        return created
     }
 
     /// Reuse the map's existing native view to align north with the top of the interface.
     func setReferenceBody(_ body: any CLBodyIdentifiable) {
         referenceBody = body
-        if isRunning { manager.headingBody = body }
+        if isRunning { managerStorage?.headingBody = body }
     }
 
     func start() {
         isRequested = true
-        guard !isRunning, CLLocationManager.headingAvailable(),
-              manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways
+        guard !isRunning, CLLocationManager.headingAvailable() else { return }
+        let manager = resolvedManager()
+        guard manager.authorizationStatus == .authorizedWhenInUse
+            || manager.authorizationStatus == .authorizedAlways
         else { return }
         isRunning = true
         manager.headingBody = referenceBody
@@ -41,19 +46,20 @@ final class PartnerCompass: NSObject {
     func stop() {
         isRequested = false
         isRunning = false
-        manager.stopUpdatingHeading()
-        manager.stopUpdatingLocation()
-        manager.headingBody = nil
+        managerStorage?.stopUpdatingHeading()
+        managerStorage?.stopUpdatingLocation()
+        managerStorage?.headingBody = nil
         heading = nil
         coordinate = nil
     }
 }
 
 extension PartnerCompass: CLLocationManagerDelegate {
-    nonisolated func locationManagerDidChangeAuthorization(_: CLLocationManager) {
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
         Task { @MainActor in
             guard isRequested else { return }
-            if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+            if status == .authorizedWhenInUse || status == .authorizedAlways {
                 start()
             } else {
                 stop()

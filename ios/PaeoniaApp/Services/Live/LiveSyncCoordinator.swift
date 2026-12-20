@@ -39,7 +39,8 @@ nonisolated protocol LiveSyncCoordinating: Actor {
 }
 
 actor LiveSyncCoordinator: LiveSyncCoordinating {
-    let feeds: [any LiveFeed]
+    private var feedsStorage: [any LiveFeed]?
+    private let feedsFactory: @Sendable () -> [any LiveFeed]
     let live: LiveQueryService
     /// How long a `whileNeeded` feed keeps running after its last topic goes away.
     /// Switching back to a tab within this time costs no new subscription.
@@ -72,17 +73,39 @@ actor LiveSyncCoordinator: LiveSyncCoordinating {
     }
 
     init(feeds: [any LiveFeed], live: LiveQueryService, lingerDelay: Duration = .seconds(30)) {
-        self.feeds = feeds
+        self.feedsStorage = feeds
+        self.feedsFactory = { feeds }
         self.live = live
         self.lingerDelay = lingerDelay
     }
 
+    init(
+        feedsFactory: @escaping @Sendable () -> [any LiveFeed],
+        live: LiveQueryService,
+        lingerDelay: Duration = .seconds(30)
+    ) {
+        self.feedsStorage = nil
+        self.feedsFactory = feedsFactory
+        self.live = live
+        self.lingerDelay = lingerDelay
+    }
+
+    func resolvedFeeds() -> [any LiveFeed] {
+        if let feedsStorage {
+            return feedsStorage
+        }
+        let created = feedsFactory()
+        feedsStorage = created
+        return created
+    }
+
     /// The coordinator the app uses: the feeds registered in `LiveFeedRegistry`
-    /// on the shared ConvexMobile connection. It follows `LiveFeedDemand.shared`.
+    /// on the shared ConvexMobile connection. Feeds build lazily on first `start`
+    /// so `PaeoniaApp.init` does not instantiate all ~20 feeds and file caches before UIKit starts.
     @MainActor
     static func makeDefault() -> LiveSyncCoordinator {
         let coordinator = LiveSyncCoordinator(
-            feeds: LiveFeedRegistry.makeFeeds(stores: PaeoniaSyncServiceDefaults.makeStores()),
+            feedsFactory: { LiveFeedRegistry.makeFeeds(stores: PaeoniaSyncServiceDefaults.makeStores()) },
             live: LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
         )
         LiveFeedDemand.shared.attach { event in await coordinator.apply(event) }
@@ -106,7 +129,7 @@ actor LiveSyncCoordinator: LiveSyncCoordinating {
 
         runningSession = session
         let live = live
-        tasks = feeds.compactMap { feed in
+        tasks = resolvedFeeds().compactMap { feed in
             guard feed.activation.topics == nil else {
                 return nil
             }

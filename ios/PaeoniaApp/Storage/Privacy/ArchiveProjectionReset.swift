@@ -60,6 +60,7 @@ nonisolated enum ArchiveProjectionReset {
             }
             context.delete(operation)
         }
+        PendingSyncOperationCache.invalidate(container: context.container, ownerUserID: owner)
     }
 
     /// The pin holds the unsent fix. Remove older builds' duplicate coordinates

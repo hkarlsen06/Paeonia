@@ -17,8 +17,14 @@ nonisolated enum AppStoragePrivacy {
     ]
 
     static func prepare() {
-        try? PrivateMediaWorkspace.purge()
         try? AppPrivatePreferences.migrate(in: .standard)
+        prepareBackgroundWork()
+    }
+
+    /// Filesystem sweeps safe to run off the main thread during launch so `PaeoniaApp.init`
+    /// never blocks UIKit initialization with 28+ directory stats.
+    static func prepareBackgroundWork() {
+        try? PrivateMediaWorkspace.purge()
         prepareFiles(in: .applicationSupportDirectory)
     }
 

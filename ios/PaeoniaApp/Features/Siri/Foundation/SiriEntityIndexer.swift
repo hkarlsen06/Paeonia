@@ -84,8 +84,8 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
             .threadChat, .stories, .dailyChallenge, .topics
         )
         observation = Task { [weak self] in
-            // Let cold launch render its first frames before starting Spotlight scans.
-            try? await Task.sleep(for: .seconds(2))
+            // Let cold launch and the Home map intro settle before starting Spotlight scans.
+            try? await Task.sleep(for: .milliseconds(3_500))
             guard !Task.isCancelled else { return }
             await self?.refresh()
             for await _ in changes {
