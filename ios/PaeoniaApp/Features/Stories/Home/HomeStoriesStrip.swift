@@ -343,7 +343,8 @@ extension HomeStoriesStrip {
         Button {
             openComposer()
         } label: {
-            Label { Text(.storiesHomeAddButton) } icon: { Image(systemName: "plus") }
+            // Let the one-word action keep its width in the preview row and on the map.
+            Label { Text(.storiesHomeAddButton).fixedSize() } icon: { Image(systemName: "plus") }
                 .modifier(StoryBadgeStyle())
                 .frame(
                     minWidth: PaeoniaSpacing.compactButtonHeight,
@@ -379,6 +380,7 @@ extension HomeStoriesStrip {
                         }
                         .buttonStyle(.paeoniaPressableRow)
                         .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, note.text)))
+                        .modifier(StoryMarkerLabel())
                     }
                 }
             if arrange == nil, showsControls {
@@ -409,6 +411,7 @@ extension HomeStoriesStrip {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { avatarFrames.partner = $0 }
             .alignmentGuide(.storyAvatarMiddle) { $0[VerticalAlignment.center] }
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
+                .modifier(StoryMarkerLabel())
                 .opacity(ring == .noStory ? 0 : 1)
                 .frame(minHeight: pillMinHeight(ring), alignment: .top)
                 .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : shownLastInAppHeight))

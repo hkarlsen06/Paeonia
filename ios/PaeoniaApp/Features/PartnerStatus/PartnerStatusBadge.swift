@@ -17,7 +17,15 @@ struct PartnerStatusBadge: View {
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
     @Environment(\.callBubbleSource) private var overlay
     @Environment(\.partnerStatusEdge) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isShowingSheet = false
+
+    /// Leave room for the side toolbar beside the widest story markers.
+    private var compactReadings: Bool {
+        dynamicTypeSize.isAccessibilitySize && horizontalSizeClass != .regular
+    }
 
     /// iOS turns its own battery red from here.
     private static let lowBattery = 20
@@ -63,7 +71,7 @@ struct PartnerStatusBadge: View {
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
-                                .frame(maxWidth: 70)
+                                .frame(maxWidth: compactReadings ? 52 : 70)
                         }
                     }
                     .accessibilityIdentifier("home.partnerStatus.temperature")
@@ -71,6 +79,7 @@ struct PartnerStatusBadge: View {
             }
         }
         .frame(width: diameter, height: diameter)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: edge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
         .accessibilityValue(Text(PartnerStatusText.spoken(summary)))
@@ -88,6 +97,7 @@ struct PartnerStatusBadge: View {
             bubbleButton {
                 StatusBubble {
                     Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
+                        .imageScale(compactReadings ? .small : .medium)
                         .accessibilityHidden(true)
                         .foregroundStyle(
                             percent <= Self.lowBattery && !isCharging ? .paeoniaWarning : .paeoniaTextPrimary
@@ -104,6 +114,10 @@ struct PartnerStatusBadge: View {
             .frame(width: 0, height: 0)
             .overlay(alignment: edge == .leading ? .trailing : .leading, content: bubble)
             .offset(x: edge == .leading ? -point.x : point.x, y: point.y)
+            // Change sides without sweeping across the portrait or moving its tap target.
+            .id(edge)
+            .transition(.opacity)
+            .modifier(StoryMarkerLabel())
     }
 
     private func bubbleButton(@ViewBuilder label: () -> some View) -> some View {

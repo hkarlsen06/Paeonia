@@ -18,6 +18,7 @@ extension HomeStoriesStrip {
             if let partnerLastInAppAt {
                 statusSlot(decoration: decoration) {
                     PartnerLastInApp(lastInAppAt: partnerLastInAppAt) { partnerLastInAppHeight = $0 }
+                        .modifier(StoryMarkerLabel())
                 }
             }
             PartnerStatusBadge(
@@ -83,6 +84,19 @@ extension HomeStoriesStrip {
                 badge()
                     .alignmentGuide(VerticalAlignment.bottom) { $0[.top] - gap }
             }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var storyMarkerLabelOpacity: Double = 1
+}
+
+/// Keep the marker's measurements and its portrait while its labels pass behind another marker.
+struct StoryMarkerLabel: ViewModifier {
+    @Environment(\.storyMarkerLabelOpacity) private var opacity
+
+    func body(content: Content) -> some View {
+        content.opacity(opacity)
     }
 }
 

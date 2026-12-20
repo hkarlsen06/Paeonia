@@ -27,8 +27,22 @@ extension HomeMapLayout {
                 .zIndex(1)
             partner.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.partner) * behind)
                 .environment(\.partnerStatusEdge, points.partnerOuterEdge)
+                .environment(\.storyMarkerLabelOpacity, labelOpacity(points, metrics))
                 .position(points.partner)
         }
+    }
+
+    /// Tall labels can cross even when the portraits have room to pass.
+    /// Fade the ones behind the other marker as their edges meet.
+    private func labelOpacity(_ points: HomeMapAvatarPoints, _ metrics: HomeMapMetrics) -> Double {
+        guard explorer.start == nil else { return 1 }
+        let width = min(metrics.avatarBounds.width, 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8)
+        let height = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
+        let overlap = min(
+            width - abs(points.own.x - points.partner.x),
+            height - abs(points.own.y - points.partner.y)
+        )
+        return min(1, max(0, 1 - overlap / (avatarSize / 2)))
     }
 
     /// Follow the camera's current projection instead of animating to its destination.
