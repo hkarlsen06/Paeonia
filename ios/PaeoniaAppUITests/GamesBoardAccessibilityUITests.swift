@@ -172,6 +172,10 @@ final class GamesBoardAccessibilityUITests: XCTestCase {
     @MainActor
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, scrollsDown: Bool = true) {
         let viewport = gameJourneyViewport(in: app)
+        // Board controls use a Form in a centered sheet on iPad. In the mark
+        // editor, use the screen edge to keep the swipe off the canvas.
+        let list = app.collectionViews.firstMatch
+        let container = list.exists ? list : app
         for _ in 0..<32 {
             if element.exists && element.isHittable,
                viewport.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) { return }
@@ -181,9 +185,8 @@ final class GamesBoardAccessibilityUITests: XCTestCase {
             } else {
                 goesUp = scrollsDown
             }
-            // The outer margin belongs to the ScrollView, rather than the drawing canvas.
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: goesUp ? 0.8 : 0.2))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: goesUp ? 0.2 : 0.8))
+            let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: goesUp ? 0.8 : 0.2))
+            let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: goesUp ? 0.2 : 0.8))
             start.press(forDuration: 0.01, thenDragTo: end)
         }
         XCTAssertTrue(element.isHittable)
