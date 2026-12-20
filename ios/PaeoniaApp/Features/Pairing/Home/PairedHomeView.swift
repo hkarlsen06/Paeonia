@@ -225,11 +225,20 @@ extension PairedHomeView {
     }
 
     private var classicContent: some View {
-        ScrollView {
-            classicCards
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: PaeoniaSpacing.space16) {
+                    // Match the map's center and top edge. A tab bar down
+                    // the side leaves unequal card margins and no top inset.
+                    homeHeader
+                        .padding(.top, drawsOwnHeader ? max(0, PaeoniaSpacing.space8 - proxy.safeAreaInsets.top) : 0)
+                    classicCards
+                }
+                .paeoniaReadableWidth()
+            }
+            .scrollIndicators(.hidden)
+            .refreshable { await onRefresh() }
         }
-        .scrollIndicators(.hidden)
-        .refreshable { await onRefresh() }
     }
 
     private var classicCards: some View {
@@ -239,7 +248,6 @@ extension PairedHomeView {
         // sit above the map, so a milestone day's celebration plays on screen.
         // The header with the partners' story avatars sits above every card.
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            homeHeader
             notices
             VStack(spacing: PaeoniaSpacing.space16) {
                 partnerGameCard
@@ -265,7 +273,6 @@ extension PairedHomeView {
         // The header starts right under the status bar, where a navigation bar would
         // put the mark and the streak.
         .padding(.bottom, PaeoniaSpacing.space16)
-        .paeoniaReadableWidth()
         .animation(cardAnimation, value: cardLayout)
     }
 
