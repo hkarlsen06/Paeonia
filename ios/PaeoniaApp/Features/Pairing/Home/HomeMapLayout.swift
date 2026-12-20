@@ -42,6 +42,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isAtTop = true
     @State var topBarHeight = Self.headerHeight
+    @State private var laidOutTextSize: DynamicTypeSize?
     @State private var scrollingBarHeight: CGFloat?
     @State var compass = PartnerCompass()
     @State private var flights = HeartFlights()
@@ -101,6 +102,16 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: markerMeasurements)
         .animation(reduceMotion || !mapIsVisible ? nil : PaeoniaMotion.homeLayoutChange, value: barHeight)
         .modifier(HomeMapReading(gameLeft: gameLeft, barHeight: barHeight, mapIsVisible: mapIsVisible))
+        // The bar, notes and time labels report their new sizes in separate
+        // passes. Fit them before animating later changes to the same rows.
+        .transaction { transaction in
+            guard let laidOutTextSize, laidOutTextSize != dynamicTypeSize else { return }
+            transaction.disablesAnimations = true
+            transaction.animation = nil
+        }
+        .onChange(of: dynamicTypeSize, initial: true) { _, size in
+            DispatchQueue.main.async { laidOutTextSize = size }
+        }
         // A note's keyboard belongs to its clear cover, so Home's map and cards stay in place
         // behind it. No other keyboard is ignored. Ignoring one also drops the tab bar's inset,
         // and Home came back from a sheet's keyboard with that inset gone and its last cards

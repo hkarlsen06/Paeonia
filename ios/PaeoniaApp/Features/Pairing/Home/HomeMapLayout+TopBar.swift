@@ -7,21 +7,18 @@ extension HomeMapLayout {
 
     /// The system edge snaps to the height of the extra distance line.
     /// Measure the full bar, then reveal the line and its material together.
-    @ViewBuilder
     func scrollingBar(_ couple: HomeMapCouple?, topInset: CGFloat, atTop: Bool) -> some View {
-        let bar = topBar(couple, topInset: topInset)
-        if dynamicTypeSize.isAccessibilitySize {
-            bar
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(height: topBarHeight, alignment: .top)
-                // The streak can extend above the row into the top inset.
-                .mask { Rectangle().padding(.top, -topInset) }
-                .background(.ultraThinMaterial.opacity(atTop ? 0 : 1), ignoresSafeAreaEdges: .top)
-                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: atTop)
-                .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: topBarHeight)
-        } else {
-            bar
-        }
+        // Keep one bar measuring its height. Otherwise the outgoing two-line
+        // bar can report a final height after the single line is back.
+        let twoRows = dynamicTypeSize.isAccessibilitySize
+        return topBar(couple, topInset: topInset)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: twoRows ? topBarHeight : nil, alignment: .top)
+            // The streak can extend above the row into the top inset.
+            .mask { Rectangle().padding(.top, -topInset) }
+            .background(.ultraThinMaterial.opacity(twoRows && !atTop ? 1 : 0), ignoresSafeAreaEdges: .top)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: atTop)
+            .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: topBarHeight)
     }
 
     func topBar(_ couple: HomeMapCouple?, topInset: CGFloat = PaeoniaSpacing.space8) -> some View {
