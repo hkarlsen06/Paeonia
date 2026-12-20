@@ -2,6 +2,18 @@ import SwiftUI
 
 /// Where the note bubble, the status bubbles and the pills sit around each portrait.
 extension HomeStoriesStrip {
+    static let heartWidth: CGFloat = 44
+    private static let heartOverlap: CGFloat = 4
+    static let heartGap = heartWidth - 2 * heartOverlap
+
+    /// Reserve the same gap with or without the heart on the map row.
+    /// The separate stories row leaves enough room for both note bubbles.
+    var avatarSpacing: CGFloat {
+        if middle != nil { return -Self.heartOverlap }
+        if matchesMapRow { return Self.heartGap }
+        return StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8
+    }
+
     /// When the partner left the app, while they are out of it and both of the two show it.
     var partnerLastInAppAt: Date? {
         guard let reading = partnerStatusModel?.reading, !reading.partnerInApp else { return nil }

@@ -26,9 +26,6 @@ struct HomeStoriesStrip: View {
     var arrange: ((_ own: AnyView, _ partner: AnyView) -> AnyView)?
     /// In the row, a view between the two avatars, centered on them, such as the heart.
     var middle: AnyView?
-    static let heartWidth: CGFloat = 44
-    static let heartOverlap: CGFloat = 4
-    static let heartGap = heartWidth - 2 * heartOverlap
     /// When the partner's place on the map was recorded, for the sheet about them. Nil without one.
     var partnerLocationCapturedAt: Date?
     var onMarkerMeasurements: (StoryMarkerMeasurements) -> Void = { _ in }
@@ -69,14 +66,6 @@ struct HomeStoriesStrip: View {
     /// A marker's width in the row at accessibility sizes, so its name and the add button fit
     /// on one line. 66 points at the default size is about 220 at the largest.
     @ScaledMetric(relativeTo: .caption) private var accessibleRowMarkerWidth: CGFloat = 66
-
-    /// Center to center, wide enough that the two bubbles never touch, and narrow enough
-    /// that the partner's bubble stays clear of the streak in the corner.
-    private var avatarSpacing: CGFloat {
-        if middle != nil { return -Self.heartOverlap }
-        if matchesMapRow { return Self.heartGap }
-        return StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8
-    }
 
     var body: some View {
         // Stories leave Home a day after they were posted, so the rings follow the clock.
