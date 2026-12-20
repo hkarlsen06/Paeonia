@@ -36,7 +36,7 @@
       mediaViewerPhoto, mediaViewerVideo,
       countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
       locationNotSharing, locationCurrentMissing, locationLive, locationStale, homeMapOutage, homeMapOffline,
-      homeMapRecovery, homeMapSlowRender, homeMapApart, homeMapPartnerMoves, homeMapShareLocation,
+      homeMapRecovery, homeMapSlowRender, homeMapApart, homeMapPartnerMoves, homeMapSmallMoves, homeMapShareLocation,
       homeMapShareLocationOutage, homePartnerLeavesGame, homePartnerStatus, homePartnerStatusNone, homePartnerBusy,
       homeOwnBusy,
       widgetDrawing, widgetDrawingColors, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,

@@ -74,6 +74,10 @@ nonisolated extension DeveloperScenario {
       "home-map-partner-moves", "Home map · partner moves",
       "Robin goes from Tromsø to Trondheim, Lillehammer, Oslo and Bergen, 3.5 s apart", .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
+    static let homeMapSmallMoves = DeveloperScenario(
+      "home-map-small-moves", "Home map · small location changes",
+      "Robin walks across Alex’s longitude north of Oslo, then walks near the edge of the city view", .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
     /// Home without location sharing, then sharing turns on and both places arrive.
     static let homeMapShareLocation = DeveloperScenario(
       "home-map-share-location", "Home map · start sharing",

@@ -14,7 +14,7 @@
     @State private var memoriesViewModel: MemoriesViewModel
     @State private var gamesViewModel: GamesViewModel
     @State private var visitsViewModel: VisitsViewModel
-    /// How far Robin has got in `home-map-partner-moves`.
+    /// How far Robin has got on the selected route.
     @State private var partnerStop = 0
     /// Where `home-map-share-location` has got.
     @State private var shareLocationState = CoupleMapState.currentUnknown
@@ -61,10 +61,6 @@
       scenario == .homeMapShareLocation || scenario == .homeMapShareLocationOutage
     }
 
-    /// Tromsø, Trondheim, Lillehammer, Oslo (together) and Bergen.
-    private static let partnerStops: [(latitude: Double, longitude: Double)] = [
-      (69.6492, 18.9553), (63.4305, 10.3951), (61.1153, 10.4662), (59.9142, 10.7530), (60.3913, 5.3221),
-    ]
     private static let partnerCapturedAt = Date.now.addingTimeInterval(-7_200)
     /// Paired home shows the longest status the Us header gets, "Sammen · Akkurat nå".
     private static let partnerCapturedJustNow = Date.now
@@ -80,8 +76,7 @@
     private var partnerLocation: LocationPoint {
       let stop: (latitude: Double, longitude: Double) = switch scenario {
       case .homeMapApart, .homeMapShareLocation, .homeMapShareLocationOutage: Self.partnerStops[0]
-      case .homeMapPartnerMoves: Self.partnerStops[partnerStop]
-      default: Self.partnerStops[3]
+      default: route?[partnerStop] ?? Self.partnerStops[3]
       }
       let capturedAt = scenario == .pairedHome ? Self.partnerCapturedJustNow : Self.partnerCapturedAt
       return LocationPoint(latitude: stop.latitude, longitude: stop.longitude, capturedAt: capturedAt)
@@ -272,14 +267,16 @@
             shareLocationState = readyMapState
             return
           }
-          guard scenario == .homeMapPartnerMoves || scenario == .homePartnerLeavesGame else { return }
+          guard route != nil || scenario == .homePartnerLeavesGame else { return }
           // After the launch intro has landed.
           try? await Task.sleep(for: .seconds(10))
           if scenario == .homePartnerLeavesGame {
             await partnerLeavesGame()
             return
           }
-          for stop in 1..<Self.partnerStops.count {
+          guard let route else { return }
+          for stop in route.indices.dropFirst() {
+            guard !Task.isCancelled else { return }
             partnerStop = stop
             try? await Task.sleep(for: .seconds(3.5))
           }
@@ -289,6 +286,25 @@
   }
 
   extension DeveloperPairedScenarioHost {
+    /// Tromsø, Trondheim, Lillehammer, Oslo (together) and Bergen.
+    private static let partnerStops: [(latitude: Double, longitude: Double)] = [
+      (69.6492, 18.9553), (63.4305, 10.3951), (61.1153, 10.4662), (59.9142, 10.7530), (60.3913, 5.3221),
+    ]
+    /// Cross Alex's longitude twice, stop on it, then step east. Back in
+    /// Oslo, walk between 2,372 and 2,333 metres away before coming closer.
+    private static let smallSteps: [(latitude: Double, longitude: Double)] = [
+      (60.4000, 10.7519), (60.4000, 10.7525), (60.4000, 10.7516), (60.4000, 10.7522), (60.4000, 10.7528),
+      (59.9139, 10.7098), (59.9139, 10.7105), (59.9139, 10.7098), (59.9139, 10.7120),
+    ]
+
+    private var route: [(latitude: Double, longitude: Double)]? {
+      switch scenario {
+      case .homeMapPartnerMoves: Self.partnerStops
+      case .homeMapSmallMoves: Self.smallSteps
+      default: nil
+      }
+    }
+
     /// Robin's unread question chats in `home-unread-chats`, once the daily model has read its
     /// own empty chat cache.
     private func seedUnreadChats() async {
