@@ -21,9 +21,6 @@ struct MindMeldWriteView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.gameChatIsOpen) private var chatIsOpen
 
-    /// How long the screen waits before it opens the keyboard, so the phase change finishes first.
-    private static let focusDelay: Duration = .milliseconds(350)
-
     /// Earlier rounds shown above the pair to connect.
     private static let earlierRoundsShown = 2
 
@@ -65,8 +62,6 @@ struct MindMeldWriteView: View {
                 return
             }
             guard !hasOpenedKeyboard else { return }
-            try? await Task.sleep(for: Self.focusDelay)
-            guard !Task.isCancelled else { return }
             hasOpenedKeyboard = true
             isFieldFocused = true
         }

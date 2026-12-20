@@ -319,17 +319,15 @@ extension MemoriesMapCoordinator {
     }
 
     private func pop(_ view: MKAnnotationView, delay: TimeInterval) {
-        guard !UIAccessibility.isReduceMotionEnabled else {
-            view.alpha = 0
-            UIView.animate(withDuration: 0.25) { view.alpha = 1 }
-            return
-        }
+        let reduced = UIAccessibility.isReduceMotionEnabled
         view.alpha = 0
-        view.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
+        view.transform = reduced ? .identity : CGAffineTransform(scaleX: 0.4, y: 0.4)
         UIView.animate(
-            springDuration: MemoryPinEntrance.pinDuration,
-            bounce: 0.3,
-            delay: delay,
+            withDuration: reduced ? 0.25 : MemoryPinEntrance.pinDuration,
+            delay: reduced ? 0 : delay,
+            usingSpringWithDamping: reduced ? 1 : 0.7,
+            initialSpringVelocity: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState],
             animations: {
                 view.alpha = 1
                 view.transform = .identity

@@ -37,7 +37,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 ### Siri, controls and shortcuts
 
 - Siri needs the Intents extension `PaeoniaSiriCalls`, because iOS lists Paeonia as a call provider, and without a handler "Ring Henrik i Paeonia" placed a Phone call to a different Henrik in Contacts.
-- The app asks for Siri once, after a call that connected ends. The Contacts card is offered after the first such call, Siri after the next (the developer's order).
+- The app asks for Siri once, after a call that connected ends. The Contacts card is offered after the first such call, Siri after the next (the developer's order). If the person touches the app or leaves it while the call screen closes, the question waits for a later call.
 - The App Shortcuts stay beside Siri, because they serve Shortcuts, Spotlight and the Action button and need no Siri permission.
 - The call controls and Siri extension receive an opaque partner ID. Contacts can still display the name chosen by the person who linked the card.
 - On a cold launch UIKit hands quick actions only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)), so a scene delegate leaves the request.

@@ -301,9 +301,11 @@ final class PartnerContact {
     @discardableResult
     func offerAfterCall() -> Bool {
         guard !isLinked, !UserDefaults.standard.bool(forKey: Key.offerAnswered) else { return false }
+        let interaction = AppInteraction.generation
         Task {
             try? await Task.sleep(for: Self.offerDelay)
-            guard UIApplication.shared.applicationState == .active, !isLinked else { return }
+            guard interaction == AppInteraction.generation, UIApplication.shared.applicationState == .active,
+                  !isLinked, !UserDefaults.standard.bool(forKey: Key.offerAnswered) else { return }
             offerIsDue = true
         }
         return true

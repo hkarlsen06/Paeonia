@@ -87,12 +87,14 @@ struct DrawAndGuessTileGrid: View {
     }
 
     private var acceptsTile: Bool {
-        viewModel.phase.allowsGuessing && !viewModel.isShowingWrongGuess && !viewModel.slots.isFull
+        viewModel.phase.allowsGuessing && (viewModel.isShowingWrongGuess || !viewModel.slots.isFull)
     }
 
     private func place(_ tile: DrawAndGuessTile) {
         guard acceptsTile, !viewModel.slots.placedTileIDs.contains(tile.id) else { return }
-        let slot = viewModel.slots.slots.first { !$0.isGap && $0.tile == nil }
+        let slot = viewModel.slots.slots.first {
+            !$0.isGap && !$0.isHint && (viewModel.isShowingWrongGuess || $0.tile == nil)
+        }
         let total = viewModel.slots.slots.count { !$0.isGap }
         let number = slot.map { slot in viewModel.slots.slots.prefix(slot.id + 1).count { !$0.isGap } }
         PaeoniaHaptics.selection()

@@ -13,18 +13,29 @@ private struct GameTutorialPresenter: ViewModifier {
     let tutorial: GameTutorial?
     @Binding var isPresented: Bool
 
-    /// A game opened together with its chat shows its cards once the chat has closed, so
-    /// they don't rise at the same time as the chat.
     @Environment(\.gameChatIsOpen) private var gameChatIsOpen
+    @State private var hasInteracted = false
 
     func body(content: Content) -> some View {
         content
-            .task(id: gameChatIsOpen) {
-                guard let tutorial, !tutorial.hasBeenShown, !gameChatIsOpen else { return }
-                // A sheet asked for while the game screen is still being pushed can
-                // be dropped, so wait for the push to finish.
-                try? await Task.sleep(for: .seconds(0.4))
-                guard !Task.isCancelled else { return }
+            .background {
+                if !hasInteracted, let tutorial, !tutorial.hasBeenShown {
+                    PaeoniaWindowTouches { down in
+                        if down { hasInteracted = true }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .task(id: hasInteracted || gameChatIsOpen) {
+                guard let tutorial, !tutorial.hasBeenShown else { return }
+                // Going straight to chat or starting play leaves help in the menu.
+                if hasInteracted || gameChatIsOpen {
+                    tutorial.hasBeenShown = true
+                    return
+                }
+                // Pushing a screen and presenting a sheet together can lose the sheet.
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                guard !hasInteracted, !gameChatIsOpen, !isPresented else { return }
                 tutorial.hasBeenShown = true
                 isPresented = true
             }

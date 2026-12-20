@@ -134,6 +134,21 @@ struct DrawAndGuessViewModelTests {
 
     // MARK: Guessing
 
+    @Test func firstLetterDuringWrongGuessFeedbackStartsTheNextAttempt() async throws {
+        let env = environment(guessing)
+        let viewModel = env.viewModel()
+        await viewModel.reload()
+
+        try type("allerbmu", into: viewModel)
+        #expect(viewModel.isShowingWrongGuess)
+        let next = try #require(viewModel.tiles.first { !viewModel.slots.placedTileIDs.contains($0.id) })
+        viewModel.placeTile(next)
+
+        #expect(viewModel.slots.placedTileIDs == [next.id])
+        #expect(viewModel.wrongGuessCount == 1)
+        #expect(!viewModel.isShowingWrongGuess)
+    }
+
     @Test func aCorrectGuessIsKnownAtOnceAndQueuedForTheServer() async throws {
         let env = environment(guessing)
         let viewModel = env.viewModel()

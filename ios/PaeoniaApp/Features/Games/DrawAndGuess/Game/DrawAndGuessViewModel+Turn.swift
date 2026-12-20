@@ -256,7 +256,14 @@ extension DrawAndGuessViewModel {
     // MARK: - Guessing
 
     func placeTile(_ tile: DrawAndGuessTile) {
-        guard phase.allowsGuessing, !isShowingWrongGuess, slots.place(tile) else { return }
+        guard phase.allowsGuessing, !slots.placedTileIDs.contains(tile.id) else { return }
+        if isShowingWrongGuess {
+            wrongGuessTask?.cancel()
+            wrongGuessTask = nil
+            slots.clear()
+            isShowingWrongGuess = false
+        }
+        guard slots.place(tile) else { return }
         if slots.isFull {
             submitFullGuess()
         }

@@ -42,6 +42,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var scrollTask: Task<Void, Never>?
     @State private var userIsReading = false
+    @State private var userIsScrolling = false
     @State private var wideBottomHeight: CGFloat = 0
     /// The height of the scrolling rows in the wide layout.
     @State private var wideContentHeight: CGFloat = 0
@@ -97,7 +98,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     /// first one landed.
     private func scrollToEnd() {
         scrollTask?.cancel()
-        guard scrollTrigger > 0, !userIsReading else { return }
+        guard scrollTrigger > 0, !userIsReading, !userIsScrolling else { return }
         scrollTask = Task { @MainActor in
             await Task.yield()
             guard !Task.isCancelled else { return }
@@ -125,13 +126,19 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         .scrollBounceBehavior(.basedOnSize)
         .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
         .onScrollPhaseChange { _, phase in
-            guard scrollTrigger > 0, phase == .interacting else { return }
-            userIsReading = true
-            scrollTask?.cancel()
+            userIsScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
+            if userIsScrolling {
+                scrollTask?.cancel()
+                if scrollTrigger > 0 { userIsReading = true }
+            }
         }
         .onDisappear { scrollTask?.cancel() }
         .onChange(of: scrollTrigger) {
-            if scrollTrigger == 0 { userIsReading = false }
+            if scrollTrigger == 0 {
+                userIsReading = false
+            } else if userIsScrolling {
+                userIsReading = true
+            }
             scrollToEnd()
         }
         .onChange(of: contentHeight) { scrollToEnd() }

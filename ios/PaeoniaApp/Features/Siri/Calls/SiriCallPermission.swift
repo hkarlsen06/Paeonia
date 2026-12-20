@@ -18,9 +18,10 @@ enum SiriCallPermission {
         guard !UserDefaults.standard.bool(forKey: askedKey),
               INPreferences.siriAuthorizationStatus() == .notDetermined
         else { return }
+        let interaction = AppInteraction.generation
         Task {
             try? await Task.sleep(for: delay)
-            guard UIApplication.shared.applicationState == .active,
+            guard interaction == AppInteraction.generation, UIApplication.shared.applicationState == .active,
                   INPreferences.siriAuthorizationStatus() == .notDetermined
             else { return }
             UserDefaults.standard.set(true, forKey: askedKey)

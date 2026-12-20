@@ -314,7 +314,9 @@ struct EncryptionStep<Content: View>: View {
                 guard let scrollTarget else { return }
                 // The old page can still fit while a disclosure is opening.
                 // Wait for its layout before trying to scroll to the new text.
+                let interaction = AppInteraction.generation
                 transaction.addAnimationCompletion(criteria: .removed) {
+                    guard interaction == AppInteraction.generation else { return }
                     withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
                         proxy.scrollTo(scrollTarget, anchor: .bottom)
                     }

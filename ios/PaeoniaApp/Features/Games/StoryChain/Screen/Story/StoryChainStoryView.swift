@@ -120,9 +120,9 @@ struct StoryChainStoryView: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { old, phase, context in
-            if phase == .interacting {
+            if phase == .tracking || phase == .interacting {
                 readingEarlierLines = true
-            } else if phase == .idle, old == .interacting || old == .decelerating {
+            } else if phase == .idle, old == .tracking || old == .interacting || old == .decelerating {
                 let geometry = context.geometry
                 let end = geometry.contentSize.height + geometry.contentInsets.bottom
                 readingEarlierLines = end - geometry.bounds.maxY > PaeoniaSpacing.space8
