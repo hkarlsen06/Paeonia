@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The partner's first drawing as a gift. It waits in a sealed envelope until the
 /// person taps it. The envelope jumps, the flap folds back, and the drawing slides out
-/// and plays back stroke by stroke, the way the partner drew it. Holding anywhere on
-/// the screen speeds it up. When the last stroke lands, petals burst and the step
+/// and plays back stroke by stroke, the way the partner drew it. Holding anywhere
+/// speeds it up. When the last stroke lands, petals burst and the step
 /// offers to draw back, send a message or reply later. Someone who drew before joining
 /// has already sent their drawing, so the step says so and offers Continue in its place.
 /// A gift opened before an app kill shows the whole drawing at once.
@@ -80,21 +80,11 @@ struct PostPairingGiftStep: View {
             }
         }
         .animation(PaeoniaMotion.stateChange, value: model.phase)
-        // Hold anywhere to fast-forward. A clear layer over the whole step catches the
-        // press while the drawing plays, so the scroll view under it can't delay it.
-        // Nothing under it takes taps then.
-        .overlay {
-            if model.phase == .replaying {
-                Color.clear
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .updating($isPressing) { _, state, _ in state = true }
-                    )
-                    .accessibilityHidden(true)
-            }
-        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .updating($isPressing) { _, state, _ in state = true },
+            isEnabled: model.phase == .replaying
+        )
         .onChange(of: isPressing) { _, pressing in
             holdChanged(pressing)
         }
@@ -146,6 +136,11 @@ struct PostPairingGiftStep: View {
     }
 
     private var primaryAction: OnboardingStepAction? {
+        if model.phase == .opening || model.phase == .replaying {
+            return OnboardingStepAction(
+                title: .onboardingFirstDayGiftShowWholeAction, identifier: "firstDay.gift.showWhole", action: settle
+            )
+        }
         guard model.phase == .finished else {
             return nil
         }

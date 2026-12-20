@@ -52,9 +52,6 @@ struct PaywallView: View {
     /// with the regular gaps. Pick the spacing before the entrance starts.
     private static let minimumRegularHeight: CGFloat = 720
     @ScaledMetric(relativeTo: .body) private var fullOfferHeight = PaywallView.minimumRegularHeight
-    /// The offer drops in once the prices are in, so they don't swap in halfway
-    /// through the drop. A slow App Store only holds it for a moment.
-    @State private var isEntranceReady = false
     @State private var firstDrawing = ImageLoad<PaywallAudience>.loading
 
     init(
@@ -116,22 +113,12 @@ struct PaywallView: View {
             }
             await viewModel.loadProducts()
         }
-        .task {
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            isEntranceReady = true
-        }
         .task(id: audience == .unpairedWithDrawing) {
             guard audience == .unpairedWithDrawing else { return }
             let image = await loadFirstDrawing()
             guard !Task.isCancelled else { return }
             withAnimation(PaeoniaMotion.stateChange) {
                 firstDrawing = ImageLoad(image, for: audience)
-            }
-        }
-        .onChange(of: selectedPresentation.isLoading, initial: true) { _, isLoading in
-            if !isLoading || audience.asksToUpdatePayment {
-                isEntranceReady = true
             }
         }
         .onChange(of: viewModel.error) { _, error in
@@ -201,11 +188,10 @@ private extension PaywallView {
 
                 footerActions
                     .padding(.top, PaeoniaSpacing.space16)
-                    .paywallArrivalHold(arrival != .none)
             }
             .padding(.bottom, PaeoniaSpacing.space16)
         }
-        .scrollIndicatorsFlash(trigger: isEntranceReady && arrival.releasesEntrance)
+        .scrollIndicatorsFlash(trigger: selectedPresentation.isLoading)
         .scrollBounceBehavior(.basedOnSize)
         // The container already stops at the top of the bottom bar, even though
         // the content insets also count the bar.
@@ -222,19 +208,16 @@ private extension PaywallView {
     }
 
     var offerContent: some View {
-        let isVisible = isEntranceReady && arrival.releasesEntrance
-        return PaywallContentView(
+        PaywallContentView(
             audience: audience,
             drawing: headerDrawing,
             hidesHeaderMark: arrival.hidesHeaderMark,
             plans: plans,
             isLoadingPlans: selectedPresentation.isLoading,
             trialReminder: selectedPresentation.trialReminder(startingAt: .now, calendar: .current),
-            isEntranceReady: isVisible,
             billingPeriod: $viewModel.billingPeriod
         )
-        .disabled(actionInProgress || !isVisible)
-        .accessibilityHidden(true, isEnabled: !isVisible)
+        .disabled(actionInProgress)
     }
 
     var offerMargin: some View {
@@ -248,7 +231,6 @@ private extension PaywallView {
             .disabled(actionInProgress)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
-            .paywallArrivalHold(!arrival.releasesEntrance)
     }
 
     var headerDrawing: PaywallHeader.Drawing {
@@ -344,7 +326,6 @@ private extension PaywallView {
             isRestoring: viewModel.isRestoring,
             onRestorePurchases: restorePurchases
         )
-        .paywallArrivalHold(!isEntranceReady || arrival != .none)
     }
 
     var footerActions: some View {
@@ -460,20 +441,5 @@ private struct FirstScreenOffer: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
-private extension View {
-    /// Laid out, so nothing moves when it shows. `accessibilityHidden` and a clear opacity left
-    /// a held button reachable to UI tests when tried, and `hidden()` did not.
-    func paywallArrivalHold(_ isHeld: Bool) -> some View {
-        ZStack {
-            if isHeld {
-                hidden()
-            } else {
-                transition(.opacity)
-            }
-        }
-        .animation(PaeoniaMotion.stateChange, value: isHeld)
     }
 }

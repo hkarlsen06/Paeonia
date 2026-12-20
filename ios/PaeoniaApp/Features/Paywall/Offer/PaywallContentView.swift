@@ -5,8 +5,6 @@ extension EnvironmentValues {
 }
 
 /// The scrolling part of the paywall: what Paeonia is, what you get, and the plans.
-/// It cascades in like the profile screen before it, once
-/// `isEntranceReady` says the prices are in or have taken too long.
 struct PaywallContentView: View {
     let audience: PaywallAudience
     let drawing: PaywallHeader.Drawing
@@ -14,7 +12,6 @@ struct PaywallContentView: View {
     let plans: [PaywallPlanOption]
     let isLoadingPlans: Bool
     let trialReminder: PaywallTrialReminder?
-    let isEntranceReady: Bool
     @Binding var billingPeriod: PaeoniaBillingPeriod
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,18 +22,15 @@ struct PaywallContentView: View {
             PaywallHeader(
                 audience: audience,
                 drawing: drawing,
-                hidesMark: hidesHeaderMark,
-                isEntranceReady: isEntranceReady
+                hidesMark: hidesHeaderMark
             )
 
             PaywallFeatureList(features: audience.features)
-                .screenEntrance(order: 2, isReady: isEntranceReady)
 
             // Someone whose payment Apple is still retrying fixes it in the App
             // Store, so there is nothing here to buy.
             if !audience.asksToUpdatePayment {
                 plansSection
-                    .screenEntrance(order: 3, isReady: isEntranceReady)
             }
         }
     }

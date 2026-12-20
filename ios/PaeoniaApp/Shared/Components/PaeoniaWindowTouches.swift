@@ -75,3 +75,31 @@ private final class FingerRecognizer: UIGestureRecognizer, UIGestureRecognizerDe
         true
     }
 }
+
+/// Optional prompts capture this value when the action that invited them ends.
+/// A new touch or a trip out of the app makes that offer stale.
+@MainActor
+enum AppInteraction {
+    private(set) static var generation = 0
+
+    static func advance() {
+        generation &+= 1
+    }
+}
+
+struct AppInteractionObserver: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                PaeoniaWindowTouches { down in
+                    if down { AppInteraction.advance() }
+                }
+                .allowsHitTesting(false)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { AppInteraction.advance() }
+            }
+    }
+}

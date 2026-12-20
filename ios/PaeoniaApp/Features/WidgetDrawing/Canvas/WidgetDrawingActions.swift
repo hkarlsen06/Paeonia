@@ -2,7 +2,6 @@ import SwiftUI
 
 struct WidgetDrawingActions: View {
     let viewModel: WidgetDrawingViewModel
-    @Binding var sendButtonFrame: CGRect
     let purpose: FirstDrawingPurpose?
     let send: () -> Void
 
@@ -48,8 +47,6 @@ struct WidgetDrawingActions: View {
     }
 
     private var sendButton: some View {
-        // The wave snapshots this button as soon as a save starts. Only a
-        // completed operation can put a checkmark in that snapshot.
         let confirmed = viewModel.delivery == .sent && !viewModel.canSave
         return Button(action: send) {
             if confirmed {
@@ -68,7 +65,6 @@ struct WidgetDrawingActions: View {
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isPublishing, isComplete: confirmed))
         .disabled(!viewModel.canSave)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sendButtonFrame = $0 }
         .accessibilityIdentifier("widgetDrawing.send")
         .animation(PaeoniaMotion.stateChange, value: confirmed)
     }

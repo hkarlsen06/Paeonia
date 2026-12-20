@@ -1,6 +1,8 @@
 # When motion interrupts touch
 
-iOS audit, 20 December 2026, commit `630c87f04`. This report covers the app, excluding widgets and extensions.
+iOS audit, 20 December 2026, commit `630c87f04`. This is the pre-fix record for the app, excluding widgets and extensions. Timings and observations describe that revision. Links follow the current files.
+
+The follow-up changed the inviter landing, checklist completion, chat shortcut, drawing and story confirmations, onboarding, paywall, game feedback, chat positioning and automatic prompts. For the inviter regression, launch the paired local flow with the Debug argument '-paeonia-scenario-new-inviter'.
 
 After Continue, Us gives you a target to aim at and then moves it. In two recordings of the inviter flow, the pink Answer now button traveled roughly 300 points up a 402 × 874 point screen. By the end, Add a countdown occupied part of the area where Answer now had appeared. I could open the countdown editor there. I did not observe iOS sending a tap to the wrong button.
 
@@ -31,7 +33,7 @@ The inviter's [Continue action](../../ios/PaeoniaApp/App/RootView+Actions.swift)
 
 ### Us to Just us
 
-With no previous swipe lesson, my first tap on the chat icon produced "Swipe from the edge anytime". After it retracted I was still on Us. Later the same button opened the message field. [The button](../../ios/PaeoniaApp/App/MainTabView+GameChat.swift) deliberately sends that first tap to [the lesson](../../ios/PaeoniaApp/Features/Chat/CoupleChatSlideOver.swift). Its 550 ms lead, [three 1.1 second pulses](../../ios/PaeoniaApp/Features/Chat/CoupleChatSwipeHint.swift) and 2.2 second hold add up to 6.05 seconds before retraction. A second tap or swipe can take over. Waiting alone never opens chat. Reduce Motion, VoiceOver and Switch Control bypass the lesson.
+With no previous swipe lesson, my first tap on the chat icon produced "Swipe from the edge anytime". After it retracted I was still on Us. Later the same button opened the message field. [The button](../../ios/PaeoniaApp/App/MainTabView+GameChat.swift) deliberately sends that first tap to [the lesson](../../ios/PaeoniaApp/Features/Chat/CoupleChatSlideOver.swift). Its 550 ms lead, three 1.1 second pulses and 2.2 second hold add up to 6.05 seconds before retraction. A second tap or swipe can take over. Waiting alone never opens chat. Reduce Motion, VoiceOver and Switch Control bypass the lesson.
 
 The automatic version also puts a 64-point strip over the right edge. It can start 1.6 seconds after an eligible visit or 300 ms after the partner opens chat, and stay for 1.4 seconds. [The eligibility check](../../ios/PaeoniaApp/App/MainTabView.swift) accounts for presentations but has no recent-touch check. A tap there can open chat instead of reaching a covered control. Prefer a cue on the existing button. The [game chat watcher](../../ios/PaeoniaApp/Features/Chat/Game/GameScreenUse.swift) already checks fingers, recent input and the keyboard.
 
@@ -39,7 +41,7 @@ The automatic version also puts a 64-point strip over the right edge. It can sta
 
 In `widget-drawing` I tapped Update widget, then Green about 685 ms later according to the input log. Blush stayed selected. A later tap at the same point selected Green. In the welcome flow I also saw the wave over Save for invite before sign-in.
 
-[The wave host](../../ios/PaeoniaApp/Shared/DesignSystem/Components/PaeoniaScreenWave.swift) disables input to the underlying window content and draws a snapshot. Its zero-distance drag uses the next touch to end the effect. [Drawing](../../ios/PaeoniaApp/Features/WidgetDrawing/Canvas/WidgetDrawingSendWave.swift) and [story](../../ios/PaeoniaApp/Features/Stories/Home/StoryPostWave.swift) styles estimate about 2.3 and 2.4 seconds respectively. These are design estimates. Touch can shorten both. Reduce Motion and VoiceOver bypass them.
+The wave host disables input to the underlying window content and draws a snapshot. Its zero-distance drag uses the next touch to end the effect. Drawing and story styles estimate about 2.3 and 2.4 seconds respectively. These are design estimates. Touch can shorten both. Reduce Motion and VoiceOver bypass them.
 
 - [Posting a story](../../ios/PaeoniaApp/Features/Stories/Home/HomeStoriesStrip.swift) schedules the wave **150 ms after** the composer closes. There is no check for an intervening tap or tab switch. This path shares the host. I did not post a story.
 - [Saving a drawing](../../ios/PaeoniaApp/Features/WidgetDrawing/Canvas/WidgetDrawingView.swift) can delay the successful callback until the wave and a 200 ms fade finish. [The first drawing](../../ios/PaeoniaApp/Features/Onboarding/FirstDrawing/FirstDrawingCanvas.swift) then starts [another animation](../../ios/PaeoniaApp/Features/Onboarding/FirstDrawing/DrawingFlight.swift). The next controls wait about 650 ms for settling in [sign-in](../../ios/PaeoniaApp/Features/Auth/Welcome/WelcomeSignInStep.swift) or [the widget step](../../ios/PaeoniaApp/Features/Onboarding/FirstDrawing/SentDrawingStep.swift). A quick save can therefore lead to several seconds of waiting.

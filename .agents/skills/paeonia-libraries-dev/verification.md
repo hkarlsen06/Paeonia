@@ -2,21 +2,9 @@
 
 ## On the simulator
 
-The drawing screen's scenario is `widget-drawing`. Its uploader fakes every send as delivered. Take and open a simulator as `docs/ios/verification.md#checking-how-a-change-moves` describes, then record a send. Taps are in points on the shared iPhone 17 Pro simulators:
+Record the effect in a local scenario. While it runs, tap a control and start a scroll. Check both the recording and the resulting state. Each gesture should reach its target on the first try.
 
-```bash
-scripts/scenario-record widget-drawing --no-build --out ~/agent-shots/paeonia/<date>-<topic>/<name> --seconds 9 \
-  --then "$AD open no.paeonia.app && sleep 1.5 && $AD press 86 686 && sleep 0.5 && $AD press 166 630 && sleep 0.5 && $AD press 200 380 && sleep 1 && $AD press 293 798"
-```
-
-That picks pink (86, 686), the paint bucket (166, 630), fills the canvas (200, 380) and taps Send (293, 798). A pen stroke from `agent-device swipe` or `gesture pan` draws nothing visible, so the fill is the only ink that shows. The fill does not always land. A fill is a change of about 40% of the screen in the report, and when it is missing the canvas in the picture is empty.
-
-## Reading the report
-
-- The wave is one `MOTION` of about 1.7 s over 99% of the screen, its box starting at `y=0`. A box starting at about `y=96` means it stopped under the navigation bar.
-- The end fade is a `MOTION` of about 0.15 s and 3%. A `CUT` there of over 20% means the picture and the live screen do not line up.
-- A stall is a `CUT` in the middle of the wave after a long gap between frames. Check `uptime` first. At a load average over 20 the simulator drops frames on its own, so judge smoothness on the iPhone instead.
-- To check the coloured edge against the screen's corners, crop a corner from `recording.mp4` near the end of the wave: `ffmpeg -ss <t> -i recording.mp4 -frames:v 1 -vf "crop=600:600:0:2022" corner.png`.
+For drawing, use the widget-drawing scenario. Draw a stroke, tap Update widget, then choose another color immediately. The local uploader completes without sending to a partner. Check that the new color is selected.
 
 ## On the iPhone
 

@@ -21,6 +21,7 @@ struct RelationshipDaysReveal: View {
     @State private var hasLanded = false
     /// Once interrupted, the count never restarts, even if motion comes back.
     @State private var skipsCount = false
+    @State private var prepared = false
     @State private var burstID: Int?
     @State private var popCount = 0
     @State private var isLeaving = false
@@ -96,6 +97,11 @@ struct RelationshipDaysReveal: View {
             burstID = nil
             if !hasLanded { skipsCount = true }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { finish() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { finish() }
         .task(id: skipsCount) {
             await run()
         }
@@ -152,8 +158,20 @@ struct RelationshipDaysReveal: View {
     /// the number away and hands over as it goes. A build that holds the main thread
     /// delays the sleep instead of freezing the number on its way out.
     private func leave() async {
-        onHeld()
+        if !prepared {
+            prepared = true
+            onHeld()
+        }
         guard await sleep(0.15) else { return }
+        finish()
+    }
+
+    private func finish() {
+        guard !isLeaving else { return }
+        if !prepared {
+            prepared = true
+            onHeld()
+        }
         withAnimation(PaeoniaMotion.easeOut(duration: 0.5)) {
             isLeaving = true
         }

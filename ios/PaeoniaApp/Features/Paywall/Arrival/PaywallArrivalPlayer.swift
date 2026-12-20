@@ -4,12 +4,11 @@ import SwiftUI
 /// What the arrival asks of the paywall under it.
 nonisolated enum PaywallArrivalCue: Equatable, Sendable {
     case none
-    /// The offer waits unseen but laid out, so the header can publish its mark slot.
+    /// The mark draws separately while the offer is already interactive.
     case holding
-    /// The paywall enters. The header's own mark stays unseen until the flying one lands on it.
+    /// The halves have joined and the mark settles into the header.
     case handingOff
 
-    var releasesEntrance: Bool { self != .holding }
     var hidesHeaderMark: Bool { self != .none }
 }
 
@@ -89,8 +88,8 @@ nonisolated enum PaywallArrivalState: Equatable, Sendable {
         }
     }
 
-    var takesTouches: Bool {
-        if case let .playing(run) = self { run.clock.isRunning } else { false }
+    var canSkip: Bool {
+        run?.clock.isRunning == true
     }
 
     func observed(_ input: PaywallArrivalInput, starting run: PaywallArrivalRun) -> Transition {
@@ -124,7 +123,7 @@ nonisolated enum PaywallArrivalState: Equatable, Sendable {
         if input.isInBackground {
             return Transition(next: .idle, effect: .end(.backgrounded))
         }
-        if case .playing = self, !input.allowsMotion {
+        if !input.allowsMotion {
             return Transition(next: .idle, effect: .end(.skipped))
         }
         return nil
@@ -149,7 +148,6 @@ final class PaywallArrivalPlayer {
 
     var cue: PaywallArrivalCue { state.cue }
     var run: PaywallArrivalRun? { state.run }
-    var takesTouches: Bool { state.takesTouches }
 
     func observe(_ input: PaywallArrivalInput) {
         let run = PaywallArrivalRun(id: UUID(), clock: .running(since: .now))
@@ -183,7 +181,7 @@ final class PaywallArrivalPlayer {
     }
 
     func skip() {
-        guard state.takesTouches else { return }
+        guard state.canSkip else { return }
         end(.skipped)
     }
 

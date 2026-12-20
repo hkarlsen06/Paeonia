@@ -63,7 +63,6 @@ final class PaeoniaAppUITests: XCTestCase {
         skipTheWidgetAndAnswerTheFirstQuestion(app)
 
         let purchaseButton = app.buttons["paywall.primaryAction"]
-        // The offer shows only after the paywall arrival plays.
         XCTAssertTrue(purchaseButton.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Your drawing is ready"].waitForExistence(timeout: 2))
         purchaseButton.tap()
@@ -163,7 +162,6 @@ final class PaeoniaAppUITests: XCTestCase {
 
         skipTheWidgetAndAnswerTheFirstQuestion(app)
 
-        // The offer shows only after the paywall arrival plays.
         XCTAssertTrue(app.buttons["paywall.primaryAction"].waitForExistence(timeout: 10))
     }
 

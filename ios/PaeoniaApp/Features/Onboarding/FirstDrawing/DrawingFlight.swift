@@ -6,11 +6,7 @@ import UIKit
 enum DrawingArrival: Int, Comparable {
     /// A picture of it still covers the canvas, which fades out under it.
     case onCanvas
-    /// The picture glides toward the widget's place over the plain background, so the
-    /// drawing keeps the dark it had on the canvas.
-    case gliding
-    /// Nearly there and inside the Home Screen's outline, so the Home Screen, the
-    /// headline and the buttons come in.
+    /// The drawing moves into its slot while the new page is interactive.
     case settling
     /// The widget shows the drawing itself.
     case landed
@@ -42,7 +38,7 @@ final class DrawingFlight {
     /// The picture's trip from the canvas to the widget. A spring covers most of it
     /// early, so the picture is about the widget's size and inside the Home Screen's
     /// outline by the time that comes in.
-    private static let glide = Animation.spring(duration: 0.65, bounce: 0)
+    private static let glide = PaeoniaMotion.stateChange
 
     /// Covers the canvas with a picture of `drawing`, fades the canvas out under it, then
     /// glides the picture to the slot. Under Reduce Motion it starts at `.landed` and only
@@ -60,26 +56,15 @@ final class DrawingFlight {
             guard launchID == id else {
                 return
             }
-            withAnimation(PaeoniaMotion.meaningfulMoment) {
-                canvasExit = .fading
-            }
+            withAnimation(PaeoniaMotion.buttonPress) { canvasExit = .fading }
             if !reduceMotion {
-                // The canvas's tools are mostly gone before the picture sets off.
-                try? await Task.sleep(for: .seconds(0.2))
-                // Hands over only once the picture holds still, which is after the Home
-                // Screen has come in. A spring counts as done a little before that, when
-                // the picture was still larger than the widget's drawing and the Home
-                // Screen around it still see-through.
+                // The flying copy is decorative. Controls are ready as the canvas fades.
                 withAnimation(Self.glide, completionCriteria: .removed) {
-                    advance(id, to: .gliding)
+                    advance(id, to: .settling)
                 } completion: {
                     self.advance(id, to: .landed)
                 }
             }
-            // The spring has covered nearly all of the way by then, so the Home Screen
-            // starts to show only behind a picture about the size of the widget.
-            try? await Task.sleep(for: .seconds(0.4))
-            advance(id, to: .settling)
             // Taking the drawing screen down costs a frame, so it waits until the next
             // step has come in.
             try? await Task.sleep(for: .seconds(1))
