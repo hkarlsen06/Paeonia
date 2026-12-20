@@ -10,8 +10,6 @@ struct HomeMailCard: View {
     let mail: MailViewModel
     let partnerName: String
 
-    private static let iconSize: CGFloat = 32
-
     @ScaledMetric(relativeTo: .body) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,12 +38,7 @@ struct HomeMailCard: View {
                     mail.present(MailPresentation(path: [.composer], tab: .sent))
                 } label: {
                     HStack(spacing: PaeoniaSpacing.space12) {
-                        Image(systemName: isDraft ? "pencil.line" : "envelope.fill")
-                            .font(PaeoniaTypography.caption.weight(.semibold))
-                            .foregroundStyle(.paeoniaAccentPrimary)
-                            .frame(width: Self.iconSize, height: Self.iconSize)
-                            .background(.paeoniaSurfaceSecondary, in: Circle())
-                            .accessibilityHidden(true)
+                        HomeCardIcon(systemName: isDraft ? "pencil.line" : "envelope.fill")
                         Text(isDraft ? .mailCardDraft(partnerName) : .mailCardWriteTo(partnerName))
                             .font(PaeoniaTypography.bodyEmphasis)
                             .foregroundStyle(.paeoniaTextPrimary)

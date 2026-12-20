@@ -16,8 +16,6 @@ struct HomeVisitMemoryCard: View {
     let waiting: Bool
     let onOpen: (VisitMemoryForm) -> Void
 
-    private static let iconSize: CGFloat = 32
-
     /// Refreshed at midnight, so the card comes the day after a visit and goes after two weeks
     /// while the app stays open.
     @State private var now = Date()
@@ -77,12 +75,7 @@ struct HomeVisitMemoryCard: View {
             (String(localized: .homeVisitMemoryAddYoursTitle), dates)
         }
         return HStack(spacing: PaeoniaSpacing.space12) {
-            Image(systemName: "photo.on.rectangle.angled")
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .frame(width: Self.iconSize, height: Self.iconSize)
-                .background(.paeoniaSurfaceSecondary, in: Circle())
-                .accessibilityHidden(true)
+            HomeCardIcon(systemName: "photo.on.rectangle.angled")
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 Text(headline)
                     .font(PaeoniaTypography.bodyEmphasis)

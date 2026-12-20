@@ -5,18 +5,11 @@ struct HomeRecapCard: View {
     let isAnniversaryToday: Bool
     let onOpen: () -> Void
 
-    private static let iconSize: CGFloat = 32
-
     var body: some View {
         Button(action: onOpen) {
             PaeoniaCard(padding: PaeoniaSpacing.space12) {
                 HStack(spacing: PaeoniaSpacing.space12) {
-                    Image(systemName: "sparkles")
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                        .frame(width: Self.iconSize, height: Self.iconSize)
-                        .background(.paeoniaSurfaceSecondary, in: Circle())
-                        .accessibilityHidden(true)
+                    HomeCardIcon(systemName: "sparkles")
                     VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                         if isAnniversaryToday {
                             Text(.recapCardAnniversary)

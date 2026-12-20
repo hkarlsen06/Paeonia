@@ -19,8 +19,6 @@ struct HomeVisitCard: View {
     /// The card under the other cards, which shows only the question the person moved there.
     let isBelow: Bool
 
-    private static let iconSize: CGFloat = 32
-
     @State private var isDetailPresented = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -131,12 +129,7 @@ struct HomeVisitCard: View {
     }
 
     private var icon: some View {
-        Image(systemName: "airplane")
-            .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
-            .frame(width: Self.iconSize, height: Self.iconSize)
-            .background(.paeoniaSurfaceSecondary, in: Circle())
-            .accessibilityHidden(true)
+        HomeCardIcon(systemName: "airplane")
     }
 
     private var chevron: some View {
