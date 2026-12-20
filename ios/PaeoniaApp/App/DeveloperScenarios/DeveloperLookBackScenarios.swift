@@ -56,7 +56,7 @@
     ]
 
     var body: some View {
-      ScrollView {
+      PaeoniaReadableScroll(maxWidth: .infinity) {
         VStack(spacing: PaeoniaSpacing.space16) {
           ForEach(Self.items, id: \.contentDate) { item in
             HomeLookBackCard(
@@ -68,7 +68,6 @@
           }
         }
         .padding(.vertical, PaeoniaSpacing.space20)
-        .contentMargins(for: .container, edges: .horizontal)
       }
       .background(.paeoniaBackgroundPrimary)
       .preferredColorScheme(.dark)

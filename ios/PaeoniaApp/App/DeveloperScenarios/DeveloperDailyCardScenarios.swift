@@ -72,11 +72,10 @@
     @State private var state = DailyChallengeCardState(kind: .loading)
 
     var body: some View {
-      ScrollView {
+      PaeoniaReadableScroll(maxWidth: .infinity) {
         DailyPromptCard(state: state, partnerName: "Robin")
           .environment(\.dailyPromptIsInline, true)
           .padding(.vertical, PaeoniaSpacing.space20)
-          .contentMargins(for: .container, edges: .horizontal)
       }
       .background(.paeoniaBackgroundPrimary)
       .preferredColorScheme(.dark)
@@ -106,7 +105,7 @@
     }
 
     var body: some View {
-      ScrollView {
+      PaeoniaReadableScroll(maxWidth: .infinity) {
         VStack(spacing: PaeoniaSpacing.space12) {
           DailyPromptCard(state: state, partnerName: "Robin")
             .environment(\.dailyPromptIsInline, isInline)
@@ -124,7 +123,6 @@
           }
         }
         .padding(.vertical, PaeoniaSpacing.space20)
-        .contentMargins(for: .container, edges: .horizontal)
       }
       .background(.paeoniaBackgroundPrimary)
       .preferredColorScheme(.dark)
