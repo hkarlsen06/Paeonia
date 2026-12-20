@@ -198,7 +198,8 @@ final class DrawAndGuessRevealTimeline {
     private func applyResult(_ event: Event) {
         switch event {
         case .collapse:
-            withAnimation(PaeoniaMotion.meaningfulMoment) {
+            // The answer can travel several lines as the result takes the grid's place.
+            withAnimation(PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)) {
                 gridCollapsed = true
                 canvasShrunk = true
             }

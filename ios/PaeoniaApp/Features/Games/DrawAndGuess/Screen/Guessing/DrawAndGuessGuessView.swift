@@ -33,16 +33,12 @@ struct DrawAndGuessGuessView: View {
         // A tap anywhere skips to the settled result. It is a shortcut, and the buttons stay.
         // swiftlint:disable:next accessibility_trait_for_button
         GamePhaseLayout(scrollTrigger: revealProgress, freezesSide: isRevealed) {
-            // The rows that only matter while guessing fade out but keep their space,
-            // so nothing above or below the square jumps when the guess is right.
             VStack(spacing: PaeoniaSpacing.space8) {
                 liveRow
                 DrawAndGuessReplayControls(viewModel: viewModel, canPlayReplay: canPlayReplay)
                     .disabled(isRevealed)
             }
-                .opacity(isRevealed ? 0 : 1)
-                .animation(PaeoniaMotion.stateChange, value: isRevealed)
-                .accessibilityHidden(isRevealed)
+            .modifier(GuessingRow(isRevealed: isRevealed, gridCollapsed: timeline.gridCollapsed))
         } square: { side in
             square(side: side)
         } footer: {
@@ -153,7 +149,6 @@ struct DrawAndGuessGuessView: View {
     private var footer: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
             if let language = viewModel.guessLanguageNotice {
-                // Fades out with the live row, keeping its space.
                 Label {
                     Text(language.guessNoticeTitle)
                 } icon: {
@@ -161,9 +156,7 @@ struct DrawAndGuessGuessView: View {
                 }
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .opacity(isRevealed ? 0 : 1)
-                .animation(PaeoniaMotion.stateChange, value: isRevealed)
-                .accessibilityHidden(isRevealed)
+                .modifier(GuessingRow(isRevealed: isRevealed, gridCollapsed: timeline.gridCollapsed))
             }
             if let round = viewModel.round, round.drawingMediaAssetID != nil {
                 MediaAlternativeReadout(text: round.drawingAccessibilityText, isVoice: false, isDrawing: true)
@@ -230,6 +223,23 @@ struct DrawAndGuessGuessView: View {
             AccessibilityNotification.Announcement(
                 String(localized: .gamesDrawAndGuessRevealA11Y(DrawAndGuessAnswer.display(reveal.word), points))
             ).post()
+        }
+    }
+}
+
+/// Keep the drawing steady when the rows above it fade. Beside the drawing,
+/// give that space back to the answer and score as the letter grid leaves.
+private struct GuessingRow: ViewModifier {
+    let isRevealed: Bool
+    let gridCollapsed: Bool
+    @Environment(\.isGameSideColumn) private var sideColumn
+
+    func body(content: Content) -> some View {
+        if !sideColumn || !gridCollapsed {
+            content
+                .opacity(isRevealed ? 0 : 1)
+                .animation(PaeoniaMotion.stateChange, value: isRevealed)
+                .accessibilityHidden(isRevealed)
         }
     }
 }
