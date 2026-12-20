@@ -14,8 +14,10 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
     var hasFitted = false
     var appliedFitRequest = 0
     var appliedEmptyRegion = false
-    /// Once the person pans or zooms, a size change no longer refits the map.
-    var userMovedMap = false
+    /// The map can show all pins even with one card still selected. A resize
+    /// should preserve that choice and leave a manual pan or zoom alone.
+    enum Framing { case overview, city, manual }
+    var framing = Framing.overview
     /// Pins added after the first fit pop in when they appear.
     var bloomIDs: Set<UUID> = []
     var entranceViews: [MKAnnotationView] = []
@@ -31,33 +33,44 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
     let pinViews = NSHashTable<MemoryPinAnnotationView>.weakObjects()
 
     func mapDidChangeSize() {
-        guard let parent else { return }
-        let isFirstSize = !hasSize
-        hasSize = true
-        if isFirstSize {
+        if hasSize {
+            refit()
+        } else {
+            hasSize = true
             update()
-        } else if !userMovedMap, hasFitted, parent.selectedID == nil {
-            // The first layout can be smaller than the final one (the safe area arrives
-            // later). Fit again so the pins fill the final frame.
-            fitAll(animated: false)
-        } else if !userMovedMap, !hasFitted, let region = parent.emptyRegion {
-            show(Self.mapRect(for: region), animated: false)
+        }
+    }
+
+    private func refit() {
+        guard let parent, pendingCameraRect == nil else { return }
+        switch framing {
+        case .manual:
+            break
+        case .city:
+            if let id = parent.selectedID, let pin = annotations[id] {
+                show(Self.cityRect(at: pin.coordinate), animated: false, padding: 24)
+            }
+        case .overview:
+            if hasFitted, !annotations.isEmpty {
+                fitAll(animated: false, only: appliedFitRequest == 0 ? parent.initialFocusIDs : nil)
+            } else if let region = parent.emptyRegion {
+                show(Self.mapRect(for: region), animated: false)
+            }
         }
     }
 
     func update() {
-        guard let parent, let mapView else { return }
+        guard let parent, let mapView, let insets = parent.overlayInsets else { return }
         // The Maps logo and Legal link must stay visible, so they sit above the
         // screen's own controls.
         let margins = UIEdgeInsets(
-            top: parent.overlayInsets.top,
-            left: 8,
-            bottom: parent.overlayInsets.bottom,
-            right: 8
+            top: insets.top,
+            left: insets.left + 8,
+            bottom: insets.bottom,
+            right: insets.right + 8
         )
-        if mapView.layoutMargins != margins {
-            mapView.layoutMargins = margins
-        }
+        let marginsChanged = mapView.layoutMargins != margins
+        if marginsChanged { mapView.layoutMargins = margins }
         guard hasSize else { return }
         let wasEmpty = annotations.isEmpty
         syncAnnotations(parent.entries, on: mapView)
@@ -74,6 +87,8 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
             appliedFitRequest = parent.fitRequest
             pendingCameraRect = nil
             fitAll(animated: true)
+        } else if marginsChanged, parent.selectedID == revealedID {
+            refit()
         }
         syncSelection(on: mapView)
     }
@@ -90,15 +105,16 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
             // The first fit happens before the pins are added, so the ones that
             // land on screen can pop in together.
             isCollectingEntrance = true
-            fitAll(animated: false, only: parent?.initialFocusIDs)
+            if let id = parent?.selectedID, let pin = annotations[id] {
+                revealedID = id
+                framing = .city
+                show(Self.cityRect(at: pin.coordinate), animated: false, padding: 24)
+            } else {
+                fitAll(animated: false, only: parent?.initialFocusIDs)
+            }
             mapView.addAnnotations(Array(annotations.values))
         }
-        // A selection made before the map had a size, such as a card opened by a
-        // scenario, waits for the pins.
-        DispatchQueue.main.async { [weak self, weak mapView] in
-            guard let self, let mapView else { return }
-            self.syncSelection(on: mapView)
-        }
+        syncSelection(on: mapView)
     }
 
     // MARK: - Gestures
@@ -126,6 +142,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
             view = current.superview
         }
         pendingCameraRect = nil
+        framing = .manual
         revealedID = nil
         parent?.selectedID = nil
         markSelection(on: mapView)
@@ -133,7 +150,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
 
     @objc private func userGesture(_ recognizer: UIGestureRecognizer) {
         if recognizer.state == .began {
-            userMovedMap = true
+            framing = .manual
             pendingCameraRect = nil
         }
     }
@@ -175,6 +192,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
 
     /// Fits every pin (or only `ids`) into the clear part of the map.
     func fitAll(animated: Bool, only ids: Set<UUID>? = nil) {
+        framing = .overview
         let fitted = annotations.values.filter { ids?.contains($0.memoryID) ?? true }
         guard !fitted.isEmpty else { return }
         var rect = MKMapRect.null
@@ -198,18 +216,18 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
     /// `setVisibleMapRect(_:edgePadding:)` rounds to a coarser zoom and left a third of
     /// the screen empty.
     func show(_ rect: MKMapRect, animated: Bool, padding: CGFloat = 40) {
-        guard let mapView, let parent, !mapView.bounds.isEmpty else { return }
-        let insets = parent.overlayInsets
+        guard let mapView, let insets = parent?.overlayInsets, !mapView.bounds.isEmpty else { return }
         let top = insets.top + padding + MemoryPinStyle.tileSize
-        let left = insets.left + padding
-        let clearWidth = max(mapView.bounds.width - left - insets.right - padding, 1)
+        let clearWidth = max(mapView.bounds.width - insets.left - insets.right - 2 * padding, 1)
         // The Maps logo and Legal link sit at the bottom margin and must stay readable.
         let bottom = insets.bottom + PaeoniaMapAttribution.height + padding
         let clearHeight = max(mapView.bounds.height - top - bottom, 1)
         // Map points per screen point, so the rect just fills the clear area.
         let scale = max(rect.width / clearWidth, rect.height / clearHeight)
         let visible = MKMapRect(
-            x: rect.midX - (left + clearWidth / 2) * scale,
+            // MapKit centers its region between the side margins. Shifting
+            // the center again counts the Duo's status strip twice.
+            x: rect.midX - mapView.bounds.width / 2 * scale,
             y: rect.midY - (top + clearHeight / 2) * scale,
             width: mapView.bounds.width * scale,
             height: mapView.bounds.height * scale

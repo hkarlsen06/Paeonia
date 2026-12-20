@@ -7,42 +7,67 @@ struct MemoriesMapCarousel: View {
     @Binding var selectedID: UUID?
     /// The opened screen zooms out of the tapped card. Nil keeps the plain push.
     let zoomNamespace: Namespace.ID?
+    let width: CGFloat
     let maxCardHeight: CGFloat
     let onOpen: (UUID) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scrolledID: UUID?
+    @State private var position: ScrollPosition
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    init(
+        entries: [MemoryMapEntry], selectedID: Binding<UUID?>, zoomNamespace: Namespace.ID?,
+        width: CGFloat, maxCardHeight: CGFloat, onOpen: @escaping (UUID) -> Void
+    ) {
+        self.entries = entries
+        _selectedID = selectedID
+        self.zoomNamespace = zoomNamespace
+        self.width = width
+        self.maxCardHeight = maxCardHeight
+        self.onOpen = onOpen
+        // A lazy stack hasn't measured distant cards at first layout. All cards
+        // are the same width, so the exact offset is already known.
+        let index = entries.firstIndex { $0.id == selectedID.wrappedValue } ?? 0
+        _position = State(initialValue: ScrollPosition(x: CGFloat(index) * Self.step(in: width)))
+    }
+
+    static func step(in width: CGFloat) -> CGFloat {
+        min(max(0, width - 4 * PaeoniaSpacing.space32), 420) + PaeoniaSpacing.space12
+    }
+
     var body: some View {
+        let step = Self.step(in: width)
+        let cardWidth = step - PaeoniaSpacing.space12
         ScrollView(.horizontal) {
             LazyHStack(spacing: PaeoniaSpacing.space12) {
                 ForEach(entries) { entry in
                     card(entry)
-                        .containerRelativeFrame(.horizontal) { width, _ in
-                            min(max(0, width - 2 * PaeoniaSpacing.space32), 420)
-                        }
+                        .frame(width: cardWidth)
                         .id(entry.id)
                 }
             }
-            .scrollTargetLayout()
+            .padding(.horizontal, (width - cardWidth) / 2)
         }
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition(id: $scrolledID, anchor: .center)
-        .contentMargins(.horizontal, PaeoniaSpacing.space32, for: .scrollContent)
+        .scrollTargetBehavior(MemoryCardSnap(step: step))
+        .scrollPosition($position)
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
         // A horizontal scroll view takes all the height it is offered.
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { scrolledID = selectedID }
-        .onChange(of: selectedID) { _, id in
-            guard let id, id != scrolledID else { return }
-            withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) { scrolledID = id }
+        .onChange(of: entries.firstIndex { $0.id == selectedID }) { _, index in
+            guard let index else { return }
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) {
+                position.scrollTo(x: CGFloat(index) * step)
+            }
         }
-        .onChange(of: scrolledID) { _, id in
-            guard let id, id != selectedID else { return }
+        .onScrollPhaseChange { old, phase, context in
+            // Only a swipe selects a different memory. A window resize or a
+            // programmatic scroll to a pin can also move past several cards.
+            guard phase == .idle, old == .interacting || old == .decelerating else { return }
+            let index = Int((context.geometry.contentOffset.x / step).rounded())
+            guard entries.indices.contains(index), entries[index].id != selectedID else { return }
             PaeoniaHaptics.selection()
-            selectedID = id
+            selectedID = entries[index].id
         }
     }
 
@@ -112,6 +137,17 @@ struct MemoriesMapCarousel: View {
         .zoomSource(entry.id, in: zoomNamespace, cornerRadius: PaeoniaRadius.standard)
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text(entry.kind == .guessMySpotRound ? .memoriesMapRoundCardHint : .memoriesMapCardHint))
+    }
+}
+
+/// The side insets leave one full card between them. Centering any other
+/// card takes an exact number of steps from the beginning of the strip.
+private struct MemoryCardSnap: ScrollTargetBehavior {
+    let step: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let end = max(context.contentSize.width - context.containerSize.width, 0)
+        target.rect.origin.x = min(max(0, (target.rect.minX / step).rounded() * step), end)
     }
 }
 

@@ -13,8 +13,9 @@ struct MemoriesMapView: UIViewRepresentable {
     let fitRequest: Int
     /// Where the map sits while nothing has a place yet.
     let emptyRegion: MKCoordinateRegion?
-    /// Room the screen's own controls take at the top and bottom.
-    let overlayInsets: UIEdgeInsets
+    /// Nil until the screen has measured its own controls.
+    let overlayInsets: UIEdgeInsets?
+    let buttonFrames: [CGRect]
     let onOpen: (UUID) -> Void
     /// Several memories at about the same spot, which zooming can't separate.
     let onOpenCluster: ([MemoryMapEntry]) -> Void
@@ -54,6 +55,7 @@ struct MemoriesMapView: UIViewRepresentable {
     }
 
     func updateUIView(_ mapView: MemoriesMKMapView, context: Context) {
+        mapView.buttonFrames = buttonFrames
         context.coordinator.parent = self
         context.coordinator.update()
     }
@@ -63,7 +65,17 @@ struct MemoriesMapView: UIViewRepresentable {
 /// the first size can still grow once the safe area arrives.
 final class MemoriesMKMapView: MKMapView {
     var onSizeChange: (() -> Void)?
+    var buttonFrames: [CGRect] = []
     private var reportedSize: CGSize = .zero
+
+    /// On iPad, MapKit can take a tap through the SwiftUI button above it
+    /// and close the selected card. Leave the rest of the map interactive,
+    /// including the Legal link alongside Show all.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let location = convert(point, to: nil)
+        guard !buttonFrames.contains(where: { $0.contains(location) }) else { return false }
+        return super.point(inside: point, with: event)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

@@ -19,13 +19,16 @@ struct MemoriesMapScreen: View {
     @State private var cluster: MemoriesMapCluster?
     @State private var isShowingUnplaced = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var opened: MemoriesMapDestination?
     /// A memory or round picked in the cluster sheet, opened once the sheet is gone.
     @State private var memoryToOpen: UUID?
     @State private var screenHeight: CGFloat = 800
     /// How tall the card, panel or pill at the bottom is, above the safe area.
-    @State private var bottomControlsHeight: CGFloat = 0
-    @State private var totalsHeight: CGFloat = 0
+    @State private var bottomControlsHeight: CGFloat?
+    @State private var totalsHeight: CGFloat?
+    @State private var showAllFrame = CGRect.null
+    @State private var unplacedFrame = CGRect.null
     @Namespace private var cardZoom
 
     /// `initialSelectedID` and `initialCluster` open the screen with a card or a cluster
@@ -61,37 +64,18 @@ struct MemoriesMapScreen: View {
     var body: some View {
         let content = self.content
         GeometryReader { proxy in
-            ZStack {
-                MemoriesMapView(
-                    entries: content.placed,
-                    selectedID: $selectedID,
-                    isShowingAll: $isShowingAll,
-                    fitRequest: fitRequest,
-                    emptyRegion: homeRegion,
-                    overlayInsets: UIEdgeInsets(
-                        top: proxy.safeAreaInsets.top + totalsHeight,
-                        left: 0,
-                        bottom: proxy.safeAreaInsets.bottom + bottomControlsHeight,
-                        right: 0
-                    ),
-                    onOpen: { open($0, in: content, fromCard: true) },
-                    onOpenCluster: { cluster = MemoriesMapCluster(ids: $0.map(\.id)) },
-                    initialFocusIDs: initialFocusIDs
-                )
-                .ignoresSafeArea()
-
-                scrims(content)
-            }
-            .overlay(alignment: .top) {
+            VStack(spacing: 0) {
                 VStack(spacing: 0) { totals(content) }
                     .partnerOverlayRegion(.avoid)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalsHeight = $0 }
-            }
-            .overlay(alignment: .bottom) {
-                bottomControls(content, maxPanelHeight: proxy.size.height * 0.5)
+                Spacer(minLength: 0)
+                bottomControls(content, in: proxy.size)
                     .partnerOverlayRegion(.controls)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomControlsHeight = $0 }
             }
+            .frame(maxWidth: .infinity)
+            .background { scrims(content) }
+            .background { map(content, in: proxy) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
         .navigationTitle(Text(.memoriesMapTitle))
@@ -147,9 +131,11 @@ struct MemoriesMapScreen: View {
             await gameRounds?.follow()
         }
     }
+}
 
-    // MARK: - Overlays
+// MARK: - Map and overlays
 
+extension MemoriesMapScreen {
     /// Plum fades at the top and bottom keep the title and controls readable, like the
     /// couple map's distance line.
     private func scrims(_ content: MemoriesMapContent) -> some View {
@@ -175,6 +161,39 @@ struct MemoriesMapScreen: View {
         .allowsHitTesting(false)
     }
 
+    private func map(_ content: MemoriesMapContent, in proxy: GeometryProxy) -> some View {
+        // Keep the native map behind the controls from the start. Only its
+        // first fit needs to wait for the two measurements.
+        let insets = mapInsets(content, safeArea: proxy.safeAreaInsets)
+        return MemoriesMapView(
+            entries: content.placed,
+            selectedID: $selectedID,
+            isShowingAll: $isShowingAll,
+            fitRequest: fitRequest,
+            emptyRegion: homeRegion,
+            overlayInsets: insets,
+            buttonFrames: [showAllFrame, unplacedFrame],
+            onOpen: { open($0, in: content, fromCard: true) },
+            onOpenCluster: { cluster = MemoriesMapCluster(ids: $0.map(\.id)) },
+            initialFocusIDs: initialFocusIDs
+        )
+        .ignoresSafeArea()
+        .opacity(insets == nil ? 0 : 1)
+    }
+
+    private func mapInsets(_ content: MemoriesMapContent, safeArea: EdgeInsets) -> UIEdgeInsets? {
+        guard let totalsHeight, let bottomControlsHeight else { return nil }
+        // Without a pill on the left, Maps and Legal fit beside Show all.
+        let sharedRow = content.unplaced.isEmpty && !showsEmptyPanel(content)
+        let reserved = sharedRow ? bottomControlsHeight - PaeoniaSpacing.compactButtonHeight : bottomControlsHeight
+        return UIEdgeInsets(
+            top: safeArea.top + totalsHeight,
+            left: layoutDirection == .leftToRight ? safeArea.leading : safeArea.trailing,
+            bottom: safeArea.bottom + max(0, reserved),
+            right: layoutDirection == .leftToRight ? safeArea.trailing : safeArea.leading
+        )
+    }
+
     @ViewBuilder
     private func totals(_ content: MemoriesMapContent) -> some View {
         let totals = content.totals
@@ -193,28 +212,29 @@ struct MemoriesMapScreen: View {
         }
     }
 
-    /// The map keeps clear of these when it frames the pins, and its Maps logo and Legal
-    /// link sit just above them. The "show all" button hangs over the row instead of
-    /// sizing it, so the logo stays put when the button comes and goes.
+    /// Keep Show all in a full button slot, even without an unplaced pill.
+    /// Revealing the control should leave the carousel and map margins alone.
     @ViewBuilder
-    private func bottomControls(_ content: MemoriesMapContent, maxPanelHeight: CGFloat) -> some View {
+    private func bottomControls(_ content: MemoriesMapContent, in size: CGSize) -> some View {
+        let maxPanelHeight = size.height * 0.5
         if showsEmptyPanel(content) {
             MemoriesMapEmptyPanel(viewModel: viewModel, records: content.unplaced, maxHeight: maxPanelHeight)
                 .transition(panelTransition)
         } else {
             VStack(spacing: PaeoniaSpacing.space12) {
-                HStack {
+                HStack(alignment: .bottom, spacing: 0) {
                     if !content.unplaced.isEmpty {
                         unplacedPill(count: content.unplaced.count)
-                            .padding(.trailing, PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space8)
+                            .padding(.trailing, PaeoniaSpacing.space8)
                     }
                     Spacer(minLength: 0)
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if !isShowingAll {
-                        showAllButton
-                            .transition(reduceMotion ? .opacity : .paeoniaPop)
+                    ZStack {
+                        if !isShowingAll {
+                            showAllButton
+                                .transition(reduceMotion ? .opacity : .paeoniaPop)
+                        }
                     }
+                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                 }
                 .contentMargins(for: .container, edges: .horizontal)
 
@@ -223,10 +243,14 @@ struct MemoriesMapScreen: View {
                         entries: content.placed,
                         selectedID: $selectedID,
                         zoomNamespace: reduceMotion ? nil : cardZoom,
+                        width: size.width,
                         maxCardHeight: maxPanelHeight * 0.75
                     ) { id in
                         open(id, in: content, fromCard: true)
                     }
+                    // Start at the selected card when its width changes. The
+                    // scroll view would otherwise restore part of its old offset.
+                    .id(MemoriesMapCarousel.step(in: size.width))
                     .transition(panelTransition)
                 }
             }
@@ -256,6 +280,8 @@ struct MemoriesMapScreen: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.paeoniaPressableRow)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { unplacedFrame = $0 }
+        .onDisappear { unplacedFrame = .null }
     }
 
     private var showAllButton: some View {
@@ -274,6 +300,8 @@ struct MemoriesMapScreen: View {
         }
         .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(.memoriesMapShowAll))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { showAllFrame = $0 }
+        .onDisappear { showAllFrame = .null }
     }
 
     private func openPickedMemory() {

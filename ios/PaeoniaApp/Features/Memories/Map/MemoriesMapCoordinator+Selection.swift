@@ -25,12 +25,17 @@ extension MemoriesMapCoordinator {
         markSelection(on: mapView)
     }
 
-    private func moveCamera(to coordinate: CLLocationCoordinate2D, on mapView: MKMapView) {
-        let target = Self.mapRect(for: MKCoordinateRegion(
+    static func cityRect(at coordinate: CLLocationCoordinate2D) -> MKMapRect {
+        mapRect(for: MKCoordinateRegion(
             center: coordinate,
             latitudinalMeters: Self.cityMeters,
             longitudinalMeters: Self.cityMeters
         ))
+    }
+
+    private func moveCamera(to coordinate: CLLocationCoordinate2D, on mapView: MKMapView) {
+        framing = .city
+        let target = Self.cityRect(at: coordinate)
         guard !UIAccessibility.isReduceMotionEnabled else {
             show(target, animated: false, padding: 24)
             return
@@ -79,6 +84,7 @@ extension MemoriesMapCoordinator {
             return
         }
         // The person tapped the pin, so it is already on screen: no camera move.
+        framing = .manual
         revealedID = memory.memoryID
         if parent?.selectedID != memory.memoryID {
             PaeoniaHaptics.selection()
@@ -103,7 +109,7 @@ extension MemoriesMapCoordinator {
             PaeoniaHaptics.selection()
             parent?.onOpenCluster(cluster.memoryEntries)
         } else {
-            userMovedMap = true
+            framing = .manual
             show(rect, animated: true, padding: 64)
         }
     }
