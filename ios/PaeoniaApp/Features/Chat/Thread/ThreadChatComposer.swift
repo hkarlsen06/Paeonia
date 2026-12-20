@@ -39,6 +39,7 @@ struct ThreadChatComposer: View {
     /// Voice messages cannot record while a call is on.
     @Environment(CallCenter.self) private var callCenter: CallCenter?
     @FocusState var isFocused: Bool
+    @State private var keyboardSpace: CGFloat = 0
     @State var recorder = DailyVoiceRecorder()
     @State var recordedPreviewData: Data?
     @State var voiceTranscript = ""
@@ -62,16 +63,20 @@ struct ThreadChatComposer: View {
         usesPartialHeight || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
 
-    @ViewBuilder
     private var composer: some View {
-        if scrollsAllRows {
-            PaeoniaFittingScroll { rows }
-                .defaultScrollAnchor(.bottom)
-                .scrollDismissesKeyboard(.interactively)
-        } else {
-            // Keep the field still when a reply, edit or attachment row appears above it.
-            rows.fixedSize(horizontal: false, vertical: true)
+        // Keep the same editor and selection as the window or text size
+        // changes. A drag on a short composer only moves the keyboard.
+        let scrolls = scrollsAllRows
+        return PaeoniaFittingScroll(bounce: scrolls ? .basedOnSize : .always) {
+            rows.visualEffect { content, proxy in
+                content.offset(y: scrolls ? 0 : -proxy.frame(in: .scrollView).minY)
+            }
         }
+        .scrollDismissesKeyboard(.interactively)
+        .defaultScrollAnchor(.bottom)
+        .scrollIndicators(scrolls ? .automatic : .hidden)
+        .scrollClipDisabled(!scrolls)
+        .fixedSize(horizontal: false, vertical: !scrolls)
     }
 
     private var rows: some View {
@@ -91,7 +96,7 @@ struct ThreadChatComposer: View {
                 ThreadChatStagedAttachmentsRow(staging: staging)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
             }
-            if scrollsAllRows { fieldAndDrawer } else { fieldScrollView }
+            fieldAndDrawer
         }
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.top, PaeoniaSpacing.space4)
@@ -100,11 +105,23 @@ struct ThreadChatComposer: View {
 
     var body: some View {
         composer
+            .background {
+                GeometryReader { proxy in
+                    ThreadChatComposerHeight(height: proxy.size.height)
+                        .background { ThreadChatKeyboardSpace(height: $keyboardSpace) }
+                }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .allowsHitTesting(false)
+            }
+            // The picker takes the keyboard's place. Keep both from
+            // claiming space while first responder changes hands.
+            .ignoresSafeArea(.keyboard, edges: showsDrawer ? .bottom : [])
             .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: replyPreview)
             .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: editingMessage?.id)
             .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: mode)
             .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.staged.map(\.id))
-            .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.isDrawerOpen)
+            .animation(reduceMotion ? nil : PaeoniaMotion.keyboard, value: showsDrawer)
+            .animation(reduceMotion ? nil : PaeoniaMotion.keyboard, value: keyboardSpace)
             .onChange(of: focusRequest) { isFocused = true }
             .onChange(of: editingMessage?.id) { oldID, newID in
                 guard newID != nil, let editingMessage else { return }
@@ -113,11 +130,16 @@ struct ThreadChatComposer: View {
                 text.wrappedValue = editingMessage.body
             }
             .onChange(of: text.wrappedValue) { _, newText in
+                // A hardware keyboard can type without showing a software keyboard.
+                if isFocused, showsDrawer { staging.isDrawerOpen = false }
                 onTextChanged(newText)
                 saveAttachmentDraftCaption()
             }
-            // Typing closes the drawer. Opening the drawer puts the keyboard away.
-            .onChange(of: isFocused) { _, focused in if focused { staging.isDrawerOpen = false } }
+            // Focus changes before the keyboard takes the drawer's place.
+            // Removing it on focus moves the whole chat up and back down.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                if isFocused, showsDrawer { staging.isDrawerOpen = false }
+            }
             .onChange(of: staging.isDrawerOpen) { _, isOpen in if isOpen { isFocused = false } }
             .photosPicker(
                 isPresented: $staging.isShowingLibrary,
@@ -206,6 +228,10 @@ struct ThreadChatComposer: View {
 // MARK: - Field
 
 extension ThreadChatComposer {
+    private var showsDrawer: Bool {
+        staging.isDrawerOpen && mode == .text
+    }
+
     private var fieldAndDrawer: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             GlassEffectContainer {
@@ -213,8 +239,8 @@ extension ThreadChatComposer {
                 // recorder's in place.
                 ZStack(alignment: .bottom) { field }
             }
-            if staging.isDrawerOpen, mode == .text {
-                ThreadChatAttachmentDrawer(staging: staging, openCamera: drawerCamera)
+            if showsDrawer {
+                ThreadChatAttachmentDrawer(staging: staging, openCamera: drawerCamera, keyboardSpace: keyboardSpace)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -228,23 +254,6 @@ extension ThreadChatComposer {
             staging.isDrawerOpen = false
             onOpenCamera(.keep)
         }
-    }
-
-    /// A drag down on the composer dismisses the keyboard the same way a drag on the
-    /// list does. The scroll itself is cancelled, so only the keyboard follows the finger.
-    private var fieldScrollView: some View {
-        ScrollView {
-            fieldAndDrawer
-                .fixedSize(horizontal: false, vertical: true)
-                .visualEffect { content, proxy in
-                    content.offset(y: -proxy.frame(in: .scrollView).minY)
-                }
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Text

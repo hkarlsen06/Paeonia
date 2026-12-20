@@ -4,12 +4,13 @@ import SwiftUI
 /// The same field or sheet stays mounted when the keyboard or larger type makes it scroll.
 struct PaeoniaFittingScroll<Content: View>: View {
     var maxHeight: CGFloat = .infinity
+    var bounce: ScrollBounceBehavior = .basedOnSize
     @ViewBuilder let content: Content
 
     var body: some View {
         FittingHeight(maxHeight: maxHeight) {
             ScrollView { content }
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBehavior(bounce)
         }
     }
 

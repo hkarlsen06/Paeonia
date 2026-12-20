@@ -38,7 +38,7 @@ struct ThreadChatView: View {
     var onOpenHeader: (() -> Void)?
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.partnerOverlayTracksSlide) private var tracksSlide
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.threadChatContext) private var chatContext
@@ -53,22 +53,22 @@ struct ThreadChatView: View {
     @State private var viewOncePhotos = ThreadChatViewOncePhotos()
     @State private var cameraMode: ThreadChatCameraMode?
     @State private var projectionStore = ThreadChatProjectionStore()
-    @State private var timestampReveal = ThreadChatTimestampReveal()
-    @State private var highlightedRowID: String?
+    @State var timestampReveal = ThreadChatTimestampReveal()
+    @State var highlightedRowID: String?
     /// The list's latest scroll. A new request scrolls once, even to the same target.
-    @State private var scrollRequest: ThreadChatScrollRequest?
+    @State var scrollRequest: ThreadChatScrollRequest?
     @State var menu = ThreadChatMenuPresenter()
-    @State private var isAwayFromNewest = false
-    @State private var didApplyOpeningScroll = false
+    @State var isAwayFromNewest = false
+    @State var didApplyOpeningScroll = false
     /// The page opened before the server's list of days arrived, so it scrolls once more
     /// when the list does.
-    @State private var openedWithoutRounds = false
-    @State private var openingInteraction: Int?
+    @State var openedWithoutRounds = false
+    @State var openingInteraction: Int?
     @State private var didRevealPartnerAnswer = false
     @State private var revealMoments = DailyChatRevealMoments()
-    @State private var viewportFrame = CGRect.zero
-    @State private var readViewport = ThreadChatReadViewport()
-    @State private var openingReadTask: Task<Void, Never>?
+    @State var viewportFrame = CGRect.zero
+    @State var readViewport = ThreadChatReadViewport()
+    @State var openingReadTask: Task<Void, Never>?
 
     init(
         viewModel: ThreadChatViewModel,
@@ -94,7 +94,6 @@ struct ThreadChatView: View {
             if viewModel.isChatAvailable { chat } else { waitingPage }
         }
         .partnerOverlayRegion(.writing, isActive: tracksControls)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewportFrame = $0 }
         // Only while on screen, because a chat left open on another tab must not lift the banner,
         // the call bubble or the partner's avatar on this one.
         .preference(
@@ -217,7 +216,6 @@ struct ThreadChatView: View {
     var projection: ThreadChatProjection {
         projectionStore.projection(for: projectionInput)
     }
-
 }
 
 // MARK: - Chat
@@ -251,18 +249,21 @@ extension ThreadChatView {
                     if let row = projection.rowsByID[id] { messageRow(row) }
                 }
             )
+            // The table always reaches the bottom. The inset alone moves
+            // the newest message, leaving earlier messages where they are.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewportFrame = $0 }
+            .overlay { chatEmptyState }
+            .overlay(alignment: .bottom) { scrollToNewestButton }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             composer
         }
         // The emoji keyboard of the long-press menu leaves the chat where it is.
         .ignoresSafeArea(menu.isPresented ? .keyboard : [])
-        .overlay { chatEmptyState }
         .safeAreaInset(edge: .top, spacing: 0) { historyRetry }
         .overlay {
             ThreadChatNavigationGestureBridge { close() }
                 .allowsHitTesting(false)
         }
-        // In the middle, because the partner's avatar and the call bubble rest at the edges.
-        .overlay(alignment: .bottom) { scrollToNewestButton }
         .onAppear {
             if openingInteraction == nil { openingInteraction = AppInteraction.generation }
             applyOpeningScroll()
@@ -287,14 +288,7 @@ extension ThreadChatView {
                 ? { mode in withoutCoverSlide { cameraMode = mode } } : nil
         )
         .partnerOverlayRegion(.controls, isActive: isVisible && !tracksSlide)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
-    }
-
-    private var messageViewport: CGRect {
-        CGRect(
-            x: viewportFrame.minX, y: viewportFrame.minY, width: viewportFrame.width,
-            height: max(0, viewportFrame.height - (viewModel.isChatAvailable ? composerHeight : 0))
-        )
+        .onPreferenceChange(ThreadChatComposerHeight.self) { composerHeight = $0 }
     }
 
     private func messageRow(_ row: ThreadChatRow) -> some View {
@@ -336,15 +330,6 @@ extension ThreadChatView {
             message.isDeleted ? nil : EntityIdentifier(for: ChatMessageEntity.self, identifier: message.id)
         })
         .id(row.id)
-    }
-
-    private func updateReadVisibility(of row: ThreadChatRow, visible: Bool) {
-        if let message = row.message, message.id == viewModel.newestDeliveredMessage?.id {
-            viewModel.setNewestMessageVisible(visible)
-        }
-        if let answer = row.answer, !row.isCurrentUser {
-            viewModel.setPartnerAnswerVisible(answer.answerID, isVisible: visible)
-        }
     }
 
     // MARK: - Waiting
@@ -452,54 +437,6 @@ extension ThreadChatView {
         return await MemoryImageDecoding.downsample(data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize)
     }
 
-    /// Tapping a quote scrolls to the message or answer it replies to and lights it up for a moment.
-    private func jumpToMessage(_ target: ThreadChatItemID) {
-        let rowID: String
-        switch target {
-        case let .message(messageID):
-            guard let message = viewModel.message(withID: messageID), !message.isDeleted else { return }
-            rowID = ThreadChatProjection.rowID(for: message)
-        case let .answer(answerID):
-            rowID = ThreadChatProjection.answerRowID(for: answerID)
-            guard projection.rowsByID[rowID] != nil else { return }
-        case let .gameResult(source):
-            Task { await viewModel.focusGameResult(source: source, result: nil) }
-            return
-        }
-        scrollRequest = ThreadChatScrollRequest(target: .row(rowID))
-        Task { @MainActor in
-            highlightedRowID = rowID
-            try? await Task.sleep(for: ThreadChatHighlightFlash.duration)
-            if highlightedRowID == rowID { highlightedRowID = nil }
-        }
-    }
-
-    private var scrollToNewestButton: some View {
-        ZStack {
-            if isAwayFromNewest {
-                Button(action: scrollToNewest) {
-                    Image(systemName: "arrow.down")
-                        .font(.system(size: 16, weight: .bold))
-                }
-                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                .accessibilityLabel(Text(.dailyChatComposerScrollToNewest))
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
-            }
-        }
-        .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: isAwayFromNewest)
-        .padding(.bottom, composerHeight + PaeoniaSpacing.space8)
-    }
-
-    /// The person's own send lands at the bottom, so the list goes there to show it.
-    private func showingNewest(after sent: Bool) -> Bool {
-        if sent { scrollToNewest() }
-        return sent
-    }
-
-    private func scrollToNewest() {
-        scrollRequest = ThreadChatScrollRequest(target: .newest)
-    }
-
     private func close() {
         if let onClose { onClose() } else { dismiss() }
     }
@@ -547,61 +484,6 @@ extension ThreadChatView {
         Task { @MainActor in
             try? await Task.sleep(for: Self.revealDuration)
             didRevealPartnerAnswer = true
-        }
-    }
-
-    private func resumeReadVisibility() {
-        readViewport.isReady = false
-        openingReadTask?.cancel()
-        openingReadTask = Task {
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
-            readViewport.isReady = true
-        }
-    }
-
-    /// The page opens on the day it was opened from, or on the newest message when people
-    /// have written since that day began. The chat is usually read before the screen
-    /// opens, so this runs as the list first fills, not after it was shown. A page that
-    /// opened before the server's list of days arrived scrolls again when the list does.
-    private func applyOpeningScroll() {
-        guard viewModel.hasReadStore, let openingInteraction else { return }
-        if !didApplyOpeningScroll {
-            didApplyOpeningScroll = true
-            openedWithoutRounds = !viewModel.hasLoadedRounds
-        } else if openedWithoutRounds, viewModel.hasLoadedRounds {
-            openedWithoutRounds = false
-        } else {
-            return
-        }
-        resumeReadVisibility()
-        guard openingInteraction == AppInteraction.generation else { return }
-        switch viewModel.openingScroll {
-        case .newestMessage:
-            break
-        case .oldestRow:
-            scrollRequest = ThreadChatScrollRequest(target: .oldest, openingInteraction: openingInteraction)
-        case let .questionRow(instanceID):
-            scrollRequest = ThreadChatScrollRequest(
-                target: .row(ThreadChatProjection.questionRowID(for: instanceID)),
-                openingInteraction: openingInteraction
-            )
-        }
-    }
-
-    private func handleBackgroundTimestampRevealChanged(_ value: ThreadChatDragValue) {
-        guard let offset = ThreadChatTimestampRevealResolver.clampedRevealOffset(
-            horizontal: value.translation.width,
-            vertical: value.translation.height
-        ) else { return }
-        timestampReveal.offset = offset
-    }
-
-    private func handleBackgroundTimestampRevealEnded(_ value: ThreadChatDragValue) {
-        handleBackgroundTimestampRevealChanged(value)
-        guard timestampReveal.offset != 0 else { return }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
-            timestampReveal.offset = 0
         }
     }
 }

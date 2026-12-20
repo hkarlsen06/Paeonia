@@ -269,9 +269,17 @@ final class ThreadChatAttachmentStaging {
 struct ThreadChatAttachmentDrawer: View {
     @Bindable var staging: ThreadChatAttachmentStaging
     let openCamera: (() -> Void)?
+    let keyboardSpace: CGFloat
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private static let pickerHeight: CGFloat = 168
+    private var pickerHeight: CGFloat {
+        // The preview must have a height before Photos supplies its own.
+        // Allow for the row of actions, the two gaps and the drawer padding.
+        let gap = PaeoniaSpacing.space8
+        let actions = dynamicTypeSize.isAccessibilitySize
+            ? 2 * PaeoniaSpacing.compactButtonHeight + gap : PaeoniaSpacing.compactButtonHeight
+        return max(168, keyboardSpace - actions - 4 * gap)
+    }
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
@@ -287,7 +295,7 @@ struct ThreadChatAttachmentDrawer: View {
             .photosPickerStyle(.compact)
             .photosPickerDisabledCapabilities(.selectionActions)
             .photosPickerAccessoryVisibility(.hidden)
-            .frame(height: Self.pickerHeight)
+            .frame(height: pickerHeight)
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
 
             let layout = dynamicTypeSize.isAccessibilitySize
