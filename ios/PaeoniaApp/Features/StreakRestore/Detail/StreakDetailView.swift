@@ -67,7 +67,7 @@ struct StreakDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(spacing: PaeoniaSpacing.space16) {
                 hero
 
@@ -84,9 +84,7 @@ struct StreakDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
                 .modifier(StreakDetailReveal(shown: shouldShowDetails))
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space24)
-            .paeoniaReadableWidth()
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollBounceBehavior(.basedOnSize)

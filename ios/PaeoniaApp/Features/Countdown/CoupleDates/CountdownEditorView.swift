@@ -39,7 +39,7 @@ struct CountdownEditorView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PaeoniaReadableScroll(maxWidth: .infinity) {
                 editorContent
             }
             .scrollDismissesKeyboard(.interactively)
@@ -104,7 +104,6 @@ struct CountdownEditorView: View {
                 .disabled(isWorking)
             }
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space40)
     }

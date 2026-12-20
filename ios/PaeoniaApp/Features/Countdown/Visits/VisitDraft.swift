@@ -31,6 +31,7 @@ struct VisitDraftFields: View {
     var isDeleted = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
@@ -54,18 +55,14 @@ struct VisitDraftFields: View {
 
     private var datesSection: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            DatePicker(selection: $draft.start, in: startRange, displayedComponents: .date) {
-                Text(.visitEditorStart)
-            }
-            .accessibilityIdentifier("visit.editor.start")
-            .onChange(of: draft.start) { old, new in
-                draft.end = Visit.end(draft.end, afterStartMovedFrom: old, to: new)
-            }
+            day(.visitEditorStart, selection: $draft.start, range: startRange)
+                .accessibilityIdentifier("visit.editor.start")
+                .onChange(of: draft.start) { old, new in
+                    draft.end = Visit.end(draft.end, afterStartMovedFrom: old, to: new)
+                }
 
-            DatePicker(selection: $draft.end, in: endRange, displayedComponents: .date) {
-                Text(.visitEditorEnd)
-            }
-            .accessibilityIdentifier("visit.editor.end")
+            day(.visitEditorEnd, selection: $draft.end, range: endRange)
+                .accessibilityIdentifier("visit.editor.end")
 
             if isDeleted {
                 notice(.visitEditorDeleted)
@@ -78,6 +75,23 @@ struct VisitDraftFields: View {
         .tint(.paeoniaAccentPrimary)
         // The notice fades in when the last day moves before the first, and out when it moves back.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: draft.isRangeValid)
+    }
+
+    private func day(
+        _ label: LocalizedStringResource, selection: Binding<Date>, range: ClosedRange<Date>
+    ) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space4))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        return layout {
+            Text(label)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            DatePicker(selection: selection, in: range, displayedComponents: .date) {
+                Text(label)
+            }
+            .labelsHidden()
+        }
     }
 
     private func notice(_ text: LocalizedStringResource) -> some View {

@@ -144,7 +144,7 @@ struct MemoryEditorView: View {
     }
 
     private var form: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 if dynamicTypeSize.isAccessibilitySize {
                     navigationTitle
@@ -162,10 +162,8 @@ struct MemoryEditorView: View {
                     editorFields.disabled(isSaving)
                 }
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space24)
-            .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
     }

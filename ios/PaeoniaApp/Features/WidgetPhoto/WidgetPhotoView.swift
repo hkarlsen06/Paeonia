@@ -28,7 +28,7 @@ struct WidgetPhotoView: View {
     @State private var reportTarget: PrivacyReportTarget?
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: 560) {
             VStack(spacing: PaeoniaSpacing.space20) {
                 if viewModel.photos != nil || viewModel.choice != nil {
                     mineSection
@@ -44,9 +44,7 @@ struct WidgetPhotoView: View {
                     WidgetPhotoLoadingView()
                 }
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
-            .paeoniaReadableWidth(560)
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(.paeoniaBackgroundPrimary)

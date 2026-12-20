@@ -67,7 +67,7 @@ struct DailyChallengeScreen: View {
         let content = tabContent
         let isCalm = isCalm(content)
         ScrollViewReader { proxy in
-            ScrollView {
+            PaeoniaReadableScroll(alignment: .leading) {
                 screenContent(content, isCalm: isCalm)
                 // Today's card turns into its row behind the answer flow, which closes into
                 // the row, so the swap must be done before the flow starts closing. A new
@@ -80,11 +80,9 @@ struct DailyChallengeScreen: View {
                     reduceMotion ? nil : PaeoniaMotion.stateChange,
                     value: sectionLayout(content, isCalm: isCalm)
                 )
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space12)
                 // Leave room above the floating tab bar.
                 .padding(.bottom, PaeoniaSpacing.sectionSpacing)
-                .paeoniaReadableWidth(alignment: .leading)
             }
             .onScrollNearEnd { recentLimit.showMore(of: content.recent.count) }
             .refreshable { await refresh() }

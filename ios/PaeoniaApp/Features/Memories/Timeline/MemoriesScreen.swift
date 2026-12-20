@@ -172,7 +172,9 @@ struct MemoriesScreen: View {
     private func timeline(wide: Bool) -> some View {
         let map = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
         let animation = reduceMotion ? nil : PaeoniaMotion.stateChange
-        return ScrollView {
+        return PaeoniaReadableScroll(
+            maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
+        ) {
             VStack(spacing: 0) {
                 storiesRow
                     .padding(.top, PaeoniaSpacing.space16)
@@ -184,9 +186,7 @@ struct MemoriesScreen: View {
             .animation(animation, value: stories?.stories.isEmpty == false)
             .animation(animation, value: map.placed.isEmpty)
             .animation(animation, value: memoryIDs)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.bottom, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth(wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth)
         }
         .onScrollNearEnd { memoryLimit.showMore(of: memoryIDs.count) }
         .refreshable { await viewModel.refresh() }
@@ -240,11 +240,9 @@ struct MemoriesScreen: View {
     }
 
     private var emptyState: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             storiesRow
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
-                .paeoniaReadableWidth()
             PaeoniaEmptyStateView(
                 title: .memoriesEmptyTitle,
                 message: .memoriesEmptyMessage,
@@ -259,7 +257,6 @@ struct MemoriesScreen: View {
                 .frame(maxWidth: 280)
                 .padding(.top, PaeoniaSpacing.space8)
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity)
             .padding(.vertical, PaeoniaSpacing.space24)
         }

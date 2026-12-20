@@ -111,7 +111,7 @@ struct WidgetDrawingHistoryView: View {
 
     private var timeline: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            PaeoniaReadableScroll {
                 timelineRows
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -147,9 +147,7 @@ struct WidgetDrawingHistoryView: View {
                 loadMoreFailedRow
             }
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space20)
-        .paeoniaReadableWidth()
     }
 
     private func share(_ item: WidgetDrawingHistoryItem) {

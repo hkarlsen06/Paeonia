@@ -13,13 +13,26 @@ struct PaeoniaReadableScroll<Content: View>: View {
         GeometryReader { proxy in
             ScrollView {
                 content
-                    .frame(
-                        width: max(0, min(proxy.widthInsideMargins, maxWidth)),
-                        alignment: Alignment(horizontal: alignment, vertical: .top)
-                    )
-                    .frame(maxWidth: .infinity, minHeight: fillsHeight ? proxy.size.height : nil)
+                    .paeoniaReadableWidth(in: proxy, maxWidth: maxWidth, alignment: alignment)
+                    .frame(minHeight: fillsHeight ? proxy.size.height : nil)
             }
         }
+    }
+}
+
+extension View {
+    /// For pages that already measure the viewport or mix full-width media
+    /// with a reading column. Keep the scroll view as wide as the screen.
+    func paeoniaReadableWidth(
+        in proxy: GeometryProxy,
+        maxWidth: CGFloat = PaeoniaSpacing.readableContentWidth,
+        alignment: HorizontalAlignment = .center
+    ) -> some View {
+        frame(
+            width: max(0, min(proxy.widthInsideMargins, maxWidth)),
+            alignment: Alignment(horizontal: alignment, vertical: .top)
+        )
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 }
 

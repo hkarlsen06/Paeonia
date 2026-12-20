@@ -129,6 +129,7 @@ struct MemoryDetailView: View {
                         .partnerOverlayRegion(.avoid)
                     }
                     details(for: record)
+                        .paeoniaReadableWidth(in: proxy, alignment: .leading)
                 }
             }
             .partnerOverlayScrollContent()
@@ -164,10 +165,8 @@ struct MemoryDetailView: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: MemoryDetailShown(record.snapshot))
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit(for: record)?.dateRangeText())
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space32)
-        .paeoniaReadableWidth()
     }
 
     /// The photos edge to edge and as tall as 9:16, the shape of a phone's camera and of a call,
