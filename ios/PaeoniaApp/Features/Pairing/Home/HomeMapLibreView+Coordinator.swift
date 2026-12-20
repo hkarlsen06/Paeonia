@@ -7,7 +7,17 @@ extension HomeMapLibreView {
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var parent: HomeMapLibreView?
         var lastFraming: FramingKey?
-        /// MapLibre drops timed camera moves until the map has loaded.
+        /// The last frame actually shown, including an interrupted move.
+        var displayedMarkers: HomeMapMarkers?
+        weak var moveLink: CADisplayLink?
+        var move: HomeMapMove? {
+            didSet {
+                if move == nil {
+                    moveLink?.invalidate()
+                    moveLink = nil
+                }
+            }
+        }
         var isLoaded = false
         private var didFail = false
         private(set) var loadTask: Task<Void, Never>?
@@ -39,28 +49,29 @@ extension HomeMapLibreView {
         func frameIfNeeded(_ map: MLNMapView) {
             guard let parent, map.bounds.width > 0 else { return }
             guard let places = parent.places else {
+                move = nil
+                displayedMarkers = nil
                 showPreview(map)
                 return
             }
-            guard map.bounds.height >= places.framedBox.maxY,
-                  parent.explorer?.isExploring != true else { return }
+            guard parent.explorer?.isExploring != true else {
+                move = nil
+                return
+            }
+            guard map.bounds.height >= places.framedBox.maxY else { return }
             let key = framingKey(places, map)
             guard key != lastFraming else { return }
-            // HomeMapBand already interpolates the box alongside the cards. Apply each
-            // frame directly instead of restarting a camera animation on every layout tick.
-            // A location update can also change the box when the couple becomes near.
-            let locationsChanged = lastFraming.map {
-                $0.current.latitude != key.current.latitude || $0.current.longitude != key.current.longitude
-                    || $0.partner.latitude != key.partner.latitude || $0.partner.longitude != key.partner.longitude
-            } ?? false
-            let animated = lastFraming?.size == key.size && (lastFraming?.box == key.box || locationsChanged)
-                && isLoaded && !UIAccessibility.isReduceMotionEnabled
-            let isFirstFraming = lastFraming == nil
+            let previous = lastFraming
             lastFraming = key
             self.map = map
-            guard !holdsIntro(map, isFirstFraming: isFirstFraming) else { return }
+            guard !holdsIntro(map, isFirstFraming: previous == nil) else { return }
             preview = nil
-            parent.frame(map, places, animated: animated) { [weak self] in self?.lastFraming == key }
+            if let previous, previous.size == key.size, key.hasSameLocations(as: previous), move != nil {
+                // The move reads the new card bounds on its next frame.
+                return
+            }
+            let changesLocation = previous.map { $0.size == key.size && !key.hasSameLocations(as: $0) } ?? false
+            followCouple(on: map, animated: changesLocation)
             handOverToExplorer(map)
         }
 
@@ -69,17 +80,15 @@ extension HomeMapLibreView {
             guard let explorer = parent?.explorer, explorer.map !== map else { return }
             explorer.attach(map) { [weak self, weak map] in
                 guard let self, let map, let parent = self.parent, let places = parent.places else { return }
-                let key = self.framingKey(places, map)
-                self.lastFraming = key
-                let animated = self.isLoaded && !UIAccessibility.isReduceMotionEnabled
-                parent.frame(map, places, animated: animated) { [weak self] in self?.lastFraming == key }
+                self.lastFraming = self.framingKey(places, map)
+                self.followCouple(on: map, animated: true)
             }
         }
 
         private func framingKey(_ places: Places, _ map: MLNMapView) -> FramingKey {
             FramingKey(
                 current: places.current, partner: places.partner, box: places.framedBox,
-                size: map.bounds.size, avatarSize: parent?.avatarSize ?? 0
+                size: map.bounds.size, avatarSize: parent?.avatarSize ?? 0, landing: parent?.introSpots?.landing
             )
         }
 
@@ -93,7 +102,7 @@ extension HomeMapLibreView {
             publishProjection(mapView)
         }
 
-        private func publishProjection(_ mapView: MLNMapView) {
+        func publishProjection(_ mapView: MLNMapView) {
             // Camera setters can call the delegate while updateUIView is running.
             // Publish the latest projection after that update, once per run-loop turn.
             guard projectionTask == nil else { return }
@@ -108,6 +117,9 @@ extension HomeMapLibreView {
 
         private func publishCurrentProjection(_ mapView: MLNMapView) {
             guard let parent, let places = parent.places, lastFraming != nil else { return }
+            if case .none = intro, move == nil {
+                displayedMarkers = parent.markers
+            }
             // During the intro the avatars ride on the points they land on.
             let (own, partner) = if case .none = intro {
                 (places.current, places.partner)
@@ -119,6 +131,7 @@ extension HomeMapLibreView {
                 partner: mapView.convert(partner, toPointTo: mapView),
                 direction: mapView.direction,
                 zoom: mapView.zoomLevel,
+                markers: introProgress == 1 ? displayedMarkers : nil,
                 introProgress: introProgress,
                 introStart: introStartPoints,
                 introFromPreview: preview != nil
@@ -199,6 +212,7 @@ extension HomeMapLibreView {
         }
 
         func stopWatchingLoad() {
+            move = nil
             loadTask?.cancel()
             loadTask = nil
             retryTask?.cancel()
@@ -251,6 +265,8 @@ struct HomeMapProjection: Equatable {
     let partner: CGPoint
     let direction: Double
     let zoom: Double
+    /// Already spaced and kept inside the map, while following the couple.
+    let markers: HomeMapMarkers?
     /// From 0 to 1 while the intro plays (`HomeMapLibreView+Intro`), 1 after.
     let introProgress: Double
     /// The positions on the intro's first camera.
@@ -262,6 +278,7 @@ struct HomeMapProjection: Equatable {
         let points = HomeMapAvatarPoints(own: own, partner: partner).offsetBy(offset)
         return Self(
             own: points.own, partner: points.partner, direction: direction, zoom: zoom,
+            markers: markers?.offsetBy(offset),
             introProgress: introProgress, introStart: introStart.offsetBy(offset), introFromPreview: introFromPreview
         )
     }

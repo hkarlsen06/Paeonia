@@ -106,35 +106,14 @@ struct HomeMapLibreView: UIViewRepresentable {
         min(max(6 - zoom, 0), 3)
     }
 
-    /// `animated` pans on Paeonia's standard curve and timing, so the map moves with the
-    /// cards when the box changes.
-    func frame(_ map: MLNMapView, _ places: Places, animated: Bool, isCurrent: @escaping () -> Bool) {
+    /// Land on the computed framing, including each step as the cards change height.
+    func frame(_ map: MLNMapView, _ places: Places) {
         let camera = Self.framing(places, in: map.bounds.size)
         map.contentInset = .zero
         let heading = Self.heading(camera.direction)
         map.tileLodZoomShift = Self.tileDetailShift(zoom: camera.zoom)
-        guard animated else {
-            map.setCenter(camera.center, zoomLevel: camera.zoom, direction: heading, animated: false)
-            explorer?.landed()
-            return
-        }
-        // A timed camera move takes an altitude, not a zoom. At the same view size and no
-        // tilt, the altitude halves with each zoom level and follows the ground's scale at
-        // the latitude.
-        let now = map.camera
-        let altitude = now.altitude * pow(2, map.zoomLevel - camera.zoom)
-            * cos(camera.center.latitude * .pi / 180) / cos(now.centerCoordinate.latitude * .pi / 180)
-        map.setCamera(
-            MLNMapCamera(lookingAtCenter: camera.center, altitude: altitude, pitch: 0, heading: heading),
-            withDuration: PaeoniaMotion.homeLayoutDuration,
-            animationTimingFunction: HomeMapLibreTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
-        ) { [weak map] in
-            // A newer framing may have cut this move short, and then it lands instead.
-            guard let map, isCurrent() else { return }
-            // Lands exactly on the worked-out zoom.
-            map.setCenter(camera.center, zoomLevel: camera.zoom, direction: heading, animated: false)
-            explorer?.landed()
-        }
+        map.setCenter(camera.center, zoomLevel: camera.zoom, direction: heading, animated: false)
+        explorer?.landed()
     }
 
     /// Where the camera looks, how close, how far it turns, and where each partner lands.
@@ -227,17 +206,19 @@ struct HomeMapLibreView: UIViewRepresentable {
             var lean = atan2(dx, -dy) * 180 / .pi - 90
             while lean > 90 { lean -= 180 }
             while lean <= -90 { lean += 180 }
-            // The most lean that still fits the area's height with the two this far apart.
+            // Near vertical, asin's slope goes to infinity. Ease the last part of
+            // the turn into north-up by letting the zoom give a little instead.
+            // At 160 points of separation, the last part of the turn stays
+            // below one degree per point and the gap stays about 144 points or more.
             let spacing = hypot(dx, dy) * 512 * pow(2, zoom)
-            let mostLean = asin(min(1, Double(area.height) / max(spacing, 1))) * 180 / .pi
+            let fraction = min(1, Double(area.height) / max(spacing, 1))
+            let mostLean = max(asin(fraction) * 180 / .pi, 90 - 135 * (1 - fraction))
             if abs(lean) > mostLean {
                 direction = lean - (lean > 0 ? mostLean : -mostLean)
             }
-            // Very far apart, the small turn can need a wider zoom than the world allows.
-            // Lying level uses the full width, so turn all the way instead.
-            if worldSize(turnedBy: direction) < widest {
-                direction = lean
-            }
+            // At the widest zoom a pin can reach a side. Keep the same continuous turn
+            // and let the marker stop there. Turning all the way to level would need
+            // even more width and can rotate the map by almost 90° in one frame.
             zoom = min(zoom, max(log2(worldSize(turnedBy: direction) / 512), log2(widest / 512)))
         }
         return (zoom, direction)
@@ -338,11 +319,16 @@ struct HomeMapLibreView: UIViewRepresentable {
         let box: CGRect
         let size: CGSize
         let avatarSize: CGFloat
+        let landing: HomeMapAvatarPoints?
+
+        func hasSameLocations(as other: Self) -> Bool {
+            current.latitude == other.current.latitude && current.longitude == other.current.longitude
+                && partner.latitude == other.partner.latitude && partner.longitude == other.partner.longitude
+        }
 
         static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.current.latitude == rhs.current.latitude && lhs.current.longitude == rhs.current.longitude
-                && lhs.partner.latitude == rhs.partner.latitude && lhs.partner.longitude == rhs.partner.longitude
-                && lhs.box == rhs.box && lhs.size == rhs.size && lhs.avatarSize == rhs.avatarSize
+            lhs.hasSameLocations(as: rhs) && lhs.box == rhs.box && lhs.size == rhs.size
+                && lhs.avatarSize == rhs.avatarSize && lhs.landing == rhs.landing
         }
     }
 }

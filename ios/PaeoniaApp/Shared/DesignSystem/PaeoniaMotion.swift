@@ -7,7 +7,8 @@ enum PaeoniaMotion {
     static let motionSlow: TimeInterval = 0.36
     static let motionMorph: TimeInterval = 0.5
     static let motionCelebration: TimeInterval = 0.55
-    static let homeLayoutDuration: TimeInterval = 0.9
+    static let homeLayoutDuration = motionMorph
+    static let homeCameraDuration: TimeInterval = 0.9
 
     /// Paeonia's ease-out, `cubic-bezier(0.23, 1, 0.32, 1)`. It moves most of the way in the
     /// first third, so a press, a view coming in or going out, or a change of state answers
@@ -62,7 +63,7 @@ enum PaeoniaMotion {
     static let dragRelease = Animation.spring(duration: motionDefault, bounce: 0.15)
     /// The preview and its inset can travel the entire length of the screen after a throw.
     static let callTileRelease = Animation.spring(duration: 0.35, bounce: 0.15)
-    /// Home's cards and map camera share this timing when the page changes height.
+    /// Cards and the map's visible height move together. A pan to a new city takes longer.
     static let homeLayoutChange = standardCurve(duration: homeLayoutDuration)
     static let cardReveal = Animation.spring(duration: motionDefault, bounce: 0.18)
     /// Once the flap passes vertical, the paper can slide in front of it.

@@ -9,11 +9,6 @@ extension HomeMapLibreView {
     static let introDuration: CFTimeInterval = 1.8
     /// The intro starts this long after the map appears even if its tiles have not loaded.
     static let introLoadWait: TimeInterval = 1.2
-    /// The house curve (`PaeoniaMotion.standardCurve`).
-    static let introCurve = UnitCurve.bezier(
-        startControlPoint: UnitPoint(x: 0.65, y: 0),
-        endControlPoint: UnitPoint(x: 0.35, y: 1)
-    )
     /// Street level. Two places closer than the avatars' spacing start no closer than this.
     private static let introMaxZoom: Double = 17
 
@@ -243,11 +238,11 @@ extension HomeMapLibreView.Coordinator {
             intro = .none
             introProgress = 1
             preview = nil
-            parent.frame(map, places, animated: false) { true }
+            parent.frame(map, places)
             handOverToExplorer(map)
             return
         }
-        introProgress = HomeMapLibreView.introCurve.value(at: time)
+        introProgress = PaeoniaMotion.standardTiming.value(at: time)
         let end = parent.introEndPose(places, viewSize: map.bounds.size)
         parent.show(start.toward(end, by: introProgress), introAnchors, on: map)
     }
