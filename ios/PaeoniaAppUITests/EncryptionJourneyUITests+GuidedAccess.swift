@@ -266,6 +266,9 @@ extension EncryptionJourneyUITests {
         XCTAssertTrue(resumed.exists)
         XCTAssertFalse(resumed.descendants(matching: .any)["encryption.progress"].exists)
         XCTAssertFalse(item("progress", in: app).isHittable)
+        // At the largest type size XCTest can target the corner of a partly
+        // visible Later button and hit Save instead.
+        revealFully(item("rotation.later", in: app), in: app)
         tap("rotation.later", in: app)
         XCTAssertTrue(item("rotation.later", in: app).waitForNonExistence(timeout: 4))
     }
