@@ -72,11 +72,12 @@ extension View {
 /// Choose a full-width screen's columns in its first layout pass. A width reported
 /// through state draws the phone layout first on a landscape iPad.
 struct PaeoniaWindowLayout<Content: View>: View {
+    var isWide: (CGSize) -> Bool = { $0.width >= PaeoniaSpacing.wideLayoutMinWidth }
     @ViewBuilder var content: (Bool) -> Content
 
     var body: some View {
         GeometryReader { proxy in
-            content(proxy.size.width >= PaeoniaSpacing.wideLayoutMinWidth)
+            content(isWide(proxy.size))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

@@ -10,7 +10,6 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
     @ViewBuilder var footer: Footer
     @ViewBuilder var bottom: Bottom
 
-    @State private var isWide = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -40,6 +39,21 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
     }
 
     private var regularContent: some View {
+        PaeoniaWindowLayout(isWide: GameMetrics.isWide) { wide in
+            panes(wide: wide)
+        }
+        .paeoniaBottomBar(spacing: 0) {
+            VStack(spacing: PaeoniaSpacing.space12) {
+                bottom
+            }
+            .contentMargins(for: .container, edges: .horizontal)
+            .padding(.vertical, PaeoniaSpacing.space8)
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+            .background(.paeoniaBackgroundSecondary)
+        }
+    }
+
+    private func panes(wide: Bool) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             header
             // Read in the same pass that lays out the panes, so the photo never
@@ -47,7 +61,7 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
             GeometryReader { proxy in
                 let spacing = PaeoniaSpacing.space12
                 let photoShare = GuessMySpotPhotoPane.splitShare
-                if isWide {
+                if wide {
                     HStack(spacing: spacing) {
                         pane { photo }
                             .frame(width: max(0, proxy.size.width - spacing) * photoShare)
@@ -70,18 +84,6 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaSpacing.space4)
-        .onGeometryChange(for: Bool.self) { proxy in
-            GameMetrics.isWide(proxy.size)
-        } action: { isWide = $0 }
-        .paeoniaBottomBar(spacing: 0) {
-            VStack(spacing: PaeoniaSpacing.space12) {
-                bottom
-            }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space8)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-            .background(.paeoniaBackgroundSecondary)
-        }
     }
 
     private func pane(@ViewBuilder _ content: () -> some View) -> some View {

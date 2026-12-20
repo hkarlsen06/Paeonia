@@ -17,7 +17,6 @@ struct MindMeldRevealView: View {
     /// Only a reveal that played for this person is announced to VoiceOver.
     @State private var announces = false
     @State private var lastAnnounced: MindMeldRevealOutcome?
-    @State private var isWide = false
     /// The earlier rounds show only when the screen opens on a finished game, so
     /// the cards do not move when the ending is marked as seen.
     @State private var showsTrail: Bool
@@ -39,23 +38,22 @@ struct MindMeldRevealView: View {
     var body: some View {
         // A tap anywhere skips to the settled result. It is a shortcut, and the buttons stay.
         // swiftlint:disable:next accessibility_trait_for_button
-        GameFocusedLayout(contentWidth: PaeoniaSpacing.readableContentWidth) {
-            VStack(spacing: PaeoniaSpacing.space32) {
-                earlierRounds
-                stage
-                result
+        PaeoniaWindowLayout(isWide: { $0.width >= PaeoniaSpacing.readableContentWidth }) { wide in
+            GameFocusedLayout(contentWidth: PaeoniaSpacing.readableContentWidth) {
+                VStack(spacing: PaeoniaSpacing.space32) {
+                    earlierRounds
+                    stage(wide: wide)
+                    result
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, PaeoniaSpacing.space24)
+            } bottom: {
+                actions
             }
-            .frame(maxWidth: .infinity)
-            .padding(.top, PaeoniaSpacing.space24)
-        } bottom: {
-            actions
         }
         .simultaneousGesture(TapGesture().onEnded {
             if timeline.canSkip { timeline.skip() }
         })
-        .onGeometryChange(for: Bool.self) { proxy in
-            proxy.size.width >= PaeoniaSpacing.readableContentWidth
-        } action: { isWide = $0 }
         .onChange(of: viewModel.phase, initial: true) {
             beginIfNeeded()
         }
@@ -130,7 +128,7 @@ struct MindMeldRevealView: View {
 
     // MARK: Stage
 
-    private var stage: some View {
+    private func stage(wide: Bool) -> some View {
         MindMeldRevealStage(
             me: (name: viewModel.me.name, photoAssetID: viewModel.me.photoAssetID),
             partner: (name: viewModel.partner.name, photoAssetID: viewModel.partner.photoAssetID),
@@ -146,7 +144,7 @@ struct MindMeldRevealView: View {
             glow: timeline.glow,
             bloomStart: timeline.bloomStart,
             seed: viewModel.round?.id.uuidString ?? "",
-            cardMaxWidth: isWide ? Self.wideCardWidth : Self.cardWidth,
+            cardMaxWidth: wide ? Self.wideCardWidth : Self.cardWidth,
             roundID: viewModel.round?.id
         )
     }
