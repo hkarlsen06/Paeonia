@@ -15,36 +15,27 @@ extension View {
 
 private struct PaeoniaGroupedListModifier: ViewModifier {
     let showsTabBackdrop: Bool
-    /// Nil until the list lays out, which leaves the system's own margins.
-    @State private var margins: EdgeInsets?
 
     func body(content: Content) -> some View {
-        content
-            // Row icons, switches, and action rows take the tint, not the system blue.
-            .tint(.paeoniaAccentPrimary)
-            .scrollContentBackground(.hidden)
-            .background {
-                if showsTabBackdrop {
-                    PaeoniaTabBackdrop()
-                } else {
-                    Color.paeoniaBackgroundPrimary.ignoresSafeArea()
-                }
+        GeometryReader { proxy in
+            // The margins count from the list's edges under the safe area.
+            // Center the rows before the list measures wrapped labels.
+            let system = proxy.contentMargins(for: .container, edges: .horizontal)
+            let inset = (proxy.size.width - PaeoniaSpacing.readableContentWidth) / 2
+            let leading = proxy.safeAreaInsets.leading + max(system.leading, inset)
+            let trailing = proxy.safeAreaInsets.trailing + max(system.trailing, inset)
+            content
+                .contentMargins(.leading, leading, for: .scrollContent)
+                .contentMargins(.trailing, trailing, for: .scrollContent)
+                .scrollContentBackground(.hidden)
+        }
+        .tint(.paeoniaAccentPrimary)
+        .background {
+            if showsTabBackdrop {
+                PaeoniaTabBackdrop()
+            } else {
+                Color.paeoniaBackgroundPrimary.ignoresSafeArea()
             }
-            .contentMargins(.leading, margins?.leading, for: .scrollContent)
-            .contentMargins(.trailing, margins?.trailing, for: .scrollContent)
-            .onGeometryChange(for: EdgeInsets.self) { proxy in
-                // The scroll content's margins count from the list's edges under the safe area, such
-                // as a tab bar down the side, so the column is centred in what the safe area leaves.
-                let system = proxy.contentMargins(for: .container, edges: .horizontal)
-                let centring = (proxy.size.width - PaeoniaSpacing.readableContentWidth) / 2
-                return EdgeInsets(
-                    top: 0,
-                    leading: proxy.safeAreaInsets.leading + max(system.leading, centring),
-                    bottom: 0,
-                    trailing: proxy.safeAreaInsets.trailing + max(system.trailing, centring)
-                )
-            } action: { newMargins in
-                margins = newMargins
-            }
+        }
     }
 }

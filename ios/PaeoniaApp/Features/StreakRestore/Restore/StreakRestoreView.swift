@@ -6,7 +6,6 @@ import SwiftUI
 /// it turns into a celebratory streak detail screen with the restored count.
 struct StreakRestoreView: View {
     @State private var viewModel: StreakRestoreViewModel
-    @State private var visibleHeight: CGFloat = 0
     var onClose: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -48,12 +47,14 @@ struct StreakRestoreView: View {
     }
 
     private var restoreOffer: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            restoreOfferContent(now: context.date)
+        GeometryReader { proxy in
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                restoreOfferContent(now: context.date, visibleHeight: proxy.size.height)
+            }
         }
     }
 
-    private func restoreOfferContent(now: Date) -> some View {
+    private func restoreOfferContent(now: Date, visibleHeight: CGFloat) -> some View {
         // Once the deadline passes there is nothing left to buy, so the countdown and
         // the buy button give way to a calm note. The flame stays in the same place in
         // the stack so it does not replay its drain.
@@ -96,9 +97,6 @@ struct StreakRestoreView: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
-            visibleHeight = height
-        }
         .background(.paeoniaSurfacePrimary)
         .closesOnSwipeRight(isEnabled: !viewModel.isPurchasing, perform: onClose)
     }

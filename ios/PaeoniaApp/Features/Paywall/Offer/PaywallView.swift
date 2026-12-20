@@ -46,7 +46,6 @@ struct PaywallView: View {
     /// ends with the paywall still up, they come back.
     @State private var isOpening = false
     /// The scroll view's height above the buy button.
-    @State private var visibleHeight: CGFloat = 0
     @State private var bottomBarHeight: CGFloat = 0
     /// Room for the header, four features, two prices, purchase links and actions
     /// with the regular gaps. Pick the spacing before the entrance starts.
@@ -167,6 +166,19 @@ private extension PaywallView {
     }
 
     func offer(scrollsActions: Bool) -> some View {
+        // Read the area above the pinned buttons in the same pass that
+        // measures the offer. The first screen ends at the top of the bar.
+        GeometryReader { proxy in
+            scrollingOffer(scrollsActions: scrollsActions, visibleHeight: proxy.size.height)
+        }
+        .paeoniaBottomBar(spacing: 0) {
+            if !scrollsActions {
+                measuredBottomBar
+            }
+        }
+    }
+
+    func scrollingOffer(scrollsActions: Bool, visibleHeight: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 FirstScreenOffer(height: scrollsActions || visibleHeight == 0 ? nil : visibleHeight) {
@@ -193,18 +205,6 @@ private extension PaywallView {
         }
         .scrollIndicatorsFlash(trigger: selectedPresentation.isLoading)
         .scrollBounceBehavior(.basedOnSize)
-        // The container already stops at the top of the bottom bar, even though
-        // the content insets also count the bar.
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height
-        } action: { _, height in
-            visibleHeight = height
-        }
-        .paeoniaBottomBar(spacing: 0) {
-            if !scrollsActions {
-                measuredBottomBar
-            }
-        }
     }
 
     var offerContent: some View {
