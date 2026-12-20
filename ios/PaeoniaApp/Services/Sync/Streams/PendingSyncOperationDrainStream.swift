@@ -44,7 +44,7 @@ nonisolated enum PendingSyncOperationDrainError: Error, Equatable, Sendable {
     case unsupportedOperationKind(String)
 }
 
-struct PendingSyncOperationDrainStream: SyncStream {
+nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     nonisolated let streamKey: SyncStreamKey = .pendingOperations
 
     private let handlers: [SyncPendingOperationKind: any PendingSyncOperationHandling]
@@ -136,7 +136,7 @@ struct PendingSyncOperationDrainStream: SyncStream {
     }
 }
 
-extension PendingSyncOperationDrainStream {
+nonisolated extension PendingSyncOperationDrainStream {
     /// Sends one write and records how it went. Returns true when it failed
     /// because the network is down.
     private func send(
@@ -332,7 +332,7 @@ extension PendingSyncOperationDrainStream {
     }
 }
 
-extension PendingSyncOperationDrainStream {
+nonisolated extension PendingSyncOperationDrainStream {
     /// Cancels the send once `limit` passes and throws `OperationDeadlineExceeded`, or
     /// once the person takes it back and throws `OperationTakenBack`.
     private nonisolated func sendWithinLimit(
@@ -446,7 +446,7 @@ extension PendingSyncOperationDrainStream {
     }
 }
 
-extension PendingSyncOperationDrainStream {
+nonisolated extension PendingSyncOperationDrainStream {
     /// True when the server refused because this person sent too much at once. Nothing is
     /// wrong with the write, so it never gives up. It waits at least its full delay, because
     /// trying sooner spends the account's budget again.

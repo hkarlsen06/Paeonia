@@ -15,13 +15,20 @@ nonisolated enum LocalContentSearch {
     static let limitPerKind = 60
 
     static func search(_ query: SearchQuery, in content: SearchLocalContent) -> [SearchResult] {
-        guard query.isSearchable else { return [] }
-        return memoryResults(query, memories: content.memories)
-            + storyResults(query, stories: content.stories)
-            + questionResults(query, in: content)
-            + answerResults(query, in: content)
-            + messageResults(query, in: content)
-            + storyChainResults(query, stories: content.storyChain)
+        guard query.isSearchable, !Task.isCancelled else { return [] }
+        var all: [SearchResult] = []
+        all += memoryResults(query, memories: content.memories)
+        if Task.isCancelled { return [] }
+        all += storyResults(query, stories: content.stories)
+        if Task.isCancelled { return [] }
+        all += questionResults(query, in: content)
+        if Task.isCancelled { return [] }
+        all += answerResults(query, in: content)
+        if Task.isCancelled { return [] }
+        all += messageResults(query, in: content)
+        if Task.isCancelled { return [] }
+        all += storyChainResults(query, stories: content.storyChain)
+        return all
     }
 
     /// The newest `limitPerKind` results.

@@ -20,7 +20,15 @@ extension DailyChallengeQuestion {
             uniquingKeysWith: { first, _ in first }
         )
 
-        return rows
+        return list(rows: rows, detailsByAnswerID: detailsByAnswerID, locale: locale)
+    }
+
+    nonisolated static func list(
+        rows: [DailyQuestionRow],
+        detailsByAnswerID: [UUID: DailyQuestionAnswerDetail],
+        locale: Locale = .current
+    ) -> [DailyChallengeQuestion] {
+        rows
             .filter { DailyQuestionInstanceStatus(rawValue: $0.instanceStatus) != .shuffled }
             .map {
                 DailyChallengeQuestion(

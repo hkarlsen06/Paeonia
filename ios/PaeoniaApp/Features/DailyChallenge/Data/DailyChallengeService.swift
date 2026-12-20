@@ -236,7 +236,7 @@ actor LiveDailyChallengeGateway: DailyChallengeGateway {
 
     private func snapshotMutation(
         _ path: String,
-        args: some Encodable
+        args: some Encodable & Sendable
     ) async throws -> DailyChallengeRemoteSnapshotRow {
         let rows: [DailyChallengeRemoteSnapshotRow] = try await client.mutation(path, args: args)
         return Self.firstOrEmpty(rows)

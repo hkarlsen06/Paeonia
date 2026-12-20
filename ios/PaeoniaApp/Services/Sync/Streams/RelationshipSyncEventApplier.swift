@@ -7,7 +7,7 @@ nonisolated protocol RelationshipSyncEventApplying: Sendable {
     ) async throws
 }
 
-struct RelationshipSyncEventApplier: RelationshipSyncEventApplying {
+nonisolated struct RelationshipSyncEventApplier: RelationshipSyncEventApplying {
     private let widgetCanvasService: (any WidgetCanvasManaging)?
     private let localPrivacyPurger: (any LocalPrivacyPurging)?
 

@@ -25,6 +25,7 @@ nonisolated struct GameHistoryDrawings: Sendable {
         return downloaded
     }
 
+    @concurrent
     func drawing(for mediaAssetID: UUID, use: GameDrawingUse) async -> PKDrawing? {
         guard let read = GameDrawingDownload(mediaAssetID, use: use, store: store, transfer: transfer),
               let data = await data(read), let drawing = try? PKDrawing(data: data), read.isCurrent else { return nil }

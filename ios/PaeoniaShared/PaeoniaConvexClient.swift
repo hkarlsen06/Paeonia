@@ -47,6 +47,15 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     /// One-shot read of a Convex query function (`POST /api/query`).
+    @concurrent
+    func query<Result: Decodable & Sendable>(
+        _ path: String,
+        args: some Encodable & Sendable = PaeoniaConvexNoArgs()
+    ) async throws -> Result {
+        try await call(kind: "query", path: path, args: args)
+    }
+
+    @_disfavoredOverload
     func query<Result: Decodable>(
         _ path: String,
         args: some Encodable = PaeoniaConvexNoArgs()
@@ -54,6 +63,15 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         try await call(kind: "query", path: path, args: args)
     }
 
+    @concurrent
+    func mutation<Result: Decodable & Sendable>(
+        _ path: String,
+        args: some Encodable & Sendable = PaeoniaConvexNoArgs()
+    ) async throws -> Result {
+        try await call(kind: "mutation", path: path, args: args)
+    }
+
+    @_disfavoredOverload
     func mutation<Result: Decodable>(
         _ path: String,
         args: some Encodable = PaeoniaConvexNoArgs()
@@ -61,10 +79,25 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         try await call(kind: "mutation", path: path, args: args)
     }
 
+    @concurrent
+    func mutation(_ path: String, args: some Encodable & Sendable = PaeoniaConvexNoArgs()) async throws {
+        let _: PaeoniaConvexIgnoredResult = try await call(kind: "mutation", path: path, args: args)
+    }
+
+    @_disfavoredOverload
     func mutation(_ path: String, args: some Encodable = PaeoniaConvexNoArgs()) async throws {
         let _: PaeoniaConvexIgnoredResult = try await call(kind: "mutation", path: path, args: args)
     }
 
+    @concurrent
+    func action<Result: Decodable & Sendable>(
+        _ path: String,
+        args: some Encodable & Sendable = PaeoniaConvexNoArgs()
+    ) async throws -> Result {
+        try await call(kind: "action", path: path, args: args)
+    }
+
+    @_disfavoredOverload
     func action<Result: Decodable>(
         _ path: String,
         args: some Encodable = PaeoniaConvexNoArgs()
@@ -154,12 +187,13 @@ nonisolated final class PaeoniaConvexClient: Sendable {
             guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
             let raw = try Self.encoder.encode(RequestBody(path: path, args: args, format: "json"))
 
-            request.httpBody = try ContentWire.request(raw, path: path, encryption: encryption)
+            request.httpBody = try await Self.sealRequest(raw, path: path, encryption: encryption)
             let (body, response) = try await send(request, kind: kind, since: start, generation: generation)
             guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
             try Self.requireSuccessStatus(response, body: body)
 
-            return try decodeResponse(body, kind: kind, path: path, generation: generation)
+            let decoded = try await Self.openResponse(body, path: path, encryption: encryption)
+            return try decodeResponse(decoded, kind: kind, path: path, generation: generation)
         } catch {
             #if canImport(os)
             Self.logger.error("""
@@ -226,11 +260,20 @@ nonisolated extension PaeoniaConvexClient {
         }
     }
 
+    @concurrent
+    private static func sealRequest(_ raw: Data, path: String, encryption: PaeoniaEncryption) async throws -> Data {
+        try ContentWire.request(raw, path: path, encryption: encryption)
+    }
+
+    @concurrent
+    private static func openResponse(_ body: Data, path: String, encryption: PaeoniaEncryption) async throws -> Data {
+        try ContentWire.response(body, path: path, encryption: encryption)
+    }
+
     private func decodeResponse<Result: Decodable>(
-        _ body: Data, kind: String, path: String, generation: UInt64
+        _ decoded: Data, kind: String, path: String, generation: UInt64
     ) throws -> Result {
         guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
-        let decoded = try ContentWire.response(body, path: path, encryption: encryption)
         let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: decoded)
         guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
         switch envelope.status {

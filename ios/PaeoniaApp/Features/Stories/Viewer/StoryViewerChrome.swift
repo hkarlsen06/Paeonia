@@ -72,6 +72,13 @@ struct StoryNavigationControls: View {
     }
 }
 
+/// Observable holder for the 20 Hz story progress tick so only `StoryProgressBars`
+/// redraws on each tick instead of invalidating the full-screen `StoryViewer` tree.
+@Observable
+final class StoryViewerProgress {
+    var value: Double = 0
+}
+
 /// The progress bars and the header, straight on the top of the story.
 struct StoryViewerTopBar: View {
     let story: Story
@@ -79,14 +86,15 @@ struct StoryViewerTopBar: View {
     let mode: StoryViewerContent.Mode
     let count: Int
     let index: Int
-    let progress: Double
+    let progress: StoryViewerProgress
+    let playsOnItsOwn: Bool
     let onShare: () -> Void
     let onClose: () -> Void
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             if mode == .home {
-                StoryProgressBars(count: count, index: index, progress: progress)
+                StoryProgressBars(count: count, index: index, progress: progress, playsOnItsOwn: playsOnItsOwn)
                     .padding(.horizontal, PaeoniaSpacing.space4)
             }
             StoryViewerHeader(story: story, people: people, mode: mode, onShare: onShare, onClose: onClose)
@@ -99,7 +107,8 @@ struct StoryProgressBars: View {
     let count: Int
     let index: Int
     /// How far through the current story, 0 to 1.
-    let progress: Double
+    let progress: StoryViewerProgress
+    let playsOnItsOwn: Bool
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space4) {
@@ -123,7 +132,7 @@ struct StoryProgressBars: View {
     private func fill(at position: Int) -> Double {
         if position < index { return 1 }
         if position > index { return 0 }
-        return progress
+        return playsOnItsOwn ? progress.value : 1
     }
 }
 

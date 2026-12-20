@@ -1,8 +1,8 @@
 import AppIntents
 import Foundation
 
-enum SiriChats {
-    struct Snapshot {
+nonisolated enum SiriChats {
+    struct Snapshot: Sendable {
         var conversations: [ChatConversationEntity] = []
         var messages: [ChatMessageEntity] = []
     }
@@ -22,6 +22,7 @@ enum SiriChats {
         await SiriContent.forEntityQuery(otherwise: Snapshot()) { await snapshot(for: $0) }
     }
 
+    @concurrent
     static func snapshot(for couple: SiriCouple, preloadedMemories: [MemoryRecord]? = nil) async -> Snapshot {
         let service = ThreadChatServiceFactory.makeDefault()
         let summaries = await service.cachedThreadSummaries(ownerUserID: couple.ownerUserID)

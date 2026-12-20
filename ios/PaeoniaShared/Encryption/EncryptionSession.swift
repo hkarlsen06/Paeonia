@@ -26,6 +26,57 @@ nonisolated struct EncryptionSession: Sendable {
     var invitationOwnerHash: String?
     var partnerGuide: PartnerCheckChannel.Key?
     private(set) var historyRevision: UUID?
+    /// Pre-derived per-epoch HKDF keys so repeated content/live unwraps avoid re-running HKDF.
+    private let derivedSharedKeys: [UUID: SymmetricKey]
+    private let derivedLiveKeys: [UUID: SymmetricKey]
+
+    init(
+        identity: EncryptionIdentity,
+        archiveID: UUID,
+        archiveKey: SymmetricKey,
+        signingKey: P256.Signing.PrivateKey,
+        archives: [UUID: SymmetricKey],
+        epochs: [UUID: SymmetricKey],
+        signers: [UUID: VerifiedSigner],
+        released: [UUID: SymmetricKey] = [:],
+        releasedItems: [String: SymmetricKey] = [:],
+        hasReplacedKeys: Bool = false,
+        invitationOwnerHash: String? = nil,
+        partnerGuide: PartnerCheckChannel.Key? = nil,
+        historyRevision: UUID? = nil
+    ) {
+        self.identity = identity
+        self.archiveID = archiveID
+        self.archiveKey = archiveKey
+        self.signingKey = signingKey
+        self.archives = archives
+        self.epochs = epochs
+        self.signers = signers
+        self.released = released
+        self.releasedItems = releasedItems
+        self.hasReplacedKeys = hasReplacedKeys
+        self.invitationOwnerHash = invitationOwnerHash
+        self.partnerGuide = partnerGuide
+        self.historyRevision = historyRevision
+
+        if identity.coupleID != nil, identity.partnerID != nil, !epochs.isEmpty {
+            var shared: [UUID: SymmetricKey] = [:]
+            shared.reserveCapacity(epochs.count)
+            for (id, key) in epochs {
+                shared[id] = Self.deriveKey("shared", epoch: id, inputKeyMaterial: key)
+            }
+            derivedSharedKeys = shared
+            if let currentEpoch = identity.epochID, let currentKey = epochs[currentEpoch] {
+                let liveKey = Self.deriveKey("live", epoch: currentEpoch, inputKeyMaterial: currentKey)
+                derivedLiveKeys = [currentEpoch: liveKey]
+            } else {
+                derivedLiveKeys = [:]
+            }
+        } else {
+            derivedSharedKeys = [:]
+            derivedLiveKeys = [:]
+        }
+    }
 
     /// A local cache stamp. Only public identifiers go into it. An approval
     /// can add history without changing the signed-in device or active epoch.
@@ -53,6 +104,7 @@ nonisolated struct EncryptionSession: Sendable {
     /// cannot derive a gated item's wrapping key or a game's comparison tags.
     func sharedKey(for id: UUID) throws -> SymmetricKey {
         if let key = released[id] { return key }
+        if let cached = derivedSharedKeys[id] { return cached }
         return try derive("shared", epoch: id)
     }
 
@@ -69,15 +121,25 @@ nonisolated struct EncryptionSession: Sendable {
             guard epoch == identity.epochID, signers[header.device]?.retired == false else {
                 throw ContentProtectionError.revoked
             }
+            if let cached = derivedLiveKeys[epoch] { return cached }
             return try derive("live", epoch: epoch)
         }
         return try sharedKey(for: epoch)
     }
 
     private func derive(_ scope: String, epoch: UUID) throws -> SymmetricKey {
-        try HKDF<SHA256>.deriveKey(
-            inputKeyMaterial: relationshipKey(for: epoch),
-            info: Data(("no.paeonia.p1." + scope + "." + epoch.encryptionID).utf8), outputByteCount: 32
+        Self.deriveKey(scope, epoch: epoch, inputKeyMaterial: try relationshipKey(for: epoch))
+    }
+
+    private static func deriveKey(
+        _ scope: String,
+        epoch: UUID,
+        inputKeyMaterial: SymmetricKey
+    ) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: inputKeyMaterial,
+            info: Data(("no.paeonia.p1." + scope + "." + epoch.encryptionID).utf8),
+            outputByteCount: 32
         )
     }
 }

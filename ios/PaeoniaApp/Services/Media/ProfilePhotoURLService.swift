@@ -21,7 +21,7 @@ nonisolated protocol ProfilePhotoFetching: Sendable {
         -> ProfilePhotoDownload?
 }
 
-final class ProfilePhotoURLService: @unchecked Sendable, ProfilePhotoFetching {
+nonisolated final class ProfilePhotoURLService: @unchecked Sendable, ProfilePhotoFetching {
     private let client: PaeoniaConvexClient
     private let expiresInSeconds = 3_600
 
@@ -38,6 +38,7 @@ final class ProfilePhotoURLService: @unchecked Sendable, ProfilePhotoFetching {
         ProfilePhotoRequest.current(assetID, ownerID: ownerID, encryption: client.encryption)
     }
 
+    @concurrent
     func fetch(_ request: ProfilePhotoRequest, using downloader: any ProfilePhotoDataDownloading) async throws
         -> ProfilePhotoDownload? {
         let context = MediaReadContext(.profile, parentID: request.ownerID, authorID: request.ownerID)

@@ -4,13 +4,14 @@ import Foundation
 /// chat cache, the question rounds, today's questions, the topics and Story Chain. It keeps no
 /// copy of its own, so the privacy purge that clears those copies clears Search too, and a
 /// deleted or hidden item leaves Search when it leaves the screen that shows it.
-struct SearchLocalContentLoader {
+nonisolated struct SearchLocalContentLoader: Sendable {
     let chatService: any ThreadChatServicing
     let snapshotCache: any DailyChallengeSnapshotCaching
     var topicsCache: any TopicsCaching = FileTopicsCache.shared
     var storyChainCache: any StoryChainCaching = FileStoryChainCache.shared
 
     /// Only the signed-in person's copies, and only those of the current couple, are read.
+    @concurrent
     func load(
         ownerUserID: UUID,
         coupleID: UUID?,
@@ -184,9 +185,10 @@ private nonisolated struct SearchQuestionAssembly {
     }
 
     private mutating func add(_ rows: [DailyQuestionRow], answers: [DailyAnswerDetailRow], rank: Int) {
+        let answersByInstance = Dictionary(grouping: answers, by: \.instanceID)
         for row in rows where row.coupleID == coupleID {
             if let kept = rounds[row.instanceID], kept.rank >= rank { continue }
-            let roundAnswers = answers.filter { $0.instanceID == row.instanceID }
+            let roundAnswers = answersByInstance[row.instanceID] ?? []
             rounds[row.instanceID] = Round(rank: rank, row: row, answers: roundAnswers)
         }
     }

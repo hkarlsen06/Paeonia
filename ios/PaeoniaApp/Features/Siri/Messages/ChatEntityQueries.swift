@@ -11,7 +11,7 @@ struct ChatPersonQuery: EntityStringQuery, IndexedEntityQuery {
     }
     func suggestedEntities() async -> [ChatPersonEntity] {
         guard let couple = await SiriAppContext.shared.access().couple else { return [] }
-        return await SiriChats.people(couple)
+        return SiriChats.people(couple)
     }
     func reindexEntities(for identifiers: [UUID], indexDescription: CSSearchableIndexDescription)
         async throws

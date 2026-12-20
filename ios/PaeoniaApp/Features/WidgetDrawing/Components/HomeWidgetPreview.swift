@@ -49,7 +49,7 @@ nonisolated struct HomeWidgetPreviewLoader {
 
         let payloadURL = containerURL.appendingPathComponent(payloadPath)
         guard let data = try? WidgetProjection.read(payloadURL, in: containerURL),
-              let payload = try? Self.decoder().decode(WidgetSharePayload.self, from: data),
+              let payload = try? Self.sharedDecoder.decode(WidgetSharePayload.self, from: data),
               payload.schemaVersion == WidgetSharePayload.currentSchemaVersion,
               payload.rendererVersion == WidgetSharePayload.currentRendererVersion
         else {
@@ -92,11 +92,11 @@ nonisolated struct HomeWidgetPreviewLoader {
         !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/").contains("..")
     }
 
-    private static func decoder() -> JSONDecoder {
+    private static let sharedDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
-    }
+    }()
 }
 
 @Observable
@@ -108,11 +108,33 @@ final class HomeWidgetPreviewModel {
         savedAt: nil,
         isAwaitingSync: true
     )
+    private var reloadTask: Task<Void, Never>?
 
-    // The payload is a tiny JSON file plus a small PNG, so reading it directly
-    // is cheap enough to do without hopping off the main actor.
     func reload(using loader: HomeWidgetPreviewLoader) {
+        reloadTask?.cancel()
         content = loader.load()
+    }
+
+    /// Reads, decrypts, and pre-decodes the preview image off the main actor so foreground
+    /// resumes and sync updates never stall Home frames.
+    func reloadInBackground(using loader: HomeWidgetPreviewLoader) {
+        reloadTask?.cancel()
+        reloadTask = Task { [weak self] in
+            let loaded = await Self.loadOffMain(using: loader)
+            guard !Task.isCancelled, let self else { return }
+            self.content = loaded
+        }
+    }
+
+    @concurrent
+    private nonisolated static func loadOffMain(
+        using loader: HomeWidgetPreviewLoader
+    ) async -> HomeWidgetPreviewLoader.Content {
+        var loaded = loader.load()
+        if let image = loaded.image, let prepared = image.preparingForDisplay() {
+            loaded.image = prepared
+        }
+        return loaded
     }
 }
 
@@ -194,7 +216,7 @@ struct HomeWidgetCard: View {
         // waiting for this card to reappear (e.g. after visiting the drawing
         // screen).
         .onReceive(NotificationCenter.default.publisher(for: .paeoniaWidgetCanvasDidUpdate)) { _ in
-            model.reload(using: loader)
+            model.reloadInBackground(using: loader)
             refreshPending()
         }
         .onReceive(NotificationCenter.default.publisher(for: .paeoniaWidgetUploadDidFinish)) { _ in
@@ -203,7 +225,7 @@ struct HomeWidgetCard: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                model.reload(using: loader)
+                model.reloadInBackground(using: loader)
                 refreshPending()
                 live?.start()
             case .background:

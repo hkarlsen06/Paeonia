@@ -151,6 +151,7 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
         ) {
             context.delete(value)
         }
+        MemoryRecordCache.clear(ownerUserID: ownerUserID)
     }
 
     private func deleteAccessSnapshot(

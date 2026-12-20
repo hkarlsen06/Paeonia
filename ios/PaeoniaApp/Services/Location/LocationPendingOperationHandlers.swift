@@ -1,6 +1,6 @@
 import Foundation
 
-struct LocationSharingPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct LocationSharingPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .updateLocationSharingPreference
 
     private let gateway: any LocationGateway
@@ -56,7 +56,7 @@ struct LocationSharingPendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct LatestLocationPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct LatestLocationPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .updateLatestPartnerLocation
 
     private let gateway: any LocationGateway

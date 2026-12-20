@@ -22,8 +22,12 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
     private let pixelWidth: CGFloat
     private let exportPixelWidth: CGFloat
     private let encryption: PaeoniaEncryption
+    private static let maxCachedThumbnails = 64
+    private static let maxCachedPayloads = 16
     private var cache: [Key: Data] = [:]
+    private var cacheOrder: [Key] = []
     private var payloads: [UUID: Data] = [:]
+    private var payloadOrder: [UUID] = []
     private var cacheGeneration: UInt64?
     private var inFlight: [Key: Task<Data?, Never>] = [:]
 
@@ -51,7 +55,9 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
         let generation = encryption.accessGeneration
         if generation != cacheGeneration {
             cache.removeAll()
+            cacheOrder.removeAll()
             payloads.removeAll()
+            payloadOrder.removeAll()
             cacheGeneration = generation
         }
         guard side.isFinite, side > 0,
@@ -73,7 +79,16 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
         let data = await task.value
         if inFlight[requested] == task { inFlight[requested] = nil }
         guard !Task.isCancelled, requested == key(drawing, side: canvasSide) else { return nil }
-        if let data { cache[requested] = data }
+        if let data {
+            if cache[requested] == nil {
+                cacheOrder.append(requested)
+                if cacheOrder.count > Self.maxCachedThumbnails {
+                    let evicted = cacheOrder.removeFirst()
+                    cache.removeValue(forKey: evicted)
+                }
+            }
+            cache[requested] = data
+        }
         return data
     }
 
@@ -93,6 +108,13 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
             guard let bytes = try? await gateway.downloadPayload(drawing, using: downloader),
                   !Task.isCancelled, requested == key(drawing, side: canvasSide) else { return nil }
             // The identifier also binds revision, author, installation, couple and key period.
+            if payloads[requested.id] == nil {
+                payloadOrder.append(requested.id)
+                if payloadOrder.count > Self.maxCachedPayloads {
+                    let evicted = payloadOrder.removeFirst()
+                    payloads.removeValue(forKey: evicted)
+                }
+            }
             payloads[requested.id] = bytes
             payload = bytes
         }

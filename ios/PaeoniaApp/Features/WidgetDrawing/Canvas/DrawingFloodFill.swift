@@ -23,8 +23,8 @@ nonisolated enum DrawingFloodFill {
     static let growPixels = 1
 
     /// Pixel states while filling.
-    private static let blocked: UInt8 = 0
-    private static let open: UInt8 = 1
+    private static let unvisited: UInt8 = 0
+    private static let blocked: UInt8 = 1
     private static let filled: UInt8 = 2
     private static let edge: UInt8 = 3
 
@@ -43,8 +43,10 @@ nonisolated enum DrawingFloodFill {
         else {
             return nil
         }
-        let area = fillArea(pixels: pixels, size: size, seed: seedY * size + seedX)
-        guard let mask = maskPath(area: area, size: size, scale: scale) else {
+        let (area, bounds) = fillAreaWithBounds(pixels: pixels, size: size, seed: seedY * size + seedX)
+        guard let bounds,
+              let mask = maskPath(area: area, size: size, scale: scale, rowRange: bounds.minRow...bounds.maxRow)
+        else {
             return nil
         }
         return stroke(covering: mask.bounds, mask: mask, color: color)
@@ -82,120 +84,231 @@ nonisolated enum DrawingFloodFill {
         return drawn ? pixels : nil
     }
 
+    private struct FillBounds {
+        var minRow: Int
+        var maxRow: Int
+        var minCol: Int
+        var maxCol: Int
+    }
+
+    private struct TargetColor {
+        let raw: UInt32
+        let red: Int
+        let green: Int
+        let blue: Int
+        let alpha: Int
+
+        init(_ pixel: UInt32) {
+            raw = pixel
+            red = Int(pixel & 0xFF)
+            green = Int((pixel >> 8) & 0xFF)
+            blue = Int((pixel >> 16) & 0xFF)
+            alpha = Int((pixel >> 24) & 0xFF)
+        }
+
+        @inline(__always)
+        func matches(_ pixel: UInt32) -> Bool {
+            if pixel == raw { return true }
+            let deltaR = Int(pixel & 0xFF) - red
+            if deltaR < -tolerance || deltaR > tolerance { return false }
+            let deltaG = Int((pixel >> 8) & 0xFF) - green
+            if deltaG < -tolerance || deltaG > tolerance { return false }
+            let deltaB = Int((pixel >> 16) & 0xFF) - blue
+            if deltaB < -tolerance || deltaB > tolerance { return false }
+            let deltaA = Int((pixel >> 24) & 0xFF) - alpha
+            return deltaA >= -tolerance && deltaA <= tolerance
+        }
+    }
+
+    private struct PixelSpan {
+        let first: Int
+        let last: Int
+    }
+
     /// Every pixel connected to `seed` whose color is close to the seed's, then
     /// grown by `growPixels`. Filled pixels hold `filled`.
     static func fillArea(pixels: [UInt32], size: Int, seed: Int) -> [UInt8] {
-        var area = [UInt8](repeating: blocked, count: pixels.count)
+        fillAreaWithBounds(pixels: pixels, size: size, seed: seed).area
+    }
+
+    private static func fillAreaWithBounds(
+        pixels: [UInt32],
+        size: Int,
+        seed: Int
+    ) -> (area: [UInt8], bounds: FillBounds?) {
+        var area = [UInt8](repeating: unvisited, count: pixels.count)
+        var bounds: FillBounds?
         pixels.withUnsafeBufferPointer { pixels in
             area.withUnsafeMutableBufferPointer { area in
                 guard let pixels = pixels.baseAddress, let area = area.baseAddress else {
                     return
                 }
-                markOpen(area, pixels: pixels, count: size * size, target: pixels[seed])
-                flood(area, size: size, seed: seed)
-                for _ in 0..<growPixels {
-                    grow(area, size: size)
+                bounds = flood(area, pixels: pixels, size: size, seed: seed)
+                if var currentBounds = bounds {
+                    var edgeIndices: [Int] = []
+                    for _ in 0..<growPixels {
+                        grow(area, size: size, bounds: &currentBounds, edgeIndices: &edgeIndices)
+                    }
+                    bounds = currentBounds
                 }
             }
         }
-        return area
+        return (area, bounds)
     }
 
-    /// Marks the pixels whose color is within `tolerance` of `target`.
-    private static func markOpen(
+    @inline(__always)
+    private static func scanSpan(
         _ area: UnsafeMutablePointer<UInt8>,
         pixels: UnsafePointer<UInt32>,
-        count: Int,
-        target: UInt32
-    ) {
-        let targetChannels = [0, 8, 16, 24].map { Int((target >> UInt32($0)) & 0xFF) }
-        let (red, green, blue, alpha) = (targetChannels[0], targetChannels[1], targetChannels[2], targetChannels[3])
-        var index = 0
-        while index < count {
-            let pixel = pixels[index]
-            if pixel == target
-                || (abs(Int(pixel & 0xFF) - red) <= tolerance
-                    && abs(Int((pixel >> 8) & 0xFF) - green) <= tolerance
-                    && abs(Int((pixel >> 16) & 0xFF) - blue) <= tolerance
-                    && abs(Int(pixel >> 24) - alpha) <= tolerance) {
-                area[index] = open
+        target: TargetColor,
+        start: Int,
+        rowBounds: PixelSpan
+    ) -> PixelSpan {
+        var left = start
+        while left > rowBounds.first {
+            let next = left - 1
+            if area[next] != unvisited { break }
+            if target.matches(pixels[next]) {
+                left = next
+            } else {
+                area[next] = blocked
+                break
             }
-            index += 1
         }
+        var right = start
+        while right < rowBounds.last {
+            let next = right + 1
+            if area[next] != unvisited { break }
+            if target.matches(pixels[next]) {
+                right = next
+            } else {
+                area[next] = blocked
+                break
+            }
+        }
+        return PixelSpan(first: left, last: right)
     }
 
-    /// Scanline flood fill: fills the open run of a row, then queues the open
-    /// runs touching it in the rows above and below.
-    private static func flood(_ area: UnsafeMutablePointer<UInt8>, size: Int, seed: Int) {
+    /// Scanline flood fill evaluating pixel tolerance lazily on visited pixels only,
+    /// avoiding a full-canvas pre-scan outside the filled region.
+    private static func flood(
+        _ area: UnsafeMutablePointer<UInt8>,
+        pixels: UnsafePointer<UInt32>,
+        size: Int,
+        seed: Int
+    ) -> FillBounds? {
+        let target = TargetColor(pixels[seed])
         let count = size * size
-        var stack = [seed]
+        var bounds = FillBounds(minRow: size, maxRow: -1, minCol: size, maxCol: -1)
+        var stack: [Int] = []
+        stack.reserveCapacity(1_024)
+        stack.append(seed)
+
         while let start = stack.popLast() {
-            guard area[start] == open else {
+            guard area[start] == unvisited else { continue }
+            guard target.matches(pixels[start]) else {
+                area[start] = blocked
                 continue
             }
-            let rowStart = start - start % size
-            var left = start
-            var right = start
-            while left > rowStart, area[left - 1] == open {
-                left -= 1
-            }
-            while right < rowStart + size - 1, area[right + 1] == open {
-                right += 1
-            }
-            var index = left
-            while index <= right {
+            let row = start / size
+            let rowStart = row * size
+            let span = scanSpan(
+                area, pixels: pixels, target: target, start: start,
+                rowBounds: PixelSpan(first: rowStart, last: rowStart + size - 1)
+            )
+            bounds.minRow = min(bounds.minRow, row)
+            bounds.maxRow = max(bounds.maxRow, row)
+            bounds.minCol = min(bounds.minCol, span.first - rowStart)
+            bounds.maxCol = max(bounds.maxCol, span.last - rowStart)
+
+            var index = span.first
+            while index <= span.last {
                 area[index] = filled
                 index += 1
             }
             if rowStart > 0 {
-                queueOpenRuns(area, from: left - size, through: right - size, into: &stack)
+                queueMatchingRuns(
+                    area, pixels: pixels, target: target,
+                    span: PixelSpan(first: span.first - size, last: span.last - size),
+                    into: &stack
+                )
             }
             if rowStart + size < count {
-                queueOpenRuns(area, from: left + size, through: right + size, into: &stack)
+                queueMatchingRuns(
+                    area, pixels: pixels, target: target,
+                    span: PixelSpan(first: span.first + size, last: span.last + size),
+                    into: &stack
+                )
             }
         }
+        return bounds.maxRow >= bounds.minRow ? bounds : nil
     }
 
-    private static func queueOpenRuns(
+    private static func queueMatchingRuns(
         _ area: UnsafeMutablePointer<UInt8>,
-        from first: Int,
-        through last: Int,
+        pixels: UnsafePointer<UInt32>,
+        target: TargetColor,
+        span: PixelSpan,
         into stack: inout [Int]
     ) {
-        var index = first
-        while index <= last {
-            if area[index] == open {
-                stack.append(index)
-                while index <= last, area[index] == open {
-                    index += 1
+        var index = span.first
+        var inRun = false
+        while index <= span.last {
+            if area[index] == unvisited {
+                if target.matches(pixels[index]) {
+                    if !inRun {
+                        stack.append(index)
+                        inRun = true
+                    }
+                } else {
+                    area[index] = blocked
+                    inRun = false
                 }
+            } else {
+                inRun = false
             }
             index += 1
         }
     }
 
-    /// Grows the filled area by one pixel up, down, left, and right. The new
-    /// pixels are marked `edge` first, so they do not spread within this pass.
-    private static func grow(_ area: UnsafeMutablePointer<UInt8>, size: Int) {
-        let count = size * size
-        var index = 0
-        while index < count {
-            let column = index % size
-            if area[index] != filled,
-               (column > 0 && area[index - 1] == filled)
-               || (column < size - 1 && area[index + 1] == filled)
-               || (index >= size && area[index - size] == filled)
-               || (index + size < count && area[index + size] == filled) {
-                area[index] = edge
+    /// Grows the filled area by one pixel up, down, left, and right, scanning only the
+    /// tight bounding box around the filled region and updating only newly added edge pixels.
+    private static func grow(
+        _ area: UnsafeMutablePointer<UInt8>,
+        size: Int,
+        bounds: inout FillBounds,
+        edgeIndices: inout [Int]
+    ) {
+        let startRow = max(0, bounds.minRow - 1)
+        let endRow = min(size - 1, bounds.maxRow + 1)
+        let startCol = max(0, bounds.minCol - 1)
+        let endCol = min(size - 1, bounds.maxCol + 1)
+        edgeIndices.removeAll(keepingCapacity: true)
+
+        var row = startRow
+        while row <= endRow {
+            let rowStart = row * size
+            var col = startCol
+            while col <= endCol {
+                let idx = rowStart + col
+                if area[idx] != filled,
+                   (col > 0 && area[idx - 1] == filled)
+                   || (col < size - 1 && area[idx + 1] == filled)
+                   || (row > 0 && area[idx - size] == filled)
+                   || (row < size - 1 && area[idx + size] == filled) {
+                    area[idx] = edge
+                    edgeIndices.append(idx)
+                    if row < bounds.minRow { bounds.minRow = row }
+                    if row > bounds.maxRow { bounds.maxRow = row }
+                    if col < bounds.minCol { bounds.minCol = col }
+                    if col > bounds.maxCol { bounds.maxCol = col }
+                }
+                col += 1
             }
-            index += 1
+            row += 1
         }
-        index = 0
-        while index < count {
-            if area[index] == edge {
-                area[index] = filled
-            }
-            index += 1
+        for idx in edgeIndices {
+            area[idx] = filled
         }
     }
 
@@ -213,12 +326,22 @@ nonisolated enum DrawingFloodFill {
     /// The filled area as rectangles in points: one per run of pixels in a
     /// row, with a run that repeats on the rows below merged into one taller
     /// rectangle.
-    static func maskPath(area: [UInt8], size: Int, scale: CGFloat) -> UIBezierPath? {
+    static func maskPath(
+        area: [UInt8],
+        size: Int,
+        scale: CGFloat,
+        rowRange: ClosedRange<Int>? = nil
+    ) -> UIBezierPath? {
         var closed: [OpenRect] = []
         var openRects: [OpenRect] = []
+        let firstRow = rowRange?.lowerBound ?? 0
+        let lastRow = rowRange.map { min($0.upperBound + 1, size) } ?? size
         area.withUnsafeBufferPointer { area in
-            for row in 0...size {
+            for row in firstRow...lastRow {
                 openRects = continueRects(openRects, onRow: row, area: area, size: size, closing: &closed)
+            }
+            if !openRects.isEmpty {
+                _ = continueRects(openRects, onRow: lastRow + 1, area: area, size: size, closing: &closed)
             }
         }
         guard !closed.isEmpty else {

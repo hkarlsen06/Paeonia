@@ -79,6 +79,16 @@ extension View {
 /// Where a text field breaks a story's words into lines. SwiftUI's `Text` balances the lines
 /// of a paragraph, so the label gets them already broken and shows what was typed.
 enum StoryTextLines {
+    private struct CacheKey: Hashable {
+        let text: String
+        let hasBox: Bool
+        let sizeBits: UInt64
+        let widthBits: UInt64
+    }
+
+    private static var wrapCache: [CacheKey: String] = [:]
+    private static let wrapCacheLimit = 64
+
     /// The words' type: the system's sans serif, semibold, as most story apps set words.
     static func font(pointSize: CGFloat) -> UIFont {
         UIFont.systemFont(ofSize: pointSize, weight: .semibold)
@@ -93,6 +103,13 @@ enum StoryTextLines {
     static func wrapped(_ item: StoryTextItem, frameWidth: CGFloat) -> String {
         let pointSize = item.size * frameWidth
         guard !item.text.isEmpty, pointSize > 0 else { return item.text }
+        let key = CacheKey(
+            text: item.text,
+            hasBox: item.box != nil,
+            sizeBits: Double(item.size).bitPattern,
+            widthBits: Double(frameWidth).bitPattern
+        )
+        if let cached = wrapCache[key] { return cached }
         let storage = NSTextStorage(string: item.text, attributes: [.font: font(pointSize: pointSize)])
         let layout = NSLayoutManager()
         storage.addLayoutManager(layout)
@@ -109,7 +126,10 @@ enum StoryTextLines {
         }
         // The field shows an empty line after a last return, and the label keeps its height.
         if item.text.last?.isNewline == true { lines.append("\u{200B}") }
-        return lines.joined(separator: "\n")
+        let result = lines.joined(separator: "\n")
+        if wrapCache.count >= wrapCacheLimit { wrapCache.removeAll(keepingCapacity: true) }
+        wrapCache[key] = result
+        return result
     }
 }
 

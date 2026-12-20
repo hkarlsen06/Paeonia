@@ -70,7 +70,13 @@ final class RecapViewModel {
             moments = [:]
             asked = []
             guard let userID else { return }
-            recaps = cache.load(ownerUserID: userID, coupleID: coupleID)?.recaps ?? []
+            let loadGeneration = generation
+            let cache = cache
+            let cached = await Task.detached(priority: .userInitiated) {
+                cache.load(ownerUserID: userID, coupleID: coupleID)
+            }.value
+            guard generation == loadGeneration else { return }
+            recaps = cached?.recaps ?? []
             openPendingLink(serverAnswered: false)
         }
         await refresh(startedOn: startedOn)
@@ -99,9 +105,12 @@ final class RecapViewModel {
             }
         }
         guard mine == generation else { return }
-        let saved = cache.save(
-            RecapCacheEntry(coupleID: coupleID, recaps: fetched), ownerUserID: userID, unlessPurgedSince: purgeCount
-        )
+        let entry = RecapCacheEntry(coupleID: coupleID, recaps: fetched)
+        let cache = cache
+        let saved = await Task.detached(priority: .utility) {
+            cache.save(entry, ownerUserID: userID, unlessPurgedSince: purgeCount)
+        }.value
+        guard mine == generation else { return }
         recaps = saved ? fetched : []
         // Without the start date this read could not ask for the due recap, so a link keeps waiting.
         openPendingLink(serverAnswered: serverAnswered && startedOn != nil)

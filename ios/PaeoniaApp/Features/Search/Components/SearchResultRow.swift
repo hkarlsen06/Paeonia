@@ -20,15 +20,27 @@ struct SearchResultRow: View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             tile
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Text(SearchText.highlighted(titleText, words: words))
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(3)
+                Group {
+                    if words.isEmpty {
+                        Text(verbatim: titleText)
+                    } else {
+                        Text(SearchText.highlighted(titleText, words: words))
+                    }
+                }
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(3)
                 if let detail = result.detail, !detail.isEmpty {
-                    Text(SearchText.highlighted(detail, words: words))
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .lineLimit(2)
+                    Group {
+                        if words.isEmpty {
+                            Text(verbatim: detail)
+                        } else {
+                            Text(SearchText.highlighted(detail, words: words))
+                        }
+                    }
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .lineLimit(2)
                 }
                 if let caption {
                     Text(caption)

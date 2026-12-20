@@ -3,7 +3,7 @@ import ActivityKit
 import Foundation
 import UserNotifications
 
-nonisolated struct DeliveredNotificationReference: Equatable, Sendable {
+nonisolated struct DeliveredNotificationReference: Equatable, Hashable, Sendable {
     let identifier: String
     let notificationID: String?
     let expiresAt: Date?
@@ -84,7 +84,7 @@ nonisolated struct DeliveredNotificationsLiveFeed: LiveFeed {
     }
 }
 
-extension DeliveredNotifications {
+nonisolated extension DeliveredNotifications {
     /// A turn alert can arrive before iOS gives the app the Live Activity's update token.
     /// Keep the fallback until this phone actually shows "Your turn" for that game.
     private static func shownTurn(
@@ -95,19 +95,21 @@ extension DeliveredNotifications {
         return content.state.gameKind
     }
 
+    @concurrent
     static func removeExpiredOrCovered(
         _ references: [DeliveredNotificationReference], at now: Date, from center: any DeliveredNotificationCenter
     ) async {
         let turns = references.contains { $0.turnGame != nil }
-            ? Activity<GameLiveActivityAttributes>.activities.compactMap {
+            ? Set(Activity<GameLiveActivityAttributes>.activities.compactMap {
                 shownTurn(state: $0.activityState, content: $0.content, at: now)
-            } : []
+            }) : []
         await remove(references.filter { reference in
             if let expiry = reference.expiresAt, expiry <= now { return true }
             return reference.turnGame.map(turns.contains) ?? false
         }, from: center)
     }
 
+    @concurrent
     static func clearTurnIfShown(
         state: ActivityState, content: ActivityContent<GameLiveActivityAttributes.ContentState>,
         at now: Date = Date(),
@@ -118,18 +120,21 @@ extension DeliveredNotifications {
         await remove(alerts.filter { $0.turnGame == game }, from: center)
     }
 
+    @concurrent
     static func remove(
         _ references: [DeliveredNotificationReference], from center: any DeliveredNotificationCenter
     ) async {
         guard !references.isEmpty else { return }
         // A new alert may have replaced one under the same collapse identifier during the server check.
         let current = await center.notifications()
-        let identifiers = current.filter(references.contains).map(\.identifier)
+        let wanted = Set(references)
+        let identifiers = current.filter(wanted.contains).map(\.identifier)
         guard !Task.isCancelled, !identifiers.isEmpty else { return }
         await center.remove(identifiers: identifiers)
     }
 
     /// A foreground activation may precede the next feed rescan.
+    @concurrent
     static func reconcile() async {
         let center = SystemDeliveredNotificationCenter()
         let instant = Date()

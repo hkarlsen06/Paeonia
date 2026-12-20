@@ -6,6 +6,7 @@ import OSLog
 /// with UIKit's feedback generators.
 enum PaeoniaHapticPattern {
     private static var engine: CHHapticEngine?
+    private static var isEngineStarted = false
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Haptics")
 
     /// Returns the player, so a pattern can stop early when its animation does.
@@ -13,17 +14,52 @@ enum PaeoniaHapticPattern {
     static func play(
         _ events: [CHHapticEvent], curves: [CHHapticParameterCurve] = []
     ) -> (any CHHapticPatternPlayer)? {
+        playPlayback(events, curves: curves)?.player
+    }
+
+    private static func playPlayback(
+        _ events: [CHHapticEvent], curves: [CHHapticParameterCurve] = []
+    ) -> PaeoniaHapticPlayback? {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return nil }
         do {
             let engine = try engine ?? makeEngine()
-            try engine.start()
             let pattern = try CHHapticPattern(events: events, parameterCurves: curves)
             let player = try engine.makePlayer(with: pattern)
-            try player.start(atTime: CHHapticTimeImmediate)
-            return player
+            let playback = PaeoniaHapticPlayback(player)
+            if isEngineStarted {
+                do {
+                    try player.start(atTime: CHHapticTimeImmediate)
+                } catch {
+                    // Auto-shutdown can beat `stoppedHandler`'s MainActor hop; restart asynchronously.
+                    isEngineStarted = false
+                    startEngineAndPlay(engine, playback: playback)
+                }
+            } else {
+                // Start asynchronously so the main thread never blocks synchronously on `hapticsd`
+                // on frame 0 of an animation after CoreHaptics auto-shutdown.
+                startEngineAndPlay(engine, playback: playback)
+            }
+            return playback
         } catch {
+            isEngineStarted = false
             logger.error("haptic pattern did not play: \(error.logDescription, privacy: .public)")
             return nil
+        }
+    }
+
+    private static func startEngineAndPlay(_ engine: CHHapticEngine, playback: PaeoniaHapticPlayback) {
+        engine.start { error in
+            Task { @MainActor in
+                guard error == nil else {
+                    isEngineStarted = false
+                    if let error {
+                        logger.error("haptic engine did not start: \(error.logDescription, privacy: .public)")
+                    }
+                    return
+                }
+                isEngineStarted = true
+                playback.startIfNotStopped()
+            }
         }
     }
 
@@ -51,27 +87,41 @@ enum PaeoniaHapticPattern {
                 )
             }
         }
-        return play(events, curves: curves).map(PaeoniaHapticPlayback.init)
+        return playPlayback(events, curves: curves)
     }
 
     private static func makeEngine() throws -> CHHapticEngine {
         let engine = try CHHapticEngine()
         engine.playsHapticsOnly = true
         engine.isAutoShutdownEnabled = true
+        engine.stoppedHandler = { _ in
+            Task { @MainActor in isEngineStarted = false }
+        }
+        engine.resetHandler = {
+            Task { @MainActor in isEngineStarted = false }
+        }
         self.engine = engine
+        isEngineStarted = false
         return engine
     }
 }
 
 final class PaeoniaHapticPlayback {
-    private var player: (any CHHapticPatternPlayer)?
+    fileprivate var player: (any CHHapticPatternPlayer)?
+    private var isStopped = false
 
     init(_ player: any CHHapticPatternPlayer) {
         self.player = player
     }
 
+    fileprivate func startIfNotStopped() {
+        guard !isStopped else { return }
+        try? player?.start(atTime: CHHapticTimeImmediate)
+    }
+
     /// Safe to call again, and after the pattern has ended.
     func stop() {
+        isStopped = true
         try? player?.stop(atTime: CHHapticTimeImmediate)
         player = nil
     }

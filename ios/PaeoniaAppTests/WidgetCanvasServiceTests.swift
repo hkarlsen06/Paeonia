@@ -321,6 +321,7 @@ private final class SuspendingFirstWidgetRasterizer: WidgetDrawingRasterizing {
     private var firstRenderContinuation: CheckedContinuation<Void, Never>?
     private var startWaiters: [CheckedContinuation<Void, Never>] = []
 
+    @MainActor
     func renderPNG(
         fromDrawingData _: Data,
         canvasSide _: CGFloat,

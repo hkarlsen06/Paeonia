@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// This person's favorites as the server last sent them, so stars are right offline and
 /// right after launch. The live feed writes the whole list. A favorite the server just
@@ -22,11 +23,38 @@ actor FileFavoritesCache: FavoritesCaching {
     /// Bump when a stored type gains a required field. A file with another
     /// version reads as empty.
     private static let schemaVersion = 1
+    private static let mutationVersion = Mutex<UInt64>(0)
 
     private let directoryURL: URL
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private var cachedEnvelopes: [UUID: Envelope] = [:]
+    private var cacheVersion: UInt64 = FileFavoritesCache.mutationVersion.withLock { $0 }
 
     init(directoryURL: URL = FileFavoritesCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
+    }
+
+    private func syncCacheVersion() {
+        let current = Self.mutationVersion.withLock { $0 }
+        if cacheVersion != current {
+            cachedEnvelopes.removeAll()
+            cacheVersion = current
+        }
+    }
+
+    private func finishMutation(keepOwnCache: () -> Void) {
+        let expected = cacheVersion &+ 1
+        let next = Self.mutationVersion.withLock { version -> UInt64 in
+            version &+= 1
+            return version
+        }
+        if next == expected {
+            keepOwnCache()
+        } else {
+            cachedEnvelopes.removeAll()
+        }
+        cacheVersion = next
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -67,8 +95,13 @@ actor FileFavoritesCache: FavoritesCaching {
     }
 
     func clearAll() {
-        guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
-        try? FileManager.default.removeItem(at: directoryURL)
+        syncCacheVersion()
+        if FileManager.default.fileExists(atPath: directoryURL.path) {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        finishMutation {
+            cachedEnvelopes.removeAll()
+        }
     }
 
     /// The list with one favorite added at the top, or removed. Newest first.
@@ -86,19 +119,32 @@ actor FileFavoritesCache: FavoritesCaching {
     }
 
     private func read(ownerUserID: UUID) -> Envelope {
+        syncCacheVersion()
+        if let cached = cachedEnvelopes[ownerUserID] {
+            return cached
+        }
         guard let data = try? Data(contentsOf: fileURL(for: ownerUserID)),
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+              let envelope = try? decoder.decode(Envelope.self, from: data),
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
-            return Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, favorites: [], refusals: 0)
+            let empty = Envelope(
+                schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, favorites: [], refusals: 0
+            )
+            cachedEnvelopes[ownerUserID] = empty
+            return empty
         }
+        cachedEnvelopes[ownerUserID] = envelope
         return envelope
     }
 
     private func write(_ envelope: Envelope, ownerUserID: UUID) {
-        guard let data = try? JSONEncoder().encode(envelope) else { return }
+        syncCacheVersion()
+        guard let data = try? encoder.encode(envelope) else { return }
         try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
+        finishMutation {
+            cachedEnvelopes[ownerUserID] = envelope
+        }
     }
 
     private func fileURL(for ownerUserID: UUID) -> URL {

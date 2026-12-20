@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// This person's Mail as the server last sent it, and the letter they are writing, for one
 /// signed-in person. Only what `letters:get_letters` returned is stored, so a sealed letter,
@@ -41,13 +42,48 @@ actor FileMailCache: MailCaching {
     /// Bump when a stored type gains a required field. A file with another version reads as empty.
     private static let schemaVersion = 5
     private static let draftPhotoSuffix = ".draft-photo"
+    private static let mutationVersion = Mutex<UInt64>(0)
 
     private let directoryURL: URL
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private var cachedSnapshots: [UUID: MailSnapshot] = [:]
+    private var cachedTrackedPhotos: [UUID: Set<UUID>] = [:]
+    /// Known `.draft-photo` filenames per user, loaded lazily so text-only draft saves
+    /// skip `contentsOfDirectory` completely when no orphaned photo files exist.
+    private var knownDraftPhotoFiles: [UUID: Set<String>] = [:]
+    private var cacheVersion: UInt64 = FileMailCache.mutationVersion.withLock { $0 }
     private(set) var purgeGeneration = 0
     private(set) var draftGeneration = 0
 
     init(directoryURL: URL = FileMailCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
+    }
+
+    private func syncCacheVersion() {
+        let current = Self.mutationVersion.withLock { $0 }
+        if cacheVersion != current {
+            cachedSnapshots.removeAll()
+            cachedTrackedPhotos.removeAll()
+            knownDraftPhotoFiles.removeAll()
+            cacheVersion = current
+        }
+    }
+
+    private func finishMutation(keepOwnCache: () -> Void) {
+        let expected = cacheVersion &+ 1
+        let next = Self.mutationVersion.withLock { version -> UInt64 in
+            version &+= 1
+            return version
+        }
+        if next == expected {
+            keepOwnCache()
+        } else {
+            cachedSnapshots.removeAll()
+            cachedTrackedPhotos.removeAll()
+            knownDraftPhotoFiles.removeAll()
+        }
+        cacheVersion = next
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -57,11 +93,22 @@ actor FileMailCache: MailCaching {
     }
 
     func snapshot(ownerUserID: UUID) -> MailSnapshot {
-        read(Envelope<MailSnapshot>.self, from: lettersURL(ownerUserID), ownerUserID: ownerUserID) ?? MailSnapshot()
+        syncCacheVersion()
+        if let cached = cachedSnapshots[ownerUserID] {
+            return cached
+        }
+        let loaded = read(Envelope<MailSnapshot>.self, from: lettersURL(ownerUserID), ownerUserID: ownerUserID)
+            ?? MailSnapshot()
+        cachedSnapshots[ownerUserID] = loaded
+        return loaded
     }
 
     func save(_ snapshot: MailSnapshot, ownerUserID: UUID) {
+        syncCacheVersion()
         write(snapshot, to: lettersURL(ownerUserID), ownerUserID: ownerUserID)
+        finishMutation {
+            cachedSnapshots[ownerUserID] = snapshot
+        }
     }
 
     func update(
@@ -84,21 +131,29 @@ actor FileMailCache: MailCaching {
 
     func saveDraft(_ draft: LetterDraft?, ownerUserID: UUID, ifGeneration generation: Int) -> Bool {
         guard generation == draftGeneration else { return false }
+        syncCacheVersion()
         if let draft {
             write(draft, to: draftURL(ownerUserID), ownerUserID: ownerUserID)
         } else {
             try? FileManager.default.removeItem(at: draftURL(ownerUserID))
         }
         let kept = draft?.content.photo.map { draftPhotoURL(ownerUserID, $0.id).lastPathComponent }
-        let prefix = ownerUserID.uuidString.lowercased() + "."
-        remove { $0.hasPrefix(prefix) && $0.hasSuffix(Self.draftPhotoSuffix) && $0 != kept }
+        let remaining = pruneDraftPhotos(for: ownerUserID, keeping: kept)
+        finishMutation {
+            knownDraftPhotoFiles[ownerUserID] = remaining
+        }
         return true
     }
 
     func saveDraftPhoto(_ data: Data, id: UUID, ownerUserID: UUID, ifGeneration generation: Int) -> Bool {
         guard generation == draftGeneration else { return false }
+        syncCacheVersion()
+        let url = draftPhotoURL(ownerUserID, id)
         do {
-            try AppStoragePrivacy.write(data, to: draftPhotoURL(ownerUserID, id), complete: true)
+            try AppStoragePrivacy.write(data, to: url, complete: true)
+            finishMutation {
+                knownDraftPhotoFiles[ownerUserID]?.insert(url.lastPathComponent)
+            }
             return true
         } catch {
             return false
@@ -106,24 +161,72 @@ actor FileMailCache: MailCaching {
     }
 
     func trackPhotos(_ shown: Set<UUID>, ownerUserID: UUID) -> Set<UUID> {
+        syncCacheVersion()
         let url = photosURL(ownerUserID)
-        let tracked = read(Envelope<Set<UUID>>.self, from: url, ownerUserID: ownerUserID) ?? []
-        if tracked != shown { write(shown, to: url, ownerUserID: ownerUserID) }
+        let tracked: Set<UUID>
+        if let cached = cachedTrackedPhotos[ownerUserID] {
+            tracked = cached
+        } else {
+            tracked = read(Envelope<Set<UUID>>.self, from: url, ownerUserID: ownerUserID) ?? []
+            cachedTrackedPhotos[ownerUserID] = tracked
+        }
+        if tracked != shown {
+            write(shown, to: url, ownerUserID: ownerUserID)
+            finishMutation {
+                cachedTrackedPhotos[ownerUserID] = shown
+            }
+        }
         return tracked.subtracting(shown)
     }
 
     /// The purge removes the photos too, so their record goes with the letters.
     func clearAll() {
+        syncCacheVersion()
         purgeGeneration += 1
         remove { $0.hasSuffix(".letters.json") || $0.hasSuffix(".photos.json") }
+        finishMutation {
+            cachedSnapshots.removeAll()
+            cachedTrackedPhotos.removeAll()
+        }
         LocalStoreChanges.post(.mail, ownerUserID: nil)
     }
 
     /// Tells Mail, so a draft it read just before the purge leaves memory too.
     func clearDrafts() {
+        syncCacheVersion()
         draftGeneration += 1
         remove { $0.hasSuffix(".draft.json") || $0.hasSuffix(Self.draftPhotoSuffix) }
+        finishMutation {
+            knownDraftPhotoFiles.removeAll()
+        }
         LocalStoreChanges.post(.mail, ownerUserID: nil)
+    }
+
+    private func pruneDraftPhotos(for ownerUserID: UUID, keeping kept: String?) -> Set<String> {
+        let prefix = ownerUserID.uuidString.lowercased() + "."
+        let files: Set<String>
+        if let known = knownDraftPhotoFiles[ownerUserID] {
+            files = known
+        } else {
+            let entries = (try? FileManager.default.contentsOfDirectory(
+                at: directoryURL, includingPropertiesForKeys: nil
+            )) ?? []
+            files = Set(entries.map(\.lastPathComponent).filter {
+                $0.hasPrefix(prefix) && $0.hasSuffix(Self.draftPhotoSuffix)
+            })
+        }
+        guard !files.isEmpty else {
+            return []
+        }
+        var remaining = Set<String>()
+        for name in files {
+            if name == kept {
+                remaining.insert(name)
+            } else {
+                try? FileManager.default.removeItem(at: directoryURL.appendingPathComponent(name, isDirectory: false))
+            }
+        }
+        return remaining
     }
 
     private func remove(where matches: (String) -> Bool) {
@@ -136,7 +239,7 @@ actor FileMailCache: MailCaching {
 
     private func read<Value: Decodable>(_ type: Envelope<Value>.Type, from url: URL, ownerUserID: UUID) -> Value? {
         guard let data = try? Data(contentsOf: url),
-              let envelope = try? JSONDecoder().decode(type, from: data),
+              let envelope = try? decoder.decode(type, from: data),
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
@@ -147,7 +250,7 @@ actor FileMailCache: MailCaching {
 
     private func write(_ value: some Codable, to url: URL, ownerUserID: UUID) {
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, value: value)
-        guard let data = try? JSONEncoder().encode(envelope) else { return }
+        guard let data = try? encoder.encode(envelope) else { return }
         try? AppStoragePrivacy.write(data, to: url, complete: true)
     }
 

@@ -25,14 +25,27 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "no.paeonia.app.gameSounds", qos: .userInteractive)
 
-    // Only touched on `queue`.
-    private let ownEngine = AVAudioEngine()
+    // Only touched on `queue`. Lazily created so touching `GameSoundPlayer.shared` on the
+    // main thread never builds `AVAudioEngine` or `AVAudioPlayerNode`s synchronously.
+    private var ownEngineStorage: AVAudioEngine?
+    private var ownEngine: AVAudioEngine {
+        if let existing = ownEngineStorage { return existing }
+        let created = AVAudioEngine()
+        ownEngineStorage = created
+        return created
+    }
     /// WebRTC's engine while a call has one. The voices move to it when it arrives. Weak,
     /// because WebRTC drops an engine that fails to start without releasing it and makes a new
     /// one. Kept alive here, the failed engine still owned `CallSoundPlayer`'s node, and
     /// attaching that node to the new engine crashed the app.
     private weak var callEngine: AVAudioEngine?
-    private let voices = (0..<voiceCount).map { _ in AVAudioPlayerNode() }
+    private var voicesStorage: [AVAudioPlayerNode]?
+    private var voices: [AVAudioPlayerNode] {
+        if let existing = voicesStorage { return existing }
+        let created = (0..<Self.voiceCount).map { _ in AVAudioPlayerNode() }
+        voicesStorage = created
+        return created
+    }
     /// The sound each voice was last given, until `stop` fades it out.
     private var voiceSounds = [GameSound?](repeating: nil, count: voiceCount)
     private var nextVoice = 0
@@ -88,6 +101,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     }
 
     private func fadeOut(_ sound: GameSound) {
+        guard let voices = voicesStorage else { return }
         let steps = 6
         for (index, voice) in voices.enumerated() where voiceSounds[index] == sound {
             voiceSounds[index] = nil
@@ -189,7 +203,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     /// Only ever pauses the own engine. The call's engine belongs to WebRTC.
     private func scheduleIdlePause() {
         idlePause?.cancel()
-        let pause = DispatchWorkItem { [weak self] in self?.ownEngine.pause() }
+        let pause = DispatchWorkItem { [weak self] in self?.ownEngineStorage?.pause() }
         idlePause = pause
         queue.asyncAfter(deadline: .now() + Self.idleSeconds, execute: pause)
     }
@@ -204,7 +218,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     func joinCallEngine(_ engine: AVAudioEngine) {
         queue.sync {
             idlePause?.cancel()
-            ownEngine.stop()
+            ownEngineStorage?.stop()
             moveVoices(to: engine)
             callEngine = engine
         }
@@ -214,7 +228,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     /// changes. The voices join the main mixer next to the partner's voice.
     func connectInCallEngine(_ engine: AVAudioEngine) {
         queue.sync {
-            guard engine === callEngine, voices[0].engine === engine else { return }
+            guard engine === callEngine, voicesStorage?.first?.engine === engine else { return }
             do {
                 try connectVoices(in: engine)
             } catch {
@@ -228,7 +242,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     func leaveCallEngine(_ engine: AVAudioEngine) {
         queue.sync {
             guard engine === callEngine else { return }
-            for voice in voices where voice.engine === engine {
+            for voice in (voicesStorage ?? []) where voice.engine === engine {
                 voice.stop()
                 engine.detach(voice)
             }

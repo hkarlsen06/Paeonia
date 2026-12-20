@@ -16,3 +16,5 @@ nonisolated struct FirstRow<Row: Decodable>: Decodable {
         }
     }
 }
+
+extension FirstRow: Sendable where Row: Sendable {}

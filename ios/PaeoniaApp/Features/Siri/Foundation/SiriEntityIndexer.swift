@@ -41,7 +41,7 @@ nonisolated extension SiriEntityIndexClearing {
 final class SiriEntityIndexer: SiriEntityIndexClearing {
     nonisolated static let shared = SiriEntityIndexer()
 
-    private struct Indexed: Equatable {
+    private nonisolated struct Indexed: Equatable, Sendable {
         var people: [UUID: String] = [:]
         var conversations: [UUID: String] = [:]
         var messages: [UUID: String] = [:]
@@ -139,21 +139,14 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     private func indexContents(of couple: SiriCouple, force: Bool, started: Int) async {
         let dates = await SiriContent.dates(for: couple)
         let records = await SiriContent.memories(for: couple)
-        let memories = records.map(MemoryAlbumEntity.init)
-        let photos = MemoryPhotoEntity.all(in: records)
         let chats = await SiriChats.snapshot(for: couple, preloadedMemories: records)
         guard generation == started else { return }
-        let people = SiriChats.people(couple)
-        let wanted = Indexed(
-            people: Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.name) }),
-            conversations: Dictionary(uniqueKeysWithValues: chats.conversations.map { ($0.id, Self.signature($0)) }),
-            messages: Dictionary(uniqueKeysWithValues: chats.messages.map { ($0.id, Self.signature($0)) }),
-            calendars: [CoupleCalendarEntity.shared.id: CoupleCalendarEntity.shared.title],
-            dates: Dictionary(dates.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first }),
-            memories: Dictionary(memories.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first }),
-            photos: Dictionary(photos.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first })
+        let prepared = await Self.prepareIndexData(
+            couple: couple, dates: dates, records: records, chats: chats
         )
-        let wantedDigest = Self.digest(of: wanted)
+        let wanted = prepared.wanted
+        let wantedDigest = prepared.digest
+        guard generation == started else { return }
         if !force, indexed == nil,
            UserDefaults.standard.privateString(forKey: Self.persistedDigestKey) == wantedDigest {
             indexed = wanted
@@ -163,13 +156,13 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         let previous = force ? nil : indexed
         indexed = nil
         do {
-            try await sync(people, wanted.people, previous?.people, started)
+            try await sync(prepared.people, wanted.people, previous?.people, started)
             try await sync(chats.conversations, wanted.conversations, previous?.conversations, started)
             try await sync(chats.messages, wanted.messages, previous?.messages, started)
             try await sync([CoupleCalendarEntity.shared], wanted.calendars, previous?.calendars, started)
             try await sync(dates, wanted.dates, previous?.dates, started)
-            try await sync(memories, wanted.memories, previous?.memories, started)
-            try await sync(photos, wanted.photos, previous?.photos, started)
+            try await sync(prepared.memories, wanted.memories, previous?.memories, started)
+            try await sync(prepared.photos, wanted.photos, previous?.photos, started)
             if generation == started {
                 indexed = wanted
                 try UserDefaults.standard.setPrivateData(Data(wantedDigest.utf8), forKey: Self.persistedDigestKey)
@@ -180,7 +173,39 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         }
     }
 
-    private static func digest(of indexed: Indexed) -> String {
+    private nonisolated struct PreparedIndexData: Sendable {
+        let memories: [MemoryAlbumEntity]
+        let photos: [MemoryPhotoEntity]
+        let people: [ChatPersonEntity]
+        let wanted: Indexed
+        let digest: String
+    }
+
+    @concurrent
+    private nonisolated static func prepareIndexData(
+        couple: SiriCouple,
+        dates: [CoupleDateEntity],
+        records: [MemoryRecord],
+        chats: SiriChats.Snapshot
+    ) async -> PreparedIndexData {
+        let memories = records.map(MemoryAlbumEntity.init)
+        let photos = MemoryPhotoEntity.all(in: records)
+        let people = SiriChats.people(couple)
+        let wanted = Indexed(
+            people: Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.name) }),
+            conversations: Dictionary(uniqueKeysWithValues: chats.conversations.map { ($0.id, Self.signature($0)) }),
+            messages: Dictionary(uniqueKeysWithValues: chats.messages.map { ($0.id, Self.signature($0)) }),
+            calendars: [CoupleCalendarEntity.shared.id: CoupleCalendarEntity.shared.title],
+            dates: Dictionary(dates.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first }),
+            memories: Dictionary(memories.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first }),
+            photos: Dictionary(photos.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first })
+        )
+        return PreparedIndexData(
+            memories: memories, photos: photos, people: people, wanted: wanted, digest: Self.digest(of: wanted)
+        )
+    }
+
+    private nonisolated static func digest(of indexed: Indexed) -> String {
         var hasher = SHA256()
         func feed<Key: Hashable>(_ label: String, _ map: [Key: String]) {
             hasher.update(data: Data(label.utf8))
@@ -252,27 +277,27 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         }
     }
 
-    private static func signature(_ conversation: ChatConversationEntity) -> String {
+    private nonisolated static func signature(_ conversation: ChatConversationEntity) -> String {
         [conversation.displayName, String(conversation.previewText.characters), "\(conversation.isRead)",
          conversation.dateLastActive?.description ?? ""].joined(separator: "|")
     }
 
-    private static func signature(_ message: ChatMessageEntity) -> String {
+    private nonisolated static func signature(_ message: ChatMessageEntity) -> String {
         [String((message.body ?? AttributedString()).characters), "\(message.date)", "\(message.isRead)",
          message.conversation.displayName, message.author.name].joined(separator: "|")
     }
 
-    private static func signature(_ date: CoupleDateEntity) -> String {
+    private nonisolated static func signature(_ date: CoupleDateEntity) -> String {
         [date.title, "\(date.startDate)", "\(date.recurrence != nil)", "\(date.nextDate)"].joined(separator: "|")
     }
 
-    private static func signature(_ memory: MemoryAlbumEntity) -> String {
+    private nonisolated static func signature(_ memory: MemoryAlbumEntity) -> String {
         [memory.notes, memory.name,
          "\(memory.creationDate.map(String.init(describing:)) ?? "")", memory.placeName ?? ""]
             .joined(separator: "|")
     }
 
-    private static func signature(_ photo: MemoryPhotoEntity) -> String {
+    private nonisolated static func signature(_ photo: MemoryPhotoEntity) -> String {
         [
             photo.memoryTitle ?? "",
             photo.photoDescription ?? "",

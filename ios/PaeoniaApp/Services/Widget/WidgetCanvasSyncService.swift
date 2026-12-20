@@ -18,7 +18,7 @@ nonisolated protocol WidgetPayloadDownloading: Sendable {
     func download(from url: URL) async throws -> Data
 }
 
-struct URLSessionWidgetPayloadDownloader: WidgetPayloadDownloading {
+nonisolated struct URLSessionWidgetPayloadDownloader: WidgetPayloadDownloading {
     func download(from url: URL) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
         request.timeoutInterval = 30

@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Synchronization
 
 /// The server half of the game Live Activity tokens (`backend/convex/liveActivities.ts`).
 nonisolated protocol LiveActivityTokenServer: Sendable {
@@ -195,19 +196,28 @@ nonisolated struct KeychainLiveActivityInstallStore: LiveActivityInstallStore {
         ]
     }
 
+    private static let cachedStates = Mutex<[String: LiveActivityInstallState]>([:])
+
     func load() throws -> LiveActivityInstallState {
+        if let cached = Self.cachedStates.withLock({ $0[service] }) {
+            return cached
+        }
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
+        let state: LiveActivityInstallState
         if status == errSecItemNotFound {
-            return LiveActivityInstallState()
+            state = LiveActivityInstallState()
+        } else {
+            guard status == errSecSuccess, let data = result as? Data else {
+                throw Unreadable(status: status)
+            }
+            state = try JSONDecoder().decode(LiveActivityInstallState.self, from: data)
         }
-        guard status == errSecSuccess, let data = result as? Data else {
-            throw Unreadable(status: status)
-        }
-        return try JSONDecoder().decode(LiveActivityInstallState.self, from: data)
+        Self.cachedStates.withLock { $0[service] = state }
+        return state
     }
 
     func save(_ state: LiveActivityInstallState) throws {
@@ -222,9 +232,11 @@ nonisolated struct KeychainLiveActivityInstallStore: LiveActivityInstallStore {
         guard status == errSecSuccess else {
             throw Unreadable(status: status)
         }
+        Self.cachedStates.withLock { $0[service] = state }
     }
 
     func delete() {
+        _ = Self.cachedStates.withLock { $0.removeValue(forKey: service) }
         SecItemDelete(query as CFDictionary)
     }
 }

@@ -101,7 +101,7 @@ nonisolated private extension MediaAlternativeTarget {
     }
 }
 
-struct MediaAlternativePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct MediaAlternativePendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .updateMediaAlternative
     let gateway: any MediaAlternativeGateway
     let cache: MediaAlternativeCacheUpdater

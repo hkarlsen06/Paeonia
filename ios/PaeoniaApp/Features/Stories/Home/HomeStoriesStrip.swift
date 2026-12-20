@@ -33,9 +33,14 @@ struct HomeStoriesStrip: View {
     @State private var viewer: StoryViewerContent?
     @State private var composer: StoryComposerSession?
     @State private var openNote: OpenNote?
-    /// Both avatars on screen, so the note screen can fly them from here.
-    @State private var ownAvatarFrame: CGRect = .zero
-    @State private var partnerAvatarFrame: CGRect = .zero
+    private final class AvatarFrameBox {
+        var own: CGRect = .zero
+        var partner: CGRect = .zero
+    }
+
+    /// Both avatars on screen, so the note screen and story viewer can fly them from here
+    /// without mutating `@State` on every 120 Hz scroll frame.
+    @State private var avatarFrames = AvatarFrameBox()
     /// The viewer's Add button closes it first, then the composer opens.
     @State private var composesAfterViewer = false
     @State private var isStyling = false
@@ -266,7 +271,7 @@ extension HomeStoriesStrip {
                 .alignmentGuide(.storyAvatarMiddle) { $0[VerticalAlignment.center] }
                 .storyNoteBubble(clearance: noteClearance(decoration)) {
                     Button {
-                        showNote(.edit(current: note), from: ownAvatarFrame)
+                        showNote(.edit(current: note), from: avatarFrames.own)
                     } label: {
                         StoryNoteBubble(text: note?.text, width: markerWidth(decoration))
                     }
@@ -301,7 +306,7 @@ extension HomeStoriesStrip {
             if stories.isEmpty {
                 openComposer()
             } else {
-                openViewer(StoryViewerContent(stories: stories, startIndex: 0, mode: .home), from: ownAvatarFrame)
+                openViewer(StoryViewerContent(stories: stories, startIndex: 0, mode: .home), from: avatarFrames.own)
             }
         } label: {
             StoryRingAvatar(
@@ -312,7 +317,7 @@ extension HomeStoriesStrip {
                 size: avatarSize,
                 decoration: avatarStyling?.decorations.own ?? .none
             )
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { ownAvatarFrame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { avatarFrames.own = $0 }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(stories.isEmpty ? .storiesHomeAddAccessibility : .storiesHomeYourStory))
@@ -361,7 +366,7 @@ extension HomeStoriesStrip {
                 .storyNoteBubble(clearance: noteClearance(decoration)) {
                     if let note {
                         Button {
-                            showNote(.read(note), from: partnerAvatarFrame)
+                            showNote(.read(note), from: avatarFrames.partner)
                         } label: {
                             StoryNoteBubble(text: note.text, width: markerWidth(decoration))
                         }
@@ -394,7 +399,7 @@ extension HomeStoriesStrip {
                 size: avatarSize,
                 decoration: decoration
             )
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { partnerAvatarFrame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { avatarFrames.partner = $0 }
             .alignmentGuide(.storyAvatarMiddle) { $0[VerticalAlignment.center] }
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
                 .opacity(ring == .noStory ? 0 : 1)
@@ -427,7 +432,7 @@ extension HomeStoriesStrip {
     private func openPartnerStories(_ stories: [Story]) {
         openViewer(
             StoryViewerContent(stories: stories, startIndex: StoryTimeline.startIndex(in: stories), mode: .home),
-            from: partnerAvatarFrame
+            from: avatarFrames.partner
         )
     }
 

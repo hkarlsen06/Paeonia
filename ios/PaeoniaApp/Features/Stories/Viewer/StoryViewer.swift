@@ -17,8 +17,8 @@ struct StoryViewer: View {
     @State private var stories: [Story]
     @State private var index: Int
     /// 0 to 1 through the current story on Home. A video's follows its playback and starts over
-    /// each time the video does.
-    @State private var progress: Double = 0
+    /// each time the video does. Held in an `@Observable` box so 20 Hz ticks only redraw the bar.
+    @State private var progress = StoryViewerProgress()
     @State private var isAutoAdvancePaused = false
     /// The story whose photo or first video frame showed. The timer waits for it.
     @State private var shownPhotoID: UUID?
@@ -222,7 +222,7 @@ struct StoryViewer: View {
             if isMediaShown, let next = nextStory?.displayMedia { await next.warm() }
         }
         .onChange(of: story?.displayMedia, initial: true) { _, _ in
-            progress = 0
+            progress.value = 0
             shareable = nil
             if let story, story.isVideo {
                 videoPlayback.load(story)
@@ -365,7 +365,7 @@ extension StoryViewer {
         StoryChromeLayout(insets: chromeInsets) {
             StoryViewerTopBar(
                 story: story, people: people, mode: content.mode,
-                count: stories.count, index: index, progress: playsOnItsOwn ? progress : 1,
+                count: stories.count, index: index, progress: progress, playsOnItsOwn: playsOnItsOwn,
                 onShare: { shareable = StoryShare.shareable(for: story, people: people) },
                 onClose: { close() }
             )
@@ -445,10 +445,10 @@ extension StoryViewer {
             return
         }
         guard playsOnItsOwn, !isPaused, scenePhase == .active else { return }
-        while progress < 1 {
+        while progress.value < 1 {
             try? await Task.sleep(for: .seconds(Self.tick))
             guard !Task.isCancelled, self.story?.id == story.id, !isPaused else { return }
-            progress = min(progress + Self.tick / Self.storyDuration, 1)
+            progress.value = min(progress.value + Self.tick / Self.storyDuration, 1)
         }
         goForward()
     }
@@ -458,7 +458,7 @@ extension StoryViewer {
         videoPlayback.setPlaying(plays)
         guard plays, playsOnItsOwn else { return }
         while !Task.isCancelled {
-            progress = videoPlayback.progress
+            progress.value = videoPlayback.progress
             try? await Task.sleep(for: .seconds(Self.tick))
         }
     }
@@ -475,7 +475,7 @@ extension StoryViewer {
         if index > 0 {
             index -= 1
         } else {
-            progress = 0
+            progress.value = 0
             if story?.isVideo == true { videoPlayback.restart() }
         }
     }

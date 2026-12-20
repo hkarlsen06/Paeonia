@@ -176,7 +176,7 @@ struct PaeoniaApp: App {
                 viewModel: root.viewModel,
                 locationViewModel: root.locationViewModel
             )
-            .environment(\.mediaAlternativeEditingService, MediaAlternativeEditingService.live())
+            .environment(\.mediaAlternativeEditingService, root.mediaAlternativeEditingService)
             .alert(Text(.storeRecoveryTitle), isPresented: $hasEarlierChanges) {
                 Button(role: .cancel) {} label: { Text(.storeRecoveryDismiss) }
             } message: {
@@ -239,6 +239,7 @@ struct PaeoniaAppLinks {
 private struct LaunchedRoot {
     let viewModel: RootViewModel
     let locationViewModel = LocationMapViewModel()
+    let mediaAlternativeEditingService = MediaAlternativeEditingService.live()
 
     init(usesClerk: Bool) {
         if usesClerk {

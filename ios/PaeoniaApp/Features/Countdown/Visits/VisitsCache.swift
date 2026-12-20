@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The couple's visits and list as the server last sent them, for one signed-in person, so
 /// the Us tab card and the visit screen show them offline and right after launch. It also
@@ -78,11 +79,38 @@ actor FileVisitsCache: VisitsCaching {
 
     /// Bump when a stored type gains a required field. A file with another version reads as empty.
     private static let schemaVersion = 3
+    private static let mutationVersion = Mutex<UInt64>(0)
 
     private let directoryURL: URL
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private var cachedStates: [UUID: VisitsLocalState] = [:]
+    private var cacheVersion: UInt64 = FileVisitsCache.mutationVersion.withLock { $0 }
 
     init(directoryURL: URL = FileVisitsCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
+    }
+
+    private func syncCacheVersion() {
+        let current = Self.mutationVersion.withLock { $0 }
+        if cacheVersion != current {
+            cachedStates.removeAll()
+            cacheVersion = current
+        }
+    }
+
+    private func finishMutation(keepOwnCache: () -> Void) {
+        let expected = cacheVersion &+ 1
+        let next = Self.mutationVersion.withLock { version -> UInt64 in
+            version &+= 1
+            return version
+        }
+        if next == expected {
+            keepOwnCache()
+        } else {
+            cachedStates.removeAll()
+        }
+        cacheVersion = next
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -92,25 +120,41 @@ actor FileVisitsCache: VisitsCaching {
     }
 
     func state(ownerUserID: UUID) -> VisitsLocalState {
+        syncCacheVersion()
+        if let cached = cachedStates[ownerUserID] {
+            return cached
+        }
         guard let data = try? Data(contentsOf: fileURL(for: ownerUserID)),
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+              let envelope = try? decoder.decode(Envelope.self, from: data),
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
-            return VisitsLocalState()
+            let empty = VisitsLocalState()
+            cachedStates[ownerUserID] = empty
+            return empty
         }
+        cachedStates[ownerUserID] = envelope.state
         return envelope.state
     }
 
     func store(_ state: VisitsLocalState, ownerUserID: UUID) {
+        syncCacheVersion()
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, state: state)
-        guard let data = try? JSONEncoder().encode(envelope) else { return }
+        guard let data = try? encoder.encode(envelope) else { return }
         try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
+        finishMutation {
+            cachedStates[ownerUserID] = state
+        }
     }
 
     func clearAll() {
-        guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
-        try? FileManager.default.removeItem(at: directoryURL)
+        syncCacheVersion()
+        if FileManager.default.fileExists(atPath: directoryURL.path) {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        finishMutation {
+            cachedStates.removeAll()
+        }
     }
 
     private func fileURL(for ownerUserID: UUID) -> URL {

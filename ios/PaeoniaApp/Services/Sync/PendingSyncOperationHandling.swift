@@ -47,7 +47,7 @@ nonisolated protocol PendingSyncOperationHandling: Sendable {
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
 }
 
-extension PendingSyncOperationHandling {
+nonisolated extension PendingSyncOperationHandling {
     func reconcile(
         _: OperationAcknowledgment, for _: PendingSyncOperationSnapshot, context _: SyncContext
     ) throws -> PendingSyncOperationSendResult { .succeeded }

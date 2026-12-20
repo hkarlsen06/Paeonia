@@ -210,7 +210,7 @@ struct MemoriesScreen: View {
                 memoryLinks(shownMonths.flatMap(\.memories))
             }
         } else {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+            LazyVStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 mapCard
                 ForEach(shownMonths) { month in
                     monthHeader(month)

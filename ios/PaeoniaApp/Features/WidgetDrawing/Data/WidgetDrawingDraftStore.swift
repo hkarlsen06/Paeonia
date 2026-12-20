@@ -34,35 +34,62 @@ protocol WidgetDrawingDraftStoring: AnyObject, Sendable {
 @MainActor
 final class FileWidgetDrawingDraftStore: WidgetDrawingDraftStoring {
     static let shared = FileWidgetDrawingDraftStore()
+    private static var mutationVersion: UInt64 = 0
 
     private let directoryURL: URL
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
     private var purgeGenerations: [UUID: Int] = [:]
     private struct RetainedDraft: Codable {
         let data: Data
         let base: String
         let description: String
     }
+    /// Drafts whose disk write failed and are still awaiting retry.
     private var retainedDrafts: [WidgetDrawingDraftKey: RetainedDraft] = [:]
+    /// Read-through cache of persisted drafts, cleared on remove/clear/purge and whenever
+    /// any other `FileWidgetDrawingDraftStore` mutates disk storage.
+    private var cachedSnapshots: [WidgetDrawingDraftKey: RetainedDraft?] = [:]
+    private var cacheVersion: UInt64 = FileWidgetDrawingDraftStore.mutationVersion
 
     func hasRetainedDraft(for key: WidgetDrawingDraftKey) -> Bool { retainedDrafts[key] != nil }
 
     func saveDraft(_ data: Data, base: String, description: String, for key: WidgetDrawingDraftKey) throws {
+        syncCacheVersion()
         // Keep all fields together until the file is safe. This copy also survives
         // closing the canvas, and the existing privacy purge removes it.
         let snapshot = RetainedDraft(data: data, base: base, description: description)
         retainedDrafts[key] = snapshot
-        try AppStoragePrivacy.write(JSONEncoder().encode(snapshot), to: fileURL(for: key), complete: true)
+        try AppStoragePrivacy.write(encoder.encode(snapshot), to: fileURL(for: key), complete: true)
         retainedDrafts[key] = nil
+        Self.mutationVersion &+= 1
+        cacheVersion = Self.mutationVersion
+        cachedSnapshots[key] = snapshot
     }
 
     init(directoryURL: URL = FileWidgetDrawingDraftStore.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
     }
 
+    private func syncCacheVersion() {
+        if cacheVersion != Self.mutationVersion {
+            cachedSnapshots.removeAll()
+            cacheVersion = Self.mutationVersion
+        }
+    }
+
     private func snapshot(for key: WidgetDrawingDraftKey) -> RetainedDraft? {
         if let retained = retainedDrafts[key] { return retained }
-        guard let data = try? Data(contentsOf: fileURL(for: key)) else { return nil }
-        return try? JSONDecoder().decode(RetainedDraft.self, from: data)
+        syncCacheVersion()
+        if let cached = cachedSnapshots[key] { return cached }
+        guard let data = try? Data(contentsOf: fileURL(for: key)),
+              let decoded = try? decoder.decode(RetainedDraft.self, from: data)
+        else {
+            cachedSnapshots[key] = .some(nil)
+            return nil
+        }
+        cachedSnapshots[key] = decoded
+        return decoded
     }
 
     func description(for key: WidgetDrawingDraftKey) -> String? { snapshot(for: key)?.description }
@@ -70,14 +97,22 @@ final class FileWidgetDrawingDraftStore: WidgetDrawingDraftStoring {
     func draftBase(for key: WidgetDrawingDraftKey) -> String? { snapshot(for: key)?.base }
 
     func removeDraft(for key: WidgetDrawingDraftKey) {
+        syncCacheVersion()
         retainedDrafts[key] = nil
         try? FileManager.default.removeItem(at: fileURL(for: key))
+        Self.mutationVersion &+= 1
+        cacheVersion = Self.mutationVersion
+        cachedSnapshots[key] = .some(nil)
     }
 
     func clearDraft(for ownerUserID: UUID) {
+        syncCacheVersion()
         purgeGenerations[ownerUserID, default: 0] += 1
         retainedDrafts = retainedDrafts.filter { $0.key.ownerUserID != ownerUserID }
         try? FileManager.default.removeItem(at: ownerDirectoryURL(for: ownerUserID))
+        Self.mutationVersion &+= 1
+        cacheVersion = Self.mutationVersion
+        cachedSnapshots = cachedSnapshots.filter { $0.key.ownerUserID != ownerUserID }
     }
 
     func purgeGeneration(for ownerUserID: UUID) -> Int {

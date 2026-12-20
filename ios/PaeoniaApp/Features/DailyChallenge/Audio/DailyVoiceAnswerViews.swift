@@ -20,9 +20,18 @@ final class DailyVoicePlayer {
     private static weak var current: DailyVoicePlayer?
 
     private var player: AVAudioPlayer?
+    private var pendingData: Data?
     private var tickTask: Task<Void, Never>?
 
-    var isLoaded: Bool { player != nil }
+    var isLoaded: Bool { player != nil || pendingData != nil }
+
+    /// Keeps audio bytes ready without initializing `AVAudioPlayer` / CoreAudio buffers on the
+    /// main thread while voice bubbles scroll into view. The player is built lazily on Play.
+    func stage(data: Data, fallbackDuration: TimeInterval) {
+        stop()
+        pendingData = data
+        duration = fallbackDuration
+    }
 
     /// Builds the player from the bytes, so the duration is known straight away and no
     /// file is written. Returns false when the bytes are not playable audio.
@@ -43,13 +52,30 @@ final class DailyVoicePlayer {
         if player?.isPlaying == true {
             pause()
         } else {
-            // Activate the session off the main thread (it blocks), then start.
+            // Activate the session and materialize any staged player off the main thread, then start.
+            let staged = player == nil ? pendingData : nil
             Task { @MainActor [weak self] in
-                await Self.activatePlaybackSession()
+                let builtPlayer: AVAudioPlayer?
+                if let staged {
+                    async let session: Void = Self.activatePlaybackSession()
+                    builtPlayer = await Self.preparePlayerOffMain(data: staged)
+                    await session
+                } else {
+                    await Self.activatePlaybackSession()
+                    builtPlayer = nil
+                }
                 // The view may have gone, or the clip been stopped, while the session
                 // activated. Nobody will play, so release it again. A clip that is
                 // already playing keeps the session it has.
-                guard let self, let player else {
+                guard let self else {
+                    DailyVoiceAudioSession.deactivate()
+                    return
+                }
+                if self.player == nil, let builtPlayer, self.pendingData == staged {
+                    self.player = builtPlayer
+                    self.duration = builtPlayer.duration
+                }
+                guard let player else {
                     DailyVoiceAudioSession.deactivate()
                     return
                 }
@@ -68,6 +94,15 @@ final class DailyVoicePlayer {
         }
     }
 
+    @concurrent
+    private nonisolated static func preparePlayerOffMain(data: Data) async -> AVAudioPlayer? {
+        guard let player = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue) else {
+            return nil
+        }
+        player.prepareToPlay()
+        return player
+    }
+
     /// Configures and activates playback without blocking the main thread on
     /// synchronous activation.
     nonisolated private static func activatePlaybackSession() async {
@@ -83,6 +118,7 @@ final class DailyVoicePlayer {
         halt(releasingSession: true)
         player?.currentTime = 0
         player = nil
+        pendingData = nil
         duration = 0
         progress = 0
     }
@@ -312,10 +348,20 @@ struct DailyVoicePlaybackView: View {
         // The view left or the source changed while downloading. The next load owns the state.
         guard !Task.isCancelled else { return }
 
-        if let data, player.load(data: data) {
-            loadState = .loaded
-            if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
-                Self.loadedAssetIDs.insert(key.id)
+        if let data, !data.isEmpty {
+            if let fallbackDurationMs, fallbackDurationMs > 0 {
+                player.stage(data: data, fallbackDuration: Double(fallbackDurationMs) / 1_000)
+                loadState = .loaded
+                if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
+                    Self.loadedAssetIDs.insert(key.id)
+                }
+            } else if player.load(data: data) {
+                loadState = .loaded
+                if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
+                    Self.loadedAssetIDs.insert(key.id)
+                }
+            } else {
+                loadState = .failed
             }
         } else {
             loadState = .failed

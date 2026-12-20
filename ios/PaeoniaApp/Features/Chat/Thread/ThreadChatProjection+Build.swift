@@ -416,7 +416,7 @@ extension ThreadChatProjection {
             id: typingRowID,
             kind: .typing,
             isCurrentUser: false,
-            createdAt: rows.map(\.row.createdAt).max() ?? .now,
+            createdAt: rows.lazy.map(\.row.createdAt).max() ?? .now,
             groupContext: ThreadChatGroupContext(
                 position: joinsPrevious ? .trailing : .standalone,
                 isCurrentUser: false
@@ -433,6 +433,7 @@ extension ThreadChatProjection {
     /// that began before it was sent. A late answer to an old day therefore stays with that
     /// day instead of moving under a newer one.
     private static func arranged(sections: [[PlacedRow]], messages: [PlacedRow]) -> [PlacedRow] {
+        guard !sections.isEmpty else { return messages }
         let anchors = sections.map { $0.first?.row.createdAt ?? .distantFuture }
         var messagesAfter = [Int: [PlacedRow]]()
         for message in messages {
@@ -477,12 +478,24 @@ extension ThreadChatProjection {
         rowsByID.reserveCapacity(placed.count)
         rowIDs.reserveCapacity(placed.count)
         let calendar = Calendar.current
+        // `times` is monotonically non-decreasing, so reuse the current day's [start, nextStart)
+        // interval instead of calling ICU `startOfDay(for:)` on every message.
+        var currentDayStart: Date?
+        var currentDayEnd: Date?
         for (index, item) in placed.enumerated() {
             let time = times[index]
             rowsByID[item.row.id] = item.row
             rowIDs.append(item.row.id)
             let listItem = ThreadChatListItem(id: item.row.id, version: version(of: item, at: time))
-            let day = calendar.startOfDay(for: time)
+            let day: Date
+            if let start = currentDayStart, let end = currentDayEnd, time >= start, time < end {
+                day = start
+            } else {
+                let start = calendar.startOfDay(for: time)
+                currentDayStart = start
+                currentDayEnd = calendar.date(byAdding: .day, value: 1, to: start)
+                day = start
+            }
             if days.last?.day == day {
                 days[days.count - 1].items.append(listItem)
             } else {

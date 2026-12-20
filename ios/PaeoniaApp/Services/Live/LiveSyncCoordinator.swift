@@ -110,7 +110,7 @@ actor LiveSyncCoordinator: LiveSyncCoordinating {
             guard feed.activation.topics == nil else {
                 return nil
             }
-            return Task { await feed.run(session: session, live: live) }
+            return Task.detached { await feed.run(session: session, live: live) }
         }
         reconcileScopedFeeds()
         touchScopedFeeds(touchedTopics)

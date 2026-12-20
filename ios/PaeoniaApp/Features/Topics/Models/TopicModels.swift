@@ -166,11 +166,15 @@ extension TopicQuestionItem {
         locale: Locale = .current
     ) -> [TopicQuestionItem] {
         let topicKey = detail.topic.topicKey
+        let detailsByAnswerID = Dictionary(
+            detail.answerDetails.map { ($0.answerID, $0.detail) },
+            uniquingKeysWith: { first, _ in first }
+        )
         return detail.questions.map { remote in
             let started = remote.row.flatMap { row in
                 DailyChallengeQuestion.list(
                     rows: [row],
-                    answerDetails: detail.answerDetails,
+                    detailsByAnswerID: detailsByAnswerID,
                     locale: locale
                 ).first
             }

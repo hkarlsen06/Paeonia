@@ -68,7 +68,7 @@ extension LiveSyncCoordinator {
         let feed = feeds[index]
         let live = live
         let previous = retiredTasks[index]
-        scopedTasks[index] = Task {
+        scopedTasks[index] = Task.detached {
             await previous?.value
             guard !Task.isCancelled else {
                 return

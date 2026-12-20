@@ -21,7 +21,6 @@ struct GameStaticDrawing: UIViewRepresentable {
 
     func updateUIView(_ canvasView: PKCanvasView, context: Context) {
         context.coordinator.show(drawing, side: side, on: canvasView)
-        canvasView.accessibilityLabel = DrawingGeometryDescription.text(drawing, side: GameCanvas.canonicalSide)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -33,11 +32,15 @@ struct GameStaticDrawing: UIViewRepresentable {
 
         func show(_ drawing: PKDrawing, side: CGFloat, on canvasView: PKCanvasView) {
             let fingerprint = Self.fingerprint(of: drawing)
-            guard shown?.fingerprint != fingerprint || shown?.side != side else {
+            let drawingChanged = shown?.fingerprint != fingerprint
+            guard drawingChanged || shown?.side != side else {
                 return
             }
             shown = (fingerprint, side)
             canvasView.drawing = GameCanvas.fitted(drawing, toSide: side)
+            if drawingChanged {
+                canvasView.accessibilityLabel = DrawingGeometryDescription.text(drawing, side: GameCanvas.canonicalSide)
+            }
         }
 
         /// Changes when a stroke is added, removed, erased into or moved. Cheaper

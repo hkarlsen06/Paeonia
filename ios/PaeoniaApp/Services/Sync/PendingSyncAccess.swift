@@ -174,7 +174,7 @@ private extension PendingSyncOperationSnapshot {
     }
 }
 
-extension PendingSyncOperationPersisting {
+nonisolated extension PendingSyncOperationPersisting {
     func waitForAccess(
         _ operation: PendingSyncOperationSnapshot, afterSending: Bool, policy: PendingSyncOperationRetryPolicy
     ) async throws {

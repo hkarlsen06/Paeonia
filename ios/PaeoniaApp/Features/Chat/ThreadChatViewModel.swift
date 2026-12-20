@@ -67,7 +67,9 @@ final class ThreadChatViewModel {
     let operationProvider: any SyncClientOperationProviding
     private var syncAfterLocalChange: (@MainActor () async -> Void)?
     private(set) var participants: DailyChallengeParticipants
-    private(set) var messages: [ThreadChatMessage] = []
+    private(set) var messages: [ThreadChatMessage] = [] {
+        didSet { cachedSavedReactions = nil }
+    }
     private(set) var threadID: UUID?
     private(set) var isLoading = true
     var historyLoadFailure: PaeoniaFailure?
@@ -103,7 +105,12 @@ final class ThreadChatViewModel {
     let presence: ThreadChatPresenceModel
     /// The reactions on the page's answers, as this phone last saved them. A message
     /// carries its own.
-    private(set) var savedAnswerReactions: [DailyAnswerReaction] = []
+    private(set) var savedAnswerReactions: [DailyAnswerReaction] = [] {
+        didSet { cachedSavedReactions = nil }
+    }
+    /// Cached reaction map invalidated whenever `messages` or `savedAnswerReactions` changes,
+    /// avoiding rebuilding an O(N) dictionary on every visible cell dequeue.
+    @ObservationIgnored var cachedSavedReactions: [ThreadChatItemID: [EmojiReaction]]?
     /// The user's reactions that the saved copy doesn't show yet. They show at once and
     /// stay until the saved copy agrees or the server turns them down.
     let reactionEditor = ReactionEditor()
@@ -295,18 +302,21 @@ extension ThreadChatViewModel {
         )
         guard generation == readGeneration else { return }
         if let cachedRounds, cachedRounds.isForCouple(coupleID) {
-            loadedRounds = cachedRounds.rounds()
-            threadID = cachedRounds.threadID ?? threadID
-            savedAnswerReactions = cachedRounds.reactions
+            let nextRounds = cachedRounds.rounds()
+            if loadedRounds != nextRounds { loadedRounds = nextRounds }
+            if let roundThreadID = cachedRounds.threadID, threadID != roundThreadID { threadID = roundThreadID }
+            if savedAnswerReactions != cachedRounds.reactions { savedAnswerReactions = cachedRounds.reactions }
         }
-        hasQueuedThreadCreation = isCreatingThread
-        pendingDeletions = deletions
-        messages = ThreadChatMessage.visibleOrdered(remote: cached, optimistic: pending)
+        if hasQueuedThreadCreation != isCreatingThread { hasQueuedThreadCreation = isCreatingThread }
+        if pendingDeletions != deletions { pendingDeletions = deletions }
+        let nextMessages = ThreadChatMessage.visibleOrdered(remote: cached, optimistic: pending)
+        if messages != nextMessages { messages = nextMessages }
         dropTargetsOfDeletedMessages()
         dropSavedPendingReactions(ownerUserID: ownerUserID)
         // Removed messages are left out of the cache, so a count of what is shown cannot tell
         // whether older ones exist. A short chat costs one extra read at the top, which ends it.
-        hasOlderMessages = !hasReachedChatStart && cached.contains { $0.delivery == .sent }
+        let nextHasOlder = !hasReachedChatStart && cached.contains { $0.delivery == .sent }
+        if hasOlderMessages != nextHasOlder { hasOlderMessages = nextHasOlder }
         if let cachedTimeline { applyGameTimeline(cachedTimeline) }
         hasReadStore = true
         raiseNoticeForNewFailures()

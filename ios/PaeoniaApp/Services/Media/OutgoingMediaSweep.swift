@@ -11,7 +11,7 @@ import Foundation
 /// when it changed after this app process started, because something open now may name it.
 /// Runs once per launch, for the signed-in account. Signing out clears the whole folder, so
 /// another account's sends and messages name nothing here.
-enum OutgoingMediaSweep {
+nonisolated enum OutgoingMediaSweep {
     nonisolated struct Files: Sendable {
         let chat: URL
         let memories: URL
@@ -27,6 +27,7 @@ enum OutgoingMediaSweep {
         var refusedReservation: UUID?
     }
 
+    @MainActor
     static func run(
         ownerUserID: UUID,
         pendingOperationStore: any PendingSyncOperationPersisting =
@@ -60,9 +61,10 @@ enum OutgoingMediaSweep {
         }
     }
 
+    @concurrent
     static func sweep(
         _ files: Files, ownerUserID: UUID, token: LocalPrivacyWriteGuard.Token,
-        pending: any PendingSyncOperationPersisting, drafts: () async -> Retained
+        pending: any PendingSyncOperationPersisting, drafts: @MainActor @Sendable () async -> Retained
     ) async {
         guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
         let candidates = await files.uploads.sweepCandidates(

@@ -12,7 +12,7 @@ import Foundation
 // Any other failure is thrown, so the outbox retries later. Nothing is marked as a
 // conflict, because a conflicted record would never take server updates again.
 
-struct CreateMemoryPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .createMemory
 
     private let gateway: any MemoryGateway
@@ -111,7 +111,7 @@ struct CreateMemoryPendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .updateMemory
 
     private let gateway: any MemoryGateway
@@ -218,7 +218,7 @@ struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct SetMemoryPlacePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct SetMemoryPlacePendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .setMemoryPlace
 
     private let gateway: any MemoryGateway
@@ -267,7 +267,7 @@ struct SetMemoryPlacePendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .hideMemory
 
     private let gateway: any MemoryGateway
@@ -319,7 +319,7 @@ struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .attachMemoryMedia
 
     private let gateway: any MemoryGateway
@@ -377,7 +377,7 @@ struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .removeMemoryMedia
 
     private let gateway: any MemoryGateway

@@ -91,11 +91,12 @@ final class LookBackViewModel {
         // must not show or save anything.
         guard self.userID == userID, mine > lastAppliedRead, !Task.isCancelled else { return }
         lastAppliedRead = mine
-        let saved = cache.save(
-            LookBackCacheEntry(coupleID: coupleID, item: response.item),
-            ownerUserID: userID,
-            unlessPurgedSince: purgeCount
-        )
+        let entry = LookBackCacheEntry(coupleID: coupleID, item: response.item)
+        let cache = cache
+        let saved = await Task.detached(priority: .utility) {
+            cache.save(entry, ownerUserID: userID, unlessPurgedSince: purgeCount)
+        }.value
+        guard self.userID == userID, mine == lastAppliedRead else { return }
         // The private content was cleared while this read was in flight. Show nothing from it.
         item = saved ? response.item : nil
         refreshAt = saved ? response.endsAt : nil

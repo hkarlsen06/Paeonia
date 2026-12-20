@@ -23,21 +23,33 @@ nonisolated enum AppStoragePrivacy {
     }
 
     static func prepareFiles(in support: URL) {
+        let files = FileManager.default
         for name in privateFolders {
             let directory = support.appending(path: name)
-            guard FileManager.default.fileExists(atPath: directory.path) else { continue }
-            try? excludeFromBackup(directory)
+            guard files.fileExists(atPath: directory.path) else { continue }
+            if (try? directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) != true {
+                try? excludeFromBackup(directory)
+            }
             if name == "StoriesCache" {
                 // Existing story manifests predate complete protection. They may
                 // contain captions and need the same guarantees as a fresh write.
-                let files = (try? FileManager.default.contentsOfDirectory(
-                    at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+                let entries = (try? files.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: [
+                        .isRegularFileKey, .isSymbolicLinkKey, .isExcludedFromBackupKey, .fileProtectionKey
+                    ]
                 )) ?? []
-                for file in files where file.pathExtension == "json" {
-                    let flags = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                for file in entries where file.pathExtension == "json" {
+                    let flags = try? file.resourceValues(
+                        forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isExcludedFromBackupKey, .fileProtectionKey]
+                    )
                     guard flags?.isRegularFile == true, flags?.isSymbolicLink == false else { continue }
-                    try? FileManager.default.setAttributes(completeAttributes, ofItemAtPath: file.path)
-                    try? excludeFromBackup(file)
+                    if flags?.fileProtection != .complete {
+                        try? files.setAttributes(completeAttributes, ofItemAtPath: file.path)
+                    }
+                    if flags?.isExcludedFromBackup != true {
+                        try? excludeFromBackup(file)
+                    }
                 }
             }
         }

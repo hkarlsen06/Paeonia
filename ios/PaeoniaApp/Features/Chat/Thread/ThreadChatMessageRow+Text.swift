@@ -36,7 +36,11 @@ enum ThreadChatLinkedText {
         init(_ text: AttributedString?) { self.text = text }
     }
 
-    private static let cache = NSCache<NSString, Entry>()
+    private static let cache: NSCache<NSString, Entry> = {
+        let cache = NSCache<NSString, Entry>()
+        cache.countLimit = 1_000
+        return cache
+    }()
     private static let detector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue
             | NSTextCheckingResult.CheckingType.phoneNumber.rawValue
@@ -51,9 +55,25 @@ enum ThreadChatLinkedText {
         return linked
     }
 
+    /// Fast pre-screen before invoking `NSDataDetector`: a web link contains `.`, `:` or `@`,
+    /// and a phone number contains at least 3 decimal digits. Plain messages skip regex work.
+    private static func mayContainLinkOrPhone(_ text: String) -> Bool {
+        var digits = 0
+        for scalar in text.unicodeScalars {
+            let code = scalar.value
+            if code == 0x2E || code == 0x3A || code == 0x40 { return true }
+            if (code >= 0x30 && code <= 0x39) || (code > 0x7F && scalar.properties.numericType == .decimal) {
+                digits += 1
+                if digits >= 3 { return true }
+            }
+        }
+        return false
+    }
+
     private static func detect(in text: String) -> AttributedString? {
-        guard let detector else { return nil }
+        guard mayContainLinkOrPhone(text), let detector else { return nil }
         let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard !matches.isEmpty else { return nil }
         var attributed = AttributedString(text)
         var found = false
         for match in matches {

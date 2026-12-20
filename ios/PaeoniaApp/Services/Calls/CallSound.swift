@@ -39,11 +39,13 @@ nonisolated enum CallSound: String, CaseIterable, Sendable {
 /// engine calls the delegate methods on its own thread, and the lock keeps the two in order.
 nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private let buffers: [CallSound: AVAudioPCMBuffer]
-    private let durations: [CallSound: Duration]
-    // Only touched under `lock`.
-    private var engineNode = AVAudioPlayerNode()
-    private var players: [CallSound: AVAudioPlayer]
+    // Only touched under `lock`. Loaded lazily on first call use so cold app launch does not
+    // decode `.caf` buffers or initialize `AVAudioPlayer`s on the main thread.
+    private var hasLoadedAudio = false
+    private var buffers: [CallSound: AVAudioPCMBuffer] = [:]
+    private var durations: [CallSound: Duration] = [:]
+    private var engineNode: AVAudioPlayerNode?
+    private var players: [CallSound: AVAudioPlayer] = [:]
     private weak var engine: AVAudioEngine?
     private var gain = speakerGain
 
@@ -53,15 +55,23 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     private static let earpieceGain: Float = 0.1
 
     override init() {
-        var buffers: [CallSound: AVAudioPCMBuffer] = [:]
+        super.init()
+    }
+
+    private func ensureLoadedLocked() {
+        guard !hasLoadedAudio else { return }
+        hasLoadedAudio = true
+        var loadedBuffers: [CallSound: AVAudioPCMBuffer] = [:]
         for sound in CallSound.allCases where sound != .ring {
             guard let url = sound.url else { continue }
-            buffers[sound] = Self.buffer(from: url)
+            loadedBuffers[sound] = Self.buffer(from: url)
         }
-        let players = Self.makePlayers()
-        self.buffers = buffers
-        self.players = players
-        durations = players.mapValues { .seconds($0.duration) }
+        let loadedPlayers = Self.makePlayers()
+        buffers = loadedBuffers
+        players = loadedPlayers
+        durations = loadedPlayers.mapValues { .seconds($0.duration) }
+        if engineNode == nil { engineNode = AVAudioPlayerNode() }
+        applyGain()
     }
 
     private static func makePlayers() -> [CallSound: AVAudioPlayer] {
@@ -79,8 +89,10 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     /// (`CallAudio.rebuildAfterServiceRestart`), so the next engine attaches the new node.
     func rebuild() {
         lock.withLock {
+            guard hasLoadedAudio else { return }
             engineNode = AVAudioPlayerNode()
             players = Self.makePlayers()
+            durations = players.mapValues { .seconds($0.duration) }
             applyGain()
         }
     }
@@ -99,7 +111,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     }
 
     private func applyGain() {
-        engineNode.volume = gain
+        engineNode?.volume = gain
         for player in players.values {
             player.volume = gain
         }
@@ -119,8 +131,16 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     /// Returns how long the sound lasts.
     @discardableResult
     func play(_ sound: CallSound) -> Duration {
+        let duration = lock.withLock { () -> Duration in
+            if let existing = durations[sound] { return existing }
+            guard let url = sound.url, let file = try? AVAudioFile(forReading: url),
+                  file.processingFormat.sampleRate > 0 else { return .zero }
+            let computed = Duration.seconds(Double(file.length) / file.processingFormat.sampleRate)
+            durations[sound] = computed
+            return computed
+        }
         CallAudio.queue.async { self.lock.withLock { self.start(sound) } }
-        return durations[sound] ?? .zero
+        return duration
     }
 
     func setRingback(_ isOn: Bool) {
@@ -138,6 +158,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     func stopAll() {
         CallAudio.queue.async {
             self.lock.withLock {
+                guard self.hasLoadedAudio else { return }
                 for sound in CallSound.allCases {
                     self.stop(sound)
                 }
@@ -146,6 +167,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     }
 
     private func start(_ sound: CallSound) {
+        ensureLoadedLocked()
         if sound != .ended, startInEngine(sound) {
             CallAudio.log.notice("\(sound.rawValue, privacy: .public) playing in the engine")
         } else if let player = players[sound] {
@@ -156,7 +178,8 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     }
 
     private func startInEngine(_ sound: CallSound) -> Bool {
-        guard let engine, engine.isRunning, engineNode.engine === engine, let buffer = buffers[sound] else {
+        guard let engine, engine.isRunning, let engineNode, engineNode.engine === engine,
+              let buffer = buffers[sound] else {
             return false
         }
         engineNode.stop()
@@ -171,7 +194,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     }
 
     private func stop(_ sound: CallSound) {
-        engineNode.stop()
+        engineNode?.stop()
         players[sound]?.stop()
     }
 
@@ -179,7 +202,8 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
 
     func audioDeviceModule(_ audioDeviceModule: LKRTCAudioDeviceModule, didCreateEngine engine: AVAudioEngine) -> Int {
         lock.withLock {
-            engine.attach(engineNode)
+            ensureLoadedLocked()
+            if let engineNode { engine.attach(engineNode) }
             self.engine = engine
         }
         GameSoundPlayer.shared.joinCallEngine(engine)
@@ -198,7 +222,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
         context: [AnyHashable: Any]
     ) -> Int {
         lock.withLock {
-            if let format = buffers[.ringback]?.format, engineNode.engine === engine {
+            if let engineNode, let format = buffers[.ringback]?.format, engineNode.engine === engine {
                 do {
                     try engine.connectNode(engineNode, to: engine.mainMixerNode, format: format)
                 } catch {
@@ -262,9 +286,11 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
         willReleaseEngine engine: AVAudioEngine
     ) -> Int {
         lock.withLock {
-            engineNode.stop()
-            if engineNode.engine === engine {
-                engine.detach(engineNode)
+            if let engineNode {
+                engineNode.stop()
+                if engineNode.engine === engine {
+                    engine.detach(engineNode)
+                }
             }
             self.engine = nil
         }

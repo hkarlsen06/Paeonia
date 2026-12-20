@@ -45,29 +45,31 @@ nonisolated enum MemoryTimeline {
             .sorted { $0.localDate > $1.localDate }
     }
 
+    private struct MonthBucket {
+        let id: String
+        let monthStartUTC: Date
+        var memories: [MemoryRecord]
+    }
+
     /// Folds already ordered days into month sections, keeping the day order. A long
     /// timeline then shows which month you're scrolling through.
     static func months(_ days: [MemoryTimelineDay]) -> [MemoryTimelineMonth] {
-        var months: [MemoryTimelineMonth] = []
+        var buckets: [MonthBucket] = []
         for day in days {
             let monthID = String(day.localDate.prefix(7))
-            if let last = months.last, last.id == monthID {
-                months[months.count - 1] = MemoryTimelineMonth(
-                    id: monthID,
-                    monthStartUTC: last.monthStartUTC,
-                    memories: last.memories + day.memories
-                )
+            if let lastIndex = buckets.indices.last, buckets[lastIndex].id == monthID {
+                buckets[lastIndex].memories.append(contentsOf: day.memories)
             } else {
-                months.append(
-                    MemoryTimelineMonth(
-                        id: monthID,
-                        monthStartUTC: parseLocalDate("\(monthID)-01") ?? day.dayStartUTC,
-                        memories: day.memories
-                    )
-                )
+                buckets.append(MonthBucket(
+                    id: monthID,
+                    monthStartUTC: parseLocalDate("\(monthID)-01") ?? day.dayStartUTC,
+                    memories: day.memories
+                ))
             }
         }
-        return months
+        return buckets.map {
+            MemoryTimelineMonth(id: $0.id, monthStartUTC: $0.monthStartUTC, memories: $0.memories)
+        }
     }
 
     /// Whether a memory should show in the timeline. Excludes anything hidden/removed by

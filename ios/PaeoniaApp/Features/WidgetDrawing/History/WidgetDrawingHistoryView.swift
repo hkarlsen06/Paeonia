@@ -126,8 +126,7 @@ struct WidgetDrawingHistoryView: View {
     }
 
     private var timelineRows: some View {
-        // Built up front, a page at a time (`onScrollNearEnd`). The rows differ in height.
-        VStack(spacing: PaeoniaSpacing.space24) {
+        LazyVStack(spacing: PaeoniaSpacing.space24) {
             ForEach(viewModel.items) { item in
                 WidgetDrawingHistoryRow(
                     item: item,

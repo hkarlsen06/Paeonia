@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import Synchronization
 
 /// Device-only keys, independent of every content, device and recovery key.
 /// Only the app and WidgetKit have the projection access group. The retry key
@@ -10,16 +11,35 @@ nonisolated struct WidgetProjectionKeychain {
     let account: String
     let group: String
 
+    #if !WIDGET_EXTENSION
+    private struct CacheKey: Hashable, Sendable {
+        let service: String
+        let account: String
+        let group: String
+    }
+
+    /// Cached App Group canonical path (constant for the life of the process).
+    private static let sharedAppGroupCanonicalPath: String? = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: "group.no.paeonia.app"
+    ).map(canonicalPath)
+
+    /// App-process key cache. Only the main app provisions or removes projection keys,
+    /// and `remove()` clears its entry immediately so privacy purges take effect at once.
+    /// WidgetKit runs in a separate process and always reads Keychain directly.
+    private static let cachedKeys = Mutex<[CacheKey: SymmetricKey]>([:])
+
+    private var cacheKey: CacheKey {
+        CacheKey(service: service, account: account, group: group)
+    }
+    #endif
+
     static func previews(in container: URL) -> Self {
         let path = canonicalPath(container)
         #if WIDGET_EXTENSION
         let group = PaeoniaClerk.keychainAccessGroup
         #else
         // Welcome previews and the foreground avatar live in the app's own sandbox.
-        let sharedPath = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.no.paeonia.app"
-        ).map(canonicalPath)
-        let group = path == sharedPath ? PaeoniaClerk.keychainAccessGroup : "48ZSLD4RMP.no.paeonia.app"
+        let group = path == sharedAppGroupCanonicalPath ? PaeoniaClerk.keychainAccessGroup : "48ZSLD4RMP.no.paeonia.app"
         #endif
         return Self(
             service: "no.paeonia.widget.projections.v1",
@@ -61,6 +81,11 @@ nonisolated struct WidgetProjectionKeychain {
     }
 
     func read() throws -> SymmetricKey {
+        #if !WIDGET_EXTENSION
+        if let cached = Self.cachedKeys.withLock({ $0[cacheKey] }) {
+            return cached
+        }
+        #endif
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -69,7 +94,11 @@ nonisolated struct WidgetProjectionKeychain {
         guard status == errSecSuccess, let data = result as? Data, data.count == 32 else {
             throw KeychainError(status: status)
         }
-        return SymmetricKey(data: data)
+        let key = SymmetricKey(data: data)
+        #if !WIDGET_EXTENSION
+        Self.cachedKeys.withLock { $0[cacheKey] = key }
+        #endif
+        return key
     }
 
     /// Only the app provisions projection keys. A widget waking after a purge
@@ -88,12 +117,16 @@ nonisolated struct WidgetProjectionKeychain {
             let status = SecItemAdd(item as CFDictionary, nil)
             if status == errSecDuplicateItem { return try read() }
             guard status == errSecSuccess else { throw KeychainError(status: status) }
+            Self.cachedKeys.withLock { $0[cacheKey] = key }
             return key
         }
         #endif
     }
 
     func remove() throws {
+        #if !WIDGET_EXTENSION
+        _ = Self.cachedKeys.withLock { $0.removeValue(forKey: cacheKey) }
+        #endif
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError(status: status)

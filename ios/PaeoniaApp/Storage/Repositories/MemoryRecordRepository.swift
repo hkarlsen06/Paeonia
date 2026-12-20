@@ -47,12 +47,19 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         mergePolicy: MemoryRemoteMergePolicy = .preserveLocalChanges
     ) async throws {
         guard !rows.isEmpty else { return }
+        if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID),
+           allRowsUnchanged(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, cached: cached) {
+            return
+        }
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        let candidates = try apply(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, in: context)
+        let (candidates, didChange) = try apply(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, in: context)
         try await evictUnshown(candidates, ownerUserID: ownerUserID, in: context)
-        try context.save()
-        LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
+        if didChange {
+            try context.save()
+            MemoryRecordCache.invalidate(container: container, ownerUserID: ownerUserID)
+            LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
+        }
     }
 
     func saveLocal(_ record: MemoryRecord) async throws {
@@ -61,17 +68,85 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         let candidates = try apply(record, in: context)
         try await evictUnshown(candidates, ownerUserID: record.snapshot.ownerUserID, in: context)
         try context.save()
+        MemoryRecordCache.invalidate(container: container, ownerUserID: record.snapshot.ownerUserID)
         LocalStoreChanges.post(.memories, ownerUserID: record.snapshot.ownerUserID)
     }
 
-    /// Applies remote rows to `context` and returns the photos the memories they change stop showing.
+    private func allRowsUnchanged(
+        _ rows: [MemoryRemoteRow],
+        ownerUserID: UUID,
+        mergePolicy: MemoryRemoteMergePolicy,
+        cached: OwnerMemorySnapshot
+    ) -> Bool {
+        for row in rows {
+            guard let existing = cached.byID[row.memoryID] else { return false }
+            var remoteRecord = MemoryRecord(
+                snapshot: row.snapshot(ownerUserID: ownerUserID),
+                syncStatus: .clean,
+                pendingOperationID: nil,
+                conflictReason: nil,
+                localUpdatedAt: row.syncUpdatedAt
+            )
+            if shouldPreserveMemoryRecord(existing, mergePolicy: mergePolicy) {
+                guard remoteRecord.snapshot.isUnavailable || existing.snapshot.isUnavailable else { continue }
+                remoteRecord.pendingOperationID = existing.pendingOperationID
+                remoteRecord.syncStatus = existing.syncStatus
+                remoteRecord.localUpdatedAt = existing.localUpdatedAt
+            }
+            if existing != remoteRecord {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func shouldPreserveMemoryRecord(
+        _ existing: MemoryRecord,
+        mergePolicy: MemoryRemoteMergePolicy
+    ) -> Bool {
+        guard existing.syncStatus != .clean else { return false }
+        switch mergePolicy {
+        case .preserveLocalChanges:
+            return true
+        case .overwriteLocalChanges:
+            return false
+        case let .overwriteIfPendingOperationMatches(operationID):
+            return existing.pendingOperationID != operationID
+        }
+    }
+
+    /// Applies remote rows to `context` and returns the photos the memories they change stop showing,
+    /// along with whether any stored row actually changed. Uses one batch fetch instead of N+1 queries.
     private func apply(
         _ rows: [MemoryRemoteRow],
         ownerUserID: UUID,
         mergePolicy: MemoryRemoteMergePolicy,
         in context: ModelContext
-    ) throws -> Set<UUID> {
+    ) throws -> (unshown: Set<UUID>, didChange: Bool) {
+        let existingByID: [UUID: LocalMemoryRecord]
+        if rows.count == 1, let only = rows.first {
+            if let found = try fetch(ownerUserID: ownerUserID, memoryID: only.memoryID, in: context) {
+                existingByID = [only.memoryID: found]
+            } else {
+                existingByID = [:]
+            }
+        } else {
+            let descriptor = FetchDescriptor<LocalMemoryRecord>(
+                predicate: #Predicate { record in
+                    record.ownerUserID == ownerUserID
+                }
+            )
+            let existing = try context.fetch(descriptor)
+            var byID: [UUID: LocalMemoryRecord] = [:]
+            byID.reserveCapacity(existing.count)
+            for item in existing {
+                byID[item.memoryID] = item
+            }
+            existingByID = byID
+        }
+
         var unshownPhotos = Set<UUID>()
+        var didChange = false
         for row in rows {
             var remoteRecord = MemoryRecord(
                 snapshot: row.snapshot(ownerUserID: ownerUserID),
@@ -81,7 +156,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
                 localUpdatedAt: row.syncUpdatedAt
             )
 
-            if let existing = try fetch(ownerUserID: ownerUserID, memoryID: row.memoryID, in: context) {
+            if let existing = existingByID[row.memoryID] {
                 if shouldPreserveLocalRecord(existing, mergePolicy: mergePolicy) {
                     // A queued edit is durable in the outbox. Keep its bookkeeping while replacing
                     // the stale decrypted snapshot, and allow a later key grant to fill it again.
@@ -90,13 +165,61 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
                     remoteRecord.syncStatus = SyncRecordStatus(rawValue: existing.syncStatusRawValue) ?? .clean
                     remoteRecord.localUpdatedAt = existing.localUpdatedAt
                 }
+                if isUnchanged(existing, comparedTo: remoteRecord) {
+                    continue
+                }
                 unshownPhotos.formUnion(try photosNoLongerShown(by: existing, after: remoteRecord))
                 try update(existing, from: remoteRecord)
+                didChange = true
             } else {
                 context.insert(try localRecord(from: remoteRecord))
+                didChange = true
             }
         }
-        return unshownPhotos
+        return (unshownPhotos, didChange)
+    }
+
+    /// Fast equality check for unchanged remote sync rows so re-syncing hundreds of existing
+    /// memories skips 7× JSON encoding and unnecessary SwiftData dirtying / SQLite commits.
+    private func isUnchanged(_ existing: LocalMemoryRecord, comparedTo record: MemoryRecord) -> Bool {
+        let snapshot = record.snapshot
+        guard existing.revision == snapshot.revision,
+              existing.syncUpdatedAt == snapshot.syncUpdatedAt,
+              existing.updatedAt == snapshot.updatedAt,
+              existing.createdAt == snapshot.createdAt,
+              existing.deletedAt == snapshot.deletedAt,
+              existing.moderationStatusRawValue == snapshot.moderationStatus.rawValue,
+              existing.coupleID == snapshot.coupleID,
+              existing.title == snapshot.title,
+              existing.memoryDate == snapshot.memoryDate,
+              existing.threadID == snapshot.threadID,
+              existing.visitID == snapshot.visitID,
+              existing.createdByUserID == snapshot.createdByUserID,
+              existing.lastEditedByUserID == snapshot.lastEditedByUserID,
+              existing.syncStatusRawValue == record.syncStatus.rawValue,
+              existing.pendingOperationID == record.pendingOperationID,
+              existing.conflictReason == record.conflictReason,
+              existing.localUpdatedAt == record.localUpdatedAt
+        else {
+            return false
+        }
+        return matchesOptional(existing.ownNoteData, snapshot.ownNote)
+            && matchesOptional(existing.partnerNoteData, snapshot.partnerNote)
+            && matchesOptional(existing.placeData, snapshot.place)
+            && matchesOptional(existing.callData, snapshot.call)
+            && matchesRequired(existing.visibleMemoryMediaIDsData, snapshot.visibleMemoryMediaIDs)
+            && matchesRequired(existing.visibleMediaAssetIDsData, snapshot.visibleMediaAssetIDs)
+            && matchesRequired(existing.mediaData, snapshot.media)
+    }
+
+    private func matchesOptional<Value: Decodable & Equatable>(_ data: Data?, _ expected: Value?) -> Bool {
+        guard let data else { return expected == nil }
+        guard let expected else { return false }
+        return (try? decoder.decode(Value.self, from: data)) == expected
+    }
+
+    private func matchesRequired<Value: Decodable & Equatable>(_ data: Data, _ expected: Value) -> Bool {
+        (try? decoder.decode(Value.self, from: data)) == expected
     }
 
     /// Applies a local change to `context` and returns the photos the memory stops showing.
@@ -133,8 +256,19 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         ownerUserID: UUID,
         includeHidden: Bool = false
     ) throws -> [MemoryRecord] {
-        try records(ownerUserID: ownerUserID, in: ModelContext(container))
-            .filter { includeHidden || $0.snapshot.isVisible }
+        let cached = try cachedOrFetchSnapshot(ownerUserID: ownerUserID)
+        return includeHidden ? cached.all : cached.visible
+    }
+
+    private func cachedOrFetchSnapshot(ownerUserID: UUID) throws -> OwnerMemorySnapshot {
+        if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID) {
+            return cached
+        }
+        let context = ModelContext(container)
+        let all = try records(ownerUserID: ownerUserID, in: context)
+        let snapshot = OwnerMemorySnapshot(all: all)
+        MemoryRecordCache.store(snapshot, for: container, ownerUserID: ownerUserID)
+        return snapshot
     }
 
     /// Includes the changes `context` has not saved yet.
@@ -156,6 +290,9 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         ownerUserID: UUID,
         memoryID: UUID
     ) throws -> MemoryRecord? {
+        if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID) {
+            return cached.byID[memoryID]
+        }
         let context = ModelContext(container)
         guard let localRecord = try fetch(ownerUserID: ownerUserID, memoryID: memoryID, in: context) else {
             return nil
@@ -165,7 +302,24 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
     }
 
     private func photosNoLongerShown(by existing: LocalMemoryRecord, after update: MemoryRecord) throws -> Set<UUID> {
-        try record(from: existing).snapshot.shownMediaAssetIDs.subtracting(update.snapshot.shownMediaAssetIDs)
+        try shownMediaAssetIDs(of: existing).subtracting(update.snapshot.shownMediaAssetIDs)
+    }
+
+    /// Reads only the two media columns needed to compute shown assets instead of decoding all 7 JSON blobs.
+    private func shownMediaAssetIDs(of local: LocalMemoryRecord) throws -> Set<UUID> {
+        guard local.deletedAt == nil,
+              local.moderationStatusRawValue == MemoryModerationStatus.visible.rawValue
+        else {
+            return []
+        }
+        let visibleIDs = try decode([UUID].self, from: local.visibleMediaAssetIDsData)
+        let media = try decode([MemoryMediaSnapshot].self, from: local.mediaData)
+        var shown = Set(visibleIDs)
+        for item in media where item.isVisible {
+            shown.insert(item.mediaAssetID)
+            if let motion = item.motionAssetID { shown.insert(motion) }
+        }
+        return shown
     }
 
     /// A delete by either partner reaches this phone as a changed memory. The photos the
@@ -178,8 +332,19 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         in context: ModelContext
     ) async throws {
         guard let mediaCache, !candidates.isEmpty else { return }
-        let stillShown = try records(ownerUserID: ownerUserID, in: context)
-            .reduce(into: Set<UUID>()) { $0.formUnion($1.snapshot.shownMediaAssetIDs) }
+        let visibleStatus = MemoryModerationStatus.visible.rawValue
+        let descriptor = FetchDescriptor<LocalMemoryRecord>(
+            predicate: #Predicate { record in
+                record.ownerUserID == ownerUserID
+                    && record.deletedAt == nil
+                    && record.moderationStatusRawValue == visibleStatus
+            }
+        )
+        let visibleRecords = try context.fetch(descriptor)
+        var stillShown = Set<UUID>()
+        for local in visibleRecords {
+            stillShown.formUnion(try shownMediaAssetIDs(of: local))
+        }
         let unshown = candidates.subtracting(stillShown)
         if !unshown.isEmpty {
             await mediaCache.evict(mediaAssetIDs: Array(unshown))
@@ -194,6 +359,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         context.delete(localRecord)
         try await evictUnshown(shown, ownerUserID: ownerUserID, in: context)
         try context.save()
+        MemoryRecordCache.invalidate(container: container, ownerUserID: ownerUserID)
         LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
     }
 
@@ -422,5 +588,6 @@ extension SwiftDataMemoryRecordRepository {
             row.threadID = nil
             row.conflictReason = nil
         }
+        MemoryRecordCache.clear(ownerUserID: owner)
     }
 }

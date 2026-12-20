@@ -2,7 +2,6 @@ import PencilKit
 import UIKit
 
 nonisolated protocol WidgetDrawingRasterizing: Sendable {
-    @MainActor
     func renderPNG(
         fromDrawingData: Data,
         canvasSide: CGFloat,

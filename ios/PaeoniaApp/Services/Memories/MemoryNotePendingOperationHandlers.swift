@@ -1,6 +1,6 @@
 import Foundation
 
-struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .upsertMemoryNote
 
     private static func canAppend(
@@ -94,7 +94,7 @@ struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct DeleteMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
+nonisolated struct DeleteMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .deleteMemoryNote
 
     private let gateway: any MemoryGateway

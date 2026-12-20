@@ -57,8 +57,10 @@ struct StoryPhotoView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
         // The same photo, blurred, fills the space the photo leaves around it.
+        // Skip the full-screen Gaussian blur entirely when the photo already fills the frame.
         .background {
-            if let image = load.image(for: mediaAssetID) {
+            if let image = load.image(for: mediaAssetID),
+               !MediaFit.fills(image.size, in: frameSize) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

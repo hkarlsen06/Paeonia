@@ -15,13 +15,16 @@ extension ThreadChatViewModel {
         answer.canViewAnswer && isChatAvailable
     }
 
-    /// The reactions saved on this phone, by item.
+    /// The reactions saved on this phone, by item. Cached until `messages` or
+    /// `savedAnswerReactions` changes so visible cell dequeues stay O(1).
     private var savedReactions: [ThreadChatItemID: [EmojiReaction]] {
+        if let cached = cachedSavedReactions { return cached }
         var reactions = Dictionary(grouping: savedAnswerReactions, by: { ThreadChatItemID.answer($0.answerID) })
             .mapValues { $0.map(\.reaction) }
         for message in messages where !message.reactions.isEmpty {
             reactions[.message(message.id)] = message.reactions
         }
+        cachedSavedReactions = reactions
         return reactions
     }
 

@@ -156,6 +156,10 @@ final class MemoryPinAnnotationView: MKAnnotationView {
         body.layer.shadowRadius = 4
         body.layer.shadowOffset = CGSize(width: 0, height: 3)
         tile.frame = CGRect(x: 0, y: 0, width: tileSize, height: tileSize)
+        body.layer.shadowPath = UIBezierPath(
+            roundedRect: tile.frame,
+            cornerRadius: MemoryPinStyle.cornerRadius
+        ).cgPath
         tail.frame = CGRect(
             x: (tileSize - tailSize.width) / 2,
             y: tileSize - 1,
@@ -256,6 +260,10 @@ final class MemoryClusterAnnotationView: MKAnnotationView {
         body.layer.shadowOffset = CGSize(width: 0, height: 3)
 
         let tileFrame = CGRect(x: inset, y: inset, width: tileSize, height: tileSize)
+        body.layer.shadowPath = UIBezierPath(
+            roundedRect: tileFrame,
+            cornerRadius: MemoryPinStyle.cornerRadius
+        ).cgPath
         // Fanned wide enough to read as a stack of prints at a glance.
         for (view, angle, shift) in [(backTile, -10.0, -4.0), (middleTile, 8.0, 4.0)] {
             view.frame = tileFrame
@@ -277,12 +285,25 @@ final class MemoryClusterAnnotationView: MKAnnotationView {
         addSubview(body)
     }
 
+    private struct SelectionState: Equatable {
+        let selectedID: UUID?
+        let holds: Bool
+        let entryIDs: [UUID]
+    }
+
+    /// Tracks the last displayed selection state so repeated `regionDidChangeAnimated`
+    /// notifications don't re-sort tiles or relaunch spring animations on unchanged clusters.
+    private var lastDisplayedSelection: SelectionState?
+
     /// Lights up the cluster when the memory whose card shows is inside it, the same
     /// way a single selected pin grows and turns pink, and puts that memory's photo on
     /// top of the stack. Otherwise the newest memory is on top.
     func showSelectedMemory(_ selectedID: UUID?, animated: Bool) {
         selectedMemoryID = selectedID
         let holds = entries.contains { $0.id == selectedID }
+        let state = SelectionState(selectedID: holds ? selectedID : nil, holds: holds, entryIDs: entries.map(\.id))
+        guard lastDisplayedSelection != state else { return }
+        lastDisplayedSelection = state
         let ordered = holds
             ? entries.filter { $0.id == selectedID } + entries.filter { $0.id != selectedID }
             : entries
