@@ -15,9 +15,11 @@ extension LocationMapViewModel {
         await changePause(to: end)
     }
 
-    /// Ends a pause now and shares the current location.
+    /// Ends a pause now and shares the current location. The server took the end a moment
+    /// ago and refuses anything from before it, such as the location iOS had from the pause.
     func resumeSharing() async {
         guard await changePause(to: nil) else { return }
+        locationsRefusedThrough = Date()
         await refreshOwnLocationIfSharingEnabled(source: .manualRefresh)
     }
 
@@ -28,6 +30,8 @@ extension LocationMapViewModel {
         pausedUntil = end
         pauseExpiryTask?.cancel()
         pauseExpiryTask = nil
+        // A pause that stops before its time, here or on another device, ends now instead.
+        locationsRefusedThrough = end ?? locationsRefusedThrough.map { min($0, Date()) }
         guard let end else { return }
         pauseExpiryTask = Task { [weak self] in
             let wait = end.timeIntervalSinceNow

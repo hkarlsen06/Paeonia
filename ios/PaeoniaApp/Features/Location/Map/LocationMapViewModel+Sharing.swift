@@ -63,6 +63,9 @@ extension LocationMapViewModel {
             try requireCurrent(operationID, identity: operationIdentity)
             if enabled {
                 waitForPartnerLocationAfterTurningSharingOn()
+            } else {
+                // Turning sharing back on later does not lift this on the server.
+                locationsRefusedThrough = Date()
             }
             await reload()
         } catch LocationOperationAbort.superseded {

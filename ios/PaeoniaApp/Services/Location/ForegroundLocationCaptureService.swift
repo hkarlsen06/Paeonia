@@ -15,12 +15,19 @@ nonisolated enum ForegroundLocationAuthorizationState: Equatable, Sendable {
 protocol ForegroundLocationCapturing: AnyObject {
     var authorizationState: ForegroundLocationAuthorizationState { get }
     func captureCurrentLocation() async throws -> LocationPoint
+    /// A location iOS took after `date`, not one it had from before.
+    func captureLocation(takenAfter date: Date) async throws -> LocationPoint
 }
 
 extension ForegroundLocationCapturing {
     /// Test and scenario captures opt out of silent restoration unless they
     /// deliberately provide an authorization state.
     var authorizationState: ForegroundLocationAuthorizationState { .notDetermined }
+
+    /// Test and scenario captures make up a new location every time.
+    func captureLocation(takenAfter _: Date) async throws -> LocationPoint {
+        try await captureCurrentLocation()
+    }
 }
 
 final class ForegroundLocationCaptureService: NSObject, ForegroundLocationCapturing {
@@ -73,6 +80,14 @@ final class ForegroundLocationCaptureService: NSObject, ForegroundLocationCaptur
         }
     }
 
+    /// iOS can answer `requestLocation` at once with a location it already had. When that
+    /// one is from `date` or earlier, this waits for a newer one.
+    func captureLocation(takenAfter date: Date) async throws -> LocationPoint {
+        let location = try await captureCurrentLocation()
+        guard location.capturedAt <= date else { return location }
+        return try await NewerLocationRequest(after: date).location()
+    }
+
     private func finish(_ result: Result<LocationPoint, Error>) {
         let resumed = waiters
         waiters = []
@@ -112,13 +127,7 @@ extension ForegroundLocationCaptureService: CLLocationManagerDelegate {
             return
         }
 
-        let point = LocationPoint(
-            latitude: location.coordinate.latitude,
-            longitude: location.coordinate.longitude,
-            accuracyMeters: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
-            capturedAt: location.timestamp,
-            updatedAt: nil
-        )
+        let point = LocationPoint(location)
         Task { @MainActor in
             finish(.success(point))
         }
@@ -133,5 +142,76 @@ extension ForegroundLocationCaptureService: CLLocationManagerDelegate {
                     : ForegroundLocationCaptureError.unavailable
             ))
         }
+    }
+}
+
+/// Standard location updates until one is newer than `date`, for 15 seconds at most. The
+/// first update can be the location iOS already had. The ones after it are new, also while
+/// the phone lies still.
+private final class NewerLocationRequest: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private let date: Date
+    private var continuation: CheckedContinuation<LocationPoint, Error>?
+    private var timeout: Task<Void, Never>?
+
+    init(after date: Date) {
+        self.date = date
+        super.init()
+    }
+
+    func location() async throws -> LocationPoint {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            manager.delegate = self
+            manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+            manager.startUpdatingLocation()
+            timeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(15))
+                guard !Task.isCancelled else { return }
+                self?.finish(.failure(ForegroundLocationCaptureError.unavailable))
+            }
+        }
+    }
+
+    private func finish(_ result: Result<LocationPoint, Error>) {
+        guard let continuation else { return }
+        self.continuation = nil
+        timeout?.cancel()
+        manager.stopUpdatingLocation()
+        continuation.resume(with: result)
+    }
+
+    nonisolated func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        let point = LocationPoint(location)
+        Task { @MainActor in
+            guard point.capturedAt > date else { return }
+            finish(.success(point))
+        }
+    }
+
+    nonisolated func locationManager(_: CLLocationManager, didFailWithError error: any Error) {
+        let code = (error as? CLError)?.code
+        // Updates go on after "location unknown". iOS is still looking.
+        guard code != .locationUnknown else { return }
+        Task { @MainActor in
+            finish(.failure(
+                code == .denied
+                    ? ForegroundLocationCaptureError.authorizationDenied
+                    : ForegroundLocationCaptureError.unavailable
+            ))
+        }
+    }
+}
+
+private nonisolated extension LocationPoint {
+    init(_ location: CLLocation) {
+        self.init(
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            accuracyMeters: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
+            capturedAt: location.timestamp,
+            updatedAt: nil
+        )
     }
 }

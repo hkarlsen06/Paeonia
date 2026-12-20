@@ -88,6 +88,11 @@ final class LocationMapViewModel {
     /// When your pause ends, while sharing is on but paused. The partner never gets this time.
     /// Only `trackPause` (in `LocationMapViewModel+Pause.swift`) sets it.
     var pausedUntil: Date?
+    /// The server refuses a location taken at or before this moment: a pause's end, or when
+    /// sharing was turned off or a pause was ended early. Each lookup asks iOS for a newer one.
+    /// A refused location takes your own pin off the map, and the map then waited with no
+    /// lookup to bring it back.
+    @ObservationIgnored var locationsRefusedThrough: Date?
     /// The settings switch can be used: the first read finished, or the person
     /// already made a choice.
     var isSharingLoaded: Bool { isPresentationReady || hasResolvedSharingPreference }
@@ -248,6 +253,7 @@ final class LocationMapViewModel {
         sharingEnabled = false
         locationRemoval = nil
         trackPause(until: nil)
+        locationsRefusedThrough = nil
         hasResolvedSharingPreference = false
     }
 
@@ -397,7 +403,11 @@ extension LocationMapViewModel {
             refreshAuthorizationState()
             publishMapState()
         }
-        let location = try await locationCapture.captureCurrentLocation()
+        let location = if let locationsRefusedThrough {
+            try await locationCapture.captureLocation(takenAfter: locationsRefusedThrough)
+        } else {
+            try await locationCapture.captureCurrentLocation()
+        }
         found = true
         return location
     }
