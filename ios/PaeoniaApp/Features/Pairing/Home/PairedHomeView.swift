@@ -231,9 +231,14 @@ extension PairedHomeView {
             // call goes above the tiles too, because it is the one thing here with a time.
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 leadPopUp(lead, beforeQuestion: true)
-                dailyPromptCard
-                    .padding(.top, remaining)
-                leadPopUp(lead, beforeQuestion: false)
+                // When a game leaves, the question travels up the page.
+                // Keep the new card below it throughout that movement.
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                    dailyPromptCard
+                        .padding(.top, remaining)
+                    leadPopUp(lead, beforeQuestion: false)
+                }
+                .geometryGroup()
                 callPlanRow
                 milestoneAndWidget
                     .fixedSize(horizontal: false, vertical: true)
