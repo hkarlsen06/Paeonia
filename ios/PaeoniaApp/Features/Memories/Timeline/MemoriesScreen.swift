@@ -150,9 +150,6 @@ struct MemoriesScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.timeline.isEmpty)
     }
 
-    /// Newest first, in month sections. The headers scroll with the cards: a pinned header
-    /// would need an opaque strip, which shows as a dark band over the tabs' light, and
-    /// every card shows its own date anyway. A wide iPad shows one grid of cards instead.
     /// The Stories row, once the couple has shared a story.
     @ViewBuilder
     private var storiesRow: some View {
@@ -164,14 +161,15 @@ struct MemoriesScreen: View {
     /// "Our places", once a memory or a Guess my spot round is on the map, so the map is
     /// found without the toolbar button. On a wide iPad it is the first card in the grid.
     @ViewBuilder
-    private func mapCard(_ content: MemoriesMapContent, wide: Bool) -> some View {
+    private func mapCard(_ content: MemoriesMapContent) -> some View {
         if !content.placed.isEmpty {
             MemoriesMapCard(content: content) { isShowingMap = true }
-                // The month headers below carry their own top padding, and the wide grid has none.
-                .padding(.top, wide ? 0 : PaeoniaSpacing.space16)
         }
     }
 
+    /// Newest first, in month sections. The headers scroll with the cards: a pinned header
+    /// would need an opaque strip, which shows as a dark band over the tabs' light, and
+    /// every card shows its own date anyway. A wide iPad shows one grid of cards instead.
     private func timeline(wide: Bool) -> some View {
         let map = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
         let ids = memoryIDs
@@ -179,13 +177,11 @@ struct MemoriesScreen: View {
         return PaeoniaReadableScroll(
             maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
         ) {
-            VStack(spacing: 0) {
+            VStack(spacing: PaeoniaSpacing.space16) {
                 storiesRow
-                    .padding(.top, PaeoniaSpacing.space16)
                 timelineCards(map: map, wide: wide)
-                    // The month headers carry their own top padding, and the wide grid has none.
-                    .padding(.top, wide ? PaeoniaSpacing.space16 : 0)
             }
+            .padding(.top, PaeoniaSpacing.space16)
             // Stories and placed game rounds can arrive after the memories themselves.
             .animation(animation, value: stories?.stories.isEmpty == false)
             .animation(animation, value: map.placed.isEmpty)
@@ -205,7 +201,7 @@ struct MemoriesScreen: View {
         let records = months.flatMap(\.memories)
         if wide {
             PaeoniaAdaptiveGrid.memoryCards {
-                mapCard(map, wide: true)
+                mapCard(map)
                 ForEach(records, id: \.snapshot.memoryID, content: memoryLink)
             }
         } else {
@@ -213,7 +209,7 @@ struct MemoriesScreen: View {
                 month.memories.first.map { ($0.snapshot.memoryID, month.monthStartUTC) }
             })
             LazyVStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                mapCard(map, wide: false)
+                mapCard(map)
                 ForEach(records, id: \.snapshot.memoryID) { record in
                     VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                         if let date = headings[record.snapshot.memoryID] { monthHeader(date) }
