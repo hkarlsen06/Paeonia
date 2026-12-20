@@ -31,13 +31,6 @@ struct MainTabIdentity: Equatable {
     }
 }
 
-/// Keys the tab bar's loads that wait for the cold-launch intro. Like the plain
-/// user key, it leaves out names and photos, so those arriving never restart a load.
-private struct IntroGatedLoadKey: Hashable {
-    var userID: UUID?
-    var introComplete: Bool
-}
-
 /// Root-owned work the tabs ask for.
 struct MainTabActions {
     var openWidgetDrawing: () -> Void = {}
@@ -163,6 +156,8 @@ struct MainTabView: View {
     @State var isHomeLayoutSettled = false
     @Environment(\.firstStepsSpotlight) var firstStepsLanding
     @State var homeLayoutDeadline: ContinuousClock.Instant?
+    /// The tabs are in and Home's map has landed (`MainTabView+Arrival.swift`).
+    @State var hasArrived = false
     @State var isAnswerFlowPresented = false
     /// The answer flow is up for the first day's question (`.firstDayAnswer`), with
     /// the daily challenge's `sendingGeneration` when it opened.
@@ -341,6 +336,7 @@ struct MainTabView: View {
 
     private var tabContent: some View {
         followingTabBanners(on: tabsUnderOverlays)
+        .tracksTabArrival(isReady: launchIntroComplete && isHomeLayoutSettled, hasArrived: $hasArrived)
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))
         .task(id: profileTabIconSource) { await loadProfileTabIcon(profileTabIconSource) }
@@ -365,8 +361,8 @@ struct MainTabView: View {
             await topicsViewModel.configure(currentUserID: identity.currentUserID, coupleID: identity.coupleID)
         }
         .onChange(of: identity.coupleID) { _, coupleID in
-            // Before the intro ends, the deferred load above reads the couple itself.
-            guard launchIntroComplete else { return }
+            // Before the tabs arrive, the deferred load above reads the couple itself.
+            guard hasArrived else { return }
             Task { await topicsViewModel.configure(currentUserID: identity.currentUserID, coupleID: coupleID) }
         }
         // A partner message in a topic question's chat brings the question back to
@@ -448,12 +444,6 @@ struct MainTabView: View {
             await handleDeepLink(deepLink.wrappedValue)
             if !Task.isCancelled { launchLinkOpened = true }
         }
-    }
-
-    /// The loads that only the other tabs and small badges need start once the cold
-    /// launch intro has ended, so Home's first build has the main thread to itself.
-    private var introGatedLoadKey: IntroGatedLoadKey {
-        IntroGatedLoadKey(userID: identity.currentUserID, introComplete: launchIntroComplete)
     }
 
     /// The partner's name in the words that say who reacted.
