@@ -179,30 +179,27 @@ struct StoryNoteScreen: View {
     }
 
     /// Keep the start of the line still as the prompt gives way to the first
-    /// letter. The bubble grows upward as the draft wraps.
+    /// letter. The regular layout grows upward, the scrolling one downward.
     private var bubbleField: some View {
         // A tap on the padding focuses the field, which VoiceOver already does.
         // swiftlint:disable:next accessibility_trait_for_button
-        Group {
-            if usesScrollLayout {
-                noteField
-            } else {
-                noteField
-                    .lineLimit(1...Self.maxLines)
-                    .frame(width: Self.bubbleTextWidth)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .modifier(BubbleTextStyle())
-        .contentShape(.rect)
-        .onTapGesture { isFocused = true }
+        noteField
+            // A taller field extends under the keyboard at the largest sizes.
+            // Let the text view follow the insertion point after the third line.
+            .lineLimit(1...Self.maxLines)
+            .frame(width: usesScrollLayout ? nil : Self.bubbleTextWidth)
+            .fixedSize(horizontal: false, vertical: true)
+            .modifier(BubbleTextStyle())
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
     }
 
     private var noteField: some View {
         PaeoniaMultilineTextField(
             text: Binding(get: { text }, set: { text = $0 }),
             label: .storiesNoteFieldPrompt,
-            prompt: Text(.storiesNoteFieldPrompt).foregroundStyle(.paeoniaTextSecondary)
+            prompt: Text(dynamicTypeSize.isAccessibilitySize ? .storiesNotePlaceholder : .storiesNoteFieldPrompt)
+                .foregroundStyle(.paeoniaTextSecondary)
         )
         .focused($isFocused)
         .foregroundStyle(.paeoniaTextPrimary)
@@ -214,8 +211,6 @@ struct StoryNoteScreen: View {
 
     private struct BubbleTextStyle: ViewModifier {
         func body(content: Content) -> some View {
-            // Leading, so the caret starts where the text starts. The bubble hugs the
-            // text, so a line still sits in its middle.
             content
                 .font(PaeoniaTypography.bodyEmphasis)
                 .multilineTextAlignment(.leading)
@@ -340,17 +335,23 @@ private extension StoryNoteScreen {
                 shareButton
             }
             ScrollView {
-                VStack(spacing: PaeoniaSpacing.space12) {
+                VStack(spacing: isEditing ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
                     scrollingBubble
                     avatar
                     removeButtonIfNeeded
                     caption
                 }
-                .padding(.vertical, PaeoniaSpacing.space16)
+                // At large sizes a single wrapped line can move the portrait
+                // by half its height. Keep the keyboard and toolbar independent.
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: text)
+                .padding(.top, isEditing ? 0 : PaeoniaSpacing.space16)
+                .padding(.bottom, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
             .scrollDismissesKeyboard(.interactively)
-            .defaultScrollAnchor(.center, for: .alignment)
+            // Keep the field at the top as the keyboard appears and leaves.
+            // A note being read can use the center of the available space.
+            .defaultScrollAnchor(isEditing ? .top : .center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
         }
         .contentMargins(for: .container, edges: .horizontal)

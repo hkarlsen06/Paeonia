@@ -153,7 +153,9 @@ struct HomeStoriesStrip: View {
         .transformPreference(HomeIsCoveredKey.self) { covered in
             covered = covered || isStoryOpen || isStyling
         }
-        .preference(key: HomeNoteIsOpenKey.self, value: openNote != nil)
+        // Wait for the same handoff before changing Home's keyboard inset.
+        // Updating the presenter immediately can add a second slide to the cover.
+        .preference(key: HomeNoteIsOpenKey.self, value: isStoryOpen && openNote != nil)
     }
 
     /// Opens the story a push named. A story that left Home opens alone in the archive style.
