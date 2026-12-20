@@ -67,7 +67,9 @@ struct ChatsSectionLayout: Equatable {
         }
     }
 
-    let isDayComplete: Bool
+    let dailyCard: DailyChallengeCardState
+    let topics: [TopicSummary]
+    let topicsHook: TopicsHook?
     let isCalm: Bool
     let waiting: [UUID]
     let recent: [UUID]

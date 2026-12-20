@@ -376,13 +376,21 @@ extension DailyChallengeScreen {
     /// giving way to today's row. The screen animates on it as a whole.
     func sectionLayout(_ content: QuestionsTabContent, isCalm: Bool) -> ChatsSectionLayout {
         ChatsSectionLayout(
-            isDayComplete: isDayComplete,
+            dailyCard: viewModel.homeCardState,
+            topics: visibleTopics(isCalm: isCalm),
+            topicsHook: topicsCard?.hook,
             isCalm: isCalm,
             waiting: content.waitingForYou.map(\.id),
             recent: content.recent.map(\.id),
             quietGames: quietGameKinds,
             history: historyViewModel.map { ChatsSectionLayout.HistoryStatus($0.state) }
         )
+    }
+
+    /// The shelf or the compact Topics card can arrive after the conversations.
+    private func visibleTopics(isCalm: Bool) -> [TopicSummary] {
+        guard let topicsCard, topicsCard.isShown else { return [] }
+        return isCalm ? topicsCard.shelfTopics : topicsCard.topics
     }
 
     /// Nothing in the list or the topics waits for this person. Today's question is left

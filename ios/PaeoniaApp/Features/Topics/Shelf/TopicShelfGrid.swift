@@ -12,13 +12,14 @@ struct TopicShelfGrid: View {
     @ScaledMetric(relativeTo: .body) private var minimumWidth: CGFloat = 158
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var columns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize { return [GridItem(.flexible())] }
-        return [GridItem(.adaptive(minimum: max(158, minimumWidth)), spacing: PaeoniaSpacing.space12)]
-    }
-
     var body: some View {
-        LazyVGrid(columns: columns, spacing: PaeoniaSpacing.space12) {
+        // Names, subtitles and the accessibility badge make each row a different height.
+        PaeoniaAdaptiveGrid(
+            minimumColumnWidth: dynamicTypeSize.isAccessibilitySize
+                ? PaeoniaSpacing.wideContentWidth : max(158, minimumWidth),
+            columnSpacing: PaeoniaSpacing.space12,
+            rowSpacing: PaeoniaSpacing.space12
+        ) {
             ForEach(topics) { topic in
                 Button {
                     onOpenTopic(topic.id)
