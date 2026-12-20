@@ -209,8 +209,7 @@ final class CallJourneyUITests: XCTestCase {
     /// Returns the call screen's minimize button.
     @MainActor
     private func startCallFromGame(in app: XCUIApplication) -> XCUIElement {
-        let tutorial = app.buttons["games.tutorial.next"]
-        for _ in 0..<3 where tutorial.waitForExistence(timeout: 1) { tutorial.tap() }
+        app.enterFourInARow()
         let callButton = app.buttons["calls.start"].firstMatch
         XCTAssertTrue(callButton.waitForExistence(timeout: 10), app.debugDescription)
         callButton.tap()

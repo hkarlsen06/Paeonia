@@ -122,6 +122,7 @@ final class PresenceJourneyUITests: XCTestCase {
     @MainActor
     func testMessageInAGameOpensItsChatThenJustUs() throws {
         let app = launch(scenario: "local-flow-presence-game-chat")
+        app.enterFourInARow()
 
         let avatar = app.descendants(matching: .any)["presence.avatar"].firstMatch
         XCTAssertTrue(avatar.waitForExistence(timeout: 15), app.debugDescription)
