@@ -32,6 +32,8 @@ Limits of the report:
 - The simulator's frame gaps say nothing about how a phone performs. Measure that on a device (`devices.md`).
 - If you analyse `recording.mp4` yourself, use the real frame times (`ffprobe -show_entries frame=pts_time`), because `fps=` resampling invents timing. Grey rectangles on a still view are recorder artifacts.
 
+For a layout shift, use the [scenarios and landmarks](layout-shifts.md) to check whether a control moved as the content around it loaded or changed size.
+
 ## Checking alignment
 
 `scripts/scenario-gridlines <scenario-id>...` runs the `gridlines` skill's pass on the app. Pass the ids your change shows, because all of them take about an hour.
