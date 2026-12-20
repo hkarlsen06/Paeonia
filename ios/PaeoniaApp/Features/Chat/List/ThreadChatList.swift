@@ -52,6 +52,8 @@ final class ThreadChatTableView: UITableView {
     private(set) var hasLaidOutInWindow = false
     private var lastBottomEdge: CGFloat?
     private var reportedOffset: CGFloat?
+    private var reading: ReadingPosition?
+    private var resizeInteraction: Int?
     /// The table is inverted. Its lower edge, next to the oldest visible row, is
     /// the one that meets the navigation bar. This layer never takes touches.
     private let historyEdge: CAGradientLayer = {
@@ -83,6 +85,7 @@ final class ThreadChatTableView: UITableView {
         }
         lastBottomEdge = bottomEdge
         super.layoutSubviews()
+        keepReadingPosition()
         updateHistoryEdge()
         // Folding a group of games can shorten the list and bring its newest
         // message into view without a scroll callback. Check after UIKit has
@@ -96,8 +99,14 @@ final class ThreadChatTableView: UITableView {
         }
     }
 
-    private var visibleOffset: CGFloat {
+    var visibleOffset: CGFloat {
         min(contentOffset.y, contentSize.height + adjustedContentInset.bottom - bounds.height)
+            + adjustedContentInset.top
+    }
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        forgetReadingPosition()
+        return super.accessibilityScroll(direction)
     }
 
     func reportOffset() {
@@ -132,5 +141,115 @@ final class ThreadChatTableView: UITableView {
             changes()
             endUpdates()
         }
+    }
+}
+
+// MARK: - Reading earlier messages
+
+extension ThreadChatTableView {
+    private struct ReadingPosition {
+        let row: IndexPath
+        let fraction: CGFloat
+        let width: CGFloat
+        let textSize: UIContentSizeCategory
+    }
+
+    /// The list controller handles row changes and explicit scrolls. A new
+    /// list can have a different message at the same index.
+    func forgetReadingPosition() {
+        reading = nil
+        resizeInteraction = nil
+    }
+
+    /// When the lines wrap again, keep the same part of the message halfway
+    /// between the composer and the top of the chat. Leave the newest row
+    /// to the table's ordinary bottom anchor.
+    private func keepReadingPosition() {
+        guard let reading, !isDragging, !isTracking, !isDecelerating, !isScrollAnimating,
+              resizeInteraction != nil || reading.width != bounds.width
+                || reading.textSize != traitCollection.preferredContentSizeCategory else {
+            rememberReadingPosition()
+            return
+        }
+        // Row estimates can be replaced over several layout passes. The
+        // first new touch or scroll request ends this adjustment.
+        if resizeInteraction == nil { resizeInteraction = AppInteraction.generation }
+        guard resizeInteraction == AppInteraction.generation,
+              reading.row.section < numberOfSections,
+              reading.row.row < numberOfRows(inSection: reading.row.section) else {
+            forgetReadingPosition()
+            return
+        }
+        let rect = rectForRow(at: reading.row)
+        let target = rect.minY + reading.fraction * rect.height - visibleCenter
+        let limit = contentSize.height + adjustedContentInset.bottom - bounds.height
+        let y = max(-adjustedContentInset.top, min(limit, target))
+        if abs(y - contentOffset.y) > 0.5 { contentOffset.y = y }
+    }
+
+    private var visibleCenter: CGFloat {
+        (bounds.height + adjustedContentInset.top - adjustedContentInset.bottom) / 2
+    }
+
+    private func rememberReadingPosition() {
+        forgetReadingPosition()
+        guard visibleOffset > 1, bounds.height > adjustedContentInset.top + adjustedContentInset.bottom else { return }
+        let point = CGPoint(x: bounds.midX, y: bounds.minY + visibleCenter)
+        guard let row = indexPathForRow(at: point) else { return }
+        let rect = rectForRow(at: row)
+        guard rect.height > 0 else { return }
+        reading = ReadingPosition(
+            row: row, fraction: (point.y - rect.minY) / rect.height,
+            width: bounds.width, textSize: traitCollection.preferredContentSizeCategory
+        )
+    }
+}
+
+extension ThreadChatTableView {
+    /// A short result at the bottom opens from its heading. Farther up the
+    /// chat or with very large type, the whole result may not fit on screen.
+    /// Keep the heading in view without starting a second scroll animation.
+    func toggleGameRows(from start: IndexPath, to end: IndexPath, opening: Bool, pinned: Bool) {
+        let rows = (start.row..<end.row).map { IndexPath(row: $0, section: start.section) }
+        let heading = opening ? end : start
+        func update(_ animation: RowAnimation) {
+            if opening {
+                insertRows(at: rows, with: animation)
+            } else {
+                deleteRows(at: rows, with: animation)
+            }
+            reconfigureRows(at: [heading])
+        }
+
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        if pinned, start.section == 0, start.row == 0, !reduceMotion,
+           !traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
+            // The table is inverted. Revealing the score from its top
+            // keeps the moving headings clear of the score beneath them.
+            update(.top)
+            return
+        }
+        let oldTop = rectForRow(at: opening ? start : end).maxY - bounds.minY
+        UIView.transition(with: self, duration: reduceMotion ? 0 : PaeoniaMotion.motionFast,
+                          options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
+            UIView.performWithoutAnimation {
+                update(.none)
+                // The table estimates the height of offscreen rows until
+                // scrolling to them. Measure the heading before placing it.
+                if opening { self.scrollToRow(at: heading, at: .bottom, animated: false) }
+                self.layoutIfNeeded()
+                self.keepGameVisible(heading: heading, last: start, oldTop: oldTop)
+            }
+        }
+    }
+
+    private func keepGameVisible(heading: IndexPath, last: IndexPath, oldTop: CGFloat) {
+        let upperEdge = bounds.height - adjustedContentInset.bottom
+        let lowerEdge = adjustedContentInset.top
+        let top = rectForRow(at: heading).maxY
+        let height = top - rectForRow(at: last).minY
+        // Move up only as far as the score needs, stopping at the top of the panel.
+        let target = top - min(upperEdge, max(oldTop, height + lowerEdge))
+        contentOffset.y = max(-lowerEdge, min(target, contentSize.height - upperEdge))
     }
 }

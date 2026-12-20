@@ -47,6 +47,11 @@ final class ThreadChatListController: NSObject {
         tableView.backgroundColor = UIColor(Color.paeoniaBackgroundPrimary)
         tableView.separatorStyle = .none
         tableView.showsVerticalScrollIndicator = false
+        // This table is upside down. Its history gradient already marks
+        // the upper edge. A system effect can cover the visible messages
+        // while the keyboard and the attachment drawer trade places.
+        tableView.topEdgeEffect.isHidden = true
+        tableView.bottomEdgeEffect.isHidden = true
         tableView.scrollsToTop = false
         tableView.keyboardDismissMode = .interactive
         tableView.sectionHeaderTopPadding = 0
@@ -97,6 +102,7 @@ final class ThreadChatListController: NSObject {
             updateInProgress = false
             return
         }
+        tableView.forgetReadingPosition()
         if request == nil, updateGameRows() {
             updateInProgress = false
             return
@@ -125,7 +131,7 @@ final class ThreadChatListController: NSObject {
 
     /// Animate game updates in place. Drags, pagination and messages keep the usual anchor.
     private func updateGameRows() -> Bool {
-        guard canAdjustBottomAnchor, !olderLoadInProgress, !UIAccessibility.isReduceMotionEnabled,
+        guard canAdjustBottomAnchor, !olderLoadInProgress,
               sections.count == latestSections.count else { return false }
         let days = sections.indices.filter { sections[$0] != latestSections[$0] }
         guard days.count == 1, let section = days.first,
@@ -136,6 +142,7 @@ final class ThreadChatListController: NSObject {
             return toggleGameRows(from: old, to: new, section: section)
         }
         let changed = old.indices.filter { old[$0] != new[$0] }
+        guard !UIAccessibility.isReduceMotionEnabled else { return false }
         for row in changed {
             let id = old[row].id
             guard id == new[row].id, id.hasPrefix(ThreadChatProjection.gameResultRowPrefix)
@@ -159,14 +166,12 @@ final class ThreadChatListController: NSObject {
         guard isRun || isScore, open[end].id == heading,
               open[start..<end].allSatisfy({ $0.id.hasPrefix(ThreadChatProjection.gameResultRowPrefix) }),
               open.dropFirst(end + 1).elementsEqual(closed.dropFirst(start + 1)) else { return false }
-        let rows = (start..<end).map { IndexPath(row: $0, section: section) }
+        let closedHeading = IndexPath(row: start, section: section)
+        let openHeading = IndexPath(row: end, section: section)
+        let previous = opens ? closedHeading : openHeading
+        guard tableView.indexPathsForVisibleRows?.contains(previous) == true else { return false }
         sections = latestSections
-        if opens {
-            tableView.insertRows(at: rows, with: .fade)
-        } else {
-            tableView.deleteRows(at: rows, with: .fade)
-        }
-        tableView.reconfigureRows(at: [IndexPath(row: opens ? end : start, section: section)])
+        tableView.toggleGameRows(from: closedHeading, to: openHeading, opening: opens, pinned: isPinnedToNewest)
         return true
     }
 
@@ -174,12 +179,10 @@ final class ThreadChatListController: NSObject {
         guard tableView.contentInset.top != latestBottomInset else { return }
         let wasPinned = isPinnedToNewest
         tableView.contentInset.top = latestBottomInset
-        guard wasPinned else { return }
-        if hasRows {
-            maintainBottomAnchorIfNeeded(wasPinnedToBottom: true)
-        } else {
-            tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x, y: -latestBottomInset), animated: false)
-        }
+        // The inverted table's newest row starts at zero. An animated
+        // inset needs only an offset, without laying out the rows again.
+        guard wasPinned, canAdjustBottomAnchor, !hasPendingRequest else { return }
+        tableView.contentOffset.y = -tableView.adjustedContentInset.top
     }
 
     static func haveSameDays(_ lhs: [ThreadChatListSection], _ rhs: [ThreadChatListSection]) -> Bool {
@@ -244,7 +247,7 @@ extension ThreadChatListController {
 
 extension ThreadChatListController {
     private var isPinnedToNewest: Bool {
-        tableView.contentOffset.y <= 1
+        tableView.visibleOffset <= 1
     }
 
     private var canAdjustBottomAnchor: Bool {

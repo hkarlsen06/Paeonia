@@ -20,7 +20,7 @@ struct GameChatResultRow: View {
                     .frame(maxWidth: max(300, cardWidth))
                     .background(.paeoniaSurfaceSecondary, in: shape)
             } else {
-                toggle
+                toggle.frame(maxWidth: max(300, cardWidth))
             }
         }
         .padding(.horizontal, PaeoniaSpacing.space12)
@@ -88,30 +88,53 @@ struct GameChatResultLine<Title: View, Time: View>: View {
     var isLoading = false
     @ViewBuilder let title: Title
     @ViewBuilder let time: Time
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Image(systemName: "flag.checkered")
-                .foregroundStyle(.paeoniaOrnament)
-                .accessibilityHidden(true)
-            title
-                .foregroundStyle(.paeoniaTextPrimary)
-            time
-                .foregroundStyle(.paeoniaTextSecondary)
-            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                .imageScale(.small)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: .paeoniaAccentPrimary))
-                .controlSize(.mini)
-                .accessibilityHidden(true)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: PaeoniaSpacing.space4) {
+                    HStack(spacing: PaeoniaSpacing.space8) {
+                        flag
+                        title.foregroundStyle(.paeoniaTextPrimary)
+                        disclosure
+                    }
+                    time.foregroundStyle(.paeoniaTextSecondary)
+                }
+            } else {
+                HStack(spacing: PaeoniaSpacing.space8) {
+                    flag
+                    title.foregroundStyle(.paeoniaTextPrimary)
+                    time.foregroundStyle(.paeoniaTextSecondary)
+                    disclosure
+                }
+            }
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
         .font(PaeoniaTypography.caption.weight(.semibold))
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space4)
         .background {
-            if isFilled { Capsule().fill(.paeoniaSurfaceSecondary) }
+            if isFilled { RoundedRectangle(cornerRadius: PaeoniaRadius.standard).fill(.paeoniaSurfaceSecondary) }
         }
+        .padding(.vertical, PaeoniaSpacing.space4)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+
+    private var flag: some View {
+        Image(systemName: "flag.checkered")
+            .foregroundStyle(.paeoniaOrnament)
+            .accessibilityHidden(true)
+    }
+
+    private var disclosure: some View {
+        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+            .imageScale(.small)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: .paeoniaAccentPrimary))
+            .controlSize(.mini)
+            .accessibilityHidden(true)
     }
 }
