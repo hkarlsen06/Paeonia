@@ -336,7 +336,7 @@ extension PostPairingFlowModel {
         if !openChat {
             saveProgress { $0.deferredGiftRevisionID = gift.revisionID }
         }
-        destination = openChat ? .coupleChat : .us
+        destination = openChat ? .firstDayChat : .us
         finish()
     }
 

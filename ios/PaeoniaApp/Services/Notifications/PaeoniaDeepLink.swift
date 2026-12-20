@@ -11,6 +11,9 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     /// `paeonia://chat`: the couple chat ("Just us"), the one chat that is not about anything
     /// in particular. A message push in it opens it.
     case coupleChat
+    /// Message on the partner's drawing at the end of the first day sequence. Opens Us, and
+    /// then "Just us" over it the way the Us tab's button does. No URL opens it.
+    case firstDayChat
     case dailyToday(coupleDayID: UUID?)
     /// "Answer now" at the end of the first day sequence. Opens today's question in place of
     /// the sequence, and closing it lands on Home with the things to try. No URL opens it.

@@ -141,7 +141,7 @@
     private var destination: String {
       switch model.destination {
       case .us: "Us"
-      case .coupleChat: "Just us"
+      case .firstDayChat: "Just us"
       default: "today's question"
       }
     }

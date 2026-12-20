@@ -274,7 +274,7 @@ struct PostPairingFlowModelTests {
         await reopened.start()
         reopened.leaveGift(openChat: openChat)
         #expect(reopened.isFinished)
-        #expect(reopened.destination == (openChat ? .coupleChat : .us))
+        #expect(reopened.destination == (openChat ? .firstDayChat : .us))
         let progress = try #require(store.postPairingProgress(forCoupleID: context.coupleID))
         #expect(!progress.drewBack)
         #expect(progress.deferredGiftRevisionID == (openChat ? nil : gift.revisionID))

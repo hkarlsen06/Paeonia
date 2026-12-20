@@ -208,6 +208,24 @@ extension MainTabView {
         }
     }
 
+    /// Us, and "Just us" slides over it once the tabs have come in after the first day. Pushed
+    /// in Chats while the tabs were still arriving, the chat's layout moved as it opened.
+    func openFirstDayChat() async {
+        selection.wrappedValue = .us
+        let arrival: Duration = reduceMotion ? .milliseconds(100) : .seconds(PaeoniaMotion.motionCelebration)
+        do {
+            try await Task.sleep(for: arrival)
+            // Home stays hidden until its first layout is in (`settleHomeLayout`), so the chat
+            // would slide over an empty screen.
+            for _ in 0..<60 where isWaitingForHomeLayout {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        } catch { return }
+        guard isCurrent(.firstDayChat) else { return }
+        showCoupleChat()
+        self.deepLink.wrappedValue = nil
+    }
+
     /// Opens the couple chat in Chats, over whatever that tab had pushed, for a push or a link
     /// from outside the app. Already open over the tabs, it stays there.
     func openCoupleChat() {
