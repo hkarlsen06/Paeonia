@@ -16,11 +16,7 @@ extension MainTabView {
     /// button has the starter.
     var tabsUnderOverlays: some View {
         tabNavigation
-            .coupleChatSlideOver(
-                isPresented: $isCoupleChatSlidOver, isEnabled: allowsCoupleChatSwipe, peeks: coupleChatPeekIsWelcome,
-                partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome,
-                lessons: justUsLessons
-            )
+            .coupleChatSlideOver(isPresented: $isCoupleChatSlidOver, isEnabled: allowsCoupleChatSwipe)
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
             .modifier(CallTogetherSharing(
                 openTopic: openTopicKey, openMemory: memoriesPath.last?.memoryID, topics: topicsViewModel,

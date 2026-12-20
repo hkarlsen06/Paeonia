@@ -93,9 +93,6 @@ final class PartnerPresenceModel {
     var yourTurnGames: Set<GameKind> = []
     /// Names a topic by key, or nil for a private one. `MainTabView` sets it.
     @ObservationIgnored var nameTopic: (String) -> String? = { _ in nil }
-    /// Grows each time the partner opens "Just us" while this person is here, so its edge can
-    /// peek in.
-    private(set) var partnerOpenedCoupleChat = 0
     /// Changes each time the partner opens a game's chat while this person is here, so that
     /// game's chat can peek up under it.
     private(set) var partnerOpenedGameChat: PartnerGameChatOpen?
@@ -639,10 +636,9 @@ extension PartnerPresenceModel {
 }
 
 private extension PartnerPresenceModel {
-    /// "Just us" or a game's chat that the partner just opened.
+    /// The game chat the partner just opened.
     func partnerMoved(from before: PartnerPresence?, to partner: PartnerPresence) {
         guard partner.place != before?.place else { return }
-        if partner.place == .chat(.couple) { partnerOpenedCoupleChat += 1 }
         if case let .chat(.game(game)) = partner.place {
             partnerOpenedGameChat = PartnerGameChatOpen(
                 kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)

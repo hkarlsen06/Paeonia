@@ -216,6 +216,7 @@ extension PairedHomeView {
                 steps: firstSteps,
                 partnerName: partnerName,
                 isCovered: isCovered,
+                needsMapColumn: !drawsOwnHeader && fitsMapLayout,
                 onOpen: onOpenFirstStep,
                 onFinished: onCloseFirstSteps
             )
@@ -224,8 +225,6 @@ extension PairedHomeView {
             // taking the map's height.
             .homeMapPushesDown()
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
-            // In front of the cards around it, so they don't hide the petals of its finish moment.
-            .zIndex(1)
         }
     }
 

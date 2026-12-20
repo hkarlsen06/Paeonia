@@ -238,14 +238,8 @@ extension RootView {
                     )
             } else {
                 if !viewModel.isFirstDayPresented {
-                    // The reverse of the celebration's exit, so Us comes forward as it recedes.
                     mainTabs
-                        .transition(
-                            .asymmetric(
-                                insertion: reduceMotion ? .opacity : .scale(scale: 0.98).combined(with: .opacity),
-                                removal: .opacity
-                            )
-                        )
+                        .transition(.opacity)
                 }
                 if showsFirstDay {
                     postPairingSequence
@@ -256,7 +250,10 @@ extension RootView {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paeoniaBackgroundPrimary)
-        .animation(pairedScreenAnimation, value: viewModel.isPairingCelebrationPresented)
+        .animation(
+            permissionPrimerCoordinator.firstStepsSpotlight?.isPending == true ? nil : pairedScreenAnimation,
+            value: viewModel.isPairingCelebrationPresented
+        )
         .animation(pairedScreenAnimation, value: viewModel.isFirstDayPresented)
         .animation(pairedScreenAnimation, value: showsFirstDay)
         // Starts loading the first day steps while the celebration plays.

@@ -71,7 +71,9 @@ extension RootView {
             return
         }
 
+        let interaction = AppInteraction.generation
         Task { @MainActor in
+            guard interaction == AppInteraction.generation else { return }
             await offerPrimer(after: share, identity: identity)
             // The authorization status read can outlive the paired identity.
             // Never let that stale result resurrect a primer after unpair/sign-out.
@@ -87,12 +89,14 @@ extension RootView {
 
     /// Asks the coordinator for the primer that is due, in order.
     private func offerPrimer(after share: PartnerShare, identity: LocationIdentity) async {
+        let interaction = AppInteraction.generation
         await permissionPrimerCoordinator.presentNotificationPrimerIfNeeded(
             identity: identity,
             share: share,
             pushAuthorization: pushAuthorization
         )
-        guard permissionPrimerCoordinator.presentedPrimer == nil, isCurrentStableIdentity(identity) else {
+        guard interaction == AppInteraction.generation, permissionPrimerCoordinator.presentedPrimer == nil,
+              isCurrentStableIdentity(identity) else {
             return
         }
         if usageSharing.needsAnswer {

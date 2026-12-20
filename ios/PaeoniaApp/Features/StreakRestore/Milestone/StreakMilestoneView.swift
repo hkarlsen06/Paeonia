@@ -114,15 +114,6 @@ struct StreakMilestoneMoment: Identifiable, Equatable {
     var id: String { "\(kind.rawValue)-\(days)" }
 }
 
-/// What decides whether the milestone moment can show right now.
-struct StreakMilestoneCheck: Equatable {
-    let count: Int
-    let savedOn: String?
-    let countedToday: String?
-    let userID: UUID?
-    let isScreenBusy: Bool
-}
-
 /// The title for each celebrated streak length. The flame already shows
 /// the number of days, so the title names the milestone in words.
 enum StreakMilestoneCopy {

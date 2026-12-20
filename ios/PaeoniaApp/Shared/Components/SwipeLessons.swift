@@ -5,9 +5,6 @@ import Foundation
 /// `peekLimit` says. Someone who still opens it with its button after that gets one tip in
 /// words. Under Reduce Motion nothing peeks, so the button opens count from the first.
 /// Everything stops once they swipe. It is per phone, like the how-to-play cards.
-///
-/// A swipe with a lesson (`lessonIsDue`) teaches it on the first tap of its button, which
-/// replaces the word tip and any peek after it.
 nonisolated struct SwipeLessons: Codable, Equatable {
     /// Opens with the button that count before the tip shows.
     static let buttonOpensBeforeTip = 2
@@ -27,8 +24,6 @@ nonisolated struct SwipeLessons: Codable, Equatable {
         case peekCount, lastPeek, hasSwiped, buttonOpensAfterPeeks, tipIsDue, tipShown, lessonShown
     }
 
-    var lessonIsDue: Bool { !hasSwiped && !lessonShown }
-
     /// A screen shown at `date` shows the peek. At most one a day, so the peeks are spread
     /// over the first days of use.
     func peekIsDue(at date: Date, calendar: Calendar) -> Bool {
@@ -39,16 +34,6 @@ nonisolated struct SwipeLessons: Codable, Equatable {
     mutating func peeked(at date: Date) {
         peekCount += 1
         lastPeek = date
-    }
-
-    /// No peek on the day of `date`, as if one had shown, without using one up. The day
-    /// onboarding ends has its own moments on screen.
-    mutating func holdPeeks(on date: Date) {
-        lastPeek = date
-    }
-
-    mutating func taught() {
-        lessonShown = true
     }
 
     mutating func swiped() {
@@ -80,12 +65,11 @@ extension SwipeLessons {
         /// In from the right edge of the screen, for Just us.
         case justUs = "paeonia.chats.justUsSwipeLessons.v1"
 
-        /// How many times the swipe's peek shows. Just us has a lesson on its button's first
-        /// tap, so one peek is enough to start.
+        /// Only game chats demonstrate the swipe over the screen.
         var peekLimit: Int {
             switch self {
             case .gameChat: 3
-            case .justUs: 1
+            case .justUs: 0
             }
         }
     }

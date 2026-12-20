@@ -63,6 +63,7 @@ struct ThreadChatView: View {
     /// The page opened before the server's list of days arrived, so it scrolls once more
     /// when the list does.
     @State private var openedWithoutRounds = false
+    @State private var openingInteraction: Int?
     @State private var didRevealPartnerAnswer = false
     @State private var revealMoments = DailyChatRevealMoments()
     @State private var viewportFrame = CGRect.zero
@@ -262,7 +263,10 @@ extension ThreadChatView {
         }
         // In the middle, because the partner's avatar and the call bubble rest at the edges.
         .overlay(alignment: .bottom) { scrollToNewestButton }
-        .onAppear { applyOpeningScroll() }
+        .onAppear {
+            if openingInteraction == nil { openingInteraction = AppInteraction.generation }
+            applyOpeningScroll()
+        }
         .onDisappear { menu.dismiss(animated: false) }
         // A row that leaves the chat, such as a message its sender took back, takes its menu with it.
         .onChange(of: menu.rowID.map { projection.rowsByID[$0] == nil } ?? false) { _, isGone in
@@ -561,7 +565,7 @@ extension ThreadChatView {
     /// opens, so this runs as the list first fills, not after it was shown. A page that
     /// opened before the server's list of days arrived scrolls again when the list does.
     private func applyOpeningScroll() {
-        guard viewModel.hasReadStore else { return }
+        guard viewModel.hasReadStore, let openingInteraction else { return }
         if !didApplyOpeningScroll {
             didApplyOpeningScroll = true
             openedWithoutRounds = !viewModel.hasLoadedRounds
@@ -571,13 +575,17 @@ extension ThreadChatView {
             return
         }
         resumeReadVisibility()
+        guard openingInteraction == AppInteraction.generation else { return }
         switch viewModel.openingScroll {
         case .newestMessage:
             break
         case .oldestRow:
-            scrollRequest = ThreadChatScrollRequest(target: .oldest)
+            scrollRequest = ThreadChatScrollRequest(target: .oldest, openingInteraction: openingInteraction)
         case let .questionRow(instanceID):
-            scrollRequest = ThreadChatScrollRequest(target: .row(ThreadChatProjection.questionRowID(for: instanceID)))
+            scrollRequest = ThreadChatScrollRequest(
+                target: .row(ThreadChatProjection.questionRowID(for: instanceID)),
+                openingInteraction: openingInteraction
+            )
         }
     }
 

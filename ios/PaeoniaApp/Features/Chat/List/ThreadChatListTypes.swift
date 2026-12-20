@@ -27,6 +27,8 @@ nonisolated struct ThreadChatScrollRequest: Equatable {
 
     let id = UUID()
     let target: Target
+    /// Only automatic positioning expires if the person acts before the table lays out.
+    var openingInteraction: Int?
 }
 
 /// Loading older messages as the list nears its oldest loaded row.

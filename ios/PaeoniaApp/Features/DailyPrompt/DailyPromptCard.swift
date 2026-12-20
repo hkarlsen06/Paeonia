@@ -8,20 +8,8 @@ extension EnvironmentValues {
 
 /// Today's Daily Challenge on the Us tab and the Questions tab.
 ///
-/// While there is something to do (and while the questions load) it is the picture card
-/// with the sealed envelope (`DailyPromptHeroCard`). Once today's question is answered it is
-/// a short row (`DailyPromptCompactCard`). The envelope holds the partner's answers, so it
-/// opens only once they can be read. When the last answer comes in and the partner has
-/// answered, the seal breaks, the envelope opens and the card shrinks. Otherwise the card
-/// shrinks with the envelope still sealed, and it opens on the short row when the partner
-/// answers (see `playMoment` and `playOpening`). If the card is out of sight then,
-/// such as when the flow closes onto the Questions tab, the moment plays when it is next
-/// seen. Until then the picture card stays, but its words and button already show the
-/// answer.
-///
-/// The card is the source the answering flow zooms out of; its parent marks it with
-/// `.matchedTransitionSource`, so the card itself appears to grow into the full-screen
-/// flow when tapped.
+/// Use the final shape as soon as the answer changes. Only the envelope
+/// inside the short row waits for the answer flow to close.
 struct DailyPromptCard: View {
     let state: DailyChallengeCardState
     /// The partner's display name, used by the "See %@'s answers" CTA so it names the
@@ -36,30 +24,10 @@ struct DailyPromptCard: View {
     /// Opens the answer flow of an earlier question shown as a locked row.
     var onOpenPartnerQuestion: (UUID) -> Void = { _ in }
 
-    private enum MomentPhase {
-        case idle
-        /// The card is complete but still looks active. It waits until it is in sight
-        /// with the flow closed.
-        case waiting
-        /// The picture card's moment is playing.
-        case breaking
-        /// The short row's envelope is opening.
-        case opening
-    }
-
-    /// How long the seal moment takes after the answer flow closes, from the wait for the
-    /// zoom back to the card settling. The notification ask waits this long, so it doesn't
-    /// slide up over the moment.
-    static let momentLength = Duration.milliseconds(2_250)
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dailyFlowIsPresented) private var flowIsPresented
     @Environment(\.dailyPromptIsInline) private var isInline
-    @State private var hold = DailyPromptCardHold()
-    @State private var phase = MomentPhase.idle
-    @State private var sealBreak = 0.0
-    @State private var envelopeOpening = DailyPromptEnvelopeOpening.closed
     /// The short row's envelope while it opens. Nil shows what the state says.
     @State private var compactOpening: DailyPromptEnvelopeOpening?
     @State private var compactSealBreak = 0.0
@@ -73,8 +41,7 @@ struct DailyPromptCard: View {
     @State private var momentTask: Task<Void, Never>?
 
     var body: some View {
-        // While the moment is pending the card draws its last active picture.
-        let art = hold.art(for: state)
+        let art = DailyPromptCardArt(state)
         let copy = DailyPromptCardCopy(
             state: state,
             partnerName: partnerName,
@@ -128,58 +95,20 @@ struct DailyPromptCard: View {
     // MARK: Seal moment
 
     private func observe(_ new: DailyChallengeCardState) {
-        hold.observe(new)
-        if case .active = new.kind {
-            envelopeOpening = .closed
-            if phase == .opening {
-                endOpening()
-            }
-            opensWhenSeen = false
-            compactOpening = nil
-        }
-        noteReadability(new)
-        if hold.isHolding(for: new) {
-            if phase == .idle {
-                beginMoment()
-            }
-        } else if phase == .waiting || phase == .breaking {
-            // The day changed before the moment played. Ending it clears the hold, so
-            // the new day's state is noted again.
-            endMoment()
-            hold.observe(new)
-        }
-    }
-
-    /// The partner answered after this person's part was done, so the short row's sealed
-    /// envelope opens once the card is seen. The picture card's moment opens it by itself.
-    private func noteReadability(_ new: DailyChallengeCardState) {
         guard new.kind != .loading else { return }
-        let isReadable = DailyPromptCardArt.partnerAnswersAreReadable(new)
-        if wasReadable == false, isReadable, !hold.isHolding(for: new) {
+        let readable = DailyPromptCardArt.partnerAnswersAreReadable(new)
+        if !readable {
+            endOpening()
+        } else if wasReadable == false {
             opensWhenSeen = true
             compactOpening = .closed
             scheduleMomentIfSeen()
         }
-        wasReadable = isReadable
+        wasReadable = readable
     }
 
-    /// The last answer came in. The answer flow is usually still open, and it often closes
-    /// onto the Questions tab, so the card keeps its sealed look until the person sees it.
-    private func beginMoment() {
-        phase = .waiting
-        scheduleMomentIfSeen()
-    }
-
-    /// An opening that already started settles quietly. A pending one waits
-    /// for the card to return, without playing a sound behind another screen.
     private func interruptMoment() {
-        switch phase {
-        case .breaking: endMoment()
-        case .opening: endOpening()
-        case .idle, .waiting:
-            momentTask?.cancel()
-            momentTask = nil
-        }
+        if momentTask != nil { endOpening() }
     }
 
     private func scheduleMomentIfSeen() {
@@ -187,97 +116,32 @@ struct DailyPromptCard: View {
             interruptMoment()
             return
         }
-        guard phase == .waiting || (phase == .idle && opensWhenSeen) else { return }
-        scheduleMoment()
-    }
-
-    /// Waits for the flow's zoom back or the tab switch to land on the card, so the person
-    /// sees the seal break.
-    private func scheduleMoment() {
-        momentTask?.cancel()
-        momentTask = Task {
-            try? await Task.sleep(for: .milliseconds(550))
-            guard !Task.isCancelled else { return }
-            if phase == .waiting {
-                await playMoment()
-            } else {
-                await playOpening()
-            }
-        }
-    }
-
-    /// This person's part is done. With the partner's answers readable, the seal breaks
-    /// with a crack and a tap, the flap folds back and the letter rises. Then the card
-    /// shrinks to the short row, sealed if the partner has not answered yet. With Reduce
-    /// Motion nothing moves: the seal is gone at once and the card crossfades. The sound
-    /// goes quiet with the silent switch. The tap stays.
-    private func playMoment() async {
-        phase = .breaking
-        PaeoniaHaptics.crossedActionThreshold()
-        GameSound.fold.play(in: .app)
-        if !DailyPromptCardArt.partnerAnswersAreReadable(state) {
-            try? await Task.sleep(for: .milliseconds(150))
-        } else if reduceMotion {
-            sealBreak = 1
-            try? await Task.sleep(for: .milliseconds(150))
-        } else {
-            withAnimation(PaeoniaMotion.easeOut(duration: 0.4)) { sealBreak = 1 }
-            guard await openEnvelope(pause: .milliseconds(600), show: { envelopeOpening = $0 }) else { return }
-        }
-        guard !Task.isCancelled else { return }
-        let collapse = reduceMotion
-            ? PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionFast)
-            : PaeoniaMotion.heroMorph
-        withAnimation(collapse) { endMoment() }
-    }
-
-    /// Folds the flap back once the seal is off, then lifts the letter so it shows for a
-    /// beat before the card shrinks. Returns false if the moment was cancelled.
-    private func openEnvelope(pause: Duration, show: (DailyPromptEnvelopeOpening) -> Void) async -> Bool {
-        try? await Task.sleep(for: .milliseconds(250))
-        guard !Task.isCancelled else { return false }
-        withAnimation(PaeoniaMotion.envelopeFlap) { show(.flapOpening) }
-        try? await Task.sleep(for: .seconds(PaeoniaMotion.flapClearance))
-        guard !Task.isCancelled else { return false }
-        GameSound.flip.play(in: .app)
-        withAnimation(.spring(duration: 0.45, bounce: 0.25)) { show(.letterOut) }
-        try? await Task.sleep(for: pause)
-        return !Task.isCancelled
-    }
-
-    /// The partner's answers came in after the card shrank. The short row's seal breaks,
-    /// its flap folds back and the letter rises.
-    private func playOpening() async {
-        phase = .opening
+        guard opensWhenSeen else { return }
         opensWhenSeen = false
-        PaeoniaHaptics.crossedActionThreshold()
-        GameSound.fold.play(in: .app)
         guard !reduceMotion else {
             endOpening()
             return
         }
-        withAnimation(PaeoniaMotion.easeOut(duration: 0.4)) { compactSealBreak = 1 }
-        guard await openEnvelope(pause: .milliseconds(450), show: { compactOpening = $0 }) else { return }
-        endOpening()
+        momentTask = Task {
+            PaeoniaHaptics.crossedActionThreshold()
+            GameSound.fold.play(in: .app)
+            withAnimation(PaeoniaMotion.stateChange) { compactSealBreak = 1 }
+            do {
+                try await Task.sleep(for: .seconds(PaeoniaMotion.motionDefault))
+                withAnimation(PaeoniaMotion.envelopeFlap) { compactOpening = .flapOpening }
+                try await Task.sleep(for: .seconds(PaeoniaMotion.flapClearance))
+            } catch { return }
+            GameSound.flip.play(in: .app)
+            withAnimation(PaeoniaMotion.cardReveal) { endOpening() }
+        }
     }
 
-    /// Hands the short row's envelope back to the state, which has it open.
     private func endOpening() {
         momentTask?.cancel()
         momentTask = nil
-        phase = .idle
         opensWhenSeen = false
         compactOpening = nil
         compactSealBreak = 0
-    }
-
-    /// Shows the card's real state.
-    private func endMoment() {
-        momentTask?.cancel()
-        momentTask = nil
-        hold.release()
-        phase = .idle
-        sealBreak = 0
     }
 }
 
@@ -292,8 +156,8 @@ extension DailyPromptCard {
                 art: art,
                 copy: copy,
                 partnerPhotoAssetID: partnerPhotoAssetID,
-                sealBreak: sealBreak,
-                envelopeOpening: envelopeOpening,
+                sealBreak: 0,
+                envelopeOpening: .closed,
                 zoomNamespace: zoomNamespace,
                 onAnswer: onAnswer,
                 onOpenPartnerQuestion: onOpenPartnerQuestion
@@ -339,8 +203,8 @@ extension DailyPromptCard {
         return DailyPromptSealedEnvelope(
             width: drawnWidth,
             seal: art.seal,
-            sealBreak: isHero ? sealBreak : compactSealBreak,
-            opening: isHero ? envelopeOpening : compactOpening ?? (art.isEnvelopeOpen ? .letterOut : .closed)
+            sealBreak: isHero ? 0 : compactSealBreak,
+            opening: isHero ? .closed : compactOpening ?? (art.isEnvelopeOpen ? .letterOut : .closed)
         )
         .scaleEffect(spot.width / drawnWidth, anchor: .topLeading)
         .shadow(color: isHero && isInline ? .paeoniaShadow.paeoniaShade(.soft) : .clear, radius: 14, y: 8)

@@ -99,7 +99,10 @@ final class ThreadChatListController: NSObject {
         if changesSections { reload() }
         if let request {
             appliedRequestID = request.id
-            performScrollTo(request.target)
+            if request.openingInteraction == nil
+                || (request.openingInteraction == AppInteraction.generation && canAdjustBottomAnchor) {
+                performScrollTo(request.target)
+            }
         }
         tableView.relayoutHeadersFooters {
             updateInProgress = false

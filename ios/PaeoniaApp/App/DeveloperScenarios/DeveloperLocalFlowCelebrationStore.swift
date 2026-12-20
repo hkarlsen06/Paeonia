@@ -22,8 +22,11 @@
     /// topics to read, so the card shows only when `firstSteps` has those rows ticked.
     init(firstSteps: HomeFirstStepsProgress? = nil) {
       guard let firstSteps, !Self.needsPartnerCheck else { return }
-      seenCoupleIDs.insert(DeveloperScenarioFixture.coupleID)
-      progressByCoupleID[DeveloperScenarioFixture.coupleID] = PostPairingProgress(isFinished: true)
+      // Exercise the inviter's Continue with the same locally available checklist rows.
+      if !ProcessInfo.processInfo.arguments.contains("-paeonia-scenario-new-inviter") {
+        seenCoupleIDs.insert(DeveloperScenarioFixture.coupleID)
+        progressByCoupleID[DeveloperScenarioFixture.coupleID] = PostPairingProgress(isFinished: true)
+      }
       firstStepsByCoupleID[DeveloperScenarioFixture.coupleID] = firstSteps
     }
 

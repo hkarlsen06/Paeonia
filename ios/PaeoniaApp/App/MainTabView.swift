@@ -161,6 +161,7 @@ struct MainTabView: View {
     @State var tabPassThrough = TabPassThrough.pending
     /// Home has its first layout, or stopped waiting for it (`MainTabView+PassThrough.swift`).
     @State var isHomeLayoutSettled = false
+    @Environment(\.firstStepsSpotlight) var firstStepsLanding
     @State var homeLayoutDeadline: ContinuousClock.Instant?
     @State var isAnswerFlowPresented = false
     /// The answer flow is up for the first day's question (`.firstDayAnswer`), with
@@ -206,8 +207,6 @@ struct MainTabView: View {
     @State var isCoupleChatRequested = false
     /// The couple chat is open over the tabs, pulled in from the right edge.
     @State var isCoupleChatSlidOver = false
-    /// Counts the taps on the Just us button that start the swipe lesson (`tapJustUsButton`).
-    @State var justUsLessons = 0
     /// What the Questions tab has pushed: the Topics shelf, a topic and a topic question's chat.
     @State var questionsPath: [QuestionsDestination] = []
     /// Hides the tab bar from a topic while its question's chat opens and while it shows.
@@ -250,14 +249,11 @@ struct MainTabView: View {
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
-    @Environment(\.accessibilitySwitchControlEnabled) var switchControlEnabled
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.profilePhotoImageProvider) var environmentPhotoProvider
     @Environment(\.homeIsCovered) var rootCoversHome
     @Environment(CallCenter.self) var callCenter: CallCenter?
-    /// False while the cold-launch intro still covers the app. The streak milestone
-    /// moment waits for it.
+    /// Card and chat reads wait for the cold-launch intro to finish.
     @Environment(\.launchIntroComplete) var launchIntroComplete
     @Environment(\.launchContentRevealed) var launchContentRevealed
     @Environment(\.launchOverlayShowing) var launchOverlayShowing
@@ -507,18 +503,6 @@ extension MainTabView {
         visibleChatSubject == nil && !gameChatReturn.isPending
     }
 
-    /// Home is in front with nothing over it, so the couple chat may peek in from the edge to
-    /// show its swipe. Games show their own chat's swipe.
-    var coupleChatPeekIsWelcome: Bool {
-        selection.wrappedValue == .us && !widgetDrawingPresented.wrappedValue && coupleChatPartnerPeekIsWelcome
-    }
-
-    /// Nothing is over the tabs, so the couple chat may peek in from the edge on any of them when the
-    /// partner opens it.
-    var coupleChatPartnerPeekIsWelcome: Bool {
-        !isModalOpen && launchIntroComplete && scenePhase == .active
-    }
-
     /// The game currently in front on the Games tab, if any.
     var openGameKind: GameKind? {
         selection.wrappedValue == .games ? gamesPath.last?.gameKind : nil
@@ -527,7 +511,8 @@ extension MainTabView {
     /// The Games tab is in front on a game with nothing over it, so that game's chat may peek up
     /// under it when the partner opens it.
     var gameChatPartnerPeekIsWelcome: Bool {
-        openGameKind != nil && !gameChatIsOpen && coupleChatPartnerPeekIsWelcome
+        openGameKind != nil && !gameChatIsOpen && !isModalOpen
+            && launchIntroComplete && scenePhase == .active
     }
 }
 

@@ -9,6 +9,34 @@ final class FirstStepsJourneyUITests: XCTestCase {
     }
 
     @MainActor
+    func testInviterLandsOnTheChecklistAndOneTapOpensJustUs() {
+        let app = XCUIApplication()
+        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"
+        app.launchArguments = ["-paeonia-scenario-new-inviter", "-paeonia-scenario-hide-controls", "YES"]
+        app.launch()
+
+        let intro = app.buttons["pairingCelebration.intro"]
+        if intro.waitForExistence(timeout: 4) { intro.tap() }
+        let next = app.buttons["pairingCelebration.continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 12))
+        XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        next.tap()
+
+        let row = app.buttons["home.firstSteps.countdown"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertEqual(row.frame.midY, app.frame.midY, accuracy: app.frame.height * 0.13)
+            XCTAssertTrue(app.buttons["home.firstSteps.topic"].isHittable)
+        }
+        let chat = app.buttons["home.justUs"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 5))
+        chat.tap()
+        let composer = app.descendants(matching: .any)["chat.composer.field"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 8))
+    }
+
+    @MainActor
     func testARowOpensItsTabAndASwipeHidesTheCard() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"

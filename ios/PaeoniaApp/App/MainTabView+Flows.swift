@@ -68,9 +68,7 @@ extension MainTabView {
             }
     }
 
-    /// Runs once the cover is gone, so the notification ask can show. It waits for the
-    /// Home card's seal moment to finish first. The first day's question, answered with
-    /// both answers revealed, gets the first day's ending instead.
+    /// Offer the next step as the answer closes. No delayed sheet over a new task.
     private func offerNotificationsIfAnswered() {
         // An answer sent while this cover was up, not earlier in the app's run.
         let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
@@ -91,13 +89,10 @@ extension MainTabView {
         }
         let answeredTogether = closesFirstDay && !awaitsPartner
             && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
-        Task {
-            try? await Task.sleep(for: DailyPromptCard.momentLength)
-            if answeredTogether {
-                actions.answeredFirstQuestionTogether()
-            } else {
-                actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
-            }
+        if answeredTogether {
+            actions.answeredFirstQuestionTogether()
+        } else {
+            actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
         }
     }
 
@@ -146,19 +141,6 @@ extension MainTabView {
     /// final full-screen size before the zoom animator takes over.
     private var zoomPresentationAnimation: Animation? {
         reduceMotion ? nil : PaeoniaMotion.heroMorph
-    }
-
-    /// Tapping the streak badge. A broken streak that can still be bought back opens
-    /// the restore offer; an intact streak opens the read-only detail sheet.
-    func openStreakDetails() {
-        switch dailyChallengeViewModel.streak.entryDestination {
-        case .restore:
-            showStreakRestore = true
-        case .detail:
-            showStreakDetail = true
-        case .milestone(let days):
-            streakMilestone = StreakMilestoneMoment(days: days)
-        }
     }
 
     /// Builds a streak-restore purchase view model bound to the current streak and

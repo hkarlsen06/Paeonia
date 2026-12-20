@@ -133,6 +133,10 @@ extension MainTabView {
     func openingTodaysQuestion(on content: some View) -> some View {
         content
             .overlay { launchScreenCopy }
+            .background { questionInteractionObserver }
+            .onChange(of: firstStepsLanding.map(ObjectIdentifier.init), initial: true) {
+                if firstStepsLanding?.isPending == true { destinationArrived(opensTodaysQuestion: false) }
+            }
             // A visit starts on leaving, because a notification tap can arrive just
             // before or just after the app becomes active.
             .onChange(of: scenePhase) { _, phase in
@@ -162,6 +166,17 @@ extension MainTabView {
                 try? await Task.sleep(until: since + TodaysQuestionCheck.launchScreenWait)
                 if !Task.isCancelled { releaseLaunchScreenIfDecided() }
             }
+    }
+
+    private var questionInteractionObserver: some View {
+        PaeoniaWindowTouches { down in
+            guard down, scenePhase == .active, !launchScreenCoversTabs else { return }
+            switch todaysQuestionVisit {
+            case .starting, .ready: todaysQuestionVisit = .decided
+            case .opened, .decided: break
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -292,7 +307,7 @@ extension MainTabView {
             visit: todaysQuestionVisit,
             isAppReady: scenePhase == .active && launchContentRevealed && !AppLockModel.shared.isCovering,
             isIntroComplete: launchIntroComplete,
-            isHomeInFront: selection.wrappedValue == .us
+            isHomeInFront: selection.wrappedValue == .us && firstStepsLanding?.isPending != true
                 && !isModalOpen
                 && !widgetDrawingPresented.wrappedValue
                 && dailyChatQuestion == nil,
@@ -326,7 +341,7 @@ extension MainTabView {
     }
 
     private func openTodaysQuestionIfDue() async {
-        guard let todaysQuestionOpenings, let userID = identity.currentUserID else { return }
+        guard !Task.isCancelled, let todaysQuestionOpenings, let userID = identity.currentUserID else { return }
         let lastOpening = todaysQuestionOpenings.lastOpening(userID: userID)
         switch todaysQuestionCheck.action(lastOpening: lastOpening, now: .now) {
         case .none:

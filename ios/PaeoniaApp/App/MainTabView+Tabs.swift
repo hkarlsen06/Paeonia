@@ -264,7 +264,7 @@ extension MainTabView {
             hearts: heartsViewModel,
             onOpenGame: openGameFromHome,
             onTapStreak: openStreakDetails,
-            onOpenJustUs: tapJustUsButton,
+            onOpenJustUs: showCoupleChat,
             onOpenDailyChallenge: openDailyChallengeFromHome,
             onOpenPartnerQuestion: openPartnerQuestionFromHome,
             firstSteps: firstSteps,

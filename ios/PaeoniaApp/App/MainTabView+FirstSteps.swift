@@ -20,6 +20,27 @@ extension MainTabView {
     /// Loads the couple's saved card and ticks each row for good the first time it is seen done.
     func followingFirstSteps(on content: some View) -> some View {
         content
+            // Position the measured list while the first layout is still hidden.
+            .environment(\.firstStepsSpotlight, landingStage == .positioning ? firstStepsLanding : nil)
+            .background {
+                if firstStepsLanding?.isPending == true {
+                    PaeoniaWindowTouches { down in
+                        if down { firstStepsLanding?.isPending = false }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .task(id: landingStage) { await finishMissingLanding() }
+            .onChange(of: selection.wrappedValue) { _, tab in
+                guard tab != .us else { return }
+                firstStepsLanding?.isPending = false
+                if firstSteps?.isComplete == true { firstStepsModel.close() }
+            }
+            .onChange(of: firstSteps?.isComplete, initial: true) { _, complete in
+                guard complete == true else { return }
+                // Leave the finished rows in place until Us goes away.
+                firstStepsModel.finish(keepingVisible: selection.wrappedValue == .us)
+            }
             .task(id: firstStepsLoadKey) {
                 guard firstStepsLoadKey.introComplete else { return }
                 await firstStepsModel.load(coupleID: identity.coupleID, ownerUserID: identity.currentUserID)
@@ -27,6 +48,39 @@ extension MainTabView {
             .onChange(of: observedDoneFirstSteps, initial: true) { _, doneSteps in
                 firstStepsModel.record(doneSteps)
             }
+    }
+
+    private enum LandingStage {
+        case inactive, loading, positioning
+    }
+
+    private var landingStage: LandingStage {
+        guard firstStepsLanding?.isPending == true, isHomeLayoutSettled,
+              !isWaitingForPassThrough else { return .inactive }
+        guard firstSteps != nil else { return .loading }
+        if dailyChallengeViewModel.homeCardState.kind == .loading,
+           firstStepsLanding?.allowsLoadingQuestion != true { return .loading }
+        return .positioning
+    }
+
+    // A slow first render can exhaust Home's deadline. Let a pending local
+    // read of the question above the checklist finish before measuring it.
+    private func finishMissingLanding() async {
+        let stage = landingStage
+        guard stage != .inactive, let landing = firstStepsLanding else { return }
+        guard selection.wrappedValue == .us, firstStepsModel.progress?.isClosed != true else {
+            landing.isPending = false
+            return
+        }
+        await FirstStepsLanding.nextLayout()
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        guard !Task.isCancelled, stage == landingStage else { return }
+        if stage == .loading, firstSteps != nil {
+            landing.allowsLoadingQuestion = true
+        } else {
+            // A missing row or unavailable scroll view should never block Us.
+            landing.isPending = false
+        }
     }
 
     func openFirstStep(_ step: HomeFirstStep) {

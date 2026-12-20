@@ -19,8 +19,7 @@ nonisolated enum HomeFirstStep: String, Codable, CaseIterable, Sendable {
 /// done, so deleting the memory or skipping the topic question later does not untick it.
 nonisolated struct HomeFirstStepsProgress: Codable, Equatable, Sendable {
     var doneSteps: Set<HomeFirstStep> = []
-    /// The person closed the card, or the moment for finishing every row played. It
-    /// never shows again for this couple.
+    /// The person hid the card or finished every row for this couple.
     var isClosed = false
 }
 
@@ -31,7 +30,7 @@ nonisolated struct HomeFirstSteps: Equatable, Sendable {
     var doneCount: Int { doneSteps.count }
     var totalCount: Int { HomeFirstStep.allCases.count }
 
-    /// Every row is done. The card plays its finish moment, then closes itself.
+    /// All rows stay visible until the person leaves Us.
     var isComplete: Bool { doneCount == totalCount }
 
     func isDone(_ step: HomeFirstStep) -> Bool {
@@ -39,8 +38,8 @@ nonisolated struct HomeFirstSteps: Equatable, Sendable {
     }
 
     /// The card for a couple, or nil when Home hides it: no saved progress (the first day is
-    /// not over), closed, or a row whose state has not loaded yet. A card with every row
-    /// done still shows, so its finish moment can play.
+    /// not over), closed, or a row whose state has not loaded yet. Finishing the final
+    /// row keeps the completed card in place until Us leaves the screen.
     /// `observed` holds a row once the app has loaded what it needs to know, true when done.
     /// Waiting for every row keeps a done row from showing as not done first.
     static func card(progress: HomeFirstStepsProgress?, observed: [HomeFirstStep: Bool]) -> HomeFirstSteps? {

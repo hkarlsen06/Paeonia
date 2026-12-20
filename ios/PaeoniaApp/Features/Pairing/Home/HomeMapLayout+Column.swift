@@ -23,7 +23,13 @@ extension HomeMapLayout {
                 .allowsHitTesting(false)
                 .padding(.leading, columnWidth)
 
-            cardsColumn(width: columnWidth, sideMargin: screen.sideMargin)
+            // The full-width scroll view can still exist while the map takes
+            // its place. Address only this column when landing on the checklist.
+            ScrollViewReader { proxy in
+                cardsColumn(width: columnWidth, sideMargin: screen.sideMargin)
+                    .environment(\.homeScrollProxy, proxy)
+                    .environment(\.homeIsMapColumn, true)
+            }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: mapTiles.tiles)
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: reservesMapSpace)

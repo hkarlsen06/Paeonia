@@ -67,7 +67,8 @@ enum TabPassThrough: Equatable {
 /// the overlay covers it, so it doesn't wait.
 extension MainTabView {
     var isWaitingForHomeLayout: Bool {
-        !isHomeLayoutSettled && !launchOverlayShowing && selection.wrappedValue == .us
+        guard !launchOverlayShowing, selection.wrappedValue == .us else { return false }
+        return !isHomeLayoutSettled || firstStepsLanding?.isPending == true
     }
 
     /// Today's question, the visit card and the countdown tile know what they show.
@@ -79,7 +80,8 @@ extension MainTabView {
     /// Runs again each time `homeHasFirstLayout` changes. The wait's limit counts from the first run.
     func settleHomeLayout() async {
         guard !isHomeLayoutSettled else { return }
-        guard !launchOverlayShowing, selection.wrappedValue == .us, !homeHasFirstLayout else {
+        guard !launchOverlayShowing, selection.wrappedValue == .us,
+              !homeHasFirstLayout else {
             isHomeLayoutSettled = true
             return
         }
@@ -96,6 +98,7 @@ extension View {
     /// in and cues its content's launch entrance (`launchEntrance(order:)`).
     func revealedAfterPassThrough(_ tabs: MainTabView) -> some View {
         let isWaiting = tabs.isWaitingForPassThrough || tabs.isWaitingForHomeLayout
+        let fade = !tabs.reduceMotion && tabs.firstStepsLanding == nil
         // Home's entrance also waits for the tabs' copy of the launch screen to start fading.
         return environment(
             \.launchContentRevealed,
@@ -107,10 +110,14 @@ extension View {
                 transaction.animation = nil
                 transaction.disablesAnimations = true
             }
-            .animation(tabs.reduceMotion ? nil : PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault)) {
+            .animation(fade ? PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault) : nil) {
                 $0.opacity(isWaiting ? 0 : 1)
             }
             .task(id: tabs.launchScreenCoversTabs) { await tabs.passThroughTab() }
-            .task(id: tabs.homeHasFirstLayout) { await tabs.settleHomeLayout() }
+            .allowsHitTesting(!isWaiting)
+            .accessibilityHidden(isWaiting)
+            .task(id: tabs.homeHasFirstLayout) {
+                await tabs.settleHomeLayout()
+            }
     }
 }

@@ -19,6 +19,21 @@ struct ThreadChatListTests {
         #expect(abs(list.table.contentOffset.y - historyOffset) < 1)
     }
 
+    @Test func touchingBeforeLayoutCancelsOnlyTheAutomaticOpeningPosition() async throws {
+        let list = try await ListFixture(rowCount: 40)
+        list.table.setContentOffset(CGPoint(x: 0, y: 400), animated: false)
+        list.update(scrollRequest: ThreadChatScrollRequest(
+            target: .oldest, openingInteraction: AppInteraction.generation
+        ))
+        AppInteraction.advance()
+        await nextMainTurn()
+        #expect(list.table.contentOffset.y == 400)
+
+        list.update(scrollRequest: ThreadChatScrollRequest(target: .oldest))
+        await nextMainTurn()
+        #expect(list.table.contentOffset.y > 1_000)
+    }
+
     @Test func aPendingScrollSuppressesTheBottomAnchor() async throws {
         let list = try await ListFixture(rowCount: 40)
         list.table.setContentOffset(CGPoint(x: 0, y: 400), animated: false)
