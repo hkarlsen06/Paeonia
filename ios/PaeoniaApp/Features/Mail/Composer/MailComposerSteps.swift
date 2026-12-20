@@ -133,6 +133,7 @@ struct MailPhotoStep: View {
             // should never take its place while the Photos sheet slides away.
             PhotosPicker(selection: $item, matching: .images) {
                 Text(photo == nil && storedPhotoID == nil ? .mailComposerPhotoChoose : .mailComposerPhotoChange)
+                    .contentTransition(.identity)
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isPicking))
             .disabled(isPicking)

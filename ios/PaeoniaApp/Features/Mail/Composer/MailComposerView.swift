@@ -42,29 +42,20 @@ struct MailComposerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
-                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-                        Text(.mailComposerStep(step.rawValue + 1, Step.allCases.count))
-                            .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
-                            .paeoniaRollingNumber(Double(step.rawValue + 1))
-                        Text(title)
-                            .font(PaeoniaTypography.collectionHeroTitle)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    content
-                        .disabled(isSending)
-                        .transition(.opacity)
+            GeometryReader { proxy in
+                ScrollView {
+                    stepContent
+                        .frame(width: max(0, min(proxy.widthInsideMargins, PaeoniaSpacing.readableContentWidth)))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
                 }
-                .contentMargins(for: .container, edges: .horizontal)
-                .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
-                .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
+                .scrollDismissesKeyboard(.interactively)
+                .scrollBounceBehavior(.basedOnSize)
+                // A long template list or photo can be scrolled all the way
+                // down. Start the next step at its heading in the first frame.
+                .id(step)
+                .transition(.opacity)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollBounceBehavior(.basedOnSize)
             if step != .template {
                 actions
                     .paeoniaReadableWidth()
@@ -93,7 +84,9 @@ struct MailComposerView: View {
                     Button(role: .destructive) {
                         isConfirmingDiscard = true
                     } label: {
-                        Text(isChange ? .mailComposerDiscardChanges : .mailComposerDiscard)
+                        let showsChanges = isChange && !dynamicTypeSize.isAccessibilitySize
+                        Text(showsChanges ? .mailComposerDiscardChanges : .mailComposerDiscard)
+                            .accessibilityLabel(Text(isChange ? .mailComposerDiscardChanges : .mailComposerDiscard))
                     }
                     .disabled(isSending)
                 }
@@ -122,6 +115,24 @@ struct MailComposerView: View {
             if !hasNoDraft, step == .template, let saved = composer.draft?.step { step = saved }
         }
         .task { await mail.loadDeliveryOptions() }
+    }
+
+    /// Measure wrapped text at the same width it gets in the scroll view.
+    /// Otherwise the last control can end up behind Back and Next.
+    private var stepContent: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                Text(.mailComposerStep(step.rawValue + 1, Step.allCases.count))
+                    .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
+                Text(title)
+                    .font(PaeoniaTypography.collectionHeroTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            content
+                .disabled(isSending)
+        }
     }
 
     private var isChange: Bool {
@@ -195,7 +206,9 @@ struct MailComposerView: View {
             }
         }
     }
+}
 
+extension MailComposerView {
     /// Side by side, or stacked at the accessibility text sizes so neither label is cut off.
     private var actions: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
