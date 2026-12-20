@@ -190,19 +190,18 @@ struct StoryVideoView: View {
     /// Called once the first frame can show, so the viewer only starts then.
     var onLoaded: () -> Void = {}
 
-    @State private var frameSize = CGSize.zero
-
-    private var gravity: AVLayerVideoGravity {
-        MediaFit.fills(playback.videoSize, in: frameSize) ? .resizeAspectFill : .resizeAspect
-    }
-
     var body: some View {
         ZStack {
             if playback.isReady(story) {
-                StoryPlayerLayerView(player: playback.player, videoGravity: gravity)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .onAppear(perform: onLoaded)
+                GeometryReader { proxy in
+                    let fills = MediaFit.fills(playback.videoSize, in: proxy.size)
+                    StoryPlayerLayerView(
+                        player: playback.player, videoGravity: fills ? .resizeAspectFill : .resizeAspect
+                    )
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onAppear(perform: onLoaded)
             } else if playback.hasFailed(story) {
                 StoryMediaRetry(message: .storiesViewerVideoFailed) { playback.load(story) }
             } else {
@@ -210,7 +209,6 @@ struct StoryVideoView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
     }
 }
 

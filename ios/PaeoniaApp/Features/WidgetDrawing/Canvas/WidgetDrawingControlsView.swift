@@ -59,7 +59,6 @@ struct WidgetDrawingColorControlsView: View {
     private static let inset = PaeoniaSpacing.space8
     private static let fadeWidth = PaeoniaSpacing.space24
 
-    @State private var scrollWidth: CGFloat = 0
     @State private var fades = EdgeFades()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -70,15 +69,17 @@ struct WidgetDrawingColorControlsView: View {
             recents: DrawingRecentColors.shared.colors, drawing: viewModel.drawing, shown: choices
         )
         HStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                scrollingSwatches(extras: extras)
-                    .onChange(of: scrollWidth) {
-                        scrollToSelection(proxy, extras: extras, animated: false)
-                    }
-                    .onChange(of: extras) { _, newExtras in
-                        guard viewModel.selectedColorChoiceID == nil else { return }
-                        scrollToSelection(proxy, extras: newExtras, animated: !reduceMotion)
-                    }
+            GeometryReader { row in
+                ScrollViewReader { proxy in
+                    scrollingSwatches(extras: extras, width: row.size.width)
+                        .onChange(of: row.size.width, initial: true) {
+                            scrollToSelection(proxy, extras: extras, animated: false)
+                        }
+                        .onChange(of: extras) { _, newExtras in
+                            guard viewModel.selectedColorChoiceID == nil else { return }
+                            scrollToSelection(proxy, extras: newExtras, animated: !reduceMotion)
+                        }
+                }
             }
 
             DrawingControlSeparator()
@@ -98,8 +99,8 @@ struct WidgetDrawingColorControlsView: View {
         .animation(PaeoniaMotion.pressDown) { $0.opacity(viewModel.isColorSelectionEnabled ? 1 : 0.48) }
     }
 
-    private func scrollingSwatches(extras: [DrawingColor]) -> some View {
-        let cellWidth = Self.cellWidth(scrollWidth: scrollWidth, count: viewModel.colorChoices.count + extras.count)
+    private func scrollingSwatches(extras: [DrawingColor], width: CGFloat) -> some View {
+        let cellWidth = Self.cellWidth(scrollWidth: width, count: viewModel.colorChoices.count + extras.count)
         let selectedCustomColor = viewModel.selectedColorChoiceID == nil
             ? DrawingColor(viewModel.selectedCGColor) : nil
         return ScrollView(.horizontal) {
@@ -127,7 +128,6 @@ struct WidgetDrawingColorControlsView: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { scrollWidth = $0 }
         .onScrollGeometryChange(for: EdgeFades.self) { geometry in
             EdgeFades(
                 leading: min(1, max(0, geometry.visibleRect.minX / Self.fadeWidth)),

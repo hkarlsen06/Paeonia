@@ -13,7 +13,6 @@ struct StoryPhotoView: View {
 
     @Environment(\.attachmentImageProvider) private var attachmentImageProvider
     @State private var load = ImageLoad<UUID>.loading
-    @State private var frameSize = CGSize.zero
     @State private var retry = 0
 
     private struct Request: Equatable {
@@ -37,17 +36,28 @@ struct StoryPhotoView: View {
     var body: some View {
         ZStack {
             if let image = load.image(for: mediaAssetID) {
-                // In an overlay, so a photo that fills and overflows its frame never widens the story.
-                Color.clear
-                    .overlay {
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: MediaFit.fills(image.size, in: frameSize) ? .fill : .fit)
-                    }
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .onAppear(perform: onLoaded)
+                // A cached image can be ready on the very first frame.
+                GeometryReader { proxy in
+                    let fills = MediaFit.fills(image.size, in: proxy.size)
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: fills ? .fill : .fit)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .background {
+                            // Only draw the blurred copy where the photo leaves space.
+                            if !fills {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .blur(radius: 40)
+                                    .opacity(0.6)
+                            }
+                        }
+                }
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onAppear(perform: onLoaded)
             } else if load.hasFailed(for: mediaAssetID) {
                 StoryMediaRetry(message: .storiesViewerPhotoFailed) { retry += 1 }
             } else {
@@ -55,22 +65,6 @@ struct StoryPhotoView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
-        // The same photo, blurred, fills the space the photo leaves around it.
-        // Skip the full-screen Gaussian blur entirely when the photo already fills the frame.
-        .background {
-            if let image = load.image(for: mediaAssetID),
-               !MediaFit.fills(image.size, in: frameSize) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: 40)
-                    .opacity(0.6)
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
         .task(id: Request(assetID: mediaAssetID, retry: retry)) { await loadPhoto() }
     }
 
