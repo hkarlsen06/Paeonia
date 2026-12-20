@@ -21,7 +21,11 @@ When the two people exchange sides, the note and time labels can collide before 
 
 On a wide iPad the daily question appears in a column beside the map. A longer question could move the heading sideways and put the last line behind the button while the card grew. The card now reveals the words and the button together in their measured positions. When the same card appears in Chats or below the portraits, it uses the same layout.
 
+The map extends below the screen for its fade. The column used to take that extra height too. In an 820-point window its scroll view was 1,146 points tall, with the last 326 points out of reach. The column now takes the height available on screen.
+
 Home keeps one active scroll view. A sheet keeps the layout that presented it. If the map service recovers while someone is reading, Home waits for the page to stop at the top before switching from a separate map card to the map header. New cards can appear below the tiles. A card that expires can disappear without promoting a lower card past the reader.
+
+At maximum text size a game above the daily question can be taller than the screen. After the map scrolls out of sight, the page can absorb the loss of the game by scrolling back the same distance as the change in page height. If the page reaches the top first, the question moves only the remaining distance. The same adjustment keeps the visit card steady when a change of location adds or removes a line above the map.
 
 ### Repeat the checks
 
@@ -36,6 +40,9 @@ Use the [developer scenarios](developer-scenarios.md) and [recording instruction
 | `home-launch-one-by-one`, `home-launch-overlapping`, `home-map-share-location` | Let the daily question, visit, and locations load at different times. Watch for a row moving twice for one update, or the map briefly expanding into the space for a row. |
 | `home-launch-location-first` | On a landscape iPad at the largest text size, watch the last line of the question and the button as they replace the placeholder. Open the question and close it again. The card and the portraits should be in the same positions as before. |
 | `home-partner-leaves-game` | Start at the top, then repeat while scrolled to the mail row. Robin leaves after ten seconds. In the second run the question, countdown and visit should keep their places. Return to the top to see the visit take the lead. |
+| `home-partner-leaves-game` at maximum text size | Start with a short swipe that leaves a little of the map in view. Watch the time label above the game as the card leaves. Repeat with the envelope and question visible under the game, and again with the whole game offscreen. The game should fade where it was. Check that the envelope stays out of the way of its last button. |
+| `home-map-partner-moves` at maximum text size | Scroll to the visit card before the first move. Watch its airplane and the countdown as the distance line disappears and returns. The glass at the top can cover part of the preceding card. The visit itself should stay still. |
+| Changes during a swipe | Start an upward swipe just before the game ends. The presence label can disappear, but the question should keep following the swipe. In the moving map scenario, swipe just before the two people meet and again before they separate. The visit card should slow down without changing direction when the distance line returns. |
 | `home-map-recovery` | Scroll down, background the app and reopen it. Return to the top. Repeat with the partner status sheet open. The scroll position or sheet should survive recovery. On a landscape iPad, watch the portraits as the map style changes. They should stay in place. |
 | `home-first-steps`, `home-unread-chats` | Check that the checklist extends the page and the map has room for the notes and actions above the question. Repeat with long translated labels. |
 
@@ -86,6 +93,10 @@ Check the last item by eye after the scroll bounces back. The scroll indicator c
 * At the largest **standard** text size in Norwegian, open `draw-guessing-long-word` and `story-chain-choose`. Scroll above the pinned actions. Check the last row of letters and the option to write your own line.
 * At the largest **accessibility** size in Norwegian, check Sign in in `welcome`, Not now in `first-day-ending-question-time` and the bet above the result in `ludo-won`. In `widget-history-focused`, the first visible drawing is from 31 May. After loading the last page, scroll to 12 May. The sample uses retry buttons in place of the images.
 * At the same size, check the last card in `questions-partial`, the February memory in `memories-cards`, the full note in `memory-detail` and both entries in `memories-map-cluster`. In `visit-editor-full`, read each date label above its picker. Switch back to standard text and check both labels beside their dates.
+* In `home-map-apart`, scroll to Mailbox beside the map on a landscape iPad. Turn the iPad upright and back. Mailbox and the letter above it should stay in view. Repeat partway down the column, then try opening and folding the Duo.
+* Open `widget-history-focused` at the standard size. Increase text size to the maximum with 31 May in view. Scroll to another drawing, decrease text size and check its date. Repeat at the end, where the full date of 12 May should remain visible.
+* In `questions-partial`, `games-hub-partner-here` and `memories-cards`, change text size at the top, partway down and at the end. Identify a row by its text or photo before changing the setting. The number of screens can change as the text wraps. Check that asking for more rows still leaves the current ones in view.
+* In `memories-cards` on the Duo, unfold the phone while reading the June entry and again at the bottom of the February entry. Check the horizontal margins and which part of the card comes back after folding. Repeat at the bottom of `widget-history-focused` with the date in view.
 
 ## What to look for in a recording
 
