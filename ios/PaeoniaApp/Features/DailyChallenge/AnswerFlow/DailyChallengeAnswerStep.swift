@@ -52,40 +52,34 @@ struct DailyChallengeAnswerStep: View {
     }
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                // Keep the requested prompt size when the keyboard opens. The
-                // whole answer scrolls so neither the prompt nor input has to shrink.
-                ScrollView {
-                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                        header.scrollingActions.partnerOverlayRegion(.avoid)
-                        questionHeader(size: questionSize)
-                        composer.partnerOverlayRegion(.avoid)
-                    }
+        GeometryReader { viewport in
+            ScrollView { answer(height: viewport.size.height) }
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize)
+            .partnerOverlayScrollContent()
+            .scrollPosition($position)
+            // Follow Send as the field wraps, until the reader scrolls away.
+            .defaultScrollAnchor(keepsSendVisible ? .bottom : nil, for: .sizeChanges)
+            .onChange(of: dynamicTypeSize) { _, size in
+                guard size.isAccessibilitySize, keepsSendVisible, isFocused.wrappedValue else { return }
+                position.scrollTo(edge: .bottom)
+            }
+            .onScrollPhaseChange { _, phase, context in
+                if phase == .interacting {
+                    keepsSendVisible = false
+                } else if phase == .idle, position.isPositionedByUser {
+                    let geometry = context.geometry
+                    keepsSendVisible = geometry.visibleRect.maxY >= geometry.contentSize.height - 1
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .scrollBounceBehavior(.basedOnSize)
-                .partnerOverlayScrollContent()
-                .scrollPosition($position)
-                // Follow Send as the field wraps, until the reader scrolls away.
-                .defaultScrollAnchor(keepsSendVisible ? .bottom : nil, for: .sizeChanges)
-                .onScrollPhaseChange { _, phase, context in
-                    if phase == .interacting {
-                        keepsSendVisible = false
-                    } else if phase == .idle, position.isPositionedByUser {
-                        let geometry = context.geometry
-                        keepsSendVisible = geometry.visibleRect.maxY >= geometry.contentSize.height - 1
-                    }
-                }
-                .onChange(of: isFocused.wrappedValue) { _, focused in
-                    // A second scroll request at the bottom can move the answer
-                    // a keyboard's height before the keyboard starts moving.
-                    guard focused, !keepsSendVisible else { return }
-                    keepsSendVisible = true
+            }
+            .onChange(of: isFocused.wrappedValue) { _, focused in
+                // A second scroll request at the bottom can move the answer
+                // a keyboard's height before the keyboard starts moving.
+                guard focused, !keepsSendVisible else { return }
+                keepsSendVisible = true
+                if dynamicTypeSize.isAccessibilitySize {
                     withAnimation(keyboardAnimation) { position.scrollTo(edge: .bottom) }
                 }
-            } else {
-                regularContent
             }
         }
         .contentMargins(for: .container, edges: .horizontal)
@@ -117,15 +111,23 @@ struct DailyChallengeAnswerStep: View {
         }
     }
 
-    private var regularContent: some View {
+    /// Keep the same composer when text size changes mid-draft.
+    /// At regular sizes only the prompt needs to scroll. At larger
+    /// sizes the whole answer can grow past the keyboard.
+    private func answer(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            questionContent
-
+            if dynamicTypeSize.isAccessibilitySize {
+                header.scrollingActions.partnerOverlayRegion(.avoid)
+                questionHeader(size: questionSize)
+            } else {
+                questionContent
+            }
             composer
                 .fixedSize(horizontal: false, vertical: true)
                 .partnerOverlayRegion(.avoid)
-                .paeoniaBannerBottomEdge()
+                .paeoniaBannerBottomEdge(isActive: !dynamicTypeSize.isAccessibilitySize)
         }
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : height)
     }
 
     private var questionContent: some View {
