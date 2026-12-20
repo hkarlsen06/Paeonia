@@ -9,24 +9,36 @@ struct MailComposerView: View {
 
     let mail: MailViewModel
     let partnerName: String
-    let onSent: () -> Void
 
     @State private var step: Step
     @State private var isConfirmingDiscard = false
     @State private var pendingPhoto: PhotosPickerItem?
+    @State private var closing: ClosingState?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isNoteFocused: Bool
 
-    init(mail: MailViewModel, partnerName: String, onSent: @escaping () -> Void) {
+    init(mail: MailViewModel, partnerName: String) {
         self.mail = mail
         self.partnerName = partnerName
-        self.onSent = onSent
         _step = State(initialValue: mail.composer.draft?.step ?? .template)
     }
 
     private var composer: LetterComposer { mail.composer }
+
+    /// Sending or discarding clears the draft before the navigation stack
+    /// finishes the pop. Keep the labels and choices, never the note or photo.
+    private struct ClosingState {
+        let choice: LetterDelivery
+        let isChange: Bool
+        let birthdayArrival: Date?
+        let keepsMeeting: Bool
+        let movedPastTime: Bool
+        let isSending: Bool
+    }
+
+    private var isSending: Bool { closing?.isSending == true || composer.isSending }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,7 +56,7 @@ struct MailComposerView: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                     content
-                        .disabled(composer.isSending)
+                        .disabled(isSending)
                         .transition(.opacity)
                 }
                 .contentMargins(for: .container, edges: .horizontal)
@@ -56,6 +68,7 @@ struct MailComposerView: View {
             if step != .template {
                 actions
                     .paeoniaReadableWidth()
+                    .geometryGroup()
                     .paeoniaBannerBottomEdge()
             }
         }
@@ -65,14 +78,24 @@ struct MailComposerView: View {
         .navigationTitle(Text(isChange ? .mailChangeTitle : .mailComposerTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if composer.draft != nil {
+            // Hiding Back during a send can pull the title to the edge
+            // when the discard label is long. Keep its space until we pop.
+            if isSending {
+                ToolbarItem(placement: .topBarLeading) {
+                    Color.clear
+                        .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                        .accessibilityHidden(true)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            if composer.draft != nil || closing != nil {
                 ToolbarItem(placement: .destructiveAction) {
                     Button(role: .destructive) {
                         isConfirmingDiscard = true
                     } label: {
                         Text(isChange ? .mailComposerDiscardChanges : .mailComposerDiscard)
                     }
-                    .disabled(composer.isSending)
+                    .disabled(isSending)
                 }
             }
         }
@@ -82,6 +105,7 @@ struct MailComposerView: View {
         ) {
             Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
+                keepChoices(sending: false)
                 composer.discard()
                 dismiss()
             } label: {
@@ -90,12 +114,7 @@ struct MailComposerView: View {
         } message: {
             if let discardMessage { Text(discardMessage) }
         }
-        .navigationBarBackButtonHidden(composer.isSending)
-        // The letter reached the server, from this send or one whose answer was lost.
-        .onChange(of: composer.sentLetterID) { _, sent in
-            guard sent != nil else { return }
-            onSent()
-        }
+        .navigationBarBackButtonHidden(isSending)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: step)
         .onChange(of: step) { composer.updateStep(step) }
         // The stored draft can arrive after this screen, as when Mail opens while the app starts.
@@ -106,7 +125,7 @@ struct MailComposerView: View {
     }
 
     private var isChange: Bool {
-        composer.draft?.changing != nil
+        closing?.isChange ?? (composer.draft?.changing != nil)
     }
 
     /// A change whose save may have landed can't promise that the letter stays as it was.
@@ -158,16 +177,16 @@ struct MailComposerView: View {
         case .delivery:
             MailDeliveryPicker(
                 delivery: Binding(
-                    get: { composer.draft?.content.delivery ?? .now },
+                    get: { closing?.choice ?? composer.draft?.content.delivery ?? .now },
                     set: { composer.updateDelivery($0) }
                 ),
                 partnerName: partnerName,
                 options: mail.deliveryOptions,
                 optionsFailure: mail.deliveryOptionsFailure,
                 retryOptions: { Task { await mail.loadDeliveryOptions() } },
-                movedPastTime: composer.movedPastTime,
-                birthdayArrival: composer.draft?.birthdayArrival,
-                keepsMeeting: mail.keepsMeeting
+                movedPastTime: closing?.movedPastTime ?? composer.movedPastTime,
+                birthdayArrival: closing?.birthdayArrival ?? composer.draft?.birthdayArrival,
+                keepsMeeting: closing?.keepsMeeting ?? mail.keepsMeeting
             )
             .onAppear {
                 mail.suggestDelivery()
@@ -184,6 +203,7 @@ struct MailComposerView: View {
         return layout {
             // The navigation bar leaves the draft. This button moves within it.
             Button {
+                if isNoteFocused { PaeoniaKeyboard.dismiss() }
                 step = Step(rawValue: step.rawValue - 1) ?? .template
             } label: {
                 Label {
@@ -196,7 +216,7 @@ struct MailComposerView: View {
                 }
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .disabled(composer.isSending)
+            .disabled(isSending)
             .accessibilityLabel(Text(.mailComposerBack))
             .accessibilityValue(Text(.mailComposerStep(step.rawValue, Step.allCases.count)))
             .accessibilityIdentifier("mail.composer.back")
@@ -210,28 +230,47 @@ struct MailComposerView: View {
     /// The draft's choice of arrival must be one the delivery step offers now. The next meeting
     /// needs the options, since only they say whether it can be picked.
     private var canSend: Bool {
-        guard let content = composer.draft?.content, content.canSend, !composer.isSending else { return false }
+        guard let content = composer.draft?.content, content.canSend, !isSending else { return false }
         if content.delivery == .together, mail.keepsMeeting { return true }
         return mail.deliveryOptions?.allows(content.delivery) ?? (content.delivery != .together)
+    }
+
+    private func keepChoices(sending: Bool) {
+        guard let draft = composer.draft else { return }
+        closing = ClosingState(
+            choice: draft.content.delivery, isChange: draft.changing != nil, birthdayArrival: draft.birthdayArrival,
+            keepsMeeting: mail.keepsMeeting, movedPastTime: composer.movedPastTime, isSending: sending
+        )
+    }
+
+    private func send() {
+        guard canSend else { return }
+        keepChoices(sending: true)
+        Task {
+            await mail.send()
+            if composer.sentLetterID == nil || composer.draft != nil { closing = nil }
+        }
     }
 
     /// Send on the last step, Next or Skip before it.
     @ViewBuilder
     private var forward: some View {
         if step == .delivery {
-            Button {
-                Task { await mail.send() }
-            } label: {
+            Button(action: send) {
                 Text(isChange ? .mailComposerSaveChanges : .mailComposerSend)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: composer.isSending))
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSending))
             .disabled(!canSend)
             .accessibilityIdentifier("mail.composer.send")
         } else {
             Button {
+                // Resign the editor while it's still on screen, so the
+                // keyboard travels with the buttons as the next step opens.
+                if isNoteFocused { PaeoniaKeyboard.dismiss() }
                 step = Step(rawValue: step.rawValue + 1) ?? .delivery
             } label: {
                 Text(step == .photo && !hasPhoto ? .mailComposerSkip : .mailComposerNext)
+                    .contentTransition(.identity)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
             .disabled(

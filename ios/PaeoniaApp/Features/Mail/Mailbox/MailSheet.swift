@@ -33,7 +33,9 @@ private struct MailSheetModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sheet(item: $mail.presentation) { _ in
-            MailNavigation(mail: mail, people: people)
+            if let presentation = Binding($mail.presentation) {
+                MailNavigation(mail: mail, people: people, presentation: presentation)
+            }
         }
     }
 }
@@ -41,15 +43,16 @@ private struct MailSheetModifier: ViewModifier {
 private struct MailNavigation: View {
     let mail: MailViewModel
     let people: MailPeople
+    @Binding var presentation: MailPresentation
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
-        NavigationStack(path: Binding(get: { mail.presentation?.path ?? [] }, set: { mail.presentation?.path = $0 })) {
+        NavigationStack(path: $presentation.path) {
             MailboxView(
                 mail: mail,
                 people: people,
-                tab: Binding(get: { mail.presentation?.tab ?? .received }, set: { mail.presentation?.tab = $0 }),
-                onOpen: { mail.presentation?.path.append($0) }
+                tab: $presentation.tab,
+                onOpen: { presentation.path.append($0) }
             )
             .navigationDestination(for: MailRoute.self) { route in
                 switch route {
@@ -58,16 +61,20 @@ private struct MailNavigation: View {
                         mail: mail,
                         people: people,
                         letterID: letterID,
-                        onWriteBack: { mail.presentation?.path.append(.composer) },
-                        onEdit: { mail.presentation?.path.append(.composer) }
+                        onWriteBack: { presentation.path.append(.composer) },
+                        onEdit: { presentation.path.append(.composer) }
                     )
                 case .composer:
-                    MailComposerView(mail: mail, partnerName: people.partnerName) {
-                        mail.presentation?.tab = .sent
-                        mail.presentation?.path.removeAll()
-                    }
+                    MailComposerView(mail: mail, partnerName: people.partnerName)
                 }
             }
+        }
+        // The stack owns the return to Sent. The draft can disappear in
+        // the same update, including when the feed confirms an earlier send.
+        .onChange(of: mail.composer.sentLetterID) { _, sent in
+            guard sent != nil, presentation.path.last == .composer else { return }
+            presentation.tab = .sent
+            presentation.path.removeAll()
         }
         .paeoniaBanner(bannerCenter)
         .mailNotices(mail, bannerCenter: bannerCenter)
