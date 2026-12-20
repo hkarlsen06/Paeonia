@@ -25,11 +25,23 @@ struct HomeMapMarkers: Equatable {
     }
 }
 
+/// A delayed render or a trip to the background must not skip a large
+/// part of the route. The entrance and live updates share this timing.
+final class HomeMapFrameClock {
+    private var lastFrame = CACurrentMediaTime()
+    private var elapsed: TimeInterval = 0
+
+    func progress(at timestamp: CFTimeInterval, duration: TimeInterval) -> Double {
+        elapsed += min(1.0 / 30, max(0, timestamp - lastFrame))
+        lastFrame = timestamp
+        return min(1, elapsed / duration)
+    }
+}
+
 /// A live location change starts where the previous camera and portraits actually are.
 /// The destination can still move, for example when a card arrives during the pan.
 struct HomeMapMove {
-    private var lastFrame = CACurrentMediaTime()
-    private var elapsed: TimeInterval = 0
+    let clock = HomeMapFrameClock()
     let markers: HomeMapMarkers
     private let center: CGPoint
     private let zoom: Double
@@ -40,13 +52,6 @@ struct HomeMapMove {
         center = HomeMapLibreView.mercator(map.centerCoordinate)
         zoom = map.zoomLevel
         direction = map.direction
-    }
-
-    /// A delayed render should cost time, not skip a large part of the route.
-    mutating func advance(to timestamp: CFTimeInterval) -> Double {
-        elapsed += min(1.0 / 30, max(0, timestamp - lastFrame))
-        lastFrame = timestamp
-        return elapsed / PaeoniaMotion.homeCameraDuration
     }
 
     func apply(to map: MLNMapView, toward end: HomeMapLibreView.Framing, progress: Double) {
@@ -102,12 +107,12 @@ extension HomeMapLibreView.Coordinator {
     }
 
     @objc private func moveTick(_ link: CADisplayLink) {
-        guard let time = move?.advance(to: link.targetTimestamp), let move,
-              let parent, let places = parent.places, let map,
+        guard let move, let parent, let places = parent.places, let map,
               parent.explorer?.isExploring != true else {
             self.move = nil
             return
         }
+        let time = move.clock.progress(at: link.targetTimestamp, duration: PaeoniaMotion.homeCameraDuration)
         guard time < 1, let markers = parent.markers, !UIAccessibility.isReduceMotionEnabled else {
             followCouple(on: map, animated: false)
             return

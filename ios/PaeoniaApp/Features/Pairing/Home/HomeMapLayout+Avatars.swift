@@ -78,11 +78,12 @@ extension HomeMapLayout {
     }
 
     /// Where the map's intro takes the avatars from and to, in the map view's points.
-    /// Reduce Motion has no intro.
+    /// Reduce Motion has no intro. When replacing Apple Maps the portraits
+    /// have already landed, so only subsequent moves need their positions.
     func introSpots(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.IntroSpots? {
         guard !reduceMotion else { return nil }
         return HomeMapLibreView.IntroSpots(
-            waiting: waitingPoints(metrics).offsetBy(metrics.screen.mapBleed),
+            waiting: drawsAppleMap ? nil : waitingPoints(metrics).offsetBy(metrics.screen.mapBleed),
             landing: landingPoints(couple, metrics).offsetBy(metrics.screen.mapBleed)
         )
     }

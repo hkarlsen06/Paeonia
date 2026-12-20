@@ -2,8 +2,7 @@ import MapLibre
 import SwiftUI
 import UIKit
 
-/// The Us tab's map in compact width (iPhone). Regular width (iPad) uses the MapKit
-/// `CoupleMapCard` instead, which also covers map-loading failures on iPhone.
+/// The Us tab's map on phones and beside the cards on a wide iPad.
 /// A MapLibre map of OpenStreetMap data from OpenFreeMap, recolored
 /// to Paeonia's plum. Colors and road visibility live in `HomeMapLibreView+PlumStyle.swift`.
 /// The style, tiles, glyphs and sprites load through Paeonia's map proxy (`relay/src/map.ts`),
@@ -28,6 +27,7 @@ struct HomeMapLibreView: UIViewRepresentable {
     var explorer: HomeMapExplorer?
     /// Gets told whether the map loaded, and gives the style to load.
     let tiles: HomeMapTileStatus
+    var onLoaded: () -> Void = {}
     var onProjection: (HomeMapProjection) -> Void
 
     @Environment(\.callScreenCoversApp) private var callScreenCoversApp

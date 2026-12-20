@@ -54,6 +54,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @State var cardsTop: CGFloat = 0
     /// The map showed the world before the couple arrived, so it fades in from there.
     @State var previewedMap = false
+    /// A successful endpoint check lets MapLibre start again. Keep the
+    /// existing map under the portraits until the replacement has drawn.
+    @State private var keepsAppleMap = false
 
     /// Both places, while there is a map to show.
     private var couple: HomeMapCouple? {
@@ -303,6 +306,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         guard case let .ready(current, partner, _) = mapState else {
             mapLocations = nil
             camera.projection = nil
+            keepsAppleMap = false
             return
         }
         // Finish the intro on its original pair. Retargeting its origin halfway
@@ -338,41 +342,53 @@ extension HomeMapLayout {
         }
     }
 
-    @ViewBuilder
     private func map(_ couple: HomeMapCouple?, _ screen: HomeMapScreen, _ metrics: HomeMapMetrics) -> some View {
-        if drawsAppleMap {
-            if let couple {
+        ZStack {
+            if !drawsAppleMap || mapTiles.showsMapHeader {
+                liveMap(couple, screen, metrics)
+            }
+            if drawsAppleMap, let couple {
                 HomeAppleMap(
                     camera: .init(
                         framing(couple, metrics), viewSize: screen.mapViewSize, area: screen.openMapInMapView
                     ),
                     margins: screen.openMapMargins
                 )
-            }
-        } else {
-            HomeMapLibreView(
-                places: couple.map { places($0, metrics) },
-                avatarSize: avatarSize,
-                compass: compass,
-                introSpots: couple.flatMap { introSpots($0, metrics) },
-                // Home also mounts under the App Store's purchase sheet after a purchase.
-                // The intro waits until nothing covers the app, so the person sees it.
-                canStartIntro: launchContentRevealed && scenePhase == .active,
-                launchFlight: launchMapFlight,
-                explorer: explorer,
-                tiles: mapTiles,
-                onProjection: { [camera] projection in
-                    let projection = projection.offsetBy(screen.pageOffset)
-                    guard camera.projection != projection else { return }
-                    let landed = camera.projection?.introProgress != 1 && projection.introProgress == 1
-                    camera.projection = projection
-                    if landed { retainMapLocations() }
+                .onAppear {
+                    keepsAppleMap = true
+                    camera.projection = nil
+                    explorer.detach()
                 }
-            )
-            // The view lists nothing itself (`FramingMapView`), so SwiftUI's element for it would
-            // be an empty, unnamed box the size of the map.
-            .accessibilityHidden(true)
+                .transition(.opacity)
+            }
         }
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: drawsAppleMap)
+    }
+
+    private func liveMap(_ couple: HomeMapCouple?, _ screen: HomeMapScreen, _ metrics: HomeMapMetrics) -> some View {
+        HomeMapLibreView(
+            places: couple.map { places($0, metrics) },
+            avatarSize: avatarSize,
+            compass: compass,
+            introSpots: couple.flatMap { introSpots($0, metrics) },
+            // Home also mounts under the App Store's purchase sheet after a purchase.
+            // The intro waits until nothing covers the app, so the person sees it.
+            canStartIntro: launchContentRevealed && scenePhase == .active,
+            launchFlight: launchMapFlight,
+            explorer: explorer,
+            tiles: mapTiles,
+            onLoaded: { keepsAppleMap = false },
+            onProjection: { [camera] projection in
+                let projection = projection.offsetBy(screen.pageOffset)
+                guard camera.projection != projection else { return }
+                let landed = camera.projection?.introProgress != 1 && projection.introProgress == 1
+                camera.projection = projection
+                if landed { retainMapLocations() }
+            }
+        )
+        // The view lists nothing itself (`FramingMapView`), so SwiftUI's element for it would
+        // be an empty, unnamed box the size of the map.
+        .accessibilityHidden(true)
     }
 
     private func places(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Places {
@@ -411,11 +427,11 @@ extension HomeMapLayout {
         }
     }
 
-    /// Where the row of avatars starts without a map, below the bar.
+    /// Align the row with the top of the map's marker area. The bar includes
+    /// extra padding for its glass. Counting that here would make the first
+    /// map frame push the portraits up on a short map.
     func rowTop(_ screen: HomeMapScreen) -> CGFloat {
-        screen.cardsColumnEnd == nil
-            ? screen.topInset + topBarHeight + PaeoniaSpacing.space8
-            : screen.barBottom + PaeoniaSpacing.space24
+        screen.barBottom + (screen.cardsColumnEnd == nil ? PaeoniaSpacing.space8 : PaeoniaSpacing.space24)
     }
 
     /// Every way of sending a heart (the row's heart, a tap on the map, the VoiceOver action)
@@ -432,7 +448,7 @@ extension HomeMapLayout {
 
     /// Apple Maps fills the screen beside the column of cards while OpenFreeMap can't draw.
     /// Nothing lies under the open map there, so Apple's logo and Legal link can sit on it.
-    var drawsAppleMap: Bool { cardsColumnWidth != nil && !mapTiles.showsMapHeader }
+    var drawsAppleMap: Bool { cardsColumnWidth != nil && (keepsAppleMap || !mapTiles.showsMapHeader) }
 
     /// Without both places, the world shows faintly behind the avatars as a hint of the map.
     /// Not once the relationship has ended, since no map will come.

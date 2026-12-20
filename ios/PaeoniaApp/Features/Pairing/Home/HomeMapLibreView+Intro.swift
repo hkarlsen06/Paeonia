@@ -13,7 +13,7 @@ extension HomeMapLibreView {
     private static let introMaxZoom: Double = 17
 
     struct IntroSpots {
-        let waiting: HomeMapAvatarPoints
+        let waiting: HomeMapAvatarPoints?
         let landing: HomeMapAvatarPoints
     }
 
@@ -157,7 +157,7 @@ extension HomeMapLibreView.Coordinator {
         case none
         /// The camera holds the start pose until the map loads and the person can see it.
         case waiting(HomeMapLibreView.IntroPose, since: Date)
-        case flying(began: CFTimeInterval)
+        case flying(HomeMapFrameClock)
     }
 
     /// Holds the camera on the intro's start pose, or leaves it to a flight under way.
@@ -171,7 +171,7 @@ extension HomeMapLibreView.Coordinator {
         case let .waiting(_, waitingSince):
             since = waitingSince
         case .none:
-            guard isFirstFraming, parent.introSpots != nil, !UIAccessibility.isReduceMotionEnabled else {
+            guard isFirstFraming, parent.introSpots?.waiting != nil, !UIAccessibility.isReduceMotionEnabled else {
                 return false
             }
             since = .now
@@ -216,7 +216,7 @@ extension HomeMapLibreView.Coordinator {
               parent.canStartIntro,
               isLoaded || parent.tiles.tiles == .offline ||
               Date.now.timeIntervalSince(since) >= HomeMapLibreView.introLoadWait else { return }
-        intro = .flying(began: CACurrentMediaTime())
+        intro = .flying(HomeMapFrameClock())
         let zoom = HomeMapLibreView.framing(places, in: map.bounds.size).zoom
         map.tileLodZoomShift = HomeMapLibreView.tileDetailShift(zoom: zoom)
         let link = CADisplayLink(target: self, selector: #selector(introTick))
@@ -228,11 +228,11 @@ extension HomeMapLibreView.Coordinator {
     /// Reads where it starts and where it lands each frame, so the avatars stay on the map
     /// when either moves on the way.
     @objc private func introTick(_ link: CADisplayLink) {
-        guard let parent, let places = parent.places, let map, case let .flying(began) = intro else {
+        guard let parent, let places = parent.places, let map, case let .flying(clock) = intro else {
             link.invalidate()
             return
         }
-        let time = min(1, (link.targetTimestamp - began) / HomeMapLibreView.introDuration)
+        let time = clock.progress(at: link.targetTimestamp, duration: HomeMapLibreView.introDuration)
         let start = startPose(parent, places, map)
         guard time < 1, let start else {
             link.invalidate()

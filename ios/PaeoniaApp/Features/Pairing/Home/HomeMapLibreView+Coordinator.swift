@@ -145,6 +145,7 @@ extension HomeMapLibreView {
             isLoaded = true
             didFail = false
             parent?.tiles.mapLoaded()
+            parent?.onLoaded()
             startIntroIfReady()
         }
 
