@@ -52,6 +52,10 @@ final class ThreadChatListController: NSObject {
         // while the keyboard and the attachment drawer trade places.
         tableView.topEdgeEffect.isHidden = true
         tableView.bottomEdgeEffect.isHidden = true
+        // SwiftUI already measures the composer and keyboard together.
+        // On this inverted table a temporary inset under the navigation
+        // bar would move the newest message away from the field.
+        tableView.contentInsetAdjustmentBehavior = .never
         tableView.scrollsToTop = false
         tableView.keyboardDismissMode = .interactive
         tableView.sectionHeaderTopPadding = 0
