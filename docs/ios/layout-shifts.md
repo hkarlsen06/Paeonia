@@ -55,6 +55,7 @@ In the first recording of `home-map-partner-moves` on a 402 × 874 point iPhone 
 | --- | --- | --- |
 | Us, Games and Memories on wide windows | The first layout uses the window width. The loading cards in Games and Memories use the same columns as the loaded cards. | Open directly in landscape on iPad. Watch the edges of the first row as it loads. Check the transition to portrait and the regular-width iPhone Duo. |
 | Chats and Topics | The question state and topic shelf participate in row changes. Topic cards are measured before placing the next row. | Open `questions` and `topic-private-consent`. Check short and wrapped titles and open a topic. |
+| Live topics | Each page keeps the answers that go with its question until the page has faded out. | At maximum text size, scroll to the bottom in `topic-round-text`. Tap Next question. The last line of the partner’s answer and the question should fade in place. Scroll to Pick another topic. |
 | Finished games in chat | The progress indicator stays in the game line until the result arrives. The word trail reports its scaled height on its first layout. The list updates the group and its rows in place. | In `local-flow-game-chat-finished-runs`, open and close a group and its last game. Check the previous messages and reply action. Repeat while reading earlier messages. |
 | Games | The hub measures the variable-height rows. Draw & Guess uses the proposed width for both the slots and tiles. Mind Meld chooses its card width before the reveal. | Open `games-hub-your-turn` and `draw-guessing-long-word`. Add a letter and remove it. The other tiles and the canvas should stay put. Check `mind-meld-reveal-near` on iPad. |
 | Games on resize | At accessibility sizes a tile gets at least a phone’s width where space permits. The last row stays in view when the number of columns changes at the end of the list. | On a landscape iPad, open `games-hub-quiet`. Increase the text size at the top. Repeat at the bottom, rotate to portrait and back, then restore the original text size. Check that the first or last game is still in view. |
@@ -77,6 +78,14 @@ In the first recording of `home-map-partner-moves` on a 402 × 874 point iPhone 
 | Last rows and links | The bottom of a form clears its pinned actions and the home indicator. | At maximum text size, check the last card in `encryption-settings`, `privacy-safety` and `topic-round-picker`. Look for the complete button in `report-and-leave`, the details link above Send in `problem-report-empty`, Write back in `mail-reader` and the footer links in `streak-broken`. |
 | Grouped forms and offers | Forms set the column margins before measuring the labels. The paywall and streak offer lay out the first screen with the available height. | Open `settings`, `paywall-trial` and `streak-broken` in both orientations. Check the width of the rows and watch the pinned actions as the content loads. |
 | You | Busy actions keep their label width. Notification rows reserve space for the real labels and switches. Sent reports are measured a page at a time. | Open `settings-notifications-denied` and `problem-report-history`. Check the switch rows, dismiss the keyboard and scroll through the reports. |
+
+## At the end of a scroll
+
+Check the last item by eye after the scroll bounces back. The scroll indicator can read 100% even when a row is still behind the tab bar. A button can be in the accessibility tree while its label is under another button.
+
+* At the largest **standard** text size in Norwegian, open `draw-guessing-long-word` and `story-chain-choose`. Scroll above the pinned actions. Check the last row of letters and the option to write your own line.
+* At the largest **accessibility** size in Norwegian, check Sign in in `welcome`, Not now in `first-day-ending-question-time` and the bet above the result in `ludo-won`. In `widget-history-focused`, the first visible drawing is from 31 May. After loading the last page, scroll to 12 May. The sample uses retry buttons in place of the images.
+* At the same size, check the last card in `questions-partial`, the February memory in `memories-cards`, the full note in `memory-detail` and both entries in `memories-map-cluster`. In `visit-editor-full`, read each date label above its picker. Switch back to standard text and check both labels beside their dates.
 
 ## What to look for in a recording
 
