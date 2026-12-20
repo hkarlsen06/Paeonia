@@ -6,21 +6,19 @@ import UIKit
 /// copy is capped at the size of a compressed daily photo.
 struct DailyDecodedPhoto<Content: View, Failure: View>: View {
     let data: Data
-    /// Room kept while decoding, so the layout does not jump when the photo arrives.
-    let reservedHeight: CGFloat
-    @ViewBuilder let content: (UIImage) -> Content
+    /// Keep the preview and its controls in place. Only the image is
+    /// missing while a new set of bytes is being decoded.
+    @ViewBuilder let content: (UIImage?) -> Content
     @ViewBuilder let failure: () -> Failure
 
     @State private var load = ImageLoad<Data>.loading
 
     var body: some View {
         Group {
-            if let image = load.image(for: data) {
-                content(image)
-            } else if load.hasFailed(for: data) {
+            if load.hasFailed(for: data) {
                 failure()
             } else {
-                Color.clear.frame(height: reservedHeight)
+                content(load.image(for: data))
             }
         }
         // The bytes themselves are the id. Comparing them is a fast memory compare,

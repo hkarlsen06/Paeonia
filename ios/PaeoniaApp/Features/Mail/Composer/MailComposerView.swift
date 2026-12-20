@@ -166,6 +166,7 @@ struct MailComposerView: View {
         case .photo:
             MailPhotoStep(
                 photo: composer.photo,
+                picked: composer.draft?.content.photo,
                 storedPhotoID: composer.draft?.content.storedPhotoID,
                 letterID: composer.draft?.changing,
                 isMissing: composer.isPhotoMissing,

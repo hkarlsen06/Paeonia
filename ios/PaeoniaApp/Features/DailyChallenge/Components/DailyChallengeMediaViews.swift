@@ -95,7 +95,7 @@ struct DailySendingAnswerView: View {
                 DailyVoicePlaybackView(source: .data(mediaData), fallbackDurationMs: voiceDurationMs)
             }
         } else if let mediaData {
-            DailyDecodedPhoto(data: mediaData, reservedHeight: 220) { uiImage in
+            DailyDecodedPhoto(data: mediaData) { uiImage in
                 // Sized by the rectangle, with the photo as a clipped overlay — so a
                 // `scaledToFill` photo crops within these bounds rather than widening the
                 // card (same reason as `DailyAnswerImageView`).
@@ -104,15 +104,21 @@ struct DailySendingAnswerView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 220)
                     .overlay {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
+                        if let uiImage {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFill()
+                                .accessibilityHidden(true)
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
                     .onTapGesture {
+                        guard let uiImage else { return }
                         imageViewerSelection = PaeoniaImageViewerSelection(image: uiImage)
                     }
+                    .allowsHitTesting(uiImage != nil)
+                    .accessibilityHidden(uiImage == nil)
                     .accessibilityLabel(Text(.dailyChallengePhotoAnswerAccessibility))
                     .accessibilityAddTraits(.isButton)
             } failure: {

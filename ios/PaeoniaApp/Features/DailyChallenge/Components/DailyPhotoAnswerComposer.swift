@@ -24,7 +24,7 @@ struct DailyPhotoAnswerComposer: View {
     var body: some View {
         Group {
             if let imageData {
-                DailyDecodedPhoto(data: imageData, reservedHeight: isCompact ? 44 : previewHeight) { image in
+                DailyDecodedPhoto(data: imageData) { image in
                     // With Reduce Motion the two sizes crossfade instead of resizing.
                     stagedPhoto(image).id(reduceMotion && isCompact)
                 } failure: {
@@ -43,7 +43,7 @@ struct DailyPhotoAnswerComposer: View {
 
     /// One layout for both sizes, so the photo keeps its identity and resizes with the
     /// keyboard instead of being swapped for a thumbnail.
-    private func stagedPhoto(_ image: UIImage) -> some View {
+    private func stagedPhoto(_ image: UIImage?) -> some View {
         let layout = isCompact
             ? AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
             : AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
@@ -62,18 +62,24 @@ struct DailyPhotoAnswerComposer: View {
         }
     }
 
-    private func photo(_ image: UIImage) -> some View {
-        Button { show(image) } label: {
+    private func photo(_ image: UIImage?) -> some View {
+        Button {
+            if let image { show(image) }
+        } label: {
             Rectangle()
                 .fill(colors.control)
                 .frame(width: isCompact ? 44 : nil, height: isCompact ? 44 : previewHeight)
                 .overlay {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .accessibilityHidden(true)
+                    }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: isCompact ? PaeoniaRadius.radius8 : PaeoniaRadius.radius12))
                 .dailyRevealMorphPart(.answerPhoto)
         }
         .buttonStyle(.plain)
+        .disabled(image == nil)
         .accessibilityLabel(Text(.dailyChallengePhotoAnswerAccessibility))
         // Faded rather than removed, so it stays on the corner of the shrinking photo.
         .overlay(alignment: .topTrailing) {

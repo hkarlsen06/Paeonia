@@ -111,6 +111,7 @@ struct MailNoteEditor: View {
 /// `photo` is already compressed, and decodes again only when it changes.
 struct MailPhotoStep: View {
     let photo: Data?
+    let picked: LetterPhoto?
     /// The photo a sent letter being changed already has, shown until it is replaced or removed.
     let storedPhotoID: UUID?
     let letterID: UUID?
@@ -119,12 +120,23 @@ struct MailPhotoStep: View {
     @Binding var item: PhotosPickerItem?
     let onPick: (Data?) async -> Void
     let onRemove: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isPicking: Bool { isPreparing || item != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             Text(.mailComposerPhotoOptional)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
+            // Keep the picker where it was tapped. The destructive action
+            // should never take its place while the Photos sheet slides away.
+            PhotosPicker(selection: $item, matching: .images) {
+                Text(photo == nil && storedPhotoID == nil ? .mailComposerPhotoChoose : .mailComposerPhotoChange)
+            }
+            .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isPicking))
+            .disabled(isPicking)
+            .accessibilityIdentifier("mail.composer.photo")
             preview
             if photo != nil || storedPhotoID != nil || isMissing {
                 Button(role: .destructive) {
@@ -134,15 +146,10 @@ struct MailPhotoStep: View {
                     Text(.mailComposerPhotoRemove)
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
-                .disabled(isPreparing)
+                .disabled(isPicking)
             }
-            PhotosPicker(selection: $item, matching: .images) {
-                Text(photo == nil && storedPhotoID == nil ? .mailComposerPhotoChoose : .mailComposerPhotoChange)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .disabled(isPreparing)
-            .accessibilityIdentifier("mail.composer.photo")
         }
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: picked?.id ?? storedPhotoID)
         .task(id: item) {
             guard let item else { return }
             let data = try? await item.loadTransferable(type: Data.self)
@@ -155,15 +162,19 @@ struct MailPhotoStep: View {
 
     @ViewBuilder
     private var preview: some View {
-        if isPreparing {
-            PaeoniaLoadingState { ProgressView() }
-                .frame(maxWidth: .infinity, minHeight: 120)
-        } else if let photo {
-            DailyDecodedPhoto(data: photo, reservedHeight: 120) { image in
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
+        if let photo, let picked, picked.width > 0, picked.height > 0 {
+            let size = CGSize(width: picked.width, height: picked.height)
+            DailyDecodedPhoto(data: photo) { image in
+                Color.clear
+                    .aspectRatio(size, contentMode: .fit)
+                    .overlay {
+                        if let image {
+                            Image(uiImage: image).resizable().scaledToFit()
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(.mailReaderPhoto))
             } failure: {
                 missingPhoto
