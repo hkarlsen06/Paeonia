@@ -152,30 +152,9 @@ struct HomeMapPairShape {
 struct HomeMapCouple {
     let current: LocationPoint
     let partner: LocationPoint
-    let currentCoordinate: CLLocationCoordinate2D
-    let partnerCoordinate: CLLocationCoordinate2D
+    let locations: HomeMapLocations
     let partnerWasStaleAtLastRefresh: Bool
-    /// Cached once per coordinate pair so 120 Hz camera ticks never allocate `CLLocation` objects.
-    let isNear: Bool
 
-    init(
-        current: LocationPoint,
-        partner: LocationPoint,
-        currentCoordinate: CLLocationCoordinate2D,
-        partnerCoordinate: CLLocationCoordinate2D,
-        partnerWasStaleAtLastRefresh: Bool
-    ) {
-        self.current = current
-        self.partner = partner
-        self.currentCoordinate = currentCoordinate
-        self.partnerCoordinate = partnerCoordinate
-        self.partnerWasStaleAtLastRefresh = partnerWasStaleAtLastRefresh
-        self.isNear = CLLocation(latitude: currentCoordinate.latitude, longitude: currentCoordinate.longitude)
-            .distance(from: CLLocation(latitude: partnerCoordinate.latitude, longitude: partnerCoordinate.longitude))
-            < CoupleMapFraming.minimumSpanMeters / CoupleMapFraming.paddingFactor
-    }
-
-    /// Close enough that the map shows one city, so both avatars sit side by side in the middle.
     /// Within a stone's throw on fresh places. A place from a day ago or more says nothing about now,
     /// so it never reads as together.
     func isTogether(at now: Date) -> Bool {
@@ -187,6 +166,10 @@ struct HomeMapCouple {
             ) == .stale
         )
     }
+
+    /// The location pair caches the city view decision so a camera tick
+    /// does not measure the distance again.
+    var isNear: Bool { locations.isNear }
 }
 
 /// The screen the page sits in, in the scroll content's coordinates, which start at the top
@@ -340,9 +323,7 @@ struct HomeMapMetrics {
 extension HomeMapLayout {
     func places(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Places {
         HomeMapLibreView.Places(
-            current: couple.currentCoordinate,
-            partner: couple.partnerCoordinate,
-            isNear: couple.isNear,
+            locations: couple.locations,
             framedBox: metrics.framedBox.offsetBy(dx: metrics.screen.mapBleed.width, dy: metrics.screen.mapBleed.height)
         )
     }

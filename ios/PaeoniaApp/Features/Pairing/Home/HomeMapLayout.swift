@@ -68,8 +68,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         return HomeMapCouple(
             current: current,
             partner: partner,
-            currentCoordinate: mapLocations?.current ?? current.coordinate,
-            partnerCoordinate: mapLocations?.partner ?? partner.coordinate,
+            locations: mapLocations ?? HomeMapLocations(current: current.coordinate, partner: partner.coordinate),
             partnerWasStaleAtLastRefresh: wasStale
         )
     }
@@ -300,11 +299,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // Finish the intro on its original pair. Retargeting its origin halfway
         // through a turn would move the map and the portraits in one frame.
         if let projection = mapProjection, projection.introProgress > 0, projection.introProgress < 1 { return }
-        let latest = HomeMapLocations(
-            current: current.coordinate,
-            partner: partner.coordinate
+        mapLocations = HomeMapLocations(
+            current: current.coordinate, partner: partner.coordinate, previous: mapLocations
         )
-        mapLocations = mapLocations?.retainingNearbyLocations(from: latest) ?? latest
     }
 }
 
@@ -350,7 +347,7 @@ extension HomeMapLayout {
         let markers = HomeMapMarkers(points: landingPoints(couple, metrics), heart: couple.isNear ? 1 : 0)
         let target = HomeMapFrame(framing(couple, metrics), markers: markers)
         let key = HomeMapLibreView.FramingKey(
-            current: couple.currentCoordinate, partner: couple.partnerCoordinate, box: metrics.framedBox,
+            current: couple.locations.current, partner: couple.locations.partner, box: metrics.framedBox,
             size: screen.mapViewSize, avatarSize: avatarSize, landing: markers.points
         )
         return HomeAppleMap(

@@ -35,9 +35,10 @@ struct HomeMapLibreView: UIViewRepresentable {
     @Environment(\.callScreenCoversApp) private var callScreenCoversApp
 
     struct Places {
-        let current: CLLocationCoordinate2D
-        let partner: CLLocationCoordinate2D
-        let isNear: Bool
+        let locations: HomeMapLocations
+        var current: CLLocationCoordinate2D { locations.current }
+        var partner: CLLocationCoordinate2D { locations.partner }
+        var isNear: Bool { locations.isNear }
         /// Where the couple should sit, in the map view's own coordinates.
         let framedBox: CGRect
     }
@@ -94,14 +95,6 @@ struct HomeMapLibreView: UIViewRepresentable {
         coordinator.stopWatchingLoad()
     }
 
-    /// The framing for a map view of `size`.
-    static func framing(_ places: Places, in size: CGSize) -> Framing {
-        camera(
-            current: places.current, partner: places.partner, isNear: places.isNear,
-            area: places.framedBox, viewSize: size
-        )
-    }
-
     /// Zoomed far out, the tiles for that zoom carry only very simplified coastlines.
     /// Loading tiles up to three levels more detailed keeps them sharp. A city needs none.
     static func tileDetailShift(zoom: Double) -> Double {
@@ -134,19 +127,15 @@ struct HomeMapLibreView: UIViewRepresentable {
     /// don't fit `area` north up, the map turns only as far as it must. When the world is too
     /// small to bring them that close, they spread further. The midpoint between them lands
     /// in the middle of `area`.
-    static func camera(
-        current: CLLocationCoordinate2D,
-        partner: CLLocationCoordinate2D,
-        isNear: Bool,
-        area: CGRect,
-        viewSize: CGSize
-    ) -> Framing {
-        let (ownPoint, partnerPoint) = mercatorPair(current, partner)
-        let (zoom, direction) = isNear
+    static func framing(_ places: Places, in viewSize: CGSize) -> Framing {
+        let area = places.framedBox
+        let (ownPoint, partnerPoint) = mercatorPair(places.current, places.partner)
+        let (zoom, direction) = places.isNear
             ? (nearZoom, 0.0)
             : apartZoomAndDirection(
                 dx: Double(partnerPoint.x - ownPoint.x),
                 dy: Double(partnerPoint.y - ownPoint.y),
+                partnerEdge: places.locations.partnerEdge,
                 area: area,
                 viewSize: viewSize
             )
@@ -187,6 +176,7 @@ struct HomeMapLibreView: UIViewRepresentable {
     private static func apartZoomAndDirection(
         dx: Double,
         dy: Double,
+        partnerEdge: HorizontalEdge,
         area: CGRect,
         viewSize: CGSize
     ) -> (zoom: Double, direction: Double) {
@@ -196,29 +186,22 @@ struct HomeMapLibreView: UIViewRepresentable {
             let down = abs(-dx * sin(turn) + dy * cos(turn))
             return min(Double(area.width) / max(across, 1e-12), Double(area.height) / max(down, 1e-12))
         }
-        var direction = 0.0
         // MapLibre never shows past the poles, so the world is at least as tall as the view.
         let widest = max(512, Double(viewSize.height))
         // `apartSpacing` apart, never closer in than together and never wider than the world.
         var zoom = max(min(log2(apartSpacing / hypot(dx, dy) / 512), nearZoom), log2(widest / 512))
-        if log2(worldSize(turnedBy: 0) / 512) < zoom {
-            // They don't fit north up: the area is short, so a couple that lives mostly
-            // north and south of each other would stack. The map turns only as far as it
-            // must. How far the line between them leans from level, north up, from -90 to 90.
-            var lean = atan2(dx, -dy) * 180 / .pi - 90
-            while lean > 90 { lean -= 180 }
-            while lean <= -90 { lean += 180 }
-            let spacing = hypot(dx, dy) * 512 * pow(2, zoom)
-            let fraction = min(1, Double(area.height) / max(spacing, 1))
-            let mostLean = allowedLean(heightFraction: fraction)
-            if abs(lean) > mostLean {
-                direction = lean - (lean > 0 ? mostLean : -mostLean)
-            }
-            // At the widest zoom a pin can reach a side. Keep the same continuous turn
-            // and let the marker stop there. Turning all the way to level would need
-            // even more width and can rotate the map by almost 90° in one frame.
-            zoom = min(zoom, max(log2(worldSize(turnedBy: direction) / 512), log2(widest / 512)))
-        }
+        // In a short band the map can turn either way to bring the two
+        // places level. Use the same side of the map as the portraits.
+        let lean = (partnerEdge == .leading ? atan2(-dy, -dx) : atan2(dy, dx)) * 180 / .pi
+        // At city zoom the portrait spacing can exceed the distance between
+        // the map points. Keep using the space set aside for the portraits.
+        let spacing = max(apartSpacing, hypot(dx, dy) * 512 * pow(2, zoom))
+        let mostLean = allowedLean(heightFraction: Double(area.height) / spacing)
+        let direction = copysign(max(0, abs(lean) - mostLean), lean)
+        // At the widest zoom a pin can reach a side. Keep the same continuous turn
+        // and let the marker stop there. Turning all the way to level would need
+        // even more width and can rotate the map by almost 90° in one frame.
+        zoom = min(zoom, max(log2(worldSize(turnedBy: direction) / 512), log2(widest / 512)))
         return (zoom, direction)
     }
 
@@ -226,8 +209,11 @@ struct HomeMapLibreView: UIViewRepresentable {
     /// little as the map returns north up. At 160 points of separation the
     /// turn stays below a degree per point and the gap stays about 144 points.
     private static func allowedLean(heightFraction: Double) -> Double {
-        let fit = asin(heightFraction) * 180 / .pi
         let limit = 90 - 135 * (1 - heightFraction)
+        // A short step across the meridian can take the chosen line just
+        // past vertical. Continue the same slope until the map is north up.
+        guard heightFraction < 1 else { return limit }
+        let fit = asin(heightFraction) * 180 / .pi
         // Round the corner between the two slopes over six degrees. An abrupt
         // change in zoom speed here is especially visible on a wide map.
         let width = min(6, 90 - limit)

@@ -52,7 +52,9 @@ extension HomeMapLayout {
             zoomChange: scale,
             turn: (start.direction - direction) * .pi / 180,
             around: HomeMapLibreView.midpoint(framing.own, framing.partner)
-        ) { fitted(separated($0, isNear: couple.isNear, in: metrics), in: metrics) }
+        ) {
+            fitted(separated($0, isNear: couple.isNear, in: metrics), in: metrics, edge: couple.locations.partnerEdge)
+        }
         return HomeMapMarkers(
             points: pinned.offsetBy(metrics.screen.mapBleed), heart: couple.isNear ? 1 : 0, scale: min(1, scale)
         )
@@ -73,7 +75,8 @@ extension HomeMapLayout {
     func landingPoints(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let framing = framing(couple, metrics)
         let places = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
-        return fitted(separated(places, isNear: couple.isNear, in: metrics), in: metrics)
+        let spaced = separated(places, isNear: couple.isNear, in: metrics)
+        return fitted(spaced, in: metrics, edge: couple.locations.partnerEdge)
     }
 
     /// Side by side in the middle of the open map, where the avatars wait while it loads.
@@ -88,7 +91,7 @@ extension HomeMapLayout {
         )
         let center = CGPoint(x: near.framedBox.midX, y: near.framedBox.midY)
         let together = separated(HomeMapAvatarPoints(own: center, partner: center), isNear: true, in: near)
-        return fitted(together, in: near)
+        return fitted(together, in: near, edge: .trailing)
     }
 
     /// The middles of the portraits in the row of avatars without a map, in the page's
@@ -105,7 +108,9 @@ extension HomeMapLayout {
     }
 
     /// Clamping to the map can bring markers together. Keep their complete content apart.
-    func fitted(_ points: HomeMapAvatarPoints, in metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
+    private func fitted(
+        _ points: HomeMapAvatarPoints, in metrics: HomeMapMetrics, edge: HorizontalEdge
+    ) -> HomeMapAvatarPoints {
         let kept = points.kept(inside: metrics.avatarBounds)
         let horizontal = 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
         let vertical = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
@@ -120,7 +125,7 @@ extension HomeMapLayout {
             max((kept.own.x + kept.partner.x) / 2, metrics.avatarBounds.minX + half),
             metrics.avatarBounds.maxX - half
         )
-        let direction: CGFloat = points.partnerOuterEdge == .trailing ? 1 : -1
+        let direction: CGFloat = edge == .trailing ? 1 : -1
         return HomeMapAvatarPoints(
             own: CGPoint(x: kept.own.x + (middle - direction * half - kept.own.x) * clearance, y: kept.own.y),
             partner: CGPoint(

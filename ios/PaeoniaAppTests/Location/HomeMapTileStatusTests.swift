@@ -143,14 +143,7 @@ struct HomeMapTileStatusTests {
         }
         let coordinator = HomeMapLibreView.Coordinator()
         let map = MLNMapView(frame: .zero, styleURL: HomeMapLibreView.styleURL)
-        coordinator.parent = HomeMapLibreView(
-            places: HomeMapLibreView.Places(
-                current: CLLocationCoordinate2D(latitude: 0, longitude: 0),
-                partner: CLLocationCoordinate2D(latitude: 1, longitude: 1),
-                isNear: false, framedBox: .zero
-            ),
-            avatarSize: 60, tiles: status, pinnedMarkers: { _, _, _ in nil }, onProjection: { _ in }
-        )
+        coordinator.parent = mapView(tiles: status)
         defer {
             finishFirst?.resume()
             coordinator.stopWatchingLoad()
@@ -171,6 +164,17 @@ struct HomeMapTileStatusTests {
 
         #expect(checks == 2)
         #expect(status.tiles == .available)
+    }
+
+    private func mapView(tiles: HomeMapTileStatus) -> HomeMapLibreView {
+        let locations = HomeMapLocations(
+            current: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+            partner: CLLocationCoordinate2D(latitude: 1, longitude: 1)
+        )
+        return HomeMapLibreView(
+            places: HomeMapLibreView.Places(locations: locations, framedBox: .zero),
+            avatarSize: 60, tiles: tiles, pinnedMarkers: { _, _, _ in nil }, onProjection: { _ in }
+        )
     }
 
     @Test(arguments: [200, 503])
