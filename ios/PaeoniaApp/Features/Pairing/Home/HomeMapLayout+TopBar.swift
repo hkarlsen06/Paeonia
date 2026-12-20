@@ -1,6 +1,29 @@
 import SwiftUI
 
 extension HomeMapLayout {
+    static var headerHeight: CGFloat {
+        PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
+    }
+
+    /// The system edge snaps to the height of the extra distance line.
+    /// Measure the full bar, then reveal the line and its material together.
+    @ViewBuilder
+    func scrollingBar(_ couple: HomeMapCouple?, topInset: CGFloat, atTop: Bool) -> some View {
+        let bar = topBar(couple, topInset: topInset)
+        if dynamicTypeSize.isAccessibilitySize {
+            bar
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: topBarHeight, alignment: .top)
+                // The streak can extend above the row into the top inset.
+                .mask { Rectangle().padding(.top, -topInset) }
+                .background(.ultraThinMaterial.opacity(atTop ? 0 : 1), ignoresSafeAreaEdges: .top)
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: atTop)
+                .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: topBarHeight)
+        } else {
+            bar
+        }
+    }
+
     func topBar(_ couple: HomeMapCouple?, topInset: CGFloat = PaeoniaSpacing.space8) -> some View {
         let topPadding = max(0, PaeoniaSpacing.space8 - topInset)
         let distanceHeight = topBarHeight - topPadding - Self.headerHeight - PaeoniaSpacing.space8

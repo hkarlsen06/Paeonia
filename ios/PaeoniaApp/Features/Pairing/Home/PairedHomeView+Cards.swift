@@ -102,10 +102,17 @@ extension PairedHomeView {
         .transition(.opacity)
     }
 
+    /// Let a swipe finish before removing the card. The presence chip
+    /// still uses the current status while the scroll view slows down.
+    var homeGame: (any GameHubModel)? {
+        if let scrollingGame { return games?.game(scrollingGame) }
+        return games?.partnerGame
+    }
+
     /// Only the game the partner opened last. Whose turn it is belongs on the Games tab.
     @ViewBuilder
     var partnerGameCard: some View {
-        if let card = partnerGameView, let kind = games?.partnerGame?.kind {
+        if let card = partnerGameView, let kind = homeGame?.kind {
             card
                 .id(kind)
                 .transition(.opacity)
@@ -113,7 +120,7 @@ extension PairedHomeView {
     }
 
     var partnerGameView: AnyView? {
-        guard let games, let game = games.partnerGame else { return nil }
+        guard let games, let game = homeGame else { return nil }
         return game.card(games.cardContext(for: game.kind, isOnHub: false), open: onOpenGame)
     }
 

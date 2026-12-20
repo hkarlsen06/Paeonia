@@ -79,23 +79,23 @@ extension PairedHomeView {
         if let lead, lead.leadsDailyQuestion == beforeQuestion {
             // A new lead is a new view, so the old one leaves and the new one arrives with
             // the transition instead of one view swapping its content.
-            popUpSlot(lead)
+            popUpSlot(lead, transition: lead == .partnerGame && !reduceMotion ? .leadingGame : .homePopUpSlot)
                 .id(lead)
         }
     }
 
     /// The pop-up cards under the tiles.
     func laterPopUps(_ popUps: [HomePopUpCard]) -> some View {
-        ForEach(popUps, id: \.self, content: popUpSlot)
+        ForEach(popUps, id: \.self) { popUpSlot($0) }
     }
 
     /// The card in one view of its own. A card is a conditional view, and on one of those
     /// the transition would reach the views inside it, whose own fade then wins.
-    private func popUpSlot(_ card: HomePopUpCard) -> some View {
+    private func popUpSlot(_ card: HomePopUpCard, transition: AnyTransition = .homePopUpSlot) -> some View {
         VStack(spacing: 0) {
             popUpCard(card)
         }
-        .transition(.homePopUpSlot)
+        .transition(transition)
     }
 
     @ViewBuilder
@@ -104,7 +104,9 @@ extension PairedHomeView {
         switch card {
         case .accessNotice: accessNoticeCard
         case .streakSave: streakSaveCard
-        case .partnerGame: partnerGameCard
+        case .partnerGame:
+            partnerGameCard
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gameHeight = $0 }
         case .unreadChats: unreadChatsCard
         case .anniversaryRecap: anniversaryRecapCard
         case .waitingMail: waitingMailCard
@@ -116,6 +118,15 @@ extension PairedHomeView {
 }
 
 extension AnyTransition {
+    /// Undo the scroll adjustment for the outgoing card alone. Its bottom
+    /// edge stays just above the envelope as the map appears behind it.
+    fileprivate static let leadingGame = AnyTransition.asymmetric(
+        insertion: .homePopUpSlot,
+        removal: .modifier(active: DepartingGame(removed: true), identity: DepartingGame(removed: false))
+            .combined(with: .opacity)
+            .animation(PaeoniaMotion.stateChange)
+    )
+
     /// A pop-up card that takes the lead leaves the footer under the tiles and shows up
     /// above them, in a different stack. Flying it there pulls it across the tiles. It
     /// fades out early in the page's glide, and fades in late, once the cards gliding past
@@ -123,6 +134,22 @@ extension AnyTransition {
     fileprivate static let homePopUpSlot = AnyTransition.modifier(
         active: PartialFade(progress: 0, start: 0.7), identity: PartialFade(progress: 1, start: 0.7)
     )
+}
+
+extension EnvironmentValues {
+    @Entry var homeGameScroll: CGFloat = 0
+}
+
+private struct DepartingGame: ViewModifier {
+    // The person can scroll after the transition is installed.
+    @Environment(\.homeGameScroll) private var scroll
+    let removed: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: removed ? -scroll : 0)
+            .transaction { $0.animation = nil }
+    }
 }
 
 /// Fully clear until the animation passes `start`, then fully shown at its end. Going the

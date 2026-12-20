@@ -23,6 +23,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// map fills the screen. Nil puts the cards under the map, as on the phone.
     var cardsColumnWidth: CGFloat?
     let leavesRoomForCards: Bool
+    let gameLeft: Bool
+    @Binding var mapIsVisible: Bool
     /// The bar's row, which places what the map shows in the bar, if anything, between its buttons.
     @ViewBuilder let header: (AnyView?) -> Header
     @ViewBuilder let sheet: Sheet
@@ -40,6 +42,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isAtTop = true
     @State var topBarHeight = Self.headerHeight
+    @State private var scrollingBarHeight: CGFloat?
     @State var compass = PartnerCompass()
     @State private var flights = HeartFlights()
     /// Changes on every frame the camera moves, so only the views that place things on the
@@ -72,11 +75,14 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
+        // A distance change can arrive during a swipe. The bar can update
+        // now, but wait to resize the offscreen map until scrolling stops.
+        let barHeight = mapIsVisible ? topBarHeight : scrollingBarHeight ?? topBarHeight
+        return GeometryReader { geo in
             let couple = couple
             let screen = HomeMapScreen(
                 geo: geo,
-                additionalHeaderHeight: max(topBarHeight - Self.headerHeight, 0),
+                additionalHeaderHeight: max(barHeight - Self.headerHeight, 0),
                 cardsColumnEnd: cardsColumnWidth
             )
             // The first sizing pass has zero width, a sliver at the leading edge. Build the
@@ -94,7 +100,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // A taller note, a status pill or an extra line of large text can change the
         // minimum map height without a new location or a card arriving.
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: markerMeasurements)
-        .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: topBarHeight)
+        .animation(reduceMotion || !mapIsVisible ? nil : PaeoniaMotion.homeLayoutChange, value: barHeight)
+        .modifier(HomeMapReading(gameLeft: gameLeft, barHeight: barHeight, mapIsVisible: mapIsVisible))
         // A note's keyboard belongs to its clear cover, so Home's map and cards stay in place
         // behind it. No other keyboard is ignored. Ignoring one also drops the tab bar's inset,
         // and Home came back from a sheet's keyboard with that inset gone and its last cards
@@ -150,6 +157,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         .refreshable {
             await onRefresh()
         }
+        .onScrollPhaseChange { previous, phase in
+            if previous == .idle { scrollingBarHeight = topBarHeight }
+            if phase == .idle { scrollingBarHeight = nil }
+        }
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top <= 1
         } action: { _, atTop in
@@ -161,9 +172,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // Without a map, the page reserves the header's space itself.
         .ignoresSafeArea(edges: .top)
         // Like a navigation bar: no glass at rest over the map, glass as soon as Home scrolls.
-        .scrollEdgeEffectHidden(isAtTop, for: .top)
+        .scrollEdgeEffectHidden(isAtTop || dynamicTypeSize.isAccessibilitySize, for: .top)
         .safeAreaBar(edge: .top) {
-            topBar(couple, topInset: screen.topInset)
+            scrollingBar(couple, topInset: screen.topInset, atTop: isAtTop)
         }
         .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
     }
@@ -172,6 +183,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     private func page(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
         HomeMapPageLayout(fillHeight: reservesMapSpace ? screen.fillHeight : nil, reservesRows: leavesRoomForCards) {
             top(couple, screen)
+                .onScrollVisibilityChange(threshold: 0.01) { visible in
+                    if scrollingBarHeight != nil { scrollingBarHeight = topBarHeight }
+                    mapIsVisible = visible
+                }
             VStack(spacing: 0) {
                 if !reservesMapSpace {
                     noMapNotice
@@ -455,10 +470,6 @@ extension HomeMapLayout {
     /// Not once the relationship has ended, since no map will come.
     var showsMapPreview: Bool {
         !reservesMapSpace && mapState != .partnerUnknown(.relationshipEnded)
-    }
-
-    static var headerHeight: CGFloat {
-        PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
     }
 
     /// The heart between the avatars in the row, with the hearts flying from one to the other.

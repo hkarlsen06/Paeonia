@@ -80,6 +80,10 @@ struct PairedHomeView: View {
     var isCovered: Bool { headerUnderSheet != nil }
     /// Keep the reader's layout and card order through tracking, scrolling and deceleration.
     @State private var reading: HomeReadingPosition?
+    @State private var mapIsVisible = true
+    @State var scrollingGame: GameKind?
+    @State var gameHeight: CGFloat = 0
+    @State private var gameScroll: CGFloat = 0
     @State var visitMemoryForm: VisitMemoryForm?
     /// The time the visit card is worked out for (`visitClock`).
     @State var visitNow = Date()
@@ -159,7 +163,12 @@ extension PairedHomeView {
         .onPreferenceChange(HomeIsCoveredKey.self) { covered in
             headerUnderSheet = covered ? usesMapHeader : nil
         }
-        .onScrollPhaseChange { _, phase, context in
+        .onScrollPhaseChange { previous, phase, context in
+            if previous == .idle {
+                scrollingGame = games?.partnerGame?.kind
+                if scrollingGame != nil { gameScroll = 0 }
+            }
+            if phase == .idle { releaseGame(context.geometry, usesMapHeader: usesMapHeader) }
             let anchor = context.geometry.readingAnchor
             if phase == .idle, anchor == nil {
                 reading = nil
@@ -177,6 +186,18 @@ extension PairedHomeView {
         }
     }
 
+    /// If the map still peeks out above the game, let it glide with the cards.
+    /// Once out of view it can replace the game behind its last visible button.
+    private func releaseGame(_ geometry: ScrollGeometry, usesMapHeader: Bool) {
+        guard scrollingGame != nil else { return }
+        scrollingGame = nil
+        guard usesMapHeader, !mapIsVisible || mapCardsColumnWidth != nil, gameHeight > 0 else { return }
+        let offset = geometry.contentOffset.y + geometry.contentInsets.top
+        let height = gameHeight + PaeoniaSpacing.space16
+        let isOversized = height > geometry.containerSize.height
+        gameScroll = offset >= height || isOversized ? min(height, max(0, offset)) : 0
+    }
+
     /// Keep the map at its natural minimum and the tiles at the foot of the
     /// screen until the rows between them have their first data.
     private var leavesRoomForCards: Bool {
@@ -186,6 +207,10 @@ extension PairedHomeView {
     private var mapHeaderContent: some View {
         let cards = cardLayout
         let lead = cards.popUps.lead
+        let gameLeft = reading?.popUps.first == .partnerGame && lead == nil && gameScroll > 0
+        // When the card is taller than the screen, returning to the top
+        // may take up only part of its height. Close the rest from there.
+        let remaining = gameLeft ? max(0, gameHeight + PaeoniaSpacing.space16 - gameScroll) : 0
         return HomeMapLayout(
             mapState: locationMapState,
             partnerName: partnerName,
@@ -196,7 +221,9 @@ extension PairedHomeView {
             onPromptCurrentLocation: onPromptCurrentLocation,
             onRefresh: onRefresh,
             cardsColumnWidth: mapCardsColumnWidth,
-            leavesRoomForCards: cards.leavesRoomForCards
+            leavesRoomForCards: cards.leavesRoomForCards,
+            gameLeft: gameLeft,
+            mapIsVisible: $mapIsVisible
         ) { place in
             mapBarRow(place)
         } sheet: {
@@ -205,6 +232,7 @@ extension PairedHomeView {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 leadPopUp(lead, beforeQuestion: true)
                 dailyPromptCard
+                    .padding(.top, remaining)
                 leadPopUp(lead, beforeQuestion: false)
                 callPlanRow
                 milestoneAndWidget
@@ -227,7 +255,20 @@ extension PairedHomeView {
                 movedVisitCard
             }
         }
-        // On the whole page, so the map and the avatars move with a card that changes height.
+        // A game that disappears above the reader fades at its old position.
+        // Moving the rest of the page as well would move the question twice.
+        .environment(\.homeGameScroll, gameScroll)
+        .onChange(of: lead) {
+            if lead == .partnerGame { gameScroll = 0 }
+        }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top <= 1
+        } action: { _, atTop in
+            if atTop && gameLeft {
+                withAnimation(cardAnimation) { reading = nil }
+            }
+        }
+        .transaction(value: lead) { if gameLeft { $0.animation = nil } }
         .animation(cardAnimation, value: cards)
     }
 
@@ -296,7 +337,7 @@ extension PairedHomeView {
             hasDeferredGift: deferredGift != nil,
             accessNotice: shownAccessNotice,
             streakSaveDeadline: shownStreakSaveDeadline,
-            partnerGame: games?.partnerGame?.kind,
+            partnerGame: homeGame?.kind,
             lookBack: lookBack?.item,
             firstSteps: firstSteps,
             dailyCard: dailyChallengeCardState,

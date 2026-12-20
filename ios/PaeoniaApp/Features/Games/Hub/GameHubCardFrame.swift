@@ -44,7 +44,9 @@ struct GameHubCardFrame<Artwork: View, Badge: View, Extras: View>: View {
 
     @ViewBuilder
     private var partnerHereChip: some View {
-        if context.partnerIsHere {
+        // On Home a departing game can stay until the swipe ends. Clear
+        // the badge now without moving the card under the person's finger.
+        if context.partnerIsHere || !context.isOnHub {
             Label {
                 Text(.gamesPartnerHereNow(context.partnerName))
                     .font(PaeoniaTypography.caption.weight(.bold))
@@ -58,6 +60,8 @@ struct GameHubCardFrame<Artwork: View, Badge: View, Extras: View>: View {
             .padding(.vertical, PaeoniaSpacing.space8)
             .background(.paeoniaPresence, in: Capsule())
             .padding(.bottom, PaeoniaSpacing.space4)
+            .opacity(context.partnerIsHere ? 1 : 0)
+            .accessibilityHidden(!context.partnerIsHere)
         }
     }
 }
