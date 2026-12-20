@@ -26,33 +26,13 @@ struct PrivateTopicConsentSheet: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
-        GeometryReader { proxy in
-            content(minHeight: proxy.size.height)
-        }
-        .background(.paeoniaBackgroundPrimary)
-        .preferredColorScheme(.dark)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(viewModel.isSavingPrivateTopicsConsent)
-        .paeoniaBanner(bannerCenter)
-    }
-
-    private func content(minHeight: CGFloat) -> some View {
-        ScrollView {
-            VStack(spacing: PaeoniaSpacing.space24) {
-                Spacer(minLength: PaeoniaSpacing.space24)
-                message
-                Spacer(minLength: PaeoniaSpacing.space32)
-                actions
-            }
-            .frame(maxWidth: .infinity)
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space24)
-            .frame(minHeight: minHeight)
-            .paeoniaReadableWidth()
-        }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
+        PaeoniaPrimerLayout(maxWidth: PaeoniaSpacing.readableContentWidth, message: message, actions: actions)
+            .background(.paeoniaBackgroundPrimary)
+            .preferredColorScheme(.dark)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .interactiveDismissDisabled(viewModel.isSavingPrivateTopicsConsent)
+            .paeoniaBanner(bannerCenter)
     }
 
     private var message: some View {

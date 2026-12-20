@@ -47,20 +47,18 @@ struct StreakRestoreView: View {
     }
 
     private var restoreOffer: some View {
-        GeometryReader { proxy in
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                restoreOfferContent(now: context.date, visibleHeight: proxy.size.height)
-            }
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            restoreOfferContent(now: context.date)
         }
     }
 
-    private func restoreOfferContent(now: Date, visibleHeight: CGFloat) -> some View {
+    private func restoreOfferContent(now: Date) -> some View {
         // Once the deadline passes there is nothing left to buy, so the countdown and
         // the buy button give way to a calm note. The flame stays in the same place in
         // the stack so it does not replay its drain.
         let hasEnded = StreakRestoreDeadlineState.resolve(deadline: restoreDeadline, now: now).blocksPurchase
 
-        return ScrollView {
+        return PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth, fillsHeight: true) {
             VStack(spacing: PaeoniaSpacing.space24) {
                 if !hasEnded {
                     deadlineCountdown(now: now)
@@ -90,10 +88,7 @@ struct StreakRestoreView: View {
 
                 actions(hasEnded: hasEnded)
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space32)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-            .frame(maxWidth: .infinity, minHeight: visibleHeight)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)

@@ -42,7 +42,7 @@ struct ReportAndLeaveView: View {
     var body: some View {
         @Bindable var viewModel = viewModel
 
-        ScrollView {
+        PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 reportScope
 
@@ -69,10 +69,8 @@ struct ReportAndLeaveView: View {
                 .disabled(!viewModel.canSubmit)
             }
             .disabled(viewModel.isFormLocked)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space40)
-            .paeoniaReadableWidth(alignment: .leading)
         }
         // A reason that may need emergency help adds a line to the card. Animating the whole
         // page moves the card's edge and everything below it with that line.

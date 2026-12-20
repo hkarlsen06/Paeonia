@@ -38,7 +38,7 @@ struct PrivacySafetyView: View {
     }
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 privacyRequestsSection
 
@@ -54,10 +54,8 @@ struct PrivacySafetyView: View {
                     safetySection(partnerUserID: partnerUserID)
                 }
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space40)
-            .paeoniaReadableWidth(alignment: .leading)
             // The download card changes height between phases. Animating here moves
             // the card's edge and the sections below with its content.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: dataExport.phase.withoutProgress)

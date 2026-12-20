@@ -49,7 +49,7 @@ struct TopicRoundPicker: View {
         let edge: Edge.Set = below ? .bottom : .top
         let depth = below ? bounds.maxY - bubble.minY : bubble.maxY - bounds.minY
         let room = bubble.intersects(bounds) ? min(bounds.height * 0.4, depth + PaeoniaSpacing.space12) : 0
-        return ScrollView {
+        return PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 Text(.topicsRoundPickerMessage)
                     .font(PaeoniaTypography.body)
@@ -57,10 +57,8 @@ struct TopicRoundPicker: View {
                     .fixedSize(horizontal: false, vertical: true)
                 content
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space16)
             .padding(edge, dynamicTypeSize.isAccessibilitySize ? 0 : room)
-            .paeoniaReadableWidth()
         }
         // At large sizes keep the single column completely clear of the floating call.
         .padding(edge, dynamicTypeSize.isAccessibilitySize ? room : 0)

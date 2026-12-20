@@ -42,20 +42,15 @@ struct MailComposerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { proxy in
-                ScrollView {
-                    stepContent
-                        .frame(width: max(0, min(proxy.widthInsideMargins, PaeoniaSpacing.readableContentWidth)))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .scrollBounceBehavior(.basedOnSize)
-                // A long template list or photo can be scrolled all the way
-                // down. Start the next step at its heading in the first frame.
-                .id(step)
-                .transition(.opacity)
+            PaeoniaReadableScroll {
+                stepContent.padding(.vertical, PaeoniaSpacing.screenTopSpacing)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize)
+            // A long template list or photo can be scrolled all the way
+            // down. Start the next step at its heading in the first frame.
+            .id(step)
+            .transition(.opacity)
             if step != .template {
                 actions
                     .paeoniaReadableWidth()
@@ -117,8 +112,6 @@ struct MailComposerView: View {
         .task { await mail.loadDeliveryOptions() }
     }
 
-    /// Measure wrapped text at the same width it gets in the scroll view.
-    /// Otherwise the last control can end up behind Back and Next.
     private var stepContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {

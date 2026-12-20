@@ -12,27 +12,12 @@ struct PartnerContactPrimerView: View {
     let onNotNow: () -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(spacing: PaeoniaSpacing.space24) {
-                    Spacer(minLength: PaeoniaSpacing.space24)
-                    message
-                    Spacer(minLength: PaeoniaSpacing.space32)
-                    actions
-                }
-                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                .contentMargins(for: .container, edges: .horizontal)
-                .padding(.vertical, PaeoniaSpacing.space24)
-                .frame(minHeight: proxy.size.height)
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(.paeoniaBackgroundPrimary)
-        .preferredColorScheme(.dark)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
-        .interactiveDismissDisabled()
+        PaeoniaPrimerLayout(message: message, actions: actions)
+            .background(.paeoniaBackgroundPrimary)
+            .preferredColorScheme(.dark)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .interactiveDismissDisabled()
     }
 
     private var message: some View {

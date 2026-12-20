@@ -35,10 +35,8 @@ struct MailReaderView: View {
     var body: some View {
         Group {
             if let letter = mail.letter(id: letterID) {
-                ScrollView {
+                PaeoniaReadableScroll {
                     content(letter)
-                        .contentMargins(for: .container, edges: .horizontal)
-                        .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
                 }
                 .scrollDisabled(openRequest != nil)
                 .scrollBounceBehavior(.basedOnSize)

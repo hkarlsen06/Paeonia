@@ -17,7 +17,7 @@ struct ProblemReportView: View {
     @FocusState private var isMessageFocused: Bool
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 composer
                 ProblemReportHistory(
@@ -30,10 +30,8 @@ struct ProblemReportView: View {
                 }
             }
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.reports)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space24)
-            .paeoniaReadableWidth(alignment: .leading)
         }
         .onScrollNearEnd { historyLimit.showMore(of: viewModel.reports?.count ?? 0) }
         .scrollBounceBehavior(.basedOnSize)

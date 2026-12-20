@@ -8,7 +8,7 @@ struct EncryptionSettingsGroups<Header: View, Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space32) {
                 header
                     .padding(.horizontal, PaeoniaSpacing.space16)
@@ -37,8 +37,6 @@ struct EncryptionSettingsGroups<Header: View, Content: View>: View {
             }
             .multilineTextAlignment(.leading)
             .padding(.vertical, PaeoniaSpacing.space24)
-            .contentMargins(for: .container, edges: .horizontal)
-            .paeoniaReadableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         // A sheet opened from a centered step still reads like Settings.
