@@ -9,6 +9,8 @@ struct BoardMarkEditorView: View {
 
     @State private var model: BoardMarkEditorModel
     @State private var isCompositionPresented = false
+    @AccessibilityPresentation(.controls) private var showsControls
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -67,9 +69,11 @@ struct BoardMarkEditorView: View {
 
                 canvas
 
-                if !dynamicTypeSize.isAccessibilitySize { compositionButton }
-
-                editButtons
+                if dynamicTypeSize.isAccessibilitySize {
+                    editButtons
+                } else {
+                    toolsBelowCanvas
+                }
 
                 if model.failure == .tooBig {
                     Text(.boardGamesMarkTooBig)
@@ -85,8 +89,26 @@ struct BoardMarkEditorView: View {
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space24)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsControls)
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// Assistive controls can appear after the sheet opens. Keep Undo and
+    /// Clear at the leading edge, with room beside them for the extra action.
+    private var toolsBelowCanvas: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space12) {
+                editButtons.fixedSize()
+                compositionButton
+            }
+            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight, alignment: .leading)
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                editButtons
+                    .frame(minHeight: PaeoniaSpacing.buttonHeight)
+                compositionButton
+            }
+        }
     }
 
     private var compositionButton: some View {
