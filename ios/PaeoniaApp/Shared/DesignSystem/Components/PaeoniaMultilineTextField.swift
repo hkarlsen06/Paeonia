@@ -16,16 +16,49 @@ struct PaeoniaMultilineTextField: View {
     let label: LocalizedStringResource
     var prompt: Text?
     var onReturn: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var fitsSmallerType = false
 
     var body: some View {
-        TextField(text: $text, prompt: prompt, axis: .vertical) {
-            Text(label)
+        FieldHeight {
+            TextField(text: $text, prompt: prompt, axis: .vertical) {
+                Text(label)
+            }
+            .accessibilityLabel(Text(label))
+            if fitsSmallerType {
+                sizingText.hidden().accessibilityHidden(true)
+            }
         }
-        .accessibilityLabel(Text(label))
+        .onChange(of: dynamicTypeSize) { old, new in fitsSmallerType = new < old }
         .onChange(of: text) { _, newText in
+            fitsSmallerType = false
             guard let onReturn, newText.contains(where: \.isNewline) else { return }
             text = newText.filter { !$0.isNewline }
             onReturn()
+        }
+    }
+
+    private var sizingText: Text {
+        if text.isEmpty { return prompt ?? Text(label) }
+        return Text(verbatim: text.last?.isNewline == true ? text + " " : text)
+    }
+
+    /// On a decrease in text size the native field can keep the old height
+    /// until the next edit. Fit the current lines at the field's own width.
+    /// The field stays mounted so the selection and keyboard survive.
+    private struct FieldHeight: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let field = subviews.first else { return .zero }
+            var size = field.sizeThatFits(proposal)
+            if subviews.count == 2 {
+                let lines = subviews[1].sizeThatFits(.init(width: size.width, height: nil))
+                size.height = min(size.height, lines.height)
+            }
+            return size
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .init(bounds.size))
         }
     }
 }
