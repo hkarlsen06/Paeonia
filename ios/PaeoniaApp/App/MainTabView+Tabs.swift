@@ -53,15 +53,15 @@ extension MainTabView {
     func content(for tab: MainTab) -> some View {
         switch tab {
         case .us:
-            usTab
+            MainTabUsRoot(root: self)
         case .questions:
-            questionsTab
+            MainTabQuestionsRoot(root: self)
         case .games:
-            gamesTab
+            MainTabGamesRoot(root: self)
         case .settings:
-            settingsTab
+            MainTabSettingsRoot(root: self)
         case .memories:
-            memoriesTab
+            MainTabMemoriesRoot(root: self)
         }
     }
 
@@ -83,7 +83,7 @@ extension MainTabView {
         }
     }
 
-    private var gamesTab: some View {
+    var gamesTab: some View {
         clearingGamesBadge(
             on: GamesRootView(viewModel: gamesViewModel, path: $gamesPath, tabBarVisibility: gameTabBarVisibility)
                 .gameChatPanel(
@@ -139,7 +139,7 @@ extension MainTabView {
         }
     }
 
-    private var memoriesTab: some View {
+    var memoriesTab: some View {
         NavigationStack(path: $memoriesPath) {
             MemoriesScreen(
                 currentUserID: identity.currentUserID,
@@ -153,7 +153,7 @@ extension MainTabView {
         }
     }
 
-    private var usTab: some View {
+    var usTab: some View {
         NavigationStack {
             // Home hides its navigation bar and draws the brand mark and streak in its
             // own header. Screens pushed from it keep their bar.
@@ -301,7 +301,7 @@ extension MainTabView {
         )
     }
 
-    private var questionsTab: some View {
+    var questionsTab: some View {
         NavigationStack(path: $questionsPath) {
             questionsContent
                 .searchToolbarButton(action: openSearch)
@@ -364,7 +364,7 @@ extension MainTabView {
         )
     }
 
-    private var settingsTab: some View {
+    var settingsTab: some View {
         NavigationStack {
             settingsView
                 .searchToolbarButton(action: openSearch)
@@ -415,4 +415,32 @@ extension MainTabView {
 struct StoryBadgeKey: Equatable {
     let stories: [Story]
     let partner: UUID?
+}
+
+/// Separate `View` boundaries for each tab so `@Observable` reads inside one tab
+/// register on that tab's AttributeGraph node instead of invalidating `MainTabView.body`
+/// and all four sibling tabs.
+private struct MainTabUsRoot: View {
+    let root: MainTabView
+    var body: some View { root.usTab }
+}
+
+private struct MainTabQuestionsRoot: View {
+    let root: MainTabView
+    var body: some View { root.questionsTab }
+}
+
+private struct MainTabGamesRoot: View {
+    let root: MainTabView
+    var body: some View { root.gamesTab }
+}
+
+private struct MainTabMemoriesRoot: View {
+    let root: MainTabView
+    var body: some View { root.memoriesTab }
+}
+
+private struct MainTabSettingsRoot: View {
+    let root: MainTabView
+    var body: some View { root.settingsTab }
 }

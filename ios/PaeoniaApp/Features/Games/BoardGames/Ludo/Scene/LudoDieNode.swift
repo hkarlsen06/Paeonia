@@ -16,7 +16,9 @@ final class LudoDieNode {
     /// The face on top when it last landed, or nil before the first roll.
     private(set) var shownFace: Int?
 
-    init(startsOnNearTray: Bool) {
+    private static var cachedHeartMesh: MeshResource?
+
+    init(startsOnNearTray: Bool, heartMeshData: LudoMeshData? = nil) {
         restsOnNearTray = startsOnNearTray
         restPosition = LudoWorld.dieRestPosition(isNear: startsOnNearTray)
         restOrientation = LudoDieFaces.orientation(showing: 1)
@@ -40,7 +42,7 @@ final class LudoDieNode {
         )
         body.components.set(DynamicLightShadowComponent(castsShadow: true))
         root.addChild(body)
-        addPips(material: pipMaterial)
+        addPips(material: pipMaterial, heartMeshData: heartMeshData)
         root.name = "ludoDie"
         // A box well past the die, because a fingertip is bigger than the pips.
         let size = SIMD3<Float>(repeating: LudoSceneStyle.dieSize * 1.7)
@@ -84,9 +86,17 @@ final class LudoDieNode {
 
     // MARK: Pips
 
-    private func addPips(material: PhysicallyBasedMaterial) {
-        let heart = LudoSceneBuilder.descriptor(LudoMeshGeometry.heart(), name: "ludoHeart")
-        guard let mesh = try? MeshResource.generate(from: [heart]) else { return }
+    private func addPips(material: PhysicallyBasedMaterial, heartMeshData: LudoMeshData?) {
+        let mesh: MeshResource?
+        if let cached = Self.cachedHeartMesh {
+            mesh = cached
+        } else {
+            let data = heartMeshData ?? LudoMeshGeometry.heart()
+            let heart = LudoSceneBuilder.descriptor(data, name: "ludoHeart")
+            mesh = try? MeshResource.generate(from: [heart])
+            Self.cachedHeartMesh = mesh
+        }
+        guard let mesh else { return }
         let half = LudoSceneStyle.dieSize / 2 - 0.002
         for value in 1...6 {
             let face = LudoDieFaces.face(value)

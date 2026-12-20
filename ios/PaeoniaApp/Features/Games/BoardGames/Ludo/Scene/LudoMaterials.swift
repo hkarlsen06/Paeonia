@@ -98,28 +98,46 @@ struct LudoSurfaces {
     let glazeNormal: TextureResource
 
     private(set) static var loaded: LudoSurfaces?
+    private static var loadTask: Task<Void, Never>?
 
     static func load() async {
         guard loaded == nil else { return }
-        guard let glazeDetail = await texture("LudoGlazeDetail", .raw),
-              let glazeRoughness = await texture("LudoGlazeRoughness", .scalar),
-              let glazeNormal = await texture("LudoGlazeNormal", .normal)
-        else { return }
-        loaded = LudoSurfaces(glazeDetail: glazeDetail, glazeRoughness: glazeRoughness, glazeNormal: glazeNormal)
+        if let existing = loadTask {
+            await existing.value
+            return
+        }
+        let task = Task { @MainActor in
+            async let detail = texture("LudoGlazeDetail", .raw)
+            async let roughness = texture("LudoGlazeRoughness", .scalar)
+            async let normal = texture("LudoGlazeNormal", .normal)
+            guard let glazeDetail = await detail,
+                  let glazeRoughness = await roughness,
+                  let glazeNormal = await normal
+            else { return }
+            loaded = LudoSurfaces(glazeDetail: glazeDetail, glazeRoughness: glazeRoughness, glazeNormal: glazeNormal)
+        }
+        loadTask = task
+        await task.value
+        loadTask = nil
     }
 
     private static func texture(_ name: String, _ semantic: TextureResource.Semantic) async -> TextureResource? {
-        guard var image = UIImage(named: name)?.cgImage else { return nil }
-        // The asset catalog stores a gray picture with one channel, and RealityKit reads
-        // one channel as red only. A tint picture must keep all three.
-        if semantic == .raw, let color = threeChannels(image) {
-            image = color
-        }
+        let needsThreeChannels = semantic == .raw
+        let image: CGImage? = await Task.detached(priority: .userInitiated) {
+            guard var image = UIImage(named: name)?.cgImage else { return nil }
+            // The asset catalog stores a gray picture with one channel, and RealityKit reads
+            // one channel as red only. A tint picture must keep all three.
+            if needsThreeChannels, let color = threeChannels(image) {
+                image = color
+            }
+            return image
+        }.value
+        guard let image else { return nil }
         return try? await TextureResource(image: image, withName: nil, options: .init(semantic: semantic))
     }
 
     /// The picture drawn again with red, green and blue channels.
-    private static func threeChannels(_ image: CGImage) -> CGImage? {
+    private nonisolated static func threeChannels(_ image: CGImage) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                   data: nil,
@@ -186,23 +204,36 @@ enum LudoMarkPicture {
 enum LudoBackdrop {
     /// Loaded once and kept, so the board opens faster the next time.
     private static var loaded: EnvironmentResource?
+    private static var loadTask: Task<EnvironmentResource?, Never>?
 
     static func environment() async -> EnvironmentResource? {
         if let loaded { return loaded }
-        guard let data = NSDataAsset(name: "LudoRoomLight")?.data,
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              var image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else { return nil }
-        if LudoSceneStyle.mirrorsSky, let mirrored = mirrored(image) {
-            image = mirrored
+        if let existing = loadTask { return await existing.value }
+        let task = Task<EnvironmentResource?, Never> { @MainActor in
+            let mirrorsSky = LudoSceneStyle.mirrorsSky
+            let image: CGImage? = await Task.detached(priority: .userInitiated) {
+                guard let data = NSDataAsset(name: "LudoRoomLight")?.data,
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      var image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+                else { return nil }
+                if mirrorsSky, let mirrored = mirrored(image) {
+                    image = mirrored
+                }
+                return image
+            }.value
+            guard let image else { return nil }
+            // The scene shows no sky, so RealityKit can skip making one.
+            loaded = try? await EnvironmentResource(equirectangular: image, options: .init())
+            return loaded
         }
-        // The scene shows no sky, so RealityKit can skip making one.
-        loaded = try? await EnvironmentResource(equirectangular: image, options: .init())
-        return loaded
+        loadTask = task
+        let result = await task.value
+        loadTask = nil
+        return result
     }
 
     /// The picture flipped left to right.
-    private static func mirrored(_ image: CGImage) -> CGImage? {
+    private nonisolated static func mirrored(_ image: CGImage) -> CGImage? {
         guard let space = image.colorSpace,
               let context = CGContext(
                   data: nil,

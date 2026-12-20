@@ -14,19 +14,26 @@ enum LudoRoom {
     /// The first room built, kept so the next board copies it instead of loading it again.
     private static var prototype: Entity?
 
-    /// Builds the room. A prop that fails to load is left out.
+    /// Builds the room concurrently. A prop that fails to load is left out.
     static func build() async -> Entity {
         if let prototype { return prototype.clone(recursive: true) }
+        async let table = buildTableAndLegs()
+        async let floor = buildFloor()
+        async let walls = buildWalls()
+        async let furniture = buildFurniture()
+        async let runner = buildRunner()
+        async let mugs = buildMugs()
+        async let props = buildProps()
+
         let root = Entity()
         root.name = "ludoRoom"
-        await addTable(to: root)
-        await addLegs(to: root)
-        await addFloor(to: root)
-        await addWalls(to: root)
-        await addFurniture(to: root)
-        await addRunner(to: root)
-        await addMugs(to: root)
-        await addProps(to: root)
+        for child in await table { root.addChild(child) }
+        for child in await floor { root.addChild(child) }
+        for child in await walls { root.addChild(child) }
+        for child in await furniture { root.addChild(child) }
+        if let runner = await runner { root.addChild(runner) }
+        for child in await mugs { root.addChild(child) }
+        for child in await props { root.addChild(child) }
         prototype = root.clone(recursive: true)
         return root
     }
@@ -36,12 +43,12 @@ enum LudoRoom {
 
     // MARK: Table
 
-    /// The top is one plane with the wood across it. The edge under it is a box with the
-    /// same wood, its grain scaled to the edge's height so it is not squeezed.
-    private static func addTable(to root: Entity) async {
+    /// Builds the tabletop, edge, and legs sharing one loaded cherry-wood material.
+    private static func buildTableAndLegs() async -> [Entity] {
         let style = LudoSceneStyle.self
-        var top = await wood()
-        var edge = top
+        let baseWood = await wood()
+        var top = baseWood
+        var edge = baseWood
         top.textureCoordinateTransform = .init(
             scale: SIMD2(style.tableWidth / style.tableGrainCells, style.tableDepth / style.tableGrainCells)
         )
@@ -56,7 +63,6 @@ enum LudoRoom {
         let surface = ModelEntity(mesh: plane, materials: [top])
         surface.position.y = tableTop
         surface.name = "ludoTable"
-        root.addChild(surface)
 
         let side = ModelEntity(
             mesh: .generateBox(
@@ -70,13 +76,8 @@ enum LudoRoom {
         // Its top lies a hair under the plane, so the two never flicker through each other.
         side.position.y = tableTop - style.tableThickness / 2 - 0.005
         side.name = "ludoTableEdge"
-        root.addChild(side)
-    }
 
-    /// Four square legs down to the floor, with the grain running down them.
-    private static func addLegs(to root: Entity) async {
-        let style = LudoSceneStyle.self
-        var grain = await wood()
+        var grain = baseWood
         let legHeight = style.tableHeight - style.tableThickness
         grain.textureCoordinateTransform = .init(
             scale: SIMD2(style.tableLegSide / style.tableGrainCells, legHeight / style.tableGrainCells)
@@ -88,52 +89,64 @@ enum LudoRoom {
             cornerRadius: 0.2
         )
         let reach = SIMD2(style.tableWidth, style.tableDepth) / 2 - style.tableLegInset - style.tableLegSide / 2
+        var entities: [Entity] = [surface, side]
         for corner in [SIMD2<Float>(-1, -1), SIMD2(-1, 1), SIMD2(1, -1), SIMD2(1, 1)] {
             let spot = corner * reach
             let post = ModelEntity(mesh: leg, materials: [grain])
             post.position = SIMD3(spot.x, tableTop - style.tableThickness - legHeight / 2, spot.y)
             post.name = "ludoTableLeg"
-            root.addChild(post)
+            entities.append(post)
         }
+        return entities
     }
 
     /// The cherry wood of the table, repeating instead of stretching. The room's color
     /// when its picture is missing.
     private static func wood() async -> PhysicallyBasedMaterial {
         let style = LudoSceneStyle.self
+        async let colorTex = texture("LudoTableColor", .color)
+        async let normalTex = texture("LudoTableNormal", .normal)
+        async let roughTex = texture("LudoTableRoughness", .scalar)
         var material = PhysicallyBasedMaterial()
-        if let color = await texture("LudoTableColor", .color) {
+        if let color = await colorTex {
             material.baseColor = .init(tint: .white, texture: tiled(color))
         } else {
             material.baseColor = .init(tint: style.color(style.roomHex))
         }
-        if let normal = await texture("LudoTableNormal", .normal) {
+        if let normal = await normalTex {
             material.normal = .init(texture: tiled(normal))
         }
-        if let roughness = await texture("LudoTableRoughness", .scalar) {
+        if let roughness = await roughTex {
             material.roughness = .init(scale: style.tableRoughness, texture: tiled(roughness))
         }
         return material
     }
 
     /// A linen runner along the table, under the board and the mugs, hanging over both ends.
-    private static func addRunner(to root: Entity) async {
+    private static func buildRunner() async -> Entity? {
         let style = LudoSceneStyle.self
-        let data = LudoMeshGeometry.runner()
+        async let runnerMeshData = Task.detached(priority: .userInitiated) {
+            LudoMeshGeometry.runner()
+        }.value
+        async let detailTex = texture("LudoRunnerDetail", .raw)
+        async let normalTex = texture("LudoRunnerNormal", .normal)
+        async let roughTex = texture("LudoRunnerRoughness", .scalar)
+
+        let data = await runnerMeshData
         var descriptor = LudoSceneBuilder.descriptor(data, name: "ludoRunner")
         // The weave's bumps need to know which way is across: always along x.
         descriptor.tangents = MeshBuffers.Tangents(Array(repeating: SIMD3(1, 0, 0), count: data.positions.count))
-        guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return }
+        guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return nil }
         let length = style.tableDepth + 2 * style.runnerDrop
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: style.color(style.runnerHex))
-        if let detail = await texture("LudoRunnerDetail", .raw) {
+        if let detail = await detailTex {
             material.baseColor = .init(tint: style.color(style.runnerHex), texture: tiled(detail))
         }
-        if let normal = await texture("LudoRunnerNormal", .normal) {
+        if let normal = await normalTex {
             material.normal = .init(texture: tiled(normal))
         }
-        if let roughness = await texture("LudoRunnerRoughness", .scalar) {
+        if let roughness = await roughTex {
             material.roughness = .init(scale: 1, texture: tiled(roughness))
         }
         material.textureCoordinateTransform = .init(
@@ -142,46 +155,67 @@ enum LudoRoom {
         let runner = ModelEntity(mesh: mesh, materials: [material])
         runner.position.y = tableTop + style.runnerLift
         runner.name = "ludoRunner"
-        root.addChild(runner)
+        return runner
     }
 
     // MARK: Props
 
-    private static func addProps(to root: Entity) async {
+    private static func buildProps() async -> [Entity] {
         let style = LudoSceneStyle.self
-        if let plant = await prop("LudoPlant") {
-            place(plant, at: style.plantPosition, turn: 0.8, on: root)
+        async let plantProp = prop("LudoPlant")
+        async let plateProp = prop("LudoPlate")
+        async let croissantProp = prop("LudoCroissant")
+
+        var entities: [Entity] = []
+        if let plant = await plantProp {
+            entities.append(placed(plant, at: style.plantPosition, turn: 0.8))
         }
-        if let plate = await prop("LudoPlate") {
-            place(plate, at: style.platePosition, turn: 0.3, on: root)
+        if let plate = await plateProp {
+            entities.append(placed(plate, at: style.platePosition, turn: 0.3))
         }
         // Two croissants side by side on the plate, the second turned a little.
-        guard let croissant = await prop("LudoCroissant") else { return }
-        let turn: Float = 0.35
-        let across = SIMD2(sin(turn), cos(turn)) * style.croissantSpacing
-        let lift = style.croissantLift
-        place(croissant.clone(recursive: true), at: style.platePosition + across, turn: turn, lift: lift, on: root)
-        place(croissant, at: style.platePosition - across, turn: turn + 0.25, lift: lift, on: root)
+        if let croissant = await croissantProp {
+            let turn: Float = 0.35
+            let across = SIMD2(sin(turn), cos(turn)) * style.croissantSpacing
+            let lift = style.croissantLift
+            entities.append(placed(croissant.clone(recursive: true), at: style.platePosition + across, turn: turn, lift: lift))
+            entities.append(placed(croissant, at: style.platePosition - across, turn: turn + 0.25, lift: lift))
+        }
+        return entities
     }
 
     /// Stands a prop on the table at (x, z) in cells, `lift` above it, turned round the
     /// vertical axis.
-    static func place(_ prop: Entity, at spot: SIMD2<Float>, turn: Float, lift: Float = 0, on root: Entity) {
+    static func placed(_ prop: Entity, at spot: SIMD2<Float>, turn: Float, lift: Float = 0) -> Entity {
         let holder = Entity()
         holder.position = SIMD3(spot.x, tableTop + LudoSceneStyle.runnerLift + lift, spot.y)
         holder.orientation = simd_quatf(angle: turn, axis: SIMD3(0, 1, 0))
         holder.addChild(prop)
-        root.addChild(holder)
+        return holder
     }
 
-    /// Loads a prop's geometry, stands it up (the models are Z-up), scales it from meters to
-    /// cells and gives it its material, made from the pictures named after it. Nil when
-    /// the file is missing.
+    /// Loads a prop's geometry and textures concurrently, stands it up (the models are Z-up),
+    /// scales it from meters to cells, and applies its material. Nil when the file is missing.
     static func prop(_ name: String, shade: CGFloat = 1) async -> Entity? {
-        guard let model = try? await Entity(named: name) else { return nil }
-        let material = await propMaterial(name, shade: shade)
+        async let loadedModel = try? await Entity(named: name)
+        async let colorTex = texture(name + "Color", .color)
+        async let normalTex = texture(name + "Normal", .normal)
+        async let roughTex = texture(name + "Roughness", .scalar)
+        guard let model = await loadedModel else { return nil }
+        var material = PhysicallyBasedMaterial()
+        if let color = await colorTex {
+            material.baseColor = .init(tint: UIColor(white: shade, alpha: 1), texture: .init(color))
+        }
+        if let normal = await normalTex {
+            material.normal = .init(texture: .init(normal))
+        }
+        if let roughness = await roughTex {
+            material.roughness = .init(scale: 1, texture: .init(roughness))
+        }
+        material.metallic = .init(floatLiteral: 0)
+        let finalMaterial = material
         func paint(_ entity: Entity) {
-            if let model = entity as? ModelEntity { model.model?.materials = [material] }
+            if let model = entity as? ModelEntity { model.model?.materials = [finalMaterial] }
             for child in entity.children { paint(child) }
         }
         paint(model)
@@ -190,24 +224,11 @@ enum LudoRoom {
         return model
     }
 
-    /// `shade` darkens the color, 1 leaving it as it is.
-    private static func propMaterial(_ name: String, shade: CGFloat) async -> PhysicallyBasedMaterial {
-        var material = PhysicallyBasedMaterial()
-        if let color = await texture(name + "Color", .color) {
-            material.baseColor = .init(tint: UIColor(white: shade, alpha: 1), texture: .init(color))
-        }
-        if let normal = await texture(name + "Normal", .normal) {
-            material.normal = .init(texture: .init(normal))
-        }
-        if let roughness = await texture(name + "Roughness", .scalar) {
-            material.roughness = .init(scale: 1, texture: .init(roughness))
-        }
-        material.metallic = .init(floatLiteral: 0)
-        return material
-    }
-
     static func texture(_ name: String, _ semantic: TextureResource.Semantic) async -> TextureResource? {
-        guard let image = UIImage(named: name)?.cgImage else { return nil }
+        let image: CGImage? = await Task.detached(priority: .userInitiated) {
+            UIImage(named: name)?.cgImage
+        }.value
+        guard let image else { return nil }
         return try? await TextureResource(image: image, options: .init(semantic: semantic))
     }
 

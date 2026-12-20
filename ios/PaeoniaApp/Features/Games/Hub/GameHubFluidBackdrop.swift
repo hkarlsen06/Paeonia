@@ -1,16 +1,22 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var gameHubIsCovered = false
+}
+
 /// A game card's backdrop: a 3 by 3 mesh of the colors from the card's own picture that
 /// drifts slowly, like the background behind a song in Apple Music. The bottom row is
 /// darker, since the card's text sits there. It stands still with Reduce Motion, while
-/// the app is not active, and under the full call screen. It crossfades when the palette
-/// changes.
+/// the app is not active, while another tab or a game covers the hub, and under the full
+/// call screen. It crossfades when the palette changes.
 struct GameHubFluidBackdrop: View {
     let palette: GameHubPalette
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.callScreenCoversApp) private var callScreenCoversApp
+    @Environment(\.partnerOverlayTabIsActive) private var isTabActive
+    @Environment(\.gameHubIsCovered) private var isHubCovered
     @State private var isAppeared = false
     @State private var isInScrollViewport = true
 
@@ -18,6 +24,8 @@ struct GameHubFluidBackdrop: View {
         let isMoving = !reduceMotion
             && scenePhase == .active
             && !callScreenCoversApp
+            && isTabActive
+            && !isHubCovered
             && isAppeared
             && isInScrollViewport
         let meshColors = Self.colors(palette).map(Color.init)

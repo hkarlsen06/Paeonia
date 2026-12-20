@@ -54,8 +54,28 @@ extension MainTabView {
         pendingGameChatSheet = nil
     }
 
-    /// Shared chat dependencies and the root-owned game navigation actions.
+    /// Shared chat dependencies and the root-owned game navigation actions. Uses the stable
+    /// `MainTabModels.threadChatBridge` so routine `MainTabView` updates don't invalidate
+    /// `@Environment(\.threadChatContext)` descendants unless identity or services changed.
     var threadChatContext: ThreadChatContext {
+        let bridge = models.threadChatBridge
+        bridge.syncAfterLocalChange = actions.syncAfterLocalChange
+        bridge.onReportedAndLeft = actions.leftRelationship
+        bridge.gamePreview = { [gamesViewModel] kind in await gamesViewModel.chatPreview(for: kind) }
+        bridge.openGameChat = { kind, source, result in
+            openGameChat(kind: kind, source: source, result: result)
+        }
+        bridge.chatVisibilityChanged = { subject, isVisible in
+            if isVisible {
+                visibleChatSubject = subject
+                bannerCenter.dismiss(announcing: subject)
+            } else if visibleChatSubject == subject {
+                visibleChatSubject = nil
+            }
+        }
+        bridge.preservesGamePresentation = { kind in
+            selection.wrappedValue == .questions && gamesPath.contains(.game(kind))
+        }
         var context = ThreadChatContext(
             coupleID: identity.coupleID,
             participants: dailyChallengeParticipants,
@@ -64,28 +84,18 @@ extension MainTabView {
             gameDrawings: gamesViewModel.historyDrawings,
             service: dailyChallengeViewModel.chatService,
             operationProvider: dailyChallengeViewModel.operationProvider,
-            syncAfterLocalChange: actions.syncAfterLocalChange,
+            syncAfterLocalChange: { await bridge.syncAfterLocalChange?() },
             reporting: ChatReporting(
                 service: dependencies.settingsPrivacyService,
                 operationProvider: dependencies.settingsPrivacyOperationProvider,
-                onReportedAndLeft: actions.leftRelationship
-            )
+                onReportedAndLeft: { bridge.onReportedAndLeft() }
+            ),
+            actionBridge: bridge
         )
-        context.gamePreview = { kind in await gamesViewModel.chatPreview(for: kind) }
-        context.openGameChat = { kind, source, result in
-            openGameChat(kind: kind, source: source, result: result)
-        }
-        context.chatVisibilityChanged = { subject, isVisible in
-            if isVisible {
-                visibleChatSubject = subject
-                bannerCenter.dismiss(announcing: subject)
-            } else if visibleChatSubject == subject {
-                visibleChatSubject = nil
-            }
-        }
-        context.preservesGamePresentation = { kind in
-            selection.wrappedValue == .questions && gamesPath.contains(.game(kind))
-        }
+        context.gamePreview = { kind in await bridge.gamePreview?(kind) }
+        context.openGameChat = { kind, source, result in bridge.openGameChat?(kind, source, result) }
+        context.chatVisibilityChanged = { subject, isVisible in bridge.chatVisibilityChanged?(subject, isVisible) }
+        context.preservesGamePresentation = { kind in bridge.preservesGamePresentation(kind) }
         return context
     }
 

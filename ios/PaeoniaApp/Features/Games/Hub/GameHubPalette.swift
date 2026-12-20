@@ -28,11 +28,9 @@ nonisolated struct GameHubPalette: Hashable, Sendable {
     /// hues, at least 30 degrees from the others, made vivid enough for a dark backdrop.
     init(images: [CGImage]) {
         var bands = [HueBand](repeating: HueBand(), count: Self.bandCount)
+        var scratch = [UInt8](repeating: 0, count: Self.side * Self.side * 4)
         for image in images {
-            for pixel in Self.pixels(of: image) {
-                guard let band = Self.band(of: pixel) else { continue }
-                bands[band].add(pixel)
-            }
+            Self.accumulate(image: image, into: &bands, buffer: &scratch)
         }
         let total = bands.reduce(0) { $0 + $1.weight }
         guard total >= Self.minimumWeight else {
@@ -69,43 +67,68 @@ nonisolated struct GameHubPalette: Hashable, Sendable {
     /// One percent of the sample, counted as fully saturated pixels.
     private static let minimumWeight = Double(side * side) / 100
     private static let minimumSaturation = 0.72
+    private static let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB)
 
     private struct Pixel {
         let red, green, blue: Double
     }
 
-    /// The image drawn into a 48 by 48 sRGB sample, without the transparent pixels.
-    private static func pixels(of image: CGImage) -> [Pixel] {
-        var bytes = [UInt8](repeating: 0, count: side * side * 4)
-        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
-            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(
-                      data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
-                      bytesPerRow: side * 4, space: space,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  )
-            else { return false }
+    /// Draws `image` into a reusable 48×48 sRGB buffer and folds every opaque, colorful
+    /// pixel directly into `bands` in a single pass with one HSB evaluation per pixel.
+    private static func accumulate(image: CGImage, into bands: inout [HueBand], buffer: inout [UInt8]) {
+        guard let space = srgbSpace else { return }
+        let drawn = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            base.initializeMemory(as: UInt8.self, repeating: 0, count: raw.count)
+            guard let context = CGContext(
+                data: base, width: side, height: side, bitsPerComponent: 8,
+                bytesPerRow: side * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
             context.interpolationQuality = .medium
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }
-        guard drawn else { return [] }
-        return stride(from: 0, to: bytes.count, by: 4).compactMap { index in
-            let alpha = Double(bytes[index + 3]) / 255
-            guard alpha >= 0.5 else { return nil }
-            return Pixel(
-                red: Double(bytes[index]) / 255 / alpha,
-                green: Double(bytes[index + 1]) / 255 / alpha,
-                blue: Double(bytes[index + 2]) / 255 / alpha
-            )
+        guard drawn else { return }
+        let count = buffer.count
+        let bandScale = Double(bandCount)
+        let maxBand = bandCount - 1
+        buffer.withUnsafeBufferPointer { ptr in
+            guard let base = ptr.baseAddress else { return }
+            var index = 0
+            while index < count {
+                let alphaByte = base[index + 3]
+                if alphaByte >= 128 {
+                    let invAlpha = 1.0 / Double(alphaByte)
+                    let red = Double(base[index]) * invAlpha
+                    let green = Double(base[index + 1]) * invAlpha
+                    let blue = Double(base[index + 2]) * invAlpha
+                    let high = max(red, max(green, blue))
+                    if high >= 0.35 {
+                        let low = min(red, min(green, blue))
+                        let range = high - low
+                        let saturation = range / high
+                        if saturation >= 0.2 {
+                            let sector: Double = if high == red {
+                                (green - blue) / range
+                            } else if high == green {
+                                2.0 + (blue - red) / range
+                            } else {
+                                4.0 + (red - green) / range
+                            }
+                            var hue = (sector / 6.0).truncatingRemainder(dividingBy: 1.0)
+                            if sector < 0 { hue += 1.0 }
+                            let band = min(max(Int(hue * bandScale), 0), maxBand)
+                            bands[band].weight += saturation
+                            bands[band].red += red * saturation
+                            bands[band].green += green * saturation
+                            bands[band].blue += blue * saturation
+                        }
+                    }
+                }
+                index += 4
+            }
         }
-    }
-
-    /// The hue band a pixel counts toward, or nil when it is grayish or dark.
-    private static func band(of pixel: Pixel) -> Int? {
-        let hsb = HSB(pixel)
-        guard hsb.saturation >= 0.2, hsb.brightness >= 0.35 else { return nil }
-        return min(Int(hsb.hue * Double(bandCount)), bandCount - 1)
     }
 
     private struct HueBand {
@@ -113,14 +136,6 @@ nonisolated struct GameHubPalette: Hashable, Sendable {
         var red = 0.0
         var green = 0.0
         var blue = 0.0
-
-        mutating func add(_ pixel: Pixel) {
-            let saturation = HSB(pixel).saturation
-            weight += saturation
-            red += pixel.red * saturation
-            green += pixel.green * saturation
-            blue += pixel.blue * saturation
-        }
 
         var average: Color.Resolved {
             Color.Resolved(
@@ -158,12 +173,24 @@ nonisolated struct GameHubPalette: Hashable, Sendable {
     private static func deepened(_ color: Color.Resolved) -> Color.Resolved {
         let hsb = HSB(Pixel(red: Double(color.red), green: Double(color.green), blue: Double(color.blue)))
         let isYellow = (35.0 / 360 ..< 90.0 / 360).contains(hsb.hue)
-        return Color(
-            hue: isYellow ? 30.0 / 360 : hsb.hue,
-            saturation: max(hsb.saturation, minimumSaturation),
-            brightness: hsb.brightness
-        )
-        .resolve(in: EnvironmentValues())
+        let hue = isYellow ? 30.0 / 360 : hsb.hue
+        let sat = max(hsb.saturation, minimumSaturation)
+        let val = hsb.brightness
+        let scaled = hue * 6.0
+        let sector = Int(scaled.rounded(.down)) % 6
+        let frac = scaled - scaled.rounded(.down)
+        let low = val * (1.0 - sat)
+        let falling = val * (1.0 - sat * frac)
+        let rising = val * (1.0 - sat * (1.0 - frac))
+        let (red, green, blue): (Double, Double, Double) = switch sector {
+        case 0: (val, rising, low)
+        case 1: (falling, val, low)
+        case 2: (low, val, rising)
+        case 3: (low, falling, val)
+        case 4: (rising, low, val)
+        default: (val, low, falling)
+        }
+        return Color.Resolved(colorSpace: .sRGB, red: Float(red), green: Float(green), blue: Float(blue))
     }
 
     /// `color` darkened, at the same hue and saturation, until its relative luminance is

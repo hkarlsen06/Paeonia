@@ -6,6 +6,11 @@ import simd
 /// The carved grooves of the board top: their heights, the darker glaze that pools in
 /// them, and the bump picture the light reads.
 nonisolated extension LudoBoardArt {
+    /// Shared CoreImage context so painting avoids compiling a fresh Metal/CI pipeline per call.
+    private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+    private static let linearGraySpace = CGColorSpace(name: CGColorSpace.linearGray)
+    private static let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB)
+
     /// White where the board is flat, dark at the bottom of a groove, soft between.
     static func grooveHeights(viewer: BoardPlayer) -> CGImage? {
         let side = LudoSceneStyle.boardBumpSide
@@ -36,24 +41,66 @@ nonisolated extension LudoBoardArt {
             .clampedToExtent()
             .applyingGaussianBlur(sigma: Double(LudoSceneStyle.grooveSoftness) * scale)
             .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
-        return CIContext().createCGImage(
+        return ciContext.createCGImage(
             blurred,
             from: blurred.extent,
             format: .L8,
-            colorSpace: CGColorSpace(name: CGColorSpace.linearGray)
+            colorSpace: linearGraySpace
         )
     }
 
     /// The grooves as a picture to multiply the colors by: white on the flat, darker in a groove.
+    /// Uses a direct 256-entry grayscale lookup table instead of allocating a CoreImage filter pass.
     static func pooled(_ grooves: CGImage) -> CGImage? {
-        let floor = CGFloat(1 - LudoSceneStyle.groovePooling)
-        let image = CIImage(cgImage: grooves).applyingFilter("CIColorMatrix", parameters: [
-            "inputRVector": CIVector(x: 1 - floor, y: 0, z: 0, w: 0),
-            "inputGVector": CIVector(x: 1 - floor, y: 0, z: 0, w: 0),
-            "inputBVector": CIVector(x: 1 - floor, y: 0, z: 0, w: 0),
-            "inputBiasVector": CIVector(x: floor, y: floor, z: floor, w: 0)
-        ])
-        return CIContext().createCGImage(image, from: image.extent)
+        let width = grooves.width
+        let height = grooves.height
+        let count = width * height
+        guard count > 0, let space = linearGraySpace else { return nil }
+        var bytes = Data(count: count)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.none.rawValue
+            ) else { return false }
+            context.draw(grooves, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        let floor = Double(1 - LudoSceneStyle.groovePooling)
+        let scale = 1.0 - floor
+        var lut = [UInt8](repeating: 0, count: 256)
+        for idx in 0..<256 {
+            let mapped = (floor + scale * (Double(idx) / 255.0)) * 255.0
+            lut[idx] = UInt8(max(0, min(255, Int(mapped.rounded()))))
+        }
+        bytes.withUnsafeMutableBytes { raw in
+            guard let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            lut.withUnsafeBufferPointer { table in
+                guard let lutPtr = table.baseAddress else { return }
+                for idx in 0..<count {
+                    ptr[idx] = lutPtr[Int(ptr[idx])]
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: bytes as CFData) else { return nil }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 8,
+            bytesPerRow: width,
+            space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )
     }
 
     /// A normal map from the groove heights. Red runs along x and green toward the far
@@ -71,9 +118,9 @@ nonisolated extension LudoBoardArt {
             bitmapInfo: CGImageAlphaInfo.none.rawValue
         ) else { return nil }
         reader.draw(grooves, in: CGRect(x: 0, y: 0, width: side, height: side))
-        let normals = normalPixels(heights: heights, side: side)
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let provider = CGDataProvider(data: Data(normals) as CFData)
+        let normalData = normalPixelData(heights: heights, side: side)
+        guard let space = srgbSpace,
+              let provider = CGDataProvider(data: normalData as CFData)
         else { return nil }
         return CGImage(
             width: side,
@@ -90,35 +137,47 @@ nonisolated extension LudoBoardArt {
         )
     }
 
-    /// The bump picture's pixels, four bytes each, from the groove heights. It reads and
-    /// writes raw memory, as a million pixels with checked indexes take seconds in a debug build.
-    private static func normalPixels(heights: [UInt8], side: Int) -> [UInt8] {
-        // Height change for one step of the picture, in cells of depth for each cell across.
+    /// The bump picture's pixels, four bytes each, written directly into `Data`. Flat pixels
+    /// (the ~85% of the board away from grooves) take a fast path with zero square roots.
+    private static func normalPixelData(heights: [UInt8], side: Int) -> Data {
         let pixel = Float(half * 2) / Float(side)
         let strength = LudoSceneStyle.grooveDepth / (255 * 2 * pixel)
-        var normals = [UInt8](repeating: 255, count: side * side * 4)
-        heights.withUnsafeBufferPointer { height in
-            normals.withUnsafeMutableBufferPointer { normal in
+        var data = Data(count: side * side * 4)
+        // Flat normal (0, 0, 1) encoded in RGBA as (128, 128, 255, 255), little-endian UInt32.
+        let flatPixel: UInt32 = 0xFF_FF_80_80
+        heights.withUnsafeBufferPointer { heightBuf in
+            data.withUnsafeMutableBytes { normalRaw in
+                guard let height = heightBuf.baseAddress,
+                      let normalWords = normalRaw.baseAddress?.assumingMemoryBound(to: UInt32.self),
+                      let normalBytes = normalRaw.baseAddress?.assumingMemoryBound(to: UInt8.self)
+                else { return }
+                let last = side - 1
                 for row in 0..<side {
-                    let above = max(row - 1, 0) * side
+                    let above = (row > 0 ? row - 1 : 0) * side
                     let here = row * side
-                    let below = min(row + 1, side - 1) * side
+                    let below = (row < last ? row + 1 : last) * side
                     for column in 0..<side {
-                        let left = Float(height[here + max(column - 1, 0)])
-                        let right = Float(height[here + min(column + 1, side - 1)])
-                        // Rows run toward the viewer, so the far direction is up the picture.
-                        let towardFar = Float(height[below + column]) - Float(height[above + column])
-                        let across = (left - right) * strength
-                        let along = towardFar * strength
-                        let length = (across * across + along * along + 1).squareRoot()
-                        let offset = (here + column) * 4
-                        normal[offset] = UInt8(max(0, min(255, (across / length * 0.5 + 0.5) * 255)))
-                        normal[offset + 1] = UInt8(max(0, min(255, (along / length * 0.5 + 0.5) * 255)))
-                        normal[offset + 2] = UInt8(max(0, min(255, (1 / length * 0.5 + 0.5) * 255)))
+                        let leftVal = height[here + (column > 0 ? column - 1 : 0)]
+                        let rightVal = height[here + (column < last ? column + 1 : last)]
+                        let upVal = height[above + column]
+                        let downVal = height[below + column]
+                        let pixelIndex = here + column
+                        if leftVal == rightVal && upVal == downVal {
+                            normalWords[pixelIndex] = flatPixel
+                            continue
+                        }
+                        let across = Float(Int(leftVal) - Int(rightVal)) * strength
+                        let along = Float(Int(downVal) - Int(upVal)) * strength
+                        let invLen = 127.5 / (across * across + along * along + 1).squareRoot()
+                        let offset = pixelIndex * 4
+                        normalBytes[offset] = UInt8(max(0, min(255, Int(across * invLen + 127.5))))
+                        normalBytes[offset + 1] = UInt8(max(0, min(255, Int(along * invLen + 127.5))))
+                        normalBytes[offset + 2] = UInt8(max(0, min(255, Int(invLen + 127.5))))
+                        normalBytes[offset + 3] = 255
                     }
                 }
             }
         }
-        return normals
+        return data
     }
 }

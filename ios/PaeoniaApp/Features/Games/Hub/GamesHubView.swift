@@ -84,6 +84,7 @@ struct GamesHubView: View {
             }
         }
         .accessibilityIdentifier("games.hub")
+        .environment(\.gameHubIsCovered, isShowingGame)
     }
 
     private var sections: some View {

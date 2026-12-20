@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreImage
 import Foundation
+import Synchronization
 import simd
 
 /// The painted top of the board: one glazed slab with the whole layout painted on it,
@@ -44,11 +45,28 @@ nonisolated enum LudoBoardArt {
     /// Half the width of the pictures, in cells.
     static var half: Float { LudoWorld.halfSlab - LudoSceneStyle.slabEdgeRadius }
 
+    private struct CachedGrooves: @unchecked Sendable {
+        let grooves: CGImage
+        let pooled: CGImage
+    }
+
+    private static let cachedGrooves = Mutex<[BoardPlayer: CachedGrooves]>([:])
+
     static func paint(viewer: BoardPlayer, palette: Palette, makesBumps: Bool = true) -> Pictures? {
-        guard let grooves = grooveHeights(viewer: viewer),
-              let color = colors(viewer: viewer, palette: palette, grooves: grooves)
-        else { return nil }
-        return Pictures(color: color, bumps: makesBumps ? bumps(from: grooves) : nil)
+        let groovePair: CachedGrooves
+        if let existing = cachedGrooves.withLock({ $0[viewer] }) {
+            groovePair = existing
+        } else {
+            guard let grooves = grooveHeights(viewer: viewer),
+                  let pooledImage = pooled(grooves)
+            else { return nil }
+            groovePair = CachedGrooves(grooves: grooves, pooled: pooledImage)
+            cachedGrooves.withLock { $0[viewer] = groovePair }
+        }
+        guard let color = colors(viewer: viewer, palette: palette, pooledGrooves: groovePair.pooled) else {
+            return nil
+        }
+        return Pictures(color: color, bumps: makesBumps ? bumps(from: groovePair.grooves) : nil)
     }
 
     // MARK: Layout
@@ -173,7 +191,7 @@ nonisolated enum LudoBoardArt {
         context.restoreGState()
     }
 
-    private static func colors(viewer: BoardPlayer, palette: Palette, grooves: CGImage) -> CGImage? {
+    private static func colors(viewer: BoardPlayer, palette: Palette, pooledGrooves: CGImage) -> CGImage? {
         guard let context = context(side: LudoSceneStyle.boardArtSide, gray: false) else { return nil }
         let whole = CGRect(x: -CGFloat(half), y: -CGFloat(half), width: CGFloat(half * 2), height: CGFloat(half * 2))
         context.setFillColor(palette.base)
@@ -199,9 +217,7 @@ nonisolated enum LudoBoardArt {
             context.restoreGState()
         }
         // The glaze pools darker in the grooves.
-        if let pooled = pooled(grooves) {
-            drawUpright(pooled, in: whole, of: context)
-        }
+        drawUpright(pooledGrooves, in: whole, of: context)
         return context.makeImage()
     }
 

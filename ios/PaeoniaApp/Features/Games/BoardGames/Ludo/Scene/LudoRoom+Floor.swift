@@ -7,20 +7,16 @@ import UIKit
 extension LudoRoom {
     static var floorHeight: Float { tableTop - LudoSceneStyle.tableHeight }
 
-    static func addFloor(to root: Entity) async {
+    static func buildFloor() async -> [Entity] {
         let style = LudoSceneStyle.self
-        let floor = await surface(
+        async let floorEntity = surface(
             "LudoFloor",
             size: SIMD2(repeating: style.floorSize),
             grain: style.floorGrainCells,
             cornerRadius: 0,
             shade: style.floorShade
         )
-        floor.position.y = floorHeight
-        floor.name = "ludoFloor"
-        root.addChild(floor)
-
-        let rug = await surface(
+        async let rugEntity = surface(
             "LudoRug",
             size: SIMD2(style.rugWidth, style.rugDepth),
             grain: style.rugGrainCells,
@@ -28,9 +24,14 @@ extension LudoRoom {
             shade: style.rugShade,
             isMatte: true
         )
+        let floor = await floorEntity
+        floor.position.y = floorHeight
+        floor.name = "ludoFloor"
+
+        let rug = await rugEntity
         rug.position.y = floorHeight + style.rugLift
         rug.name = "ludoRug"
-        root.addChild(rug)
+        return [floor, rug]
     }
 
     /// A flat textured surface `size` across and deep from the pictures named after
@@ -44,19 +45,23 @@ extension LudoRoom {
         shade: CGFloat,
         isMatte: Bool = false
     ) async -> ModelEntity {
+        async let colorTex = texture(name + "Color", .color)
+        async let normalTex: TextureResource? = isMatte ? nil : await texture(name + "Normal", .normal)
+        async let roughTex: TextureResource? = isMatte ? nil : await texture(name + "Roughness", .scalar)
+
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: LudoSceneStyle.color(LudoSceneStyle.roomHex))
-        if let color = await texture(name + "Color", .color) {
+        if let color = await colorTex {
             material.baseColor = .init(tint: UIColor(white: shade, alpha: 1), texture: tiled(color))
         }
         if isMatte {
             material.roughness = .init(floatLiteral: 1)
             material.specular = .init(floatLiteral: 0.1)
         } else {
-            if let normal = await texture(name + "Normal", .normal) {
+            if let normal = await normalTex {
                 material.normal = .init(texture: tiled(normal))
             }
-            if let roughness = await texture(name + "Roughness", .scalar) {
+            if let roughness = await roughTex {
                 material.roughness = .init(scale: 1, texture: tiled(roughness))
             }
         }

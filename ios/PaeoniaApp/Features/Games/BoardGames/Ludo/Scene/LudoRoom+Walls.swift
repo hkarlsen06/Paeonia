@@ -13,7 +13,7 @@ extension LudoRoom {
         let turn: Float
     }
 
-    static func addWalls(to root: Entity) async {
+    static func buildWalls() async -> [Entity] {
         let style = LudoSceneStyle.self
         let plaster = await plaster()
         var skirting = PhysicallyBasedMaterial()
@@ -27,7 +27,7 @@ extension LudoRoom {
             Wall(middle: SIMD2(-style.roomHalfWidth, 0), length: style.roomHalfDepth * 2, turn: .pi / 2),
             Wall(middle: SIMD2(style.roomHalfWidth, 0), length: style.roomHalfDepth * 2, turn: -.pi / 2)
         ]
-        for wall in walls {
+        return walls.map { wall in
             var material = plaster
             material.textureCoordinateTransform = .init(
                 scale: SIMD2(wall.length / style.wallGrainCells, style.wallHeight / style.wallGrainCells)
@@ -50,46 +50,55 @@ extension LudoRoom {
             board.components.set(DynamicLightShadowComponent(castsShadow: false))
             holder.addChild(board)
             holder.name = "ludoWall"
-            root.addChild(holder)
+            return holder
         }
     }
 
     /// Beige plaster, darkened like the floor.
     private static func plaster() async -> PhysicallyBasedMaterial {
         let style = LudoSceneStyle.self
+        async let colorTex = texture("LudoWallColor", .color)
+        async let normalTex = texture("LudoWallNormal", .normal)
+        async let roughTex = texture("LudoWallRoughness", .scalar)
         var plaster = PhysicallyBasedMaterial()
         plaster.baseColor = .init(tint: UIColor(white: style.wallShade, alpha: 1))
-        if let color = await texture("LudoWallColor", .color) {
+        if let color = await colorTex {
             plaster.baseColor = .init(tint: UIColor(white: style.wallShade, alpha: 1), texture: tiled(color))
         }
-        if let normal = await texture("LudoWallNormal", .normal) {
+        if let normal = await normalTex {
             plaster.normal = .init(texture: tiled(normal))
         }
-        if let roughness = await texture("LudoWallRoughness", .scalar) {
+        if let roughness = await roughTex {
             plaster.roughness = .init(scale: 1, texture: tiled(roughness))
         }
         plaster.metallic = .init(floatLiteral: 0)
         return plaster
     }
 
-    static func addFurniture(to root: Entity) async {
+    static func buildFurniture() async -> [Entity] {
         let style = LudoSceneStyle.self
-        if let chair = await prop("LudoChair", shade: style.paintedShade) {
+        async let chairProp = prop("LudoChair", shade: style.paintedShade)
+        async let cabinetProp = prop("LudoCabinet", shade: style.paintedShade)
+        var entities: [Entity] = []
+        if let chair = await chairProp {
             for (index, seat) in style.chairSpots.enumerated() {
-                stand(index == 0 ? chair : chair.clone(recursive: true), at: seat.spot, turn: seat.turn, on: root)
+                entities.append(standing(
+                    index == 0 ? chair : chair.clone(recursive: true), at: seat.spot, turn: seat.turn
+                ))
             }
         }
-        if let cabinet = await prop("LudoCabinet", shade: style.paintedShade) {
-            stand(cabinet, at: style.cabinetSpot, turn: 0, on: root)
+        if let cabinet = await cabinetProp {
+            entities.append(standing(cabinet, at: style.cabinetSpot, turn: 0))
         }
+        return entities
     }
 
     /// Stands a model on the floor at (x, z) in cells, turned round the vertical axis.
-    private static func stand(_ model: Entity, at spot: SIMD2<Float>, turn: Float, on root: Entity) {
+    private static func standing(_ model: Entity, at spot: SIMD2<Float>, turn: Float) -> Entity {
         let holder = Entity()
         holder.position = SIMD3(spot.x, floorHeight + LudoSceneStyle.rugLift, spot.y)
         holder.orientation = simd_quatf(angle: turn, axis: SIMD3(0, 1, 0))
         holder.addChild(model)
-        root.addChild(holder)
+        return holder
     }
 }

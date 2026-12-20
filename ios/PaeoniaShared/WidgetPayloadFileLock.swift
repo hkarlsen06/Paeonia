@@ -20,6 +20,17 @@ nonisolated enum WidgetPayloadFileLock {
         return try body()
     }
 
+    /// Non-blocking async variant that yields with `Task.sleep` instead of blocking the
+    /// calling thread with `usleep`, and runs the file work off the caller's actor.
+    @concurrent
+    static func withExclusiveAccessAsync<Result: Sendable>(
+        in containerURL: URL, waitingAtMost limit: Duration = wait, _ body: @Sendable () throws -> Result
+    ) async throws -> Result {
+        let descriptor = try await acquireAsync(in: containerURL, waitingAtMost: limit)
+        defer { release(descriptor) }
+        return try body()
+    }
+
     /// For a body that only removes widget files. Removing a file never shows anything private,
     /// so when the lock stays busy, or can't be taken at all, it runs without the lock rather than
     /// leave the files in place.
@@ -37,6 +48,19 @@ nonisolated enum WidgetPayloadFileLock {
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         do {
             try lock(descriptor, waitingAtMost: limit)
+        } catch {
+            Darwin.close(descriptor)
+            throw error
+        }
+        return descriptor
+    }
+
+    private static func acquireAsync(in containerURL: URL, waitingAtMost limit: Duration) async throws -> Int32 {
+        let path = containerURL.appendingPathComponent(".widget-payload.lock").path
+        let descriptor = Darwin.open(path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        do {
+            try await lockAsync(descriptor, waitingAtMost: limit)
         } catch {
             Darwin.close(descriptor)
             throw error
@@ -62,6 +86,23 @@ nonisolated enum WidgetPayloadFileLock {
             if error == EWOULDBLOCK {
                 usleep(pause)
                 pause = min(pause * 2, 20_000)
+            }
+        }
+    }
+
+    private static func lockAsync(_ descriptor: Int32, waitingAtMost limit: Duration) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: limit)
+        var pauseMicros: Int64 = 1_000
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            let error = errno
+            guard error == EWOULDBLOCK || error == EINTR else {
+                throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO)
+            }
+            guard clock.now < deadline else { throw Busy() }
+            if error == EWOULDBLOCK {
+                try await Task.sleep(for: .microseconds(pauseMicros))
+                pauseMicros = min(pauseMicros * 2, 20_000)
             }
         }
     }

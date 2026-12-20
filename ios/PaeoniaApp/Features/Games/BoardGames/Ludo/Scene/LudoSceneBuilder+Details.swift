@@ -5,17 +5,17 @@ import simd
 
 /// The slab, its painted top, the glows of the middle and the lights.
 extension LudoSceneBuilder {
+    private static var cachedSlabMesh: MeshResource?
+    private static var cachedBoardTopMesh: MeshResource?
+    private static var cachedHomeGlowMesh: MeshResource?
+
     /// The glazed slab under the painted top: round corners, a softly rounded top edge
     /// and straight sides.
-    static func addSlab(to root: Entity) {
+    static func addSlab(to root: Entity, meshData: LudoMeshData) {
         let style = LudoSceneStyle.self
-        let data = LudoMeshGeometry.slabSides(
-            half: LudoWorld.halfSlab,
-            cornerRadius: style.slabCornerRadius,
-            edge: style.slabEdgeRadius,
-            thickness: style.slabThickness
-        )
-        guard let mesh = try? MeshResource.generate(from: [descriptor(data, name: "ludoSlab")]) else { return }
+        let mesh = cachedSlabMesh ?? (try? MeshResource.generate(from: [descriptor(meshData, name: "ludoSlab")]))
+        guard let mesh else { return }
+        cachedSlabMesh = mesh
         let material = LudoMaterials.satin(style.color(style.slabHex), finish: .smoothGlaze)
         let slab = ModelEntity(mesh: mesh, materials: [material])
         slab.name = "ludoSlab"
@@ -23,8 +23,12 @@ extension LudoSceneBuilder {
     }
 
     /// The flat painted top of the board, at height 0, where every piece stands.
-    static func addBoardTop(to root: Entity, material: PhysicallyBasedMaterial?) -> ModelEntity? {
-        guard let mesh = boardTopMesh(), let material else { return nil }
+    static func addBoardTop(
+        to root: Entity,
+        material: PhysicallyBasedMaterial?,
+        meshData: LudoMeshData
+    ) -> ModelEntity? {
+        guard let mesh = boardTopMesh(meshData: meshData), let material else { return nil }
         let top = ModelEntity(mesh: mesh, materials: [material])
         top.name = "ludoBoardTop"
         root.addChild(top)
@@ -33,26 +37,29 @@ extension LudoSceneBuilder {
 
     /// The top inside the rounded edge, with the directions a bump picture needs:
     /// along x, and toward the far edge.
-    private static func boardTopMesh() -> MeshResource? {
-        let style = LudoSceneStyle.self
-        let data = LudoMeshGeometry.slabTop(
-            half: LudoWorld.halfSlab,
-            cornerRadius: style.slabCornerRadius,
-            edge: style.slabEdgeRadius,
-            pictureHalf: LudoBoardArt.half
-        )
-        var descriptor = descriptor(data, name: "ludoBoardTop")
-        descriptor.tangents = MeshBuffers.Tangents(Array(repeating: SIMD3(1, 0, 0), count: data.positions.count))
-        descriptor.bitangents = MeshBuffers.Tangents(Array(repeating: SIMD3(0, 0, -1), count: data.positions.count))
-        return try? MeshResource.generate(from: [descriptor])
+    private static func boardTopMesh(meshData: LudoMeshData) -> MeshResource? {
+        if let cachedBoardTopMesh { return cachedBoardTopMesh }
+        var descriptor = descriptor(meshData, name: "ludoBoardTop")
+        descriptor.tangents = MeshBuffers.Tangents(Array(repeating: SIMD3(1, 0, 0), count: meshData.positions.count))
+        descriptor.bitangents = MeshBuffers.Tangents(Array(repeating: SIMD3(0, 0, -1), count: meshData.positions.count))
+        let mesh = try? MeshResource.generate(from: [descriptor])
+        cachedBoardTopMesh = mesh
+        return mesh
     }
 
     /// A glow over each player's half of the middle, mine on the near side and my
     /// partner's on the far side. Hidden until a pawn gets home, and when the game is won.
     /// Returned for player one and player two in that order.
-    static func addHomeGlows(to root: Entity, viewer: BoardPlayer, colors: CornerColors) -> [ModelEntity] {
-        let data = LudoMeshGeometry.homeHalf()
-        guard let mesh = try? MeshResource.generate(from: [descriptor(data, name: "ludoHomeGlow")]) else { return [] }
+    static func addHomeGlows(
+        to root: Entity,
+        viewer: BoardPlayer,
+        colors: CornerColors,
+        meshData: LudoMeshData
+    ) -> [ModelEntity] {
+        let mesh = cachedHomeGlowMesh
+            ?? (try? MeshResource.generate(from: [descriptor(meshData, name: "ludoHomeGlow")]))
+        guard let mesh else { return [] }
+        cachedHomeGlowMesh = mesh
         return [BoardPlayer.one, .two].map { player in
             let glow = ModelEntity(mesh: mesh, materials: [homeGlowMaterial(colors.pawnColor(of: player))])
             glow.position.y = LudoSceneStyle.homeGlowLift

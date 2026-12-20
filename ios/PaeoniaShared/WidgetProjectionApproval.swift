@@ -1,5 +1,7 @@
 import CryptoKit
+import Darwin
 import Foundation
+import Synchronization
 
 /// The app signs one status check for the approved pair. WidgetKit gets no
 /// content key, signing key, download authorization or private feed access.
@@ -49,7 +51,70 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     /// The preview key is device-only. Rotate it before a new owner, archive,
     /// device or relationship can publish in this same container.
     #if !WIDGET_EXTENSION
+    private struct FileFingerprint: Equatable, Sendable {
+        let ino: UInt64
+        let size: off_t
+        let mtimeSec: Int
+        let mtimeNsec: Int
+    }
+
+    private struct InstalledRecord: Sendable {
+        let scope: [String]
+        let fingerprint: FileFingerprint
+        let keyGeneration: UInt64
+    }
+
+    private static let installedCache = Mutex<[String: InstalledRecord]>([:])
+
+    private static func fileFingerprint(at url: URL) -> FileFingerprint? {
+        var info = stat()
+        guard Darwin.lstat(url.path, &info) == 0 else { return nil }
+        return FileFingerprint(
+            ino: info.st_ino,
+            size: info.st_size,
+            mtimeSec: info.st_mtimespec.tv_sec,
+            mtimeNsec: info.st_mtimespec.tv_nsec
+        )
+    }
+
+    private static func recordInstalled(scope: [String], in container: URL) {
+        let url = container.appending(path: path)
+        guard let fingerprint = fileFingerprint(at: url) else { return }
+        let key = container.standardizedFileURL.path
+        let record = InstalledRecord(
+            scope: scope,
+            fingerprint: fingerprint,
+            keyGeneration: WidgetProjectionKeychain.currentRemovalGeneration
+        )
+        installedCache.withLock { $0[key] = record }
+    }
+
+    private static func invalidateInstalledCache(in container: URL) {
+        let key = container.standardizedFileURL.path
+        _ = installedCache.withLock { $0.removeValue(forKey: key) }
+    }
+
+    private static func isCachedUnchanged(_ session: EncryptionSession, waiting: Bool, in container: URL) -> Bool {
+        let key = container.standardizedFileURL.path
+        guard let cached = installedCache.withLock({ $0[key] }),
+              cached.keyGeneration == WidgetProjectionKeychain.currentRemovalGeneration
+        else { return false }
+        let scopeMatches: Bool = if waiting {
+            cached.scope.starts(with: installation(session))
+        } else {
+            cached.scope == approvedScope(session)
+        }
+        guard scopeMatches,
+              let current = fileFingerprint(at: container.appending(path: path)),
+              current == cached.fingerprint
+        else { return false }
+        return true
+    }
+
     static func install(_ session: EncryptionSession, waiting: Bool, in container: URL) throws {
+        if isCachedUnchanged(session, waiting: waiting, in: container) {
+            return
+        }
         do {
             try rotate(session, waiting: waiting, in: container)
         } catch is WidgetPayloadFileLock.Busy {
@@ -58,6 +123,7 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
             guard let current = try? read(in: container), keeps(current, session, waiting: waiting) else {
                 return try revoke(in: container)
             }
+            recordInstalled(scope: current.scope, in: container)
         }
     }
 
@@ -98,11 +164,18 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
             // Waiting cannot grant a new pair. Keep only the same installation's
             // existing scope, subject to the server's device and membership checks.
             if waiting {
-                if previous?.scope.starts(with: installation(session)) != true { try revoke(in: container) }
+                if let previous, previous.scope.starts(with: installation(session)) {
+                    recordInstalled(scope: previous.scope, in: container)
+                } else {
+                    try revoke(in: container)
+                }
                 return
             }
             guard let scope = approvedScope(session) else { return try revoke(in: container) }
-            guard previous?.scope != scope else { return }
+            if previous?.scope == scope {
+                recordInstalled(scope: scope, in: container)
+                return
+            }
             if previous?.scope.starts(with: Array(scope.prefix(6))) != true { try revoke(in: container) }
             let header = (scope + [route]).joined(separator: ".")
             let signature = try session.signingKey.signature(for: Data(header.utf8)).rawRepresentation
@@ -111,6 +184,7 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true
             )
             try WidgetProjection.write(proof, to: url, in: container)
+            recordInstalled(scope: scope, in: container)
         }
     }
 
@@ -140,7 +214,7 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
         return approval.owner == owner.lowercased() && (drawing || !approval.personal)
     }
 
-    private struct Published {
+    private struct Published: Sendable {
         let approval: WidgetProjectionApproval
         let photo: String?
         let drawing: WidgetSharePayload?
@@ -154,18 +228,21 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     }
 
     /// A reply can arrive after a sign-out, a new key or a newer publication.
-    /// Compare under the same lock the app uses for its final file swap.
+    /// Compare under the same lock the app uses for its final file swap, running the
+    /// lock wait, file I/O, and decryption off the main actor.
     @MainActor
     static func refresh(
         in container: URL, defaults: UserDefaults?, current: () -> Bool,
         readStatus: (String) async throws -> Status
     ) async throws {
-        let published: Published? = try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
-            guard current(), FileManager.default.fileExists(atPath: container.appending(path: path).path) else {
+        guard current() else { return }
+        let initialOwner = defaults?.string(forKey: ownerKey)?.lowercased()
+        let published: Published? = try await WidgetPayloadFileLock.withExclusiveAccessAsync(in: container) {
+            guard FileManager.default.fileExists(atPath: container.appending(path: path).path) else {
                 return nil
             }
             let captured = try Published(in: container)
-            guard captured.approval.owner == defaults?.string(forKey: ownerKey)?.lowercased() else {
+            guard captured.approval.owner == initialOwner else {
                 try revoke(in: container)
                 return nil
             }
@@ -185,15 +262,19 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
             default: throw error
             }
         }
-        try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
-            guard current(), let visible = try? Published(in: container),
+        guard current() else { return }
+        let latestOwner = defaults?.string(forKey: ownerKey)?.lowercased()
+        let canPublishRemoteDrawing = WidgetPendingPublication.canPublishRemoteDrawing(in: defaults)
+        try await WidgetPayloadFileLock.withExclusiveAccessAsync(in: container) {
+            guard let visible = try? Published(in: container),
                   visible.approval == published.approval else { return }
-            guard let result, visible.approval.owner == defaults?.string(forKey: ownerKey)?.lowercased() else {
+            guard let result, visible.approval.owner == latestOwner else {
                 try revoke(in: container)
                 return
             }
             try removeWithdrawnPreviews(
-                visible, comparedWith: published, status: result, in: container, defaults: defaults
+                visible, comparedWith: published, status: result, in: container,
+                canPublishRemoteDrawing: canPublishRemoteDrawing
             )
         }
     }
@@ -201,7 +282,7 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     /// Both approved and waiting readers must honor an intervening removal.
     private static func removeWithdrawnPreviews(
         _ visible: Published, comparedWith published: Published, status: Status,
-        in container: URL, defaults: UserDefaults?
+        in container: URL, canPublishRemoteDrawing: Bool
     ) throws {
         if let photo = visible.photo, photo == published.photo,
            status.partnerPhoto?.encryptionID != photo.lowercased() {
@@ -209,7 +290,7 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
         }
         guard let drawing = visible.drawing, drawing == published.drawing,
               status.activeRevision?.encryptionID != drawing.revisionID.lowercased(),
-              WidgetPendingPublication.canPublishRemoteDrawing(in: defaults) else { return }
+              canPublishRemoteDrawing else { return }
         // The app can already be rendering the next revision in this
         // directory. Remove only the files named by this publication.
         try remove(drawingPath, in: container)
@@ -226,6 +307,9 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     }
 
     private static func revoke(in container: URL) throws {
+        #if !WIDGET_EXTENSION
+        invalidateInstalledCache(in: container)
+        #endif
         try WidgetProjectionKeychain.previews(in: container).remove()
         #if os(iOS) && !WIDGET_EXTENSION
         // Invalidate a rendered timeline as well as its source. This path

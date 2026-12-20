@@ -187,8 +187,7 @@ struct Wave1ConcurrencyCryptoBenchmarks {
         let refs = (0..<200).map { i in
             DeliveredNotificationReference(
                 identifier: "notif-\(i)",
-                notificationID: PerfBench.deterministicUUID(50_000 + i).uuidString.lowercased(),
-                expiresAt: nil
+                userInfo: ["notification_id": PerfBench.deterministicUUID(50_000 + i).uuidString.lowercased()]
             )
         }
         let toRemove = Array(refs.prefix(100))

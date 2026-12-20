@@ -5,25 +5,33 @@ import UIKit
 extension LudoRoom {
     /// My mug in front of the board and my partner's behind it, each with its handle
     /// turned to the right of the person it belongs to.
-    static func addMugs(to root: Entity) async {
+    static func buildMugs() async -> [Entity] {
         let style = LudoSceneStyle.self
-        guard let body = try? MeshResource.generate(
-                  from: [LudoSceneBuilder.descriptor(LudoMeshGeometry.mug(), name: "ludoMug")]
-              ),
+        async let surfaces: Void = LudoSurfaces.load()
+        async let meshData = Task.detached(priority: .userInitiated) {
+            (LudoMeshGeometry.mug(), LudoMeshGeometry.mugHandle(), LudoMeshGeometry.cocoa())
+        }.value
+        async let cocoaTex = hotChocolateTexture()
+
+        let (mugData, handleData, cocoaData) = await meshData
+        await surfaces
+        guard let body = try? MeshResource.generate(from: [LudoSceneBuilder.descriptor(mugData, name: "ludoMug")]),
               let handle = try? MeshResource.generate(
-                  from: [LudoSceneBuilder.descriptor(LudoMeshGeometry.mugHandle(), name: "ludoMugHandle")]
+                  from: [LudoSceneBuilder.descriptor(handleData, name: "ludoMugHandle")]
               ),
               let cocoa = try? MeshResource.generate(
-                  from: [LudoSceneBuilder.descriptor(LudoMeshGeometry.cocoa(), name: "ludoCocoa")]
+                  from: [LudoSceneBuilder.descriptor(cocoaData, name: "ludoCocoa")]
               )
-        else { return }
-        let drink = await hotChocolate()
+        else { return [] }
+        let drink = makeHotChocolateMaterial(texture: await cocoaTex)
         let mine = mug(color: style.color(style.myMugHex), body: body, handle: handle, cocoa: cocoa, drink: drink)
-        place(mine, at: style.myMugPosition, turn: -0.5, on: root)
         let partners = mug(
             color: style.color(style.partnerMugHex), body: body, handle: handle, cocoa: cocoa, drink: drink
         )
-        place(partners, at: style.partnerMugPosition, turn: .pi - 0.3, on: root)
+        return [
+            placed(mine, at: style.myMugPosition, turn: -0.5),
+            placed(partners, at: style.partnerMugPosition, turn: .pi - 0.3),
+        ]
     }
 
     private static func mug(
@@ -60,13 +68,27 @@ extension LudoRoom {
 
     /// The surface of the hot chocolate: wet and glossy, so it shows the lamp and the
     /// room in it, darkest in the middle and milky where it meets the wall.
-    private static func hotChocolate() async -> PhysicallyBasedMaterial {
+    private static func hotChocolateTexture() async -> TextureResource? {
+        let style = LudoSceneStyle.self
+        let middleColor = style.color(style.cocoaMiddleHex)
+        let edgeColor = style.color(style.cocoaEdgeHex)
+        let middleCG = middleColor.cgColor
+        let mixCG = middleColor.ludoMixed(with: edgeColor, amount: 0.35).cgColor
+        let edgeCG = edgeColor.cgColor
+        let image: CGImage? = await Task.detached(priority: .userInitiated) {
+            cocoaShades(middle: middleCG, mix: mixCG, edge: edgeCG)
+        }.value
+        guard let image else { return nil }
+        return try? await TextureResource(image: image, options: .init(semantic: .color))
+    }
+
+    private static func makeHotChocolateMaterial(texture: TextureResource?) -> PhysicallyBasedMaterial {
         let style = LudoSceneStyle.self
         var material = PhysicallyBasedMaterial()
-        material.baseColor = .init(tint: style.color(style.cocoaMiddleHex))
-        if let image = cocoaShades(),
-           let texture = try? await TextureResource(image: image, options: .init(semantic: .color)) {
+        if let texture {
             material.baseColor = .init(tint: .white, texture: .init(texture))
+        } else {
+            material.baseColor = .init(tint: style.color(style.cocoaMiddleHex))
         }
         material.roughness = .init(floatLiteral: style.cocoaRoughness)
         material.metallic = .init(floatLiteral: 0)
@@ -77,11 +99,8 @@ extension LudoRoom {
     }
 
     /// The colors of the hot chocolate from its middle (left) to the wall (right).
-    private static func cocoaShades() -> CGImage? {
-        let style = LudoSceneStyle.self
-        let middle = style.color(style.cocoaMiddleHex)
-        let edge = style.color(style.cocoaEdgeHex)
-        let colors = [middle, middle, middle.ludoMixed(with: edge, amount: 0.35), edge].map(\.cgColor) as CFArray
+    private nonisolated static func cocoaShades(middle: CGColor, mix: CGColor, edge: CGColor) -> CGImage? {
+        let colors = [middle, middle, mix, edge] as CFArray
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.6, 0.86, 1]),
               let context = CGContext(

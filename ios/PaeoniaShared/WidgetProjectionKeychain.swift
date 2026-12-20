@@ -27,6 +27,11 @@ nonisolated struct WidgetProjectionKeychain {
     /// and `remove()` clears its entry immediately so privacy purges take effect at once.
     /// WidgetKit runs in a separate process and always reads Keychain directly.
     private static let cachedKeys = Mutex<[CacheKey: SymmetricKey]>([:])
+    private static let removalGeneration = Mutex<UInt64>(0)
+
+    static var currentRemovalGeneration: UInt64 {
+        removalGeneration.withLock { $0 }
+    }
 
     private var cacheKey: CacheKey {
         CacheKey(service: service, account: account, group: group)
@@ -126,6 +131,7 @@ nonisolated struct WidgetProjectionKeychain {
     func remove() throws {
         #if !WIDGET_EXTENSION
         _ = Self.cachedKeys.withLock { $0.removeValue(forKey: cacheKey) }
+        Self.removalGeneration.withLock { $0 &+= 1 }
         #endif
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {

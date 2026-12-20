@@ -114,6 +114,7 @@ final class MainTabModels {
     lazy var presence = dependencies.partnerPresenceModel
         ?? PartnerPresenceModel(gateway: LivePartnerPresenceGateway.make())
     lazy var partnerStatus = dependencies.partnerStatusModel ?? .live()
+    let threadChatBridge = ThreadChatContext.ActionBridge()
     private var settingsModel: SettingsViewModel?
 
     /// Built for the first signed-in user it is asked for, like the
@@ -321,11 +322,13 @@ struct MainTabView: View {
                 guard introGatedLoadKey.introComplete else { return }
                 await chatSummaries.observe(ownerUserID: identity.currentUserID)
             }
-            .liveFeedDemand(
-                visibleTab: selection.wrappedValue,
-                partnerGames: gamesViewModel.partnerGameKinds,
-                retainedGames: retainedGameKinds
-            )
+            .background {
+                MainTabLiveFeedDemandObserver(
+                    visibleTab: selection.wrappedValue,
+                    gamesViewModel: gamesViewModel,
+                    retainedGames: retainedGameKinds
+                )
+            }
     }
 
     /// The partner as their card in Contacts shows them. Nil until their name has loaded.
@@ -364,11 +367,6 @@ struct MainTabView: View {
             // Before the tabs arrive, the deferred load above reads the couple itself.
             guard hasArrived else { return }
             Task { await topicsViewModel.configure(currentUserID: identity.currentUserID, coupleID: coupleID) }
-        }
-        // A partner message in a topic question's chat brings the question back to
-        // the Questions tab's list, so its topic is followed.
-        .onChange(of: dailyChallengeViewModel.unreadChats.compactMap(\.topicKey)) {
-            topicsViewModel.followWaitingTopics()
         }
         // The Games tab's badge needs the game state before the tab is opened, so
         // the tab bar loads and follows it once the intro has ended.

@@ -13,7 +13,7 @@ nonisolated enum WidgetSharePrivacyMode: String, Codable, Equatable, Sendable {
 /// content and follows the same redaction and purge rules as the previews.
 ///
 /// Both targets use this contract for atomic reads and locked metadata writes.
-nonisolated struct WidgetSharePayload: Codable, Equatable {
+nonisolated struct WidgetSharePayload: Codable, Equatable, Sendable {
     nonisolated static let currentSchemaVersion = 1
     nonisolated static let currentRendererVersion = 1
 

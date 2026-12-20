@@ -28,23 +28,39 @@ enum LudoSceneBuilder {
         styles: BoardPieceStyles,
         colors playerColors: LudoColorPair
     ) async -> LudoSceneParts {
-        await LudoSurfaces.load()
         let colors = CornerColors(viewer: viewer, colors: playerColors)
+        // Start every independent heavy load in parallel: glaze surfaces, 3D room assets,
+        // painted board top textures, pawn cap textures, and procedural mesh geometry off the main thread.
+        async let surfaces: Void = LudoSurfaces.load()
+        async let builtRoom = LudoRoom.build()
+        async let boardTextures = boardTopTextures(viewer: viewer, colors: colors)
+        async let capOneTex = LudoMarkPicture.texture(style: styles[.one], pawnColor: colors.pawnColor(of: .one))
+        async let capTwoTex = LudoMarkPicture.texture(style: styles[.two], pawnColor: colors.pawnColor(of: .two))
+        async let preparedMeshes = Task.detached(priority: .userInitiated) {
+            PrecomputedMeshes.build()
+        }.value
+
+        await surfaces
         let root = Entity()
         root.name = "ludoScene"
-        // The painting and the room take the longest, so the room loads while the board is painted.
-        async let builtRoom = LudoRoom.build()
+        let meshes = await preparedMeshes
         var paint = LudoPaintTargets()
-        addSlab(to: root)
-        paint.homeGlows = addHomeGlows(to: root, viewer: viewer, colors: colors)
+        addSlab(to: root, meshData: meshes.slabSides)
+        paint.homeGlows = addHomeGlows(to: root, viewer: viewer, colors: colors, meshData: meshes.homeHalf)
         addLights(to: root)
-        paint.boardTop = addBoardTop(to: root, material: await boardTopMaterial(viewer: viewer, colors: colors))
+        let boardMat = makeBoardTopMaterial(from: await boardTextures)
+        paint.boardTop = addBoardTop(to: root, material: boardMat, meshData: meshes.slabTop)
         root.addChild(await builtRoom)
 
-        let capMaterials = await makeCapMaterials(styles: styles, colors: colors)
-        let die = LudoDieNode(startsOnNearTray: true)
+        let capMaterials = makeCapMaterials(textures: [await capOneTex, await capTwoTex], colors: colors)
+        let die = LudoDieNode(startsOnNearTray: true, heartMeshData: meshes.heart)
         root.addChild(die.root)
-        let pawns = makePawns(colors: colors, capMaterials: capMaterials)
+        let pawns = makePawns(
+            colors: colors,
+            capMaterials: capMaterials,
+            pawnData: meshes.pawn,
+            discData: meshes.disc
+        )
         for pawn in pawns { root.addChild(pawn.root) }
         return LudoSceneParts(
             root: root,
@@ -55,22 +71,63 @@ enum LudoSceneBuilder {
         )
     }
 
-    /// The picture material for each player's pawn tops, made from their marks.
+    private nonisolated struct PrecomputedMeshes: Sendable {
+        let slabSides: LudoMeshData
+        let slabTop: LudoMeshData
+        let homeHalf: LudoMeshData
+        let pawn: LudoMeshData
+        let disc: LudoMeshData
+        let heart: LudoMeshData
+
+        static func build() -> Self {
+            let style = LudoSceneStyle.self
+            return Self(
+                slabSides: LudoMeshGeometry.slabSides(
+                    half: LudoWorld.halfSlab,
+                    cornerRadius: style.slabCornerRadius,
+                    edge: style.slabEdgeRadius,
+                    thickness: style.slabThickness
+                ),
+                slabTop: LudoMeshGeometry.slabTop(
+                    half: LudoWorld.halfSlab,
+                    cornerRadius: style.slabCornerRadius,
+                    edge: style.slabEdgeRadius,
+                    pictureHalf: LudoBoardArt.half
+                ),
+                homeHalf: LudoMeshGeometry.homeHalf(),
+                pawn: LudoMeshGeometry.pawn(),
+                disc: LudoMeshGeometry.disc(
+                    radius: style.pawnTopRadius,
+                    segments: style.turnedSegments,
+                    flipsVertically: style.flipsMarkVertically
+                ),
+                heart: LudoMeshGeometry.heart()
+            )
+        }
+    }
+
+    /// The picture material for each player's pawn tops, made from their marks concurrently.
     static func makeCapMaterials(
         styles: BoardPieceStyles,
         colors: CornerColors
     ) async -> [PhysicallyBasedMaterial] {
-        var materials: [PhysicallyBasedMaterial] = []
-        for player in [BoardPlayer.one, .two] {
-            let color = colors.pawnColor(of: player)
-            if let texture = await LudoMarkPicture.texture(style: styles[player], pawnColor: color) {
-                materials.append(LudoMaterials.picture(texture))
-            } else {
-                let shade = color.ludoDarkened(1 - LudoSceneStyle.markBackgroundShade)
-                materials.append(LudoMaterials.satin(shade, finish: .smoothGlaze))
+        async let texOne = LudoMarkPicture.texture(style: styles[.one], pawnColor: colors.pawnColor(of: .one))
+        async let texTwo = LudoMarkPicture.texture(style: styles[.two], pawnColor: colors.pawnColor(of: .two))
+        return makeCapMaterials(textures: [await texOne, await texTwo], colors: colors)
+    }
+
+    private static func makeCapMaterials(
+        textures: [TextureResource?],
+        colors: CornerColors
+    ) -> [PhysicallyBasedMaterial] {
+        let pawnColors = [colors.pawnColor(of: .one), colors.pawnColor(of: .two)]
+        return zip(pawnColors, textures).map { color, texture in
+            if let texture {
+                return LudoMaterials.picture(texture)
             }
+            let shade = color.ludoDarkened(1 - LudoSceneStyle.markBackgroundShade)
+            return LudoMaterials.satin(shade, finish: .smoothGlaze)
         }
-        return materials
     }
 
     // MARK: Colors
@@ -111,7 +168,11 @@ enum LudoSceneBuilder {
     // MARK: Board
 
     /// The colors the board top is painted in, for one viewer.
-    static func palette(viewer: BoardPlayer, colors: CornerColors) -> LudoBoardArt.Palette {
+    static func palette(
+        viewer: BoardPlayer,
+        colors: CornerColors,
+        loadImages: Bool = true
+    ) -> LudoBoardArt.Palette {
         let corners = (0..<4).map { corner in
             let color = colors.color(ofCorner: corner)
             let light = color.ludoLightened(LudoSceneStyle.yardLightening)
@@ -130,8 +191,8 @@ enum LudoSceneBuilder {
             corners: corners,
             homeNear: colors.mine.cgColor,
             homeFar: colors.partner.cgColor,
-            peony: UIImage(named: LudoSceneStyle.peonyAsset)?.cgImage,
-            grain: UIImage(named: "LudoGlazeDetail")?.cgImage
+            peony: loadImages ? UIImage(named: LudoSceneStyle.peonyAsset)?.cgImage : nil,
+            grain: loadImages ? UIImage(named: "LudoGlazeDetail")?.cgImage : nil
         )
     }
 
@@ -140,20 +201,49 @@ enum LudoSceneBuilder {
 
     /// The glazed material of the painted board top. The painting runs off the main actor.
     static func boardTopMaterial(viewer: BoardPlayer, colors: CornerColors) async -> PhysicallyBasedMaterial? {
-        let palette = palette(viewer: viewer, colors: colors)
+        makeBoardTopMaterial(from: await boardTopTextures(viewer: viewer, colors: colors))
+    }
+
+    private static func boardTopTextures(
+        viewer: BoardPlayer,
+        colors: CornerColors
+    ) async -> (color: TextureResource, bumps: TextureResource?)? {
+        let basePalette = palette(viewer: viewer, colors: colors, loadImages: false)
         let makesBumps = bumps == nil
         let pictures = await Task.detached(priority: .userInitiated) {
-            LudoBoardArt.paint(viewer: viewer, palette: palette, makesBumps: makesBumps)
+            let fullPalette = LudoBoardArt.Palette(
+                base: basePalette.base,
+                track: basePalette.track,
+                corners: basePalette.corners,
+                homeNear: basePalette.homeNear,
+                homeFar: basePalette.homeFar,
+                peony: UIImage(named: LudoSceneStyle.peonyAsset)?.cgImage,
+                grain: UIImage(named: "LudoGlazeDetail")?.cgImage
+            )
+            return LudoBoardArt.paint(viewer: viewer, palette: fullPalette, makesBumps: makesBumps)
         }.value
-        guard let pictures,
-              let color = try? await TextureResource(image: pictures.color, options: .init(semantic: .color))
-        else { return nil }
-        if bumps == nil, let picture = pictures.bumps {
-            bumps = try? await TextureResource(image: picture, options: .init(semantic: .normal))
+        guard let pictures else { return nil }
+        let bumpPicture = makesBumps ? pictures.bumps : nil
+        async let colorTex = try? await TextureResource(image: pictures.color, options: .init(semantic: .color))
+        async let bumpTex: TextureResource? = if let bumpPicture {
+            try? await TextureResource(image: bumpPicture, options: .init(semantic: .normal))
+        } else {
+            nil
         }
+        guard let color = await colorTex else { return nil }
+        if bumps == nil, let loadedBumps = await bumpTex {
+            bumps = loadedBumps
+        }
+        return (color: color, bumps: bumps)
+    }
+
+    private static func makeBoardTopMaterial(
+        from textures: (color: TextureResource, bumps: TextureResource?)?
+    ) -> PhysicallyBasedMaterial? {
+        guard let textures else { return nil }
         var material = LudoMaterials.satin(.white, finish: .plain)
-        material.baseColor = .init(tint: .white, texture: .init(color))
-        if let bumps { material.normal = .init(texture: .init(bumps)) }
+        material.baseColor = .init(tint: .white, texture: .init(textures.color))
+        if let bumps = textures.bumps { material.normal = .init(texture: .init(bumps)) }
         return material
     }
 
@@ -171,19 +261,22 @@ enum LudoSceneBuilder {
 
     // MARK: Pawns
 
+    private static var cachedPawnBodyMesh: MeshResource?
+    private static var cachedPawnCapMesh: MeshResource?
+
     private static func makePawns(
         colors: CornerColors,
-        capMaterials: [PhysicallyBasedMaterial]
+        capMaterials: [PhysicallyBasedMaterial],
+        pawnData: LudoMeshData,
+        discData: LudoMeshData
     ) -> [LudoPawnNode] {
-        let pawnData = LudoMeshGeometry.pawn()
-        let discData = LudoMeshGeometry.disc(
-            radius: LudoSceneStyle.pawnTopRadius,
-            segments: LudoSceneStyle.turnedSegments,
-            flipsVertically: LudoSceneStyle.flipsMarkVertically
-        )
-        guard let bodyMesh = try? MeshResource.generate(from: [descriptor(pawnData, name: "ludoPawn")]),
-              let capMesh = try? MeshResource.generate(from: [descriptor(discData, name: "ludoPawnTop")])
-        else { return [] }
+        let bodyMesh = cachedPawnBodyMesh
+            ?? (try? MeshResource.generate(from: [descriptor(pawnData, name: "ludoPawn")]))
+        let capMesh = cachedPawnCapMesh
+            ?? (try? MeshResource.generate(from: [descriptor(discData, name: "ludoPawnTop")]))
+        guard let bodyMesh, let capMesh else { return [] }
+        cachedPawnBodyMesh = bodyMesh
+        cachedPawnCapMesh = capMesh
         return (0..<(LudoBoard.pawnsPerPlayer * 2)).map { index in
             let player: BoardPlayer = index < LudoBoard.pawnsPerPlayer ? .one : .two
             return LudoPawnNode(

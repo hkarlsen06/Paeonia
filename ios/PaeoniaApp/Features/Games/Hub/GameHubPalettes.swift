@@ -18,6 +18,7 @@ final class GameHubPalettes {
     private var illustrations: [GameKind: GameHubPalette] = [:]
     /// The newest last. A preview is only `Equatable`, and a hub has at most one per game.
     private var contents: [(preview: GameChatPreview, palette: GameHubPalette)] = []
+    @ObservationIgnored private var inFlight: [(source: GameHubPaletteSource, task: Task<Void, Never>)] = []
     private static let contentLimit = 32
 
     subscript(source: GameHubPaletteSource) -> GameHubPalette? {
@@ -28,19 +29,30 @@ final class GameHubPalettes {
     }
 
     /// Reads the picture once and keeps its palette. `render` draws the card's picture as
-    /// it shows, for every picture that is drawn in code.
+    /// it shows, for every picture that is drawn in code. Concurrent requests for the same
+    /// source coalesce so scrolling never runs duplicate `ImageRenderer` snapshots.
     func load(_ source: GameHubPaletteSource, drawings: GameHistoryDrawings?, render: () -> CGImage?) async {
         guard self[source] == nil else { return }
-        let images = await Self.images(of: source, drawings: drawings, render: render)
-        guard !images.isEmpty, !Task.isCancelled else { return }
-        let palette = await Self.palette(of: images)
-        switch source {
-        case .illustration(let kind):
-            illustrations[kind] = palette
-        case .content(let preview):
-            contents.append((preview, palette))
-            if contents.count > Self.contentLimit { contents.removeFirst() }
+        if let existing = inFlight.first(where: { $0.source == source })?.task {
+            await existing.value
+            return
         }
+        // Snapshot the SwiftUI view on the caller's MainActor before hopping off-main.
+        let images = await Self.images(of: source, drawings: drawings, render: render)
+        guard !images.isEmpty, !Task.isCancelled, self[source] == nil else { return }
+        let task = Task { @MainActor in
+            let palette = await Self.palette(of: images)
+            switch source {
+            case .illustration(let kind):
+                self.illustrations[kind] = palette
+            case .content(let preview):
+                self.contents.append((preview, palette))
+                if self.contents.count > Self.contentLimit { self.contents.removeFirst() }
+            }
+        }
+        inFlight.append((source, task))
+        await task.value
+        inFlight.removeAll { $0.source == source }
     }
 
     @concurrent private static func palette(of images: [CGImage]) async -> GameHubPalette {

@@ -26,14 +26,18 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
 
     /// Shipped drafts keep this key. New optional fields decode as nil for older drafts.
     private static let schemaVersion = 2
+    private static var mutationVersion: UInt64 = 0
 
     private let defaults: UserDefaults
     private let directoryURL: URL
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     /// The media last written per user, so typing in the title or note doesn't
-    /// rewrite every photo file on each keystroke.
+    /// rewrite every photo file on each keystroke, and adding/removing one photo
+    /// hard-links unchanged photos instead of rewriting megabytes to flash.
     private var writtenMedia: [UUID: [UUID]] = [:]
+    private var cachedVideoFileNames: Set<String>?
+    private var cacheVersion: UInt64 = LocalMemoryDraftStore.mutationVersion
 
     init(
         defaults: UserDefaults = .standard,
@@ -43,6 +47,14 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
         self.directoryURL = directoryURL
     }
 
+    private func syncCacheVersion() {
+        if cacheVersion != Self.mutationVersion {
+            writtenMedia.removeAll()
+            cachedVideoFileNames = nil
+            cacheVersion = Self.mutationVersion
+        }
+    }
+
     nonisolated static func defaultDirectoryURL() -> URL {
         FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -50,6 +62,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     }
 
     func draft(for userID: UUID) throws -> MemoryDraft? {
+        syncCacheVersion()
         guard let data = try defaults.privateData(forKey: key(for: userID)) else { return nil }
         let stored = try decoder.decode(StoredDraft.self, from: data)
         var incomplete = false
@@ -87,6 +100,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     }
 
     func setDraft(_ draft: MemoryDraft, for userID: UUID) throws {
+        syncCacheVersion()
         guard !draft.isEmpty else {
             clearDraft(for: userID)
             return
@@ -110,26 +124,44 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
         )
         let data = try AppPrivatePreferences.seal(encoder.encode(stored), key: key(for: userID))
         if writtenMedia[userID] != mediaIDs {
-            try writePhotos(draft.media, userID: userID)
+            let previousIndexByID = Dictionary(
+                (writtenMedia[userID] ?? []).enumerated().map { ($1, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            try writePhotos(draft.media, userID: userID, previousIndexByID: previousIndexByID)
             writtenMedia[userID] = mediaIDs
         }
         defaults.set(data, forKey: key(for: userID))
+        Self.mutationVersion &+= 1
+        cacheVersion = Self.mutationVersion
+        cachedVideoFileNames = nil
     }
 
     func clearDraft(for userID: UUID) {
+        syncCacheVersion()
         defaults.removeObject(forKey: key(for: userID))
         try? FileManager.default.removeItem(at: userDirectory(for: userID))
         try? FileManager.default.removeItem(at: stagingDirectory(for: userID))
         writtenMedia[userID] = nil
+        Self.mutationVersion &+= 1
+        cacheVersion = Self.mutationVersion
+        cachedVideoFileNames = nil
     }
 
     /// Writes the photos to a staging directory and swaps it in only when every file
     /// was written, so a failed write leaves the previously saved photos in place. Each
-    /// photo's file is named by its place in `media`.
-    private func writePhotos(_ media: [MemoryDraftMedia], userID: UUID) throws {
+    /// photo's file is named by its place in `media`. Unchanged photos already on disk are
+    /// hard-linked into staging in O(1) instead of rewriting megabytes on every add/remove.
+    private func writePhotos(
+        _ media: [MemoryDraftMedia],
+        userID: UUID,
+        previousIndexByID: [UUID: Int]
+    ) throws {
         let fileManager = FileManager.default
         let directory = userDirectory(for: userID)
-        let photos = media.enumerated().compactMap { index, item in item.photoData.map { (index, $0) } }
+        let photos = media.enumerated().compactMap { index, item in
+            item.photoData.map { (index: index, id: item.id, data: $0) }
+        }
         guard !photos.isEmpty else {
             try? fileManager.removeItem(at: directory)
             return
@@ -140,10 +172,17 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             try? fileManager.removeItem(at: staging)
             try AppStoragePrivacy.createDirectory(at: directoryURL)
             try AppStoragePrivacy.createDirectory(at: staging)
-            for (index, data) in photos {
-                try data.write(
-                    to: staging.appendingPathComponent("\(index)"), options: [.atomic, .completeFileProtection]
-                )
+            for photo in photos {
+                let targetURL = staging.appendingPathComponent("\(photo.index)")
+                if let previousIndex = previousIndexByID[photo.id] {
+                    let existingURL = directory.appendingPathComponent("\(previousIndex)")
+                    if (try? fileManager.linkItem(at: existingURL, to: targetURL)) != nil {
+                        continue
+                    }
+                }
+                // `staging` is swapped atomically into `directory` below, so per-file writes
+                // don't need an extra temp file rename.
+                try photo.data.write(to: targetURL, options: [.completeFileProtection])
             }
             if fileManager.fileExists(atPath: directory.path) {
                 _ = try fileManager.replaceItemAt(directory, withItemAt: staging)
@@ -159,6 +198,10 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
 
     /// The video files that any saved draft names, of every account on this phone.
     func videoFileNamesInAllDrafts() -> Set<String> {
+        syncCacheVersion()
+        if let cachedVideoFileNames {
+            return cachedVideoFileNames
+        }
         let prefix = key(forUserIDString: "")
         var names = Set<String>()
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
@@ -167,6 +210,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             else { continue }
             names.formUnion(stored.media.compactMap { ($0.video ?? $0.motion)?.fileName })
         }
+        cachedVideoFileNames = names
         return names
     }
 

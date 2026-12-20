@@ -30,56 +30,34 @@ extension MainTabView {
 
     /// Runs the presence model while the app is in front or a call runs, keeps it told what is on
     /// screen, and opens what the avatar asks for. The model is in the environment for Settings.
+    /// High-churn `@Observable` observers live in `MainTabPresenceObserver` so status/presence/chat
+    /// ticks never invalidate `MainTabView.body` or the five tab subtrees.
     func runningPresence(on content: some View) -> some View {
         showingPartner(on: content)
             .environment(presenceModel)
             // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
             .environment(models.partnerStatus)
-            .task(id: partnerStatusCoupleID) {
-                guard let coupleID = partnerStatusCoupleID else { return }
-                await models.partnerStatus.run(coupleID: coupleID)
-            }
-            .task(id: presenceRunKey) { await runPresence(presenceRunKey) }
-            .onChange(of: isHere, initial: true) { _, isHere in presenceModel.isHere = isHere }
-            .onChange(of: launchIntroComplete && launchLinkOpened, initial: true) { _, hasLaunched in
-                presenceModel.hasLaunched = hasLaunched
-            }
-            .onChange(of: presenceViewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
-            // Every presence this phone sends follows the place the partner sees, so none of them says
-            // this person is under the call's screen or behind another tab.
-            .onChange(of: presenceFront, initial: true) { _, front in PresenceFront.shared.update(front) }
-            .onDisappear { PresenceFront.shared.update(.unknown) }
-            .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }
-            .onChange(of: partnerLastInAppAt, initial: true) { _, date in presenceModel.lastInAppAt = date }
-            .onChange(of: presenceModel.partner, initial: true) { _, partner in
-                PartnerPlace.shared.update(partner)
-            }
-            .onAppear {
-                presenceModel.nameTopic = { [topicsViewModel] key in
-                    topicsViewModel.topic(key).flatMap { $0.isPrivate ? nil : $0.title }
-                }
-            }
-            // A notification from the partner that arrives while the app is open shows in the avatar.
-            .onAppear {
-                PaeoniaNotificationRouter.shared.takePartnerNotices(for: presenceModel) { [presenceModel] notice in
-                    presenceModel.receiveNow(.update(notice))
-                }
-            }
-            .onDisappear { PaeoniaNotificationRouter.shared.stopTakingPartnerNotices(for: presenceModel) }
-            .onChange(of: presenceModel.openRequest) { _, request in
-                if request != nil { openPresenceRequest() }
-            }
-            // The full call screen covers the game, so it says when a game newly needs this person.
-            .onChange(of: gamesViewModel.needs) { previous, current in
-                let openGame = openGameKind
-                guard let news = GameNeed.newlyNeeded(previous: previous, current: current, openGame: openGame)
-                else { return }
-                presenceModel.gameNeedsYou(news.kind, news.need)
+            .background {
+                MainTabPresenceObserver(
+                    coupleID: identity.coupleID,
+                    isHere: isHere,
+                    hasLaunched: launchIntroComplete && launchLinkOpened,
+                    viewer: presenceViewer,
+                    visibleChatSubject: visibleChatSubject,
+                    openGameKind: openGameKind,
+                    presenceModel: presenceModel,
+                    partnerStatus: models.partnerStatus,
+                    chatSummaries: chatSummaries,
+                    gamesViewModel: gamesViewModel,
+                    locationViewModel: locationViewModel,
+                    topicsViewModel: topicsViewModel,
+                    onOpenPresenceRequest: openPresenceRequest
+                )
             }
     }
 
     private func showingPartner(on content: some View) -> some View {
-        followingYourTurns(on: announcingPartnerSharing(on: presentingPartnerStatus(on: content)))
+        presentingPartnerStatus(on: content)
             // Sheets and full-screen flows need the same placement and call actions as the tabs.
             .callOverlay(
                 participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,
@@ -95,66 +73,10 @@ extension MainTabView {
         }
     }
 
-    /// The avatar says the partner turned location sharing on as the live location state shows it.
-    /// The open app drops the push that says the same (`PaeoniaAppDelegate.typesShownOnEveryScreen`).
-    private func announcingPartnerSharing(on content: some View) -> some View {
-        content.onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
-            if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }
-        }
-    }
-
-    /// Tells the model the games where it is this person's turn. Picture in Picture reads them with the
-    /// app in the background, where no view's change runs, so it follows the games and not a view.
-    private func followingYourTurns(on content: some View) -> some View {
-        content.task {
-            for await kinds in Observations({ [gamesViewModel] in gamesViewModel.yourTurnKinds }) {
-                presenceModel.yourTurnGames = kinds
-            }
-        }
-    }
-
     /// A short trip to Control Center or a system alert keeps this person here. Leaving for the
     /// background takes them out of the room, and the partner sees them go.
     private var isHere: Bool {
         scenePhase != .background
-    }
-
-    private var presenceFront: PresenceFront.State {
-        isHere ? .at(presenceModel.ownPlace) : .away
-    }
-
-    /// During a call the model keeps following the partner with the app in the background, so
-    /// Picture in Picture shows where they are. The partner still sees this person go.
-    private var presenceRunKey: PresenceRunKey {
-        PresenceRunKey(coupleID: identity.coupleID, follows: isHere || callCenter?.isInCall == true)
-    }
-
-    private var partnerStatusCoupleID: UUID? {
-        isHere ? identity.coupleID : nil
-    }
-
-    private func runPresence(_ key: PresenceRunKey) async {
-        guard key.follows, let coupleID = key.coupleID else { return }
-        await presenceModel.run(coupleID: coupleID)
-    }
-
-    /// The chats where the partner wrote something this person has not read, as the Chats list counts
-    /// them, newest first, leaving out the one on screen, which reads it. The thread breaks a tie, so
-    /// the order stays put between reads.
-    private var unreadPartnerChats: [ThreadChatSubject] {
-        chatSummaries.summaries.values
-            .filter { $0.subject != visibleChatSubject && chatSummaries.isUnread($0.subject) }
-            .sorted {
-                ($0.lastMessageAt ?? .distantPast, $0.threadID.uuidString)
-                    > ($1.lastMessageAt ?? .distantPast, $1.threadID.uuidString)
-            }
-            .map(\.subject)
-    }
-
-    /// When the partner last left the app, while they are out of it.
-    private var partnerLastInAppAt: Date? {
-        guard let reading = models.partnerStatus.reading, !reading.partnerInApp else { return nil }
-        return reading.partnerLastInAppAt
     }
 
     /// Where this person is, as the partner's pill names it: a live round, the chat on screen,
