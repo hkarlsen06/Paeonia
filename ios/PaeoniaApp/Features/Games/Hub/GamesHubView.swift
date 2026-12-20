@@ -66,6 +66,7 @@ struct GamesHubView: View {
                 .tint(.paeoniaTextPrimary)
                 .accessibilityIdentifier("games.hub.settings")
             }
+            PresenceToolbarItem()
         }
         .sheet(isPresented: $isChangingSettings) {
             GamesSettingsSheet(viewModel: viewModel)

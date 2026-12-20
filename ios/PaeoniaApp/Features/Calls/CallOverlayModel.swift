@@ -117,6 +117,7 @@ final class CallOverlayModel {
     var rejoinFrame = CGRect.zero
     /// The partner's avatar with its pill, notice and toolbar.
     var avatarFrame = CGRect.zero
+    var avatarRowFrame = CGRect.zero
     /// The tab at the edge while the avatar or the bubble is tucked away.
     var tabFrame = CGRect.zero
     /// The last call the overlay showed, so the screen, the bubble or the pill can leave on screen
@@ -402,11 +403,21 @@ extension CallOverlayModel {
         case .rejoin: .frame(rejoinFrame)
         case .presence:
             switch presence.mode {
-            case .avatar: .frame(avatarNeedsTab ? tabFrame : activeAvatarFrame)
+            case .avatar: avatarNeedsTab ? .frame(tabFrame) : avatarTouchArea
             case .expanded: .everywhere
             case .tucked: .frame(tabFrame)
             }
         }
+    }
+
+    /// The place pill can be wider than the face. A toolbar button beside the
+    /// face must still receive taps in the empty corner above the pill.
+    private var avatarTouchArea: TouchArea {
+        guard !playerOpensCard, avatarRowFrame.width < avatarFrame.width,
+              avatarRowFrame.intersects(avatarFrame) else { return .frame(activeAvatarFrame) }
+        let edge: CGRectEdge = avatarRowFrame.midY < avatarFrame.midY ? .minYEdge : .maxYEdge
+        let pill = avatarFrame.divided(atDistance: avatarRowFrame.height, from: edge).remainder
+        return .frames([avatarRowFrame, pill])
     }
 
     /// The bubble or its tab, its pill and notices, and the screen's window or its tab.

@@ -8,8 +8,10 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     }
 
     var visit: Visit?
-    var portrait: CGRect?
-    var video: CGRect?
+    private var slots: [PartnerOverlayRegion: CGRect] = [:]
+    var portrait: CGRect? { slots[.playerPortrait] }
+    var toolbarAvatar: CGRect? { slots[.toolbarAvatar] }
+    var video: CGRect? { slots[.boardVideo] }
     var videoInSideColumn = false
     var column: CGRect?
     var tools: CGRect?
@@ -78,8 +80,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             visit = visit ?? .screen(id)
             if region == .tools { tools = rect }
             occupied.append(rect)
-        case .boardVideo: video = rect
-        case .playerPortrait: portrait = rect
+        case .boardVideo, .playerPortrait, .toolbarAvatar: slots[region] = rect
         }
     }
 
@@ -126,7 +127,9 @@ nonisolated extension CallBubblePlacement {
         if progress == 0 {
             return resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
         }
-        let end = resolve(item, float: float, base: base, other: other, chat: true, pillHeight: pillHeight)
+        // The slot belongs to the tab sliding away. Chat has its own full toolbar.
+        let destination = toolbarAvatar == nil ? self : CallBubblePlacement(size: size, layout: layout)
+        let end = destination.resolve(item, float: float, base: base, other: other, chat: true, pillHeight: pillHeight)
         guard progress < 1 else { return end }
         let start = resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
         func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * progress }
@@ -181,6 +184,7 @@ nonisolated extension CallBubblePlacement {
     }
 
     private func dock(_ item: Item, base: CGSize, scale: CGFloat?, pillHeight: CGFloat) -> PartnerPosition? {
+        if item == .avatar, let toolbarAvatar { return toolbarAvatar }
         if item == .avatar, let photo = layout.portrait {
             let point = CGPoint(x: photo.midX, y: photo.midY)
             guard area.contains(point) else { return nil }

@@ -25,6 +25,7 @@ struct MemoriesScreen: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.callBubbleSource) private var overlay
 
     init(
         currentUserID: UUID?,
@@ -50,7 +51,8 @@ struct MemoriesScreen: View {
                 // The map is useful from the first memory: with no places yet it lists
                 // the memories with "Add place" buttons.
                 if !viewModel.timeline.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    // Group the map with Search when Add and the avatar share the other end.
+                    ToolbarItem(placement: overlay?.toolbarAvatarEdge == .trailing ? .topBarLeading : .topBarTrailing) {
                         Button {
                             isShowingMap = true
                         } label: {
@@ -75,6 +77,7 @@ struct MemoriesScreen: View {
                         .accessibilityLabel(Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesAddAccessibility))
                     }
                 }
+                PresenceToolbarItem()
             }
             .navigationDestination(isPresented: $isShowingStories) {
                 if let stories {

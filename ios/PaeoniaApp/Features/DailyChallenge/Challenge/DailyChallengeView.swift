@@ -118,6 +118,7 @@ struct DailyChallengeScreen: View {
                     DailyStreakToolbarLabel(state: streakPill, onTap: onTapStreak)
                 }
             }
+            PresenceToolbarItem()
         }
         .navigationDestination(item: chatQuestion) { question in
             DailyQuestionChatPage(

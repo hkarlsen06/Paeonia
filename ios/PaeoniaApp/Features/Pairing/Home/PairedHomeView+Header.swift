@@ -105,6 +105,7 @@ extension PairedHomeView {
         ToolbarItem(placement: .topBarTrailing) {
             JustUsButton(action: onOpenJustUs)
         }
+        PresenceToolbarItem()
     }
 
     private func brandMark(height: CGFloat) -> some View {

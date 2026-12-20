@@ -19,8 +19,7 @@ nonisolated struct CallBubbleSpot: Equatable, Sendable {
     /// Horizontal center of a dock, or where dropped along the top or bottom. Nil keeps it against the edge.
     var x: CGFloat?
 
-    /// Bottom right, above the tab bar.
-    static let initial = CallBubbleSpot(edge: .trailing, height: .bottom)
+    static let initial = CallBubbleSpot(edge: .trailing, height: .top)
 
     var isLeading: Bool { edge == .leading }
 }
@@ -37,8 +36,29 @@ nonisolated struct CallBubblePlacement {
     /// The layer's size.
     let size: CGSize
     /// Where a bubble's frame may go, in the layer's coordinates.
-    let area: CGRect
+    private(set) var area: CGRect
     let layout: PartnerOverlayLayout
+
+    /// Only the presence layer can occupy the space reserved for the face in a toolbar.
+    /// Keep the normal top edge for calls, notices and the status card.
+    private(set) var toolbarAvatar: PartnerPosition?
+
+    @MainActor
+    func fittingToolbarAvatar() -> Self {
+        guard let slot = layout.toolbarAvatar, layout.slide < 1, layout.visit == nil,
+              slot.minX >= 0, slot.maxX <= size.width,
+              slot.midY >= 0, slot.midY < area.minY, slot.maxY <= area.maxY else { return self }
+        var result = self
+        let height = PresenceAvatar.outerSize.height
+        // The toolbar can sit closer to the window edge than a floating bubble.
+        // Make room for the unscaled row, then draw it at the toolbar's size.
+        let row = CGRect(x: slot.midX - height / 2, y: slot.midY - height / 2, width: height, height: height)
+        result.area = area.union(row)
+        result.toolbarAvatar = PartnerPosition(
+            CGPoint(x: slot.midX, y: slot.midY), edge: slot.midX < area.midX ? .leading : .trailing,
+            scale: min(1, min(slot.width, slot.height) / height))
+        return result
+    }
 
     init(size: CGSize, layout: PartnerOverlayLayout) {
         self.size = size

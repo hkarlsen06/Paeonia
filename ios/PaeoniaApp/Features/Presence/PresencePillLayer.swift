@@ -41,7 +41,8 @@ struct PresencePillLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let placement = overlay.placement(in: proxy)
+            let standard = overlay.placement(in: proxy)
+            let placement = usesToolbar ? standard.fittingToolbarAvatar() : standard
             let result = position(in: placement)
             ZStack {
                 if model.mode.isExpanded {
@@ -120,6 +121,11 @@ struct PresencePillLayer: View {
 // MARK: - The avatar, its notice and its toolbar
 
 extension PresencePillLayer {
+    // Keep the toolbar buttons in place while a wider notice or card opens below them.
+    private var usesToolbar: Bool {
+        overlay.toolbarAvatarEdge != nil && !model.mode.isExpanded && model.status?.callout == nil
+    }
+
     func position(in placement: CallBubblePlacement) -> PartnerPosition {
         held ?? placement.position(.avatar, float: overlay.bubble, base: PresenceAvatar.outerSize)
     }
@@ -173,13 +179,13 @@ extension PresencePillLayer {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 } else {
-                    island
+                    island.scaleEffect(result.scale)
                 }
                 if usePortrait, spot.isLeading, let placePill { placePill }
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarRowFrame = $0 }
             if downward, !usePortrait, let placePill { placePill }
         }
-        // The window passes every touch outside this frame to the app underneath.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillWidth = $0 }
         .placed(at: spot, rowHeight: rowHeight, in: placement)

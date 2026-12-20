@@ -5,7 +5,7 @@ import UIKit
 /// never move the partner as it passes underneath.
 nonisolated enum PartnerOverlayRegion {
     case writing, controls, avoid, playfield, column, tools, openSpace
-    case playerPortrait, boardHeader, boardSideHeader, boardVideo
+    case playerPortrait, boardHeader, boardSideHeader, boardVideo, toolbarAvatar
 }
 
 extension EnvironmentValues {
