@@ -238,11 +238,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         band(couple, screen) { metrics in
             let points = points(couple, metrics)
             let markers = drawsAppleMap ? appleMotion.frame?.markers : mapProjection?.markers
-            let heart = explorer.start == nil ? markers?.heart : nil
             // During a crossing the space for the heart closes before it
             // opens on the other side. Keep the portraits clear.
             let room = (points.separation - avatarSize) / HomeStoriesStrip.heartGap
-            let heartOpacity = heart.map { $0 * min(1, max(0, room)) } ?? (couple.isNear ? 1 : rowHeartFade)
+            let heartOpacity = markers.map { $0.heart * min(1, max(0, room)) } ?? (couple.isNear ? 1 : rowHeartFade)
             if heartOpacity > 0, hearts != nil {
                 let middle = CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
                 // Together, the bar leaves the distance out and this heart says it, so VoiceOver
@@ -382,6 +381,9 @@ extension HomeMapLayout {
             launchFlight: launchMapFlight,
             explorer: explorer,
             tiles: mapTiles,
+            pinnedMarkers: { points, zoom, direction in
+                pinnedMarkers(points, zoom: zoom, direction: direction, couple: couple, metrics: metrics)
+            },
             onLoaded: { keepsAppleMap = false },
             onProjection: { [camera] projection in
                 let projection = projection.offsetBy(screen.pageOffset)

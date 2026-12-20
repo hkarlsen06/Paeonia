@@ -10,7 +10,7 @@ extension HomeMapLibreView {
         /// The last frame actually shown, including an interrupted move.
         var displayedMarkers: HomeMapMarkers?
         weak var moveLink: CADisplayLink?
-        var move: HomeMapMove? {
+        var move: Movement? {
             didSet {
                 if move == nil {
                     moveLink?.invalidate()
@@ -54,16 +54,20 @@ extension HomeMapLibreView {
                 showPreview(map)
                 return
             }
-            guard parent.explorer?.isExploring != true else {
-                move = nil
-                return
-            }
             guard map.bounds.height >= places.framedBox.maxY else { return }
             let key = framingKey(places, map)
             guard key != lastFraming else { return }
             let previous = lastFraming
             lastFraming = key
             self.map = map
+            if parent.explorer?.isExploring == true {
+                if let previous, !key.hasSameLocations(as: previous) {
+                    movePortraits(on: map)
+                } else {
+                    publishProjection(map)
+                }
+                return
+            }
             guard !holdsIntro(map, isFirstFraming: previous == nil) else { return }
             preview = nil
             if let previous, previous.size == key.size, key.hasSameLocations(as: previous), move != nil {
@@ -79,6 +83,9 @@ extension HomeMapLibreView {
         func handOverToExplorer(_ map: MLNMapView) {
             guard let explorer = parent?.explorer, explorer.map !== map else { return }
             explorer.attach(map) { [weak self, weak map] in
+                guard let self, let map, self.move != nil else { return }
+                self.movePortraits(on: map)
+            } reframe: { [weak self, weak map] in
                 guard let self, let map, let parent = self.parent, let places = parent.places else { return }
                 self.lastFraming = self.framingKey(places, map)
                 self.followCouple(on: map, animated: true)
@@ -117,20 +124,19 @@ extension HomeMapLibreView {
 
         private func publishCurrentProjection(_ mapView: MLNMapView) {
             guard let parent, let places = parent.places, lastFraming != nil else { return }
-            if case .none = intro, move == nil {
-                displayedMarkers = parent.markers
-            }
             // During the intro the avatars ride on the points they land on.
             let (own, partner) = if case .none = intro {
                 (places.current, places.partner)
             } else {
                 (HomeMapLibreView.coordinate(introAnchors.own), HomeMapLibreView.coordinate(introAnchors.partner))
             }
-            parent.onProjection(HomeMapProjection(
+            let points = HomeMapAvatarPoints(
                 own: mapView.convert(own, toPointTo: mapView),
-                partner: mapView.convert(partner, toPointTo: mapView),
-                direction: mapView.direction,
-                zoom: mapView.zoomLevel,
+                partner: mapView.convert(partner, toPointTo: mapView)
+            )
+            if case .none = intro { updatePortraits(points, on: mapView) }
+            parent.onProjection(HomeMapProjection(
+                points: points,
                 markers: introProgress == 1 ? displayedMarkers : nil,
                 introProgress: introProgress,
                 introStart: introStartPoints,
@@ -260,13 +266,9 @@ final class HomeMapCamera {
     var projection: HomeMapProjection?
 }
 
-/// The positions on the camera being drawn, before any avatar spacing is applied.
+/// The points under the portraits during the intro, and the displayed positions after it.
 struct HomeMapProjection: Equatable {
-    let own: CGPoint
-    let partner: CGPoint
-    let direction: Double
-    let zoom: Double
-    /// Already spaced and kept inside the map, while following the couple.
+    let points: HomeMapAvatarPoints
     let markers: HomeMapMarkers?
     /// From 0 to 1 while the intro plays (`HomeMapLibreView+Intro`), 1 after.
     let introProgress: Double
@@ -276,9 +278,8 @@ struct HomeMapProjection: Equatable {
     let introFromPreview: Bool
 
     func offsetBy(_ offset: CGSize) -> Self {
-        let points = HomeMapAvatarPoints(own: own, partner: partner).offsetBy(offset)
-        return Self(
-            own: points.own, partner: points.partner, direction: direction, zoom: zoom,
+        Self(
+            points: points.offsetBy(offset),
             markers: markers?.offsetBy(offset),
             introProgress: introProgress, introStart: introStart.offsetBy(offset), introFromPreview: introFromPreview
         )

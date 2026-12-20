@@ -27,6 +27,8 @@ struct HomeMapLibreView: UIViewRepresentable {
     var explorer: HomeMapExplorer?
     /// Gets told whether the map loaded, and gives the style to load.
     let tiles: HomeMapTileStatus
+    /// The portrait positions and size at the person's current zoom and turn.
+    let pinnedMarkers: (HomeMapAvatarPoints, Double, Double) -> HomeMapMarkers?
     var onLoaded: () -> Void = {}
     var onProjection: (HomeMapProjection) -> Void
 

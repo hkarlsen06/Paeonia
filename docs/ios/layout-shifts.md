@@ -6,10 +6,11 @@ The source audit followed geometry reads back to the views they size. It also ch
 
 ## The map on Us
 
-The audit found five ways to get a jump on this screen.
+The audit found six ways to get a jump on this screen.
 
 * **A card changed height.** The map could turn almost 90° when the camera reached its widest zoom. The camera now gives up a little zoom as the two locations approach vertical. At the widest zoom a marker can stop at the edge. The map keeps its bearing continuous. The two portraits keep their order when the locations line up exactly north and south.
 * **A new location arrived.** The old camera could project a new city for one frame, putting the portrait across the map from its destination. The camera and portraits now move together from their last displayed positions. MapLibre and the wide iPad’s Apple Maps backup use the same path. If the cards change during the move, the destination follows the available space. A finger on the interactive map still takes over.
+* **The location changed after a pan.** A still camera could leave the portraits at an earlier location. Show Both would jump to the latest location, then jump again when it stopped. The portraits now travel to the new places while the camera stays under the person’s control. A drag during a move carries the portraits along, and Show Both starts wherever they are on screen.
 * **The available space changed twice.** The page used to lay out a card, report its height and resize the map again. It now measures the cards, including the extra height of Things to try, before assigning the rest of the page to the map. While the first rows load, the tiles can stay at the foot of the screen.
 * **The tiles were offline.** Starting location sharing could put the portraits at their destinations while the opening animation waited for tiles. After 1.2 seconds it took them back to the start. The portraits now follow the same path as the camera, and a known offline connection skips the wait for tiles.
 * **The map service came back.** On wide iPads the backup map already had both portraits in place. A successful check used to remove the map immediately and replay the entrance. Home now keeps Apple Maps in place until MapLibre finishes loading underneath it. Both maps use the same landing positions.
@@ -30,6 +31,7 @@ Use the [developer scenarios](developer-scenarios.md) and [recording instruction
 | --- | --- |
 | `home-map-partner-moves` | Watch through the last stop. The portraits should travel between positions, including when they exchange sides. The daily question should hold still at standard text size. At the largest size it should move with the extra line of text as the distance appears or disappears. The note and the time label should stay clear of the distance and question. |
 | `home-map-apart` | Pan the map, then choose Show both. The portraits and the map should arrive together. Repeat with Reduce Motion. |
+| `home-map-partner-moves` while exploring | Pan a little before the first stop. Leave the camera there through the last stop and choose Show Both. Check the first and last frames of the return. Repeat by starting to drag during the first move, and by catching the camera partway back. |
 | `home-map-offline`, `home-map-share-location-outage` | Wait until the portraits settle. On an offline connection the background can stay blank. Check the positions again two seconds later. The portraits should have taken one path to their places. Repeat at the largest text size and check the note as the distance appears. |
 | `home-launch-one-by-one`, `home-launch-overlapping`, `home-map-share-location` | Let the daily question, visit, and locations load at different times. Watch for a row moving twice for one update, or the map briefly expanding into the space for a row. |
 | `home-launch-location-first` | On a landscape iPad at the largest text size, watch the last line of the question and the button as they replace the placeholder. Open the question and close it again. The card and the portraits should be in the same positions as before. |

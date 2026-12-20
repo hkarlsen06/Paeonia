@@ -14,6 +14,8 @@ final class HomeMapExplorer {
     private(set) var openMapTouches = 0
     /// Set by the map once its intro has played. Gestures do nothing without it.
     @ObservationIgnored private(set) weak var map: MLNMapView?
+    /// Takes over a live move just before the first drag or pinch changes the camera.
+    @ObservationIgnored private var beginExploring: () -> Void = {}
     /// Moves the map back to the couple's framing.
     @ObservationIgnored private var reframe: () -> Void = {}
     /// The parts of the screen over the map, in window points, by name.
@@ -25,8 +27,9 @@ final class HomeMapExplorer {
     private static let flingReach: CGFloat = 0.25
     private static let flingDuration: TimeInterval = 0.6
 
-    func attach(_ map: MLNMapView, reframe: @escaping () -> Void) {
+    func attach(_ map: MLNMapView, beginExploring: @escaping () -> Void, reframe: @escaping () -> Void) {
         self.map = map
+        self.beginExploring = beginExploring
         self.reframe = reframe
         isExploring = false
         start = nil
@@ -37,6 +40,7 @@ final class HomeMapExplorer {
     func detach() {
         guard map != nil || isExploring || start != nil else { return }
         map = nil
+        beginExploring = {}
         reframe = {}
         isExploring = false
         start = nil
@@ -129,6 +133,7 @@ final class HomeMapExplorer {
             // Caught on its way back, the map still measures from where the couple sits.
             if start == nil { start = (map.zoomLevel, map.direction) }
             isExploring = true
+            beginExploring()
         }
         map.tileLodZoomShift = HomeMapLibreView.tileDetailShift(zoom: zoom)
         let center = HomeMapLibreView.mapCenter(

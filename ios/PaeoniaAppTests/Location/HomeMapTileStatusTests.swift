@@ -149,7 +149,7 @@ struct HomeMapTileStatusTests {
                 partner: CLLocationCoordinate2D(latitude: 1, longitude: 1),
                 isNear: false, framedBox: .zero
             ),
-            avatarSize: 60, tiles: status, onProjection: { _ in }
+            avatarSize: 60, tiles: status, pinnedMarkers: { _, _, _ in nil }, onProjection: { _ in }
         )
         defer {
             finishFirst?.resume()

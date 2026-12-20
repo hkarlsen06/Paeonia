@@ -7,9 +7,16 @@ import SwiftUI
 struct HomeMapMarkers: Equatable {
     let points: HomeMapAvatarPoints
     let heart: Double
+    var scale: CGFloat = 1
 
     func offsetBy(_ offset: CGSize) -> Self {
-        Self(points: points.offsetBy(offset), heart: heart)
+        Self(points: points.offsetBy(offset), heart: heart, scale: scale)
+    }
+
+    /// Past the edge the portrait has faded out. A place several screens
+    /// away shouldn't use up the whole animation before the portrait appears.
+    func limited(to bounds: CGRect) -> Self {
+        Self(points: points.clamped(to: bounds), heart: heart, scale: scale)
     }
 
     func toward(_ end: Self, by progress: Double) -> Self {
@@ -20,7 +27,8 @@ struct HomeMapMarkers: Equatable {
             points: HomeMapAvatarPoints(
                 own: slide(points.own, end.points.own), partner: slide(points.partner, end.points.partner)
             ),
-            heart: heart + (end.heart - heart) * progress
+            heart: heart + (end.heart - heart) * progress,
+            scale: scale + (end.scale - scale) * progress
         )
     }
 }
@@ -94,6 +102,69 @@ extension HomeMapLibreView {
 }
 
 extension HomeMapLibreView.Coordinator {
+    enum Movement {
+        case camera(HomeMapMove)
+        case portraits(PortraitMove)
+    }
+
+    /// While exploring, a new place moves the portraits alone. Remember
+    /// the map points under them so a drag also carries a move in progress.
+    struct PortraitMove {
+        private let own: CLLocationCoordinate2D
+        private let partner: CLLocationCoordinate2D
+        private let heart: Double
+        private let scale: CGFloat
+        private let zoom: Double
+        private let clock = HomeMapFrameClock()
+
+        init(from markers: HomeMapMarkers, on map: MLNMapView) {
+            let points = markers.points.clamped(to: map.bounds)
+            own = map.convert(points.own, toCoordinateFrom: map)
+            partner = map.convert(points.partner, toCoordinateFrom: map)
+            heart = markers.heart
+            scale = markers.scale
+            zoom = map.zoomLevel
+        }
+
+        func frame(on map: MLNMapView, toward target: HomeMapMarkers) -> HomeMapMarkers? {
+            let time = clock.progress(at: CACurrentMediaTime(), duration: PaeoniaMotion.homeCameraDuration)
+            guard time < 1, !UIAccessibility.isReduceMotionEnabled else { return nil }
+            let points = HomeMapAvatarPoints(
+                own: map.convert(own, toPointTo: map), partner: map.convert(partner, toPointTo: map)
+            )
+            // A pinch can also catch a return while the portraits are growing.
+            let size = min(1, scale * exp2(map.zoomLevel - zoom))
+            return HomeMapMarkers(points: points, heart: heart, scale: size)
+                .toward(target.limited(to: map.bounds), by: PaeoniaMotion.standardTiming.value(at: time))
+        }
+    }
+
+    func movePortraits(on map: MLNMapView) {
+        if let displayedMarkers, !UIAccessibility.isReduceMotionEnabled {
+            move = .portraits(PortraitMove(from: displayedMarkers, on: map))
+            startMoving()
+        } else {
+            move = nil
+        }
+        publishProjection(map)
+    }
+
+    func updatePortraits(_ points: HomeMapAvatarPoints, on map: MLNMapView) {
+        guard let parent else { return }
+        guard parent.explorer?.isExploring == true,
+              let target = parent.pinnedMarkers(points, map.zoomLevel, map.direction) else {
+            if case .portraits = move { move = nil }
+            if move == nil { displayedMarkers = parent.markers }
+            return
+        }
+        if case let .portraits(motion) = move, let frame = motion.frame(on: map, toward: target) {
+            displayedMarkers = frame
+        } else {
+            move = nil
+            displayedMarkers = target
+        }
+    }
+
     /// Use the same path for a new location and the return from exploring. Both
     /// can be interrupted by another reading or a change in the cards.
     func followCouple(on map: MLNMapView, animated: Bool) {
@@ -105,14 +176,19 @@ extension HomeMapLibreView.Coordinator {
             publishProjection(map)
             return
         }
-        move = HomeMapMove(start: HomeMapFrame(
+        let start = HomeMapFrame(
             center: HomeMapLibreView.mercator(map.centerCoordinate), zoom: map.zoomLevel,
-            direction: map.direction, markers: displayedMarkers
-        ))
+            direction: map.direction, markers: displayedMarkers.limited(to: map.bounds)
+        )
+        move = .camera(HomeMapMove(start: start))
         let zoom = HomeMapLibreView.framing(places, in: map.bounds.size).zoom
         map.tileLodZoomShift = HomeMapLibreView.tileDetailShift(zoom: zoom)
-        // MapLibre drops its own timed moves while loading. Drive the camera and
-        // both portraits from one display link, even if another reading arrives.
+        startMoving()
+    }
+
+    /// MapLibre can drop a timed move while loading, and doesn't draw a
+    /// new frame at all when only the portraits move.
+    private func startMoving() {
         guard moveLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(moveTick))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
@@ -121,14 +197,17 @@ extension HomeMapLibreView.Coordinator {
     }
 
     @objc private func moveTick(_ link: CADisplayLink) {
-        guard let move, let parent, let places = parent.places, let map,
-              parent.explorer?.isExploring != true else {
+        guard let move, let parent, let places = parent.places, let map else {
             self.move = nil
+            return
+        }
+        guard case let .camera(motion) = move else {
+            publishProjection(map)
             return
         }
         let framing = HomeMapLibreView.framing(places, in: map.bounds.size)
         guard let markers = parent.markers,
-              let frame = move.frame(toward: HomeMapFrame(framing, markers: markers), at: link.targetTimestamp) else {
+              let frame = motion.frame(toward: HomeMapFrame(framing, markers: markers), at: link.targetTimestamp) else {
             followCouple(on: map, animated: false)
             return
         }

@@ -21,28 +21,28 @@ extension HomeMapLayout {
             let points = points(couple, metrics)
             // On a short map there is no room to go around each other
             // when the two change sides. Pass the partner behind you.
-            let behind = explorer.start != nil ? 1 : min(1, max(0, points.separation / avatarSize - 0.35))
-            own.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.own))
+            let scale = drawsAppleMap ? 1 : mapProjection?.markers?.scale ?? 1
+            let behind = min(1, max(0, points.separation / max(avatarSize * scale, 1) - 0.35))
+            own.scaleEffect(scale).opacity(metrics.avatarOpacity(at: points.own))
                 .position(points.own)
                 .zIndex(1)
-            partner.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.partner) * behind)
+            partner.scaleEffect(scale).opacity(metrics.avatarOpacity(at: points.partner) * behind)
                 .environment(\.partnerStatusEdge, points.partnerOuterEdge)
-                .environment(\.storyMarkerLabelOpacity, labelOpacity(points, metrics))
+                .environment(\.storyMarkerLabelOpacity, labelOpacity(points, metrics, scale: scale))
                 .position(points.partner)
         }
     }
 
     /// Tall labels can cross even when the portraits have room to pass.
     /// Fade the ones behind the other marker as their edges meet.
-    private func labelOpacity(_ points: HomeMapAvatarPoints, _ metrics: HomeMapMetrics) -> Double {
-        guard explorer.start == nil else { return 1 }
+    private func labelOpacity(_ points: HomeMapAvatarPoints, _ metrics: HomeMapMetrics, scale: CGFloat) -> Double {
         let width = min(metrics.avatarBounds.width, 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8)
         let height = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
         let overlap = min(
-            width - abs(points.own.x - points.partner.x),
-            height - abs(points.own.y - points.partner.y)
+            width * scale - abs(points.own.x - points.partner.x),
+            height * scale - abs(points.own.y - points.partner.y)
         )
-        return min(1, max(0, 1 - overlap / (avatarSize / 2)))
+        return min(1, max(0, 1 - overlap / max(1, avatarSize * scale / 2)))
     }
 
     /// Follow the camera's current projection instead of animating to its destination.
@@ -57,21 +57,31 @@ extension HomeMapLayout {
             return previewedMap ? waitingPoints(metrics) : landingPoints(couple, metrics)
         }
         guard let mapProjection, mapProjection.introProgress > 0 else { return waitingPoints(metrics) }
-        let raw = HomeMapAvatarPoints(own: mapProjection.own, partner: mapProjection.partner)
-        guard mapProjection.introProgress < 1 else {
-            // While the person looks around, the avatars stay on the map, off its edges too.
-            // They start from where they sat on the couple's framing, so they don't jump.
-            guard let start = explorer.start else {
-                return mapProjection.markers?.points.clamped(to: metrics.avatarBounds) ?? landingPoints(couple, metrics)
-            }
-            let framing = framing(couple, metrics)
-            return raw.pinned(
-                zoomChange: pow(2, mapProjection.zoom - start.zoom),
-                turn: (start.direction - mapProjection.direction) * .pi / 180,
-                around: HomeMapLibreView.midpoint(framing.own, framing.partner)
-            ) { fitted(separated($0, isNear: couple.isNear, in: metrics), in: metrics) }
+        if mapProjection.introProgress < 1 {
+            return introPoints(mapProjection.points, couple, metrics, mapProjection)
         }
-        return introPoints(raw, couple, metrics, mapProjection)
+        guard let points = mapProjection.markers?.points else { return landingPoints(couple, metrics) }
+        // A person exploring can take a portrait past the edge, then bring it back.
+        return explorer.start == nil ? points.clamped(to: metrics.avatarBounds) : points
+    }
+
+    /// Work from the same projection as the camera. Keep its positions in
+    /// map points so Show Both can start there, even after a location update.
+    func pinnedMarkers(
+        _ points: HomeMapAvatarPoints, zoom: Double, direction: Double,
+        couple: HomeMapCouple?, metrics: HomeMapMetrics
+    ) -> HomeMapMarkers? {
+        guard let start = explorer.start, let couple else { return nil }
+        let framing = framing(couple, metrics)
+        let scale = pow(2, zoom - start.zoom)
+        let pinned = points.offsetBy(metrics.screen.pageOffset).pinned(
+            zoomChange: scale,
+            turn: (start.direction - direction) * .pi / 180,
+            around: HomeMapLibreView.midpoint(framing.own, framing.partner)
+        ) { fitted(separated($0, isNear: couple.isNear, in: metrics), in: metrics) }
+        return HomeMapMarkers(
+            points: pinned.offsetBy(metrics.screen.mapBleed), heart: couple.isNear ? 1 : 0, scale: min(1, scale)
+        )
     }
 
     func introPoints(
@@ -111,13 +121,6 @@ extension HomeMapLayout {
         let framing = framing(couple, metrics)
         let places = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
         return fitted(separated(places, isNear: couple.isNear, in: metrics), in: metrics)
-    }
-
-    /// Smaller as the person zooms out from where they started looking around, so far
-    /// out the avatars are too small to see. Never bigger than their usual size.
-    var avatarScale: CGFloat {
-        guard let start = explorer.start, let mapProjection else { return 1 }
-        return min(1, pow(2, mapProjection.zoom - start.zoom))
     }
 
     /// Side by side in the middle of the open map, where the avatars wait while it loads.
