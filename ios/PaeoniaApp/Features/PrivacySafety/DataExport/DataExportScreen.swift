@@ -16,14 +16,12 @@ struct DataExportScreen: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            PaeoniaReadableScroll(alignment: .leading) {
                 PaeoniaCard(padding: 0, surface: .raised) {
                     DataExportSection(viewModel: viewModel, showsTitle: false)
                 }
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.screenTopSpacing)
                 .padding(.bottom, PaeoniaSpacing.space24)
-                .paeoniaReadableWidth(alignment: .leading)
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.phase.withoutProgress)
             }
             .scrollBounceBehavior(.basedOnSize)

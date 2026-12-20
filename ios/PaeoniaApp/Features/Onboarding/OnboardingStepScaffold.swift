@@ -33,8 +33,8 @@ struct OnboardingPage<Content: View, Actions: View>: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .modifier(OnboardingStepColumn(placement: placement))
         }
+        .modifier(OnboardingStepColumn(placement: placement))
         .paeoniaBottomBar(spacing: 0) {
             if !scrollsActions {
                 actions

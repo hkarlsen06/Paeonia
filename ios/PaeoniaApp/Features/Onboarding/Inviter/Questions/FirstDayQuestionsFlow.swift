@@ -72,7 +72,7 @@ struct FirstDayQuestionsFlow: View {
     // MARK: Question page
 
     private var questionPage: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 closeButton
 
@@ -95,10 +95,8 @@ struct FirstDayQuestionsFlow: View {
                     DailyAnswerTextField(text: composerText, isFocused: $isComposerFocused)
                 }
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)

@@ -25,12 +25,10 @@ struct WelcomeView: View {
     var body: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact {
-                ScrollView {
+                PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
                     VStack(spacing: PaeoniaSpacing.space12) {
                         content
                         choices
-                            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                            .contentMargins(for: .container, edges: .horizontal)
                             .padding(.bottom, PaeoniaSpacing.space16)
                     }
                 }
@@ -63,6 +61,8 @@ struct WelcomeView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .contentMargins(for: .container, edges: .horizontal)
         .paeoniaBottomBar(spacing: 0) {
             choices
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
@@ -108,8 +108,6 @@ struct WelcomeView: View {
                 .padding(.top, PaeoniaSpacing.space8)
                 .launchEntrance(order: 1)
         }
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
     }

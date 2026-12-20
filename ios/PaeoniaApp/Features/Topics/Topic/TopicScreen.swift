@@ -74,8 +74,8 @@ struct TopicScreen: View {
                     }
                     .buttonStyle(PaeoniaPrimaryButtonStyle())
                 }
-                .contentMargins(for: .container, edges: .horizontal)
             }
+            .contentMargins(for: .container, edges: .horizontal)
         } else {
             PaeoniaLoadingState {
                 ProgressView().tint(.paeoniaAccentPrimary)
@@ -86,7 +86,7 @@ struct TopicScreen: View {
 
     private var list: some View {
         let sections = sections
-        return ScrollView {
+        return PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 header
 
@@ -96,10 +96,8 @@ struct TopicScreen: View {
                 section(.topicsSectionTogether, sections.together, opensFlow: false)
                 skippedSection(sections.skipped)
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.sectionSpacing)
-            .paeoniaReadableWidth(alignment: .leading)
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: sectionIDs(sections))
         }
     }

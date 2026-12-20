@@ -62,11 +62,9 @@ struct EmailSignInSheet: View {
                             codeStep(sentTo: sentTo)
                         }
                     }
-                    .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                    .contentMargins(for: .container, edges: .horizontal)
+                    .paeoniaReadableWidth(in: proxy, maxWidth: PaeoniaSpacing.focusedContentWidth)
                     .padding(.top, PaeoniaSpacing.space32 + PaeoniaSpacing.space40)
                     .padding(.bottom, PaeoniaSpacing.space16)
-                    .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .keepsCodeCellsInView(scroller, visibleHeight: proxy.size.height, code: code)

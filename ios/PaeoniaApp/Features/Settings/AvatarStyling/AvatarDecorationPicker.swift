@@ -25,7 +25,7 @@ struct AvatarDecorationPicker: View {
     }
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             VStack(spacing: PaeoniaSpacing.space24) {
                 // Over a plain avatar, so a new choice pops in only the decoration and the
                 // photo stays still.
@@ -49,8 +49,6 @@ struct AvatarDecorationPicker: View {
                 }
             }
             .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-            .paeoniaReadableWidth()
         }
         .paeoniaScreenBackground()
         .paeoniaBanner(banners)

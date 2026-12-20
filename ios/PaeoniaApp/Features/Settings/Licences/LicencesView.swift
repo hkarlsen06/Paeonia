@@ -58,7 +58,7 @@ private struct PackageLicenceView: View {
     let package: PackageLicence
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 Text(verbatim: package.source)
                     .font(PaeoniaTypography.caption)
@@ -71,10 +71,8 @@ private struct PackageLicenceView: View {
                     .accessibilityIdentifier("licences.text")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space40)
-            .paeoniaReadableWidth(alignment: .leading)
         }
         .paeoniaScreenBackground()
         .navigationTitle(Text(verbatim: package.name))

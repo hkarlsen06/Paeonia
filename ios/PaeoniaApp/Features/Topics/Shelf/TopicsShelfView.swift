@@ -11,14 +11,12 @@ struct TopicsShelfView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll {
             content
                 // The spinner and the shelf or its failure cross-fade.
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.hasLoadedOverview)
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.overviewFailure != nil)
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
-                .paeoniaReadableWidth()
         }
         .refreshable { await viewModel.refreshOverview() }
         .paeoniaTabBackdrop()

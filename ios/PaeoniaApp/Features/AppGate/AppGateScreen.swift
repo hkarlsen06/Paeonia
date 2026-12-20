@@ -9,12 +9,10 @@ struct AppGateScreen: View {
     private static let appStoreURL = URL(string: "https://apps.apple.com/app/id6779833892")!
 
     var body: some View {
-        PaeoniaScreenScroll {
-            content
-                .contentMargins(for: .container, edges: .horizontal)
-        }
-        .paeoniaScreenBackground()
-        .accessibilityIdentifier("appGate.screen")
+        PaeoniaScreenScroll { content }
+            .contentMargins(for: .container, edges: .horizontal)
+            .paeoniaScreenBackground()
+            .accessibilityIdentifier("appGate.screen")
     }
 
     @ViewBuilder

@@ -46,27 +46,24 @@ struct StoriesArchiveView: View {
     @ViewBuilder
     private var content: some View {
         if viewModel.stories.isEmpty {
-            ScrollView {
+            PaeoniaReadableScroll {
                 PaeoniaEmptyStateView(
                     title: .storiesArchiveEmptyTitle,
                     message: .storiesArchiveEmptyMessage(people.partnerName),
                     systemImage: "circle.dashed"
                 )
-                .contentMargins(for: .container, edges: .horizontal)
             }
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
+            PaeoniaReadableScroll {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: PaeoniaSpacing.space20) {
                     ForEach(Array(viewModel.stories.enumerated()), id: \.element.id) { position, story in
                         tile(story, at: position)
                     }
                 }
-                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
-                .paeoniaReadableWidth()
             }
         }
     }

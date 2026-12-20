@@ -58,7 +58,7 @@ struct EncryptionIllustrationView: View {
     }
 
     var body: some View {
-        ScrollView {
+        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
             content
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -123,8 +123,6 @@ struct EncryptionIllustrationView: View {
             }
         }
         .padding(.vertical, PaeoniaSpacing.space20)
-        .contentMargins(for: .container, edges: .horizontal)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .background {
             // The scroll's visible height, between the navigation bar and the button's bar.
             Color.clear

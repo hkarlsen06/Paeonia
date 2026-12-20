@@ -59,8 +59,8 @@ struct TopicRoundScreen: View {
                         }
                         .buttonStyle(PaeoniaSecondaryButtonStyle())
                     }
-                    .contentMargins(for: .container, edges: .horizontal)
                 }
+                .contentMargins(for: .container, edges: .horizontal)
             } else {
                 PaeoniaLoadingState {
                     ProgressView().tint(.paeoniaAccentPrimary)
@@ -73,12 +73,16 @@ struct TopicRoundScreen: View {
     /// The players at the top, where the answers turn over. The question sits low, right over the
     /// options and Lock in, so the thumb reaches what it reads. A long question or the keyboard scrolls.
     private func questionContent(_ question: DailyChallengeQuestion) -> some View {
-        VStack(spacing: 0) {
+        // Read the answers with their question. During a crossfade the old
+        // geometry reader can still lay out after the model has moved on.
+        let page = stack(question)
+        let phase = model.phase
+        return VStack(spacing: 0) {
             GeometryReader { proxy in
                 let height = proxy.size.height
                 ScrollView {
-                    stack(question)
-                        .contentMargins(for: .container, edges: .horizontal)
+                    page
+                        .paeoniaReadableWidth(in: proxy, maxWidth: .infinity)
                         .padding(.vertical, PaeoniaSpacing.space16)
                         .frame(minHeight: height, alignment: .top)
                         // The stack already fills the available height. Counting the scroll
@@ -87,7 +91,7 @@ struct TopicRoundScreen: View {
                             roundScrolls = $0
                         }
                         .environment(\.partnerOverlayContentScrolls, roundScrolls)
-                        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
+                        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: phase)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .partnerOverlayRegion(.avoid, isActive: roundScrolls)

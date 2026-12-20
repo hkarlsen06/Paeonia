@@ -44,11 +44,10 @@ struct PairingCodeEntrySheet: View {
                         inviteActions
                         submitButton
                     }
-                    .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                    .contentMargins(for: .container, edges: .horizontal)
+                    .paeoniaReadableWidth(in: proxy, maxWidth: PaeoniaSpacing.focusedContentWidth)
                     .padding(.top, PaeoniaSpacing.space24)
                     .padding(.bottom, PaeoniaSpacing.space16)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                    .frame(minHeight: proxy.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: proxy.size.height) { scrollToInput(scroller) }

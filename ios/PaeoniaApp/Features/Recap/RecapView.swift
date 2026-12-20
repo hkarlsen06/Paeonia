@@ -32,10 +32,9 @@ struct RecapView: View {
                         ScrollView {
                             content(for: page)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentMargins(for: .container, edges: .horizontal)
                                 .padding(.vertical, PaeoniaSpacing.space24)
                                 .frame(minHeight: max(0, proxy.size.height - Self.pageIndicatorClearance))
-                                .paeoniaReadableWidth()
+                                .paeoniaReadableWidth(in: proxy)
                         }
                         .scrollBounceBehavior(.basedOnSize)
                         // The page ends above the page dots, so no text ever sits under them.
