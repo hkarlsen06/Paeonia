@@ -19,9 +19,6 @@ struct WidgetDrawingHistoryView: View {
     private let thumbnailLoader: any WidgetRevisionThumbnailLoading
     private let initialRevisionID: UUID?
     @State private var shareable: PaeoniaShareable?
-    @State private var visibleRevisionID: UUID?
-    @State private var readingRevisionID: UUID?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.threadChatContext) private var context
     @Environment(\.mediaAlternativeEditingService) private var editingService
     @Environment(\.dismiss) private var dismiss
@@ -113,35 +110,14 @@ struct WidgetDrawingHistoryView: View {
     }
 
     private var timeline: some View {
-        ScrollViewReader { proxy in
-            PaeoniaReadableScroll {
-                timelineRows
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollPosition(id: $visibleRevisionID, anchor: .top)
-            .onScrollPhaseChange { _, phase, context in
-                // Remember where the reader stopped. Shorter rows can briefly
-                // put the end of the list here while text is resizing.
-                guard phase == .idle else { return }
-                let anchor = context.geometry.readingAnchor
-                readingRevisionID = anchor == nil || anchor == .bottom ? nil : visibleRevisionID
-            }
-            .onChange(of: dynamicTypeSize) {
-                if let readingRevisionID { proxy.scrollTo(readingRevisionID, anchor: .top) }
-            }
-            .onScrollNearEnd(hasMore: viewModel.hasMore) {
-                Task { await viewModel.loadMoreIfNeeded() }
-            }
-            .task {
-                await Task.yield()
-                if let initialRevisionID, !Task.isCancelled {
-                    // The first idle event belongs to the top of the new list.
-                    // The position binding starts reporting rows on the first drag.
-                    readingRevisionID = initialRevisionID
-                    proxy.scrollTo(initialRevisionID, anchor: .top)
-                }
-            }
+        PaeoniaReadableScroll {
+            timelineRows
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .onScrollNearEnd(hasMore: viewModel.hasMore) {
+            Task { await viewModel.loadMoreIfNeeded() }
+        }
+        .keepsReadingRow(initial: initialRevisionID, hasMore: viewModel.hasMore)
     }
 
     private var timelineRows: some View {

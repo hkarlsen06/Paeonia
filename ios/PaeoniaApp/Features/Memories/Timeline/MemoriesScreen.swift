@@ -190,49 +190,55 @@ struct MemoriesScreen: View {
             .padding(.bottom, PaeoniaSpacing.space32)
         }
         .onScrollNearEnd(showMore: $memoryLimit, of: ids.count)
+        .keepsReadingRow(hasMore: memoryLimit.count < ids.count)
         .refreshable { await viewModel.refresh() }
     }
 
-    /// Built up front, a page at a time (`onScrollNearEnd`). The cards differ in height.
+    /// One row and one ID per memory. A monthly heading belongs to the first
+    /// card beneath it, so a lazy stack can find that card before laying it out.
     @ViewBuilder
     private func timelineCards(map: MemoriesMapContent, wide: Bool) -> some View {
+        let months = shownMonths
+        let records = months.flatMap(\.memories)
         if wide {
             PaeoniaAdaptiveGrid.memoryCards {
-                mapCard(map, wide: wide)
-                // Most months hold only a memory or two, so month sections would
-                // leave most of each grid row empty. Every card shows its own date.
-                memoryLinks(shownMonths.flatMap(\.memories))
+                mapCard(map, wide: true)
+                ForEach(records, id: \.snapshot.memoryID, content: memoryLink)
             }
         } else {
+            let headings = Dictionary(uniqueKeysWithValues: months.compactMap { month in
+                month.memories.first.map { ($0.snapshot.memoryID, month.monthStartUTC) }
+            })
             LazyVStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                mapCard(map, wide: wide)
-                ForEach(shownMonths) { month in
-                    monthHeader(month)
-                    memoryLinks(month.memories)
+                mapCard(map, wide: false)
+                ForEach(records, id: \.snapshot.memoryID) { record in
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                        if let date = headings[record.snapshot.memoryID] { monthHeader(date) }
+                        memoryLink(record)
+                    }
                 }
             }
+            .scrollTargetLayout()
         }
     }
 
-    private func memoryLinks(_ records: [MemoryRecord]) -> some View {
-        ForEach(records, id: \.snapshot.memoryID) { record in
-            NavigationLink(value: MemoriesDestination(memoryID: record.snapshot.memoryID, zoomsFromCard: true)) {
-                MemoryCardView(record: record)
-                    .modifier(MemoryCardScrollDepth(isEnabled: !reduceMotion))
-            }
-            .buttonStyle(.paeoniaPressableCard)
-            .zoomSource(
-                record.snapshot.memoryID,
-                in: reduceMotion ? nil : memoryZoom,
-                cornerRadius: PaeoniaRadius.standard
-            )
-            // Siri can tell which memory "this one" is from what is on screen.
-            .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))
+    private func memoryLink(_ record: MemoryRecord) -> some View {
+        NavigationLink(value: MemoriesDestination(memoryID: record.snapshot.memoryID, zoomsFromCard: true)) {
+            MemoryCardView(record: record)
+                .modifier(MemoryCardScrollDepth(isEnabled: !reduceMotion))
         }
+        .buttonStyle(.paeoniaPressableCard)
+        .zoomSource(
+            record.snapshot.memoryID,
+            in: reduceMotion ? nil : memoryZoom,
+            cornerRadius: PaeoniaRadius.standard
+        )
+        // Siri can tell which memory "this one" is from what is on screen.
+        .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))
     }
 
-    private func monthHeader(_ month: MemoryTimelineMonth) -> some View {
-        Text(month.monthStartUTC, format: MemoryDateStyle.month)
+    private func monthHeader(_ date: Date) -> some View {
+        Text(date, format: MemoryDateStyle.month)
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)

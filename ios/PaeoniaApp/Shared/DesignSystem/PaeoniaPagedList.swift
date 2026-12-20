@@ -1,15 +1,19 @@
 import SwiftUI
 
-// A long list in a scroll view builds its rows up front, a page at a time, instead of in a lazy
-// stack or grid. A lazy container guesses the height of rows it has not built and corrects the
-// guess as each one comes on screen, and with rows of different heights the scroll hitches on the
-// way down. Rows of one fixed height can stay lazy, because the guess is then right.
+// Build a page at a time. Most pages can lay out all the rows at once. Photo
+// and drawing timelines keep loading media lazily and restore a row by ID.
 
 extension View {
     /// Stay at the same point on the page when text wraps or the grid
     /// changes column count. A short page still opens at the top.
     func keepsReadingPosition(hasMore: Bool = false) -> some View {
         modifier(ReadingPosition(hasMore: hasMore))
+    }
+
+    /// A lazy stack estimates its total height. Remember an actual row as
+    /// well, so the estimate can change without losing the current entry.
+    func keepsReadingRow(initial: UUID? = nil, hasMore: Bool) -> some View {
+        modifier(ReadingRow(initial: initial, hasMore: hasMore))
     }
 
     /// Build another page of rows that are already on the phone.
@@ -54,6 +58,51 @@ private struct ReadingPosition: ViewModifier {
                 // Appending the next page must leave the current one in place.
                 if phase == .idle { anchor = hasMore ? nil : context.geometry.readingAnchor }
             }
+    }
+}
+
+private struct ReadingRow: ViewModifier {
+    let initial: UUID?
+    let hasMore: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var position = ScrollPosition(idType: UUID.self)
+    @State private var place: Place?
+
+    private enum Place {
+        case row(UUID)
+        case end
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position, anchor: .top)
+            .onScrollPhaseChange { _, phase, context in
+                // Save on release. Shorter rows can briefly put the end
+                // of the list here while text is resizing.
+                guard phase == .idle else { return }
+                switch context.geometry.readingAnchor {
+                case nil: place = nil
+                case .bottom where !hasMore: place = .end
+                default: place = position.viewID(type: UUID.self).map(Place.row)
+                }
+            }
+            .onChange(of: dynamicTypeSize) { restorePlace() }
+            .task {
+                guard let initial else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                // The first idle event belongs to the top of the new list.
+                place = .row(initial)
+                restorePlace()
+            }
+    }
+
+    private func restorePlace() {
+        switch place {
+        case let .row(id): position.scrollTo(id: id, anchor: .top)
+        case .end: position.scrollTo(edge: .bottom)
+        case nil: break
+        }
     }
 }
 
