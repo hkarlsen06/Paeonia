@@ -12,7 +12,6 @@ final class ThreadChatListController: NSObject {
     var olderMessages: ThreadChatOlderMessages?
     var canOpenMenu: (String) -> Bool = { _ in false }
     var onOpenMenu: (ThreadChatMenuSource) -> Void = { _ in }
-    var onOffsetChange: (CGFloat) -> Void = { _ in }
     var onTimestampRevealChanged: (ThreadChatDragValue) -> Void = { _ in }
     var onTimestampRevealEnded: (ThreadChatDragValue) -> Void = { _ in }
 
@@ -372,7 +371,7 @@ extension ThreadChatListController: UITableViewDataSource, UITableViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let offset = scrollView.contentOffset.y
-        onOffsetChange(offset)
+        tableView.reportOffset()
         guard !sections.isEmpty, !updateInProgress, !olderLoadInProgress, !olderLoadWaitsForDrag,
               let olderMessages, olderMessages.hasMore,
               offset >= scrollView.contentSize.height - scrollView.bounds.height - 1 - olderMessages.triggerDistance

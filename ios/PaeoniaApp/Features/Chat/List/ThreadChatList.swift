@@ -37,7 +37,7 @@ struct ThreadChatList<Row: View>: UIViewRepresentable {
         controller.olderMessages = olderMessages
         controller.canOpenMenu = canOpenMenu
         controller.onOpenMenu = onOpenMenu
-        controller.onOffsetChange = onOffsetChange
+        controller.tableView.onOffsetChange = onOffsetChange
         controller.onTimestampRevealChanged = onTimestampRevealChanged
         controller.onTimestampRevealEnded = onTimestampRevealEnded
         controller.update(sections: sections, scrollRequest: scrollRequest, bottomInset: bottomInset)
@@ -48,8 +48,10 @@ struct ThreadChatList<Row: View>: UIViewRepresentable {
 final class ThreadChatTableView: UITableView {
     /// Called at the first layout in a window with a height, which the opening scroll needs.
     var onFirstLayout: (() -> Void)?
+    var onOffsetChange: (CGFloat) -> Void = { _ in }
     private(set) var hasLaidOutInWindow = false
     private var lastBottomEdge: CGFloat?
+    private var reportedOffset: CGFloat?
     /// The table is inverted. Its lower edge, next to the oldest visible row, is
     /// the one that meets the navigation bar. This layer never takes touches.
     private let historyEdge: CAGradientLayer = {
@@ -82,10 +84,27 @@ final class ThreadChatTableView: UITableView {
         lastBottomEdge = bottomEdge
         super.layoutSubviews()
         updateHistoryEdge()
+        // Folding a group of games can shorten the list and bring its newest
+        // message into view without a scroll callback. Check after UIKit has
+        // finished laying out, before leaving the down arrow over the last row.
+        if visibleOffset != reportedOffset {
+            DispatchQueue.main.async { [weak self] in self?.reportOffset() }
+        }
         if !hasLaidOutInWindow, window != nil, bounds.height > 0 {
             hasLaidOutInWindow = true
             onFirstLayout?()
         }
+    }
+
+    private var visibleOffset: CGFloat {
+        min(contentOffset.y, contentSize.height + adjustedContentInset.bottom - bounds.height)
+    }
+
+    func reportOffset() {
+        let offset = visibleOffset
+        guard reportedOffset != offset else { return }
+        reportedOffset = offset
+        onOffsetChange(offset)
     }
 
     /// Fade only content that continues beyond the screen. The first date and
