@@ -34,37 +34,64 @@ extension View {
     func keyboardDoneBar(
         isFocused: Bool, surface: Color = .paeoniaBackgroundPrimary, onDone: (() -> Void)? = nil
     ) -> some View {
-        safeAreaBar(edge: .bottom, spacing: 0) {
-            if isFocused {
-                HStack {
-                    Spacer()
-                    if let onDone {
-                        Button {
-                            PaeoniaKeyboard.dismiss()
-                            onDone()
-                        } label: {
-                            Text(.commonDone).fontWeight(.semibold)
-                        }
-                        .buttonStyle(.glass)
-                        .tint(.paeoniaTextPrimary)
-                        .controlSize(.large)
-                    } else {
-                        Button(action: PaeoniaKeyboard.dismiss) {
-                            Image(systemName: "keyboard.chevron.compact.down")
-                                .font(.title3.weight(.medium))
-                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        }
-                        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                        .accessibilityLabel(Text(.commonHideKeyboard))
-                    }
+        modifier(PaeoniaKeyboardBar(isFocused: isFocused, surface: surface, onDone: onDone))
+    }
+}
+
+private struct PaeoniaKeyboardBar: ViewModifier {
+    let isFocused: Bool
+    let surface: Color
+    let onDone: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var showsBar = false
+    @State private var docked = false
+
+    private var motion: Animation? { reduceMotion ? nil : PaeoniaMotion.keyboard }
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                if showsBar { bar }
+            }
+            // Focus and the keyboard frame can change in separate passes.
+            // Animate both so the bar doesn't leave a step before the
+            // keyboard or carry the controls past the bottom of the screen.
+            .animation(motion, value: docked)
+            .onDockedKeyboardChange { docked = $0 }
+            .onChange(of: isFocused, initial: true) { _, focused in
+                withAnimation(motion) { showsBar = focused }
+            }
+    }
+
+    private var bar: some View {
+        HStack {
+            Spacer()
+            if let onDone {
+                Button {
+                    PaeoniaKeyboard.dismiss()
+                    onDone()
+                } label: {
+                    Text(.commonDone).fontWeight(.semibold)
                 }
-                .contentMargins(for: .container, edges: .horizontal)
-                .padding(.vertical, PaeoniaSpacing.space4)
-                .partnerOverlayRegion(.controls)
-                .background(surface)
-                .transition(.opacity)
+                .buttonStyle(.glass)
+                .tint(.paeoniaTextPrimary)
+                .controlSize(.large)
+            } else {
+                Button(action: PaeoniaKeyboard.dismiss) {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.title3.weight(.medium))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .accessibilityLabel(Text(.commonHideKeyboard))
             }
         }
+        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.vertical, PaeoniaSpacing.space4)
+        .partnerOverlayRegion(.controls)
+        .background(surface)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
