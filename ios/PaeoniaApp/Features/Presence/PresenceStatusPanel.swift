@@ -26,8 +26,8 @@ struct PresenceStatusPanel: View {
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
-                .padding(downward ? .bottom : .top, PaeoniaSpacing.space16)
-                .padding(.horizontal, PaeoniaSpacing.space16)
+                .padding(downward ? .bottom : .top, PaeoniaSpacing.space12)
+                .padding(.horizontal, PaeoniaSpacing.space12)
             }
         }
         .task {
@@ -38,83 +38,84 @@ struct PresenceStatusPanel: View {
     }
 
     private func readings(_ summary: PartnerStatusSummary, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             if downward { Divider() }
-            heading(summary, now: now)
-            if presence.isAway {
-                Text(verbatim: presence.headline)
-                    .font(PaeoniaTypography.caption.weight(.medium))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if summary.isBusy {
-                Label {
-                    Text(verbatim: PartnerStatusText.busy(until: summary.busyUntil))
-                } icon: {
-                    Image(systemName: "minus.circle.fill")
-                        .foregroundStyle(.paeoniaWarning)
-                        .accessibilityHidden(true)
-                }
-            }
-            PartnerStatusReadings(
-                status: status, partnerName: partnerName, summary: summary, now: now, currentOnly: true)
+            heading
             if let place = presence.pill, let open { join(place, open: open) }
+            if summary.clock != nil || summary.hasBadge {
+                Divider()
+                PresenceStatusReadings(status: status, summary: summary, now: now)
+            }
             if !downward { Divider() }
         }
         .foregroundStyle(.paeoniaTextPrimary)
     }
 
-    private func heading(_ summary: PartnerStatusSummary, now: Date) -> some View {
+    private var heading: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
-            if let clock = summary.clock {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(.homePartnerStatusLocalTime)
-                        .font(PaeoniaTypography.caption.weight(.medium))
-                        .foregroundStyle(.paeoniaTextSecondary)
-                    Text(verbatim: clock.timeText(at: now))
+            VStack(alignment: .leading, spacing: 0) {
+                // An unsaved editor leaves the name in the action row beside the avatar.
+                if open != nil {
+                    Text(verbatim: partnerName)
                         .font(PaeoniaTypography.title)
+                }
+                if presence.pill == nil || open == nil {
+                    caption
+                        .font(.footnote)
+                        .foregroundStyle(.paeoniaTextSecondary)
                         .monospacedDigit()
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityFocused($headingFocused)
-                .accessibilityIdentifier("presence.status.clock")
-            } else {
-                Text(.homePartnerStatusTitle(partnerName))
-                    .font(PaeoniaTypography.sectionTitle)
-                    .accessibilityFocused($headingFocused)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityFocused($headingFocused)
             Spacer(minLength: 0)
             if let open {
                 Button { open(.partnerStatus) } label: {
                     Image(systemName: "info.circle")
                         .font(.title3)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .paeoniaTapTarget()
+                        .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .padding(.trailing, -PaeoniaSpacing.space8)
+                .padding(.vertical, presence.pill == nil ? 0 : -PaeoniaSpacing.space8)
                 .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
                 .accessibilityIdentifier("presence.status.details")
             }
         }
     }
 
+    private var caption: Text {
+        if let awaySince = presence.awaySince {
+            return Text(.durationOffset(to: awaySince), format: PresenceAgeStyle.away)
+        }
+        if let place = presence.presence?.place {
+            return Text(presence.pill == nil ? .presenceStatusWithYou : place.status)
+        }
+        return Text(verbatim: presence.headline)
+    }
+
     private func join(_ place: AppPlace, open: @escaping (PresenceDestination) -> Void) -> some View {
         Button { open(.place(place)) } label: {
             HStack(spacing: PaeoniaSpacing.space8) {
                 PresencePlaceIcon(place: place, side: 28)
-                Text(verbatim: place.pillTitle())
-                    .font(PaeoniaTypography.bodyEmphasis)
+                Text(place.status)
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.callout.weight(.semibold))
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextSecondary)
                     .accessibilityHidden(true)
             }
+            .font(.callout.weight(.semibold))
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, PaeoniaSpacing.space12)
+            .padding(.vertical, PaeoniaSpacing.space8)
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .background(.paeoniaAccentWell, in: .rect(cornerRadius: PaeoniaRadius.radius12))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityHint(Text(.presenceActionGoToPartner(partnerName)))
         .accessibilityIdentifier("presence.status.join")
     }

@@ -249,69 +249,36 @@ struct PresenceCalloutContent: View {
 
 /// Call and Message stay beside the face, within reach from either end of the card.
 struct PresenceActions: View {
-    static let buttonSize: CGFloat = 32
-
     let partnerName: String
-    let status: PresencePillStatus
-    /// The end of the capsule the face is at, which the place sits next to.
-    let faceEdge: HorizontalEdge
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
     let messageChat: ThreadChatSubject?
     let unreadChats: Int
     let call: () -> Void
     let message: (ThreadChatSubject) -> Void
 
-    @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
-
     var body: some View {
-        HStack(spacing: 0) {
-            if faceEdge == .leading { placeCaption }
-            PresenceActionButton(label: .callsCallPartner(partnerName), identifier: "presence.call", action: call) {
-                Image(systemName: "phone.fill")
-                    .accessibilityHidden(true)
-            }
+        ViewThatFits {
+            buttons(showTitles: true)
+            buttons(showTitles: false)
+        }
+        .padding(.horizontal, PaeoniaSpacing.space8)
+    }
+
+    private func buttons(showTitles: Bool) -> some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            PresenceActionButton(
+                title: showTitles ? .presenceToolbarCallTitle : nil, symbol: "phone.fill",
+                label: .callsCallPartner(partnerName), identifier: "presence.call", action: call)
             if let messageChat {
                 PresenceActionButton(
+                    title: showTitles ? .presenceToolbarMessageTitle : nil, symbol: "bubble.left.fill",
                     label: messageLabel(messageChat), identifier: "presence.message", badgeCount: unreadChats,
                     action: { message(messageChat) }
-                ) {
-                    Image(systemName: "bubble.left.fill")
-                        .accessibilityHidden(true)
-                }
+                )
                 .accessibilityValue(
                     unreadChats > 0 ? Text(.presenceAvatarUnreadChats(unreadChats)) : Text(verbatim: ""))
             }
-            if faceEdge == .trailing { placeCaption }
         }
-        .padding(.horizontal, PaeoniaSpacing.space4)
-    }
-
-    private var placeCaption: some View {
-        let alignment: HorizontalAlignment = faceEdge == .leading ? .leading : .trailing
-        return ViewThatFits(in: .vertical) {
-            VStack(alignment: alignment, spacing: 0) {
-                Text(verbatim: partnerName)
-                    .font(PaeoniaTypography.bodyEmphasis)
-                if !status.isAway || partnerStatus == nil {
-                    Text(verbatim: caption)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
-            }
-            Text(verbatim: partnerName)
-                .font(PaeoniaTypography.bodyEmphasis)
-        }
-        .lineLimit(1)
-        .foregroundStyle(.paeoniaTextPrimary)
-        .frame(maxWidth: .infinity, alignment: faceEdge == .leading ? .leading : .trailing)
-        .frame(height: PresenceAvatar.outerSize.height)
-        .padding(.horizontal, PaeoniaSpacing.space8)
-        .accessibilityHidden(true)
-    }
-
-    private var caption: String {
-        guard let place = status.presence?.place else { return status.headline }
-        return String(localized: status.pill == nil ? .presenceStatusWithYou : place.status)
     }
 
     private func messageLabel(_ chat: ThreadChatSubject) -> LocalizedStringResource {
@@ -326,31 +293,42 @@ struct PresenceActions: View {
     }
 }
 
-private struct PresenceActionButton<Icon: View>: View {
+private struct PresenceActionButton: View {
+    let title: LocalizedStringResource?
+    let symbol: String
     let label: LocalizedStringResource
     let identifier: String
     var badgeCount = 0
     let action: () -> Void
-    @ViewBuilder let icon: Icon
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
-            icon
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .frame(width: PresenceActions.buttonSize, height: PresenceActions.buttonSize)
-                .background(.white.opacity(0.12), in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if badgeCount > 0 {
-                        PresenceUnreadBadge(count: badgeCount)
-                            .offset(x: PaeoniaSpacing.space4, y: -PaeoniaSpacing.space4)
-                            .transition(reduceMotion ? .opacity : .paeoniaPop)
-                    }
+            HStack(spacing: PaeoniaSpacing.space8) {
+                Image(systemName: symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityHidden(true)
+                if let title {
+                    Text(title).font(.subheadline.weight(.semibold))
                 }
-                // The touch target stays the size of the capsule's height.
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PresenceAvatar.outerSize.height)
-                .contentShape(.rect)
+            }
+            .fixedSize()
+            .padding(.horizontal, PaeoniaSpacing.space8)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .frame(minWidth: PaeoniaSpacing.compactButtonHeight, maxWidth: .infinity)
+            // Equal insets keep the capsule concentric with the glass around the avatar.
+            .frame(height: PresenceAvatar.outerSize.height - 2 * PaeoniaSpacing.space8)
+            .background(Color.paeoniaTextPrimary.paeoniaShade(.subtle), in: Capsule())
+            .overlay(alignment: .topTrailing) {
+                if badgeCount > 0 {
+                    PresenceUnreadBadge(count: badgeCount)
+                        .offset(x: PaeoniaSpacing.space4, y: -PaeoniaSpacing.space4)
+                        .transition(reduceMotion ? .opacity : .paeoniaPop)
+                }
+            }
+            .frame(height: PresenceAvatar.outerSize.height)
+            .contentShape(.rect)
         }
         .buttonStyle(.paeoniaPressableIcon)
         .accessibilityElement(children: .ignore)

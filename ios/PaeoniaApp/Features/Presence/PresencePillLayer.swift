@@ -207,7 +207,7 @@ extension PresencePillLayer {
         return PresenceIsland(
             faceEdge: spot.edge, faceRow: downward ? .top : .bottom, showsContent: content != .none, expanded: expanded,
             rowDrag: drag(in: placement, holding: .centered)) {
-            islandContent(content, status: status, edge: spot.edge, width: width - rowHeight)
+            islandContent(content, width: width - rowHeight)
         } face: {
             face(status, in: placement, room: room).modifier(PresenceAvailability(
                 isAway: status.isAway, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
@@ -254,9 +254,8 @@ extension PresencePillLayer {
         case none
         case callout(PresenceCallout)
         case actions
-        /// Where the partner is, for an open toolbar over a sheet that holds unsaved work, which
-        /// nothing here may close.
-        case place
+        /// The name takes the buttons' place when an editor must stay open.
+        case name
 
         var showsActions: Bool {
             if case .actions = self { true } else { false }
@@ -265,14 +264,12 @@ extension PresencePillLayer {
 
     /// The open toolbar shows the buttons, and otherwise a callout shows while there is one.
     private func islandContent(_ status: PresencePillStatus) -> IslandContent {
-        if model.mode.isExpanded { return coversHoldUnsavedWork ? .place : .actions }
+        if model.mode.isExpanded { return coversHoldUnsavedWork ? .name : .actions }
         return status.callout.map(IslandContent.callout) ?? .none
     }
 
     @ViewBuilder
-    private func islandContent(
-        _ content: IslandContent, status: PresencePillStatus, edge: HorizontalEdge, width: CGFloat
-    ) -> some View {
+    private func islandContent(_ content: IslandContent, width: CGFloat) -> some View {
         switch content {
         case .none:
             EmptyView()
@@ -287,12 +284,11 @@ extension PresencePillLayer {
             }
         case .actions:
             PresenceActions(
-                partnerName: partnerName, status: status, faceEdge: edge,
-                messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
+                partnerName: partnerName, messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
                 call: call, message: { open(.place(.chat($0))) }
             )
-        case .place:
-            Text(verbatim: status.isAway && partnerStatus != nil ? partnerName : status.headline)
+        case .name:
+            Text(verbatim: partnerName)
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : 2)

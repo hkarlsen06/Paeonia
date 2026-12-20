@@ -72,42 +72,29 @@ struct PartnerStatusSheet: View {
 
 /// The floating avatar shows only current readings. The sheet also explains missing readings
 /// and says when the partner's location was recorded.
-struct PartnerStatusReadings: View {
+private struct PartnerStatusReadings: View {
     let status: PartnerStatusModel
     let partnerName: String
     let summary: PartnerStatusSummary
     let now: Date
     var locationCapturedAt: Date?
-    var currentOnly = false
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
 
     var body: some View {
-        Group {
-            if currentOnly {
-                if case .level = summary.battery {
-                    batteryRow(summary.battery, now: now)
-                        .accessibilityIdentifier("presence.status.battery")
-                }
-                if case .current = summary.weather {
-                    weatherRow(summary.weather, now: now)
-                }
-            } else {
-                Section {
-                    batteryRow(summary.battery, now: now)
-                }
-                if let locationCapturedAt {
-                    Section {
-                        row(
-                            title: Text(.homePartnerStatusLocation), detail: age(locationCapturedAt, now: now),
-                            symbol: "location", isMulticolor: false
-                        )
-                        .accessibilityIdentifier("partnerStatus.location")
-                    }
-                }
-                Section {
-                    weatherRow(summary.weather, now: now)
-                }
+        Section {
+            batteryRow(summary.battery, now: now)
+        }
+        if let locationCapturedAt {
+            Section {
+                row(
+                    title: Text(.homePartnerStatusLocation), detail: age(locationCapturedAt, now: now),
+                    symbol: "location", isMulticolor: false
+                )
+                .accessibilityIdentifier("partnerStatus.location")
             }
+        }
+        Section {
+            weatherRow(summary.weather, now: now)
         }
     }
 
@@ -157,7 +144,7 @@ struct PartnerStatusReadings: View {
     /// A multicolor symbol keeps its own colors, such as a battery's. Another takes the accent, as
     /// the clock does.
     private func row(title: Text, detail: Text?, symbol: String, isMulticolor: Bool = true) -> some View {
-        HStack(spacing: currentOnly ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
+        HStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: symbol)
                 .symbolRenderingMode(isMulticolor ? .multicolor : .monochrome)
                 .frame(width: iconWidth)

@@ -119,16 +119,11 @@ extension AppPlace {
 }
 
 extension PresencePillStatus {
-    /// The callout while there is one, otherwise where the partner is, or when they left.
+    /// The expanded card supplies the live time beside "Away".
     var headline: String {
         if let callout { return callout.title }
         if let place = presence?.place { return String(localized: place.status) }
-        if isAway {
-            guard let awaySince else { return String(localized: .presenceStatusAway) }
-            let ago = awaySince.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
-            return String(localized: .presenceStatusAwaySince(ago))
-        }
-        return String(localized: .presenceStatusHere)
+        return String(localized: isAway ? .presenceStatusAway : .presenceStatusHere)
     }
 
     /// "Robin is here. Playing Mind Meld", for VoiceOver on the avatar. A notice is announced as it

@@ -50520,19 +50520,37 @@
       }
     },
     "presence.status.awaySince" : {
-      "comment" : "Beside the partner's gray floating picture once tapped, while they are out of the app. %@ says when they left, such as 24 min. ago.",
+      "comment" : "When the partner left the app, under their name on the status card. %@ is a live duration, such as 3 min, 4 sec.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Away · %@"
+            "value" : "Away · %@ ago"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Borte · %@"
+            "value" : "Borte · for %@ siden"
+          }
+        }
+      }
+    },
+    "presence.status.battery" : {
+      "comment" : "Label beside the battery percentage on the partner’s status card.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batteri"
           }
         }
       }
@@ -50551,6 +50569,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "På samtaleskjermen"
+          }
+        }
+      }
+    },
+    "presence.status.charging" : {
+      "comment" : "Label beside the battery percentage while the partner’s phone is charging.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charging"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lader"
           }
         }
       }
@@ -50879,6 +50915,24 @@
         }
       }
     },
+    "presence.status.readingAge" : {
+      "comment" : "How long ago the partner’s weather or battery was updated. %@ is a live duration, such as 3 min, 4 sec.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ago"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For %@ siden"
+          }
+        }
+      }
+    },
     "presence.status.round" : {
       "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture: answering a question in a live round of a topic during a call. The topic is not named.",
       "extractionState" : "manual",
@@ -51077,6 +51131,24 @@
         }
       }
     },
+    "presence.status.weather" : {
+      "comment" : "Label for the temperature if the current weather condition has no name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vær"
+          }
+        }
+      }
+    },
     "presence.status.withYou" : {
       "comment" : "In the partner's avatar toolbar, beside their picture, while the partner has the same chat, game or drawing open as this person.",
       "extractionState" : "manual",
@@ -51131,6 +51203,24 @@
         }
       }
     },
+    "presence.toolbar.call.title" : {
+      "comment" : "Button on the partner’s status card that starts a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring"
+          }
+        }
+      }
+    },
     "presence.toolbar.message.accessibilityLabel" : {
       "comment" : "VoiceOver label of the Message button under the partner's floating picture. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -51145,6 +51235,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skriv til %@ i Bare oss"
+          }
+        }
+      }
+    },
+    "presence.toolbar.message.title" : {
+      "comment" : "Button on the partner’s status card that opens a chat.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melding"
           }
         }
       }
