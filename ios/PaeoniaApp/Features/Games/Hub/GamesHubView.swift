@@ -20,6 +20,7 @@ struct GamesHubView: View {
     @State private var isChangingSettings = false
     @State private var cardFrames = CardFrames()
     @State private var viewportHeight: CGFloat = 0
+    @State private var isAtEnd = false
     @State private var openedCard: (kind: GameKind, anchor: UnitPoint)?
     @State private var markEditor: BoardMarkEditorModel?
     @State private var tutorial: GameTutorial?
@@ -35,6 +36,15 @@ struct GamesHubView: View {
                         .paeoniaReadableWidth(
                             wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
                         )
+                }
+                // Keep the last row in view when a resize changes the column count.
+                // A short list at launch still grows down from the top.
+                .defaultScrollAnchor(isAtEnd ? .bottom : nil, for: .sizeChanges)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > 1
+                        && geometry.visibleRect.maxY >= geometry.contentSize.height - 1
+                } action: { _, atEnd in
+                    isAtEnd = atEnd
                 }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
@@ -125,9 +135,11 @@ struct GamesHubView: View {
     }
 
     /// The loading cards and the games should wrap at the same widths.
+    /// At accessibility sizes, keep a phone's width for each tile. A single
+    /// tile stretched across a wide window would be taller than the screen.
     static func compactGrid(for typeSize: DynamicTypeSize) -> PaeoniaAdaptiveGrid {
         PaeoniaAdaptiveGrid(
-            minimumColumnWidth: typeSize.isAccessibilitySize ? PaeoniaSpacing.wideContentWidth : 150,
+            minimumColumnWidth: typeSize.isAccessibilitySize ? PaeoniaSpacing.focusedContentWidth : 150,
             columnSpacing: PaeoniaSpacing.space16,
             rowSpacing: PaeoniaSpacing.space16
         )
