@@ -105,13 +105,13 @@ struct StoryNoteScreen: View {
             let origin = proxy.frame(in: .global).origin
             ZStack {
                 Color.paeoniaBackgroundSecondary
-                    .opacity(isOpen ? 1 : 0)
                 avatarAndBubble
                     .scaleEffect(avatarScale)
-                    // Under Reduce Motion the avatar waits where it rests and only fades.
-                    .opacity(reduceMotion && !isOpen ? 0 : 1)
                     .position(local(avatarCenter, from: origin))
             }
+            // Fade the whole cover as the map takes over. Its coordinates can
+            // change again during dismissal, carrying a still-visible copy of the portrait.
+            .opacity(isOpen ? 1 : 0)
         }
         // The flying avatar ignores the keyboard. Where it rests comes from `controls`,
         // which makes room for the keyboard.
@@ -162,13 +162,11 @@ struct StoryNoteScreen: View {
                             .modifier(BubbleTextStyle())
                     }
                 }
-                .opacity(isOpen ? 1 : 0)
             }
             .overlay(alignment: .bottom) {
                 // Under the avatar: the button's top sits a little below the avatar's bottom.
                 // The guide wraps the condition, because a guide inside an if is lost.
                 removeButtonIfNeeded
-                    .opacity(isOpen ? 1 : 0)
                     .alignmentGuide(.bottom) { $0[.top] - PaeoniaSpacing.space8 }
             }
     }
@@ -314,6 +312,7 @@ private extension StoryNoteScreen {
                     return CGPoint(x: frame.midX, y: frame.midY)
                 } action: { center in
                     // The first measure starts the flight. A keyboard opening moves it along.
+                    guard !isClosing else { return }
                     if restingCenter == nil {
                         restingCenter = center
                         open()
