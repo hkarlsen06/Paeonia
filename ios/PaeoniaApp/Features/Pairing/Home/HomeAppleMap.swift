@@ -24,11 +24,12 @@ struct HomeAppleMap: View {
         /// From the MapLibre view's middle to the framed part's middle, in points on screen.
         let offset: CGSize
 
-        init(_ framing: HomeMapLibreView.Framing, viewSize: CGSize, area: CGRect) {
-            latitude = framing.center.latitude
-            longitude = framing.center.longitude
-            zoom = framing.zoom
-            direction = framing.direction
+        init(_ frame: HomeMapFrame, viewSize: CGSize, area: CGRect) {
+            let coordinate = HomeMapLibreView.coordinate(frame.center)
+            latitude = coordinate.latitude
+            longitude = coordinate.longitude
+            zoom = frame.zoom
+            direction = frame.direction
             offset = CGSize(width: area.midX - viewSize.width / 2, height: area.midY - viewSize.height / 2)
         }
 
@@ -78,6 +79,57 @@ struct HomeAppleMap: View {
         func updateUIView(_ map: FramedMapView, context: Context) {
             map.directionalLayoutMargins = margins
             map.framing = camera
+        }
+    }
+}
+
+extension HomeAppleMap {
+    /// MapKit only draws the backup map. Give it and the SwiftUI portraits
+    /// the same intermediate frames, even when sharing starts during an outage.
+    @Observable
+    final class Motion {
+        private(set) var frame: HomeMapFrame?
+        @ObservationIgnored private var target: HomeMapFrame?
+        @ObservationIgnored private var move: HomeMapMove?
+        @ObservationIgnored private weak var link: CADisplayLink?
+
+        func show(_ end: HomeMapFrame, from row: HomeMapAvatarPoints?, changesLocation: Bool, animated: Bool) {
+            guard animated else { return stop(at: end) }
+            if let row {
+                frame = HomeMapFrame(
+                    center: end.center, zoom: end.zoom, direction: end.direction,
+                    markers: HomeMapMarkers(points: row, heart: 1)
+                )
+            } else if !changesLocation {
+                // The header and marker bounds already animate. Follow them
+                // without restarting the camera clock on every layout pass.
+                guard move != nil else { return stop(at: end) }
+                target = end
+                return
+            }
+            guard let start = frame, start != end else { return stop(at: end) }
+            target = end
+            move = HomeMapMove(start: start)
+            guard link == nil else { return }
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            self.link = link
+            link.add(to: .main, forMode: .common)
+        }
+
+        @objc private func tick(_ link: CADisplayLink) {
+            guard let target, let next = move?.frame(toward: target, at: link.targetTimestamp) else {
+                stop(at: target)
+                return
+            }
+            frame = next
+        }
+
+        func stop(at end: HomeMapFrame? = nil) {
+            link?.invalidate()
+            link = nil
+            move = nil
+            target = nil
+            frame = end
         }
     }
 }

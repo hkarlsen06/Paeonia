@@ -23,14 +23,22 @@ struct HomeMapAvatarPoints: Equatable {
             0, bounds.minY - max(own.y, partner.y), min(own.y, partner.y) - bounds.maxY,
             bounds.minX - max(own.x, partner.x), min(own.x, partner.x) - bounds.maxX
         )
+        guard overflow > 0 else { return clamped(to: bounds) }
         let span = max(bounds.width, bounds.height, 1)
         let scale = span / (span + 2 * overflow)
-        func keep(_ point: CGPoint) -> CGPoint {
-            let x = bounds.midX + (point.x - bounds.midX) * scale
-            let y = bounds.midY + (point.y - bounds.midY) * scale
-            return CGPoint(x: min(max(x, bounds.minX), bounds.maxX), y: min(max(y, bounds.minY), bounds.maxY))
+        func project(_ point: CGPoint) -> CGPoint {
+            CGPoint(x: bounds.midX + (point.x - bounds.midX) * scale, y: bounds.midY + (point.y - bounds.midY) * scale)
         }
-        return Self(own: keep(own), partner: keep(partner))
+        return Self(own: project(own), partner: project(partner)).clamped(to: bounds)
+    }
+
+    /// A frame between two already fitted positions can outlast a card or
+    /// title resize. Keep it inside the new edges without changing its scale.
+    func clamped(to bounds: CGRect) -> Self {
+        func clamp(_ point: CGPoint) -> CGPoint {
+            CGPoint(x: min(max(point.x, bounds.minX), bounds.maxX), y: min(max(point.y, bounds.minY), bounds.maxY))
+        }
+        return Self(own: clamp(own), partner: clamp(partner))
     }
 
     func offsetBy(_ offset: CGSize) -> Self {
@@ -205,7 +213,7 @@ struct HomeMapScreen {
     var barBottom: CGFloat {
         cardsColumnEnd == nil
             ? topInset + PaeoniaSpacing.compactButtonHeight + additionalHeaderHeight
-            : topInset + PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight
+            : topInset + PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight + additionalHeaderHeight
     }
 
     /// The part of the screen where nothing covers the map: under the bar and above `cardsTop`
@@ -313,6 +321,28 @@ struct HomeMapMetrics {
             avatarBounds.minY - point.y, point.y - avatarBounds.maxY, 0
         )
         return max(0, 1 - outside / avatarFade)
+    }
+}
+
+extension HomeMapLayout {
+    func places(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Places {
+        HomeMapLibreView.Places(
+            current: couple.currentCoordinate,
+            partner: couple.partnerCoordinate,
+            isNear: couple.isNear,
+            framedBox: metrics.framedBox.offsetBy(dx: metrics.screen.mapBleed.width, dy: metrics.screen.mapBleed.height)
+        )
+    }
+
+    /// The map view's framing, with the avatars' places in the page's points.
+    func framing(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Framing {
+        let screen = metrics.screen
+        let framing = HomeMapLibreView.framing(places(couple, metrics), in: screen.mapViewSize)
+        let points = HomeMapAvatarPoints(own: framing.own, partner: framing.partner).offsetBy(screen.pageOffset)
+        return HomeMapLibreView.Framing(
+            center: framing.center, zoom: framing.zoom, direction: framing.direction,
+            own: points.own, partner: points.partner
+        )
     }
 }
 

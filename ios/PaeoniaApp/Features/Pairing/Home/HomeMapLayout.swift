@@ -57,6 +57,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// A successful endpoint check lets MapLibre start again. Keep the
     /// existing map under the portraits until the replacement has drawn.
     @State private var keepsAppleMap = false
+    @State var appleMotion = HomeAppleMap.Motion()
 
     /// Both places, while there is a map to show.
     private var couple: HomeMapCouple? {
@@ -236,10 +237,11 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     private func heartLayer(_ couple: HomeMapCouple, _ screen: HomeMapScreen) -> some View {
         band(couple, screen) { metrics in
             let points = points(couple, metrics)
-            let heart = drawsAppleMap || explorer.start != nil ? nil : mapProjection?.markers?.heart
+            let markers = drawsAppleMap ? appleMotion.frame?.markers : mapProjection?.markers
+            let heart = explorer.start == nil ? markers?.heart : nil
             // During a crossing the space for the heart closes before it
             // opens on the other side. Keep the portraits clear.
-            let room = (points.separation - avatarSize) / (Self.heartWidth - 2 * Self.heartOverlap)
+            let room = (points.separation - avatarSize) / HomeStoriesStrip.heartGap
             let heartOpacity = heart.map { $0 * min(1, max(0, room)) } ?? (couple.isNear ? 1 : rowHeartFade)
             if heartOpacity > 0, hearts != nil {
                 let middle = CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
@@ -268,11 +270,11 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                 viewModel: stories,
                 people: storyPeople,
                 avatarSize: reservesMapSpace ? avatarSize : Self.rowAvatarSize,
+                matchesMapRow: true,
                 arrange: reservesMapSpace ? { own, partner in
                     AnyView(mapAvatars(own: own, partner: partner, couple: couple, screen: screen))
                 } : nil,
                 middle: !reservesMapSpace && hearts != nil && canSendHearts ? AnyView(rowHeart) : nil,
-                middleOverlap: Self.heartOverlap,
                 partnerLocationCapturedAt: reservesMapSpace ? couple?.partner.capturedAt : nil,
                 onMarkerMeasurements: { markerMeasurements = $0 }
             )
@@ -285,21 +287,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             // they swap at once instead of fading across, and fly on with the map.
             .animation(nil, value: reservesMapSpace)
         }
-    }
-
-    /// The map view's framing, with the avatars' places in the page's points.
-    func framing(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Framing {
-        let screen = metrics.screen
-        let framing = HomeMapLibreView.camera(
-            current: couple.currentCoordinate, partner: couple.partnerCoordinate, isNear: couple.isNear,
-            area: metrics.framedBox.offsetBy(dx: screen.mapBleed.width, dy: screen.mapBleed.height),
-            viewSize: screen.mapViewSize
-        )
-        let points = HomeMapAvatarPoints(own: framing.own, partner: framing.partner).offsetBy(screen.pageOffset)
-        return HomeMapLibreView.Framing(
-            center: framing.center, zoom: framing.zoom, direction: framing.direction,
-            own: points.own, partner: points.partner
-        )
     }
 
     private func retainMapLocations() {
@@ -348,21 +335,39 @@ extension HomeMapLayout {
                 liveMap(couple, screen, metrics)
             }
             if drawsAppleMap, let couple {
-                HomeAppleMap(
-                    camera: .init(
-                        framing(couple, metrics), viewSize: screen.mapViewSize, area: screen.openMapInMapView
-                    ),
-                    margins: screen.openMapMargins
-                )
-                .onAppear {
-                    keepsAppleMap = true
-                    camera.projection = nil
-                    explorer.detach()
-                }
-                .transition(.opacity)
+                backupMap(couple, screen, metrics)
+                    .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: drawsAppleMap)
+    }
+
+    private func backupMap(_ couple: HomeMapCouple, _ screen: HomeMapScreen, _ metrics: HomeMapMetrics) -> some View {
+        let markers = HomeMapMarkers(points: landingPoints(couple, metrics), heart: couple.isNear ? 1 : 0)
+        let target = HomeMapFrame(framing(couple, metrics), markers: markers)
+        let key = HomeMapLibreView.FramingKey(
+            current: couple.currentCoordinate, partner: couple.partnerCoordinate, box: metrics.framedBox,
+            size: screen.mapViewSize, avatarSize: avatarSize, landing: markers.points
+        )
+        return HomeAppleMap(
+            camera: .init(appleMotion.frame ?? target, viewSize: screen.mapViewSize, area: screen.openMapInMapView),
+            margins: screen.openMapMargins
+        )
+        .onChange(of: key, initial: true) { previous, current in
+            let row = previewedMap ? waitingPoints(metrics) : nil
+            appleMotion.show(
+                target, from: row, changesLocation: !current.hasSameLocations(as: previous),
+                animated: !reduceMotion && current.size == previous.size
+            )
+            // Returning from a tab or cover must not replay the row's entrance.
+            previewedMap = false
+        }
+        .onAppear {
+            keepsAppleMap = true
+            camera.projection = nil
+            explorer.detach()
+        }
+        .onDisappear { appleMotion.stop() }
     }
 
     private func liveMap(_ couple: HomeMapCouple?, _ screen: HomeMapScreen, _ metrics: HomeMapMetrics) -> some View {
@@ -383,21 +388,15 @@ extension HomeMapLayout {
                 guard camera.projection != projection else { return }
                 let landed = camera.projection?.introProgress != 1 && projection.introProgress == 1
                 camera.projection = projection
-                if landed { retainMapLocations() }
+                if landed {
+                    previewedMap = false
+                    retainMapLocations()
+                }
             }
         )
         // The view lists nothing itself (`FramingMapView`), so SwiftUI's element for it would
         // be an empty, unnamed box the size of the map.
         .accessibilityHidden(true)
-    }
-
-    private func places(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Places {
-        HomeMapLibreView.Places(
-            current: couple.currentCoordinate,
-            partner: couple.partnerCoordinate,
-            isNear: couple.isNear,
-            framedBox: metrics.framedBox.offsetBy(dx: metrics.screen.mapBleed.width, dy: metrics.screen.mapBleed.height)
-        )
     }
 
     private func mapControls(_ metrics: HomeMapMetrics) -> some View {
@@ -456,13 +455,13 @@ extension HomeMapLayout {
         !reservesMapSpace && mapState != .partnerUnknown(.relationshipEnded)
     }
 
-    private static var headerHeight: CGFloat {
+    static var headerHeight: CGFloat {
         PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
     }
 
     /// The heart between the avatars in the row, with the hearts flying from one to the other.
     private var rowHeart: some View {
-        let reach = (Self.rowAvatarSize + Self.heartWidth) / 2 - Self.heartOverlap
+        let reach = (Self.rowAvatarSize + HomeStoriesStrip.heartGap) / 2
         return togetherHeart
             .overlay {
                 KissLayer(
@@ -478,7 +477,7 @@ extension HomeMapLayout {
     /// Side by side, the glossy heart sits in the gap between the two avatars and sends hearts.
     private var togetherHeart: some View {
         Button(action: sendHeart) {
-            GlossyHeart(width: Self.heartWidth, tapCount: flights.sentCount)
+            GlossyHeart(width: HomeStoriesStrip.heartWidth, tapCount: flights.sentCount)
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
         }
@@ -487,9 +486,6 @@ extension HomeMapLayout {
         .accessibilityHint(Text(.heartsSendHint(partnerName)))
     }
 
-    static var heartWidth: CGFloat { 44 }
-    /// How far the heart reaches over each avatar.
-    static var heartOverlap: CGFloat { 4 }
     static var rowAvatarSize: CGFloat { 72 }
 
     // MARK: No map

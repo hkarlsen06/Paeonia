@@ -37,14 +37,18 @@ extension HomeMapLayout {
     /// before its first frame would send both portraits back to the start.
     func points(_ couple: HomeMapCouple?, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         guard let couple else { return waitingPoints(metrics) }
-        if drawsAppleMap || reduceMotion && explorer.start == nil { return landingPoints(couple, metrics) }
+        if reduceMotion && explorer.start == nil { return landingPoints(couple, metrics) }
+        if drawsAppleMap {
+            if let markers = appleMotion.frame?.markers { return markers.points.clamped(to: metrics.avatarBounds) }
+            return previewedMap ? waitingPoints(metrics) : landingPoints(couple, metrics)
+        }
         guard let mapProjection, mapProjection.introProgress > 0 else { return waitingPoints(metrics) }
         let raw = HomeMapAvatarPoints(own: mapProjection.own, partner: mapProjection.partner)
         guard mapProjection.introProgress < 1 else {
             // While the person looks around, the avatars stay on the map, off its edges too.
             // They start from where they sat on the couple's framing, so they don't jump.
             guard let start = explorer.start else {
-                return mapProjection.markers?.points ?? landingPoints(couple, metrics)
+                return mapProjection.markers?.points.clamped(to: metrics.avatarBounds) ?? landingPoints(couple, metrics)
             }
             let framing = framing(couple, metrics)
             return raw.pinned(
@@ -103,10 +107,9 @@ extension HomeMapLayout {
     }
 
     /// Side by side in the middle of the open map, where the avatars wait while it loads.
-    /// After the world preview, where they sat in the row, so they fly on from there. At the
-    /// largest text sizes the row is a column instead, and they wait in the middle.
+    /// After the world preview, start where they sat in the row.
     func waitingPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
-        if previewedMap, !dynamicTypeSize.isAccessibilitySize {
+        if previewedMap {
             return rowPoints(metrics)
         }
         let near = HomeMapMetrics(
@@ -122,10 +125,7 @@ extension HomeMapLayout {
     /// coordinates, worked out the way `HomeStoriesStrip` lays out the row.
     private func rowPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let screen = metrics.screen
-        let gap = hearts != nil && canSendHearts
-            ? Self.heartWidth - 2 * Self.heartOverlap
-            : StoryNoteBubble.maxWidth - Self.rowAvatarSize + PaeoniaSpacing.space8
-        let half = metrics.markers.halfWidth + gap / 2
+        let half = metrics.markers.halfWidth + HomeStoriesStrip.heartGap / 2
         let y = rowTop(screen) + metrics.markers.above
         let middle = ((screen.cardsColumnEnd ?? 0) + screen.width) / 2
         return HomeMapAvatarPoints(
@@ -199,7 +199,7 @@ extension HomeMapLayout {
             return HomeMapAvatarPoints(own: own, partner: partner)
         }
         // Together: side by side around the midpoint, you on the left, with room for the heart between.
-        let together = max(minimum, avatarSize + Self.heartWidth - 2 * Self.heartOverlap)
+        let together = max(minimum, avatarSize + HomeStoriesStrip.heartGap)
         let mid = CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
         return HomeMapAvatarPoints(
             own: CGPoint(x: mid.x - together / 2, y: mid.y),

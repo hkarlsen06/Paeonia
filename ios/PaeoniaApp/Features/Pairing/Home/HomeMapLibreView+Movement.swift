@@ -38,40 +38,51 @@ final class HomeMapFrameClock {
     }
 }
 
-/// A live location change starts where the previous camera and portraits actually are.
-/// The destination can still move, for example when a card arrives during the pan.
-struct HomeMapMove {
-    let clock = HomeMapFrameClock()
+/// One frame of either renderer. Both cameras use Web Mercator coordinates.
+struct HomeMapFrame: Equatable {
+    let center: CGPoint
+    let zoom: Double
+    let direction: Double
     let markers: HomeMapMarkers
-    private let center: CGPoint
-    private let zoom: Double
-    private let direction: Double
 
-    init(map: MLNMapView, markers: HomeMapMarkers) {
-        self.markers = markers
-        center = HomeMapLibreView.mercator(map.centerCoordinate)
-        zoom = map.zoomLevel
-        direction = map.direction
-    }
-
-    func apply(to map: MLNMapView, toward end: HomeMapLibreView.Framing, progress: Double) {
-        let target = HomeMapLibreView.mercator(end.center)
+    func toward(_ end: Self, by progress: Double) -> Self {
         // Take the short way across the date line and through north. Blend in map
         // points at the current scale so a long move travels mostly while zoomed out.
-        let dx = target.x - center.x
+        let dx = end.center.x - center.x
         let turn = end.direction - direction
         let levels = zoom - end.zoom
         let fraction = abs(levels) < 0.001 ? progress : (exp2(levels * progress) - 1) / (exp2(levels) - 1)
         let point = CGPoint(
             x: center.x + (dx - dx.rounded()) * fraction,
-            y: center.y + (target.y - center.y) * fraction
+            y: center.y + (end.center.y - center.y) * fraction
         )
         let heading = direction + (turn - 360 * (turn / 360).rounded()) * progress
-        let level = zoom - levels * progress
-        map.setCenter(
-            HomeMapLibreView.coordinate(point), zoomLevel: level,
-            direction: HomeMapLibreView.heading(heading), animated: false
+        return Self(
+            center: point, zoom: zoom - levels * progress, direction: heading,
+            markers: markers.toward(end.markers, by: progress)
         )
+    }
+}
+
+extension HomeMapFrame {
+    init(_ framing: HomeMapLibreView.Framing, markers: HomeMapMarkers) {
+        center = HomeMapLibreView.mercator(framing.center)
+        zoom = framing.zoom
+        direction = framing.direction
+        self.markers = markers
+    }
+}
+
+/// A live location change starts where the previous camera and portraits actually are.
+/// The destination can still move, for example when a card arrives during the pan.
+struct HomeMapMove {
+    let start: HomeMapFrame
+    private let clock = HomeMapFrameClock()
+
+    func frame(toward end: HomeMapFrame, at timestamp: CFTimeInterval) -> HomeMapFrame? {
+        let time = clock.progress(at: timestamp, duration: PaeoniaMotion.homeCameraDuration)
+        guard time < 1, !UIAccessibility.isReduceMotionEnabled else { return nil }
+        return start.toward(end, by: PaeoniaMotion.standardTiming.value(at: time))
     }
 }
 
@@ -94,7 +105,10 @@ extension HomeMapLibreView.Coordinator {
             publishProjection(map)
             return
         }
-        move = HomeMapMove(map: map, markers: displayedMarkers)
+        move = HomeMapMove(start: HomeMapFrame(
+            center: HomeMapLibreView.mercator(map.centerCoordinate), zoom: map.zoomLevel,
+            direction: map.direction, markers: displayedMarkers
+        ))
         let zoom = HomeMapLibreView.framing(places, in: map.bounds.size).zoom
         map.tileLodZoomShift = HomeMapLibreView.tileDetailShift(zoom: zoom)
         // MapLibre drops its own timed moves while loading. Drive the camera and
@@ -112,14 +126,17 @@ extension HomeMapLibreView.Coordinator {
             self.move = nil
             return
         }
-        let time = move.clock.progress(at: link.targetTimestamp, duration: PaeoniaMotion.homeCameraDuration)
-        guard time < 1, let markers = parent.markers, !UIAccessibility.isReduceMotionEnabled else {
+        let framing = HomeMapLibreView.framing(places, in: map.bounds.size)
+        guard let markers = parent.markers,
+              let frame = move.frame(toward: HomeMapFrame(framing, markers: markers), at: link.targetTimestamp) else {
             followCouple(on: map, animated: false)
             return
         }
-        let progress = PaeoniaMotion.standardTiming.value(at: time)
-        displayedMarkers = move.markers.toward(markers, by: progress)
-        move.apply(to: map, toward: HomeMapLibreView.framing(places, in: map.bounds.size), progress: progress)
+        displayedMarkers = frame.markers
+        map.setCenter(
+            HomeMapLibreView.coordinate(frame.center), zoomLevel: frame.zoom,
+            direction: HomeMapLibreView.heading(frame.direction), animated: false
+        )
         publishProjection(map)
     }
 }

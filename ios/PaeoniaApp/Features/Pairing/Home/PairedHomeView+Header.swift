@@ -8,13 +8,14 @@ extension PairedHomeView {
     var homeHeader: some View {
         // The avatars and their note bubbles sit below the bar, where the map layout puts
         // its row of avatars, so they keep their place when one layout fades into the other.
-        VStack(spacing: PaeoniaSpacing.space12 + PaeoniaSpacing.space8) {
+        VStack(spacing: PaeoniaSpacing.space8) {
             if drawsOwnHeader {
                 markAndActionsRow()
             }
             if let stories, let storyPeople {
                 HomeStoriesStrip(
                     viewModel: stories, people: storyPeople,
+                    matchesMapRow: drawsOwnHeader,
                     partnerLocationCapturedAt: locationMapState.partnerCapturedAt
                 )
             }

@@ -19,13 +19,16 @@ struct HomeStoriesStrip: View {
     let viewModel: StoriesViewModel
     let people: StoryPeople
     var avatarSize: CGFloat = 72
+    /// Both the preview and the compact map card keep the header's portrait positions.
+    var matchesMapRow = false
     /// Places the two avatars itself, as the map does on Home. Nil lays them out in a row.
     /// Placed avatars leave out the names.
     var arrange: ((_ own: AnyView, _ partner: AnyView) -> AnyView)?
     /// In the row, a view between the two avatars, centered on them, such as the heart.
-    /// It overlaps each avatar by `middleOverlap`.
     var middle: AnyView?
-    var middleOverlap: CGFloat = 0
+    static let heartWidth: CGFloat = 44
+    static let heartOverlap: CGFloat = 4
+    static let heartGap = heartWidth - 2 * heartOverlap
     /// When the partner's place on the map was recorded, for the sheet about them. Nil without one.
     var partnerLocationCapturedAt: Date?
     var onMarkerMeasurements: (StoryMarkerMeasurements) -> Void = { _ in }
@@ -69,7 +72,11 @@ struct HomeStoriesStrip: View {
 
     /// Center to center, wide enough that the two bubbles never touch, and narrow enough
     /// that the partner's bubble stays clear of the streak in the corner.
-    private var avatarSpacing: CGFloat { StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8 }
+    private var avatarSpacing: CGFloat {
+        if middle != nil { return -Self.heartOverlap }
+        if matchesMapRow { return Self.heartGap }
+        return StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8
+    }
 
     var body: some View {
         // Stories leave Home a day after they were posted, so the rings follow the clock.
@@ -237,7 +244,7 @@ struct HomeStoriesStrip: View {
     }
 
     private func sideBySide(_ own: some View, _ partner: some View) -> some View {
-        HStack(alignment: .storyAvatarMiddle, spacing: middle == nil ? avatarSpacing : -middleOverlap) {
+        HStack(alignment: .storyAvatarMiddle, spacing: avatarSpacing) {
             own
             if let middle {
                 middle
@@ -296,8 +303,8 @@ extension HomeStoriesStrip {
         )
         guard dynamicTypeSize.isAccessibilitySize else { return width }
         let accessibleWidth = max(width, avatarSize + 2 * PaeoniaSpacing.space32)
-        // The map places the markers itself and leaves out the names, so only the row widens.
-        return arrange == nil ? max(accessibleWidth, accessibleRowMarkerWidth) : accessibleWidth
+        // Keep the preview side by side through the first location update.
+        return matchesMapRow ? accessibleWidth : max(accessibleWidth, accessibleRowMarkerWidth)
     }
 
     /// Opens your stories, or the composer when you have none.
