@@ -1,31 +1,31 @@
 import SwiftUI
 
 struct PairedHomeView: View {
-    let currentUserID: UUID?
-    let coupleID: UUID?
+    var currentUserID: UUID?
+    var coupleID: UUID?
     let currentDisplayName: String?
-    let currentProfilePhotoAssetID: UUID?
+    var currentProfilePhotoAssetID: UUID?
     let partnerDisplayName: String?
-    let partnerProfilePhotoAssetID: UUID?
+    var partnerProfilePhotoAssetID: UUID?
     /// Shown above the cards before access ends (`AccessNotice`). Nil hides it.
-    let accessNotice: AccessNotice?
+    var accessNotice: AccessNotice?
     /// The day the relationship started (`yyyy-MM-dd`), driving the milestone countdown.
-    let relationshipStartedOn: String?
-    let milestoneIsSaving: Bool
-    let milestoneIsLoading: Bool
-    let onSaveRelationshipStartedOn: (Date) async -> Bool
+    var relationshipStartedOn: String?
+    var milestoneIsSaving: Bool = false
+    var milestoneIsLoading: Bool = false
+    var onSaveRelationshipStartedOn: (Date) async -> Bool = { _ in false }
     /// The couple's countdowns and birthdays, shown on the milestone tile and its timeline.
     var coupleDates: CoupleDatesViewModel?
     var coupleDateNames = CoupleDateNames()
-    let dailyChallengeCardState: DailyChallengeCardState
-    let dailyChallengeStreak: StreakPillState
-    let zoomNamespace: Namespace.ID?
+    var dailyChallengeCardState: DailyChallengeCardState = DailyChallengeCardState(kind: .loading)
+    var dailyChallengeStreak: StreakPillState = .hidden
+    var zoomNamespace: Namespace.ID?
     let locationMapState: CoupleMapState
     /// Whether OpenFreeMap can draw the map header. While it can't, a wide iPad's map is Apple Maps,
     /// and the phone shows the map card.
     let mapTiles: HomeMapTileStatus
-    let onPromptCurrentLocation: () -> Void
-    let onPauseLocationSharing: ((Date) -> Void)?
+    var onPromptCurrentLocation: () -> Void = {}
+    var onPauseLocationSharing: ((Date) -> Void)?
     var unreadChats: [UnreadChatRow] = []
     var onOpenChat: (UUID) -> Void = { _ in }
     /// Shows a game's card while the partner has the game open, so an invite is one tap away.
@@ -73,136 +73,34 @@ struct PairedHomeView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.homeIsCovered) private var tabsCoverHome
-    /// iPad landscape: the map fills the screen beside a column of cards.
-    @State var isWideLayout = false
-    /// A sheet from one of the cards is up (`HomeIsCoveredKey`).
-    @State var isCovered = false
-    /// `isWideLayout` from when a sheet from one of the cards opened. Turning the iPad under
-    /// the sheet would otherwise swap the layout that presents it, and close it.
-    @State var wideLayoutUnderSheet: Bool?
+    @Environment(\.launchContentRevealed) private var launchContentRevealed
+    @Environment(\.deferredGift) private var deferredGift
+    /// A sheet belongs to its presenting layout, even if the window changes size underneath it.
+    @State private var headerUnderSheet: Bool?
+    var isCovered: Bool { headerUnderSheet != nil }
+    /// Keep the reader's layout and card order through tracking, scrolling and deceleration.
+    @State private var reading: HomeReadingPosition?
     @State var visitMemoryForm: VisitMemoryForm?
     /// The time the visit card is worked out for (`visitClock`).
     @State var visitNow = Date()
     /// The couple's planned calls, for `callPlanRow`.
     @State var callPlans = CallPlansModel()
     @Environment(\.callPlansGateway) private var callPlansGateway
-    /// `wantsMapHeader`, changed inside an animation so the layouts cross-fade.
-    @State private var showsMapHeader: Bool
-    /// Both layouts are on screen while one fades into the other.
-    @State private var isSwitchingLayout = false
-    @State private var layoutSwitchTask: Task<Void, Never>?
-    /// Moves the cards both layouts share from one layout's place to the other's.
-    @Namespace private var layoutSwitch
 
     private static let alertTypesSeenOnHome: Set<String> = [
         "widget_updated", "streak_reminder", "story_posted", "date_reminder", "partner_joined", "letter_arrived",
         "relationship_restore",
     ]
 
-    init(
-        currentUserID: UUID? = nil,
-        coupleID: UUID? = nil,
-        currentDisplayName: String?,
-        currentProfilePhotoAssetID: UUID? = nil,
-        partnerDisplayName: String?,
-        partnerProfilePhotoAssetID: UUID? = nil,
-        accessNotice: AccessNotice? = nil,
-        relationshipStartedOn: String? = nil,
-        milestoneIsSaving: Bool = false,
-        milestoneIsLoading: Bool = false,
-        onSaveRelationshipStartedOn: @escaping (Date) async -> Bool = { _ in false },
-        coupleDates: CoupleDatesViewModel? = nil,
-        coupleDateNames: CoupleDateNames = CoupleDateNames(),
-        dailyChallengeCardState: DailyChallengeCardState = DailyChallengeCardState(kind: .loading),
-        dailyChallengeStreak: StreakPillState = .hidden,
-        zoomNamespace: Namespace.ID? = nil,
-        locationMapState: CoupleMapState,
-        mapTiles: HomeMapTileStatus,
-        onPromptCurrentLocation: @escaping () -> Void = {},
-        onPauseLocationSharing: ((Date) -> Void)? = nil,
-        unreadChats: [UnreadChatRow] = [],
-        onOpenChat: @escaping (UUID) -> Void = { _ in },
-        games: GamesViewModel? = nil,
-        hearts: HeartsViewModel? = nil,
-        onOpenGame: @escaping (GamesDestination) -> Void = { _ in },
-        onTapStreak: (() -> Void)? = nil,
-        onOpenJustUs: @escaping () -> Void = {},
-        onOpenDailyChallenge: @escaping () -> Void = {},
-        onOpenPartnerQuestion: @escaping (UUID) -> Void = { _ in },
-        firstSteps: HomeFirstSteps? = nil,
-        onOpenFirstStep: @escaping (HomeFirstStep) -> Void = { _ in },
-        onCloseFirstSteps: @escaping () -> Void = {},
-        onOpenWidgetDrawing: @escaping () -> Void = {},
-        onOpenWidgetPhoto: @escaping () -> Void = {},
-        lookBack: LookBackViewModel? = nil,
-        onOpenLookBack: @escaping (LookBackItem) -> Void = { _ in },
-        stories: StoriesViewModel? = nil,
-        storyPeople: StoryPeople? = nil,
-        mail: MailViewModel? = nil,
-        memories: MemoriesViewModel? = nil,
-        onRefresh: @escaping () async -> Void = {}
-    ) {
-        self.currentUserID = currentUserID
-        self.coupleID = coupleID
-        self.currentDisplayName = currentDisplayName
-        self.currentProfilePhotoAssetID = currentProfilePhotoAssetID
-        self.partnerDisplayName = partnerDisplayName
-        self.partnerProfilePhotoAssetID = partnerProfilePhotoAssetID
-        self.accessNotice = accessNotice
-        self.relationshipStartedOn = relationshipStartedOn
-        self.milestoneIsSaving = milestoneIsSaving
-        self.milestoneIsLoading = milestoneIsLoading
-        self.onSaveRelationshipStartedOn = onSaveRelationshipStartedOn
-        self.coupleDates = coupleDates
-        self.coupleDateNames = coupleDateNames
-        self.dailyChallengeCardState = dailyChallengeCardState
-        self.dailyChallengeStreak = dailyChallengeStreak
-        self.zoomNamespace = zoomNamespace
-        self.locationMapState = locationMapState
-        self.mapTiles = mapTiles
-        _showsMapHeader = State(initialValue: mapTiles.showsMapHeader(for: locationMapState))
-        self.onPromptCurrentLocation = onPromptCurrentLocation
-        self.onPauseLocationSharing = onPauseLocationSharing
-        self.unreadChats = unreadChats
-        self.onOpenChat = onOpenChat
-        self.games = games
-        self.hearts = hearts
-        self.onOpenGame = onOpenGame
-        self.onTapStreak = onTapStreak
-        self.onOpenJustUs = onOpenJustUs
-        self.onOpenDailyChallenge = onOpenDailyChallenge
-        self.onOpenPartnerQuestion = onOpenPartnerQuestion
-        self.firstSteps = firstSteps
-        self.onOpenFirstStep = onOpenFirstStep
-        self.onCloseFirstSteps = onCloseFirstSteps
-        self.onOpenWidgetDrawing = onOpenWidgetDrawing
-        self.onOpenWidgetPhoto = onOpenWidgetPhoto
-        self.lookBack = lookBack
-        self.onOpenLookBack = onOpenLookBack
-        self.stories = stories
-        self.storyPeople = storyPeople
-        self.mail = mail
-        self.memories = memories
-        self.onRefresh = onRefresh
-    }
-
     var body: some View {
         ScrollViewReader { proxy in
-            homeContent
+            PaeoniaWindowLayout { wide in homeContent(wide: wide) }
                 .environment(\.homeScrollProxy, proxy)
                 .environment(\.homeIsCovered, tabsCoverHome || isCovered || visitMemoryForm != nil)
                 .modifier(VisitMemoryFormSheet(
                     form: $visitMemoryForm, memories: memories, viewerID: currentUserID, onSaved: openSavedMemory
                 ))
         }
-        .onPreferenceChange(HomeIsCoveredKey.self) { covered in
-            isCovered = covered
-            wideLayoutUnderSheet = covered ? wideLayoutUnderSheet ?? isWideLayout : nil
-            if !covered, showsMapHeader != wantsMapHeader {
-                switchLayout(showingMapHeader: wantsMapHeader)
-            }
-        }
-        .paeoniaWideLayout($isWideLayout)
         .onAppear { visitNow = Date() }
         .visitClock($visitNow, nearbyUntil: nearbyVisitExpiry)
         .heartsLifecycle(hearts, ownerUserID: currentUserID, partnerName: partnerName)
@@ -225,14 +123,6 @@ struct PairedHomeView: View {
         .task(id: mapTiles.tiles) {
             await mapTiles.watch()
         }
-        .onChange(of: wantsMapHeader) { _, shows in
-            switchLayout(showingMapHeader: shows)
-        }
-        .onDisappear {
-            layoutSwitchTask?.cancel()
-            isSwitchingLayout = false
-            showsMapHeader = wantsMapHeader
-        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Let the scroll view reach the bottom edge so the tab bar's automatic
         // content inset applies and cards scroll behind the floating glass bar,
@@ -245,84 +135,50 @@ struct PairedHomeView: View {
         // couldn't be tapped. In regular width the tab bar sits at the top, in the bar's
         // row, so the bar stays there with the mark and the streak beside the tabs.
         .toolbarVisibility(drawsOwnHeader ? .hidden : .automatic, for: .navigationBar)
-        .toolbar {
-            if !drawsOwnHeader {
-                barItems
-            }
-        }
     }
-
 }
 
 extension PairedHomeView {
-    /// Compact windows use the map as Home's header while OpenFreeMap can draw it, and a wide
-    /// iPad fills the screen with the map, beside a column of cards, and has Apple Maps draw it
-    /// while OpenFreeMap can't. Otherwise they show the map card under the tiles, with the same
-    /// mark and streak at the top, so only the cards change.
-    private var homeContent: some View {
-        ZStack {
-            if fitsMapLayout && (showsMapHeader || isSwitchingLayout) {
+    /// Keep a single interactive layout. If the tile service fails or recovers while
+    /// reading, switch only after returning to the top, without a delayed second tree.
+    private func homeContent(wide: Bool) -> some View {
+        let compactHeader = reading?.usesMapHeader ?? mapTiles.showsMapHeader(for: locationMapState)
+        let usesMapHeader = headerUnderSheet ?? (drawsOwnHeader ? compactHeader : wide)
+        return ZStack {
+            if usesMapHeader {
                 mapHeaderContent
-                    .opacity(usesMapHeader ? 1 : 0)
-                    .allowsHitTesting(usesMapHeader)
-                    .accessibilityHidden(true, isEnabled: !usesMapHeader)
-            }
-            if !usesMapHeader || isSwitchingLayout {
+            } else {
                 classicContent
-                    .opacity(usesMapHeader ? 0 : 1)
-                    .allowsHitTesting(!usesMapHeader)
-                    .accessibilityHidden(true, isEnabled: usesMapHeader)
+            }
+        }
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: usesMapHeader)
+        .onPreferenceChange(HomeIsCoveredKey.self) { covered in
+            headerUnderSheet = covered ? usesMapHeader : nil
+        }
+        .onScrollPhaseChange { _, phase, context in
+            let geometry = context.geometry
+            if phase == .idle, geometry.contentOffset.y + geometry.contentInsets.top <= 1 {
+                reading = nil
+            } else if reading == nil {
+                reading = HomeReadingPosition(usesMapHeader: usesMapHeader, popUps: shownPopUps)
+            }
+        }
+        .toolbar {
+            if !drawsOwnHeader {
+                barItems(usesMapHeader: usesMapHeader)
             }
         }
     }
 
-    /// Puts the incoming layout on screen, hidden, then fades it in while the cards both
-    /// layouts share move between their places. MapLibre holds up the main thread for a
-    /// moment while it sets up a new map, and a fade that starts then jumps to its end, so
-    /// the map header gets that moment before it fades in.
-    private func switchLayout(showingMapHeader shows: Bool) {
-        // Replacing a layout would dismiss its story or note editor. Wait until it closes.
-        guard !isCovered else { return }
-        layoutSwitchTask?.cancel()
-        guard fitsMapLayout, !reduceMotion else {
-            isSwitchingLayout = false
-            showsMapHeader = shows
-            return
-        }
-        isSwitchingLayout = true
-        layoutSwitchTask = Task {
-            if shows {
-                do {
-                    try await Task.sleep(for: .milliseconds(600))
-                } catch {
-                    return
-                }
-            }
-            guard !Task.isCancelled, wantsMapHeader == shows else { return }
-            guard !isCovered else {
-                isSwitchingLayout = false
-                return
-            }
-            withAnimation(PaeoniaMotion.homeLayoutChange) {
-                showsMapHeader = shows
-            } completion: {
-                guard wantsMapHeader == shows else { return }
-                isSwitchingLayout = false
-            }
-        }
-    }
-
-    private var wantsMapHeader: Bool {
-        fitsMapLayout && !drawsOwnHeader || mapTiles.showsMapHeader(for: locationMapState)
-    }
-
-    var usesMapHeader: Bool {
-        fitsMapLayout && showsMapHeader
+    /// Keep the map at its natural minimum and the tiles at the foot of the
+    /// screen until the rows between them have their first data.
+    private var leavesRoomForCards: Bool {
+        drawsOwnHeader && (dailyChallengeCardState.kind == .loading || visits?.hasLoaded == false)
     }
 
     private var mapHeaderContent: some View {
-        let popUps = shownPopUps
-        let lead = popUps.first
+        let cards = cardLayout
+        let lead = cards.popUps.lead
         return HomeMapLayout(
             mapState: locationMapState,
             partnerName: partnerName,
@@ -332,7 +188,8 @@ extension PairedHomeView {
             mapTiles: mapTiles,
             onPromptCurrentLocation: onPromptCurrentLocation,
             onRefresh: onRefresh,
-            cardsColumnWidth: mapCardsColumnWidth
+            cardsColumnWidth: mapCardsColumnWidth,
+            leavesRoomForCards: cards.leavesRoomForCards
         ) { place in
             mapBarRow(place)
         } sheet: {
@@ -341,13 +198,11 @@ extension PairedHomeView {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 leadPopUp(lead, beforeQuestion: true)
                 dailyPromptCard
-                    .matchedGeometryEffect(
-                        id: HomeLayoutSwitchCard.dailyPrompt, in: layoutSwitch, isSource: usesMapHeader
-                    )
                 leadPopUp(lead, beforeQuestion: false)
                 callPlanRow
                 milestoneAndWidget
-                    .matchedGeometryEffect(id: HomeLayoutSwitchCard.tiles, in: layoutSwitch, isSource: usesMapHeader)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: cards.leavesRoomForCards ? .infinity : nil, alignment: .bottom)
             }
             // On the phone's map layout today's question sits on the page, with no card. Beside
             // the map on a wide iPad, the map would show through its words.
@@ -357,7 +212,7 @@ extension PairedHomeView {
             .padding(.bottom, drawsOwnHeader ? PaeoniaSpacing.space32 : 0)
         } footer: {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                laterPopUps(popUps)
+                laterPopUps(cards.popUps.later)
                 visitMemoryAsk
                 laterRecapCard
                 writeMailRow
@@ -366,7 +221,7 @@ extension PairedHomeView {
             }
         }
         // On the whole page, so the map and the avatars move with a card that changes height.
-        .modifier(cardChangeAnimations)
+        .animation(cardAnimation, value: cards)
     }
 
     private var classicContent: some View {
@@ -389,20 +244,14 @@ extension PairedHomeView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 partnerGameCard
                 dailyPromptCard
-                    .matchedGeometryEffect(
-                        id: HomeLayoutSwitchCard.dailyPrompt, in: layoutSwitch, isSource: !usesMapHeader
-                    )
                 unreadChatsCard
                 callPlanRow
                 anniversaryRecapCard
                 waitingMailCard
-                firstStepsCard
+                firstStepsCard(inMapColumn: false)
                 visitCard
                 waitingVisitMemoryCard
                 milestoneAndWidget
-                    .matchedGeometryEffect(
-                        id: HomeLayoutSwitchCard.tiles, in: layoutSwitch, isSource: !usesMapHeader
-                    )
                 mapCard
                 visitMemoryAsk
                 laterRecapCard
@@ -417,52 +266,59 @@ extension PairedHomeView {
         // put the mark and the streak.
         .padding(.bottom, PaeoniaSpacing.space16)
         .paeoniaReadableWidth()
-        .modifier(cardChangeAnimations)
+        .animation(cardAnimation, value: cardLayout)
     }
 
-    /// Both layouts glide their cards with the same changes.
-    private var cardChangeAnimations: HomeCardChangeAnimations {
-        HomeCardChangeAnimations(
-            animation: reduceMotion ? nil : PaeoniaMotion.homeLayoutChange,
-            hasUnreadChats: !unreadChats.isEmpty,
+    private var cardAnimation: Animation? {
+        reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.homeLayoutChange
+    }
+
+    private var cardLayout: HomeCardLayout {
+        HomeCardLayout(
+            popUps: HomePopUpOrder(shownPopUps, whileReading: reading?.popUps),
+            leavesRoomForCards: leavesRoomForCards,
+            unreadChats: unreadChats,
+            mapNotice: HomeMapNotice.id(for: locationMapState),
+            hasDeferredGift: deferredGift != nil,
             accessNotice: shownAccessNotice,
             streakSaveDeadline: shownStreakSaveDeadline,
             partnerGame: games?.partnerGame?.kind,
             lookBack: lookBack?.item,
             firstSteps: firstSteps,
-            dailyCard: dailyChallengeCardState.kind,
+            dailyCard: dailyChallengeCardState,
             milestoneIsLoading: milestoneIsLoading,
             relationshipStartedOn: relationshipStartedOn,
             visitCard: visitCardState,
             waitingLetters: mail?.waiting.count,
             visitMemoryCard: visitMemoryPrompts,
-            hasCallPlan: callPlans.reading?.plans.isEmpty == false,
+            callPlans: callPlans.reading,
             recap: recap?.homeRecap
         )
     }
 }
 
-private enum HomeLayoutSwitchCard {
-    case dailyPrompt
-    case tiles
+private struct HomeReadingPosition {
+    let usesMapHeader: Bool
+    let popUps: [HomePopUpCard]
 }
 
-/// The changes that add, remove or resize a Home card. The page animates on them as a
-/// whole, so the cards under one that changes glide to their new place. A card the person
-/// can close passes whether it shows, not its data: `withAnimation` in its close button does
-/// not move the map layout, so the card would vanish and the cards under it jump.
-private struct HomeCardChangeAnimations: ViewModifier {
-    let animation: Animation?
-    let hasUnreadChats: Bool
-    let accessNotice: AccessNotice?
+/// A second unread row, a locked question or another planned call can change
+/// the height of a card even when the same set of cards is on screen.
+private struct HomeCardLayout: Equatable {
+    let popUps: HomePopUpOrder
+    let leavesRoomForCards: Bool
+    let unreadChats: [UnreadChatRow]
+    let mapNotice: String
+    let hasDeferredGift: Bool
+    var accessNotice: AccessNotice?
     let streakSaveDeadline: Date?
     let partnerGame: GameKind?
     let lookBack: LookBackItem?
     let firstSteps: HomeFirstSteps?
     /// The daily card is tall until today's question is answered, then a short row.
-    let dailyCard: DailyChallengeCardState.Kind
-    let milestoneIsLoading: Bool
-    let relationshipStartedOn: String?
+    let dailyCard: DailyChallengeCardState
+    var milestoneIsLoading: Bool = false
+    var relationshipStartedOn: String?
     /// The visit card shows nothing until the cache is read, then a short question or a tall
     /// countdown. Either moves to the bottom when the person swipes it away.
     let visitCard: HomeVisitCardState?
@@ -470,26 +326,8 @@ private struct HomeCardChangeAnimations: ViewModifier {
     let waitingLetters: Int?
     let visitMemoryCard: [VisitMemoryPrompt]
     /// Planned calls come only from the server, so the row always arrives after the page shows.
-    let hasCallPlan: Bool
+    let callPlans: CallPlansReading?
     let recap: AnniversaryRecap?
-
-    func body(content: Content) -> some View {
-        content
-            .animation(animation, value: hasUnreadChats)
-            .animation(animation, value: accessNotice)
-            .animation(animation, value: streakSaveDeadline)
-            .animation(animation, value: partnerGame)
-            .animation(animation, value: lookBack)
-            .animation(animation, value: firstSteps)
-            .animation(animation, value: dailyCard)
-            .animation(animation, value: milestoneIsLoading)
-            .animation(animation, value: relationshipStartedOn)
-            .animation(animation, value: visitCard)
-            .animation(animation, value: waitingLetters)
-            .animation(animation, value: visitMemoryCard)
-            .animation(animation, value: hasCallPlan)
-            .animation(animation, value: recap)
-    }
 }
 
 #Preview {

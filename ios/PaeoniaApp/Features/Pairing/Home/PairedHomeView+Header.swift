@@ -80,7 +80,7 @@ extension PairedHomeView {
     private static let markHeight: CGFloat = 22
 
     @ToolbarContentBuilder
-    var barItems: some ToolbarContent {
+    func barItems(usesMapHeader: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             brandMark(height: Self.barMarkHeight)
         }

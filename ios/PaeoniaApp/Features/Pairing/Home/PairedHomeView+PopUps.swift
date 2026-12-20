@@ -23,6 +23,23 @@ enum HomePopUpCard: CaseIterable, Hashable {
     }
 }
 
+/// Keep the cards below the tiles there while someone reads. If the lead goes
+/// away, wait for the top of the page before promoting another card.
+struct HomePopUpOrder: Equatable {
+    let lead: HomePopUpCard?
+    let later: [HomePopUpCard]
+
+    init(_ live: [HomePopUpCard], whileReading original: [HomePopUpCard]?) {
+        if let original {
+            lead = original.first.flatMap { live.contains($0) ? $0 : nil }
+            later = original.dropFirst().filter(live.contains) + live.filter { !original.contains($0) }
+        } else {
+            lead = live.first
+            later = Array(live.dropFirst())
+        }
+    }
+}
+
 extension PairedHomeView {
     /// The pop-up cards with something to show, most urgent first.
     var shownPopUps: [HomePopUpCard] {
@@ -67,9 +84,9 @@ extension PairedHomeView {
         }
     }
 
-    /// The pop-up cards after the first, under the tiles.
+    /// The pop-up cards under the tiles.
     func laterPopUps(_ popUps: [HomePopUpCard]) -> some View {
-        ForEach(popUps.dropFirst(), id: \.self, content: popUpSlot)
+        ForEach(popUps, id: \.self, content: popUpSlot)
     }
 
     /// The card in one view of its own. A card is a conditional view, and on one of those
@@ -91,7 +108,7 @@ extension PairedHomeView {
         case .unreadChats: unreadChatsCard
         case .anniversaryRecap: anniversaryRecapCard
         case .waitingMail: waitingMailCard
-        case .firstSteps: firstStepsCard
+        case .firstSteps: firstStepsCard(inMapColumn: mapCardsColumnWidth != nil)
         case .visit: visitCard
         case .waitingVisitMemory: waitingVisitMemoryCard
         }

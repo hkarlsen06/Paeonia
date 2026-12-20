@@ -13,7 +13,7 @@ nonisolated struct HomeTileExtent: Equatable {
     var maxX: CGFloat
 
     /// How far a view with this frame in `space` must be inset on each side to fit.
-    func insets(for frame: CGRect) -> (leading: CGFloat, trailing: CGFloat) {
+    func insets(for frame: Self) -> (leading: CGFloat, trailing: CGFloat) {
         (max(0, minX - frame.minX), max(0, frame.maxX - maxX))
     }
 }
@@ -79,7 +79,7 @@ private struct HomeTileNarrowing: ViewModifier {
     /// moving it. A measured frame that moved would change the insets, and those would
     /// move it again on every frame. A swiped card keeps the frame it had before the swipe,
     /// or it would narrow by however far it moved.
-    @State private var frame: CGRect?
+    @State private var frame: HomeTileExtent?
 
     func body(content: Content) -> some View {
         let insets = if let extent, let frame { extent.insets(for: frame) } else { (leading: 0.0, trailing: 0.0) }
@@ -87,7 +87,10 @@ private struct HomeTileNarrowing: ViewModifier {
             .padding(.leading, edges.contains(.leading) ? insets.leading : 0)
             .padding(.trailing, edges.contains(.trailing) ? insets.trailing : 0)
             .frame(minWidth: 0, maxWidth: .infinity)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HomeTileExtent.space)) } action: {
+            .onGeometryChange(for: HomeTileExtent.self) { proxy in
+                let frame = proxy.frame(in: .named(HomeTileExtent.space))
+                return HomeTileExtent(minX: frame.minX, maxX: frame.maxX)
+            } action: {
                 if !isSwiped { frame = $0 }
             }
     }

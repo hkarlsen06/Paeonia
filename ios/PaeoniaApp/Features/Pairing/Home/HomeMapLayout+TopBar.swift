@@ -15,6 +15,7 @@ extension HomeMapLayout {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: hasTitle)
         }
         .contentMargins(for: .container, edges: .horizontal)
         // A side status bar leaves no inset above the controls.
@@ -42,8 +43,11 @@ extension HomeMapLayout {
                 compass: compass
             )
             .accessibilityAction(named: Text(.heartsSendAction)) { sendHeart() }
-            // A new place pans the map over `homeLayoutDuration`, and the distance rolls to match.
-            .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: [couple.current, couple.partner])
+            // A new place pans the map over `homeCameraDuration`, and the distance rolls to match.
+            .animation(
+                reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: PaeoniaMotion.homeCameraDuration),
+                value: [couple.current, couple.partner]
+            )
             .transition(.opacity)
         }
     }

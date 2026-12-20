@@ -67,17 +67,6 @@ extension View {
                 .contentShape(Rectangle())
         }
     }
-
-    /// Sets `isWide` while this view is at least `PaeoniaSpacing.wideLayoutMinWidth`
-    /// wide, which in practice means an iPad in landscape. Put it on a view that
-    /// fills the screen width, such as the scroll view.
-    func paeoniaWideLayout(_ isWide: Binding<Bool>) -> some View {
-        onGeometryChange(for: Bool.self) { proxy in
-            proxy.size.width >= PaeoniaSpacing.wideLayoutMinWidth
-        } action: { newValue in
-            isWide.wrappedValue = newValue
-        }
-    }
 }
 
 /// Choose a full-width screen's columns in its first layout pass. A width reported

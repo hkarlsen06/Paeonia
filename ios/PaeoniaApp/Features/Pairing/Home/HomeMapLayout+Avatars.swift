@@ -5,12 +5,29 @@ import SwiftUI
 extension HomeMapLayout {
     /// Over the avatars, which may sit under it while the person looks around.
     func showBothButton(_ couple: HomeMapCouple, _ screen: HomeMapScreen) -> some View {
-        HomeMapBand { bandHeight in
+        band(couple, screen) { metrics in
             HomeMapShowBothButton(
                 explorer: explorer,
                 onDetails: { isShowingMapDetails = true },
-                mapBottom: metrics(couple, screen, bandHeight: bandHeight).framedBottom
+                mapBottom: metrics.framedBottom
             )
+        }
+    }
+
+    func mapAvatars(
+        own: AnyView, partner: AnyView, couple: HomeMapCouple?, screen: HomeMapScreen
+    ) -> some View {
+        band(couple, screen) { metrics in
+            let points = points(couple, metrics)
+            // On a short map there is no room to go around each other
+            // when the two change sides. Pass the partner behind you.
+            let behind = explorer.start != nil ? 1 : min(1, max(0, points.separation / avatarSize - 0.35))
+            own.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.own))
+                .position(points.own)
+                .zIndex(1)
+            partner.scaleEffect(avatarScale).opacity(metrics.avatarOpacity(at: points.partner) * behind)
+                .environment(\.partnerStatusEdge, points.partnerOuterEdge)
+                .position(points.partner)
         }
     }
 
@@ -20,32 +37,26 @@ extension HomeMapLayout {
     /// has no projection to read and no intro to wait for.
     func points(_ couple: HomeMapCouple?, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         guard let couple else { return waitingPoints(metrics) }
-        if drawsAppleMap { return framedPoints(couple, metrics) }
+        if drawsAppleMap || reduceMotion && explorer.start == nil { return landingPoints(couple, metrics) }
         guard let mapProjection, mapTiles.tiles != .offline || mapProjection.introProgress > 0 else {
             if !reduceMotion, mapTiles.tiles != .offline { return waitingPoints(metrics) }
-            return framedPoints(couple, metrics)
+            return landingPoints(couple, metrics)
         }
         let raw = HomeMapAvatarPoints(own: mapProjection.own, partner: mapProjection.partner)
         guard mapProjection.introProgress < 1 else {
             // While the person looks around, the avatars stay on the map, off its edges too.
             // They start from where they sat on the couple's framing, so they don't jump.
             guard let start = explorer.start else {
-                return fitted(separated(raw, isNear: couple.isNear), in: metrics)
+                return mapProjection.markers?.points ?? landingPoints(couple, metrics)
             }
             let framing = framing(couple, metrics)
             return raw.pinned(
                 zoomChange: pow(2, mapProjection.zoom - start.zoom),
                 turn: (start.direction - mapProjection.direction) * .pi / 180,
                 around: HomeMapLibreView.midpoint(framing.own, framing.partner)
-            ) { fitted(separated($0, isNear: couple.isNear), in: metrics) }
+            ) { fitted(separated($0, isNear: couple.isNear, in: metrics), in: metrics) }
         }
         return introPoints(raw, couple, metrics, mapProjection)
-    }
-
-    private func framedPoints(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
-        let framing = framing(couple, metrics)
-        let raw = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
-        return fitted(separated(raw, isNear: couple.isNear), in: metrics)
     }
 
     func introPoints(
@@ -64,7 +75,9 @@ extension HomeMapLayout {
             end: end,
             progress: projection.introProgress
         )
-        return fitted(points, in: metrics)
+        // The endpoints already allow for both markers. Reapplying a left/right
+        // spacing rule mid-turn flips them the instant one passes the other.
+        return points.kept(inside: metrics.avatarBounds)
     }
 
     /// Where the map's intro takes the avatars from and to, in the map view's points.
@@ -81,7 +94,7 @@ extension HomeMapLayout {
     func landingPoints(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let framing = framing(couple, metrics)
         let places = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
-        return fitted(separated(places, isNear: couple.isNear), in: metrics)
+        return fitted(separated(places, isNear: couple.isNear, in: metrics), in: metrics)
     }
 
     /// Smaller as the person zooms out from where they started looking around, so far
@@ -96,25 +109,26 @@ extension HomeMapLayout {
     /// largest text sizes the row is a column instead, and they wait in the middle.
     func waitingPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         if previewedMap, !dynamicTypeSize.isAccessibilitySize {
-            return rowPoints(metrics.screen)
+            return rowPoints(metrics)
         }
         let near = HomeMapMetrics(
             screen: metrics.screen, bandHeight: metrics.bandHeight, avatarSize: avatarSize, isNear: true,
-            markerMeasurements: markerMeasurements
+            markerMeasurements: metrics.markers
         )
         let center = CGPoint(x: near.framedBox.midX, y: near.framedBox.midY)
-        let together = separated(HomeMapAvatarPoints(own: center, partner: center), isNear: true)
+        let together = separated(HomeMapAvatarPoints(own: center, partner: center), isNear: true, in: near)
         return fitted(together, in: near)
     }
 
     /// The middles of the portraits in the row of avatars without a map, in the page's
     /// coordinates, worked out the way `HomeStoriesStrip` lays out the row.
-    private func rowPoints(_ screen: HomeMapScreen) -> HomeMapAvatarPoints {
+    private func rowPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
+        let screen = metrics.screen
         let gap = hearts != nil && canSendHearts
             ? Self.heartWidth - 2 * Self.heartOverlap
             : StoryNoteBubble.maxWidth - Self.rowAvatarSize + PaeoniaSpacing.space8
-        let half = markerMeasurements.halfWidth + gap / 2
-        let y = rowTop(screen) + markerMeasurements.above
+        let half = metrics.markers.halfWidth + gap / 2
+        let y = rowTop(screen) + metrics.markers.above
         let middle = ((screen.cardsColumnEnd ?? 0) + screen.width) / 2
         return HomeMapAvatarPoints(
             own: CGPoint(x: middle - half, y: y),
@@ -125,20 +139,25 @@ extension HomeMapLayout {
     /// Clamping to the map can bring markers together. Keep their complete content apart.
     func fitted(_ points: HomeMapAvatarPoints, in metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let kept = points.kept(inside: metrics.avatarBounds)
-        let horizontal = 2 * markerMeasurements.halfWidth + PaeoniaSpacing.space8
-        let vertical = markerMeasurements.above + markerMeasurements.below + PaeoniaSpacing.space8
-        guard abs(kept.own.x - kept.partner.x) < horizontal,
-              abs(kept.own.y - kept.partner.y) < vertical,
-              metrics.avatarBounds.width >= horizontal else { return kept }
-        let half = horizontal / 2
+        let horizontal = 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
+        let vertical = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
+        // Ease out the horizontal clearance as soon as they fit vertically.
+        // Dropping all of it on that frame makes the portraits snap sideways.
+        let distance = abs(kept.own.y - kept.partner.y)
+        let clearance = min(1, max(0, 1 - (distance - vertical) / PaeoniaSpacing.space24))
+        let spacing = min(horizontal, metrics.avatarBounds.width)
+        guard abs(kept.own.x - kept.partner.x) < spacing, clearance > 0 else { return kept }
+        let half = spacing / 2
         let middle = min(
             max((kept.own.x + kept.partner.x) / 2, metrics.avatarBounds.minX + half),
             metrics.avatarBounds.maxX - half
         )
-        let direction: CGFloat = kept.own.x <= kept.partner.x ? 1 : -1
+        let direction: CGFloat = points.partnerOuterEdge == .trailing ? 1 : -1
         return HomeMapAvatarPoints(
-            own: CGPoint(x: middle - direction * half, y: kept.own.y),
-            partner: CGPoint(x: middle + direction * half, y: kept.partner.y)
+            own: CGPoint(x: kept.own.x + (middle - direction * half - kept.own.x) * clearance, y: kept.own.y),
+            partner: CGPoint(
+                x: kept.partner.x + (middle + direction * half - kept.partner.x) * clearance, y: kept.partner.y
+            )
         )
     }
 
@@ -163,14 +182,16 @@ extension HomeMapLayout {
         return max(0, 1 - (mapProjection?.introProgress ?? 0) * 3)
     }
 
-    func separated(_ points: HomeMapAvatarPoints, isNear: Bool) -> HomeMapAvatarPoints {
+    private func separated(
+        _ points: HomeMapAvatarPoints, isNear: Bool, in metrics: HomeMapMetrics
+    ) -> HomeMapAvatarPoints {
         // Wide enough that the two note bubbles never touch.
         let decorations = avatarStyling?.decorations ?? CoupleAvatarDecorations()
         let decoratedWidth = avatarSize * (1 + decorations.own.outset + decorations.partner.outset)
         let minimum = max(
             StoryNoteBubble.maxWidth + PaeoniaSpacing.space8,
             decoratedWidth + PaeoniaSpacing.space16,
-            2 * markerMeasurements.halfWidth + PaeoniaSpacing.space8
+            2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
         )
         guard isNear else {
             // Apart: pushed away from each other along the line between the two places,

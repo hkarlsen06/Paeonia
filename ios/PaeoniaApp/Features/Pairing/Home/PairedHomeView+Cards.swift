@@ -210,13 +210,13 @@ extension PairedHomeView {
     }
 
     @ViewBuilder
-    var firstStepsCard: some View {
+    func firstStepsCard(inMapColumn: Bool) -> some View {
         if let firstSteps {
             HomeFirstStepsCard(
                 steps: firstSteps,
                 partnerName: partnerName,
                 isCovered: isCovered,
-                needsMapColumn: !drawsOwnHeader && fitsMapLayout,
+                needsMapColumn: inMapColumn,
                 onOpen: onOpenFirstStep,
                 onFinished: onCloseFirstSteps
             )

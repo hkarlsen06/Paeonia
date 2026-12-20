@@ -5,8 +5,15 @@ struct HomeMapAvatarPoints: Equatable {
     let own: CGPoint
     let partner: CGPoint
 
+    var separation: CGFloat { hypot(partner.x - own.x, partner.y - own.y) }
+
     /// The side of the partner's portrait away from yours, where their status bubbles go.
-    var partnerOuterEdge: HorizontalEdge { partner.x < own.x ? .leading : .trailing }
+    var partnerOuterEdge: HorizontalEdge {
+        // A north-south line reaches zero horizontal separation as the map
+        // returns north up. Keep the side it approached from, badges included.
+        if partner.x == own.x { return partner.y < own.y ? .leading : .trailing }
+        return partner.x < own.x ? .leading : .trailing
+    }
 
     /// Holds each avatar inside the open map. Only a couple on opposite sides of the world
     /// can be too far apart for the widest zoom, and then an avatar waits at the edge, on
@@ -163,7 +170,7 @@ struct HomeMapScreen {
     let leadingInset: CGFloat
     let trailingInset: CGFloat
     let topInset: CGFloat
-    let additionalHeaderHeight: CGFloat
+    var additionalHeaderHeight: CGFloat
     /// Where the safe area ends, at the top of the tab bar.
     let visibleBottom: CGFloat
     /// The tab bar's height, from `visibleBottom` to the screen's bottom edge.
@@ -204,7 +211,12 @@ struct HomeMapScreen {
     /// The page's height when the cards fit. It ends at the top of the tab bar.
     var fillHeight: CGFloat { visibleBottom }
     /// At least room for the avatars, plus the fade.
-    var shortestBand: CGFloat { topInset + additionalHeaderHeight + 212 + HomeMapMetrics.fadeHeight }
+    func shortestBand(for markers: StoryMarkerMeasurements) -> CGFloat {
+        max(
+            topInset + additionalHeaderHeight + 212,
+            barBottom + PaeoniaSpacing.space8 + markers.above + markers.below
+        ) + HomeMapMetrics.fadeHeight
+    }
     /// The map view's own height: the tallest the band can be.
     var mapHeight: CGFloat { visibleBottom + HomeMapMetrics.fadeHeight }
     /// The screen's width, under the safe area's sides too.
@@ -240,6 +252,7 @@ struct HomeMapMetrics {
     /// Portrait centers that keep each marker's note, frame and action clear of the bar
     /// and the first card.
     let avatarBounds: CGRect
+    let markers: StoryMarkerMeasurements
     /// How far past `avatarBounds` an avatar fades out while the person looks around. It is
     /// gone by the time its middle reaches the screen's side.
     let avatarFade: CGFloat
@@ -253,6 +266,7 @@ struct HomeMapMetrics {
         markerMeasurements: StoryMarkerMeasurements
     ) {
         self.screen = screen
+        markers = markerMeasurements
         self.bandHeight = max(0, bandHeight)
         framedBottom = max(0, bandHeight - Self.fadeHeight)
         // Keep the entire marker between the bar and the cards, including its action.

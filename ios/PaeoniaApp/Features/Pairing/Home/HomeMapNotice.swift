@@ -27,7 +27,7 @@ struct HomeMapNotice {
     }
 
     // swiftlint:disable:next cyclomatic_complexity
-    private static func id(for state: CoupleMapState) -> String {
+    static func id(for state: CoupleMapState) -> String {
         switch state {
         case .loading: "loading"
         // The same prompt, so "Not now" hides both.

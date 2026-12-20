@@ -23,8 +23,7 @@ extension HomeMapLayout {
                 .allowsHitTesting(false)
                 .padding(.leading, columnWidth)
 
-            // The full-width scroll view can still exist while the map takes
-            // its place. Address only this column when landing on the checklist.
+            // Address the card column directly when landing on the checklist.
             ScrollViewReader { proxy in
                 cardsColumn(width: columnWidth, sideMargin: screen.sideMargin)
                     .environment(\.homeScrollProxy, proxy)
@@ -32,7 +31,6 @@ extension HomeMapLayout {
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: mapTiles.tiles)
-        .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: reservesMapSpace)
     }
 
     /// Dims the map behind the cards, so they read as one column over a calm map.
