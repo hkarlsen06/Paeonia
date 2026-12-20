@@ -20,7 +20,6 @@ struct DrawAndGuessAnswerSlots: View {
     var removeTile: ((Int) -> Void)?
     var size: DrawAndGuessTileSize = .regular
 
-    @State private var availableWidth: CGFloat = 320
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The regular slot height with Dynamic Type applied. Other sizes scale from it.
@@ -31,26 +30,20 @@ struct DrawAndGuessAnswerSlots: View {
         regularHeight / DrawAndGuessTileSize.regular.height * size.height
     }
 
-    private struct Word: Identifiable {
-        let id: Int
-        let slots: [DrawAndGuessSlots.Slot]
+    private var wordLengths: [Int] {
+        slots.slots.split(whereSeparator: \.isGap).map(\.count)
     }
 
     var body: some View {
-        let sizing = sizing
-        let rowGap = dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space12 : PaeoniaSpacing.space8
-        DrawAndGuessFlowLayout(spacing: PaeoniaSpacing.space16, lineSpacing: rowGap) {
-            ForEach(pieces(sizing)) { piece in
-                HStack(spacing: Self.slotGap) {
-                    ForEach(piece.slots) { slot in
-                        slotView(slot, width: sizing.slotWidth)
-                    }
-                }
+        let layout = DrawAndGuessLetterLayout.answer(
+            words: wordLengths, height: slotHeight, accessibility: dynamicTypeSize.isAccessibilitySize
+        )
+        layout {
+            ForEach(slots.slots.filter { !$0.isGap }) { slot in
+                slotView(slot)
             }
         }
-        .frame(maxWidth: .infinity)
         .modifier(DrawAndGuessShake(trigger: wrongGuessCount, isEnabled: !reduceMotion))
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .animation(DrawAndGuessTileFlight.animation(reduceMotion: reduceMotion), value: slots)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(answerDescription))
@@ -66,59 +59,13 @@ struct DrawAndGuessAnswerSlots: View {
         .accessibilityIdentifier("draw.guess.slots")
     }
 
-    private static let slotGap: CGFloat = 4
-
-    // MARK: Layout
-
-    private var words: [Word] {
-        var groups: [[DrawAndGuessSlots.Slot]] = [[]]
-        for slot in slots.slots {
-            if slot.isGap {
-                groups.append([])
-            } else {
-                groups[groups.count - 1].append(slot)
-            }
-        }
-        return groups.filter { !$0.isEmpty }.map { Word(id: $0[0].id, slots: $0) }
-    }
-
     private var letterCount: Int {
         slots.slots.count { !$0.isGap }
     }
 
-    /// Between 28 and 44 points wide for regular slots at the default text size,
-    /// and in proportion for other sizes. A long word splits over lines so no slot
-    /// leaves the screen.
-    private var sizing: DrawAndGuessSlotSizing.Layout {
-        let scale = slotHeight / DrawAndGuessTileSize.regular.height
-            * (dynamicTypeSize.isAccessibilitySize ? 44.0 / 28.0 : 1)
-        let layout = DrawAndGuessSlotSizing.layout(
-            wordLengths: words.map(\.slots.count),
-            availableWidth: availableWidth / scale,
-            gap: Self.slotGap / scale,
-            wordSpacing: PaeoniaSpacing.space16 / scale
-        )
-        return DrawAndGuessSlotSizing.Layout(slotWidth: layout.slotWidth * scale, pieces: layout.pieces)
-    }
-
-    /// The words cut into the pieces the sizing chose.
-    private func pieces(_ sizing: DrawAndGuessSlotSizing.Layout) -> [Word] {
-        var remaining = sizing.pieces[...]
-        return words.flatMap { word in
-            var slots = word.slots[...]
-            var result: [Word] = []
-            while !slots.isEmpty, let count = remaining.popFirst() {
-                let piece = Array(slots.prefix(count))
-                result.append(Word(id: piece[0].id, slots: piece))
-                slots = slots.dropFirst(count)
-            }
-            return result
-        }
-    }
-
     // MARK: Slots
 
-    private func slotView(_ slot: DrawAndGuessSlots.Slot, width slotWidth: CGFloat) -> some View {
+    private func slotView(_ slot: DrawAndGuessSlots.Slot) -> some View {
         let number = number(of: slot)
         let isLit = isRevealed && timeline.litLetters >= number
         let letter = slots.shownLetter(at: slot.id, isRevealed: isRevealed, isLit: isLit)
@@ -134,16 +81,13 @@ struct DrawAndGuessAnswerSlots: View {
             ZStack {
                 if let tile = slot.tile, let letter {
                     DrawAndGuessTileFace(letter: letter, fill: fill, textColor: textColor, size: size)
-                        .frame(width: slotWidth, height: slotHeight)
                         .modifier(DrawAndGuessTileFlight(id: tile.id, namespace: namespace))
                 } else if let letter {
                     DrawAndGuessTileFace(letter: letter, fill: fill, textColor: textColor, size: size)
-                        .frame(width: slotWidth, height: slotHeight)
                 } else {
                     emptySlot
                 }
             }
-            .frame(width: slotWidth, height: slotHeight)
             .overlay { outline(of: slot) }
             .modifier(DrawAndGuessLetterPop(isLit: isLit, peak: 1.12, isEnabled: litsGreen && !timeline.wasSkipped))
             .contentShape(Rectangle().inset(by: -2))
@@ -202,7 +146,7 @@ struct DrawAndGuessAnswerSlots: View {
 
     /// "Answer, 2 words, 3 and 5 letters".
     private var answerDescription: LocalizedStringResource {
-        let counts = words.map { $0.slots.count }
+        let counts = wordLengths
         if counts.count <= 1 {
             return .gamesDrawAndGuessGuessAnswerOneWord(letterCount)
         }

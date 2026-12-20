@@ -7,7 +7,7 @@ enum DrawAndGuessTileSize {
     case compact
 
     /// The slot height at the default text size. Dynamic Type scales it.
-    var height: CGFloat {
+    nonisolated var height: CGFloat {
         switch self {
         case .regular: 48
         case .compact: 32
