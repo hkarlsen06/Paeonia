@@ -11,24 +11,15 @@ struct PiccanteScreen: View {
     @State private var tutorial = false
     @State private var boardControls = false
     @AccessibilityFocusState private var isSniffFocused: Bool
-    /// The scroll view's visible height, which a finished game fits in.
-    @State private var visibleHeight: CGFloat = 0
-    /// The box's top in the column, and the height of the controls under it.
-    @State private var boxTop: CGFloat = 0
-    @State private var controlsHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                let centers = viewModel.game == nil || viewModel.game?.phase == .choosing
-                content(minimumHeight: centers ? proxy.size.height : 0)
+                content(availableHeight: max(0, proxy.size.height - PaeoniaSpacing.space20 * 2))
             }
             .scrollBounceBehavior(.basedOnSize)
             .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
-                visibleHeight = height
-            }
         }
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .navigationTitle("")
@@ -69,8 +60,9 @@ struct PiccanteScreen: View {
 }
 
 extension PiccanteScreen {
-    fileprivate func content(minimumHeight: CGFloat) -> some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
+    fileprivate func content(availableHeight: CGFloat) -> some View {
+        let centers = viewModel.game == nil || viewModel.game?.phase == .choosing
+        return VStack(spacing: PaeoniaSpacing.space16) {
             if let game = viewModel.game {
                 gameContent(game)
             } else if let failure = viewModel.failure {
@@ -89,8 +81,10 @@ extension PiccanteScreen {
                     .accessibilityLabel(Text(.piccanteLoading))
             }
         }
-        .coordinateSpace(.named(Self.column))
-        .frame(minHeight: max(0, minimumHeight - PaeoniaSpacing.space20 * 2))
+        // A vertical ScrollView asks for the ideal height. Offer the finished game
+        // the viewport and let the square yield to the controls in this same pass.
+        .frame(minHeight: centers ? availableHeight : nil, idealHeight: fitsResult ? availableHeight : nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: fitsResult)
         // The inner animation wins when both change, so the game arriving is a plain crossfade.
         .animation(PaeoniaMotion.stateChange, value: loadStage)
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.meaningfulMoment, value: phaseIdentity)
@@ -103,7 +97,7 @@ extension PiccanteScreen {
         if let score = viewModel.visibleScore, dynamicTypeSize.isAccessibilitySize {
             scoreControl(score).frame(maxWidth: .infinity, alignment: .leading)
         }
-        players
+        players.fixedSize(horizontal: false, vertical: true)
         ZStack(alignment: .top) {
             phaseContent(game)
                 .id(phaseIdentity)
@@ -126,16 +120,12 @@ extension PiccanteScreen {
             VStack(spacing: PaeoniaSpacing.space16) {
                 status
                 box(game)
-                    .frame(maxWidth: 480, maxHeight: resultBoxSide)
+                    .frame(maxWidth: 480, minHeight: fitsResult ? 160 : nil)
+                    .layoutPriority(-1)
                     .partnerOverlayRegion(.playfield)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.column)).minY } action: { top in
-                        boxTop = top
-                    }
                 controls(game)
+                    .fixedSize(horizontal: false, vertical: true)
                     .partnerOverlayRegion(.avoid)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) { controlsHeight = height }
-                    }
                     // A turn, a sniff or a failed send adds or removes a control. The rest glide to make room.
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: game)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.heldTile)
@@ -144,22 +134,11 @@ extension PiccanteScreen {
         }
     }
 
-    /// The result shows with its buttons. At accessibility sizes the column scrolls instead.
+    /// Make room for the note before replaying the last bite, so the chocolate
+    /// stays put during the reveal. At accessibility sizes the column scrolls.
     private var fitsResult: Bool {
-        viewModel.game?.phase == .finished && viewModel.noteRevealed && !dynamicTypeSize.isAccessibilitySize
+        viewModel.game?.phase == .finished && !dynamicTypeSize.isAccessibilitySize
     }
-
-    nonisolated private static let column = "piccante.column"
-
-    /// The box gives up the room the note and the buttons under it need, so the result fits on one screen.
-    private var resultBoxSide: CGFloat? {
-        guard fitsResult else { return nil }
-        let column = visibleHeight - PaeoniaSpacing.space20 * 2
-        let room = column - boxTop - PaeoniaSpacing.space16 - controlsHeight
-        return max(Self.smallestResultBox, room)
-    }
-
-    private static let smallestResultBox: CGFloat = 160
 
     /// The spinner, the failure or the game. Moving between them is a crossfade.
     private var loadStage: String {
@@ -230,9 +209,11 @@ extension PiccanteScreen {
         VStack(spacing: PaeoniaSpacing.space16) {
             if game.phase == .hiding && viewModel.isMyTurn { hidingControls }
             if game.phase == .biting { bitingControls(game) }
-            if game.phase == .finished && viewModel.noteRevealed {
+            if game.phase == .finished {
                 resultControls(game)
-                    .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                    .opacity(viewModel.noteRevealed ? 1 : 0)
+                    .allowsHitTesting(viewModel.noteRevealed)
+                    .accessibilityHidden(!viewModel.noteRevealed)
             }
             if showsControls {
                 Button {

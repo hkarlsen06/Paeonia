@@ -5,6 +5,7 @@ import SwiftUI
 struct GuessMySpotPlacePicker: View {
     let select: (GuessMySpotCoordinate) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var latitude = ""
     @State private var longitude = ""
@@ -36,9 +37,13 @@ struct GuessMySpotPlacePicker: View {
             TextField(paeoniaPrompt: .guessMySpotPlaceSearch, text: $query)
                 .onSubmit { Task { await search() } }
                 .accessibilityIdentifier("guessMySpot.place.query")
-            Button(.guessMySpotPlaceSearch) { Task { await search() } }
-                .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching)
-            if isSearching { ProgressView() }
+            Button {
+                Task { await search() }
+            } label: {
+                Text(.guessMySpotPlaceSearch)
+                    .modifier(PaeoniaButtonLoadingModifier(isLoading: isSearching, spinnerColor: .paeoniaAccentPrimary))
+            }
+            .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching)
             if let searchMessage { Text(searchMessage) }
             ForEach(results.indices, id: \.self) { index in
                 let item = results[index]
@@ -52,6 +57,7 @@ struct GuessMySpotPlacePicker: View {
                             .font(.caption)
                     }
                 }
+                .disabled(isSearching)
             }
         }
     }
@@ -87,18 +93,25 @@ struct GuessMySpotPlacePicker: View {
     private func search() async {
         guard !isSearching else { return }
         isSearching = true
-        searchMessage = nil
-        results = []
         defer { isSearching = false }
+        // Keep the last rows in place while the search runs. A separate spinner row
+        // would move the coordinate fields twice, even for a single result.
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = query
+        let matches: [MKMapItem]
+        let message: LocalizedStringResource?
         do {
-            results = try await MKLocalSearch(request: request).start().mapItems
-            searchMessage = results.isEmpty ? .guessMySpotPlaceSearchFailed : nil
+            matches = try await MKLocalSearch(request: request).start().mapItems
+            message = matches.isEmpty ? .guessMySpotPlaceSearchFailed : nil
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
-            searchMessage = PaeoniaFailure(error) == .offline
+            matches = []
+            message = PaeoniaFailure(error) == .offline
                 ? .guessMySpotPlaceSearchOffline : .guessMySpotPlaceSearchUnavailable
+        }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+            results = matches
+            searchMessage = message
         }
     }
 }
