@@ -35,8 +35,6 @@ struct StoryNoteScreen: View {
     @State private var isClosing = false
     /// Where the avatar rests when open, in global coordinates, measured from the layout.
     @State private var restingCenter: CGPoint?
-    /// The field's text wrapped at `bubbleTextWidth`, measured, which sets the bubble's width.
-    @State private var textWidth: CGFloat = 0
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -48,8 +46,6 @@ struct StoryNoteScreen: View {
     private static let bubbleTextWidth: CGFloat = 200
     private static let bubbleDotSize: CGFloat = 14
     private static let maxLines = 3
-    /// Room for one more character, the widest common one.
-    private static let spareCharacter = "W"
 
     init(
         mode: Mode,
@@ -184,39 +180,24 @@ struct StoryNoteScreen: View {
             .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, text)))
     }
 
-    /// The field takes the width its text needs, wrapped at `bubbleTextWidth`, and grows
-    /// in height as it wraps, so the bubble hugs what is written. A text field reports no
-    /// width of its own, so a hidden copy of the text is measured. The copy holds one
-    /// character more, so the caret and the next typed character fit before the bubble
-    /// grows instead of wrapping.
+    /// Keep the start of the line still as the prompt gives way to the first
+    /// letter. The bubble grows upward as the draft wraps.
     private var bubbleField: some View {
         // A tap on the padding focuses the field, which VoiceOver already does.
         // swiftlint:disable:next accessibility_trait_for_button
         Group {
             if usesScrollLayout {
-                noteField.fixedSize(horizontal: false, vertical: true)
+                noteField
             } else {
-                fittedField
+                noteField
+                    .lineLimit(1...Self.maxLines)
+                    .frame(width: Self.bubbleTextWidth)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .modifier(BubbleTextStyle())
         .contentShape(.rect)
         .onTapGesture { isFocused = true }
-    }
-
-    private var fittedField: some View {
-        noteField
-            .lineLimit(1...Self.maxLines)
-            .frame(width: textWidth)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(alignment: .topLeading) {
-                WrappedWidth(maxWidth: Self.bubbleTextWidth) {
-                    let value = text.isEmpty ? String(localized: .storiesNoteFieldPrompt) : text
-                    Text(verbatim: value + Self.spareCharacter)
-                }
-                .hidden()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-            }
     }
 
     private var noteField: some View {
