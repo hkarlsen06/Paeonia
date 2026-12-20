@@ -20,7 +20,8 @@ extension HomeMapLayout {
                         .mask(alignment: .top) { Rectangle().frame(height: max(0, distanceHeight)) }
                 }
             }
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: hasTitle)
+            // The streak moves to the center when the distance disappears.
+            .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: hasTitle)
         }
         .contentMargins(for: .container, edges: .horizontal)
         // A side status bar leaves no inset above the controls.
