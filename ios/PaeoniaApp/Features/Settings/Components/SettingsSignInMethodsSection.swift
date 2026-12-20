@@ -91,14 +91,12 @@ struct SettingsSignInMethodsSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if viewModel.busyMethod == method {
-                ProgressView()
-                    .accessibilityHidden(true)
-            } else {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.paeoniaSuccess)
-                    .accessibilityHidden(true)
-            }
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.paeoniaSuccess)
+                .modifier(PaeoniaButtonLoadingModifier(
+                    isLoading: viewModel.busyMethod == method, spinnerColor: .paeoniaAccentPrimary
+                ))
+                .accessibilityHidden(true)
         }
     }
 
@@ -106,20 +104,17 @@ struct SettingsSignInMethodsSection: View {
         Button {
             link(method)
         } label: {
-            HStack {
-                Label {
-                    Text(.settingsSignInMethodsLink(method.brandName))
-                        .foregroundStyle(.paeoniaTextPrimary)
-                } icon: {
-                    method.icon
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if viewModel.busyMethod == method {
-                    ProgressView()
-                        .accessibilityHidden(true)
-                }
+            Label {
+                Text(.settingsSignInMethodsLink(method.brandName))
+                    .foregroundStyle(.paeoniaTextPrimary)
+            } icon: {
+                method.icon
+                    .modifier(PaeoniaButtonLoadingModifier(
+                        isLoading: viewModel.busyMethod == method, spinnerColor: .paeoniaAccentPrimary
+                    ))
+                    .accessibilityHidden(true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .disabled(viewModel.isBusy)
         .accessibilityValue(viewModel.busyMethod == method ? Text(.commonLoading) : Text(verbatim: ""))

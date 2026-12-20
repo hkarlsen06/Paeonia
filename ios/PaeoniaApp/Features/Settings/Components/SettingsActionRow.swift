@@ -12,20 +12,14 @@ struct SettingsActionRow: View {
 
     var body: some View {
         Button(role: role, action: action) {
-            HStack {
-                Label {
-                    Text(title)
-                        .foregroundStyle(role == .destructive ? Color.paeoniaDestructive : Color.paeoniaTextPrimary)
-                } icon: {
-                    Image(systemName: systemImage)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if isBusy {
-                    ProgressView()
-                        .accessibilityHidden(true)
-                }
+            Label {
+                Text(title)
+                    .foregroundStyle(role == .destructive ? Color.paeoniaDestructive : Color.paeoniaTextPrimary)
+            } icon: {
+                Image(systemName: systemImage)
+                    .modifier(PaeoniaButtonLoadingModifier(isLoading: isBusy, spinnerColor: .paeoniaAccentPrimary))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .disabled(isBusy)
         .accessibilityValue(isBusy ? Text(.commonLoading) : Text(verbatim: ""))

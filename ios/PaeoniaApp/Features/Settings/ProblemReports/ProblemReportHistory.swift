@@ -11,7 +11,7 @@ struct ProblemReportHistory: View {
 
     var body: some View {
         if let reports, !reports.isEmpty {
-            LazyVStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.problemReportHistoryHeader)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)

@@ -21,11 +21,9 @@ struct NotificationSettingsView: View {
                 permissionNote
 
                 switch viewModel.notificationLoadState {
-                case .loading:
-                    loadingPreferences
                 case .failed(let failure):
                     loadFailedNote(failure)
-                case .loaded:
+                case .loading, .loaded:
                     partnerSection
                     remindersSection
                     lockScreenSection
@@ -36,6 +34,8 @@ struct NotificationSettingsView: View {
         // The time picker row glides in and out with the switch. The switch saves in
         // a task, so the animation sits here instead of around the binding's setter.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.questionTime.isEnabled)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.systemNotificationPermission)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.notificationLoadState)
         .paeoniaGroupedList()
         .navigationTitle(Text(.settingsNotificationsSectionTitle))
         .navigationBarTitleDisplayMode(.inline)
@@ -61,26 +61,6 @@ struct NotificationSettingsView: View {
         case .denied: systemDisabledNote
         case .notAsked: systemNotAskedNote
         case .allowed: EmptyView()
-        }
-    }
-
-    /// The defaults can differ from the saved choices. A loading row has no knob.
-    private var loadingPreferences: some View {
-        Section {
-            PaeoniaLoadingState {
-                VStack(spacing: PaeoniaSpacing.space16) {
-                    ForEach(0..<7) { index in
-                        HStack(spacing: PaeoniaSpacing.space16) {
-                            PaeoniaSkeletonLine(width: index.isMultiple(of: 2) ? 136 : 192)
-                            Spacer(minLength: 0)
-                            PaeoniaSkeletonLine(width: 52, height: 32)
-                        }
-                    }
-                }
-                .padding(.vertical, PaeoniaSpacing.space4)
-            }
-        } header: {
-            Text(.settingsNotificationsPartnerSectionTitle(partnerName))
         }
     }
 
@@ -175,9 +155,10 @@ struct NotificationSettingsView: View {
             Text(.settingsNotificationsQuestionTimeTitle)
             Text(.settingsNotificationsQuestionTimeSubtitle)
         }
+        .modifier(PreferenceLoading(isLoaded: viewModel.isNotificationSettingsLoaded))
         .disabled(!canChangeSettings)
 
-        if viewModel.questionTime.isEnabled {
+        if viewModel.isNotificationSettingsLoaded, viewModel.questionTime.isEnabled {
             DatePicker(
                 selection: Binding(
                     get: { viewModel.questionTime.time(on: Date()) },
@@ -213,7 +194,35 @@ struct NotificationSettingsView: View {
             Text(title)
             if let subtitle { Text(subtitle) }
         }
+        .modifier(PreferenceLoading(
+            isLoaded: viewModel.isNotificationSettingsLoaded, announces: kind == .dailyChallenge
+        ))
         .disabled(!canChangeSettings)
+    }
+}
+
+/// Measure the real, localized label and subtitle even while loading. A hidden
+/// switch cannot show the wrong value or read a default aloud.
+private struct PreferenceLoading: ViewModifier {
+    let isLoaded: Bool
+    var announces = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isLoaded ? 1 : 0)
+            .accessibilityHidden(!isLoaded)
+            .overlay {
+                if !isLoaded {
+                    PaeoniaLoadingState {
+                        HStack(spacing: PaeoniaSpacing.space16) {
+                            PaeoniaSkeletonLine(width: 160)
+                            Spacer(minLength: 0)
+                            PaeoniaSkeletonLine(width: 52, height: 32)
+                        }
+                    }
+                    .accessibilityHidden(!announces)
+                }
+            }
     }
 }
 
@@ -289,13 +298,8 @@ private extension NotificationSettingsView {
             }
 
             Button(action: action) {
-                HStack {
-                    Text(buttonTitle)
-                    if isBusy {
-                        Spacer()
-                        ProgressView().accessibilityHidden(true)
-                    }
-                }
+                Text(buttonTitle)
+                    .modifier(PaeoniaButtonLoadingModifier(isLoading: isBusy, spinnerColor: .paeoniaAccentPrimary))
             }
             .disabled(isBusy)
             .accessibilityValue(isBusy ? Text(.commonLoading) : Text(verbatim: ""))

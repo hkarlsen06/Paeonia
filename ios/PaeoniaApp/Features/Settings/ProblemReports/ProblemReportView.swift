@@ -8,6 +8,8 @@ struct ProblemReportView: View {
 
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isLoadingHistory = false
+    @State private var historyLimit = PaeoniaPageLimit()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
@@ -19,7 +21,7 @@ struct ProblemReportView: View {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 composer
                 ProblemReportHistory(
-                    reports: viewModel.reports,
+                    reports: viewModel.reports.map { Array($0.prefix(historyLimit.count)) },
                     loadFailure: viewModel.loadFailure,
                     newReplyIDs: viewModel.newReplyIDs,
                     isLoading: isLoadingHistory
@@ -27,11 +29,13 @@ struct ProblemReportView: View {
                     Task { await loadHistory() }
                 }
             }
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.reports)
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space24)
             .paeoniaReadableWidth(alignment: .leading)
         }
+        .onScrollNearEnd { historyLimit.showMore(of: viewModel.reports?.count ?? 0) }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneBar(isFocused: isMessageFocused)
