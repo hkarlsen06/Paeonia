@@ -99,22 +99,23 @@ struct DailyPartnerAnswerFlow: View {
     /// The question and composer. After Send it stays exactly as it was, with Send
     /// busy, until the chat takes over, so nothing moves in between.
     private var answering: some View {
-        VStack(spacing: 0) {
-            DailyAnswerFlowHeader(
-                question: liveQuestion,
-                participants: viewModel.participants,
-                onClose: dismiss,
-                canSkip: onSkip != nil,
-                skipTitle: .dailyChallengeSkipButton,
-                isSkipDisabled: isSubmitting || viewModel.hasUnsentWork(for: question.id),
-                onSkip: { onSkip?() },
-                sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil
-            )
-            .partnerOverlayRegion(.avoid)
+        let header = DailyAnswerFlowHeader(
+            question: liveQuestion,
+            participants: viewModel.participants,
+            onClose: dismiss,
+            canSkip: onSkip != nil,
+            skipTitle: .dailyChallengeSkipButton,
+            isSkipDisabled: isSubmitting || viewModel.hasUnsentWork(for: question.id),
+            onSkip: { onSkip?() },
+            sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil
+        )
+        return VStack(spacing: 0) {
+            header.partnerOverlayRegion(.avoid)
 
             DailyChallengeAnswerStep(
                 question: heldQuestion ?? liveQuestion,
                 viewModel: viewModel,
+                header: header,
                 isFocused: $isComposerFocused,
                 visualHold: visualHold,
                 eyebrow: topicTitle,

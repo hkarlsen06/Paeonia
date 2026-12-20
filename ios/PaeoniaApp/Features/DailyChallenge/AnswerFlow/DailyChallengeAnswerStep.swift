@@ -26,6 +26,7 @@ struct DailyAnswerStepVisualHold: Equatable {
 struct DailyChallengeAnswerStep: View {
     let question: DailyChallengeQuestion
     let viewModel: DailyChallengeViewModel
+    let header: DailyAnswerFlowHeader
     var isFocused: FocusState<Bool>.Binding
     var visualHold: DailyAnswerStepVisualHold?
     var eyebrow: String?
@@ -34,39 +35,54 @@ struct DailyChallengeAnswerStep: View {
     var onSubmit: () -> Void = {}
 
     @State var isKeyboardPresented = false
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var keepsSendVisible = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityPresentation(.media) var showsMediaAlternatives
     @ScaledMetric(relativeTo: .title) private var questionSize: CGFloat = 32
     @ScaledMetric(relativeTo: .title2) private var compactQuestionSize: CGFloat = 24
-    private static let composerID = "daily.answer.composer"
 
     private var keyboardAnimation: Animation? { reduceMotion ? nil : PaeoniaMotion.keyboard }
+
+    private var hasAttachment: Bool {
+        if let visualHold { return visualHold.mediaData != nil }
+        return viewModel.answerDrafts[question.id]?.media != nil
+    }
 
     var body: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 // Keep the requested prompt size when the keyboard opens. The
                 // whole answer scrolls so neither the prompt nor input has to shrink.
-                ScrollViewReader { scroller in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                            questionHeader(size: questionSize)
-                            composer
-                                .partnerOverlayRegion(.avoid)
-                                .id(Self.composerID)
-                        }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                        header.scrollingActions.partnerOverlayRegion(.avoid)
+                        questionHeader(size: questionSize)
+                        composer.partnerOverlayRegion(.avoid)
                     }
-                    .scrollDismissesKeyboard(.interactively)
-                    .scrollBounceBehavior(.basedOnSize)
-                    .partnerOverlayScrollContent()
-                    // The keyboard would cover Send under the field, so the answer scrolls
-                    // the composer's bottom edge above it when it opens.
-                    .onChange(of: isKeyboardPresented) { _, presented in
-                        guard presented else { return }
-                        withAnimation(keyboardAnimation) { scroller.scrollTo(Self.composerID, anchor: .bottom) }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .scrollBounceBehavior(.basedOnSize)
+                .partnerOverlayScrollContent()
+                .scrollPosition($position)
+                // Follow Send as the field wraps, until the reader scrolls away.
+                .defaultScrollAnchor(keepsSendVisible ? .bottom : nil, for: .sizeChanges)
+                .onScrollPhaseChange { _, phase, context in
+                    if phase == .interacting {
+                        keepsSendVisible = false
+                    } else if phase == .idle, position.isPositionedByUser {
+                        let geometry = context.geometry
+                        keepsSendVisible = geometry.visibleRect.maxY >= geometry.contentSize.height - 1
                     }
+                }
+                .onChange(of: isFocused.wrappedValue) { _, focused in
+                    // A second scroll request at the bottom can move the answer
+                    // a keyboard's height before the keyboard starts moving.
+                    guard focused, !keepsSendVisible else { return }
+                    keepsSendVisible = true
+                    withAnimation(keyboardAnimation) { position.scrollTo(edge: .bottom) }
                 }
             } else {
                 regularContent
@@ -75,6 +91,7 @@ struct DailyChallengeAnswerStep: View {
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space12)
+        .animation(reduceMotion ? nil : PaeoniaMotion.panelSlide, value: hasAttachment)
         .partnerOverlayRegion(.writing)
         .onAppear { isKeyboardPresented = isFocused.wrappedValue }
         .onDisappear { viewModel.flushDraftPersistence() }

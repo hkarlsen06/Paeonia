@@ -13,21 +13,25 @@ extension DailyChallengeAnswerFlow {
         .animation(PaeoniaMotion.stateChange, value: phase == .unavailable)
     }
 
+    private var answerHeader: DailyAnswerFlowHeader {
+        DailyAnswerFlowHeader(
+            question: currentQuestion,
+            participants: viewModel.participants,
+            onClose: headerClose,
+            canSkip: canSkipCurrent,
+            isSkipDisabled: isSkipBlockedForCurrent || isSubmittingCurrent,
+            isSkipping: isShufflingCurrent,
+            onSkip: { Task { await skipCurrent() } }
+        )
+    }
+
     private var answeringState: some View {
         VStack(spacing: 0) {
-            DailyAnswerFlowHeader(
-                question: currentQuestion,
-                participants: viewModel.participants,
-                onClose: headerClose,
-                canSkip: canSkipCurrent,
-                isSkipDisabled: isSkipBlockedForCurrent || isSubmittingCurrent,
-                isSkipping: isShufflingCurrent,
-                onSkip: { Task { await skipCurrent() } }
-            )
             // Close and Skip can both be missing, as while the first day's question loads.
             // The row keeps its height, so the question doesn't move when Skip arrives.
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .partnerOverlayRegion(.avoid)
+            answerHeader
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .partnerOverlayRegion(.avoid)
 
             ZStack {
                 if let question = shownQuestion {
@@ -54,6 +58,7 @@ extension DailyChallengeAnswerFlow {
         DailyChallengeAnswerStep(
             question: question,
             viewModel: viewModel,
+            header: answerHeader,
             isFocused: $isComposerFocused,
             visualHold: committedAnswerHold,
             isSubmitting: isSubmittingCurrent || committedAnswerHold != nil,

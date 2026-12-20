@@ -22,17 +22,11 @@ struct DailyPhotoAnswerComposer: View {
     private var isBusy: Bool { isLoading || isPreparing }
 
     var body: some View {
-        Group {
-            if let imageData {
-                DailyDecodedPhoto(data: imageData) { image in
-                    // With Reduce Motion the two sizes crossfade instead of resizing.
-                    stagedPhoto(image).id(reduceMotion && isCompact)
-                } failure: {
-                    picker
-                }
-            } else {
-                picker
-            }
+        DailyDecodedPhoto(data: imageData) { image in
+            // With Reduce Motion the two sizes crossfade instead of resizing.
+            selectionLayout(image).id(reduceMotion && isCompact)
+        } failure: {
+            controls(hasPhoto: false)
         }
         .onChange(of: selection) { _, item in loadSelection(item) }
         .fullScreenCover(isPresented: $isCameraPresented) {
@@ -43,23 +37,33 @@ struct DailyPhotoAnswerComposer: View {
 
     /// One layout for both sizes, so the photo keeps its identity and resizes with the
     /// keyboard instead of being swapped for a thumbnail.
-    private func stagedPhoto(_ image: UIImage?) -> some View {
+    private func selectionLayout(_ image: UIImage?) -> some View {
         let layout = isCompact
             ? AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
             : AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
         return layout {
-            photo(image)
-            HStack(spacing: PaeoniaSpacing.space8) {
-                libraryButton
-                if isCompact {
-                    removeButton.transition(.dailyComposerFold)
-                } else {
-                    Spacer(minLength: 0)
-                    cameraButton.transition(.dailyComposerFold)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            if imageData != nil { photo(image).transition(.opacity) }
+            controls(hasPhoto: imageData != nil)
         }
+        .clipped()
+    }
+
+    /// Keep one camera button as the thumbnail arrives or leaves.
+    private func controls(hasPhoto: Bool) -> some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            if hasPhoto {
+                libraryButton.transition(.dailyComposerFold)
+            } else {
+                picker.transition(.dailyComposerFold)
+            }
+            if hasPhoto && isCompact {
+                removeButton.transition(.dailyComposerFold)
+            } else {
+                if hasPhoto { Spacer(minLength: 0) }
+                cameraButton.transition(.dailyComposerFold)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func photo(_ image: UIImage?) -> some View {
@@ -125,13 +129,10 @@ struct DailyPhotoAnswerComposer: View {
 
     private var picker: some View {
         let label = DailyPhotoPickerLabel(isBusy: isBusy, isCompact: isCompact)
-        return HStack(spacing: PaeoniaSpacing.space8) {
-            PhotosPicker(selection: $selection, matching: .images) { label }
-                .buttonStyle(.plain)
-                .disabled(isBusy)
-                .accessibilityIdentifier("daily.answer.photo.library")
-            cameraButton
-        }
+        return PhotosPicker(selection: $selection, matching: .images) { label }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityIdentifier("daily.answer.photo.library")
     }
 
     @ViewBuilder

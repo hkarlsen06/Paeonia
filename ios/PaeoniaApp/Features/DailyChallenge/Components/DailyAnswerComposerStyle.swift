@@ -52,6 +52,7 @@ struct DailyAnswerFlowHeader: View {
     var sentNote: LocalizedStringResource?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var showsPartnerBadge: Bool {
         question?.hasPartnerAnswer == true
@@ -69,34 +70,44 @@ struct DailyAnswerFlowHeader: View {
                 .accessibilityIdentifier("daily.flow.close")
             }
 
-            ZStack {
-                if let sentNote {
-                    Label {
-                        Text(sentNote)
-                    } icon: {
-                        Image(systemName: "checkmark").accessibilityHidden(true)
-                    }
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("daily.flow.sentNote")
-                }
+            if dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            } else {
+                ZStack { sentLabel }
+                    .frame(maxWidth: .infinity)
+                // Let the middle stretch without squeezing the badge or Skip.
+                if showsPartnerBadge { partnerBadge.layoutPriority(1) }
+                if canSkip { skipButton.layoutPriority(1) }
             }
-            .frame(maxWidth: .infinity)
-
-            // The middle stretches to fill whatever is left, so it must not take
-            // width the badge and Skip need to stay on one line.
-            if showsPartnerBadge {
-                partnerBadge.layoutPriority(1)
-            }
-
-            if canSkip { skipButton.layoutPriority(1) }
         }
         .contentMargins(for: .container, edges: .horizontal)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isSkipping)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsPartnerBadge)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: canSkip)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: question?.partnerHasDraft)
+    }
+
+    /// At larger sizes the skip label can take three full lines. Keep Close
+    /// pinned and let the other actions scroll with the prompt.
+    @ViewBuilder var scrollingActions: some View {
+        sentLabel
+        if showsPartnerBadge { partnerBadge }
+        if canSkip { skipButton.frame(maxWidth: .infinity, alignment: .trailing) }
+    }
+
+    @ViewBuilder private var sentLabel: some View {
+        if let sentNote {
+            Label {
+                Text(sentNote)
+            } icon: {
+                Image(systemName: "checkmark").accessibilityHidden(true)
+            }
+            .font(PaeoniaTypography.caption)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .transition(.opacity)
+            .accessibilityIdentifier("daily.flow.sentNote")
+        }
     }
 
     @ViewBuilder

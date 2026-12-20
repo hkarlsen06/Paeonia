@@ -51,16 +51,17 @@ extension DailyChallengeAnswerStep {
     }
 
     private var photoComposer: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        let photo = stagedMediaData
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             DailyPhotoAnswerComposer(
-                imageData: stagedMediaData,
+                imageData: photo,
                 isPreparing: viewModel.isPreparingPhoto(for: question.id),
                 isCompact: isKeyboardPresented,
                 onPick: stagePhoto,
                 onPickFailed: viewModel.photoPickFailed,
                 onRemove: removeStagedMedia
             )
-            if stagedMediaData != nil { mediaAccessibilityField(isVoice: false) }
+            if photo != nil { mediaAccessibilityField(isVoice: false) }
         }
     }
 
