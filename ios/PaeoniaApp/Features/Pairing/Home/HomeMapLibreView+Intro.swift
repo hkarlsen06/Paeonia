@@ -214,7 +214,8 @@ extension HomeMapLibreView.Coordinator {
     func startIntroIfReady() {
         guard case let .waiting(_, since) = intro, let parent, let places = parent.places, let map,
               parent.canStartIntro,
-              isLoaded || Date.now.timeIntervalSince(since) >= HomeMapLibreView.introLoadWait else { return }
+              isLoaded || parent.tiles.tiles == .offline ||
+              Date.now.timeIntervalSince(since) >= HomeMapLibreView.introLoadWait else { return }
         intro = .flying(began: CACurrentMediaTime())
         let zoom = HomeMapLibreView.framing(places, in: map.bounds.size).zoom
         map.tileLodZoomShift = HomeMapLibreView.tileDetailShift(zoom: zoom)

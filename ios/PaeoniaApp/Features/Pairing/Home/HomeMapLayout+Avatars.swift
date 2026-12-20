@@ -33,15 +33,12 @@ extension HomeMapLayout {
 
     /// Follow the camera's current projection instead of animating to its destination.
     /// Without the intro, before the map's first frame, use the same math that places the map.
-    /// Offline, the map may never draw, so the avatars go to their places without it. Apple Maps
-    /// has no projection to read and no intro to wait for.
+    /// While tiles are offline the intro still runs. Showing the destination
+    /// before its first frame would send both portraits back to the start.
     func points(_ couple: HomeMapCouple?, _ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         guard let couple else { return waitingPoints(metrics) }
         if drawsAppleMap || reduceMotion && explorer.start == nil { return landingPoints(couple, metrics) }
-        guard let mapProjection, mapTiles.tiles != .offline || mapProjection.introProgress > 0 else {
-            if !reduceMotion, mapTiles.tiles != .offline { return waitingPoints(metrics) }
-            return landingPoints(couple, metrics)
-        }
+        guard let mapProjection, mapProjection.introProgress > 0 else { return waitingPoints(metrics) }
         let raw = HomeMapAvatarPoints(own: mapProjection.own, partner: mapProjection.partner)
         guard mapProjection.introProgress < 1 else {
             // While the person looks around, the avatars stay on the map, off its edges too.
