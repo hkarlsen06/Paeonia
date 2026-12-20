@@ -34,7 +34,7 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 
 Build one adaptive layout, not a separate iPad design. The app can run at any width, from a narrow Split View column to full landscape.
 
-- Put `.paeoniaReadableWidth()` on a screen's content inside its scroll view, and on bottom button bars. Welcome, onboarding, paywall, pairing and the permission primers use the narrower `focusedContentWidth`, which `PaeoniaScreenFrame` and `PaeoniaEmptyStateView` already apply.
+- Use `PaeoniaReadableScroll` for a full page with a centered column and side margins. It measures the column at the width the text will wrap to. Applying container margins to a stack inside a scroll view can leave the last lines or buttons out of reach. Use `.paeoniaReadableWidth()` for bottom button bars and columns that already have their margins. Welcome, onboarding, paywall, pairing and the permission primers use the narrower `focusedContentWidth`, which `PaeoniaScreenFrame` and `PaeoniaEmptyStateView` already apply.
 - Never size from the device type. An unfolded Duo has a regular width but is still an iPhone to `userInterfaceIdiom`.
 - In an iPad window the close and resize controls sit in the top leading corner. A navigation bar keeps clear of them. A screen that draws its own top row puts `.containerCornerOffset(.leading, sizeToFit: true)` on it.
 
