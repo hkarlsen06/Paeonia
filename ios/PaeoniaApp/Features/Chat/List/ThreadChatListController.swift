@@ -209,12 +209,31 @@ final class ThreadChatListController: NSObject {
         maintainBottomAnchorIfNeeded(wasPinnedToBottom: wasPinned)
         CATransaction.commit()
     }
+}
 
+// MARK: - Incremental updates
+
+extension ThreadChatListController {
     private struct IncrementalPlan {
         var deletions: [IndexPath] = []
         var insertions: [IndexPath] = []
         var reconfigures: [IndexPath] = []
         var structuralCount: Int { deletions.count + insertions.count }
+
+        /// Inserted rows already have their new content.
+        mutating func record(_ diff: CollectionDifference<String>, section: Int) -> Set<Int> {
+            var insertedRows = Set<Int>()
+            for change in diff {
+                switch change {
+                case let .remove(offset, _, _):
+                    deletions.append(IndexPath(row: offset, section: section))
+                case let .insert(offset, _, _):
+                    insertions.append(IndexPath(row: offset, section: section))
+                    insertedRows.insert(offset)
+                }
+            }
+            return insertedRows
+        }
     }
 
     /// Applies small in-place version changes or single-end row inserts/deletes without
@@ -260,16 +279,7 @@ final class ThreadChatListController: NSObject {
         guard allowStructural else { return false }
         let diff = newIDs.difference(from: oldIDs)
         guard plan.structuralCount + diff.removals.count + diff.insertions.count <= 20 else { return false }
-        var insertedRows = Set<Int>()
-        for change in diff {
-            switch change {
-            case let .remove(offset, _, _):
-                plan.deletions.append(IndexPath(row: offset, section: section))
-            case let .insert(offset, _, _):
-                plan.insertions.append(IndexPath(row: offset, section: section))
-                insertedRows.insert(offset)
-            }
-        }
+        let insertedRows = plan.record(diff, section: section)
         let oldVersions = Dictionary(uniqueKeysWithValues: oldItems.map { ($0.id, $0.version) })
         for (row, item) in newItems.enumerated() where !insertedRows.contains(row) {
             if let oldVersion = oldVersions[item.id], oldVersion != item.version {
@@ -330,9 +340,11 @@ final class ThreadChatListController: NSObject {
             }
         }
     }
+}
 
-    // MARK: - Scrolling
+// MARK: - Scrolling
 
+extension ThreadChatListController {
     private var isPinnedToNewest: Bool {
         tableView.contentOffset.y <= 1
     }
