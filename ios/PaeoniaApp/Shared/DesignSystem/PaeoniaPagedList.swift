@@ -12,8 +12,8 @@ extension View {
 
     /// A lazy stack estimates its total height. Remember an actual row as
     /// well, so the estimate can change without losing the current entry.
-    func keepsReadingRow(initial: UUID? = nil, hasMore: Bool) -> some View {
-        modifier(ReadingRow(initial: initial, hasMore: hasMore))
+    func keepsReadingRow(initial: UUID? = nil, last: UUID?, hasMore: Bool) -> some View {
+        modifier(ReadingRow(initial: initial, last: last, hasMore: hasMore))
     }
 
     /// Build another page of rows that are already on the phone.
@@ -63,6 +63,7 @@ private struct ReadingPosition: ViewModifier {
 
 private struct ReadingRow: ViewModifier {
     let initial: UUID?
+    let last: UUID?
     let hasMore: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var position = ScrollPosition(idType: UUID.self)
@@ -87,6 +88,10 @@ private struct ReadingRow: ViewModifier {
                 }
             }
             .onChange(of: dynamicTypeSize) { restorePlace() }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { old, new in
+                // On a fold the same photo can grow taller than the new viewport.
+                if old > 0, new > 0 { restorePlace() }
+            }
             .task {
                 guard let initial else { return }
                 await Task.yield()
@@ -100,7 +105,14 @@ private struct ReadingRow: ViewModifier {
     private func restorePlace() {
         switch place {
         case let .row(id): position.scrollTo(id: id, anchor: .top)
-        case .end: position.scrollTo(edge: .bottom)
+        case .end:
+            // The edge alone can leave a lazy stack against the side of
+            // a wider window. Aim for the center of the last card too.
+            if let last {
+                position.scrollTo(id: last, anchor: .bottom)
+            } else {
+                position.scrollTo(edge: .bottom)
+            }
         case nil: break
         }
     }

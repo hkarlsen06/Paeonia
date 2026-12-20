@@ -117,7 +117,7 @@ struct WidgetDrawingHistoryView: View {
         .onScrollNearEnd(hasMore: viewModel.hasMore) {
             Task { await viewModel.loadMoreIfNeeded() }
         }
-        .keepsReadingRow(initial: initialRevisionID, hasMore: viewModel.hasMore)
+        .keepsReadingRow(initial: initialRevisionID, last: viewModel.items.last?.id, hasMore: viewModel.hasMore)
     }
 
     private var timelineRows: some View {

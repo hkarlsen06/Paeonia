@@ -190,7 +190,7 @@ struct MemoriesScreen: View {
             .padding(.bottom, PaeoniaSpacing.space32)
         }
         .onScrollNearEnd(showMore: $memoryLimit, of: ids.count)
-        .keepsReadingRow(hasMore: memoryLimit.count < ids.count)
+        .keepsReadingRow(last: wide ? nil : ids.last, hasMore: memoryLimit.count < ids.count)
         .refreshable { await viewModel.refresh() }
     }
 
