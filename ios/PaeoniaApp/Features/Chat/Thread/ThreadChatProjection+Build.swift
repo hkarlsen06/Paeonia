@@ -3,15 +3,6 @@ import Foundation
 /// Building the list: one section per day of the question, the messages between the days,
 /// and the times the list groups and orders by.
 extension ThreadChatProjection {
-    /// A row ready for the list, with the time it really happened.
-    private struct PlacedRow {
-        let row: ThreadChatRow
-        /// The name of who wrote the row, which some rows draw.
-        let userName: String
-        /// Everything the row draws that `row` keeps apart from its kind (`*RedrawKey`).
-        let redrawHash: Int
-    }
-
     /// What building one message row reads besides the message itself.
     private struct MessageRowContext {
         let input: Input
@@ -71,89 +62,8 @@ extension ThreadChatProjection {
         return projection(of: placed)
     }
 
-    private struct SortEntry {
-        let placed: PlacedRow
-        let date: Date
-        let isResult: Bool
-        let tieKey: String
-    }
-
-    private static func mergeGameResults(into rows: [PlacedRow], input: Input) -> [PlacedRow] {
-        var placed = rows
-        placed += input.gameResults.map { card in
-            placedRow(
-                decoration(gameResultRowID(card.reference.id), .gameResult(card), at: card.reference.finishedAt),
-                userName: userName(isCurrentUser: false, input: input), redrawKey: card)
-        }
-        let resultKeys = Dictionary(input.gameResults.map { (gameResultRowID($0.reference.id), $0.reference.key) },
-            uniquingKeysWith: { first, _ in first })
-        var keyed = placed.map { item -> SortEntry in
-            if let resultKey = resultKeys[item.row.id] {
-                return SortEntry(placed: item, date: item.row.createdAt, isResult: true, tieKey: resultKey)
-            }
-            let tieKey = item.row.message?.id.uuidString.lowercased() ?? item.row.id
-            return SortEntry(placed: item, date: item.row.createdAt, isResult: false, tieKey: tieKey)
-        }
-        keyed.sort {
-            if $0.date != $1.date { return $0.date < $1.date }
-            // "message" < "result" -> false < true
-            if $0.isResult != $1.isResult { return !$0.isResult }
-            return $0.tieKey < $1.tieKey
-        }
-        return foldingResultRuns(keyed.map(\.placed), input: input)
-    }
-
     private static func userName(isCurrentUser: Bool, input: Input) -> String {
         isCurrentUser ? input.youName : input.partnerName
-    }
-
-    private static func placedRow(
-        _ row: ThreadChatRow,
-        userName: String,
-        redrawKey: some Hashable,
-        text: String = ""
-    ) -> PlacedRow {
-        var row = row
-        row.copyText = text
-        return PlacedRow(row: row, userName: userName, redrawHash: redrawKey.hashValue)
-    }
-
-    /// Two or more finished games with nothing between them fold into one run row, which
-    /// lists them when opened. The list starts each day with `Calendar.current`, so a run
-    /// never crosses a day line.
-    private static func foldingResultRuns(_ rows: [PlacedRow], input: Input) -> [PlacedRow] {
-        var folded: [PlacedRow] = []
-        var run: [(placed: PlacedRow, card: GameChatResultCard)] = []
-        func endRun() {
-            defer { run = [] }
-            guard run.count > 1, let first = run.first else {
-                folded += run.map(\.placed)
-                return
-            }
-            let cards = run.map(\.card)
-            let isExpanded = cards.contains {
-                $0.isExpanded || input.expandedGameRunIDs.contains($0.reference.id)
-            }
-            let group = GameChatResultRun(results: cards, isExpanded: isExpanded)
-            folded.append(placedRow(
-                decoration(gameRunRowID(group.id), .gameResultRun(group), at: first.placed.row.createdAt),
-                userName: first.placed.userName, redrawKey: group))
-            if isExpanded { folded += run.map(\.placed) }
-        }
-        for placed in rows {
-            guard case let .gameResult(card) = placed.row.kind else {
-                endRun()
-                folded.append(placed)
-                continue
-            }
-            if let last = run.last,
-                !Calendar.current.isDate(last.placed.row.createdAt, inSameDayAs: placed.row.createdAt) {
-                endRun()
-            }
-            run.append((placed, card))
-        }
-        endRun()
-        return folded
     }
 
     // MARK: - One day
@@ -205,18 +115,6 @@ extension ThreadChatProjection {
             ))
         }
         return rows
-    }
-
-    private static func decoration(_ id: String, _ kind: ThreadChatRow.Kind, at createdAt: Date) -> ThreadChatRow {
-        ThreadChatRow(
-            id: id,
-            kind: kind,
-            isCurrentUser: false,
-            createdAt: createdAt,
-            groupContext: .standalone(isCurrentUser: false),
-            status: nil,
-            quotedPreview: nil
-        )
     }
 
     private static func answerRow(

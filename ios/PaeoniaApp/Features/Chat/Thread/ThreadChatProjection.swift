@@ -132,7 +132,7 @@ struct ThreadChatRow {
         case message(ThreadChatMessage)
         /// The card that opens a memory's or a story's chat.
         case subjectHeader(ThreadChatHeader)
-        case gameResult(GameChatResultCard)
+        case gameResult(GameChatResultCard, part: GameChatResultCard.Part)
         /// Games finished one after another on one day, as one line that opens to list them.
         case gameResultRun(GameChatResultRun)
         /// A partner's note on the memory, under the card. Read-only.
@@ -205,6 +205,7 @@ struct ThreadChatProjection {
     static let gameRunRowPrefix = "game-run-"
 
     static func gameResultRowID(_ id: UUID) -> String { gameResultRowPrefix + id.uuidString }
+    static func gameDetailsRowID(for heading: String) -> String { heading + "-details" }
     static func gameRunRowID(_ id: UUID) -> String { gameRunRowPrefix + id.uuidString }
     static let noteRowPrefix = "note-"
     /// A message its sender took back. The long-press menu has nothing to offer on it.
@@ -361,6 +362,40 @@ final class ThreadChatProjectionStore {
         cachedInput = input
         cachedProjection = ThreadChatProjection.make(input: input)
         return cachedProjection
+    }
+}
+
+extension ThreadChatProjection {
+    /// A row ready for the list, with the time it really happened.
+    struct PlacedRow {
+        let row: ThreadChatRow
+        /// The name of who wrote the row, which some rows draw.
+        let userName: String
+        /// Everything the row draws that `row` keeps apart from its kind (`*RedrawKey`).
+        let redrawHash: Int
+    }
+
+    static func placedRow(
+        _ row: ThreadChatRow,
+        userName: String,
+        redrawKey: some Hashable,
+        text: String = ""
+    ) -> PlacedRow {
+        var row = row
+        row.copyText = text
+        return PlacedRow(row: row, userName: userName, redrawHash: redrawKey.hashValue)
+    }
+
+    static func decoration(_ id: String, _ kind: ThreadChatRow.Kind, at createdAt: Date) -> ThreadChatRow {
+        ThreadChatRow(
+            id: id,
+            kind: kind,
+            isCurrentUser: false,
+            createdAt: createdAt,
+            groupContext: .standalone(isCurrentUser: false),
+            status: nil,
+            quotedPreview: nil
+        )
     }
 }
 

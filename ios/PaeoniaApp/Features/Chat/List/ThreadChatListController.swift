@@ -68,11 +68,9 @@ final class ThreadChatListController: NSObject {
         latestRequest = scrollRequest
         latestBottomInset = bottomInset
         if tableView.hasLaidOutInWindow { applyBottomInset() }
-        let changesTable = sections != self.sections || hasPendingRequest
-        if changesTable {
-            updateInProgress = true
-            scheduleApply()
-        }
+        guard sections != self.sections || hasPendingRequest else { return }
+        updateInProgress = true
+        scheduleApply()
     }
 
     var hasPendingRequest: Bool {
@@ -126,8 +124,7 @@ final class ThreadChatListController: NSObject {
         }
     }
 
-    /// An expanded result also updates its group. Let the table resize those
-    /// cells in place. Drags, pagination and messages keep the usual anchor.
+    /// Animate game updates in place. Drags, pagination and messages keep the usual anchor.
     private func updateGameRows() -> Bool {
         guard canAdjustBottomAnchor, !olderLoadInProgress, !UIAccessibility.isReduceMotionEnabled,
               sections.count == latestSections.count else { return false }
@@ -137,7 +134,7 @@ final class ThreadChatListController: NSObject {
         let old = sections[section].items
         let new = latestSections[section].items
         guard old.count == new.count else {
-            return toggleGameRun(from: old, to: new, section: section)
+            return toggleGameRows(from: old, to: new, section: section)
         }
         let changed = old.indices.filter { old[$0] != new[$0] }
         for row in changed {
@@ -150,15 +147,17 @@ final class ThreadChatListController: NSObject {
         return true
     }
 
-    /// Newest first, so the individual games sit immediately before the
-    /// group's heading. Only animate a single run with everything else unchanged.
-    private func toggleGameRun(from old: [ThreadChatListItem], to new: [ThreadChatListItem], section: Int) -> Bool {
+    /// Newest first. Both the games in a run and the score of one game sit
+    /// immediately before their heading. Only animate one change at a time.
+    private func toggleGameRows(from old: [ThreadChatListItem], to new: [ThreadChatListItem], section: Int) -> Bool {
         let opens = new.count > old.count
         let (closed, open) = opens ? (old, new) : (new, old)
-        guard let start = closed.indices.first(where: { closed[$0] != open[$0] }),
-              closed[start].id.hasPrefix(ThreadChatProjection.gameRunRowPrefix) else { return false }
+        guard let start = closed.indices.first(where: { closed[$0] != open[$0] }) else { return false }
+        let heading = closed[start].id
         let end = start + open.count - closed.count
-        guard open[end].id == closed[start].id,
+        let isRun = heading.hasPrefix(ThreadChatProjection.gameRunRowPrefix)
+        let isScore = end == start + 1 && open[start].id == ThreadChatProjection.gameDetailsRowID(for: heading)
+        guard isRun || isScore, open[end].id == heading,
               open[start..<end].allSatisfy({ $0.id.hasPrefix(ThreadChatProjection.gameResultRowPrefix) }),
               open.dropFirst(end + 1).elementsEqual(closed.dropFirst(start + 1)) else { return false }
         let rows = (start..<end).map { IndexPath(row: $0, section: section) }
@@ -292,13 +291,20 @@ extension ThreadChatListController {
         tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
     }
 
-    /// Centers the row, within the scrollable range.
+    /// Centers the row, including the score when opening a game from history.
     private func scrollToRow(_ id: String) {
         guard let indexPath = indexPath(of: id) else { return }
         let inset = tableView.adjustedContentInset
         let lowest = -inset.top
         let highest = tableView.contentSize.height - tableView.bounds.height + inset.bottom
-        let target = tableView.rectForRow(at: indexPath).midY - tableView.bounds.height / 2
+        var frame = tableView.rectForRow(at: indexPath)
+        if indexPath.row > 0, id.hasPrefix(ThreadChatProjection.gameResultRowPrefix) {
+            let next = IndexPath(row: indexPath.row - 1, section: indexPath.section)
+            if item(at: next)?.id == ThreadChatProjection.gameDetailsRowID(for: id) {
+                frame = frame.union(tableView.rectForRow(at: next))
+            }
+        }
+        let target = frame.midY - tableView.bounds.height / 2
         tableView.setContentOffset(CGPoint(x: 0, y: max(lowest, min(target, highest))), animated: false)
     }
 

@@ -137,10 +137,19 @@ extension ThreadChatViewModel {
 }
 
 nonisolated struct GameChatResultCard: Hashable, Sendable {
+    enum Part {
+        case heading, details
+    }
+
     let reference: GameChatResultReference
     let result: GameConversationResult?
     let isExpanded: Bool
     let loadState: GameConversationLoadState
+
+    /// A spinner belongs in the heading. Only add a row when there is a
+    /// result or a recovery action to show, so the list grows just once.
+    var isLoading: Bool { isExpanded && result == nil && loadState == .loading }
+    var showsDetails: Bool { isExpanded && !isLoading }
 }
 
 nonisolated struct GameChatResultRun: Hashable, Sendable {

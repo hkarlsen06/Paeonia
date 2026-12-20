@@ -172,7 +172,9 @@ struct GameChatTimelineTests {
         model.toggleGameResult(older)
         #expect(model.gameResultCards.allSatisfy { !$0.isExpanded })
     }
+}
 
+extension GameChatTimelineTests {
     @Test func resultsNextToEachOtherFoldIntoRunsThatAMessageEnds() {
         let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
         let first = result(at: day, hour: 10, minute: 0)
@@ -225,6 +227,31 @@ struct GameChatTimelineTests {
         #expect(openedRun.rowIDs == expectedIDs)
         let openedGame = gameProjection(messages: [], results: [first, second], expandedResultIDs: [second.id])
         #expect(openedGame.rowIDs == expectedIDs)
+    }
+
+    @Test func tiedScoresStayWithTheirHeadingsWhenOnlyOneHasLoaded() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let message = message(at: at)
+        let first = GameChatResultReference(source: .mindMeld(UUID()), finishedAt: at, key: "a")
+        let second = GameChatResultReference(source: .mindMeld(UUID()), finishedAt: at, key: "b")
+        let result = GameConversationResult.mindMeld(
+            RemoteMindMeldHistoryGame(
+                id: first.id, gameNumber: 1, state: .melded, endReason: nil, endedByUserID: nil,
+                createdAt: at, endedAt: at, meldNumber: 1, rounds: []))
+        let projection = ThreadChatProjection.make(input: .init(
+            rounds: [], messages: [message], currentUserID: ownerID, partnerName: "Robin", youName: "You",
+            gameResults: [
+                .init(reference: second, result: nil, isExpanded: true, loadState: .loading),
+                .init(reference: first, result: result, isExpanded: true, loadState: .loading),
+            ]))
+        let firstHeading = ThreadChatProjection.gameResultRowID(first.id)
+        #expect(projection.rowIDs == [
+            ThreadChatProjection.rowID(for: message),
+            ThreadChatProjection.gameRunRowID(first.id),
+            firstHeading,
+            ThreadChatProjection.gameDetailsRowID(for: firstHeading),
+            ThreadChatProjection.gameResultRowID(second.id),
+        ])
     }
 
     private func gameProjection(
