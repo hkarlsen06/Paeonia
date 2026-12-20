@@ -83,7 +83,81 @@ struct GamesViewModelTests {
         switch viewModel.introStep {
         case .setup: "setup"
         case .partnerPicked: "partnerPicked"
+        case .mark: "mark"
         case nil: "none"
+        }
+    }
+
+    /// A phone that has read this person's marks: none drawn, or one.
+    private func viewModel(
+        _ env: GamesTestEnvironment, savedMark: Bool, markPrompt: BoardMarkPrompt
+    ) -> GamesViewModel {
+        var dependencies = env.dependencies()
+        let mine = savedMark ? RemoteBoardGameMark(drawing: "", updatedAt: GameFixture.now) : nil
+        dependencies.boardGamesCache = InMemoryBoardGamesCache(
+            marks: RemoteBoardGameMarks(userID: GameFixture.me, mine: mine, partner: nil),
+            ownerUserID: GameFixture.me
+        )
+        dependencies.markPrompt = markPrompt
+        let viewModel = GamesViewModel(dependencies: dependencies)
+        viewModel.configure(participants: GameFixture.participants)
+        return viewModel
+    }
+
+    @Test func theFirstBoardGameAsksForAMarkAfterSetupOnceAndClosingItOpensTheGame() async {
+        let env = GamesTestEnvironment(state: GameFixture.state(settings: nil, game: nil))
+        env.gateway.setStateToLoad(GameFixture.state(settings: GameFixture.settings(), game: nil))
+        let prompt = BoardMarkPrompt.inMemory()
+        let viewModel = viewModel(env, savedMark: false, markPrompt: prompt)
+        await viewModel.load()
+        viewModel.open(ludo)
+
+        await viewModel.finishSetup()
+
+        #expect(step(viewModel) == "mark")
+        #expect(viewModel.destinationToOpen == nil)
+        #expect(prompt.wasShown())
+
+        // Closing the mark sheet, saved or not, opens the game.
+        viewModel.introDismissed()
+        #expect(step(viewModel) == "none")
+        #expect(viewModel.destinationToOpen == ludo)
+
+        // The next board game opens at once.
+        viewModel.destinationToOpen = nil
+        viewModel.open(.game(.connectFour))
+        #expect(step(viewModel) == "none")
+        #expect(viewModel.destinationToOpen == .game(.connectFour))
+    }
+
+    @Test func aBoardGameOpenedAfterAnotherGameStillAsksForAMark() async {
+        let state = GameFixture.state(settings: GameFixture.settings(), game: nil)
+        let env = GamesTestEnvironment(state: state)
+        env.gateway.setStateToLoad(state)
+        let viewModel = viewModel(env, savedMark: false, markPrompt: .inMemory())
+        await viewModel.load()
+
+        viewModel.open(.game(.storyChain))
+        #expect(step(viewModel) == "none")
+        #expect(viewModel.destinationToOpen == .game(.storyChain))
+
+        viewModel.destinationToOpen = nil
+        viewModel.open(.game(.dotsAndBoxes))
+        #expect(step(viewModel) == "mark")
+        viewModel.introDismissed()
+        #expect(viewModel.destinationToOpen == .game(.dotsAndBoxes))
+    }
+
+    @Test func aBoardGameOpensAtOnceForSomeoneWithAMarkOrAlreadyAsked() async {
+        let state = GameFixture.state(settings: GameFixture.settings(), game: nil)
+        for (savedMark, prompt) in [(true, BoardMarkPrompt.inMemory()), (false, .inMemory(shown: true))] {
+            let env = GamesTestEnvironment(state: state)
+            env.gateway.setStateToLoad(state)
+            let viewModel = viewModel(env, savedMark: savedMark, markPrompt: prompt)
+            await viewModel.load()
+            viewModel.open(ludo)
+            #expect(viewModel.destinationToOpen == ludo)
+            #expect(step(viewModel) == "none")
         }
     }
 

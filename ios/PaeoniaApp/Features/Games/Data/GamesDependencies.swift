@@ -63,6 +63,8 @@ struct GamesDependencies {
     /// Every board game sends its moves through it. Ludo also sends live rolls and
     /// Ultimate Tic-Tac-Toe the cell a player picked.
     var makeBoardGameLive: @MainActor (GameKind, UUID) -> WidgetLiveDrawing? = { _, _ in nil }
+    /// Whether this phone has asked for a mark before a board game.
+    var markPrompt: BoardMarkPrompt = .inMemory()
     /// Loads the hidden photo under Dots and Boxes, the way Memories loads photos.
     var memoryPhotos: (any MemoryMediaImageProviding)?
 
@@ -102,6 +104,7 @@ struct GamesDependencies {
             boardGamesGateway: client.map { LiveBoardGamesGateway(client: $0) } ?? UnavailableBoardGamesGateway(),
             boardGamesCache: FileBoardGamesCache.shared,
             makeBoardGameLive: { GameLiveRoom.make($0, coupleID: $1) },
+            markPrompt: .standard,
             memoryPhotos: MemoryMediaImageProviderFactory.shared
         )
     }

@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// The couple's settings, or what the partner picked, before the first game.
+/// The steps before this person's first game, in one sheet: the couple's
+/// settings, or what the partner picked, and before a first board game the mark
+/// on their pieces. The game opens when the sheet closes after the mark step.
 struct GamesIntroSheet: View {
     @Bindable var viewModel: GamesViewModel
 
@@ -14,12 +16,13 @@ struct GamesIntroSheet: View {
         .animation(PaeoniaMotion.stateChange, value: step)
     }
 
-    private enum Step { case setup, partnerPicked }
+    private enum Step { case setup, partnerPicked, mark }
 
     private var step: Step? {
         switch viewModel.introStep {
         case .setup: .setup
         case .partnerPicked: .partnerPicked
+        case .mark: .mark
         case nil: nil
         }
     }
@@ -34,6 +37,9 @@ struct GamesIntroSheet: View {
             settingsStep {
                 GamesPartnerPickedView(viewModel: viewModel, settings: settings)
             }
+        case let .mark(model):
+            BoardMarkEditorView(color: .boardGameMine, model: model)
+                .analyticsScreen("mark_editor")
         case nil:
             EmptyView()
         }

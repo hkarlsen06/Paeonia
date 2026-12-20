@@ -22,6 +22,8 @@ final class GamesViewModel {
         case setup
         /// The partner chose first. Shows what they picked once.
         case partnerPicked(RemoteGameSettings)
+        /// The canvas for the mark on this person's pieces, before their first board game.
+        case mark(BoardMarkEditorModel)
     }
 
     var screen: Screen = .loading
@@ -84,6 +86,8 @@ final class GamesViewModel {
     private var destinationAfterIntro: GamesDestination?
     /// "Not now" taps the overview has not answered yet.
     private var hidingKinds: Set<GameKind> = []
+    /// This phone has read this person's marks, and they have none.
+    private var markIsMissing = false
 
     init(dependencies: GamesDependencies, drawAndGuess: DrawAndGuessViewModel? = nil) {
         self.dependencies = dependencies
@@ -152,6 +156,7 @@ final class GamesViewModel {
             playDays = RemoteGamePlayDays()
             hiddenKinds = []
             hidingKinds = []
+            markIsMissing = false
             screen = .loading
         }
     }
@@ -172,6 +177,9 @@ extension GamesViewModel {
         await reload()
         if overview == nil {
             await refresh()
+        }
+        if let userID = currentUserID {
+            await updateMarkIsMissing(userID: userID, fetching: true)
         }
     }
 
@@ -202,6 +210,7 @@ extension GamesViewModel {
                 notice = gameNotice
             }
         }
+        await updateMarkIsMissing(userID: userID, fetching: false)
         updateScreen(userID: userID)
     }
 
@@ -276,6 +285,9 @@ extension GamesViewModel {
         if case .game = destination, let neededIntro {
             destinationAfterIntro = destination
             introStep = neededIntro
+        } else if asksForMark(before: destination) {
+            destinationAfterIntro = destination
+            askForMark()
         } else {
             destinationToOpen = destination
         }
@@ -293,22 +305,50 @@ extension GamesViewModel {
         introStep = .setup
     }
 
+    /// The sheet closed. Closing the mark step still opens the game, because the
+    /// mark can wait. Closing an earlier step leaves the person on the hub.
     func introDismissed() {
+        if case .mark = introStep {
+            destinationToOpen = destinationAfterIntro
+        }
         introStep = nil
         destinationAfterIntro = nil
     }
 
-    /// Pieces use initials until the player chooses a mark from the board's
-    /// menu or Game settings. No extra step between setup and the chosen game.
+    /// After the settings, a board game asks for a mark first. Any other game opens.
     private func finishIntro() {
         guard introStep != nil else { return }
-        destinationToOpen = destinationAfterIntro
-        introDismissed()
+        if asksForMark(before: destinationAfterIntro) {
+            askForMark()
+        } else {
+            destinationToOpen = destinationAfterIntro
+            introStep = nil
+            destinationAfterIntro = nil
+        }
+    }
+
+    /// A board game, for someone without a mark whom this phone has not asked yet. It
+    /// asks once, so someone who skips it is not asked again. Until the phone has read
+    /// the marks, the game opens without asking.
+    private func asksForMark(before destination: GamesDestination?) -> Bool {
+        guard case let .game(kind)? = destination, boardGameKinds.contains(kind), markIsMissing,
+              currentUserID != nil else { return false }
+        return !dependencies.markPrompt.wasShown()
+    }
+
+    private var boardGameKinds: Set<GameKind> {
+        [connectFour.kind, dotsAndBoxes.kind, ultimateTicTacToe.kind, ludo.kind]
+    }
+
+    private func askForMark() {
+        guard let userID = currentUserID else { return }
+        dependencies.markPrompt.recordShown()
+        introStep = .mark(markEditor(savedMark: nil, userID: userID))
     }
 
     // MARK: - Settings
 
-    /// Saves the first choices, then opens the requested game.
+    /// Saves the first choices, then asks for a mark or opens the requested game.
     func finishSetup() async {
         if await saveSettings(playStyle: draftPlayStyle, language: draftLanguage) {
             finishIntro()
@@ -452,8 +492,29 @@ extension GamesViewModel {
             marks = await cache.document(ownerUserID: userID).marks
         }
         guard currentUserID == userID else { return nil }
-        return .live(
-            savedMark: marks?.mine,
+        return markEditor(savedMark: marks?.mine, userID: userID)
+    }
+
+    /// Whether this person has no mark, from the marks on this phone. Only the board
+    /// screens follow the marks, so before the first board game the hub reads them once.
+    private func updateMarkIsMissing(userID: UUID, fetching: Bool) async {
+        guard !dependencies.markPrompt.wasShown() else {
+            markIsMissing = false
+            return
+        }
+        let cache = dependencies.boardGamesCache
+        var marks = await cache.document(ownerUserID: userID).marks
+        if marks == nil, fetching {
+            _ = try? await cache.fetchMarks(from: dependencies.boardGamesGateway, ownerUserID: userID)
+            marks = await cache.document(ownerUserID: userID).marks
+        }
+        guard currentUserID == userID else { return }
+        markIsMissing = marks.map { $0.mine == nil } ?? false
+    }
+
+    private func markEditor(savedMark: RemoteBoardGameMark?, userID: UUID) -> BoardMarkEditorModel {
+        .live(
+            savedMark: savedMark,
             initial: BoardPieceStyle.initial(of: participants.currentName),
             userID: userID,
             dependencies: dependencies

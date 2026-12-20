@@ -5,6 +5,7 @@ Four in a Row, Dots and Boxes and Ultimate Tic-Tac-Toe share one turn engine. Lu
 GamePigeon already has all three in iMessage. They earn a place with the twist: each partner's hand-drawn mark, a bet, and a photo of the two of you that the Dots and Boxes boxes uncover.
 
 - **A mark is never queued like a move.** A failed save keeps the drawing in the editor.
+- **The first board game asks for a mark** (2026-12-20). Someone without one gets the canvas before the game opens, once per phone, also when their first game was not a board game. Closing the canvas opens the game, and the pieces show the person's initial until they draw a mark from the board's menu or Game settings. The step was dropped on 2026-12-13 and came back at the developer's request.
 - **The bet and the marks are end-to-end encrypted** (2026-12-14). The server stays able to replay the rules and send pushes, so moves, dice, turns, colors and score stay readable. The bindings are in `backend/convex/lib/boardGameProtection.ts` and `PaeoniaShared/Encryption/BoardProtection.swift`.
 - **Dots and Boxes skips a Guess my spot round still waiting for its guess**, so the board never shows a photo before the guesser sees it.
 - **The phone holds the whole photo**, so a partner could peek. Cheating is not a real risk between partners, the same reasoning as the Draw & Guess word.
