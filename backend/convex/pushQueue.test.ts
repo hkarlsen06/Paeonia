@@ -79,6 +79,19 @@ const prepare = async (t: TestConvex, key: string) => {
   return await t.run((ctx) => prepareNotification(ctx, id));
 };
 
+test("a later drain finds a newly due push without another write to the queue", async () => {
+  const { t, user, device } = await setup();
+  const scheduledFor = "2026-10-10T12:00:02.000Z";
+  await queue(t, user, device, { scheduledFor });
+  const [row] = await outboxRows(t);
+
+  // Keep the database clock fixed. Only the cutoff supplied by the drain changes.
+  expect(await t.query(internal.pushQueue.due_pushes, { through: NOW })).toEqual([]);
+  expect(await t.query(internal.pushQueue.due_pushes, { through: scheduledFor })).toEqual([
+    { kind: "app", outbox_id: row.id },
+  ]);
+});
+
 describe("prepareNotification", () => {
   test("returns the copy, payload, and device token of a pending row", async () => {
     const { t, user, device } = await setup();

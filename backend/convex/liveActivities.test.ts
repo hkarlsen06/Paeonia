@@ -5,7 +5,7 @@ import type { GameKind } from "./lib/games";
 import { newUuid } from "./lib/ids";
 import { failure, op } from "./media.testing";
 import { deliverDuePushes, drainDuePushes } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionNow, type TestConvex, type TestUser } from "./test.setup";
 
 // Stands in for APNs. `push:drain_pushes` imports `sendWithEnvironmentFallback` from lib/apns.
 const send = vi.hoisted(() => vi.fn<(request: ApnsSendRequest) => Promise<ApnsSendResult>>());
@@ -105,6 +105,8 @@ async function keepPlaying(t: TestConvex, players: [TestUser, GameKind][], ms: n
 /** Sends the due pushes through `push:drain_pushes` and returns the `aps` of each Live Activity request it made. */
 async function deliveredAps(t: TestConvex) {
   send.mockClear();
+  // The action reads the wall clock, which convex-test can freeze just behind the enqueue transaction.
+  vi.setSystemTime(await transactionNow(t));
   await drainDuePushes(t);
   return send.mock.calls
     .filter(([request]) => request.pushType === "liveactivity")

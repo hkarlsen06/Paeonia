@@ -416,16 +416,19 @@ export type ClaimedPush =
 const queuedPush = v.object({ kind: pushKind, outbox_id: v.string() });
 export type QueuedPush = Infer<typeof queuedPush>;
 
-/** Due rows, oldest first, up to `DRAIN_BATCH` of each table. A row is due from its `next_attempt_at`. */
+/**
+ * Due rows, oldest first, up to `DRAIN_BATCH` of each table. The drain passes the cutoff so it
+ * is part of the query cache key. An empty result from before a push was due would otherwise
+ * keep the scheduler starting new drains for the same overdue push.
+ */
 export const due_pushes = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<QueuedPush[]> => {
-    const now = nowIso();
+  args: { through: v.string() },
+  handler: async (ctx, { through }): Promise<QueuedPush[]> => {
     const groups = await Promise.all(
       PUSH_KINDS.map(async (kind) => {
         const rows = await ctx.db
           .query(PUSH_OUTBOX[kind])
-          .withIndex("by_next_attempt_at", (q) => q.gte("next_attempt_at", "").lte("next_attempt_at", now))
+          .withIndex("by_next_attempt_at", (q) => q.gte("next_attempt_at", "").lte("next_attempt_at", through))
           .take(DRAIN_BATCH);
         return rows.map((row) => ({ kind, outbox_id: row.id }) satisfies QueuedPush);
       }),

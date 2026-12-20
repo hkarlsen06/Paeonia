@@ -8,6 +8,7 @@ import { connect, type ClientHttp2Session } from "node:http2";
 import { internal } from "./_generated/api";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { safeDeliveryError } from "./lib/notificationPrivacy";
+import { nowIso } from "./lib/time";
 import type { ClaimedPush, QueuedPush, SendOutcome } from "./pushQueue";
 import {
   apnsHeaders,
@@ -157,7 +158,7 @@ export const drain_pushes = internalAction({
     const stopAt = Date.now() + DRAIN_RUN_MS;
     try {
       while (Date.now() < stopAt) {
-        const due = await ctx.runQuery(internal.pushQueue.due_pushes, {});
+        const due = await ctx.runQuery(internal.pushQueue.due_pushes, { through: nowIso() });
         if (due.length === 0) break;
         const { claimed, unclaimed } = await claim(ctx, due);
         const sent = await inParallel(claimed, MAX_IN_FLIGHT, (push) => send(push, transport, config.bundleId));
