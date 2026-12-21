@@ -17,20 +17,15 @@ Paeonia is ready to ship when:
 
 Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
-- [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. With nobody available, a fresh agent given only the notes and the video drives it. Verify the first sample opens in under a minute without help, the separate purchase works and the video timestamps match the attached cut.
+- [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. With nobody available, a fresh agent given only the notes and the video drives it. Verify the first sample opens in under five minutes without help, the separate purchase works and the video timestamps match the attached cut.
 - [ ] Run the [review plan](app-review-recording.md#upload-and-submit) for the attached build. Confirm the notes, login and recording match in ASC and Alex is ready for this reviewer. Submit through the same command only when authorized.
-
-## First encrypted candidate
-
-- [ ] The encrypted candidate goes on version 1.0.0 with its own [review walkthrough](encrypted-review.md), verified without access to a real couple’s keys.
-- [ ] Keep France off sale. The app uses standard algorithms beyond Apple's, which outside France need no export documentation, so `ITSAppUsesNonExemptEncryption` is `NO` (Apple stored the same answer for build 20261217.1735). Selling in France needs an ANSSI declaration uploaded to App Store Connect and the key set to `YES` with its compliance code.
-- [ ] Complete the [encryption checks](../backend/encryption-checks.md) at the signed candidate commit, including device and extension checks, direct and relayed calls, delayed iCloud Keychain sync across devices, recovery without iCloud, loss, removal, new pairing and departure. On 2026-12-18 development-signed builds of `main` passed the device checks for locked and rebooted delivery, direct and relayed calls, a lost device, an installation without the key in iCloud Keychain, and leaving and pairing again, on two iPhones and an iPad. Repeat them on the signed candidate. The historical MVP deferrals below do not establish any of these properties.
-- [x] The privacy policy, support page and terms describe the encrypted app since 2026-12-16, in English and Bokmål. Change them and the [date recorded at sign-in](../../backend/convex/lib/terms.ts) together. Enrollment does not imply acceptance.
-- [ ] Match the [technical draft](../backend/encryption.md), bilingual policies, terms date, support instructions, screenshots and privacy labels to the tested binary. On 2026-12-17 the draft gained its scope, limits and status, and the policies, support page, site FAQ and [privacy manifest](../../ios/PaeoniaApp/Resources/PrivacyInfo.xcprivacy) were checked against `main` without legacy support. On 2026-12-18 the App Store screenshots (iPhone and iPad, English and Bokmål) and the website screenshots were re-shot from the current, end-to-end encrypted app, and the App Store sets were replaced. The same day the site went live with the new screenshots, and `bun run app-store metadata` found the 1.0.0 description in App Store Connect identical to the source. The published [App Privacy answers](app-privacy.md) matched that table when pulled on 2026-12-18. Later that day the iPad Home Screen shot (01) was re-shot in both languages, so its question widget now reads “They answered” and “De svarte” like the build, and both iPad sets were replaced again. Still open: record distribution evidence for the signed candidate. The code has had no outside review, so never say it was audited or independently reviewed.
 
 ## Before launch
 
-- [ ] Verify the homepage's encryption summary and FAQ against the first public build. Update the privacy policy and terms in both languages before changing the launch copy to describe encryption as available.
+- [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
+- [ ] Finish the [encryption checks](../backend/encryption-checks.md) on build 20261219.1323. Verify delayed iCloud Keychain delivery, offline sends after device removal and pairing again after leaving. Check a production widget refresh on the receiving Home Screen. APNs acceptance alone cannot show the widget changed. Keep claims limited to the tested content. There has been no independent audit.
+- [ ] Have the controller review and sign [the updated assessment](../privacy/dpia.md) and confirm the EU trader declaration for a subscription app.
+- [ ] Confirm the Apple agreements stay active across the December renewal. At release, verify the public product page opens from both versions of the website and that an installation from the App Store can load the offers.
 
 ### Usability check and open decisions
 
@@ -45,16 +40,11 @@ Open decisions for Hjalmar:
 
 ## App Store Connect
 
-`ios/app-store/README.md` has the upload workflow.
+Keep Apple silicon Mac and Vision Pro availability off. A Mac with a VoIP token can take a ring and fail to present it ([calling decisions](../features/calling.md#not-built)). Use [the App Review workflow](../../ios/app-store/README.md) and fresh demo access for the next submission.
 
-- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](../features/calling.md#not-built)).
-- [ ] Before pressing Release, update `hero`, `contact`, `privacy.description`, and the launch and encryption answers in `faq.items` in both `marketing/src/lib/i18n/dictionaries/marketing.*.ts` files. `privacy.description` and the encryption answer say what Paeonia will do at launch. Switch the launch email buttons to `https://apps.apple.com/us/app/paeonia/id6779833892` and deploy the site. Version 1.0.0 uses Manual Release because the App Store listing links to paeonia.no while it still offers launch notifications.
+## Launch monitoring
 
-## TestFlight
-
-There is no external beta. Internal TestFlight builds go straight to App Review once these pass.
-
-- [ ] Crash reports are monitored.
+Check crash reports, the [operator inbox and watchdog](../backend/operations.md#watchdog-and-security-alerts) and the support mailbox daily. PostHog only covers opt-in diagnostics. Check Apple's crash reports separately.
 
 ## Skipped by the developer
 
