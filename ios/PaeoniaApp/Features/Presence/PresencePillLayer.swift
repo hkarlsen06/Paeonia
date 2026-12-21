@@ -348,7 +348,8 @@ extension PresencePillLayer {
         _ status: PresencePillStatus, in placement: CallBubblePlacement, room: CGFloat
     ) -> some View {
         let destination = coversHoldUnsavedWork ? nil : status.joinablePlace
-        return PresenceAvatar(participants: overlay.participants, isAway: status.isAway)
+        let showingLaunchPhoto = !hasEntered && placement.toolbarAvatar != nil && !reduceMotion
+        return PresenceAvatar(overlay: overlay, isAway: status.isAway || showingLaunchPhoto)
             .contentShape(Circle())
             .onTapGesture { toggleCard(room: room) }
             .gesture(drag(in: placement, holding: .whereTaken))

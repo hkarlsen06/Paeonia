@@ -157,6 +157,7 @@ extension LiveLocalPrivateContentPurger {
     private static func clearAppState(for ownerUserID: UUID, scope: LocalPrivacyPurgeScope, purgeOwnedContent: Bool) {
         // Location updates while closed belong to this account and couple.
         LocationUpdateController.shared.resetUpdatesWhileClosed()
+        PresenceAvatarVisibility().clear()
         LatestWidgetDrawing.shared.clear()
         CallQuickActions.clear()
         TalkStatusOutbox.appGroup.clear()

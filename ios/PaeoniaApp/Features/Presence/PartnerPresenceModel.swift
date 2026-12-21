@@ -106,6 +106,7 @@ final class PartnerPresenceModel {
     private(set) var hasJustMet = false
 
     private let gateway: any PartnerPresenceGateway
+    private let avatarVisibility: PresenceAvatarVisibility?
     private let heartbeatInterval: Duration
     private let noticeDuration: Duration
     private let metDuration: Duration
@@ -148,6 +149,7 @@ final class PartnerPresenceModel {
     /// The heartbeat comes 2.5 times per timeout (`APP_PRESENCE_TIMEOUT_MS`, 30 seconds).
     init(
         gateway: any PartnerPresenceGateway,
+        avatarVisibility: PresenceAvatarVisibility? = nil,
         heartbeatInterval: Duration = .seconds(12),
         noticeDuration: Duration = .seconds(5),
         metDuration: Duration = .seconds(2),
@@ -156,6 +158,7 @@ final class PartnerPresenceModel {
         now: @escaping () -> Date = Date.init
     ) {
         self.gateway = gateway
+        self.avatarVisibility = avatarVisibility
         pill = PresencePill(chosen: mode)
         self.heartbeatInterval = heartbeatInterval
         self.noticeDuration = noticeDuration
@@ -171,10 +174,11 @@ final class PartnerPresenceModel {
     /// The partner shows as their avatar, here or away, while no call is up.
     var isShown: Bool { hasLaunched && status != nil }
 
-    /// Give the toolbar its final width while the first reading is on the way.
-    /// Only a known partner state can actually show the face.
+    /// A saved profile can appear before a live reading, even offline. It never
+    /// supplies a partner state to the card, calls or the rest of the app.
     var reservesAvatarSpace: Bool {
         if let partner { return partner != .hidden }
+        if let avatarVisibility, let coupleID { return !avatarVisibility.isHidden(for: coupleID) }
         return subscription == .waiting
     }
 
@@ -322,6 +326,9 @@ final class PartnerPresenceModel {
             return
         }
         let bothShowedBefore = self.reading?.bothShow
+        if reading.bothShow != bothShowedBefore {
+            avatarVisibility?.setHidden(!reading.bothShow, for: coupleID)
+        }
         self.reading = reading
         subscription = .live
         confirmedShowsPresence = reading.showsPresence
@@ -567,6 +574,7 @@ final class PartnerPresenceModel {
             let desired = showsPresence
             do {
                 confirmedShowsPresence = try await gateway.setShowsPresence(desired)
+                if !confirmedShowsPresence, let coupleID { avatarVisibility?.setHidden(true, for: coupleID) }
                 // Back in the room now, not at the next heartbeat.
                 if confirmedShowsPresence, isHere { enqueueInApp(true) }
             } catch {

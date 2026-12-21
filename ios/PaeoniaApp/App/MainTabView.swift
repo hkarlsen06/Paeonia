@@ -112,7 +112,7 @@ final class MainTabModels {
     )
     lazy var recap = dependencies.recapViewModel ?? RecapViewModel.live(thumbnailLoader: lookBack.thumbnailLoader)
     lazy var presence = dependencies.partnerPresenceModel
-        ?? PartnerPresenceModel(gateway: LivePartnerPresenceGateway.make())
+        ?? PartnerPresenceModel(gateway: LivePartnerPresenceGateway.make(), avatarVisibility: .init())
     lazy var partnerStatus = dependencies.partnerStatusModel ?? .live()
     let threadChatBridge = ThreadChatContext.ActionBridge()
     private var settingsModel: SettingsViewModel?

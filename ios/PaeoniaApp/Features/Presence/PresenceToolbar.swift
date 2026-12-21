@@ -1,11 +1,27 @@
 import SwiftUI
 
-/// The system toolbar and the custom Us header reserve the same space.
-/// The floating window owns the face, gestures and accessibility element.
+/// Draw the cached face with the bar until the floating window takes over.
+/// Only the live avatar has gestures, an accessibility element and activity.
 struct PresenceToolbarSlot: View {
+    @Environment(\.callBubbleSource) private var overlay
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Color.clear
             .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+            .overlay {
+                if let overlay, overlay.shownLayer == .hidden {
+                    PresenceAvatar(overlay: overlay, isAway: true)
+                        .modifier(PresenceAvailability(partner: nil, unreadChats: 0, showsActions: false))
+                        .environment(PartnerStatusModel?.none)
+                        .scaleEffect(PaeoniaSpacing.compactButtonHeight / PresenceAvatar.outerSize.height)
+                        .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                        .paeoniaGlassEffect(.regular, in: Circle())
+                        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(
+                            reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay)))
+                }
+            }
             .partnerOverlayRegion(.toolbarAvatar)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

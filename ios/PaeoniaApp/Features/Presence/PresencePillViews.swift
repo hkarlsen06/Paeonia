@@ -112,7 +112,7 @@ nonisolated private struct IslandRevealShape: Shape {
 /// The partner's face, gray while they are out of the app. Its photo is the one the ring pill and
 /// the call screen grow out of (`CallMorphPart`). The glass around it is `PresenceIsland`'s.
 struct PresenceAvatar: View {
-    let participants: DailyChallengeParticipants
+    let overlay: CallOverlayModel
     let isAway: Bool
 
     static let size: CGFloat = 44
@@ -121,13 +121,15 @@ struct PresenceAvatar: View {
 
     var body: some View {
         PaeoniaProfilePhotoAvatar(
-            mediaAssetID: participants.partnerProfilePhotoAssetID,
-            name: participants.partnerName,
+            mediaAssetID: overlay.participants.partnerProfilePhotoAssetID,
+            name: overlay.participants.partnerName,
             tint: .paeoniaPartner,
-            size: Self.size
+            size: Self.size,
+            handoff: overlay.avatarPhoto
         )
         .grayscale(isAway ? 1 : 0)
-        .opacity(isAway ? 0.6 : 1)
+        // Match the dimming across the app's glass and the transparent overlay window.
+        .brightness(isAway ? -0.08 : 0)
         .padding(PaeoniaSpacing.space4)
         // The photo's own frame, which the call's photo matches.
         .frame(width: Self.size, height: Self.size)

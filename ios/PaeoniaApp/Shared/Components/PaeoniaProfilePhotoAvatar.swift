@@ -8,12 +8,24 @@ struct PaeoniaProfilePhotoAvatar: View {
     let tint: Color
     let size: CGFloat
     private let profilePhotoProvider: any ProfilePhotoImageProviding
+    private let handoff: Handoff?
     @Environment(\.profilePhotoImageProvider) private var environmentPhotoProvider
 
-    @State private var profileImage: UIImage?
-    @State private var loadedScope: Scope?
+    @State private var photo: LoadedPhoto?
 
-    private struct Scope: Hashable {
+    /// Two windows can draw the same avatar in succession. Reuse the first
+    /// window's decoded image only for the same request and cache generation.
+    final class Handoff {
+        fileprivate var photo: LoadedPhoto?
+    }
+
+    fileprivate struct LoadedPhoto {
+        let scope: Scope
+        let generation: PurgeableImageCache.Generation
+        let image: UIImage
+    }
+
+    fileprivate struct Scope: Hashable {
         let mediaAssetID: UUID?
         let ownerID: UUID?
         let cacheID: UUID?
@@ -30,20 +42,25 @@ struct PaeoniaProfilePhotoAvatar: View {
         name: String,
         tint: Color,
         size: CGFloat,
-        profilePhotoProvider: (any ProfilePhotoImageProviding)? = nil
+        profilePhotoProvider: (any ProfilePhotoImageProviding)? = nil,
+        handoff: Handoff? = nil
     ) {
         self.mediaAssetID = mediaAssetID
         self.ownerID = ownerID
         self.name = name
         self.tint = tint
         self.size = size
+        self.handoff = handoff
         self.profilePhotoProvider = profilePhotoProvider
             ?? ProfilePhotoImageProviderFactory.shared
             ?? EmptyProfilePhotoImageProvider()
         // A photo shown before is in the first frame, with no initials in between.
         if let cached = PaeoniaImageMemoryCache.image(for: mediaAssetID, ownerID: ownerID) {
-            _profileImage = State(initialValue: cached)
-            _loadedScope = State(initialValue: scope)
+            _photo = State(initialValue: LoadedPhoto(
+                scope: scope, generation: PaeoniaImageMemoryCache.generation, image: cached))
+        } else if let previous = handoff?.photo,
+                  previous.scope == scope, previous.generation == PaeoniaImageMemoryCache.generation {
+            _photo = State(initialValue: previous)
         }
     }
 
@@ -54,8 +71,8 @@ struct PaeoniaProfilePhotoAvatar: View {
                 .fill(.paeoniaBackgroundSecondary)
                 .overlay(Circle().fill(tint.paeoniaShade(.subtle)))
 
-            if let profileImage, loadedScope == scope {
-                Image(uiImage: profileImage)
+            if let photo, photo.scope == scope {
+                Image(uiImage: photo.image)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
@@ -71,7 +88,7 @@ struct PaeoniaProfilePhotoAvatar: View {
         // The fetched photo fades in over the initials instead of snapping the
         // moment its download lands (cache hits resolve before the first frame,
         // so the common case still shows the photo immediately).
-        .animation(PaeoniaMotion.stateChange, value: profileImage != nil)
+        .animation(PaeoniaMotion.stateChange, value: photo != nil)
         .accessibilityLabel(Text(name))
         .task(id: scope) { await loadProfileImage() }
     }
@@ -86,10 +103,8 @@ struct PaeoniaProfilePhotoAvatar: View {
 
     private func loadProfileImage() async {
         let requested = scope
-        if loadedScope != requested {
-            profileImage = nil
-            loadedScope = nil
-        }
+        let generation = PaeoniaImageMemoryCache.generation
+        if photo?.scope != requested { photo = nil }
 
         // Initials show while a failed download is tried again.
         guard let image = await ProfilePhotoLoader.load(
@@ -99,9 +114,10 @@ struct PaeoniaProfilePhotoAvatar: View {
             return
         }
 
-        guard requested == scope else { return }
-        profileImage = image
-        loadedScope = requested
+        guard requested == scope, generation == PaeoniaImageMemoryCache.generation else { return }
+        let loaded = LoadedPhoto(scope: requested, generation: generation, image: image)
+        handoff?.photo = loaded
+        photo = loaded
     }
 
     static func initials(for name: String) -> String {

@@ -168,6 +168,34 @@ struct PartnerPresenceModelTests {
         #expect(harness.model.partnerHidesPresence)
     }
 
+    @Test func theLaunchAvatarRespectsTheLastSharingChoiceWithoutInventingPresence() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let visibility = PresenceAvatarVisibility(defaults: defaults)
+        let couple = UUID()
+        let first = PresenceHarness(avatarVisibility: visibility)
+        let task = first.start(coupleID: couple)
+        defer { task.cancel() }
+        try await first.until { first.model.reservesAvatarSpace }
+        #expect(first.model.partner == nil)
+        #expect(first.model.status == nil)
+        first.readings.yield(PartnerPresenceReading(showsPresence: true, partnerShowsPresence: false, partner: nil))
+        try await first.until { first.model.partner == .hidden }
+        task.cancel()
+        await task.value
+
+        let next = PresenceHarness(avatarVisibility: PresenceAvatarVisibility(defaults: defaults))
+        let restart = next.start(coupleID: couple)
+        defer { restart.cancel() }
+        try await next.until { next.gateway.openedLinks == 1 }
+        #expect(!next.model.reservesAvatarSpace)
+        #expect(!visibility.isHidden(for: UUID()))
+        next.readings.yield(both)
+        try await next.until { next.model.isShown }
+        #expect(!visibility.isHidden(for: couple))
+    }
+
     @Test func anExistingActivityStaysJoinableWithoutReplayingThePill() async throws {
         let harness = PresenceHarness()
         let task = harness.start()
@@ -259,14 +287,14 @@ private final class PresenceHarness {
     var readings: AsyncStream<PartnerPresenceReading?>.Continuation { gateway.continuation }
     var link: FakePresenceLink { gateway.links[max(gateway.openedLinks - 1, 0)] }
 
-    init(metDuration: Duration = .seconds(2)) {
+    init(metDuration: Duration = .seconds(2), avatarVisibility: PresenceAvatarVisibility? = nil) {
         gateway = FakePresenceGateway()
-        model = PartnerPresenceModel(gateway: gateway, metDuration: metDuration)
+        model = PartnerPresenceModel(gateway: gateway, avatarVisibility: avatarVisibility, metDuration: metDuration)
     }
 
-    func start() -> Task<Void, Never> {
+    func start(coupleID: UUID = UUID()) -> Task<Void, Never> {
         let model = model
-        return Task { await model.run(coupleID: UUID()) }
+        return Task { await model.run(coupleID: coupleID) }
     }
 
     func until(_ condition: () -> Bool) async throws {

@@ -55,6 +55,7 @@ final class CallOverlayModel {
 
     let center: CallCenter
     let presence: PartnerPresenceModel
+    let avatarPhoto = PaeoniaProfilePhotoAvatar.Handoff()
     var participants: DailyChallengeParticipants
     /// The top of the screen's bottom controls (`PaeoniaBannerBottomEdgeKey`), in global coordinates.
     var controlsTop: CGFloat?
