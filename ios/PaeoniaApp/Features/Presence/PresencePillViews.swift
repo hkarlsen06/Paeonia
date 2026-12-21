@@ -9,8 +9,10 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
     let faceEdge: HorizontalEdge
     /// `.bottom` when the glass grows up from the face's row, and `.top` when it grows down.
     let faceRow: VerticalAlignment
+    let faceScale: CGFloat
     let showsContent: Bool
     let expanded: Bool
+    let toolbarOffset: CGSize
     let rowDrag: RowDrag
     @ViewBuilder let content: Content
     @ViewBuilder let face: Face
@@ -30,19 +32,23 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
             Color.clear
                 .paeoniaGlassEffect(.regular.tint(tint).interactive(), in: Self.glass)
                 .callMorph(.background)
+                .padding(PresenceAvatar.outerSize.height * (1 - faceScale) / 2)
         }
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
     }
 
     private var row: some View {
-        HStack(alignment: faceRow, spacing: 0) {
-            if faceEdge == .leading { face }
+        // Scaling the entire island gives new text a moving origin as the glass
+        // grows. Only the face and its ring need to fit the toolbar.
+        let portrait = face.scaleEffect(faceScale)
+        return HStack(alignment: faceRow, spacing: 0) {
+            if faceEdge == .leading { portrait }
             if showsContent {
                 content
                     .frame(height: PresenceAvatar.outerSize.height)
                     .transition(reduceMotion ? .opacity : contentTransition)
             }
-            if faceEdge == .trailing { face }
+            if faceEdge == .trailing { portrait }
         }
     }
 
@@ -52,7 +58,7 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
     }
 
     private var contentTransition: AnyTransition {
-        AnyTransition(IslandReveal(faceEdge: faceEdge))
+        AnyTransition(IslandReveal(faceEdge: faceEdge, toolbarOffset: toolbarOffset))
     }
 }
 
@@ -60,6 +66,7 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
 /// or button shows outside the glass on the way.
 private struct IslandReveal: Transition {
     let faceEdge: HorizontalEdge
+    let toolbarOffset: CGSize
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         content
@@ -68,6 +75,7 @@ private struct IslandReveal: Transition {
                 IslandRevealShape(
                     progress: phase.isIdentity ? 1 : 0, faceEdge: faceEdge,
                     height: PresenceAvatar.outerSize.height)
+                    .offset(phase.isIdentity ? .zero : toolbarOffset)
             }
     }
 }

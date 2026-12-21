@@ -41,9 +41,8 @@ struct PresencePillLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let standard = overlay.placement(in: proxy)
-            let placement = usesToolbar ? standard.fittingToolbarAvatar() : standard
-            let result = position(in: placement)
+            let layout = avatarLayout(in: overlay.placement(in: proxy))
+            let placement = layout.placement
             ZStack {
                 if model.mode.isExpanded {
                     // The window takes every touch while the toolbar is open, so a tap beside it
@@ -61,7 +60,7 @@ struct PresencePillLayer: View {
                     }
                     // Tucked away, the avatar waits just past its edge, so it slides out of and
                     // back into the side of the screen, and comes out with a pull on the tab.
-                    pill(status, in: placement)
+                    pill(status, in: layout)
                         .accessibilityElement(children: .contain)
                         .accessibilityAddTraits(model.mode.isExpanded ? .isModal : [])
                         .accessibilityHidden(true, isEnabled: isTucked)
@@ -71,7 +70,7 @@ struct PresencePillLayer: View {
                 }
             }
             // It comes in from its edge, or fades in without motion.
-            .onChange(of: result, initial: true) { _, result in overlay.showAvatar(at: result) }
+            .onChange(of: layout.position, initial: true) { _, result in overlay.showAvatar(at: result) }
             .movingPartner(in: placement.layout, held: isDragging, reduceMotion: reduceMotion)
             .offset(x: hasEntered || reduceMotion ? 0 : pastEdge(overlay.spot.edge, in: placement))
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
@@ -121,9 +120,40 @@ struct PresencePillLayer: View {
 // MARK: - The avatar, its notice and its toolbar
 
 extension PresencePillLayer {
-    // Keep the toolbar buttons in place while a wider notice or card opens below them.
-    private var usesToolbar: Bool {
-        overlay.toolbarAvatarEdge != nil && !model.mode.isExpanded && model.status?.callout == nil
+    private struct AvatarLayout {
+        let placement: CallBubblePlacement
+        let position: PartnerPosition
+        let anchor: PartnerPosition
+        var toolbarOffset: CGSize = .zero
+
+        // Move the compact face within the layout, leaving the coordinate
+        // space that the buttons and readings appear in stationary.
+        var insets: EdgeInsets {
+            let dx = position.center.x - anchor.center.x
+            let dy = position.center.y - anchor.center.y
+            return EdgeInsets(top: dy, leading: dx, bottom: -dy, trailing: -dx)
+        }
+    }
+
+    /// The open card's spot anchors the layout even when the avatar is in the toolbar.
+    private func avatarLayout(in standard: CallBubblePlacement) -> AvatarLayout {
+        let floating = position(in: standard)
+        let normal = AvatarLayout(placement: standard, position: floating, anchor: floating)
+        guard overlay.toolbarAvatarEdge != nil, model.status?.callout == nil else {
+            return normal
+        }
+        let compact = standard.fittingToolbarAvatar()
+        guard compact.toolbarAvatar != nil else { return normal }
+        let docked = position(in: compact)
+        var layout = model.mode.isExpanded ? normal
+            : AvatarLayout(placement: compact, position: docked, anchor: floating)
+        // Reveal from the lower, outer corner of the toolbar glass. Its
+        // unscaled layout frame extends a little past that corner.
+        let inset = PresenceAvatar.outerSize.height * (1 - docked.scale) / 2
+        layout.toolbarOffset = CGSize(
+            width: docked.center.x - floating.center.x + (docked.edge == .leading ? inset : -inset),
+            height: docked.center.y - floating.center.y - inset)
+        return layout
     }
 
     func position(in placement: CallBubblePlacement) -> PartnerPosition {
@@ -153,15 +183,15 @@ extension PresencePillLayer {
 
     /// A new activity briefly appears below the avatar, or above it near the bottom of the screen.
     /// A notice or the buttons widen the capsule toward the middle of the screen.
-    private func pill(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
-        let result = position(in: placement)
+    private func pill(_ status: PresencePillStatus, in layout: AvatarLayout) -> some View {
+        let placement = layout.placement
+        let result = layout.position
         let spot = result.spot
         let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
         let rowHeight = PresenceAvatar.outerSize.height
         let downward = placement.growsDownward(fromY: center.y, rowHeight: rowHeight)
         let content = islandContent(status)
         let usePortrait = overlay.playerOpensCard && overlay.portraitDrag == nil
-        let island = island(status, in: placement, spot: spot, content: content)
         let anchor = PresencePlacePill.AvatarAnchor(edge: spot.edge, belowFace: downward, faceScale: result.scale)
         let placePill = content == .none ? placePill(status, avatar: usePortrait ? nil : anchor) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
@@ -178,7 +208,7 @@ extension PresencePillLayer {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 } else {
-                    island.scaleEffect(result.scale)
+                    island(status, in: layout, content: content)
                 }
                 if usePortrait, spot.isLeading, let placePill { placePill }
             }
@@ -187,16 +217,16 @@ extension PresencePillLayer {
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillWidth = $0 }
-        .placed(at: spot, rowHeight: rowHeight, in: placement)
+        .padding(layout.insets)
+        .placed(at: layout.anchor.spot, rowHeight: rowHeight, in: placement)
         .offset(overlay.portraitDrag ?? dragOffset)
         .offset(tuckOffset(in: placement))
         .allowsHitTesting(!isTucked)
     }
 
-    private func island(
-        _ status: PresencePillStatus, in placement: CallBubblePlacement, spot: CallBubbleSpot,
-        content: IslandContent
-    ) -> some View {
+    private func island(_ status: PresencePillStatus, in layout: AvatarLayout, content: IslandContent) -> some View {
+        let placement = layout.placement
+        let spot = layout.position.spot
         let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
         let rowHeight = PresenceAvatar.outerSize.height
         let downward = placement.growsDownward(fromY: center.y, rowHeight: rowHeight)
@@ -204,7 +234,8 @@ extension PresencePillLayer {
         let room = (downward ? placement.area.maxY - center.y : center.y - placement.area.minY) - rowHeight / 2
         let width = placement.area.width / 2 + abs(center.x - placement.area.midX) + rowHeight / 2
         return PresenceIsland(
-            faceEdge: spot.edge, faceRow: downward ? .top : .bottom, showsContent: content != .none, expanded: expanded,
+            faceEdge: spot.edge, faceRow: downward ? .top : .bottom, faceScale: layout.position.scale,
+            showsContent: content != .none, expanded: expanded, toolbarOffset: layout.toolbarOffset,
             rowDrag: drag(in: placement, holding: .centered)) {
             islandContent(content, width: width - rowHeight)
         } face: {
@@ -216,7 +247,8 @@ extension PresencePillLayer {
                     partnerName: partnerName, status: partnerStatus, presence: status,
                     downward: downward, room: room, open: content.showsActions ? { open($0) } : nil)
                     .transition(reduceMotion ? .opacity : AnyTransition(
-                        PresenceStatusReveal(faceEdge: spot.edge, downward: downward)))
+                        PresenceStatusReveal(
+                            faceEdge: spot.edge, downward: downward, toolbarOffset: layout.toolbarOffset)))
             }
         }
         .frame(width: expanded ? min(width, PresenceStatusPanel.width) : nil)

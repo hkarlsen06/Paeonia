@@ -125,15 +125,24 @@ struct PresenceStatusPanel: View {
 struct PresenceStatusReveal: Transition {
     let faceEdge: HorizontalEdge
     let downward: Bool
+    let toolbarOffset: CGSize
 
     func body(content: Content, phase: TransitionPhase) -> some View {
+        let radius = PresenceAvatar.outerSize.height / 2
         content
             .opacity(phase.isIdentity ? 1 : 0)
             .mask {
-                Rectangle()
-                    .scaleEffect(
-                        phase.isIdentity ? 1 : 0,
-                        anchor: UnitPoint(x: faceEdge == .leading ? 0 : 1, y: downward ? 0 : 1))
+                // The edge against the action row is straight. The opposite
+                // corners follow the rounded end of the glass in either direction.
+                UnevenRoundedRectangle(
+                    topLeadingRadius: downward ? 0 : radius, bottomLeadingRadius: downward ? radius : 0,
+                    bottomTrailingRadius: downward ? radius : 0, topTrailingRadius: downward ? 0 : radius,
+                    style: .circular
+                )
+                .scaleEffect(
+                    phase.isIdentity ? 1 : 0,
+                    anchor: UnitPoint(x: faceEdge == .leading ? 0 : 1, y: downward ? 0 : 1))
+                .offset(phase.isIdentity ? .zero : toolbarOffset)
             }
     }
 }
