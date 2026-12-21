@@ -32,7 +32,10 @@ final class PartnerPresenceModel {
     var viewer = PresenceViewerPlace() {
         didSet {
             if isRunning, isHere, confirmedShowsPresence, viewer.isDrawing != oldValue.isDrawing { enqueueInApp(true) }
-            if viewer.place != oldValue.place { sendOwnPresence() }
+            if viewer.place != oldValue.place {
+                clearActivityPill()
+                sendOwnPresence()
+            }
             dropNoticesAboutTheScreen()
             followTogether(isNews: isFollowingLive)
         }
@@ -52,6 +55,7 @@ final class PartnerPresenceModel {
             guard isRunning, isHere != oldValue else { return }
             sendOwnPresence()
             if !isHere {
+                clearActivityPill()
                 leaveRoom()
             } else if confirmedShowsPresence {
                 enqueueInApp(true)
@@ -66,6 +70,7 @@ final class PartnerPresenceModel {
     /// The call that shows in the avatar's place. The call overlay keeps it current.
     var callCover = PresenceCallCover.none {
         didSet {
+            if callCover != .none { clearActivityPill() }
             if callCover == .none || (callCover == .small && callNotice?.isFullScreenOnly == true) {
                 setCallNotice(nil)
             }
@@ -128,6 +133,8 @@ final class PartnerPresenceModel {
     private var noticeTask: Task<Void, Never>?
     private var callNoticeTask: Task<Void, Never>?
     private var metTask: Task<Void, Never>?
+    @ObservationIgnored private var activityTask: Task<Void, Never>?
+    private var showsActivityPill = false
     /// The partner is where this person is, as `hasJustMet` last saw it.
     private var isTogether = false
     /// The newest presence write. The next one waits for it, so a leave sent after a heartbeat
@@ -176,6 +183,7 @@ final class PartnerPresenceModel {
     var status: PresencePillStatus? {
         var status = PresencePillStatus(partner: partner, notice: mode.shownNotice, viewer: viewer)
         status?.hasJustMet = hasJustMet
+        status?.showsActivityPill = showsActivityPill
         return status
     }
 
@@ -227,6 +235,7 @@ final class PartnerPresenceModel {
         currentRun = run
         isRunning = true
         isFollowingLive = false
+        clearActivityPill()
         connectRelay(coupleID: coupleID)
         defer {
             heartbeat.cancel()
@@ -234,6 +243,7 @@ final class PartnerPresenceModel {
             if currentRun == run {
                 currentRun = nil
                 isRunning = false
+                clearActivityPill()
                 leaveRoom()
                 disconnectRelay()
                 isReadingLive = false
@@ -422,9 +432,8 @@ final class PartnerPresenceModel {
             choose(pill.chosen.keepingNotice { $0.isTrue(of: next) })
             if let callNotice, !callNotice.isTrue(of: next) { setCallNotice(nil) }
         }
-        guard isNews else { return }
-        if case .here = previous, case .away = next { receive(.leftApp) }
-        if let presence = next.presence { partnerMoved(from: previous?.presence, to: presence) }
+        followActivity(from: previous, isNews: isNews)
+        if isNews, case .here = previous, case .away = next { receive(.leftApp) }
     }
 
     /// Wakes the model when a partner socket's grace runs out, or the wait for one to report ends.
@@ -495,6 +504,7 @@ final class PartnerPresenceModel {
     /// while it is put away starts its time when it shows.
     private func show(_ next: PresencePill) {
         guard next != pill else { return }
+        clearActivityPill()
         if let notice = next.mode.shownNotice, notice != mode.shownNotice {
             noticeTask?.cancel()
             noticeTask = expire(notice)
@@ -636,13 +646,40 @@ extension PartnerPresenceModel {
 }
 
 private extension PartnerPresenceModel {
-    /// The game chat the partner just opened.
-    func partnerMoved(from before: PartnerPresence?, to partner: PartnerPresence) {
-        guard partner.place != before?.place else { return }
-        if case let .chat(.game(game)) = partner.place {
+    /// Only a live move can start the label. A first reading, a refresh of the
+    /// same place or a move on this phone never replays it.
+    func followActivity(from previous: PartnerState?, isNews: Bool) {
+        let place = partner?.presence?.place
+        guard place != previous?.presence?.place else {
+            if status?.callout != nil { clearActivityPill() }
+            return
+        }
+        clearActivityPill()
+        guard isNews, let place else { return }
+        if case let .chat(.game(game)) = place {
             partnerOpenedGameChat = PartnerGameChatOpen(
                 kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
+            if viewer.gameChat == game { return } // The chat already peeks up over the board.
         }
+        // The first precise report can follow an online reading without a place.
+        guard previous?.presence?.place != nil, isHere, hasLaunched, callCover == .none,
+              case .avatar = mode, status?.callout == nil,
+              place != viewer.place, place.activitySymbol != nil else { return }
+        let sleep = sleep
+        activityTask = Task { [weak self] in
+            try? await sleep(.seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.showsActivityPill = true
+            try? await sleep(.seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.showsActivityPill = false
+        }
+    }
+
+    func clearActivityPill() {
+        activityTask?.cancel()
+        activityTask = nil
+        if showsActivityPill { showsActivityPill = false }
     }
 
     /// Notes whether the partner is where this person is. Meeting there, as news, shows "Here with

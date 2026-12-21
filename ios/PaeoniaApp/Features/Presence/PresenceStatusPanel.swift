@@ -41,7 +41,7 @@ struct PresenceStatusPanel: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             if downward { Divider() }
             heading
-            if let place = presence.pill, let open { join(place, open: open) }
+            if let place = presence.joinablePlace, let open { join(place, open: open) }
             if summary.clock != nil || summary.hasBadge {
                 Divider()
                 PresenceStatusReadings(status: status, summary: summary, now: now)
@@ -59,7 +59,7 @@ struct PresenceStatusPanel: View {
                     Text(verbatim: partnerName)
                         .font(PaeoniaTypography.title)
                 }
-                if presence.pill == nil || open == nil {
+                if presence.joinablePlace == nil || open == nil {
                     caption
                         .font(.footnote)
                         .foregroundStyle(.paeoniaTextSecondary)
@@ -79,7 +79,7 @@ struct PresenceStatusPanel: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, -PaeoniaSpacing.space8)
-                .padding(.vertical, presence.pill == nil ? 0 : -PaeoniaSpacing.space8)
+                .padding(.vertical, presence.joinablePlace == nil ? 0 : -PaeoniaSpacing.space8)
                 .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
                 .accessibilityIdentifier("presence.status.details")
             }
@@ -91,7 +91,7 @@ struct PresenceStatusPanel: View {
             return Text(.durationOffset(to: awaySince), format: PresenceAgeStyle.away)
         }
         if let place = presence.presence?.place {
-            return Text(presence.pill == nil ? .presenceStatusWithYou : place.status)
+            return Text(presence.joinablePlace == nil ? .presenceStatusWithYou : place.status)
         }
         return Text(verbatim: presence.headline)
     }
@@ -156,7 +156,7 @@ private struct PanelHeight: Layout {
 
 /// Presence and availability are distinct. A person can be busy while they are here or away.
 struct PresenceAvailability: ViewModifier {
-    let isAway: Bool
+    let partner: PartnerPresence?
     let unreadChats: Int
     let showsActions: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -189,12 +189,25 @@ struct PresenceAvailability: ViewModifier {
     }
 
     private func indicator(isBusy: Bool) -> some View {
-        Image(systemName: isBusy ? "minus.circle.fill" : isAway ? "circle" : "circle.fill")
-            .accessibilityHidden(true)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(isBusy ? Color.paeoniaWarning : isAway ? .paeoniaTextSecondary : .paeoniaPresence)
-            .padding(PaeoniaSpacing.space2)
-            .background(.paeoniaBackgroundPrimary, in: Circle())
-            .allowsHitTesting(false)
+        let symbol = isBusy ? nil : partner?.place?.activitySymbol
+        let offset = symbol == nil ? 0 : PaeoniaSpacing.space4 + PaeoniaSpacing.space2
+        return Group {
+            if let symbol {
+                Image(systemName: symbol)
+                    .foregroundStyle(.paeoniaTextInverse)
+                    .frame(width: PaeoniaSpacing.space24, height: PaeoniaSpacing.space24)
+                    .background(.paeoniaPresence, in: Circle())
+            } else {
+                let away = partner == nil
+                Image(systemName: isBusy ? "minus.circle.fill" : away ? "circle" : "circle.fill")
+                    .foregroundStyle(isBusy ? Color.paeoniaWarning : away ? .paeoniaTextSecondary : .paeoniaPresence)
+            }
+        }
+        .font(.system(size: 12, weight: .bold))
+        .padding(PaeoniaSpacing.space2)
+        .background(.paeoniaBackgroundPrimary, in: Circle())
+        .offset(x: offset, y: offset)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }

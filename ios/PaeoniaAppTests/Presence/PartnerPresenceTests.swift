@@ -168,17 +168,19 @@ struct PartnerPresenceModelTests {
         #expect(harness.model.partnerHidesPresence)
     }
 
-    @Test func thePillNamesWhereThePartnerIsUnlessThisPersonIsThere() async throws {
+    @Test func anExistingActivityStaysJoinableWithoutReplayingThePill() async throws {
         let harness = PresenceHarness()
         let task = harness.start()
         defer { task.cancel() }
         harness.readings.yield(reading(PartnerPresence(place: .game(.connectFour))))
-        try await harness.until { harness.model.status?.pill == .game(.connectFour) }
+        try await harness.until { harness.model.status?.joinablePlace == .game(.connectFour) }
+        #expect(harness.model.status?.pill == nil)
 
         harness.model.viewer.place = .game(.connectFour)
-        #expect(harness.model.status?.pill == nil)
+        #expect(harness.model.status?.joinablePlace == nil)
         harness.model.viewer.place = .tab(.games)
-        #expect(harness.model.status?.pill == .game(.connectFour))
+        #expect(harness.model.status?.joinablePlace == .game(.connectFour))
+        #expect(harness.model.status?.pill == nil)
     }
 
     /// The pill says "Here with you" a moment as the partner arrives, but not for a partner who
@@ -192,7 +194,8 @@ struct PartnerPresenceModelTests {
         #expect(harness.model.status?.hasJustMet == false)
 
         harness.readings.yield(reading(PartnerPresence(place: .tab(.games))))
-        try await harness.until { harness.model.status?.pill == .tab(.games) }
+        try await harness.until { harness.model.status?.joinablePlace == .tab(.games) }
+        #expect(harness.model.status?.pill == nil)
         harness.readings.yield(reading(PartnerPresence(place: .tab(.us))))
         try await harness.until { harness.model.status?.hasJustMet == true }
         try await harness.until { harness.model.status?.hasJustMet == false }

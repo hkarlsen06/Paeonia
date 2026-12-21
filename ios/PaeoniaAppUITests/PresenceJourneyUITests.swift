@@ -1,23 +1,20 @@
 import XCTest
 
-/// The partner's avatar through the real root, with a partner who stays in a game. The pill under
-/// the avatar names the game. A tap on the avatar opens the status card, and Message slides "Just us" over
-/// Us without a switch of tab. A tap on the pill opens the partner's game, where the pill goes away.
+/// Join from a live activity change or the avatar's status card through the real root.
 final class PresenceJourneyUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
     @MainActor
-    func testAvatarOpensJustUsAndThePillOpensThePartnersGame() throws {
+    func testAvatarOpensJustUsAndTheCardStillOpensThePartnersGame() throws {
         let app = launch(scenario: "local-flow-presence")
 
         let avatar = app.descendants(matching: .any)["presence.avatar"].firstMatch
         XCTAssertTrue(avatar.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(avatar.label.contains("Mind Meld"), avatar.label)
         let pill = app.buttons["presence.pill"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(pill.label.contains("Mind Meld"), pill.label)
+        XCTAssertFalse(pill.exists, app.debugDescription)
         XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
         avatar.tap()
 
@@ -33,22 +30,42 @@ final class PresenceJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["chat.slideOver.back"].exists, app.debugDescription)
         attach(app, named: "Just us slid over Us")
 
-        XCTAssertTrue(pill.waitForExistence(timeout: 5), app.debugDescription)
-        pill.tap()
+        XCTAssertFalse(pill.exists, app.debugDescription)
+        avatar.tap()
+        let join = app.buttons["presence.status.join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 5), app.debugDescription)
+        join.tap()
 
         let tutorial = app.buttons["games.tutorial.next"]
         for _ in 0..<3 where tutorial.waitForExistence(timeout: 1) { tutorial.tap() }
         XCTAssertTrue(app.textFields["mindMeld.field"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5), app.debugDescription)
-        attach(app, named: "Mind Meld opened from the pill")
+        attach(app, named: "Mind Meld opened from the status card over Just us")
+    }
+
+    @MainActor
+    func testTapTheBriefActivityToJoinTheGame() {
+        let app = launch(scenario: "local-flow-presence-activity")
+        let pill = app.buttons["presence.pill"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(pill.label.contains("Mind Meld"), pill.label)
+        pill.tap()
+        let tutorial = app.buttons["games.tutorial.next"]
+        for _ in 0..<3 where tutorial.waitForExistence(timeout: 1) { tutorial.tap() }
+        XCTAssertTrue(app.textFields["mindMeld.field"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5), app.debugDescription)
     }
 
     @MainActor
     func testOneTapOpensPartnerStatusAndAnotherClosesItBeforeJoiningTheGame() throws {
-        let app = launch(scenario: "local-flow-presence")
+        let app = launch(scenario: "local-flow-presence-activity")
         let elements = app.descendants(matching: .any)
         let avatar = elements["presence.avatar"].firstMatch
+        let pill = app.buttons["presence.pill"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(avatar.label.contains("Mind Meld"), avatar.label)
         XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 30), app.debugDescription)
         avatar.tap()
 

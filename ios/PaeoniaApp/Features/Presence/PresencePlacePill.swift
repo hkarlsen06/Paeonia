@@ -20,10 +20,17 @@ struct PresencePlacePill: View {
     /// Where the pill gets less width than its words need, the icon keeps the first line and the rest
     /// wraps under it.
     var wraps = false
+    /// Only a label above or below the floating avatar points to it.
+    var avatar: AvatarAnchor?
 
-    /// The clear room above and below the capsule that makes a one-line pill's tap target 44 points tall,
-    /// the smallest Apple's guidelines allow. Every pill has exactly this much, so whatever lines one up
-    /// lines up its capsule.
+    nonisolated struct AvatarAnchor {
+        let edge: HorizontalEdge
+        let belowFace: Bool
+        let faceScale: CGFloat
+    }
+
+    /// The margins give a one-line label a 44-point tap target. The floating avatar's
+    /// label uses some of that room for the curve toward the face.
     nonisolated static let tapMargin: CGFloat = 8
     /// The capsule's height under the floating picture.
     nonisolated static let height: CGFloat = 28
@@ -42,8 +49,10 @@ struct PresencePlacePill: View {
         .accessibilityIdentifier("presence.pill")
     }
 
+    @ViewBuilder
     private var label: some View {
-        lines
+        let glass = Glass.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)).interactive(open != nil)
+        let text = lines
             // The inset one line gets from the pill's height, so wrapped words keep it too.
             .padding(.vertical, (PaeoniaSpacing.space4 + PaeoniaSpacing.space2) * scale)
             // An icon has no backing of its own, so it needs room from the capsule's round end too, less
@@ -51,13 +60,25 @@ struct PresencePlacePill: View {
             .padding(.leading, (hasIcon ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) * scale)
             .padding(.trailing, PaeoniaSpacing.space12 * scale)
             .frame(minHeight: Self.height * scale)
-            // As round as a one-line capsule, so a wrapped pill keeps its ends.
-            .paeoniaGlassEffect(
-                .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)).interactive(open != nil),
-                in: .rect(cornerRadius: Self.height * scale / 2)
-            )
-            .padding(.vertical, Self.tapMargin)
-            .contentShape(.rect)
+        if let avatar {
+            // The toolbar scales the face inside its row. Move the glass toward the
+            // visible face while keeping the entire 44-point tap target.
+            let halfRow = PresenceAvatar.outerSize.height / 2
+            let inset = halfRow * (1 - avatar.faceScale)
+            let near: Edge.Set = avatar.belowFace ? .top : .bottom
+            let far: Edge.Set = avatar.belowFace ? .bottom : .top
+            text
+                .padding(near, ActivityBubble.rise)
+                .paeoniaGlassEffect(glass, in: ActivityBubble(avatar: avatar, halfRow: halfRow))
+                .padding(near, Self.tapMargin - ActivityBubble.rise - inset)
+                .padding(far, Self.tapMargin + inset)
+                .contentShape(.rect)
+        } else {
+            text
+                .paeoniaGlassEffect(glass, in: .rect(cornerRadius: Self.height * scale / 2))
+                .padding(.vertical, Self.tapMargin)
+                .contentShape(.rect)
+        }
     }
 
     /// One line, or where it wraps, as many words as fit beside the icon and the rest under them. One
@@ -130,6 +151,37 @@ struct PresencePlacePill: View {
         case .notInApp:
             EmptyView()
         }
+    }
+}
+
+/// A soft rise centered on the face, even when the label is much wider.
+private nonisolated struct ActivityBubble: Shape {
+    static let rise = PresencePlacePill.tapMargin - PaeoniaSpacing.space2
+    let avatar: PresencePlacePill.AvatarAnchor
+    let halfRow: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let edge: CGRectEdge = avatar.belowFace ? .minYEdge : .maxYEdge
+        let body = rect.divided(atDistance: Self.rise, from: edge).remainder
+        let radius = PresencePlacePill.height / 2
+        let capsule = Path(roundedRect: body, cornerRadius: radius, style: .continuous)
+        let offset = min(halfRow, rect.width / 2)
+        let halfWidth = min(PaeoniaSpacing.space12, offset - radius)
+        guard halfWidth > 0 else { return capsule }
+        let x = avatar.edge == .leading ? rect.minX + offset : rect.maxX - offset
+        let base = avatar.belowFace ? body.minY : body.maxY
+        let tip = avatar.belowFace ? rect.minY : rect.maxY
+        var curve = Path()
+        curve.move(to: CGPoint(x: x - halfWidth, y: base))
+        curve.addCurve(to: CGPoint(x: x, y: tip),
+                       control1: CGPoint(x: x - halfWidth / 2, y: base),
+                       control2: CGPoint(x: x - halfWidth / 3, y: tip))
+        curve.addCurve(to: CGPoint(x: x + halfWidth, y: base),
+                       control1: CGPoint(x: x + halfWidth / 3, y: tip),
+                       control2: CGPoint(x: x + halfWidth / 2, y: base))
+        curve.addLine(to: CGPoint(x: x, y: body.midY))
+        curve.closeSubpath()
+        return capsule.union(curve)
     }
 }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Where a person is in Paeonia, as their phone tells the partner's phone over the relay
-/// (`PresenceRelayMessage`). The pill under the partner's avatar names it, and a tap goes there.
+/// (`PresenceRelayMessage`). The partner can join them from the avatar's status card.
 /// A screen the partner could not follow into, or one that would give a surprise away, such as a
 /// letter being written, counts as its tab. A new place also joins `MainTabView.presencePlace`.
 nonisolated enum AppPlace: Codable, Hashable, Sendable {
@@ -19,6 +19,18 @@ nonisolated enum AppPlace: Codable, Hashable, Sendable {
     case todaysQuestion
     /// The full call screen.
     case call
+
+    /// A small symbol in the online dot. Browsing tabs stays quiet.
+    var activitySymbol: String? {
+        switch self {
+        case .tab, .call: nil
+        case .game: "gamecontroller.fill"
+        case .drawing: "pencil"
+        case .chat: "bubble.left.fill"
+        case .memory: "photo.fill"
+        case .topic, .round, .todaysQuestion: "questionmark"
+        }
+    }
 
     /// The game open here, with or without its chat over the board.
     var game: GameKind? {
@@ -231,9 +243,11 @@ nonisolated struct PresencePillStatus: Equatable, Sendable {
     var presence: PartnerPresence?
     /// When the partner left, while they are away.
     var awaySince: Date?
-    /// The place the pill under the face names. Nil while the partner is where this person is, or
-    /// away, or nobody knows where they are.
-    var pill: AppPlace?
+    /// The status card and VoiceOver keep this destination after the label fades.
+    var joinablePlace: AppPlace?
+    /// The temporary shortcut beside the avatar.
+    var showsActivityPill = false
+    var pill: AppPlace? { showsActivityPill ? joinablePlace : nil }
     /// The partner just got to where this person is, so the pill says "Here with you" for a moment.
     var hasJustMet = false
 
@@ -245,7 +259,7 @@ nonisolated struct PresencePillStatus: Equatable, Sendable {
         switch partner {
         case let .here(presence):
             self.presence = presence
-            pill = presence.place.flatMap { $0 == viewer.place ? nil : $0 }
+            joinablePlace = presence.place.flatMap { $0 == viewer.place ? nil : $0 }
             callout = presence.typing.flatMap { $0 == viewer.visibleChat ? nil : .typing($0) }
         case let .away(since):
             awaySince = since

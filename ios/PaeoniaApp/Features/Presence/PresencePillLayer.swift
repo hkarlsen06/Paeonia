@@ -151,10 +151,8 @@ extension PresencePillLayer {
         model.untuck()
     }
 
-    /// The avatar's capsule against its edge, with the pill that says where the partner is under it,
-    /// or over it near the bottom of the screen. A notice or the buttons widen the capsule toward the
-    /// middle of the screen, and the face stays where it is. The pill waits while they show, because
-    /// the toolbar says the place too.
+    /// A new activity briefly appears below the avatar, or above it near the bottom of the screen.
+    /// A notice or the buttons widen the capsule toward the middle of the screen.
     private func pill(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
         let result = position(in: placement)
         let spot = result.spot
@@ -164,7 +162,8 @@ extension PresencePillLayer {
         let content = islandContent(status)
         let usePortrait = overlay.playerOpensCard && overlay.portraitDrag == nil
         let island = island(status, in: placement, spot: spot, content: content)
-        let placePill = content == .none ? placePill(status) : nil
+        let anchor = PresencePlacePill.AvatarAnchor(edge: spot.edge, belowFace: downward, faceScale: result.scale)
+        let placePill = content == .none ? placePill(status, avatar: usePortrait ? nil : anchor) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
             if !downward, !usePortrait, let placePill { placePill }
             HStack(spacing: PaeoniaSpacing.space8) {
@@ -175,7 +174,7 @@ extension PresencePillLayer {
                     Color.clear
                         .frame(width: rowHeight, height: rowHeight)
                         .modifier(PresenceAvailability(
-                            isAway: status.isAway, unreadChats: model.unreadChats.count, showsActions: false))
+                            partner: status.presence, unreadChats: model.unreadChats.count, showsActions: false))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 } else {
@@ -210,7 +209,7 @@ extension PresencePillLayer {
             islandContent(content, width: width - rowHeight)
         } face: {
             face(status, in: placement, room: room).modifier(PresenceAvailability(
-                isAway: status.isAway, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
+                partner: status.presence, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
         } details: {
             if expanded, let partnerStatus {
                 PresenceStatusPanel(
@@ -227,13 +226,11 @@ extension PresencePillLayer {
         tuckedEdge != nil
     }
 
-    /// Where the partner is, while it is not where this person is. A tap goes there, unless a sheet
-    /// over the app holds unsaved work, which nothing here may close. Just after the two meet, it
-    /// says so before it goes.
-    private func placePill(_ status: PresencePillStatus) -> AnyView? {
+    /// A tap joins the partner unless an editor holds unsaved work.
+    private func placePill(_ status: PresencePillStatus, avatar: PresencePlacePill.AvatarAnchor?) -> AnyView? {
         if status.hasJustMet {
             return AnyView(
-                PresencePlacePill(content: .withYou, wraps: dynamicTypeSize.isAccessibilitySize)
+                PresencePlacePill(content: .withYou, wraps: dynamicTypeSize.isAccessibilitySize, avatar: avatar)
                     .transition(reduceMotion ? .opacity : .paeoniaPop)
             )
         }
@@ -243,9 +240,9 @@ extension PresencePillLayer {
             PresencePlacePill(
                 content: .place(place, title: title),
                 open: coversHoldUnsavedWork ? nil : { open(.place(place)) },
-                wraps: dynamicTypeSize.isAccessibilitySize
+                wraps: dynamicTypeSize.isAccessibilitySize, avatar: avatar
             )
-            .transition(reduceMotion ? .opacity : .paeoniaPop)
+            .transition(.opacity)
         )
     }
 
@@ -316,7 +313,7 @@ extension PresencePillLayer {
     private func face(
         _ status: PresencePillStatus, in placement: CallBubblePlacement, room: CGFloat
     ) -> some View {
-        let pill = coversHoldUnsavedWork ? nil : status.pill
+        let destination = coversHoldUnsavedWork ? nil : status.joinablePlace
         return PresenceAvatar(participants: overlay.participants, isAway: status.isAway)
             .contentShape(Circle())
             .onTapGesture { toggleCard(room: room) }
@@ -328,8 +325,8 @@ extension PresencePillLayer {
             .accessibilityAction { toggleCard(room: room) }
             .accessibilityAction(named: Text(.presenceActionTuck)) { model.tuck(position(in: placement).edge) }
             .accessibilityActions {
-                if let pill {
-                    Button(.presenceActionGoToPartner(partnerName)) { open(.place(pill)) }
+                if let destination {
+                    Button(.presenceActionGoToPartner(partnerName)) { open(.place(destination)) }
                 }
                 if !coversHoldUnsavedWork {
                     Button(.homePartnerStatusTitle(partnerName)) { open(.partnerStatus) }

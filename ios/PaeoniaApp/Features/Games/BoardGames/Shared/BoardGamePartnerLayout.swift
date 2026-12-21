@@ -120,8 +120,8 @@ struct BoardPartnerControl: ViewModifier {
                 }
                 .accessibilityActions {
                     let name = overlay.participants.partnerName
-                    if let pill = presence.status?.pill {
-                        Button(.presenceActionGoToPartner(name)) { presence.open(.place(pill)) }
+                    if let destination = presence.status?.joinablePlace {
+                        Button(.presenceActionGoToPartner(name)) { presence.open(.place(destination)) }
                     }
                     Button(.homePartnerStatusTitle(name)) { presence.open(.partnerStatus) }
                 }
@@ -138,7 +138,8 @@ struct BoardPartnerControl: ViewModifier {
         let busy = status?.reading?.partnerTalkStatus
         let badges = PresenceAvailability.spokenValue(
             busy: busy?.isBusy(at: .now) == true ? busy : nil, unreadChats: presence.unreadChats.count)
-        return Text(verbatim: [playerValue, badges].filter { !$0.isEmpty }.joined(separator: ", "))
+        let activity = presence.status?.joinablePlace.map { String(localized: $0.status) } ?? ""
+        return Text(verbatim: [playerValue, activity, badges].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     private func drag(_ overlay: CallOverlayModel) -> some Gesture {

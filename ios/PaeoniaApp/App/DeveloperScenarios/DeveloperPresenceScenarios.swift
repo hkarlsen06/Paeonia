@@ -9,7 +9,7 @@
       presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
       presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
-      presenceMemoryPhoto, localFlowPresence, localFlowMapStatus, localFlowPresenceGameChat,
+      presenceMemoryPhoto, localFlowPresence, localFlowPresenceActivity, localFlowMapStatus, localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
@@ -84,22 +84,22 @@
 
     static let presencePillGame = DeveloperScenario(
       "presence-pill-game", "Presence · Robin in Dots and Boxes",
-      "Robin is in Dots and Boxes, and the pill under the picture names it and goes there", .presence
+      "Robin is in Dots and Boxes. Tap the picture to see the game and join", .presence
     ) { _ in DeveloperPresenceFlow(partner: .at(.game(.dotsAndBoxes))) }
 
     static let presencePillDrawing = DeveloperScenario(
       "presence-pill-drawing", "Presence · Robin draws",
-      "Robin has your drawing open, and the pill under the picture names it and goes there", .presence
+      "Robin has your drawing open. Tap the picture to join", .presence
     ) { _ in DeveloperPresenceFlow(partner: .at(.drawing)) }
 
     static let presencePillRound = DeveloperScenario(
       "presence-pill-round", "Presence · Robin answers a topic",
-      "Robin is in a live topic round, and the pill under the picture says so and joins it", .presence
+      "Robin is in a live topic round. Tap the picture to join", .presence
     ) { _ in DeveloperPresenceFlow(partner: .at(.round(DeveloperTopicRoundFixture.round(for: .fresh)))) }
 
     static let presencePillTodaysQuestion = DeveloperScenario(
       "presence-pill-todays-question", "Presence · Robin answers today's question",
-      "Robin has today's question open, and the pill under the picture names it and goes there", .presence
+      "Robin has today's question open. Tap the picture to join", .presence
     ) { _ in DeveloperPresenceFlow(partner: .at(.todaysQuestion)) }
 
     static let presenceAway = DeveloperScenario(
@@ -142,9 +142,18 @@
 
     static let localFlowPresence = DeveloperScenario(
       "local-flow-presence", "Local flow · Robin in Mind Meld",
-      "Tap Robin's picture over Us, write in Just us from Message, and join Robin's game from the pill",
+      "Tap Robin's picture over Us, open Just us from Message, and join Robin's game from the status card",
       .localFlows
     ) { _ in DeveloperPresenceFlow(partner: .at(.game(.mindMeld)), noticeDuration: .seconds(5)) }
+
+    static let localFlowPresenceActivity = DeveloperScenario(
+      "local-flow-presence-activity", "Local flow · Robin opens Mind Meld",
+      "Robin moves from Games into Mind Meld. Join from the brief label or from the picture after it fades.",
+      .localFlows
+    ) { _ in
+      DeveloperPresenceFlow(
+        partner: .at(.tab(.games)), later: .at(.game(.mindMeld)), launchLink: "paeonia://memories")
+    }
 
     static let localFlowMapStatus = DeveloperScenario(
       "local-flow-map-status", "Local flow · Robin's status on the map",
