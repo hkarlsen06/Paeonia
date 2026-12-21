@@ -46,8 +46,7 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     /// The question opens within this time of the app being ready, or not at all, so a
     /// slow load never interrupts someone already using the app.
     static let window: Duration = .seconds(4)
-    /// How long a cold launch keeps the launch screen up for the question, once the app is
-    /// ready. It only spares quick phones and connections a flash of Home.
+    /// The whole cold-launch wait for Home, including creating a new day's question.
     static let launchScreenWait: Duration = .seconds(1)
 
     let visit: TodaysQuestionVisit
@@ -159,10 +158,13 @@ extension MainTabView {
                 releaseLaunchScreenIfDecided()
             }
             .onChange(of: isWaitingForHomeLayout) { releaseLaunchScreenIfDecided() }
-            .task(id: todaysQuestionVisit) {
-                guard case let .ready(since) = todaysQuestionVisit, launchScreenHold == .holding else { return }
-                try? await Task.sleep(until: since + TodaysQuestionCheck.launchScreenWait)
-                if !Task.isCancelled { releaseLaunchScreenIfDecided() }
+            .task {
+                guard launchScreenHold == .holding else { return }
+                do { try await Task.sleep(until: startHomeLayoutWait()) } catch { return }
+                // Also release Home if SwiftUI never presented the question's cover.
+                guard launchScreenHold == .holding else { return }
+                launchScreenGaveWay = true
+                launchScreenHold = .fading
             }
     }
 
@@ -207,13 +209,6 @@ extension MainTabView {
         if launchScreenHold == .holding { launchScreenHold = .fading }
     }
 
-    /// The launch screen goes to Home if the cover isn't up within a second, as when SwiftUI
-    /// drops a cover because something else is already presented.
-    private func releaseLaunchScreenIfCoverFails() async {
-        try? await Task.sleep(for: .seconds(1))
-        if launchScreenHold == .holding { launchScreenHold = .fading }
-    }
-
     /// Lets the tabs make their iPad pass (`passThroughTab`) once no launch screen covers them.
     var launchScreenCoversTabs: Bool {
         launchOverlayShowing || launchScreenHold == .holding
@@ -248,20 +243,17 @@ extension MainTabView {
         PresentingInPlace.begin { isAnswerFlowPresented = true }
         Task { await loadQuestionOpenedInPlace() }
         if curtain == .launchScreen {
-            // Never trap cold launch behind the launch screen for 20 seconds when a new
-            // couple day is slow to start in a tunnel. Fall back to Home after 2.5 s.
+            // The cover can outlive the tabs' view task. Give a new question only
+            // the time left before Home would have appeared.
+            let deadline = startHomeLayoutWait()
             Task {
-                try? await Task.sleep(for: .seconds(2.5))
-                guard isLoadingQuestionInPlace,
-                      dailyChallengeViewModel.snapshot.todayQuestion == nil,
+                do { try await Task.sleep(until: deadline) } catch { return }
+                guard dailyFlowEntrance == .inPlace(curtain: .launchScreen), curtainWaitsForQuestion,
                       isAnswerFlowPresented
                 else { return }
                 isLoadingQuestionInPlace = false
                 closeAnswerFlow()
             }
-        }
-        if launchScreenHold == .holding {
-            Task { await releaseLaunchScreenIfCoverFails() }
         }
     }
 
@@ -281,7 +273,7 @@ extension MainTabView {
         if model.homeCardState.kind == .noChallenge {
             await model.startToday()
         }
-        guard isAnswerFlowPresented else { return }
+        guard isLoadingQuestionInPlace, isAnswerFlowPresented else { return }
         switch model.homeCardState.kind {
         case .loading, .active:
             return
@@ -313,7 +305,9 @@ extension MainTabView {
                 && dailyChatQuestion == nil,
             openable: openableTodaysQuestion,
             isCardLoading: dailyChallengeViewModel.homeCardState.kind == .loading,
-            launchScreenGaveWay: launchScreenGaveWay
+            // A card can arrive after the deadline but before the timeout task runs.
+            launchScreenGaveWay: launchScreenGaveWay || (launchScreenHold == .holding
+                && homeLayoutDeadline.map { .now >= $0 } == true)
         )
     }
 

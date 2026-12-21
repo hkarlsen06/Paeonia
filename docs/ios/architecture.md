@@ -12,7 +12,7 @@ When two or more stored properties together say what stage something is in, such
 
 Keep the launch screen up until the first screen has a stable layout. Its view model exposes `isPresentationReady`. It turns true once every input that can change the first layout, offer, eligibility, entitlement, pairing or primary action has loaded or failed for good. The system and the app center the same mark. After a second `LaunchScreenCanvas` shows a spinner under it. The encryption check keeps the mark in place until the keys open or the person has a choice to make.
 
-On a cold launch, the tabs keep the mark over Home (`LaunchScreenHold`) while the question, visits, calendar and location load, for up to two seconds. During the first second, today's question can open in place of Home. The rest of the layout can finish behind it. Otherwise Home opens with the portraits in place and the map animates behind them. Map tiles and later updates never hold up launch.
+On a cold launch, the tabs keep the mark over Home (`LaunchScreenHold`) for up to one second while the question, visits, calendar and location load. Today's question can open in place of Home. Creating a new day's question shares that same deadline. Otherwise Home opens with the portraits in place and the map animates behind them. Map tiles and later updates never hold up launch.
 
 During a refresh, keep the last stable state on screen. Do not clear content, prices, trial, pairing, entitlement or invite state because a fetch started. Clearing an error banner does not make `isPresentationReady` false again.
 

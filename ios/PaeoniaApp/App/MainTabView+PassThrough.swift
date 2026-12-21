@@ -75,16 +75,24 @@ extension MainTabView {
             && milestoneViewModel.isPresentationReady && coupleDatesViewModel.hasLoaded
     }
 
-    /// Runs again each time `homeHasFirstLayout` changes. The wait's limit counts from the first run.
+    /// Start when the tabs can run their loads. Rebuilding a view or opening
+    /// the question keeps the same deadline.
+    func startHomeLayoutWait() -> ContinuousClock.Instant {
+        if let homeLayoutDeadline { return homeLayoutDeadline }
+        let limit = launchScreenHold == .holding ? TodaysQuestionCheck.launchScreenWait : .seconds(2)
+        let deadline = ContinuousClock.now + limit
+        homeLayoutDeadline = deadline
+        return deadline
+    }
+
+    /// A change of readiness can end the wait early, but it never restarts the clock.
     func settleHomeLayout() async {
         guard !isHomeLayoutSettled else { return }
         guard selection.wrappedValue == .us, !homeHasFirstLayout else {
             isHomeLayoutSettled = true
             return
         }
-        let deadline = homeLayoutDeadline ?? .now + .seconds(2)
-        homeLayoutDeadline = deadline
-        try? await Task.sleep(until: deadline)
+        try? await Task.sleep(until: startHomeLayoutWait())
         guard !Task.isCancelled else { return }
         isHomeLayoutSettled = true
     }
