@@ -22,7 +22,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// How wide the column of cards over the map's leading side is, on a wide iPad, where the
     /// map fills the screen. Nil puts the cards under the map, as on the phone.
     var cardsColumnWidth: CGFloat?
-    let leavesRoomForCards: Bool
     let gameLeft: Bool
     @Binding var mapIsVisible: Bool
     /// The bar's row, which places what the map shows in the bar, if anything, between its buttons.
@@ -191,7 +190,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
 
     /// The top and the cards, in the one scroll view.
     private func page(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
-        HomeMapPageLayout(fillHeight: reservesMapSpace ? screen.fillHeight : nil, reservesRows: leavesRoomForCards) {
+        HomeMapPageLayout(fillHeight: reservesMapSpace ? screen.fillHeight : nil) {
             top(couple, screen)
                 .onScrollVisibilityChange(threshold: 0.01) { visible in
                     if scrollingBarHeight != nil { scrollingBarHeight = topBarHeight }

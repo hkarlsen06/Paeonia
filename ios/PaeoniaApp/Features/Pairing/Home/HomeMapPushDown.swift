@@ -5,7 +5,6 @@ import SwiftUI
 /// first shrink the map and then grow it back.
 struct HomeMapPageLayout: Layout {
     let fillHeight: CGFloat?
-    let reservesRows: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.count == 2 else { return .zero }
@@ -22,14 +21,11 @@ struct HomeMapPageLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
         let column = ProposedViewSize(width: bounds.width, height: nil)
-        // Loading leaves spare space above the tiles. Once the real rows are
-        // known, only the map gets the remaining height.
-        let waiting = fillHeight != nil && reservesRows
-        let mapHeight = waiting ? subviews[0].sizeThatFits(column).height
-            : max(0, bounds.height - subviews[1].sizeThatFits(column).height)
-        let cards = ProposedViewSize(width: bounds.width, height: waiting ? max(0, bounds.height - mapHeight) : nil)
+        // Even on a slow launch the question's placeholder sizes the page like
+        // the real card. Spare room always belongs to the map.
+        let mapHeight = max(0, bounds.height - subviews[1].sizeThatFits(column).height)
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: mapHeight))
-        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + mapHeight), proposal: cards)
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + mapHeight), proposal: column)
     }
 
     /// Both guides travel through the same stack, so their difference is just the

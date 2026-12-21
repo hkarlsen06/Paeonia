@@ -16,8 +16,8 @@ struct HomeMapLibreView: UIViewRepresentable {
     let places: Places?
     let avatarSize: CGFloat
     var compass: PartnerCompass?
-    /// Where the avatars wait before the map shows, and where they land. The map then fades
-    /// in and carries them from one to the other (`HomeMapLibreView+Intro`). Nil skips the intro.
+    /// The opening and final framing points. Only a transition from the world
+    /// preview carries the portraits with the camera. Nil skips the intro.
     var introSpots: IntroSpots?
     /// The intro waits for this, so it plays where the person can see it.
     var canStartIntro = true

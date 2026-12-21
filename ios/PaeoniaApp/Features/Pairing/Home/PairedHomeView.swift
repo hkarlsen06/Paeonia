@@ -198,12 +198,6 @@ extension PairedHomeView {
         gameScroll = offset >= height || isOversized ? min(height, max(0, offset)) : 0
     }
 
-    /// Keep the map at its natural minimum and the tiles at the foot of the
-    /// screen until the rows between them have their first data.
-    private var leavesRoomForCards: Bool {
-        drawsOwnHeader && (dailyChallengeCardState.kind == .loading || visits?.hasLoaded == false)
-    }
-
     private var mapHeaderContent: some View {
         let cards = cardLayout
         let lead = cards.popUps.lead
@@ -221,7 +215,6 @@ extension PairedHomeView {
             onPromptCurrentLocation: onPromptCurrentLocation,
             onRefresh: onRefresh,
             cardsColumnWidth: mapCardsColumnWidth,
-            leavesRoomForCards: cards.leavesRoomForCards,
             gameLeft: gameLeft,
             mapIsVisible: $mapIsVisible
         ) { place in
@@ -242,7 +235,6 @@ extension PairedHomeView {
                 callPlanRow
                 milestoneAndWidget
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxHeight: cards.leavesRoomForCards ? .infinity : nil, alignment: .bottom)
             }
             // On the phone's map layout today's question sits on the page, with no card. Beside
             // the map on a wide iPad, the map would show through its words.
@@ -336,7 +328,6 @@ extension PairedHomeView {
     private var cardLayout: HomeCardLayout {
         HomeCardLayout(
             popUps: HomePopUpOrder(shownPopUps, whileReading: reading?.popUps),
-            leavesRoomForCards: leavesRoomForCards,
             unreadChats: unreadChats,
             mapNotice: HomeMapNotice.id(for: locationMapState),
             hasDeferredGift: deferredGift != nil,
@@ -367,7 +358,6 @@ private struct HomeReadingPosition {
 /// the height of a card even when the same set of cards is on screen.
 private struct HomeCardLayout: Equatable {
     let popUps: HomePopUpOrder
-    let leavesRoomForCards: Bool
     let unreadChats: [UnreadChatRow]
     let mapNotice: String
     let hasDeferredGift: Bool

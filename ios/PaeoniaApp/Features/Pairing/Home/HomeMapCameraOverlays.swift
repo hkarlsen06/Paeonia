@@ -55,8 +55,13 @@ struct HomeMapEndpointCache {
             }
             return flags.previewedMap ? waiting : landing
         }
-        guard let projection, projection.introProgress > 0 else { return waiting }
+        // On launch the map flies in behind the portraits. Only carry them
+        // along if they were already visible in the row before sharing began.
+        guard let projection, projection.introProgress > 0 else {
+            return (projection?.introFromPreview ?? flags.previewedMap) ? waiting : landing
+        }
         if projection.introProgress < 1 {
+            guard projection.introFromPreview else { return landing }
             return projection.points.duringIntro(
                 rawStart: projection.introStart,
                 waiting: waiting,

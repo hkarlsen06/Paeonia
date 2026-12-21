@@ -63,8 +63,7 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     let openable: Openable?
     /// The card has not read today's question yet.
     let isCardLoading: Bool
-    /// This cold launch's launch screen gave way to Home before the first opening could
-    /// open in its place. It doesn't open over a Home the person has seen.
+    /// This cold launch committed to showing Home, even if its cards are still settling.
     let launchScreenGaveWay: Bool
 
     func action(lastOpening: TodaysQuestionOpening?, now: ContinuousClock.Instant) -> Action {
@@ -116,10 +115,8 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     }
 }
 
-/// The copy of the launch screen the tabs keep over Home on a cold launch while today's
-/// question may still open in Home's place (`TodaysQuestionCheck.mayOpenInPlace`), so the
-/// launch screen goes straight to the question. It fades once the question's cover is over
-/// it, or to Home when the question won't open in time.
+/// Keep the launch screen until the question opens in place or Home has a layout to show.
+/// The question's opening window and the limit on waiting for Home run concurrently.
 enum LaunchScreenHold {
     case holding
     case fading
@@ -161,6 +158,7 @@ extension MainTabView {
             .onChange(of: todaysQuestionCheck, initial: true) {
                 releaseLaunchScreenIfDecided()
             }
+            .onChange(of: isWaitingForHomeLayout) { releaseLaunchScreenIfDecided() }
             .task(id: todaysQuestionVisit) {
                 guard case let .ready(since) = todaysQuestionVisit, launchScreenHold == .holding else { return }
                 try? await Task.sleep(until: since + TodaysQuestionCheck.launchScreenWait)
@@ -194,10 +192,12 @@ extension MainTabView {
         guard launchScreenHold == .holding, todaysQuestionVisit != .opened else { return }
         let lastOpening = identity.currentUserID.flatMap { todaysQuestionOpenings?.lastOpening(userID: $0) }
         // Without a signed-in user the question can't open.
-        if identity.currentUserID == nil || !todaysQuestionCheck.mayOpenInPlace(lastOpening: lastOpening, now: .now) {
-            launchScreenHold = .fading
-            launchScreenGaveWay = true
-        }
+        if todaysQuestionOpenings != nil, identity.currentUserID != nil,
+           todaysQuestionCheck.mayOpenInPlace(lastOpening: lastOpening, now: .now) { return }
+        // A slow calendar or map must not extend the question's one-second window.
+        launchScreenGaveWay = true
+        guard !isWaitingForHomeLayout || !todaysQuestionCheck.isHomeInFront else { return }
+        launchScreenHold = .fading
     }
 
     /// The answer flow's cover is up, over the tabs' copy of the launch screen. The copy fades
@@ -306,7 +306,7 @@ extension MainTabView {
         TodaysQuestionCheck(
             visit: todaysQuestionVisit,
             isAppReady: scenePhase == .active && launchContentRevealed && !AppLockModel.shared.isCovering,
-            isIntroComplete: launchIntroComplete,
+            isIntroComplete: launchIntroComplete && launchScreenHold == .done,
             isHomeInFront: selection.wrappedValue == .us && firstStepsLanding?.isPending != true
                 && !isModalOpen
                 && !widgetDrawingPresented.wrappedValue

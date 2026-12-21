@@ -1,10 +1,8 @@
 import MapLibre
 import SwiftUI
 
-/// When the map first shows, it fades in under the avatars and carries them from
-/// where they waited, side by side, to where they land. The avatars ride on the map points
-/// under their landing spots (`introAnchors`), so the camera starts with those points on the
-/// waiting spots, then zooms and turns to the framing.
+/// The map zooms and turns into place under the portraits. The side-by-side
+/// starting points frame the camera, even when the portraits start in place.
 extension HomeMapLibreView {
     static let introDuration: CFTimeInterval = 1.8
     /// The intro starts this long after the map appears even if its tiles have not loaded.

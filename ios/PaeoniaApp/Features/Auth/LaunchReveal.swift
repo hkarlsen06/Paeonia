@@ -18,10 +18,8 @@ extension EnvironmentValues {
     /// wait on this. Defaults to true so anything outside the cold launch behaves normally.
     @Entry var launchIntroComplete = true
 
-    /// True while the cold-launch overlay still covers the app or fades over it. The tabs
-    /// that mount under it keep their own copy of the launch screen for up to a second, while
-    /// today's question may still open in Home's place (`LaunchScreenHold`). Defaults to
-    /// false outside the cold launch.
+    /// True while the root's launch screen covers the app or fades over it. The tabs
+    /// keep a copy until they can show Home or today's question (`LaunchScreenHold`).
     @Entry var launchOverlayShowing = false
 }
 

@@ -279,9 +279,7 @@ struct MainTabView: View {
         self.actions = actions
         self.dependencies = dependencies
         self.todaysQuestionOpenings = todaysQuestionOpenings
-        _launchScreenHold = State(
-            initialValue: opensUnderLaunchScreen && todaysQuestionOpenings != nil ? .holding : .done
-        )
+        _launchScreenHold = State(initialValue: opensUnderLaunchScreen ? .holding : .done)
         _models = State(
             initialValue: MainTabModels(
                 dependencies: dependencies,

@@ -256,7 +256,8 @@
           ),
           // Past the first day with a saved card, for the `home-first-steps` scenarios.
           pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(firstSteps: scenario.firstStepsProgress),
-          todaysQuestionOpenings: scenario == .pairedHomeTodayOpens ? Self.todaysQuestionOpenings : nil
+          todaysQuestionOpenings: scenario == .pairedHomeTodayOpens ? Self.todaysQuestionOpenings : nil,
+          opensUnderLaunchScreen: scenario == .pairedHomeTodayOpens
         )
         .task { await prepareTabs() }
         .task {

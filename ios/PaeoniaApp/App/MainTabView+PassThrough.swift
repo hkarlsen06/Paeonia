@@ -11,8 +11,7 @@ import UIKit
 /// A pass made while the launch overlay or the tabs' copy of it (`LaunchScreenHold`)
 /// covers the tabs leaves the bar where it is, so it waits until neither does. Until the
 /// pass is over the tabs stay hidden and their content holds its launch entrance, so the
-/// overlay fades to the plain background and Home then fades and drops in with its bar
-/// already in place.
+/// overlay fades to the plain background and Home fades in with its bar already in place.
 extension MainTabView {
     /// The tabs wait for the pass. Only an iPad makes one.
     var isWaitingForPassThrough: Bool {
@@ -60,28 +59,26 @@ enum TabPassThrough: Equatable {
     }
 }
 
-/// When the tab view appears in a window already on screen, as after pairing or bringing the
-/// couple back, Home's cards read their first data a moment later, and each would move the page
-/// as it arrived. So Home stays hidden until the cards that set its layout have their first data,
-/// or for two seconds at most, and then fades in once. Under the launch overlay Home loads while
-/// the overlay covers it, so it doesn't wait.
+/// Home measures the cards and places the portraits before the first reveal, both on
+/// cold launch and after pairing. A missing snapshot must not keep the app covered.
 extension MainTabView {
     var isWaitingForHomeLayout: Bool {
-        guard !launchOverlayShowing, selection.wrappedValue == .us else { return false }
+        guard selection.wrappedValue == .us else { return false }
         return !isHomeLayoutSettled || firstStepsLanding?.isPending == true
     }
 
-    /// Today's question, the visit card and the countdown tile know what they show.
+    /// The initial map state determines whether the portraits sit in a row or over
+    /// the map. The map tiles themselves can load after the page is visible.
     var homeHasFirstLayout: Bool {
-        dailyChallengeViewModel.homeCardState.kind != .loading && models.visits.hasLoaded
+        (launchScreenHold != .holding || locationMapState != .loading)
+            && dailyChallengeViewModel.homeCardState.kind != .loading && models.visits.hasLoaded
             && milestoneViewModel.isPresentationReady && coupleDatesViewModel.hasLoaded
     }
 
     /// Runs again each time `homeHasFirstLayout` changes. The wait's limit counts from the first run.
     func settleHomeLayout() async {
         guard !isHomeLayoutSettled else { return }
-        guard !launchOverlayShowing, selection.wrappedValue == .us,
-              !homeHasFirstLayout else {
+        guard selection.wrappedValue == .us, !homeHasFirstLayout else {
             isHomeLayoutSettled = true
             return
         }
@@ -98,7 +95,7 @@ extension View {
     /// in and cues its content's launch entrance (`launchEntrance(order:)`).
     func revealedAfterPassThrough(_ tabs: MainTabView) -> some View {
         let isWaiting = tabs.isWaitingForPassThrough || tabs.isWaitingForHomeLayout
-        let fade = !tabs.reduceMotion && tabs.firstStepsLanding == nil
+        let fade = !tabs.reduceMotion && tabs.firstStepsLanding == nil && tabs.launchScreenHold == .done
         // Home's entrance also waits for the tabs' copy of the launch screen to start fading.
         return environment(
             \.launchContentRevealed,
@@ -106,7 +103,7 @@ extension View {
         )
             // Hidden changes land in place, so nothing still moves once the tabs fade in.
             .transaction { transaction in
-                guard isWaiting else { return }
+                guard isWaiting || tabs.launchScreenHold == .holding else { return }
                 transaction.animation = nil
                 transaction.disablesAnimations = true
             }

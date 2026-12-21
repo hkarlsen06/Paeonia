@@ -153,7 +153,7 @@ struct DailyPromptInlineCard: View {
                         .frame(maxWidth: centersWords ? .infinity : nil)
                         .changesWords(message, reduceMotion: reduceMotion)
                     if copy.isLoading {
-                        // Keep the loading height so the card still glides down as it fills.
+                        // Reserve the message line before the question arrives.
                         Text(verbatim: message)
                             .lineLimit(isStacked ? 2 : 1, reservesSpace: true)
                             .hidden()
