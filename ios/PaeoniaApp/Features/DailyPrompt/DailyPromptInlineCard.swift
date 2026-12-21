@@ -140,6 +140,8 @@ struct DailyPromptInlineCard: View {
                 .accessibilityAddTraits(.isHeader)
                 .oneLineBesideEnvelope(isCompact && !isStacked)
                 .paeoniaLoadingReveal(copy.isLoading, showsTextPlaceholder: true)
+                // Keep the center of the new line at the center of the placeholder.
+                .frame(maxWidth: centersWords ? .infinity : nil)
                 .changesWords(String(localized: copy.title), reduceMotion: reduceMotion)
             if let message = isCompact ? copy.message : copy.messageOrPlaceholder {
                 ZStack(alignment: .top) {
@@ -148,6 +150,7 @@ struct DailyPromptInlineCard: View {
                         .oneLineBesideEnvelope(isCompact && !isStacked)
                         .lineLimit(isStacked || isCompact ? nil : 3)
                         .paeoniaLoadingReveal(copy.isLoading, delay: 0.04, showsTextPlaceholder: true)
+                        .frame(maxWidth: centersWords ? .infinity : nil)
                         .changesWords(message, reduceMotion: reduceMotion)
                     if copy.isLoading {
                         // Keep the loading height so the card still glides down as it fills.
