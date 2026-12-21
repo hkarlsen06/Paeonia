@@ -38,8 +38,12 @@ struct PartnerContactPrimerView: View {
             Spacer(minLength: PaeoniaSpacing.space16)
             header {
                 PaeoniaProfilePhotoAvatar(
-                    mediaAssetID: partnerPhotoAssetID, name: partnerName, tint: .paeoniaPartner, size: compact ? 48 : 72)
-                    .accessibilityHidden(true)
+                    mediaAssetID: partnerPhotoAssetID,
+                    name: partnerName,
+                    tint: .paeoniaPartner,
+                    size: compact ? 48 : 72
+                )
+                .accessibilityHidden(true)
 
                 Text(.callsContactPrimerTitle(partnerName))
                     .font(PaeoniaTypography.title)
