@@ -68,6 +68,7 @@ struct PairedHomeView: View {
     @Environment(VisitsViewModel.self) var visits: VisitsViewModel?
     @Environment(\.nearbyVisitExpiry) var nearbyVisitExpiry
     @Environment(RecapViewModel.self) var recap: RecapViewModel?
+    @Environment(\.callBubbleSource) var callOverlay
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
@@ -137,7 +138,7 @@ struct PairedHomeView: View {
         // In compact width Home draws its own header instead of a navigation bar. The bar
         // took every tap in its band, so the note bubbles that rise into that space
         // couldn't be tapped. In regular width the tab bar sits at the top, in the bar's
-        // row, so the bar stays there with the mark and the streak beside the tabs.
+        // row, so the bar stays there with the streak beside the tabs.
         .toolbarVisibility(drawsOwnHeader ? .hidden : .automatic, for: .navigationBar)
     }
 }
@@ -181,7 +182,7 @@ extension PairedHomeView {
         }
         .toolbar {
             if !drawsOwnHeader {
-                barItems(usesMapHeader: usesMapHeader)
+                barItems
             }
         }
     }
@@ -316,7 +317,7 @@ extension PairedHomeView {
         .frame(maxWidth: .infinity)
         .contentMargins(for: .container, edges: .horizontal)
         // The header starts right under the status bar, where a navigation bar would
-        // put the mark and the streak.
+        // put the streak and the buttons.
         .padding(.bottom, PaeoniaSpacing.space16)
         .animation(cardAnimation, value: cardLayout)
     }

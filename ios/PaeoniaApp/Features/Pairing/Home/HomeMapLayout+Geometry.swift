@@ -205,7 +205,7 @@ struct HomeMapScreen {
 
     /// The bottom of the bar's row, which Home draws itself on the phone. Beside a column of
     /// cards, the navigation bar holds the buttons, and the row under it holds only the
-    /// distance and the streak, over the open map.
+    /// distance over the open map.
     var barBottom: CGFloat {
         cardsColumnEnd == nil
             ? topInset + PaeoniaSpacing.compactButtonHeight + additionalHeaderHeight

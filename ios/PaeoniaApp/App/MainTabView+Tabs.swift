@@ -368,7 +368,10 @@ extension MainTabView {
         NavigationStack {
             settingsView
                 .searchToolbarButton(action: openSearch)
-                .toolbar { PresenceToolbarItem() }
+                .toolbar {
+                    PaeoniaToolbarMark()
+                    PresenceToolbarItem()
+                }
                 .analyticsScreen("settings")
         }
         // Privacy and safety has the switch for private topics.

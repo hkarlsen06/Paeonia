@@ -1,18 +1,24 @@
 import SwiftUI
 
-/// SwiftUI places the other buttons and title around this space. The floating
-/// window still owns the face, its gestures and its accessibility element.
+/// The system toolbar and the custom Us header reserve the same space.
+/// The floating window owns the face, gestures and accessibility element.
+struct PresenceToolbarSlot: View {
+    var body: some View {
+        Color.clear
+            .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+            .partnerOverlayRegion(.toolbarAvatar)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct PresenceToolbarItem: ToolbarContent {
     @Environment(\.callBubbleSource) private var overlay
 
     var body: some ToolbarContent {
         if let edge = overlay?.toolbarAvatarEdge {
             ToolbarItem(placement: edge == .leading ? .topBarLeading : .topBarTrailing) {
-                Color.clear
-                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                    .partnerOverlayRegion(.toolbarAvatar)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                PresenceToolbarSlot()
             }
             .sharedBackgroundVisibility(.hidden)
         }

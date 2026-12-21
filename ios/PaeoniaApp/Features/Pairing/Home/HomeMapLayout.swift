@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Home with the couple's map as its header. The map fades on behind the cards,
 /// both avatars sit on it with their stories and notes, and the cards follow in one plain
-/// scroll view. The mark and the streak stay at the top in a bar that turns to glass once
+/// scroll view. The streak and actions stay at the top in a bar that turns to glass once
 /// the cards scroll under it, like a navigation bar. Without both locations, the avatars
 /// sit in a row instead, with why there is no map below them and the world faintly behind
 /// them. That is the same map, so it flies in from the world once both places arrive.

@@ -40,7 +40,7 @@ extension HomeMapLayout {
                         .mask(alignment: .top) { Rectangle().frame(height: max(0, distanceHeight)) }
                 }
             }
-            // The streak moves to the center when the distance disappears.
+            // The distance can disappear when the couple comes together.
             .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: hasTitle)
         }
         .contentMargins(for: .container, edges: .horizontal)

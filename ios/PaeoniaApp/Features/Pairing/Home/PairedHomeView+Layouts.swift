@@ -15,13 +15,14 @@ extension PairedHomeView {
         drawsOwnHeader ? nil : 420
     }
 
-    /// The map layout's bar. Beside the map, the navigation bar holds the mark and the buttons.
+    /// On a wide iPad, the navigation bar holds the streak and actions above the map.
     @ViewBuilder
     func mapBarRow(_ place: AnyView?) -> some View {
         if drawsOwnHeader {
-            markAndActionsRow(place: place)
+            actionsRow(place: place)
         } else {
-            placeAndStreak(place)
+            ZStack { place }
+                .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
                 .frame(maxWidth: .infinity)
         }
     }

@@ -115,21 +115,17 @@ struct StreakPillState: Equatable {
     var isMilestone: Bool { !isPaused && StreakMilestones.isMilestone(count) }
 }
 
-/// The couple's streak as a navigation-bar element: the brand flame and the day
-/// count, sized to match the brand mark on the bar. Uses the same flame as the
+/// The couple's streak in the toolbar. Uses the same flame as the
 /// completion celebration so the two read as one idea at different sizes. Tapping it
 /// opens an informative streak sheet; a slipped streak dims, and opens the restore
 /// offer once its free save day is over. The routing lives in the `onTap` handler.
 struct DailyStreakToolbarLabel: View {
     let state: StreakPillState
     var onTap: (() -> Void)?
-    /// In a line of text, such as Home's bar after the distance, the label takes that line's
-    /// font and drops the room it keeps for a toolbar's glass capsule.
+    /// On Us the label sits directly on the header without a glass capsule.
     var isInline = false
 
-    /// Flame glyph height, matched to the toolbar brand mark (`height: 28`) so the
-    /// streak badge reads at the same scale as the logo. Grows with Dynamic Type
-    /// like the count next to it.
+    /// The flame grows with Dynamic Type like the count next to it.
     @ScaledMetric(relativeTo: .subheadline) private var flameHeight: CGFloat = 22
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

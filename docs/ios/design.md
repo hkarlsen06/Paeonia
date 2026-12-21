@@ -25,7 +25,7 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 
 - Put primary actions near the bottom when that helps thumb reach. Use `paeoniaBottomBar` so the keyboard covers the action bar. Use `keyboardDoneBar` with the field’s focus state to reserve room for dismissal above the keyboard. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
 - A screen that can show a keyboard sets its background with `paeoniaScreenBackground()`. A plain `.background` stops at the keyboard's top edge, and black shows beside the keyboard's rounded corners.
-- Chats, Games and Memories use inline navigation titles. You has no toolbar title. Us keeps its custom map header.
+- Chats, Games and Memories use inline navigation titles. You centers the Paeonia mark in its toolbar. Us keeps the streak on the leading side and the distance in the middle of its map header.
 - The paywall lets its purchase controls scroll at accessibility text sizes, or when they would take more than half the height.
 - Sheets are for focused tasks. Do not nest sheets more than one level.
 - The root decides the shell: signed out, onboarding, unpaired, paired or paywalled. A feature screen never decides auth, pairing or paywall state.

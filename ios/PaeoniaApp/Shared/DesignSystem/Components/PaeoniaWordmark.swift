@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// The mark sits flat in the center of the bar, with no button behind it.
+struct PaeoniaToolbarMark: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Image(.paeoniaMark)
+                .resizable()
+                .scaledToFit()
+                .frame(height: 22)
+                .accessibilityHidden(true)
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+}
+
 struct PaeoniaWordmark: View {
     private static let baselineSize: CGFloat = 36
 
