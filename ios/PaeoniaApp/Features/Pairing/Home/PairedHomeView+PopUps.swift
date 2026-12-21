@@ -81,6 +81,11 @@ extension PairedHomeView {
             // the transition instead of one view swapping its content.
             popUpSlot(lead, transition: lead == .partnerGame && !reduceMotion ? .leadingGame : .homePopUpSlot)
                 .id(lead)
+        } else if !beforeQuestion, lead == nil, let visits, !visits.hasLoaded {
+            // Measure the usual row while reading the cache so its arrival
+            // doesn't push the question and the portraits up the screen.
+            HomeVisitCard(visits: visits, card: .prompt, now: visitNow, isBelow: false)
+                .hidden()
         }
     }
 

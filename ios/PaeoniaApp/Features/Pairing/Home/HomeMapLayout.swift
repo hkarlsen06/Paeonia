@@ -238,9 +238,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                 heartLayer(couple, screen)
                     // Takes over from the row's heart in the same spot.
                     .transition(.identity)
-                if !drawsAppleMap {
-                    showBothButton(couple, screen)
-                }
+                if !drawsAppleMap { showBothButton(couple, screen) }
             }
         }
         .frame(
@@ -272,7 +270,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         }
     }
 
-    /// Keep story controls available before location resolves, in the space reserved for the map.
+    /// Measure the stories while the local snapshot loads. If Home opens first,
+    /// don't show the portraits in a row and then move them onto the map.
     @ViewBuilder
     private func storiesStrip(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
         if let stories, let storyPeople {
@@ -293,6 +292,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             .padding(.top, reservesMapSpace ? 0 : rowTop(screen))
             // Beside a column of cards, the row sits in the middle of the open map.
             .padding(.leading, reservesMapSpace ? 0 : screen.cardsColumnEnd ?? 0)
+            .opacity(mapState == .loading ? 0 : 1)
+            .allowsHitTesting(mapState != .loading)
+            .accessibilityHidden(mapState == .loading)
+            .animation(nil, value: mapState == .loading)
             // The row and the map put the avatars in the same spots when the map arrives, so
             // they swap at once instead of fading across, and fly on with the map.
             .animation(nil, value: reservesMapSpace)
