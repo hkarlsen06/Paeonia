@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Account routing can finish while the device is still opening its keys. Keep
+/// the original launch cover until there is a screen to reveal, including when
+/// the check times out and offers recovery.
+struct LaunchScreenPending: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 /// The cold-launch overlay. It looks exactly like the system launch screen, so the
 /// launch has no visible jump, and holds only until the first app surface is ready.
 /// Then it fades out over that surface (`LaunchScreenCanvas`).

@@ -275,30 +275,23 @@ struct RootView: View {
     }
 
     private var rootContent: some View {
+        // Give the overlay one host while the encryption check gives way to the app.
         ZStack {
             protectedContent
-                // The overlay cues the surface to bring its content in as it starts to
-                // fade, so the Home map's intro plays where the person can see it.
                 .environment(\.launchContentRevealed, launchContentRevealed)
                 .environment(\.launchIntroComplete, isLaunchIntroComplete)
                 .environment(launchMapFlight)
                 // Home's map credit waits under the sheets the root opens over the app.
                 .environment(\.homeIsCovered, isSheetOverApp)
-                .zIndex(0)
-
+        }
+        .overlayPreferenceValue(LaunchScreenPending.self) { pending in
             if isLaunchExperienceActive {
-                // The intro drives its own timeline and tells us when to cue the content
-                // (`onRevealContent`) and when it has fully exited (`onFinished`), so the
-                // overlay stays mounted past the moment `state` leaves `.launching`.
                 LaunchExperienceView(
-                    contentReady: viewModel.state != .launching,
+                    contentReady: viewModel.state != .launching && !pending,
                     onRevealContent: { launchContentRevealed = true },
-                    onFinished: {
-                        isLaunchExperienceActive = false
-                    }
+                    onFinished: { isLaunchExperienceActive = false }
                 )
                 .transition(.identity)
-                .zIndex(1)
             }
         }
         .sheet(isPresented: usageSharingQuestionBinding) {

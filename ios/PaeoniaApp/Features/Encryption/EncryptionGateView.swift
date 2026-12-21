@@ -38,13 +38,24 @@ struct EncryptionGateContent: View {
     static let checkLimit: Duration = .seconds(15)
 
     var body: some View {
-        PaeoniaScreenFrame {
-            if let device = model.state.cloudRecoveryOffer {
-                EncryptionRotationStep(model: model, device: device)
-                    .id(device)
+        ZStack {
+            if showsSpinner && !checkStalled {
+                LaunchScreenCanvas(isFading: false, onFaded: {})
+                    .ignoresSafeArea()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(.encryptionCheckingLabel))
+                    .accessibilityIdentifier("encryption.checking")
+                    .preference(key: LaunchScreenPending.self, value: true)
             } else {
-                phaseScreen
-                    .id(phaseID)
+                PaeoniaScreenFrame {
+                    if let device = model.state.cloudRecoveryOffer {
+                        EncryptionRotationStep(model: model, device: device)
+                            .id(device)
+                    } else {
+                        phaseScreen
+                            .id(phaseID)
+                    }
+                }
             }
         }
         .task(id: showsSpinner) {
@@ -76,16 +87,7 @@ struct EncryptionGateContent: View {
     private var phaseScreen: some View {
         switch model.state.phase {
         case .checking, .ready:
-            if checkStalled {
-                unavailable(stalled: true)
-            } else {
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.paeoniaTextSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityLabel(Text(.encryptionCheckingLabel))
-                    .accessibilityIdentifier("encryption.checking")
-            }
+            unavailable(stalled: true)
         case .setup:
             EncryptionSetupStep(model: model, signOut: signOutAction)
         case .renewDevices(let archive):
