@@ -416,11 +416,11 @@
   .game-phones > :nth-child(3) { animation-delay: 120ms; }
   .game-phones > :nth-child(4) { animation-delay: 160ms; }
 
-  .mail-button {
+  .store-button {
     transition: transform 120ms var(--settle);
   }
 
-  .mail-button:active {
+  .store-button:active {
     transition-duration: 160ms;
     transform: scale(0.97);
   }
@@ -431,14 +431,14 @@
     transition: transform 250ms var(--settle);
   }
 
-  .mail-button svg,
+  .store-button svg,
   .games-link svg,
   .card-art {
     transition: transform 240ms var(--settle);
   }
 
-  .mail-button:hover svg {
-    transform: translateY(-1px) rotate(-10deg);
+  .store-button:hover svg {
+    transform: translateY(2px);
   }
 
   .games-link:hover svg {

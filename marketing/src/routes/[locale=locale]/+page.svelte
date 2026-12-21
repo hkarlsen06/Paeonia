@@ -6,13 +6,10 @@
   import PartnerPill from '#lib/components/PartnerPill.svelte';
   import PhoneScreenshot from '#lib/components/PhoneScreenshot.svelte';
   import SiteShell from '#lib/components/SiteShell.svelte';
-  import { buildLocalizedPath } from '#lib/paths.ts';
+  import { appStoreURL, buildLocalizedPath } from '#lib/paths.ts';
 
   let { data } = $props();
   const { meta, hero, film, games, moment, live, features, extras, privacy, faq, contact } = $derived(data.dictionary.marketing);
-  const mailtoHref = $derived(
-    `mailto:${data.dictionary.legal.contactEmail}?subject=${encodeURIComponent(contact.emailSubject)}&body=${encodeURIComponent(contact.emailBody)}`,
-  );
   const [titleStart, titleEnd] = $derived(hero.title.split(hero.titleEmphasis));
   const screen = (name: string) => `/screens/${name}.webp`;
   const art = (name: string) => `/art/${name}.webp`;
@@ -26,16 +23,16 @@
   const extraArt = ['calendar', 'pencil', 'wax-seal', 'heart', 'peony-bud', 'peony-pair'];
 </script>
 
-{#snippet mailButton(label: string, className: ClassValue = '')}
+{#snippet storeButton(className: ClassValue = '')}
   <a
-    href={mailtoHref}
+    href={appStoreURL}
     class={[
-      'mail-button inline-flex h-13 items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-base font-semibold text-text-inverse shadow-[0_8px_32px_color-mix(in_srgb,var(--color-brand-pink)_35%,transparent)]',
+      'store-button inline-flex h-13 items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-base font-semibold text-text-inverse shadow-[0_8px_32px_color-mix(in_srgb,var(--color-brand-pink)_35%,transparent)]',
       className,
     ]}
   >
-    <Icon name="mail" class="h-[1.1rem] w-[1.1rem] shrink-0" />
-    {label}
+    <Icon name="download" class="h-[1.1rem] w-[1.1rem] shrink-0" />
+    {hero.primaryCta}
   </a>
 {/snippet}
 
@@ -87,7 +84,7 @@
             {hero.description}
           </p>
           <div class="mt-10 hidden flex-wrap items-center gap-x-7 gap-y-4 lg:flex">
-            {@render mailButton(hero.primaryCta)}
+            {@render storeButton()}
             <a href="#games" class="games-link inline-flex items-center gap-1.5 text-base font-medium text-text-muted transition-colors hover:text-text-primary">
               {hero.secondaryCta}
               <Icon name="arrow-down" class="h-4 w-4" />
@@ -417,14 +414,14 @@
         {@render sticker('petal-lavender', 'petal right-[10%] top-16 w-8', 25)}
         <img src={art('peony')} alt="" loading="lazy" decoding="async" class="w-28 drop-shadow-[0_16px_24px_rgba(10,2,8,0.45)]" />
         <h2 class="mt-4 text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{contact.heading}</h2>
-        {@render mailButton(contact.button, 'mt-8 max-lg:hidden')}
+        {@render storeButton('mt-8 max-lg:hidden')}
       </div>
     </section>
 
     <div
       class="sticky bottom-0 z-30 border-t border-white/8 bg-background/85 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 backdrop-blur-xl lg:hidden"
     >
-      {@render mailButton(hero.primaryCta, 'w-full')}
+      {@render storeButton('w-full')}
       <p class="mt-2 text-center text-xs text-text-muted">{hero.note}</p>
     </div>
   </main>

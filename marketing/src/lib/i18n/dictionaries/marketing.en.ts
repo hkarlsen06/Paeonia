@@ -17,9 +17,9 @@ export const marketingEn = {
     titleEmphasis: 'two.',
     subtitle,
     description: "Play games on a call, answer today's question, and save memories together.",
-    primaryCta: 'Email me at launch',
+    primaryCta: 'Download on the App Store',
     secondaryCta: 'See the games',
-    note: 'Launching soon on iPhone and iPad',
+    note: 'For iPhone and iPad',
     screenshots: [
       {
         src: 'home',
@@ -194,7 +194,7 @@ export const marketingEn = {
   },
   privacy: {
     heading: tagline,
-    description: 'Paeonia will launch with end-to-end encryption for your messages, photos, and answers.',
+    description: 'Your messages, photos, drawings, and answers are end-to-end encrypted.',
     items: [
       {
         title: 'No public profiles',
@@ -220,8 +220,8 @@ export const marketingEn = {
     contactLink: 'Ask us',
     items: [
       {
-        question: 'When does Paeonia launch?',
-        answers: ['Soon. Email us for a launch reminder.'],
+        question: 'Which devices can we use?',
+        answers: ['Paeonia works on iPhone and iPad. You each need iOS 27.1 or iPadOS 27.1 or later.'],
       },
       {
         question: 'Do we both pay?',
@@ -231,10 +231,10 @@ export const marketingEn = {
         ],
       },
       {
-        question: 'How will end-to-end encryption (E2EE) work?',
+        question: 'How does end-to-end encryption work?',
         answers: [
-          'At launch, your device will encrypt messages, photos, drawings, and answers before sending them. Only devices you and your partner approve can open them.',
-          "We'll still see some details, such as who you're paired with, when things happen, dates like birthdays, and game moves and scores. We can read what you send us, like a copy you add to a report. The privacy policy lists everything.",
+          'Your device encrypts your messages, photos, drawings, and answers before sending them. Only devices you and your partner approve can open them.',
+          'We can see some details, such as who you’re paired with, birthdays, and game moves and scores. We can also read what you choose to send us, such as a message you include in a report. See the privacy policy for details.',
         ],
       },
       {
@@ -252,10 +252,7 @@ export const marketingEn = {
     ],
   },
   contact: {
-    heading: 'Coming soon to the App Store',
-    button: 'Email me at launch',
-    emailSubject: 'Tell me when Paeonia launches',
-    emailBody: 'Hi!\n\nPlease tell me when Paeonia launches.',
+    heading: 'Download Paeonia',
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',

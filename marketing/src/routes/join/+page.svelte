@@ -3,8 +3,8 @@
   import PageHead from '#lib/components/PageHead.svelte';
   import { marketingEn } from '#lib/i18n/dictionaries/marketing.en.ts';
   import { marketingNo } from '#lib/i18n/dictionaries/marketing.no.ts';
+  import { appStoreURL } from '#lib/paths.ts';
 
-  const appStoreURL = 'https://apps.apple.com/us/app/paeonia/id6779833892';
   const copy = { en: marketingEn.join, nb: marketingNo.join } as const;
 
   function normalizedInviteCode(pathname: string): string | null {

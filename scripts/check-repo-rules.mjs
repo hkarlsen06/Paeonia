@@ -412,8 +412,13 @@ const LINE_RULES = [
   },
   {
     files: isHomepageCopy,
-    line: /^(?![ \t]*(?:description: ['"](?:Paeonia will launch with |Når Paeonia lanseres, )|question: ['"](?:How will |Hvordan vil ))).*\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
-    message: "claims encryption outside the launch description or future-tense FAQ question. Describe what will be encrypted at launch.",
+    line: /^(?![ \t]*(?:description: ['"](?:Your messages, photos, drawings, and answers are |Meldingene, bildene, tegningene og svarene deres er )|question: ['"](?:How does |Hvordan fungerer ))).*\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
+    message: "claims encryption outside the scoped homepage description or FAQ question. Name the protected content and explain what the service can read.",
+  },
+  {
+    files: isHomepageCopy,
+    line: /\b(?:at launch|will launch|launching soon|launch reminder|coming soon|lanseres|ved lansering|snart på App Store)\b/gi,
+    message: "promotes a launch reminder. Link to Paeonia on the App Store.",
   },
   {
     files: (path) => path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path),

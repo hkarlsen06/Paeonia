@@ -17,9 +17,9 @@ export const marketingNo = {
     titleEmphasis: 'to.',
     subtitle,
     description: 'Ring hverandre mens dere spiller, svar på dagens spørsmål og ta vare på minnene.',
-    primaryCta: 'Si fra ved lansering',
+    primaryCta: 'Last ned fra App Store',
     secondaryCta: 'Se spillene',
-    note: 'Lanseres snart på iPhone og iPad',
+    note: 'For iPhone og iPad',
     screenshots: [
       {
         src: 'home',
@@ -194,7 +194,7 @@ export const marketingNo = {
   },
   privacy: {
     heading: tagline,
-    description: 'Når Paeonia lanseres, blir meldingene, bildene og svarene deres ende-til-ende-kryptert.',
+    description: 'Meldingene, bildene, tegningene og svarene deres er ende-til-ende-kryptert.',
     items: [
       {
         title: 'Ingen offentlige profiler',
@@ -220,8 +220,8 @@ export const marketingNo = {
     contactLink: 'Spør oss',
     items: [
       {
-        question: 'Når lanseres Paeonia?',
-        answers: ['Snart. Send oss en e-post, så sier vi fra.'],
+        question: 'Hvilke enheter kan vi bruke?',
+        answers: ['Paeonia fungerer på iPhone og iPad. Begge trenger iOS 27.1 eller iPadOS 27.1 eller nyere.'],
       },
       {
         question: 'Må begge betale?',
@@ -231,10 +231,10 @@ export const marketingNo = {
         ],
       },
       {
-        question: 'Hvordan vil ende-til-ende-kryptering (E2EE) fungere?',
+        question: 'Hvordan fungerer ende-til-ende-kryptering?',
         answers: [
-          'Ved lansering vil enheten din kryptere meldinger, bilder, tegninger og svar før den sender dem. Bare enheter dere har godkjent, kan åpne dem.',
-          'Vi vil fortsatt se noen detaljer, for eksempel hvem du er koblet til, når ting skjer, datoer som bursdager og trekk og poeng i spill. Vi kan lese det du sender oss, som en kopi du legger ved en rapport. Hele listen står i personvernerklæringen.',
+          'Enheten din krypterer meldinger, bilder, tegninger og svar før den sender dem. Bare enheter dere har godkjent, kan åpne dem.',
+          'Vi kan se noen detaljer, som hvem du er koblet til, bursdager, trekk og poeng i spill. Vi kan også lese det du selv sender oss, som en melding du legger ved en rapport. Les mer i personvernerklæringen.',
         ],
       },
       {
@@ -252,10 +252,7 @@ export const marketingNo = {
     ],
   },
   contact: {
-    heading: 'Snart på App Store',
-    button: 'Si fra ved lansering',
-    emailSubject: 'Si fra når Paeonia kommer',
-    emailBody: 'Hei!\n\nSi gjerne fra når Paeonia kommer ut.',
+    heading: 'Last ned Paeonia',
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',

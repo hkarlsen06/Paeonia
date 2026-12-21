@@ -29,9 +29,8 @@ granted, provided that the above copyright notice and this permission notice app
       ['path', { d: 'M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22' }],
       ['path', { d: 'M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2' }],
     ],
-    mail: [
-      ['path', { d: 'm22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7' }],
-      ['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }],
+    download: [
+      ['path', { d: 'M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4' }],
     ],
     phone: [
       [
