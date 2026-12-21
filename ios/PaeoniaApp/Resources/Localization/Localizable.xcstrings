@@ -6278,7 +6278,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når %1$@ ringer, viser låseskjermen og Nylige bildet og navnet."
+            "value" : "Du ser navnet og bildet til %1$@ på låseskjermen og i anropsloggen."
           }
         }
       }

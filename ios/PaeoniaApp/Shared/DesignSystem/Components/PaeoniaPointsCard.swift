@@ -17,14 +17,16 @@ struct PaeoniaPoint: Identifiable {
 /// which read as a wall of text.
 struct PaeoniaPointsCard: View {
     let points: [PaeoniaPoint]
+    var compact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
+        let spacing = compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space20
+        VStack(alignment: .leading, spacing: spacing) {
             ForEach(points) { point in
-                PaeoniaPointRow(point: point)
+                PaeoniaPointRow(point: point, compact: compact)
             }
         }
-        .padding(PaeoniaSpacing.space20)
+        .padding(spacing)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
     }
@@ -33,12 +35,13 @@ struct PaeoniaPointsCard: View {
 /// One point on its own, such as a tip at the bottom of a card.
 struct PaeoniaPointRow: View {
     let point: PaeoniaPoint
+    var compact = false
 
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
     @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 28
 
     var body: some View {
-        HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
+        HStack(alignment: .top, spacing: compact ? PaeoniaSpacing.space8 : PaeoniaSpacing.space16) {
             Image(systemName: point.symbol)
                 .font(.system(size: iconSize, weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
