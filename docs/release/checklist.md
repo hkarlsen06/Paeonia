@@ -23,8 +23,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 ## Before launch
 
 - [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
-- [ ] Finish the [encryption checks](../backend/encryption-checks.md) on build 20261219.1323. Verify delayed iCloud Keychain delivery, offline sends after device removal and pairing again after leaving. Check a production widget refresh on the receiving Home Screen. APNs acceptance alone cannot show the widget changed. Keep claims limited to the tested content. There has been no independent audit.
-- [ ] Have the controller review and sign [the updated assessment](../privacy/dpia.md) and confirm the EU trader declaration for a subscription app.
+- [ ] Confirm the EU trader declaration for Paeonia's subscriptions and paid extras. App Store Connect showed non-trader on 21 December. Check [Apple's criteria and public contact requirements](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/) before EU distribution.
 - [ ] Confirm the Apple agreements stay active across the December renewal. At release, verify the public product page opens from both versions of the website and that an installation from the App Store can load the offers.
 
 ### Usability check and open decisions

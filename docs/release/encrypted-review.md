@@ -44,6 +44,18 @@ Use disposable accounts and synthetic content. Give each partner a separate Appl
 
 Record the build, OS versions, connectivity, outcome and any assistance each person needed. Keep codes, keys, account identifiers and content out of the record.
 
+## TestFlight results on 21 December 2026
+
+These checks used 1.0.0 (20261219.1323) on an iPhone 18 Pro Max and iPad Pro 11-inch (4th generation) running 27.4, and an iPhone 18 Pro running 27.3. The first two devices shared an Apple Account. The other phone used its own. Two disposable Paeonia accounts used synthetic content over Wi-Fi. A temporary test grant covered the subscription. Setup supplied a time zone without uploading a photo.
+
+- **Queued message after removal.** The iPad showed one message as sent and a second as sending in Airplane Mode with Wi-Fi off. The first phone removed the other devices and chose Later. The iPad signed out on reconnect. The queued message never appeared on the server or either phone, including after recovery and pairing again. A new message from the recovered iPad reached both phones.
+- **Delayed iCloud Keychain delivery.** Canceling the save left the replacement key on the phone. The iPad signed in again but could not open history, even after retrying. After the phone saved the key, the iPad recovered without an approval code. It opened messages sent before and after removal.
+- **Pairing again.** The second partner left and relaunched the app. Both installations of the first partner lost access. After a new invitation, each partner chose to restore history. All 16 groups matched on all three screens. History returned, new messages arrived in both directions and no old access warning remained.
+- **Recovery with the source offline.** The iPad replaced the key again. The first phone signed back in and waited for the key. The iPad saved an encrypted profile change and the replacement key. With the iPad in Airplane Mode and Wi-Fi off, the phone opened the new profile value and all five expected messages without manual approval.
+- **Production widget.** The owner brought the drawing widget into view on the first phone. After the second phone sent a drawing, the Home Screen changed from the placeholder to that drawing without opening the app or tapping refresh. The production push records also showed successful delivery to APNs.
+
+These results cover the paths above. There has been no independent security audit.
+
 ## Release decision
 
 The [Keychain rehearsal](../../ios/PaeoniaAppTests/Encryption/RealKeychainJourneyTests.swift) uses real local Keychain APIs and a simulated directory. The [single-installation rehearsal](../../ios/PaeoniaAppTests/Encryption/EncryptedReviewJourneyTests.swift) uses the app gateways and a disposable local Convex deployment. It supplies test logins and a subscription grant. It exercises both identities, mutual verification, profiles, a note, photos, local search, daily answers and chat. With the [private invitation variant](../../ios/PaeoniaAppTests/Encryption/EncryptedReviewJourneyTests+PrivateInvite.swift), two isolated accounts run on the same simulator. It checks the entire invitation from the message text through the signed agreement. It cannot confirm what a messaging app or the OS delivers. Both tests end the disposable relationship by reporting one selected message. Keep this last step out of instructions for a reviewer using live accounts.
