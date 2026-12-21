@@ -164,7 +164,6 @@ struct GamesHubView: View {
         }
         if let card = game.card(viewModel.cardContext(for: game.kind, isOnHub: true), open: openFromCard) {
             card.environment(\.gameHubCardIsCompact, isCompact)
-                .environment(\.paeoniaIllustratedScene, isCompact ? .full : .hubBanner)
                 .contentShape(.contextMenuPreview, PaeoniaIllustratedCardLayout.shape)
                 .contextMenu { menuItems(for: game, open: openFromCard) }
                 .id(game.kind)

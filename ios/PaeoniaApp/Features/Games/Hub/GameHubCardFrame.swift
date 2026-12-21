@@ -34,6 +34,7 @@ struct GameHubCardFrame<Artwork: View, Badge: View, Extras: View>: View {
             isCompact: isCompact,
             fillsHeight: context.isOnHub
         )
+        .environment(\.paeoniaIllustratedScene, isCompact ? .full : .hubBanner)
         .overlay(alignment: .topTrailing) {
             if let hide = context.hide, !isCompact {
                 GameHubNotNowButton(action: hide)
