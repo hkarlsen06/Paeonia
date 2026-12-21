@@ -113,8 +113,8 @@ final class PartnerPresenceModel {
     private let now: () -> Date
     /// The last reading of the server's rooms. It stays while the subscription is down.
     private var reading: PartnerPresenceReading?
-    /// The subscription to the server's rooms is up.
-    private var isReadingLive = false
+    private enum Subscription { case waiting, live, disconnected }
+    private var subscription = Subscription.disconnected
     private var room = PresenceRelayRoom()
     private var link: (any PresenceRelayLink)?
     private var relayTask: Task<Void, Never>?
@@ -164,13 +164,19 @@ final class PartnerPresenceModel {
         self.now = now
     }
 
-    /// The app has finished opening: its intro has ended and the link it opened with, if any, has
-    /// opened what it leads to. Until then the avatar waits, so it never shows and then goes to its
-    /// tab for a cover that link opens. `MainTabView` sets it.
+    /// The tabs are being revealed and the launch link, if any, has opened its destination.
+    /// Wait for that destination so a cover can start the avatar tucked away.
     var hasLaunched = true
 
     /// The partner shows as their avatar, here or away, while no call is up.
     var isShown: Bool { hasLaunched && status != nil }
+
+    /// Give the toolbar its final width while the first reading is on the way.
+    /// Only a known partner state can actually show the face.
+    var reservesAvatarSpace: Bool {
+        if let partner { return partner != .hidden }
+        return subscription == .waiting
+    }
 
     /// How the avatar is drawn.
     var mode: PresencePillMode { pill.mode }
@@ -230,6 +236,7 @@ final class PartnerPresenceModel {
     /// so the avatar keeps its place while the app is in the background, unless the couple changed.
     func run(coupleID: UUID) async {
         if self.coupleID != coupleID { forget(coupleID: coupleID) }
+        if partner == nil { subscription = .waiting }
         let heartbeat = Task { await beat() }
         let run = UUID()
         currentRun = run
@@ -246,7 +253,7 @@ final class PartnerPresenceModel {
                 clearActivityPill()
                 leaveRoom()
                 disconnectRelay()
-                isReadingLive = false
+                subscription = .disconnected
                 deadlineTask?.cancel()
             }
         }
@@ -310,13 +317,13 @@ final class PartnerPresenceModel {
     private func apply(_ reading: PartnerPresenceReading?, coupleID: UUID) {
         // A dropped subscription says nothing about the partner.
         guard let reading else {
-            isReadingLive = false
+            subscription = .disconnected
             resolve()
             return
         }
         let bothShowedBefore = self.reading?.bothShow
         self.reading = reading
-        isReadingLive = true
+        subscription = .live
         confirmedShowsPresence = reading.showsPresence
         isSettingLoaded = true
         if !isSavingShowsPresence { showsPresence = reading.showsPresence }
@@ -398,7 +405,7 @@ final class PartnerPresenceModel {
             case .away:
                 next = .away(since: awayTime)
             }
-        } else if isReadingLive, let reading {
+        } else if subscription == .live, let reading {
             next = reading.partner.map(PartnerState.here) ?? .away(since: awayTime)
         } else {
             next = nil

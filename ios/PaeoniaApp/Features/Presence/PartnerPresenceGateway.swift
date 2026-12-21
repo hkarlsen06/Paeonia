@@ -65,7 +65,7 @@ nonisolated struct UnavailablePartnerPresenceGateway: PartnerPresenceGateway {
     }
 
     func readings(coupleID _: UUID) -> AsyncStream<PartnerPresenceReading?> {
-        AsyncStream { _ in }
+        AsyncStream { $0.yield(nil) }
     }
 
     @MainActor func openRelay(coupleID _: UUID) -> (any PresenceRelayLink)? { nil }

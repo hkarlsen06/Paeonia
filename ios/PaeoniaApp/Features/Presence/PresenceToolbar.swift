@@ -27,7 +27,12 @@ struct PresenceToolbarItem: ToolbarContent {
 
 extension CallOverlayModel {
     var toolbarAvatarEdge: HorizontalEdge? {
-        guard shownLayer == .presence, spot.height == .top else { return nil }
+        // Measure the slot while the launch screen is still up. Waiting for the
+        // overlay window to show would move the other buttons after the reveal.
+        guard spot.height == .top else { return nil }
+        if shownLayer != .presence {
+            guard shownLayer == .hidden, callLayer == nil, presence.reservesAvatarSpace else { return nil }
+        }
         if case .tucked = presence.mode { return nil }
         // Leave a face dropped further along the top where the person put it.
         if let x = spot.x {

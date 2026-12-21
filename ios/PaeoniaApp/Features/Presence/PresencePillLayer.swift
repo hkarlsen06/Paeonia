@@ -69,10 +69,12 @@ struct PresencePillLayer: View {
                         }
                 }
             }
-            // It comes in from its edge, or fades in without motion.
+            // A toolbar face fades in where the bar measured it. Only a floating
+            // face needs to travel in from the edge.
             .onChange(of: layout.position, initial: true) { _, result in overlay.showAvatar(at: result) }
             .movingPartner(in: placement.layout, held: isDragging, reduceMotion: reduceMotion)
-            .offset(x: hasEntered || reduceMotion ? 0 : pastEdge(overlay.spot.edge, in: placement))
+            .offset(x: hasEntered || reduceMotion || placement.toolbarAvatar != nil
+                ? 0 : pastEdge(overlay.spot.edge, in: placement))
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarLayerFrame = $0 }

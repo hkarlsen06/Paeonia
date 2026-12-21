@@ -62,6 +62,11 @@ enum TabPassThrough: Equatable {
 /// Home measures the cards and places the portraits before the first reveal, both on
 /// cold launch and after pairing. A missing snapshot must not keep the app covered.
 extension MainTabView {
+    var isWaitingForTabs: Bool { isWaitingForPassThrough || isWaitingForHomeLayout }
+
+    /// The avatar lives in a second window. Reveal it with the tab underneath it.
+    var tabsRevealed: Bool { launchContentRevealed && !isWaitingForTabs && launchScreenHold != .holding }
+
     var isWaitingForHomeLayout: Bool {
         guard selection.wrappedValue == .us else { return false }
         return !isHomeLayoutSettled || firstStepsLanding?.isPending == true
@@ -102,13 +107,10 @@ extension View {
     /// Hides the tab view until its pass is over and Home's first layout is in, then fades it
     /// in and cues its content's launch entrance (`launchEntrance(order:)`).
     func revealedAfterPassThrough(_ tabs: MainTabView) -> some View {
-        let isWaiting = tabs.isWaitingForPassThrough || tabs.isWaitingForHomeLayout
+        let isWaiting = tabs.isWaitingForTabs
         let fade = !tabs.reduceMotion && tabs.firstStepsLanding == nil && tabs.launchScreenHold == .done
         // Home's entrance also waits for the tabs' copy of the launch screen to start fading.
-        return environment(
-            \.launchContentRevealed,
-            tabs.launchContentRevealed && !isWaiting && tabs.launchScreenHold != .holding
-        )
+        return environment(\.launchContentRevealed, tabs.tabsRevealed)
             // Hidden changes land in place, so nothing still moves once the tabs fade in.
             .transaction { transaction in
                 guard isWaiting || tabs.launchScreenHold == .holding else { return }

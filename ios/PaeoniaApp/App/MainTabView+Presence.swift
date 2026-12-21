@@ -41,7 +41,7 @@ extension MainTabView {
                 MainTabPresenceObserver(
                     coupleID: identity.coupleID,
                     isHere: isHere,
-                    hasLaunched: launchIntroComplete && launchLinkOpened,
+                    hasLaunched: tabsRevealed && launchLinkOpened,
                     viewer: presenceViewer,
                     visibleChatSubject: visibleChatSubject,
                     openGameKind: openGameKind,
