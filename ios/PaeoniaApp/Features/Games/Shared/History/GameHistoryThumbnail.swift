@@ -63,3 +63,17 @@ struct GameHistoryThumbnail: View {
         }
     }
 }
+
+/// The filled star on a finished creation this person starred, in the corner of its picture. It is the
+/// size of the reaction mark (`ReactionBadge.Style.photo`) on the corner below, so the two share a centre line.
+struct GameHistoryStarMark: View {
+    var body: some View {
+        Image(systemName: "star.fill")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.paeoniaCelebration)
+            .frame(minWidth: 32, minHeight: 32)
+            .background(.black.opacity(0.6), in: Circle())
+            .padding(PaeoniaSpacing.space8)
+            .accessibilityHidden(true)
+    }
+}

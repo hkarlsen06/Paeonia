@@ -62,19 +62,12 @@ struct ExquisiteCorpseHistoryCell: View {
         .overlay { folds }
         .overlay(alignment: .topTrailing) {
             if isStarred {
-                Image(systemName: "star.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.paeoniaCelebration)
-                    .padding(PaeoniaSpacing.space4)
-                    .frame(minWidth: 24, minHeight: 24)
-                    .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
-                    .padding(PaeoniaSpacing.space8)
+                GameHistoryStarMark()
                     .transition(.opacity)
-                    .accessibilityHidden(true)
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            StoredReactionBadge(target: .exquisiteCorpseFigure(figure.id))
+            StoredReactionBadge(target: .exquisiteCorpseFigure(figure.id), style: .photo)
                 .padding(PaeoniaSpacing.space8)
         }
         .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))

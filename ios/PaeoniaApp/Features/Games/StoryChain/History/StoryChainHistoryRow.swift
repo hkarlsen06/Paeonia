@@ -32,13 +32,17 @@ struct StoryChainHistoryRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            StoredReactionBadge(target: .storyChainStory(item.id))
-            if isStarred {
-                Image(systemName: "star.fill")
-                    .foregroundStyle(.paeoniaCelebration)
-                    .accessibilityLabel(Text(.favoritesStarred))
-                    .transition(reduceMotion ? .opacity : .paeoniaPop)
+            HStack(spacing: PaeoniaSpacing.space12) {
+                StoredReactionBadge(target: .storyChainStory(item.id))
+                if isStarred {
+                    Image(systemName: "star.fill")
+                        .foregroundStyle(.paeoniaCelebration)
+                        .accessibilityLabel(Text(.favoritesStarred))
+                        .transition(reduceMotion ? .opacity : .paeoniaPop)
+                }
             }
+            // The title's first line, so the marks sit beside its middle with or without a reaction.
+            .frame(minHeight: PaeoniaSpacing.space24)
         }
         .padding(PaeoniaSpacing.cardContentPadding)
         .frame(maxWidth: .infinity, alignment: .leading)

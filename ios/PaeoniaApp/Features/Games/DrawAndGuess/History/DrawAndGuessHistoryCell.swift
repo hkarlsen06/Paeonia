@@ -58,29 +58,15 @@ struct DrawAndGuessHistoryCell: View {
         )
             .overlay(alignment: .topTrailing) {
                 if isStarred {
-                    badge {
-                        Image(systemName: "star.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.paeoniaCelebration)
-                            .accessibilityHidden(true)
-                    }
-                    .transition(.opacity)
+                    GameHistoryStarMark()
+                        .transition(.opacity)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                StoredReactionBadge(target: .drawAndGuessRound(round.id))
+                StoredReactionBadge(target: .drawAndGuessRound(round.id), style: .photo)
                     .padding(PaeoniaSpacing.space8)
             }
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
             .animation(PaeoniaMotion.stateChange, value: isStarred)
-    }
-
-    private func badge(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .padding(PaeoniaSpacing.space4)
-            .frame(minWidth: 24, minHeight: 24)
-            .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
-            .padding(PaeoniaSpacing.space8)
-            .accessibilityHidden(true)
     }
 }
