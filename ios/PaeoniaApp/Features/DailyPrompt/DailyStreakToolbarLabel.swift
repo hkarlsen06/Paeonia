@@ -132,8 +132,8 @@ struct DailyStreakToolbarLabel: View {
     var body: some View {
         // Draws again when the save day ends, a restore offer lapses, or the streak gets close to its end,
         // so the pill changes while the screen stays open.
-        TimelineView(.explicit(state.changeDates)) { _ in
-            tappable(state.resolved(at: .now))
+        DatedView(dates: state.changeDates) { now in
+            tappable(state.resolved(at: now))
         }
     }
 

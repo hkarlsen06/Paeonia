@@ -61,10 +61,8 @@ struct EncryptionRequestStep: View {
     private var isPersonal: Bool { scope == .personal }
 
     var body: some View {
-        // The first scheduled date can be in the future. It tells SwiftUI
-        // when to refresh, not whether the request has already expired.
-        TimelineView(.explicit([expires])) { _ in
-            if Date.now >= expires {
+        DatedView(dates: [expires]) { now in
+            if now >= expires {
                 expired
             } else {
                 waiting

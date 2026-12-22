@@ -18,8 +18,8 @@ struct MapAvatarPin: View {
     var body: some View {
         if dimsWhenStale, !wasStaleAtLastRefresh {
             let staleAt = capturedAt.addingTimeInterval(LocationDisplayRecency.staleAfter)
-            TimelineView(.explicit([staleAt])) { context in
-                avatar.opacity(opacity(asOf: context.date))
+            DatedView(dates: [staleAt]) { now in
+                avatar.opacity(opacity(asOf: now))
             }
         } else {
             avatar.opacity(dimsWhenStale && wasStaleAtLastRefresh ? Self.staleMarkerOpacity : 1)

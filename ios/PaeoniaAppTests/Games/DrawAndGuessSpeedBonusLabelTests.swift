@@ -3,8 +3,8 @@ import Testing
 import UIKit
 @testable import PaeoniaApp
 
-/// The label on the guesser's screen, drawn for real. It used to stay for good when it first
-/// showed before the clock started.
+/// The label on the guesser's screen, drawn for real. It used to stay for good after the
+/// time was over.
 @MainActor
 struct DrawAndGuessSpeedBonusLabelTests {
     @Test(arguments: [true, false])

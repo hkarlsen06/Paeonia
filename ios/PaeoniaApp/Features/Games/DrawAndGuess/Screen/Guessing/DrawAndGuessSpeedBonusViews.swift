@@ -5,37 +5,25 @@ import SwiftUI
 /// sound, no haptic and nothing turning red.
 struct DrawAndGuessSpeedBonusLabel: View {
     let viewModel: DrawAndGuessViewModel
-    /// The tier the last look at the clock gave, or nil before the first one.
-    @State private var lastTier: Int?
 
     var body: some View {
-        let tier = lastTier ?? viewModel.speedBonusTier
-        // The label keeps the last tier while it fades, so it never flashes "+0".
-        Label {
-            Text(.gamesDrawAndGuessGuessSpeedBonus(max(tier, 1)))
-                .paeoniaRollingNumber(Double(max(tier, 1)))
-        } icon: {
-            Image(systemName: "bolt.fill")
-                .accessibilityHidden(true)
-        }
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(Color.paeoniaCelebration)
-        .opacity(tier > 0 ? 1 : 0)
-        .animation(PaeoniaMotion.meaningfulMoment, value: tier)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(spokenHint(tier: tier)))
-        .accessibilityHidden(tier == 0)
-        .task(id: viewModel.speedBonus) { await followTiers() }
-    }
-
-    /// Looks again each time the tier drops. A `TimelineView` with these dates never wakes
-    /// when it first shows before the clock starts, because it has no dates then.
-    private func followTiers() async {
-        lastTier = viewModel.speedBonusTier
-        for date in tierChangeDates where date > .now {
-            try? await Task.sleep(for: .seconds(date.timeIntervalSinceNow))
-            guard !Task.isCancelled else { return }
-            lastTier = viewModel.speedBonusTier
+        DatedView(dates: tierChangeDates) { _ in
+            let tier = viewModel.speedBonusTier
+            // The label keeps the last tier while it fades, so it never flashes "+0".
+            Label {
+                Text(.gamesDrawAndGuessGuessSpeedBonus(max(tier, 1)))
+                    .paeoniaRollingNumber(Double(max(tier, 1)))
+            } icon: {
+                Image(systemName: "bolt.fill")
+                    .accessibilityHidden(true)
+            }
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .foregroundStyle(Color.paeoniaCelebration)
+            .opacity(tier > 0 ? 1 : 0)
+            .animation(PaeoniaMotion.meaningfulMoment, value: tier)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(spokenHint(tier: tier)))
+            .accessibilityHidden(tier == 0)
         }
     }
 

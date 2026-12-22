@@ -18,7 +18,7 @@ struct ThreadChatTalkRow: View {
         if let talk = message.talk {
             if let deliverAt = talk.deliverAt, talk.waits(at: .now) {
                 // Draws again when the alert comes, to show the answers.
-                TimelineView(.explicit([deliverAt])) { context in row(talk, now: context.date) }
+                DatedView(dates: [deliverAt]) { row(talk, now: $0) }
             } else {
                 row(talk, now: .now)
             }
