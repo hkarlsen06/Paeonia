@@ -18,18 +18,26 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var openSpace: CGRect?
     var boardHeader: CGRect?
     var occupied: [CGRect] = []
+    /// The bar at the top of a full-size cover, where it has no button at `openBarEdges`.
+    var coverBar: CGRect?
+    var openBarEdges: HorizontalEdge.Set = []
     var prefersTop = false
     var compact = false
     var controlsTop: CGFloat?
     var slide: CGFloat = 0
     var followsFinger = false
 
+    /// With `ignoresCover` this is the layout of the screen under the sheet or cover.
     @MainActor
-    init(scene: PartnerOverlayScene, frame: CGRect, controlsTop: CGFloat?, panelTop: CGFloat?) {
+    init(
+        scene: PartnerOverlayScene, frame: CGRect, controlsTop: CGFloat?, panelTop: CGFloat?,
+        ignoresCover: Bool = false
+    ) {
+        let cover = ignoresCover ? nil : scene.cover
         func local(_ rect: CGRect) -> CGRect {
             rect.offsetBy(dx: -frame.minX, dy: -frame.minY)
         }
-        if let cover = scene.cover {
+        if let cover {
             compact = true
             prefersTop = true
             let rect = local(cover.frame)
@@ -40,8 +48,11 @@ nonisolated struct PartnerOverlayLayout: Equatable {
                     if !cover.alert { column = rect }
                 }
             } else {
-                occupied.append(CGRect(x: 0, y: 0, width: frame.width,
-                                       height: max(0, rect.minY) + PaeoniaSpacing.buttonHeight))
+                let bar = CGRect(x: 0, y: 0, width: frame.width,
+                                 height: max(0, rect.minY) + PaeoniaSpacing.buttonHeight)
+                occupied.append(bar)
+                coverBar = bar
+                openBarEdges = cover.openBarEdges
             }
         } else {
             self.controlsTop = controlsTop.map { $0 - frame.minY }
@@ -56,11 +67,11 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         }
         // Keep a screen's identity stable as its other controls appear and disappear.
         var columnVisit: Visit?
-        for (id, mark) in scene.marks where mark.owner == scene.cover?.id && frame.intersects(mark.frame) {
+        for (id, mark) in scene.marks where mark.owner == cover?.id && frame.intersects(mark.frame) {
             include(mark.region, id: id, rect: local(mark.frame))
             if mark.region == .column { columnVisit = .screen(id) }
         }
-        visit = scene.cover.map { .screen($0.id) } ?? columnVisit ?? visit
+        visit = cover.map { .screen($0.id) } ?? columnVisit ?? visit
     }
 
     private mutating func include(_ region: PartnerOverlayRegion, id: ObjectIdentifier, rect: CGRect) {
@@ -221,6 +232,14 @@ nonisolated extension CallBubblePlacement {
             candidate >= area.minY + half && candidate <= area.maxY - half
                 && !blocks.contains { candidate > $0.minY && candidate < $0.maxY }
         }.min { abs($0 - y) < abs($1 - y) } ?? y
+    }
+
+    /// The avatar's tab stays at the height the avatar left from, up in a cover's bar too when the bar
+    /// has no button at that edge.
+    func avatarTabHeight(at y: CGFloat, edge: HorizontalEdge) -> CGFloat {
+        if let bar = layout.coverBar, layout.openBarEdges.contains(HorizontalEdge.Set(edge)),
+           y > bar.minY, y < bar.maxY { return y }
+        return tabHeight(at: y, edge: edge)
     }
 
     /// Only the edges of the usable area and of the fixed obstacles can be nearer

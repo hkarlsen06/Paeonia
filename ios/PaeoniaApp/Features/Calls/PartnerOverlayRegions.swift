@@ -117,6 +117,8 @@ final class PartnerOverlayScene {
         let id: ObjectIdentifier
         let frame: CGRect
         let alert: Bool
+        /// The sides of its navigation bar without a button. None when it has no such bar.
+        let openBarEdges: HorizontalEdge.Set
     }
 
     struct Slide: Equatable {
@@ -150,8 +152,35 @@ final class PartnerOverlayScene {
         let frame = presentation.flatMap { sheet in
             sheet.containerView?.convert(sheet.frameOfPresentedViewInContainerView, to: nil)
         } ?? .zero
-        let current = Cover(id: ObjectIdentifier(controller), frame: frame, alert: controller is UIAlertController)
+        let current = Cover(
+            id: ObjectIdentifier(controller), frame: frame, alert: controller is UIAlertController,
+            openBarEdges: Self.openBarEdges(of: controller))
         if cover != current { cover = current }
+    }
+
+    /// UIKit doesn't say when a bar's buttons change, such as Edit once a visit is planned.
+    func followCoverBar() async {
+        while !Task.isCancelled, cover != nil {
+            refreshCover()
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
+    private static func openBarEdges(of cover: UIViewController) -> HorizontalEdge.Set {
+        guard let navigation = navigationController(in: cover),
+              let item = navigation.topViewController?.navigationItem else { return [] }
+        var edges: HorizontalEdge.Set = []
+        if navigation.viewControllers.count == 1, item.leadingItemGroups.isEmpty,
+           item.leftBarButtonItems?.isEmpty != false { edges.insert(.leading) }
+        if item.trailingItemGroups.isEmpty, item.rightBarButtonItems?.isEmpty != false { edges.insert(.trailing) }
+        return edges
+    }
+
+    private static func navigationController(in controller: UIViewController) -> UINavigationController? {
+        if let navigation = controller as? UINavigationController {
+            return navigation.isNavigationBarHidden ? nil : navigation
+        }
+        return controller.children.lazy.compactMap { navigationController(in: $0) }.first
     }
 }
 
@@ -170,6 +199,7 @@ extension View {
                 if let previous, scene.cover?.id != previous { model.endVisit(.screen(previous)) }
             }
         }
+        .task(id: scene.cover?.id) { await scene.followCoverBar() }
         .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
         .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in scene.refreshCover() }
@@ -206,13 +236,14 @@ extension CallOverlayModel {
         if screenWindow?.adjustments[visit] != nil { screenWindow?.adjustments[visit] = nil }
     }
 
-    func placement(in proxy: GeometryProxy) -> CallBubblePlacement {
-        placement(in: proxy.frame(in: .global))
+    func placement(in proxy: GeometryProxy, ignoresCover: Bool = false) -> CallBubblePlacement {
+        placement(in: proxy.frame(in: .global), ignoresCover: ignoresCover)
     }
 
-    func placement(in frame: CGRect) -> CallBubblePlacement {
+    func placement(in frame: CGRect, ignoresCover: Bool = false) -> CallBubblePlacement {
         let layout = PartnerOverlayLayout(
-            scene: surroundings, frame: frame, controlsTop: controlsTop, panelTop: panelTop)
+            scene: surroundings, frame: frame, controlsTop: controlsTop, panelTop: panelTop,
+            ignoresCover: ignoresCover)
         return CallBubblePlacement(size: frame.size, layout: layout)
     }
 }

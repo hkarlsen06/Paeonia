@@ -49,7 +49,8 @@ extension CallOverlayModel {
         if shownLayer != .presence {
             guard shownLayer == .hidden, callLayer == nil, presence.reservesAvatarSpace else { return nil }
         }
-        if case .tucked = presence.mode { return nil }
+        // Under a cover the slot stays, so the buttons beside it don't move and the avatar can go back in.
+        guard !presence.isPutAway else { return nil }
         // Leave a face dropped further along the top where the person put it.
         if let x = spot.x {
             let distance = spot.isLeading ? x : avatarLayerFrame.width - x

@@ -41,7 +41,7 @@ struct PresencePillLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let layout = avatarLayout(in: overlay.placement(in: proxy))
+            let layout = avatarLayout(in: proxy)
             let placement = layout.placement
             ZStack {
                 if model.mode.isExpanded {
@@ -54,7 +54,7 @@ struct PresencePillLayer: View {
                 }
                 if let status = model.status {
                     if let edge = tuckedEdge {
-                        tab(edge: edge, hasWaitingNotice: hasPendingNotice, in: placement)
+                        tab(edge: edge, hasWaitingNotice: hasPendingNotice, in: layout)
                             // Tucked at the other edge, it comes out of that edge, not across the screen.
                             .id(edge)
                     }
@@ -122,8 +122,10 @@ struct PresencePillLayer: View {
 // MARK: - The avatar, its notice and its toolbar
 
 extension PresencePillLayer {
-    private struct AvatarLayout {
+    struct AvatarLayout {
         let placement: CallBubblePlacement
+        /// Where the tab may go, clear of the cover that is up.
+        var tabPlacement: CallBubblePlacement
         let position: PartnerPosition
         let anchor: PartnerPosition
         var toolbarOffset: CGSize = .zero
@@ -137,10 +139,24 @@ extension PresencePillLayer {
         }
     }
 
+    /// A cover only slides the avatar sideways past its edge, so it leaves from its place on the
+    /// screen underneath and comes back to it. Brought out over the cover, it keeps clear of it.
+    private func avatarLayout(in proxy: GeometryProxy) -> AvatarLayout {
+        let covered = overlay.placement(in: proxy)
+        guard isUnderCover else { return avatarLayout(in: covered) }
+        var layout = avatarLayout(in: overlay.placement(in: proxy, ignoresCover: true))
+        layout.tabPlacement = covered
+        return layout
+    }
+
+    /// The avatar isn't out over the sheet or cover that is up, or about to close.
+    var isUnderCover: Bool { overlay.surroundings.cover != nil && !model.isOutOverCover }
+
     /// The open card's spot anchors the layout even when the avatar is in the toolbar.
     private func avatarLayout(in standard: CallBubblePlacement) -> AvatarLayout {
         let floating = position(in: standard)
-        let normal = AvatarLayout(placement: standard, position: floating, anchor: floating)
+        let normal = AvatarLayout(
+            placement: standard, tabPlacement: standard, position: floating, anchor: floating)
         guard overlay.toolbarAvatarEdge != nil, model.status?.callout == nil else {
             return normal
         }
@@ -148,7 +164,7 @@ extension PresencePillLayer {
         guard compact.toolbarAvatar != nil else { return normal }
         let docked = position(in: compact)
         var layout = model.mode.isExpanded ? normal
-            : AvatarLayout(placement: compact, position: docked, anchor: floating)
+            : AvatarLayout(placement: compact, tabPlacement: compact, position: docked, anchor: floating)
         // Reveal from the lower, outer corner of the toolbar glass. Its
         // unscaled layout frame extends a little past that corner.
         let inset = PresenceAvatar.outerSize.height * (1 - docked.scale) / 2
@@ -180,7 +196,8 @@ extension PresencePillLayer {
             }
             overlay.bubble.choose(position(in: placement).spot, in: placement.layout)
         }
-        model.untuck()
+        // The app's toolbar makes room for the avatar in the same movement.
+        withAnimation(motion) { model.untuck() }
     }
 
     /// A new activity briefly appears below the avatar, or above it near the bottom of the screen.
@@ -222,7 +239,7 @@ extension PresencePillLayer {
         .padding(layout.insets)
         .placed(at: layout.anchor.spot, rowHeight: rowHeight, in: placement)
         .offset(overlay.portraitDrag ?? dragOffset)
-        .offset(tuckOffset(in: placement))
+        .offset(tuckOffset(in: layout))
         .allowsHitTesting(!isTucked)
     }
 
@@ -358,7 +375,9 @@ extension PresencePillLayer {
             .accessibilityHint(Text(model.mode.isExpanded ? .presenceStatusHide : .presenceAvatarAccessibilityHint))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { toggleCard(room: room) }
-            .accessibilityAction(named: Text(.presenceActionTuck)) { model.tuck(position(in: placement).edge) }
+            .accessibilityAction(named: Text(.presenceActionTuck)) {
+                withAnimation(motion) { model.tuck(position(in: placement).edge) }
+            }
             .accessibilityActions {
                 if let destination {
                     Button(.presenceActionGoToPartner(partnerName)) { open(.place(destination)) }

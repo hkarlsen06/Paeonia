@@ -5,13 +5,17 @@ import SwiftUI
 extension PresencePillLayer {
     /// Tucked away, the avatar sits just past its edge, shadow and all, and follows the tab along
     /// the edge. Pulled out of the tab, it is under the finger.
-    func tuckOffset(in placement: CallBubblePlacement) -> CGSize {
+    func tuckOffset(in layout: AvatarLayout) -> CGSize {
         guard let edge = tuckedEdge else { return .zero }
+        let placement = layout.placement
         if case let .carrying(translation) = tabHold {
-            return carriedOffset(edge: edge, translation: translation, in: placement)
+            return carriedOffset(
+                edge: edge, translation: translation, in: placement, tabY: tabY(edge: edge, in: layout))
         }
+        // Under a cover it goes straight out and back, wherever the cover's buttons put the tab.
+        if isUnderCover { return CGSize(width: pastEdge(edge, in: placement), height: 0) }
         let row = placement.center(of: position(in: placement).spot, bubble: PresenceAvatar.outerSize)
-        let alongEdge = tabY(edge: edge, in: placement) - row.y
+        let alongEdge = tabY(edge: edge, in: layout) - row.y
         return CGSize(width: pastEdge(edge, in: placement), height: alongEdge)
     }
 
@@ -27,11 +31,12 @@ extension PresencePillLayer {
 
     /// How far the avatar's face is from its spot while it hangs under the finger that took hold of
     /// the tab at `edge` and moved by `translation`.
-    func carriedOffset(edge: HorizontalEdge, translation: CGSize, in placement: CallBubblePlacement) -> CGSize {
+    func carriedOffset(
+        edge: HorizontalEdge, translation: CGSize, in placement: CallBubblePlacement, tabY: CGFloat
+    ) -> CGSize {
         let row = placement.center(of: position(in: placement).spot, bubble: PresenceAvatar.outerSize)
         let width = PresenceTab.size.width
         let tabX = edge == .leading ? width / 2 : placement.size.width - width / 2
-        let tabY = tabY(edge: edge, in: placement)
         return CGSize(width: tabX + translation.width - row.x, height: tabY + translation.height - row.y)
     }
 
@@ -47,16 +52,25 @@ extension PresencePillLayer {
     }
 
     /// Where the tab sits along its edge: at the avatar's height, or where the finger slides it.
-    func tabY(edge: HorizontalEdge, in placement: CallBubblePlacement) -> CGFloat {
-        let y = placement.tabHeight(at: position(in: placement).center.y, edge: edge)
+    func tabY(edge: HorizontalEdge, in layout: AvatarLayout) -> CGFloat {
+        let y = restingTabY(edge: edge, in: layout)
         guard case let .sliding(height) = tabHold else { return y }
-        return placement.center(
+        return layout.tabPlacement.center(
             of: CallBubbleSpot(edge: edge, height: .center(y + height)), bubble: PresenceAvatar.outerSize).y
     }
 
-    func tab(edge: HorizontalEdge, hasWaitingNotice: Bool, in placement: CallBubblePlacement) -> some View {
+    private func restingTabY(edge: HorizontalEdge, in layout: AvatarLayout) -> CGFloat {
+        let placement = layout.tabPlacement
+        // A tab slid along its edge over this cover stays where it was dropped.
+        let wasSlid = placement.layout.currentVisit.flatMap { overlay.bubble.adjustments[$0]?.spot } != nil
+        let y = wasSlid ? position(in: placement).center.y : layout.position.center.y
+        return placement.avatarTabHeight(at: y, edge: edge)
+    }
+
+    func tab(edge: HorizontalEdge, hasWaitingNotice: Bool, in layout: AvatarLayout) -> some View {
+        let placement = layout.tabPlacement
         let width = PaeoniaSpacing.compactButtonHeight
-        let y = placement.tabHeight(at: position(in: placement).center.y, edge: edge)
+        let y = restingTabY(edge: edge, in: layout)
         let x = edge == .leading ? width / 2 : placement.size.width - width / 2
         let pastEdge = (width + PaeoniaSpacing.space16) * (edge == .leading ? -1 : 1)
         return PresenceTab(edge: edge, partnerName: partnerName, hasWaitingNotice: hasWaitingNotice)
@@ -69,7 +83,7 @@ extension PresencePillLayer {
             .gesture(tabDrag(edge: edge, fromY: y, in: placement))
             .accessibilityAction { reveal(in: placement) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.tabFrame = $0 }
-            .position(x: x, y: tabY(edge: edge, in: placement))
+            .position(x: x, y: tabY(edge: edge, in: layout))
             // It slides out of the edge once the avatar has gone past it, and goes as soon as the
             // avatar comes out.
             .transition(reduceMotion ? .opacity : .asymmetric(
@@ -108,7 +122,8 @@ extension PresencePillLayer {
                     }
                     return
                 }
-                let carried = carriedOffset(edge: edge, translation: value.translation, in: placement)
+                let carried = carriedOffset(
+                    edge: edge, translation: value.translation, in: placement, tabY: y)
                 let landing = placement.landing(
                     from: position(in: placement).spot, translation: carried, velocity: value.velocity,
                     bubble: PresenceAvatar.outerSize)

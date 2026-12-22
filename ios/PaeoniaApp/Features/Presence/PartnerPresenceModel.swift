@@ -185,6 +185,14 @@ final class PartnerPresenceModel {
     /// How the avatar is drawn.
     var mode: PresencePillMode { pill.mode }
 
+    /// The person put the avatar away themselves, so it stays at its edge when no cover is up.
+    var isPutAway: Bool {
+        if case .tucked = pill.chosen { true } else { false }
+    }
+
+    /// The person brought the avatar out over the cover that is up.
+    var isOutOverCover: Bool { pill.cover == .broughtOut }
+
     /// What the call's bubble says, while it still tells this person something new.
     var callCallout: PresenceCallout? {
         callNotice.flatMap { $0.concerns(viewer) ? $0.callout : nil }
