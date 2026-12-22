@@ -12,7 +12,7 @@ import { expireDataExport, removeExportChunks, removeExportParts } from "./lib/d
 import { exportAuthority, exportCoupleScope, hasExportAuthority } from "./lib/dataExportScope";
 import { ownedRows, protectExportRow, requireOwnerDescriptor } from "./lib/dataExportProtection";
 import { storageSha256Hex } from "./lib/mediaAssets";
-import { getByUuid, withUpdatedAt } from "./lib/db";
+import { getByUuid, withUpdatedAt, type ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
 import { enqueueNotificationForUser, notificationLocaleLanguage } from "./lib/notifications";
@@ -264,10 +264,11 @@ export const export_rows = internalQuery({
       const shaped = shapeRow(spec, doc, args.user_id);
       if (!shaped) continue;
       if (args.table === "media_assets") {
-        if (doc.encrypted_descriptor && eligibleFile(doc as Doc<"media_assets">, scope.all)) {
+        if (doc.encrypted_descriptor && await eligibleFile(ctx, doc as Doc<"media_assets">, scope.all)) {
           shaped.reserved_by_client_operation_id = doc.reserved_by_client_operation_id;
         } else {
           delete shaped.encrypted_descriptor;
+          if (doc.encrypted_descriptor) delete shaped.accessibility_text;
         }
       }
       rows.push(protectExportRow(args.table, shaped, args.user_id, scope));
@@ -327,8 +328,24 @@ export const export_referenced_rows = internalQuery({
   },
 });
 
-function eligibleFile(asset: Doc<"media_assets">, scope: string[]) {
+async function eligibleFile(ctx: ReaderCtx, asset: Doc<"media_assets">, scope: string[]) {
   if (!isExportableMedia(asset) || (asset.couple_id && !scope.includes(asset.couple_id))) return false;
+  // A hidden memory or chat is gone immediately, even when this file's
+  // cleanup page has not run. Unattached uploads still belong to their author.
+  if (asset.reserved_parent_kind === "memory_media") {
+    const link = await getByUuid(ctx, "memory_media", asset.reserved_parent_id);
+    if (link && (link.media_asset_id === asset.id || link.motion_media_asset_id === asset.id) &&
+        (await getByUuid(ctx, "memories", link.memory_id))?.deleted_at !== undefined) return false;
+  }
+  if (asset.reserved_parent_kind === "thread_message_media") {
+    const message = await getByUuid(ctx, "thread_messages", asset.reserved_parent_id);
+    if (message && (message.deleted_at !== undefined ||
+        (await getByUuid(ctx, "conversation_threads", message.thread_id))?.deleted_at !== undefined)) {
+      const attached = await ctx.db.query("thread_message_media")
+        .withIndex("by_message_id_media_asset_id", q => q.eq("message_id", message.id).eq("media_asset_id", asset.id)).first();
+      if (attached) return false;
+    }
+  }
   if (asset.encrypted_descriptor) {
     requireOwnerDescriptor(asset, asset.encrypted_descriptor);
     return true;
@@ -346,7 +363,7 @@ export const export_media_paths = internalQuery({
     const { all } = await exportCoupleScope(ctx, args.user_id);
     for (const id of args.asset_ids) {
       const asset = await getByUuid(ctx, "media_assets", id);
-      if (!asset || asset.owner_user_id !== args.user_id || !eligibleFile(asset, all) || !asset.storage_id) continue;
+      if (!asset || asset.owner_user_id !== args.user_id || !(await eligibleFile(ctx, asset, all)) || !asset.storage_id) continue;
       if (await ctx.db.system.get(asset.storage_id)) found.push({ id, path: mediaFilePath(asset) });
     }
     return found;
@@ -371,7 +388,7 @@ export const export_media_page = internalQuery({
     let skipped = 0;
     for (const asset of page.page) {
       if (asset.upload_status !== "finalized" || asset.bucket === "report-snapshots") continue;
-      const stored = eligibleFile(asset, all) && asset.storage_id ? await ctx.db.system.get(asset.storage_id) : null;
+      const stored = await eligibleFile(ctx, asset, all) && asset.storage_id ? await ctx.db.system.get(asset.storage_id) : null;
       if (stored) files.push({ id: asset.id, path: mediaFilePath(asset), size: stored.size });
       else skipped += 1;
     }
@@ -387,7 +404,7 @@ export const export_assets = internalQuery({
     const { all } = await exportCoupleScope(ctx, args.user_id);
     for (const id of args.asset_ids) {
       const asset = await getByUuid(ctx, "media_assets", id);
-      if (asset?.owner_user_id === args.user_id && eligibleFile(asset, all) && asset.storage_id) {
+      if (asset?.owner_user_id === args.user_id && await eligibleFile(ctx, asset, all) && asset.storage_id) {
         found.push({ id: asset.id, path: mediaFilePath(asset), storage_id: asset.storage_id });
       }
     }

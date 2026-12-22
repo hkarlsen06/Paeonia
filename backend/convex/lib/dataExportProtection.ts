@@ -46,8 +46,19 @@ export async function ownedRows(ctx: ReaderCtx, table: string, rows: Row[], scop
     case "latest_partner_locations":
     case "member_status":
       return rows.filter((row) => scope.active.includes(row.couple_id as string));
+    case "reactions": {
+      const kept: Row[] = [];
+      for (const row of rows) {
+        if (!scope.all.includes(row.couple_id as string)) continue;
+        if (row.target_kind === "thread_message") {
+          const message = await getByUuid(ctx, "thread_messages", row.target_id as string);
+          if (message && (await getByUuid(ctx, "conversation_threads", message.thread_id))?.deleted_at !== undefined) continue;
+        }
+        kept.push(row);
+      }
+      return kept;
+    }
     case "thread_messages":
-    case "reactions":
     case "widget_photos":
     case "call_plans":
       return rows.filter((row) => scope.all.includes(row.couple_id as string));

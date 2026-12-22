@@ -9,7 +9,8 @@ import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
 import { sharedNameRevision } from "./lib/profileNames";
 import { nowIso } from "./lib/time";
-import { op, photo, setMediaEnv, storeBlob, uploadAsset } from "./media.testing";
+import { op, photo, sealedMemory, setMediaEnv, storeBlob, uploadAsset } from "./media.testing";
+import { sealedMediaSend, sealedReaction } from "./sealedChat.testHelpers";
 import { sha256Hex } from "./lib/crypto";
 import { createCouple, newTest, type TestConvex } from "./test.setup";
 
@@ -233,6 +234,44 @@ test("the drawer alone gets an unfinished answer and the server's comparison tag
   const otherWord = await alice.seal("draw_guess_word", other, other, "a different round");
   await t.run(async (ctx) => { await ctx.db.patch(move, { sealed_word: otherWord }); });
   await expect(current(bob.userId)).rejects.toThrow();
+});
+
+test("an album hidden while the file purge is pending loses its export keys, paths and bytes immediately", async () => {
+  const { t, alice, coupleId } = await encryptedPair();
+  const image = await uploadAsset(t, alice, photo(coupleId));
+  const { memoryId, args } = await sealedMemory(alice, { p_media_asset_ids: [image.assetId] });
+  await alice.as.mutation(api.memories.create_memory, args);
+  const ids = { user_id: alice.userId, asset_ids: [image.assetId] };
+  expect(await t.query(internal.dataExport.export_assets, ids)).toHaveLength(1);
+  await t.run(async ctx => {
+    const memory = await getByUuid(ctx, "memories", memoryId);
+    await ctx.db.patch(memory!._id, { deleted_at: nowIso() });
+  });
+  expect(await t.query(internal.dataExport.export_assets, ids)).toEqual([]);
+  expect(await t.query(internal.dataExport.export_media_paths, ids)).toEqual([]);
+  expect((await t.query(internal.dataExport.export_media_page, { user_id: alice.userId, cursor: null })).files).toEqual([]);
+  const [asset] = (await page(t, alice.userId, "media_assets")).rows;
+  expect(asset).not.toHaveProperty("encrypted_descriptor");
+});
+
+test("an export skips chat reactions and attachments before the deleted thread's cleanup runs", async () => {
+  const { t, alice, bob, coupleId } = await encryptedPair();
+  const { memoryId, args } = await sealedMemory(alice, { p_media_asset_ids: [] });
+  await alice.as.mutation(api.memories.create_memory, args);
+  const image = await uploadAsset(t, alice, photo(coupleId, "thread_message_media", "thread_media"));
+  const [message] = await alice.as.mutation(api.threads.create_memory_thread_with_message, {
+    ...await sealedMediaSend(alice, `memory:${memoryId}`, [image]), p_memory_id: memoryId,
+  });
+  await bob.as.mutation(api.reactions.set_reaction, await sealedReaction(bob, "thread_message", message.message_id, "❤️"));
+  const assets = () => t.query(internal.dataExport.export_assets, { user_id: alice.userId, asset_ids: [image.assetId] });
+  expect(await assets()).toHaveLength(1);
+  expect((await page(t, bob.userId, "reactions")).rows).toHaveLength(1);
+  await t.run(async ctx => {
+    const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
+    await ctx.db.patch(thread!._id, { deleted_at: nowIso() });
+  });
+  expect(await assets()).toEqual([]);
+  expect((await page(t, bob.userId, "reactions")).rows).toEqual([]);
 });
 
 test("only an intentionally disclosed problem screenshot can be included without a media descriptor", async () => {
