@@ -19,6 +19,24 @@ final class GamesAccessibilityUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 5), .completed)
     }
 
+    /// The board fills most of the screen at the largest text size, and the turn is below it.
+    @MainActor
+    func testScrollingPastTheBoardAtAX5NeverDropsADisc() {
+        let app = launch("connect-four-your-turn", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let column = app.descendants(matching: .any)["connectFour.column.0"].firstMatch
+        XCTAssertTrue(column.waitForExistence(timeout: 20))
+        let before = column.value as? String
+        let top = column.frame.minY
+        column.swipeUp()
+        XCTAssertLessThan(column.frame.minY, top - 40, "A swipe that starts on the board scrolls the screen")
+        XCTAssertEqual(column.value as? String, before)
+
+        column.tap()
+        let dropped = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", before ?? ""), object: column)
+        XCTAssertEqual(XCTWaiter.wait(for: [dropped], timeout: 5), .completed, "A tap still drops")
+    }
+
     @MainActor
     func testMapCoordinatesSelectInBothAuthorAndGuessing() {
         for scenario in ["guess-my-spot-check-missing", "guess-my-spot-guess"] {
@@ -65,10 +83,11 @@ final class GamesAccessibilityUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ scenario: String) -> XCUIApplication {
+    private func launch(_ scenario: String, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-paeonia-scenario", scenario, "-paeonia-scenario-hide-controls", "YES",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launchWithExtraAccessibilityTools()
         let next = app.buttons["games.tutorial.next"]
         for _ in 0..<3 where next.waitForExistence(timeout: 1) { next.tap() }

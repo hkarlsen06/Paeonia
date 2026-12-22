@@ -6,7 +6,8 @@ import SwiftUI
 /// A touch shows my disc above the column under the finger. Dragging moves it
 /// from column to column with a tap for each one. Lifting the finger drops it. A
 /// tap is a drag that never moves, so it drops at once. A full column shakes the
-/// disc and sends nothing.
+/// disc and sends nothing. At the accessibility text sizes only a tap drops, because the
+/// screen scrolls there and a swipe across the board has to scroll it instead of playing.
 struct ConnectFourInputLayer: View {
     let geometry: ConnectFourBoardGeometry
     let board: ConnectFourBoard
@@ -24,6 +25,7 @@ struct ConnectFourInputLayer: View {
     let onPlay: (Int) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @GestureState private var isTouching = false
     @State private var hoverColumn = ConnectFourBoardGeometry.columns / 2
     @State private var isHovering = false
@@ -38,9 +40,7 @@ struct ConnectFourInputLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.clear.contentShape(Rectangle())
-                .keepsVerticalDrags(canPlay)
-                .gesture(dragGesture, including: canPlay ? .all : .none)
+            touchSurface
             columnElements
                 .allowsHitTesting(false)
             hoverDisc
@@ -95,6 +95,26 @@ struct ConnectFourInputLayer: View {
     }
 
     // MARK: Touch
+
+    @ViewBuilder
+    private var touchSurface: some View {
+        let surface = Color.clear.contentShape(Rectangle())
+        if dynamicTypeSize.isAccessibilitySize {
+            surface.gesture(tapGesture, including: canPlay ? .all : .none)
+        } else {
+            surface
+                .keepsVerticalDrags(canPlay)
+                .gesture(dragGesture, including: canPlay ? .all : .none)
+        }
+    }
+
+    private var tapGesture: some Gesture {
+        SpatialTapGesture().onEnded { value in
+            let column = geometry.column(forX: value.location.x)
+            track(column)
+            release(column)
+        }
+    }
 
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 0)

@@ -41,6 +41,7 @@ struct DotsAndBoxesBoardView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Where the current touch started and where the finger is now.
     @GestureState private var stroke: (start: CGPoint, end: CGPoint)?
     /// The number of the move that was already on the board when the view
@@ -188,24 +189,37 @@ struct DotsAndBoxesBoardView: View {
     // MARK: Input
 
     /// Takes the touch while it is my turn. VoiceOver draws through the box
-    /// actions instead, so a tap that VoiceOver makes up never draws a line.
+    /// actions instead, so a tap that VoiceOver makes up never draws a line. At the
+    /// accessibility text sizes only a tap draws, because the screen scrolls there and a swipe
+    /// across the board has to scroll it instead of playing.
     private func touchLayer(_ geometry: DotsAndBoxesBoardGeometry) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .keepsVerticalDrags()
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($stroke) { value, state, _ in
-                        state = (value.startLocation, value.location)
-                    }
-                    .onEnded { value in
-                        if let line = pick(from: value.startLocation, to: value.location, geometry) {
-                            play(line)
-                        }
-                    }
-            )
+        touchSurface(geometry)
             .allowsHitTesting(canPlay && !voiceOverEnabled)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func touchSurface(_ geometry: DotsAndBoxesBoardGeometry) -> some View {
+        let surface = Color.clear.contentShape(Rectangle())
+        if dynamicTypeSize.isAccessibilitySize {
+            surface.gesture(SpatialTapGesture().onEnded { value in
+                draw(from: value.location, to: value.location, geometry)
+            })
+        } else {
+            surface
+                .keepsVerticalDrags()
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($stroke) { value, state, _ in
+                            state = (value.startLocation, value.location)
+                        }
+                        .onEnded { draw(from: $0.startLocation, to: $0.location, geometry) }
+                )
+        }
+    }
+
+    private func draw(from start: CGPoint, to end: CGPoint, _ geometry: DotsAndBoxesBoardGeometry) {
+        if let line = pick(from: start, to: end, geometry) { play(line) }
     }
 
     /// The open line a touch from `start` to `end` would draw, if any.

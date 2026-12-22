@@ -14,5 +14,6 @@ GamePigeon already has all three in iMessage. They earn a place with the twist: 
 - Every move counts toward the streak.
 - **Moves also go through the relay** (2026-11-15). Through Convex alone a move reached the other phone about half a second late. A live move that Convex never takes is dropped. A partner's finger over a column is left for later.
 - **An answer to the partner's live move goes live at once** (2026-11-30), so in Ludo the partner never sees the die land and then waits on Convex for the pawn.
+- **At the accessibility text sizes only a tap plays** in Four in a Row and Dots and Boxes (2026-12-22). The screen scrolls there and the board fills most of it, so a swipe meant to scroll used to play a move.
 - **Ultimate Tic-Tac-Toe never zooms by itself** (2026-10-23), so the player keeps the overview.
 - **The partner's pieces are lavender.** Draw & Guess's second partner color is a pink close to the first, and on a full board the two sides were hard to tell apart.
