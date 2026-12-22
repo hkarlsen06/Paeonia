@@ -122,7 +122,9 @@ final class ThreadChatViewModel {
     /// seen, or is hearing it now.
     private var answerSeenUploads: [UUID: AnswerSeenUpload] = [:]
     private enum AnswerSeenUpload { case sending, sent }
-    private var newestPartnerMessageID: UUID?
+    private var newestPartnerMessage: ThreadChatMessage?
+    /// The partner's latest message that came in while the chat was on screen, for VoiceOver.
+    private(set) var arrivedMessage: ThreadChatMessage?
     private var hasQueuedThreadCreation = false
     var isQueueing = false
     /// Counts reads of the store. A read that finishes after a newer one started
@@ -320,10 +322,15 @@ extension ThreadChatViewModel {
         if let cachedTimeline { applyGameTimeline(cachedTimeline) }
         hasReadStore = true
         raiseNoticeForNewFailures()
-        let newestPartner = messages.last { $0.senderUserID != ownerUserID }?.id
-        if newestPartner != newestPartnerMessageID {
+        let newestPartner = messages.last { $0.senderUserID != ownerUserID }
+        if newestPartner?.id != newestPartnerMessage?.id {
             presence.partnerMessageArrived()
-            newestPartnerMessageID = newestPartner
+            // Opening the chat also brings in messages, and those are not new to announce.
+            if let newestPartner, isScreenActive, !isLoading,
+               newestPartner.createdAt > newestPartnerMessage?.createdAt ?? .distantPast {
+                arrivedMessage = newestPartner
+            }
+            newestPartnerMessage = newestPartner
         }
         await markVisibleContentAsSeen()
         markReadOnServerIfActive()

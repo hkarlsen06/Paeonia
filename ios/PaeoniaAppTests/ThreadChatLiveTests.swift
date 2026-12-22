@@ -21,6 +21,32 @@ struct ThreadChatLiveTests {
         await observing.value
     }
 
+    /// VoiceOver announces a message that comes in while the chat is open, but not the ones
+    /// the chat already had, or an older one that turns up late.
+    @Test func onlyANewPartnerMessageInTheOpenChatIsAnnounced() async {
+        let fixture = ChatTestFixture()
+        let source = fixture.gateway.liveSource
+        await fixture.cache.saveSummaries([fixture.summary], ownerUserID: fixture.ownerUserID)
+        let morning = fixture.partnerMessage(body: "Good morning", at: 1)
+        let evening = fixture.partnerMessage(body: "See you tonight", at: 10)
+        await fixture.gateway.setRemote(summaries: [fixture.summary], messages: [morning])
+        let viewModel = fixture.makeViewModel()
+        viewModel.setScreenActive(true)
+        await viewModel.load()
+        #expect(viewModel.messages.map(\.body) == ["Good morning"])
+        #expect(viewModel.arrivedMessage == nil)
+
+        let observing = Task { await viewModel.observeLiveUpdates() }
+        await source.push([morning, evening])
+        #expect(await waitForMain { viewModel.arrivedMessage?.body == "See you tonight" })
+
+        await source.push([morning, fixture.partnerMessage(body: "Written offline", at: 5), evening])
+        #expect(await waitForMain { viewModel.messages.count == 3 })
+        #expect(viewModel.arrivedMessage?.body == "See you tonight")
+        observing.cancel()
+        await observing.value
+    }
+
     @Test func serverCopyOfAStillSendingMessageDoesNotDuplicateIt() async throws {
         let fixture = ChatTestFixture()
         let source = fixture.gateway.liveSource

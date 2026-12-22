@@ -156,6 +156,7 @@ struct ThreadChatView: View {
                 String(localized: .dailyChatTyping(viewModel.participants.partnerName))
             ).post()
         }
+        .onChange(of: viewModel.arrivedMessage?.id) { announceArrivedMessage() }
         .onChange(of: viewModel.notice) { showBanner() }
         .dismissResolvedChatBanners(for: viewModel, in: bannerCenter)
         .onChange(of: viewModel.hasReadStore) { applyOpeningScroll() }
@@ -207,6 +208,18 @@ struct ThreadChatView: View {
         let active = isVisible && scenePhase == .active
         viewModel.setScreenActive(active && isUncovered)
         chatContext.chatVisibilityChanged?(viewModel.subject, active)
+    }
+
+    /// VoiceOver reads a new message aloud, as it does the typing before it. One without
+    /// words, such as a photo or a view-once message, only says that it came.
+    private func announceArrivedMessage() {
+        guard let message = viewModel.arrivedMessage, !message.isCallOrTalk, !message.isDeleted else { return }
+        let name = viewModel.participants.partnerName
+        let words = message.viewOnce == nil && message.unreadable != true
+            ? message.body.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        AccessibilityNotification.Announcement(
+            words.isEmpty ? String(localized: .dailyChatCardUnreadTitle(name)) : "\(name), \(words)"
+        ).post()
     }
 
     private var isUncovered: Bool {
