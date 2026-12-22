@@ -24,13 +24,14 @@
 #
 # It reports errors in the files it checks. A signature you changed can break
 # a file you did not touch, which --all and the build catch. Files outside the
-# app target, such as tests, are skipped and listed.
+# app target, such as tests, are skipped and listed. When every file you name
+# is outside it, or one does not exist, it exits 2.
 #
 # Exits 0 when the files compile, 1 on compiler errors, 2 when it cannot run.
 set -euo pipefail
 
 case "${1:-}" in
-  -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 # shellcheck source=lib/paeonia-xcode.sh
@@ -278,7 +279,11 @@ def current_string_symbols(sources, directory, always):
 
 
 everything = "--all" in sys.argv[1:]
-requested = [os.path.abspath(path) for path in sys.argv[1:] if path != "--all"] or changed_files()
+named = [os.path.abspath(path) for path in sys.argv[1:] if path != "--all"]
+missing_files = [path for path in named if not os.path.isfile(path)]
+if missing_files:
+    stop("no such file: " + ", ".join(missing_files))
+requested = named or changed_files()
 if not everything and not requested:
     print("app-typecheck: this worktree changed no Swift files")
     sys.exit(0)
@@ -312,6 +317,9 @@ if not everything:
     if skipped:
         print("Not files of the app target, so not checked: " + ", ".join(skipped))
     if not checked:
+        if named:
+            stop("checked nothing. Only a build compiles these files.")
+        print("app-typecheck: this worktree changed no app files, so there was nothing to check")
         sys.exit(0)
 command = frontend_command(arguments, set(sources))
 with tempfile.TemporaryDirectory() as temporary:
