@@ -29,6 +29,7 @@ struct GamePlayersRow: View {
                     HStack {
                         portrait(me, isMe: true)
                             .boardGameFrame(.me)
+                            .frame(maxHeight: .infinity, alignment: .top)
                         Spacer(minLength: PaeoniaSpacing.space24)
                         if let together {
                             together
@@ -36,7 +37,10 @@ struct GamePlayersRow: View {
                         }
                         portrait(partner, isMe: false)
                             .boardGameFrame(.partner)
+                            .frame(maxHeight: .infinity, alignment: .top)
                     }
+                    // The portraits hang from the same line, so "Away" under one never lifts it above the other.
+                    .fixedSize(horizontal: false, vertical: true)
                     stacked
                 }
             }

@@ -118,9 +118,16 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .overlay(alignment: scene.badgeAlignment) {
             if !dynamicTypeSize.isAccessibilitySize {
-                badge()
-                    .padding(.top, PaeoniaSpacing.space12)
-                    .padding(.leading, scene.badgeAlignment == .topLeading ? PaeoniaSpacing.space12 : 0)
+                if scene.badgeAlignment == .topLeading {
+                    // As far in as a round button on the opposite corner, and on its centre line.
+                    badge()
+                        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                        .padding(.top, PaeoniaSpacing.space4)
+                        .padding(.leading, PaeoniaSpacing.space8)
+                } else {
+                    badge()
+                        .padding(.top, PaeoniaSpacing.space12)
+                }
             }
         }
         .modifier(framing)
