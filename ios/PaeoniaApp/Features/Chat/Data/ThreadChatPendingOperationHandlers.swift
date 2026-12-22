@@ -46,7 +46,7 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
         )
         guard case let .ready(mediaAssetIDs) = uploads else {
             try await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
-            return await stopSend(operation, after: uploads, cache: cache)
+            return try await stopSend(operation, after: uploads, context: context, in: cache)
         }
         let response: ThreadChatMessageResponse
         do {
@@ -60,10 +60,11 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
             if try await isWaitingForItsMemory(payload.subject, operation, context: context) {
                 return .retry(after: nil)
             }
-            await markChatMessageFailed(operation, cache: cache)
             await imageCache?.evict(mediaAssetIDs: mediaAssetIDs)
             try await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
-            return .terminalFailure("The chat is no longer available")
+            return try await refuseChatMessage(
+                operation, "The chat is no longer available", context: context, in: cache
+            )
         }
         await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, in: cache)
         return .succeeded
@@ -110,13 +111,15 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
 
     /// Messages queued while this thread was being created wait for its id. The
     /// thread will never exist now, so they would wait forever. Show them as failed,
-    /// so the person can send them again.
+    /// so the person can send them again. One its chat can't save keeps waiting, and the drain
+    /// decides about it when it gives up.
     private func failMessagesWaitingForThread(
         of subject: ThreadChatSubject,
         _ operation: PendingSyncOperationSnapshot,
         context: SyncContext
     ) async throws {
         let store = context.pendingOperationStore
+        let sender = SendChatMessageOperationHandler(gateway: gateway, cache: cache)
         let sends = try await store.inFlightOperations(ownerUserID: operation.ownerUserID, kind: .sendThreadMessage)
         for waiting in sends {
             guard let data = waiting.requestData,
@@ -127,7 +130,7 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
                   payload.subject == subject,
                   payload.threadID == nil
             else { continue }
-            await markChatMessageFailed(waiting, cache: cache)
+            guard await sender.keepRefusedChatMessage(waiting, context: context, in: cache) else { continue }
             try await store.markTerminalFailure(
                 clientOperationID: waiting.operation.id,
                 errorDescription: "The chat this message waited for was refused",
@@ -188,7 +191,7 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
             operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
         )
         guard case let .ready(mediaAssetIDs) = uploads else {
-            return await stopSend(operation, after: uploads, cache: cache)
+            return try await stopSend(operation, after: uploads, context: context, in: cache)
         }
         let response: ThreadChatMessageResponse
         do {
@@ -197,9 +200,8 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
             )
         } catch {
             guard isPermanentChatFailure(error) else { throw error }
-            await markChatMessageFailed(operation, cache: cache)
             await imageCache?.evict(mediaAssetIDs: mediaAssetIDs)
-            return .terminalFailure("Thread message was rejected")
+            return try await refuseChatMessage(operation, "Thread message was rejected", context: context, in: cache)
         }
         await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, in: cache)
         return .succeeded
@@ -313,19 +315,23 @@ private nonisolated func isInCurrentCouple(_ coupleID: UUID, context: SyncContex
     context.session.activeCoupleID.map { $0 == coupleID } ?? true
 }
 
-/// Ends a send whose attachments cannot go. A missing file shows the message as not sent.
-/// A taken-back message is already gone from the chat.
-private func stopSend(
-    _ operation: PendingSyncOperationSnapshot,
-    after uploads: ThreadChatSendAttachments.Outcome,
-    cache: any ThreadChatCaching
-) async -> PendingSyncOperationSendResult {
-    switch uploads {
-    case .ready, .takenBack:
-        return .terminalFailure("Taken back before it reached the server")
-    case .missingFile:
-        await markChatMessageFailed(operation, cache: cache)
-        return .terminalFailure("An attachment is no longer on this phone")
+private extension PendingSyncOperationHandling {
+    /// Ends a send whose attachments cannot go. A missing file shows the message as not sent.
+    /// A taken-back message is already gone from the chat.
+    func stopSend(
+        _ operation: PendingSyncOperationSnapshot,
+        after uploads: ThreadChatSendAttachments.Outcome,
+        context: SyncContext,
+        in cache: any ThreadChatCaching
+    ) async throws -> PendingSyncOperationSendResult {
+        switch uploads {
+        case .ready, .takenBack:
+            return .terminalFailure("Taken back before it reached the server")
+        case .missingFile:
+            return try await refuseChatMessage(
+                operation, "An attachment is no longer on this phone", context: context, in: cache
+            )
+        }
     }
 }
 

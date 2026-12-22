@@ -1,6 +1,31 @@
 import Foundation
 
 extension PendingSyncOperationHandling {
+    /// Ends a send that can never go through. The outbox drops its copy after this, so a message
+    /// its chat could not save stays in the outbox instead (`EncryptionUnconfirmedSection`).
+    func refuseChatMessage(
+        _ operation: PendingSyncOperationSnapshot, _ reason: String, context: SyncContext,
+        in cache: any ThreadChatCaching
+    ) async throws -> PendingSyncOperationSendResult {
+        guard await keepRefusedChatMessage(operation, context: context, in: cache) else { throw DeliveryUnconfirmed() }
+        return .terminalFailure(reason)
+    }
+
+    /// Shows a refused message as not sent, and puts it back when the chat never saved it, such
+    /// as after iOS closed the app right after the tap. Returns false when the outbox has the only copy.
+    func keepRefusedChatMessage(
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext, in cache: any ThreadChatCaching
+    ) async -> Bool {
+        let isSaved = await cache.markFailed(
+            ownerUserID: operation.ownerUserID, clientOperationID: operation.operation.id
+        )
+        LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
+        if isSaved || PaeoniaEncryption.pendingIdentity == nil { return true }
+        // The person deleted it, so it must not come back.
+        if await isTakenBack(operation, context: context) { return true }
+        return await recoverChatMessage(operation, context: context, in: cache)
+    }
+
     func recoverChatMessage(
         _ operation: PendingSyncOperationSnapshot, context: SyncContext, in cache: any ThreadChatCaching
     ) async -> Bool {

@@ -22,7 +22,10 @@ protocol ThreadChatCaching: Actor {
         subjectID: UUID
     )
     func append(_ message: ThreadChatMessage, ownerUserID: UUID)
-    func markFailed(ownerUserID: UUID, clientOperationID: UUID)
+    /// Shows an unsent message as not sent. Returns whether the phone saved that, since the
+    /// outbox drops its copy next.
+    @discardableResult
+    func markFailed(ownerUserID: UUID, clientOperationID: UUID) -> Bool
     /// A purge or a discarded local message invalidates an in-flight recovery.
     func recoveryGeneration() -> Int
     func recoverMessage(
@@ -307,17 +310,19 @@ actor FileThreadChatCache: ThreadChatCaching {
         if appended { updateCore(ownerUserID) { $0.updateSummary(for: message) } }
     }
 
-    func markFailed(ownerUserID: UUID, clientOperationID: UUID) {
+    @discardableResult
+    func markFailed(ownerUserID: UUID, clientOperationID: UUID) -> Bool {
         for key in subjectKeys(ownerUserID) {
-            let found = updateSubject(ownerUserID, key) { document in
-                guard let index = document.messages.firstIndex(where: {
-                    $0.clientOperationID == clientOperationID && $0.senderUserID == ownerUserID &&
-                        $0.delivery == .sending && !$0.isDeleted
-                }) else { return }
-                document.messages[index].delivery = .failed
-            }
-            if found { return }
+            var document = subjectDocument(ownerUserID, key)
+            guard let index = document.messages.firstIndex(where: {
+                $0.clientOperationID == clientOperationID && $0.senderUserID == ownerUserID &&
+                    $0.isUnsent && !$0.isDeleted
+            }) else { continue }
+            document.messages[index].delivery = .failed
+            subjectDocuments[ownerUserID, default: [:]][key] = document
+            return (try? files.persist(document, to: files.subjectURL(ownerUserID, key))) != nil
         }
+        return false
     }
 
     func discardFailed(ownerUserID: UUID, clientOperationID: UUID) {

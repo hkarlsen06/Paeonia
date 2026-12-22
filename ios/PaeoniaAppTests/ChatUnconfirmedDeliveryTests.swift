@@ -248,6 +248,74 @@ struct ChatUnconfirmedDeliveryTests {
 }
 
 extension ChatUnconfirmedDeliveryTests {
+    @Test(arguments: [false, true])
+    func aRefusalAfterRelaunchKeepsTheMessageEvenIfTheBubbleWasNeverSaved(unwritable: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        if unwritable { try Data([1]).write(to: directory) }
+        let cache = FileThreadChatCache(directoryURL: directory)
+        let identity = EncryptionIdentity(
+            userID: owner, deviceID: UUID(), coupleID: couple, partnerID: fixture.partnerUserID, epochID: UUID()
+        )
+        let operations = try cases(in: cache).prefix(2)
+        for (_, pending) in operations {
+            try await fixture.pendingStore.enqueue(.init(
+                ownerUserID: owner, operation: pending.operation, operationKind: try #require(pending.operationKind),
+                idempotencyScope: pending.idempotencyScope, requestData: pending.requestData, coupleID: couple
+            ))
+        }
+        if unwritable {
+            // The bubble shows, but the full disk kept it out of the file.
+            let bubble = try #require(PendingChatContent(operations[1].1)).message
+            await cache.append(bubble, ownerUserID: owner)
+        }
+        await fixture.gateway.setSendError(
+            PaeoniaConvexError.server(code: "23514", message: "reply target is not available")
+        )
+        let drain = PendingSyncOperationDrainStream(handlers: operations.map { $0.0 }, access: .init { identity })
+        try await drain.push(context: context)
+
+        let reopened = FileThreadChatCache(directoryURL: directory)
+        if unwritable {
+            for (_, pending) in operations {
+                let retained = try await fixture.pendingStore.operationsForMediaRetention(
+                    ownerUserID: owner, kind: try #require(pending.operationKind)
+                )
+                #expect(retained?.first?.requestData == pending.requestData)
+                #expect(retained?.first?.status == .unconfirmed)
+            }
+        } else {
+            let messages = await reopened.messages(ownerUserID: owner, subjectID: question)
+            #expect(messages.map(\.body) == ["First", "Second"])
+            #expect(messages.map(\.delivery) == [.failed, .failed])
+            #expect(messages.first?.replyTo == .answer(answerID))
+        }
+    }
+
+    @Test func aRefusalNeverBringsBackAMessageThePersonDeleted() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileThreadChatCache(directoryURL: directory)
+        let (handler, pending) = try cases(in: cache)[1]
+        let deletion = DeleteChatMessagePayload(
+            subjectID: question, target: .sentBy(operationID: pending.operation.id)
+        )
+        try await fixture.pendingStore.enqueue(.init(
+            ownerUserID: owner, operation: fixture.operationProvider.makeOperation(),
+            operationKind: .deleteThreadMessage, idempotencyScope: "delete:\(pending.operation.id)",
+            requestData: try JSONEncoder().encode(deletion), coupleID: couple
+        ))
+        await fixture.gateway.setSendError(
+            PaeoniaConvexError.server(code: "23514", message: "reply target is not available")
+        )
+        let identity = EncryptionIdentity(
+            userID: owner, deviceID: UUID(), coupleID: couple, partnerID: fixture.partnerUserID, epochID: UUID()
+        )
+        let result = try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
+            try await handler.send(pending, context: context)
+        }
+        #expect(result == .terminalFailure("Thread message was rejected"))
+        #expect(await cache.messages(ownerUserID: owner, subjectID: question).isEmpty)
+    }
+
     @Test func aMediaOnlyConfirmationUsesTheVerifiedOriginalOperation() async throws {
         var payload = fixture.sendPayload(body: "", threadID: fixture.threadID)
         let voice = ThreadChatVoicePayload(

@@ -148,19 +148,21 @@
             storedMessages[ownerUserID, default: [:]][message.subjectID, default: []].append(message)
         }
 
-        func markFailed(ownerUserID: UUID, clientOperationID: UUID) {
-            guard let subjectIDs = storedMessages[ownerUserID]?.keys else { return }
+        @discardableResult
+        func markFailed(ownerUserID: UUID, clientOperationID: UUID) -> Bool {
+            guard let subjectIDs = storedMessages[ownerUserID]?.keys else { return false }
             for subjectID in subjectIDs {
                 guard
                     let messages = storedMessages[ownerUserID]?[subjectID],
                     let index = messages.firstIndex(where: {
                         $0.clientOperationID == clientOperationID && $0.senderUserID == ownerUserID &&
-                            $0.delivery == .sending && !$0.isDeleted
+                            $0.isUnsent && !$0.isDeleted
                     })
                 else { continue }
                 storedMessages[ownerUserID]?[subjectID]?[index].delivery = .failed
-                return
+                return true
             }
+            return false
         }
 
         func discardFailed(ownerUserID: UUID, clientOperationID: UUID) {

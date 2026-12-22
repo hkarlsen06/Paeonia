@@ -253,8 +253,9 @@ struct DeclineCallReplyOperationHandler: PendingSyncOperationHandling {
                 callID: payload.callID, reply: payload.body, operation: operation.operation)
         } catch {
             guard Self.isPermanent(error) else { throw error }
-            await markFailed(operation)
-            return .terminalFailure("The reply to the call was refused")
+            return try await refuseChatMessage(
+                operation, "The reply to the call was refused", context: context, in: cache
+            )
         }
         if declined.unavailable == true {
             guard declined.replyMessageID == nil else { throw ContentProtectionError.staleRevision }
