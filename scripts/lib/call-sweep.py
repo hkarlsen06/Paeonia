@@ -406,6 +406,8 @@ def main():
     if args.shard:
         index, count = map(int, args.shard.split("/"))
         cases = cases[index::count]
+    if not cases:
+        sys.exit(f"No cases to sweep: --shard {args.shard} is past the last one.")
     out = os.path.expanduser(args.out or f"~/agent-shots/paeonia/{datetime.date.today()}-sweep")
     os.makedirs(out, exist_ok=True)
     failures = []

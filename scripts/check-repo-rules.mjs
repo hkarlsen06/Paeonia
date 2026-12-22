@@ -495,6 +495,9 @@ const matchedFiles = LINE_RULES.map((rule) => allFiles.filter(rule.files));
 load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);
 
 LINE_RULES.forEach((rule, index) => {
+  if (!matchedFiles[index].length) {
+    fail(`A LINE_RULES entry selects no files, so it checks nothing (it ${rule.message}) Point its \`files\` at where the code moved, or delete the rule.`);
+  }
   const pattern = new RegExp(rule.line.source, rule.line.flags.replace(/[gm]/g, "") + "gm");
   for (const path of matchedFiles[index].filter((path) => !ownerOf(path, rule.allow))) {
     const text = read(path);

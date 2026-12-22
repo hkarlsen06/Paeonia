@@ -928,6 +928,8 @@ def main():
         print(f"  {'PASS' if ok else 'FAIL'} {text}")
 
     paths = [a for a in args if not a.startswith("--")]
+    if not paths:
+        sys.exit("call-frames: name at least one frames.json. Nothing was checked.")
     for path in paths:
         f = frames(path)
         width, height = screen_size(path)

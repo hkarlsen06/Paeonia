@@ -391,6 +391,10 @@ function explore(v, bounds, broken) {
 }
 
 const only = process.argv[2];
+if (only && !Object.hasOwn(VARIANTS, only)) {
+  console.error(`No variant named ${only}. Variants: ${Object.keys(VARIANTS).join(", ")}`);
+  process.exit(2);
+}
 let failed = false;
 for (const [name, variant] of Object.entries(VARIANTS)) {
   if (only && only !== name) continue;
