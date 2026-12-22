@@ -238,7 +238,8 @@ extension PresencePillLayer {
                     Color.clear
                         .frame(width: rowHeight, height: rowHeight)
                         .modifier(PresenceAvailability(
-                            partner: status.presence, unreadChats: model.unreadChats.count, showsActions: false))
+                            partner: status.presence, unreadChats: model.unreadChats.count, showsActions: false,
+                            hasNameBelow: true))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 } else {

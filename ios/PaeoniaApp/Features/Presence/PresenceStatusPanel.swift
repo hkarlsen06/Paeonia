@@ -168,6 +168,8 @@ struct PresenceAvailability: ViewModifier {
     let partner: PartnerPresence?
     let unreadChats: Int
     let showsActions: Bool
+    /// The partner's name is right under the face, so nothing may hang down over it.
+    var hasNameBelow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
 
@@ -215,7 +217,7 @@ struct PresenceAvailability: ViewModifier {
         .font(.system(size: 12, weight: .bold))
         .padding(PaeoniaSpacing.space2)
         .background(.paeoniaBackgroundPrimary, in: Circle())
-        .offset(x: offset, y: offset)
+        .offset(x: offset, y: hasNameBelow ? 0 : offset)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
