@@ -110,6 +110,7 @@ describe("prepareNotification", () => {
       payload: { type: "memory_created", route: "memories" },
       deliver_quietly: false,
       badge: null,
+      names_partner: false,
       lock_screen_detail_level: "private",
     });
     // A sent row is not sent again.

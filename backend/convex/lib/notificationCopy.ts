@@ -1,8 +1,9 @@
 import type { ReaderCtx } from "./db";
 import type { GameKind } from "./games";
 import type { GameTurn } from "./liveActivities";
-import { knownMemberTimeZone } from "./streakDeadlines";
+import { knownMemberTimeZone, MIN_PROTECTED_STREAK } from "./streakDeadlines";
 import { parseDate } from "./time";
+import { DATE_REMINDER_KINDS } from "./validators";
 
 /** Port of `internal.notification_locale_language`: Norwegian locales map to 'nb', everything else to 'en'. */
 export function notificationLocaleLanguage(locale: string | null | undefined): "nb" | "en" {
@@ -235,15 +236,23 @@ function gamePushStep(payload: Record<string, unknown>, language: "en" | "nb") {
 
 const GAME_PUSH_KINDS: readonly string[] = ["game_turn_ready", "game_result", "game_invite", "game_turn_reminder"];
 
-/** What a reaction was on, as the second line of its push: "to your story". Names no content. */
-const REACTION_PUSH_TARGET: Record<string, Record<"en" | "nb", string>> = {
+/**
+ * What a reaction was on: "to your story", which ends the title of its push. Names no content. A
+ * reaction in a game has the game's name as its body.
+ */
+const REACTION_PUSH_TARGET: Record<string, Record<"en" | "nb", string> & { game?: GameKind }> = {
   story: { en: "to your story", nb: "på storyen din" },
   memory: { en: "to your memory", nb: "på minnet ditt" },
   widget_drawing: { en: "to your drawing", nb: "på tegningen din" },
-  draw_and_guess_round: { en: "to your round of Draw & Guess", nb: "på runden deres i Tegn og gjett" },
-  exquisite_corpse_figure: { en: "to your creature", nb: "på skapningen deres" },
-  story_chain_story: { en: "to your story in Story Chain", nb: "på historien deres i Skrivestafett" },
+  draw_and_guess_round: { en: "to your round", nb: "på runden deres", game: "draw_and_guess" },
+  exquisite_corpse_figure: { en: "to your creature", nb: "på skapningen deres", game: "exquisite_corpse" },
+  story_chain_story: { en: "to your story", nb: "på historien deres", game: "story_chain" },
 };
+
+const reactionPushTarget = (payload: Record<string, unknown>) =>
+  typeof payload.target_kind === "string" && Object.hasOwn(REACTION_PUSH_TARGET, payload.target_kind)
+    ? REACTION_PUSH_TARGET[payload.target_kind]
+    : null;
 
 const gameReminderBody = (nb: boolean) => (nb ? "Fortsett der dere slapp." : "Pick up where you left off.");
 
@@ -262,20 +271,17 @@ const formatCount = (value: number, nb: boolean) => value.toLocaleString(nb ? "n
 
 /** The `reminder` a date push names (`dateReminders.ts`), or null for a value this file has no copy for. */
 function dateReminderKind(payload: Record<string, unknown>) {
-  const reminder = payload.reminder;
-  return reminder === "partner_birthday_soon" ||
-    reminder === "partner_birthday_today" ||
-    reminder === "own_birthday" ||
-    reminder === "anniversary_soon" ||
-    reminder === "milestone" ||
-    reminder === "countdown" ||
-    reminder === "visit_tomorrow"
-    ? reminder
-    : null;
+  return DATE_REMINDER_KINDS.find((kind) => kind === payload.reminder) ?? null;
 }
 
 /** A positive whole number from the payload, or 1 when it is missing. */
 const payloadCount = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 1);
+
+/** The length of a streak worth naming in a push, or null for one that would restart from nothing anyway. */
+function streakDays(payload: Record<string, unknown>, nb: boolean): string | null {
+  const count = payloadCount(payload.current_count);
+  return count >= MIN_PROTECTED_STREAK ? formatCount(count, nb) : null;
+}
 
 const QUESTION_TIME_VARIANTS = 3;
 const STREAK_VARIANTS = 3;
@@ -304,6 +310,7 @@ export function notificationAlertBody(
     case "daily_challenge_completed":
       return nb ? "Svar selv, så ser du svaret." : "Answer it to see what they said.";
     case "memory_created":
+      if (payloadCount(payload.memory_count) > 1) return nb ? "Se dem blant minnene deres." : "See them in your memories.";
       return nb ? "Se det blant minnene deres." : "See it in your memories.";
     case "story_posted":
       return nb ? "Den ligger i Oss-fanen i 24 timer." : "It's in the Us tab for 24 hours.";
@@ -329,8 +336,9 @@ export function notificationAlertBody(
     case "topics_waiting":
       return nb ? "Se hva som venter i Temaer." : "See what's waiting in Topics.";
     case "reaction_added": {
-      const target = typeof payload.target_kind === "string" ? REACTION_PUSH_TARGET[payload.target_kind] : undefined;
-      return target?.[language] ?? (nb ? "Se hva det gjelder." : "See what it was on.");
+      const target = reactionPushTarget(payload);
+      if (target === null) return nb ? "Se hva det gjelder." : "See what it was on.";
+      return target.game === undefined ? null : GAME_PUSH_COPY[target.game][language].name;
     }
     case "game_turn_ready":
       return gamePushCopy(payload, language)?.turnReadyBody ?? gameReminderBody(nb);
@@ -384,31 +392,42 @@ export function notificationAlertBody(
           return null;
       }
     case "question_time_reminder":
+      // Only a partner who already answered has said anything to see (questionTime.ts).
+      if (payload.partner_answered === true) {
+        return nb ? "Svar for å se hva partneren din sa." : "Answer to see what your partner said.";
+      }
       switch (dailyVariant(payload.expires_at, QUESTION_TIME_VARIANTS)) {
         case 1:
-          return nb ? "Svar for å se hva partneren din sa." : "Answer to see what your partner said.";
+          return nb ? "Ett spørsmål til dere begge." : "One question for you both.";
         case 2:
           return nb ? "Svar når det passer." : "Answer whenever you're ready.";
         default:
           return nb ? "Svar når du har tid." : "Answer when you have a moment.";
       }
-    case "streak_reminder":
+    case "streak_reminder": {
+      const days = streakDays(payload, nb);
       // `partner_checked_in`: the partner already did their part today (streaks.ts).
       if (payload.partner_checked_in === true) {
-        return nb ? "Delta i dag for å holde rekken i gang." : "Check in today to keep your streak.";
+        if (days === null) return nb ? "Send noe tilbake når du har tid." : "Send something back when you have a moment.";
+        return nb ? `Delta i dag for å holde rekken på ${days} dager i gang.` : `Check in today to keep your ${days}-day streak going.`;
       }
       switch (dailyVariant(payload.next_activity_deadline_at, STREAK_VARIANTS)) {
         case 1:
+          if (days === null) return nb ? "En melding, en tegning eller et svar er nok." : "A message, a drawing or an answer is enough.";
           return nb
-            ? "Begge må delta i dag for å holde rekken."
-            : "Both check in today to keep your streak.";
+            ? `Når begge deltar i dag, fortsetter rekken på ${days} dager.`
+            : `When you both check in today, your ${days}-day streak goes on.`;
         case 2:
+          if (days === null) return nb ? "Send en melding eller en tegning i dag." : "Send a message or a drawing today.";
           return nb
-            ? "En melding, tegning eller et svar holder rekken."
-            : "A message, drawing, or answer keeps your streak.";
+            ? `En melding, en tegning eller et svar holder rekken på ${days} dager i gang.`
+            : `A message, a drawing or an answer keeps your ${days}-day streak going.`;
         default:
-          return nb ? "Send en melding eller tegning for å holde rekken." : "Send a message or drawing to keep your streak.";
+          return nb ? "Send en melding eller en tegning i dag." : "Send a message or a drawing today.";
       }
+    }
+    case "streak_save":
+      return nb ? "Delta begge to i dag, så fortsetter den." : "Both check in today, and it goes on.";
     case "subscription_trial_reminder":
       // The queued copy. `prepareNotification` writes it again at the send (`freshBody` in pushQueue.ts).
       return subscriptionTrialReminderBody(payload, locale, false);
@@ -521,6 +540,11 @@ export async function notificationAlertTitle(
     case "daily_challenge_completed":
       return nb ? `${name} svarte på dagens spørsmål` : `${name} answered today's question`;
     case "memory_created":
+      // `memory_count` is how many the partner added in one sitting (`enqueueMemoryCreatedNotification`).
+      if (payloadCount(payload.memory_count) > 1) {
+        const count = formatCount(payloadCount(payload.memory_count), nb);
+        return nb ? `${name} la til ${count} minner` : `${name} added ${count} memories`;
+      }
       return nb ? `${name} la til et minne` : `${name} added a memory`;
     case "story_posted":
       return nb ? `${name} delte en story` : `${name} shared a story`;
@@ -534,7 +558,6 @@ export async function notificationAlertTitle(
       return nb ? `${name} la et bilde på widgeten din` : `${name} put a photo on your widget`;
     case "widget_updated":
     case "thread_message_sent":
-      // The notification service extension shows these as messages from the sender.
       return name;
     case "topics_waiting":
       return nb ? `Nye svar fra ${inSentence}` : `New answers from ${inSentence}`;
@@ -546,8 +569,11 @@ export async function notificationAlertTitle(
       return await talkAnsweredTitle(ctx, recipientUserId, payload, name, nb);
     case "call_plan_reminder":
       return nb ? `På tide å ringe ${inSentence}` : `Time to call ${inSentence}`;
-    case "reaction_added":
-      return nb ? `${name} reagerte` : `${name} reacted`;
+    case "reaction_added": {
+      const target = reactionPushTarget(payload);
+      if (target === null) return nb ? `${name} reagerte` : `${name} reacted`;
+      return nb ? `${name} reagerte ${target.nb}` : `${name} reacted ${target.en}`;
+    }
     case "game_turn_ready":
     case "game_turn_reminder": {
       const game = gamePushCopy(payload, nb ? "nb" : "en");
@@ -591,7 +617,6 @@ export async function notificationAlertTitle(
           return nb ? "Dagens spørsmål er klart" : "Today's question is ready";
       }
     case "streak_reminder":
-      // `actor_user_id` is the partner here (streaks.ts).
       if (payload.partner_checked_in === true) {
         return nb ? `${name} har vært med i dag` : `${name} checked in today`;
       }
@@ -600,9 +625,18 @@ export async function notificationAlertTitle(
           return nb ? `Send noe til ${inSentence} i dag` : `Check in with ${inSentence} today`;
         case 2:
           return nb ? `Si hei til ${inSentence}` : `Say hi to ${inSentence}`;
-        default:
-          return nb ? "Hold rekken i gang" : "Keep your streak going";
+        default: {
+          const days = streakDays(payload, nb);
+          if (days === null) return nb ? "Gjør noe lite sammen" : "Do something small together";
+          return nb ? `Hold rekken på ${days} dager i gang` : `Keep your ${days}-day streak going`;
+        }
       }
+    case "streak_save": {
+      // Paeonia's own voice, on the free save day of a broken streak.
+      const days = streakDays(payload, nb);
+      if (days === null) return nb ? "Rekken deres kan komme tilbake" : "Your streak can come back";
+      return nb ? `Rekken på ${days} dager kan komme tilbake` : `Your ${days}-day streak can come back`;
+    }
     case "subscription_trial_reminder":
       return nb ? "Prøveperioden avsluttes snart" : "Your free trial ends soon";
     case "subscription_payment_failed":
@@ -634,7 +668,7 @@ export async function notificationAlertTitle(
 
 /**
  * The title of a date push. These never name a countdown, because the words on a lock screen
- * belong to the couple. `name` is the partner the push is about, taken from `actor_user_id`.
+ * belong to the couple. `name` is "Your partner", whose birthday it is.
  */
 function dateReminderTitle(payload: Record<string, unknown>, nb: boolean, name: string): string {
   switch (dateReminderKind(payload)) {
@@ -673,3 +707,10 @@ function milestoneTitle(payload: Record<string, unknown>, nb: boolean): string {
   }
 }
 
+/**
+ * Whether the alert says "your partner" where the recipient's phone can say the name instead
+ * (`PartnerNameInNotifications` in the app). Question time stays in Paeonia's own voice.
+ */
+export function mentionsPartner(kind: string, title: string | null, body: string | null): boolean {
+  return kind !== "question_time_reminder" && [title, body].some((text) => /\b(your partner|partneren din)\b/i.test(text ?? ""));
+}

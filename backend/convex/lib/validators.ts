@@ -84,8 +84,14 @@ export const REACTION_TARGET_KINDS = [
   "story_chain_story",
 ] as const;
 export const reactionTargetKind = literals(...REACTION_TARGET_KINDS);
+/** What a date reminder is about (`planDateReminders`). */
+export const DATE_REMINDER_KINDS = [
+  "partner_birthday_soon", "partner_birthday_today", "own_birthday", "anniversary_soon", "milestone", "countdown",
+  "visit_tomorrow",
+] as const;
 export const notificationKind = literals(
   "streak_reminder",
+  "streak_save",
   "daily_challenge_completed",
   "partner_answered",
   "widget_updated",

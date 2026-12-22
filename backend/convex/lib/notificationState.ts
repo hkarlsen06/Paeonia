@@ -10,6 +10,7 @@ import type { GamePushKind } from "./games";
 import { pairingInviteStillWaiting } from "./pairingInviteReminder";
 import { standingRestoreRequest } from "./relationshipRestore";
 import { firstActivityOfDay } from "./streakDeadlines";
+import { streakSavePushStillWanted } from "./streaks";
 import { hasStartedToday } from "./questionTimeStatus";
 import {
   accessEndingPushStillWanted,
@@ -161,6 +162,10 @@ export async function notificationStillWanted(
   if (row.kind === "streak_reminder" && typeof payload.couple_id === "string") {
     const day = await findCoupleDayAt(ctx, payload.couple_id, now);
     if (day && (await firstActivityOfDay(ctx, day.id, recipientUserId))) return { wanted: false, reason: "out_of_date" };
+  }
+  if (row.kind === "streak_save" && typeof payload.couple_id === "string" &&
+      !(await streakSavePushStillWanted(ctx, payload.couple_id, recipientUserId, now))) {
+    return { wanted: false, reason: "out_of_date" };
   }
   if (row.kind === "data_export_ready" && typeof payload.export_id === "string") {
     const exported = await getByUuid(ctx, "data_exports", payload.export_id);

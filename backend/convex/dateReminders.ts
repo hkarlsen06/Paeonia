@@ -7,6 +7,7 @@ import { getByUuid } from "./lib/db";
 import {
   DATE_REMINDER_MINUTES,
   DATE_REMINDER_WINDOW_MINUTES,
+  mainDateReminder,
   planDateReminders,
   type DateReminder,
 } from "./lib/dateReminders";
@@ -27,7 +28,7 @@ const DATES_ROUTE = { route: "dates", deeplink: "paeonia://dates" };
  * Queues the reminders for the dates the couple keeps (`lib/dateReminders.ts` decides which)
  * for each member of an active couple whose local clock is in the morning window, 09:00 to 09:30
  * in the zone the streak reminders use. It skips members who turned the reminders off, have no
- * entitled couple, or have no push device. A reminder is queued once per device and occurrence.
+ * entitled couple, or have no push device. A person gets one reminder a morning, once per device.
  * Returns how many notifications this page queued.
  *
  * It reads only the people whose `date_reminders_due_at` came (`lib/reminderTimes.ts`), so a run
@@ -112,23 +113,23 @@ async function remindUser(ctx: MutationCtx, userId: string, now: string): Promis
   });
   // A reminder stops being true when the recipient's day ends.
   const expiresAt = endOfLocalDay(morning.localDate, timeZone);
-  let queued = 0;
-  for (const reminder of reminders) {
-    const recap = reminder.extra.milestone === "years" && couple
-      ? dueRecapPeriod(couple, morning.localDate, timeZone)
-      : null;
-    if (recap) {
-      // Counted in its own mutations, so a failure there never undoes this reminder.
-      await ctx.scheduler.runAfter(0, internal.recap.start_recap, {
-        couple_id: coupleId,
-        today: morning.localDate,
-        time_zone: timeZone,
-      });
-    }
-    const route = recap ? { route: "recap", deeplink: recapDeepLink(recap.anniversary_date) } : DATES_ROUTE;
-    queued += await enqueueReminder(ctx, userId, coupleId, reminder, route, expiresAt, now);
+  const recap = couple && reminders.some((reminder) => reminder.extra.milestone === "years")
+    ? dueRecapPeriod(couple, morning.localDate, timeZone)
+    : null;
+  if (recap) {
+    // Counted in its own mutations, so a failure there never undoes this reminder.
+    await ctx.scheduler.runAfter(0, internal.recap.start_recap, {
+      couple_id: coupleId,
+      today: morning.localDate,
+      time_zone: timeZone,
+    });
   }
-  return queued;
+  const reminder = mainDateReminder(reminders);
+  if (reminder === null) return 0;
+  const route = recap && reminder.extra.milestone === "years"
+    ? { route: "recap", deeplink: recapDeepLink(recap.anniversary_date) }
+    : DATES_ROUTE;
+  return await enqueueReminder(ctx, userId, coupleId, reminder, route, expiresAt, now);
 }
 
 async function enqueueReminder(
@@ -140,7 +141,6 @@ async function enqueueReminder(
   expiresAt: string,
   now: string,
 ): Promise<number> {
-  const subject = reminder.subject_user_id ?? "couple";
   return await enqueueNotificationForUser(ctx, {
     recipient_user_id: userId,
     kind: "date_reminder",
@@ -148,16 +148,15 @@ async function enqueueReminder(
       type: "date_reminder",
       couple_id: coupleId,
       reminder: reminder.reminder,
-      // The title names this partner (`notificationActorDisplayName`).
-      ...(reminder.subject_user_id === undefined ? {} : { actor_user_id: reminder.subject_user_id }),
       ...reminder.extra,
       expires_at: expiresAt,
       ...route,
     },
-    dedupe_key: `date_reminder:${reminder.reminder}:${subject}:${reminder.occurrence}:${userId}`,
+    // One reminder a morning. Neither the kind of date nor whose it is belongs in a key.
+    dedupe_key: `date_reminder:${userId}:${expiresAt}`,
     redaction_level: "private",
     apns_push_type: "alert",
-    apns_collapse_id: `date-reminder:${reminder.reminder}:${reminder.occurrence}`,
+    apns_collapse_id: "date-reminder",
     scheduled_for: now,
   });
 }

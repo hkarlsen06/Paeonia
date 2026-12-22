@@ -33,6 +33,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
     "type", "couple_id", "actor_user_id", "route", "deeplink", "partner_checked_in", "current_count",
     "last_qualified_date", "next_activity_deadline_at", "contribution_needed",
   ],
+  // The free save day of a broken streak (`enqueueStreakSavePushes` in lib/streaks.ts).
+  streak_save: ["type", "couple_id", "route", "deeplink", "current_count", "expires_at"],
   daily_challenge_completed: DAILY_PARTNER_PUSH_FIELDS,
   partner_answered: [...DAILY_PARTNER_PUSH_FIELDS, "question_count"],
   widget_updated: [
@@ -58,7 +60,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   // A notice an operator sends to every account (`admin:operator_send_breach_notice`). Its title
   // and body are the operator's own words, stored on the row and never in the payload.
   breach_notice: ["type"],
-  memory_created: ["type", "couple_id", "actor_user_id", "route", "deeplink", "memory_id"],
+  // `memory_count` is how many memories the partner added in one go (`enqueueMemoryCreatedNotification`).
+  memory_created: ["type", "couple_id", "actor_user_id", "route", "deeplink", "memory_id", "memory_count"],
   story_posted: ["type", "couple_id", "actor_user_id", "route", "deeplink", "story_id", "expires_at"],
   thread_message_sent: [
     "type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id", "question_id",
@@ -80,10 +83,10 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   game_result: GAME_PUSH_FIELDS,
   game_invite: GAME_PUSH_FIELDS,
   game_turn_reminder: GAME_PUSH_FIELDS,
-  question_time_reminder: ["type", "couple_id", "route", "deeplink", "expires_at"],
+  question_time_reminder: ["type", "couple_id", "route", "deeplink", "expires_at", "partner_answered"],
+  // `reminder` says what kind of day it is, never whose name or a countdown's title.
   date_reminder: [
-    "type", "couple_id", "actor_user_id", "route", "deeplink", "reminder", "expires_at", "years", "days",
-    "milestone", "count",
+    "type", "couple_id", "route", "deeplink", "reminder", "expires_at", "years", "days", "milestone", "count",
   ],
   partner_joined: ["type", "couple_id", "actor_user_id", "route", "deeplink"],
   relationship_restore: ["type", "step", "invite_id", "couple_id", "actor_user_id", "route", "deeplink"],
@@ -172,11 +175,6 @@ export async function insertNotificationOutbox(
       ...row, redaction_level: "generic", payload, title: null, body: null,
       apns_collapse_id: privateCollapseID(row.apns_collapse_id),
     };
-    if (row.kind === "date_reminder") {
-      // One generic reminder for the day. Neither a birthday nor the date of a visit belongs in a key.
-      row.dedupe_key = `date_reminder:${payload.expires_at}:${row.target_device_id}`;
-      row.apns_collapse_id = "date-reminder";
-    }
   }
   const table = "notification_outbox";
   if (row.dedupe_key != null) {
@@ -242,6 +240,7 @@ export function preferenceAllows(
 ): boolean {
   switch (kind) {
     case "streak_reminder":
+    case "streak_save":
       return preference.streak_reminders_enabled;
     case "question_time_reminder":
       return preference.question_time_enabled;
@@ -581,7 +580,38 @@ export async function enqueueLockScreenRefreshForUser(
   }
 }
 
-/** Port of the `enqueue_memory_created_notification` trigger. Call after inserting a memories row. */
+/**
+ * How long after a memory push the next one replaces it quietly. A person who fills in a few
+ * memories spends a minute or two on each, so this keeps one sitting to one sound.
+ */
+const MEMORY_FOLLOW_UP_MS = 10 * 60_000;
+
+/** The recipient's memory pushes from the last `MEMORY_FOLLOW_UP_MS`, newest first, without the ones that failed. */
+async function recentMemoryRows(ctx: ReaderCtx, recipientId: string, coupleId: unknown, before: string) {
+  const rows = await ctx.db
+    .query("notification_outbox")
+    .withIndex("by_recipient_user_id_created_at", (q) =>
+      q.eq("recipient_user_id", recipientId).gte("created_at", addMs(before, -MEMORY_FOLLOW_UP_MS)),
+    )
+    .order("desc")
+    .collect();
+  return rows.filter(
+    (row) => row.kind === "memory_created" && row.payload.couple_id === coupleId && pushStatus(row) !== "failed",
+  );
+}
+
+/** Whether the memory push `row` replaces an earlier one on the same phone, so it lands without sound. */
+export async function memoryPushFollowsUp(ctx: ReaderCtx, row: Doc<"notification_outbox">): Promise<boolean> {
+  const recent = await recentMemoryRows(ctx, row.recipient_user_id, row.payload.couple_id, row.created_at);
+  return recent.some(
+    (earlier) => earlier._creationTime < row._creationTime && earlier.target_device_id === row.target_device_id,
+  );
+}
+
+/**
+ * Port of the `enqueue_memory_created_notification` trigger. Call after inserting a memories row.
+ * Memories added in one sitting share one alert, which counts them and opens the newest.
+ */
 export async function enqueueMemoryCreatedNotification(
   ctx: WriterCtx,
   memory: Doc<"memories">,
@@ -589,24 +619,30 @@ export async function enqueueMemoryCreatedNotification(
   if (memory.deleted_at !== undefined || memory.moderation_status !== "visible") {
     return;
   }
-  await enqueuePartnerNotification(ctx, {
-    couple_id: memory.couple_id,
-    actor_user_id: memory.created_by_user_id,
-    kind: "memory_created",
-    payload: {
-      type: "memory_created",
-      couple_id: memory.couple_id,
-      memory_id: memory.id,
-      actor_user_id: memory.created_by_user_id,
-      route: "memories",
-      deeplink: memoryDeepLink(memory.id),
-    },
-    dedupe_key: `memory_created:${memory.id}`,
-    redaction_level: "private",
-    apns_push_type: "alert",
-    apns_collapse_id: `memory:${memory.id}`,
-    scheduled_for: nowIso(),
-  });
+  const now = nowIso();
+  for (const member of await listActiveMembers(ctx, memory.couple_id)) {
+    if (member.user_id === memory.created_by_user_id) continue;
+    const [previous] = await recentMemoryRows(ctx, member.user_id, memory.couple_id, now);
+    const earlier = previous?.payload.memory_count;
+    await enqueueNotificationForUser(ctx, {
+      recipient_user_id: member.user_id,
+      kind: "memory_created",
+      payload: {
+        type: "memory_created",
+        couple_id: memory.couple_id,
+        memory_id: memory.id,
+        actor_user_id: memory.created_by_user_id,
+        memory_count: 1 + (previous === undefined ? 0 : typeof earlier === "number" ? earlier : 1),
+        route: "memories",
+        deeplink: memoryDeepLink(memory.id),
+      },
+      dedupe_key: `memory_created:${memory.id}`,
+      redaction_level: "private",
+      apns_push_type: "alert",
+      apns_collapse_id: `memory:${memory.couple_id}`,
+      scheduled_for: now,
+    });
+  }
 }
 
 /** Queues the "shared a story" alert for the partner. Call after inserting a stories row. The payload never holds the caption. */

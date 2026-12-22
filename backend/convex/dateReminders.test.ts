@@ -88,10 +88,11 @@ describe("enqueue_date_reminders", () => {
 
     const rows = await outbox(t);
     expect(rows.map((row) => row.recipient_user_id).sort()).toEqual([a.userId, b.userId].sort());
-    // Neither the kind of date nor whose it is leaves the server: one generic reminder for the day.
+    // The row says what kind of day it is, never whose name or which date.
     for (const row of rows) {
       expect(row.payload).toEqual({
         type: "date_reminder",
+        reminder: row.recipient_user_id === a.userId ? "partner_birthday_today" : "own_birthday",
         couple_id: couple.coupleId,
         route: "dates",
         deeplink: "paeonia://dates",
@@ -103,7 +104,7 @@ describe("enqueue_date_reminders", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("the reminder reaches the phone in its language, and names nobody and nothing", async () => {
+  test("the reminder reaches the phone in its language, says what kind of day it is, and names nobody", async () => {
     const { t, couple, a, b } = await osloCouple();
     await setBirthday(t, couple, b, "2000-10-21");
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
@@ -111,9 +112,11 @@ describe("enqueue_date_reminders", () => {
     const forNorwegian = (await outbox(t)).find((row) => row.recipient_user_id === b.userId)!;
     const english = await t.run((ctx) => prepareNotification(ctx, forEnglish.id));
     const norwegian = await t.run((ctx) => prepareNotification(ctx, forNorwegian.id));
-    expect(english!.title).toBe("Something to look forward to");
-    expect(norwegian!.title).toBe("Noe å glede seg til");
-    expect(JSON.stringify([english, norwegian])).not.toMatch(/birthday|bursdag|Second Partner/);
+    expect(english!.title).toBe("Your partner has a birthday today");
+    expect(norwegian!.title).toBe("Gratulerer med dagen!");
+    expect(JSON.stringify([english, norwegian])).not.toMatch(/First Partner|Second Partner|2000-10-21/);
+    // The words are all APNs gets: no field repeats the kind of day.
+    expect(JSON.parse(buildAppRequest(english!, "no.paeonia.app").body)).not.toHaveProperty("reminder");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -179,7 +182,8 @@ describe("enqueue_date_reminders", () => {
     const rows = (await outbox(t)).filter((r) => r.recipient_user_id === a.userId);
     expect(rows).toHaveLength(1);
     expect(rows[0].payload).toEqual({
-      type: "date_reminder", couple_id: couple.coupleId, route: "dates", deeplink: "paeonia://dates", expires_at: "2026-10-21T22:00:00.000Z",
+      type: "date_reminder", reminder: "countdown", count: 2,
+      couple_id: couple.coupleId, route: "dates", deeplink: "paeonia://dates", expires_at: "2026-10-21T22:00:00.000Z",
     });
     expect(JSON.stringify(rows)).not.toContain("Secret trip");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -203,11 +207,11 @@ describe("enqueue_date_reminders", () => {
     expect(rows.map((r) => (r.payload as { expires_at: string }).expires_at).sort()).toEqual([
       "2026-10-14T22:00:00.000Z", "2026-10-21T22:00:00.000Z",
     ]);
-    expect(JSON.stringify(rows)).not.toMatch(/anniversary|years/);
+    expect(rows.map((r) => (r.payload as { reminder: string }).reminder)).toEqual(["anniversary_soon", "milestone"]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("the anniversary builds the year's recap once, apart from the reminder, and its push stays the generic reminder", async () => {
+  test("the anniversary builds the year's recap once, apart from the reminder, and its push opens the recap", async () => {
     const { t, couple, a, b } = await osloCouple();
     await setStartedOn(t, couple, "2025-10-21");
     await t.run(async (ctx) => {
@@ -220,7 +224,7 @@ describe("enqueue_date_reminders", () => {
     expect(await recapRows()).toEqual([]);
     for (const user of [a, b]) {
       const row = (await outbox(t)).find((r) => r.recipient_user_id === user.userId)!;
-      expect(row.payload).toMatchObject({ route: "dates", deeplink: "paeonia://dates" });
+      expect(row.payload).toMatchObject({ route: "recap", deeplink: "paeonia://recap/2026-10-21" });
     }
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await run(t, "2026-10-21T07:15:00Z")).toBe(0);
@@ -229,13 +233,21 @@ describe("enqueue_date_reminders", () => {
     expect(recaps.map((recap) => [recap.anniversary_date, recap.counting])).toEqual([["2026-10-21", undefined]]);
   });
 
-  test("a milestone day is a reminder too, and says nothing of the number", async () => {
+  test("a milestone day is a reminder too, and says how many days", async () => {
     const { t, couple, b } = await osloCouple();
     await setStartedOn(t, couple, "2024-01-25");
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
     const row = (await outbox(t)).find((r) => r.recipient_user_id === b.userId)!;
-    expect([row.title, row.body]).toEqual([undefined, undefined]);
-    expect(JSON.stringify(row.payload)).not.toMatch(/1\s?000|milestone/);
+    expect((await t.run((ctx) => prepareNotification(ctx, row.id)))!.title).toMatch(/^1\s000 dager sammen i dag$/);
+  });
+
+  test("two dates on one morning are one push, about the one that matters most", async () => {
+    const { t, couple, a, b } = await osloCouple();
+    await setBirthday(t, couple, b, "2000-10-21");
+    await addCountdown(t, couple, "2026-10-21");
+    expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
+    const mine = (await outbox(t)).filter((row) => row.recipient_user_id === a.userId);
+    expect(mine.map((row) => row.payload.reminder)).toEqual(["partner_birthday_today"]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

@@ -395,6 +395,7 @@ const NOTIFICATION_COLUMNS = [
   "games_enabled",
   "date_reminders_enabled",
   "letters_enabled",
+  "partner_name_enabled",
 ] as const;
 
 async function findNotificationPreferences(ctx: ReaderCtx, userId: string) {
@@ -423,6 +424,7 @@ function notificationPreferencesRow(row: NonNullable<Awaited<ReturnType<typeof f
     question_time_enabled: row.question_time_enabled,
     question_time_minutes: row.question_time_minutes,
     letters_enabled: lettersEnabled(row),
+    partner_name_enabled: row.partner_name_enabled === true,
   };
 }
 

@@ -13,6 +13,7 @@ import {
   eveningReminderAt,
   firstActivityOfDay,
   lastHourReminderAllowed,
+  questionTimeCoversEvening,
   resolveMemberStreakTimeZone,
 } from "./lib/streakDeadlines";
 import {
@@ -282,9 +283,17 @@ async function remindPage(ctx: MutationCtx, states: Doc<"streak_states">[], now:
   return queued;
 }
 
-/** Whether the reminder is due for the member at `now`, in the zone the streak reminders use. */
+/**
+ * Whether the reminder is due for the member at `now`, in the zone the streak reminders use. A member
+ * whose question time comes that evening gets that one reminder instead (`questionTimeCoversEvening`).
+ */
 async function reminderDue(ctx: MutationCtx, reminder: StreakReminder, userId: string, deadline: string, now: string) {
   const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
+  const preference = await ctx.db
+    .query("notification_preferences")
+    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
+    .unique();
+  if (questionTimeCoversEvening(preference, deadline, timeZone)) return false;
   if (reminder === "last_hour") return lastHourReminderAllowed(now, timeZone);
   const eveningAt = eveningReminderAt(deadline, timeZone);
   return eveningAt <= now && now < addHours(eveningAt, EVENING_REMINDER_WINDOW_HOURS);

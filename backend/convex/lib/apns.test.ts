@@ -32,6 +32,7 @@ const alert: PreparedNotification = {
   deliver_quietly: false,
   badge: null,
   lock_screen_detail_level: "private",
+  names_partner: false,
 };
 
 describe("quiet night", () => {
@@ -84,16 +85,15 @@ describe("payload builders", () => {
       type: "memory_created",
       route: "memories",
       deeplink: "paeonia://memories",
-      sender_name: "Alex",
       notification_id: "o1",
       notification_expires_at: undefined,
     });
   });
 
-  test("only communication alert kinds carry mutable-content for the notification service extension", () => {
-    for (const type of ["thread_message_sent", "widget_updated"]) {
-      expect(buildAppApsPayload({ ...alert, payload: { type } }).aps).toMatchObject({ "mutable-content": 1 });
-    }
+  test("only an alert the phone adds the partner's name to starts the notification service extension", () => {
+    expect(buildAppApsPayload({ ...alert, names_partner: true })).toMatchObject({
+      aps: { "mutable-content": 1 }, names_partner: true,
+    });
     expect(buildAppApsPayload(alert).aps).not.toHaveProperty("mutable-content");
   });
 
@@ -141,11 +141,10 @@ describe("payload builders", () => {
     });
   });
 
-  test("an alert without a title leaves the title out and sends no sender name", () => {
+  test("an alert without a title leaves the title out", () => {
     const payload = buildAppApsPayload({ ...alert, title: null });
     expect(payload.aps).toMatchObject({ alert: { body: "Open Paeonia to see it." } });
     expect((payload.aps as { alert: object }).alert).not.toHaveProperty("title");
-    expect(JSON.parse(JSON.stringify(payload))).not.toHaveProperty("sender_name");
   });
 
   test("an alert without a body shows its title alone, with no empty body line", () => {

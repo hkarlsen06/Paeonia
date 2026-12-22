@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { getEntitledCoupleIdForUser } from "./lib/access";
+import { getEntitledCoupleIdForUser, listActiveMembers } from "./lib/access";
 import { chainIsRunning, recordChainPage, runCronItem } from "./lib/cronRuns";
 import { optionalTimestampArg } from "./lib/ids";
 import { enqueueNotificationForUser } from "./lib/notifications";
@@ -81,6 +81,8 @@ async function remindUser(ctx: MutationCtx, preference: Doc<"notification_prefer
   if (due === null) return 0;
   const coupleId = await getEntitledCoupleIdForUser(ctx, userId);
   if (coupleId === null || (await hasStartedToday(ctx, coupleId, userId, now))) return 0;
+  const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
+  const partnerAnswered = partner !== undefined && (await hasStartedToday(ctx, coupleId, partner.user_id, now));
   return await enqueueNotificationForUser(ctx, {
     recipient_user_id: userId,
     kind: "question_time_reminder",
@@ -88,6 +90,8 @@ async function remindUser(ctx: MutationCtx, preference: Doc<"notification_prefer
       type: "question_time_reminder",
       couple_id: coupleId,
       expires_at: due.expiresAt,
+      // The copy says there is an answer to see only when there is one.
+      partner_answered: partnerAnswered,
       route: "daily",
       deeplink: "paeonia://daily/today",
     },

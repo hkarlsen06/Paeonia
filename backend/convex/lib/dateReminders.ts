@@ -1,5 +1,5 @@
 import { countdownDay, milestoneToday, nextOccurrence, type MilestoneToday } from "./coupleDates";
-import type { CountdownRepeat } from "./validators";
+import type { CountdownRepeat, DATE_REMINDER_KINDS } from "./validators";
 import { addDaysToDate } from "./time";
 import { visitPhase } from "./visits";
 
@@ -20,6 +20,7 @@ import { visitPhase } from "./visits";
 // - Both hear on the day of a countdown. Several countdowns on one day are one push.
 // - Both hear the day before a visit starts, so there is time to get ready, unless they are already
 //   together on another visit that day.
+// - A person gets at most one push a morning. When several dates meet, `mainDateReminder` picks one.
 
 export const DATE_REMINDER_MINUTES = 9 * 60;
 /** Two 15-minute cron runs see the window, so one late run still sends. The dedupe key stops a repeat. */
@@ -27,21 +28,10 @@ export const DATE_REMINDER_WINDOW_MINUTES = 30;
 export const BIRTHDAY_LEAD_DAYS = 7;
 export const ANNIVERSARY_LEAD_DAYS = 7;
 
-export type DateReminderKind =
-  | "partner_birthday_soon"
-  | "partner_birthday_today"
-  | "own_birthday"
-  | "anniversary_soon"
-  | "milestone"
-  | "countdown"
-  | "visit_tomorrow";
+export type DateReminderKind = (typeof DATE_REMINDER_KINDS)[number];
 
 export type DateReminder = {
   reminder: DateReminderKind;
-  /** The day the reminder is about, so a reminder is queued once per occurrence. */
-  occurrence: string;
-  /** The partner whose birthday it is, for the title. */
-  subject_user_id?: string;
   /** More fields for the push copy. */
   extra: Record<string, unknown>;
 };
@@ -91,15 +81,15 @@ export function planDateReminders(facts: DateReminderFacts): DateReminder[] {
 
   for (const [ownerId, birthday] of facts.birthdays) {
     if (ownerId === facts.user_id) {
-      if (isYearlyOn(birthday, today)) reminders.push({ reminder: "own_birthday", occurrence: today, extra: {} });
+      if (isYearlyOn(birthday, today)) reminders.push({ reminder: "own_birthday", extra: {} });
       continue;
     }
     const ahead = addDaysToDate(today, BIRTHDAY_LEAD_DAYS);
     if (isYearlyOn(birthday, ahead)) {
-      reminders.push({ reminder: "partner_birthday_soon", occurrence: ahead, subject_user_id: ownerId, extra: {} });
+      reminders.push({ reminder: "partner_birthday_soon", extra: {} });
     }
     if (isYearlyOn(birthday, today)) {
-      reminders.push({ reminder: "partner_birthday_today", occurrence: today, subject_user_id: ownerId, extra: {} });
+      reminders.push({ reminder: "partner_birthday_today", extra: {} });
     }
   }
 
@@ -107,17 +97,17 @@ export function planDateReminders(facts: DateReminderFacts): DateReminder[] {
     const ahead = addDaysToDate(today, ANNIVERSARY_LEAD_DAYS);
     const years = yearsOn(facts.started_on, ahead);
     if (years !== null) {
-      reminders.push({ reminder: "anniversary_soon", occurrence: ahead, extra: { years } });
+      reminders.push({ reminder: "anniversary_soon", extra: { years } });
     }
     const milestone = milestoneToday(facts.started_on, today);
     if (milestone !== null) {
-      reminders.push({ reminder: "milestone", occurrence: today, extra: milestoneExtra(milestone) });
+      reminders.push({ reminder: "milestone", extra: milestoneExtra(milestone) });
     }
   }
 
   const countdownsToday = facts.countdowns.filter((countdown) => countdownDay(countdown, today) === today).length;
   if (countdownsToday > 0) {
-    reminders.push({ reminder: "countdown", occurrence: today, extra: { count: countdownsToday } });
+    reminders.push({ reminder: "countdown", extra: { count: countdownsToday } });
   }
 
   const tomorrow = addDaysToDate(today, 1);
@@ -126,7 +116,26 @@ export function planDateReminders(facts: DateReminderFacts): DateReminder[] {
   );
   const togetherToday = facts.visits.some((visit) => visitPhase(visit, today) === "ongoing");
   if (startsTomorrow && !togetherToday) {
-    reminders.push({ reminder: "visit_tomorrow", occurrence: tomorrow, extra: {} });
+    reminders.push({ reminder: "visit_tomorrow", extra: {} });
   }
   return reminders;
+}
+
+/** How much a reminder matters when several fall on one morning. Lower comes first. */
+function dateReminderRank({ reminder, extra }: DateReminder): number {
+  switch (reminder) {
+    case "partner_birthday_today": return 0;
+    case "own_birthday": return 1;
+    case "milestone": return extra.milestone === "years" ? 2 : 6;
+    // A birthday to plan for comes before a date both already count down to.
+    case "partner_birthday_soon": return 3;
+    case "visit_tomorrow": return 4;
+    case "anniversary_soon": return 5;
+    case "countdown": return 7;
+  }
+}
+
+/** The one reminder a person gets for the morning, or null when there is none. */
+export function mainDateReminder(reminders: readonly DateReminder[]): DateReminder | null {
+  return [...reminders].sort((a, b) => dateReminderRank(a) - dateReminderRank(b))[0] ?? null;
 }

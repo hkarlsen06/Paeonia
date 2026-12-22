@@ -5,6 +5,7 @@ import { sealedAnswerPayload } from "./dailyEncryption.testHelpers";
 import { enrollPair } from "./encryption.testHelpers";
 import { buildAppRequest } from "./lib/apns";
 import { newUuid } from "./lib/ids";
+import { notificationAlertBody } from "./lib/notifications";
 import { questionTimeDue } from "./lib/questionTime";
 import { deliverDuePushes } from "./push.testing";
 import {
@@ -196,6 +197,27 @@ describe("enqueue_question_time_reminders", () => {
     // The next local date gets its own reminder.
     vi.setSystemTime(new Date("2026-10-11T18:00:00.000Z"));
     expect(await run(t, "2026-10-11T18:05:00Z")).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("says there is an answer to see only when the partner has answered", async () => {
+    const { t, a, b } = await questionCouple();
+    await enable(a);
+    expect(await run(t, "2026-10-10T18:00:00Z")).toBe(1);
+    expect((await outbox(t))[0].payload.partner_answered).toBe(false);
+    vi.setSystemTime(new Date("2026-10-11T18:00:00.000Z"));
+    await b.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    await answer(t, b);
+    expect(await run(t, "2026-10-11T18:00:00Z")).toBe(1);
+    const reminder = (await outbox(t)).at(-1)!;
+    expect(reminder.payload.partner_answered).toBe(true);
+    // Every day's wording says so once it is true, and none says it before.
+    const said = "Answer to see what your partner said.";
+    for (const day of ["2026-10-12", "2026-10-13", "2026-10-14"]) {
+      const expires_at = `${day}T22:00:00.000Z`;
+      expect(notificationAlertBody("question_time_reminder", { expires_at, partner_answered: true }, "en")).toBe(said);
+      expect(notificationAlertBody("question_time_reminder", { expires_at, partner_answered: false }, "en")).not.toBe(said);
+    }
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

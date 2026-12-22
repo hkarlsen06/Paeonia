@@ -25,6 +25,8 @@ export type PreparedNotification = {
   deliver_quietly: boolean;
   /** The app icon number at send time (lib/badges.ts), or null to leave the icon as it is. */
   badge: number | null;
+  /** The recipient asked for their partner's name, and the copy says "Your partner", so their phone swaps it in. */
+  names_partner: boolean;
   /** The recipient's choice at send time. "descriptive" lets the lock screen keep the title when iOS hides previews. */
   lock_screen_detail_level: LockScreenDetailLevel;
 };
@@ -100,13 +102,6 @@ export function isQuietNight(instant: string | number, timeZone: string): boolea
 }
 
 /**
- * Alert kinds that `NotificationService` upgrades into communication notifications
- * (`ios/PaeoniaNotificationService/NotificationService.swift`). Keep the two lists the same so
- * iOS only launches the extension for alerts it actually rewrites.
- */
-const COMMUNICATION_ALERT_KINDS: ReadonlySet<unknown> = new Set(["widget_updated", "thread_message_sent"]);
-
-/**
  * Background rows wake the app to sync. Alert rows show a localized lock-screen
  * banner. The title is written for the recipient when the send is prepared (`freshTitle` in pushQueue.ts),
  * the body when the row was queued.
@@ -125,20 +120,20 @@ export function buildAppApsPayload(notification: PreparedNotification): Record<s
   if (notification.title) alert.title = notification.title;
   if (notification.body) alert.body = notification.body;
   const interruption = alertInterruption(notification);
-  // `mutable-content` lets the Notification Service Extension upgrade communication
-  // alerts. `content-available` also wakes the app so the alert path refreshes widget
-  // data even if the separate silent push is throttled.
+  // `mutable-content` starts the Notification Service Extension, which swaps "Your partner" for the
+  // name the phone keeps. The name itself is never in a push. `content-available` also wakes the app
+  // so the alert path refreshes widget data even if the separate silent push is throttled.
   return {
     aps: {
       alert,
       ...interruption,
-      ...(!notification.generic && COMMUNICATION_ALERT_KINDS.has(payload.type) ? { "mutable-content": 1 } : {}),
+      ...(notification.names_partner ? { "mutable-content": 1 } : {}),
       "content-available": 1,
       ...notificationGrouping(notification.payload, notification.lock_screen_detail_level),
       ...(notification.badge === null ? {} : { badge: notification.badge }),
     },
     ...payload,
-    sender_name: notification.generic ? undefined : notification.title ?? undefined,
+    names_partner: notification.names_partner || undefined,
     notification_id: notification.outbox_id,
     notification_expires_at: notificationStaleAt(notification.payload) ?? undefined,
   };
@@ -215,6 +210,7 @@ const NOTIFICATION_CATEGORY: Record<
   question_time_reminder: "reminder",
   date_reminder: "reminder",
   streak_reminder: "reminder",
+  streak_save: "reminder",
   subscription_trial_reminder: "reminder",
 };
 
@@ -263,6 +259,7 @@ export function notificationThreadId(payload: Record<string, unknown>): string |
     case "pairing_invite_reminder":
       return "pairing";
     case "streak_reminder":
+    case "streak_save":
       return "streak";
     case "subscription_trial_reminder":
     case "subscription_payment_failed":
@@ -298,8 +295,8 @@ function notificationGrouping(
 }
 
 /**
- * When a reminder stops being true: a streak reminder at its deadline, a trial
- * reminder when the trial ends, an ending reminder when access ends, a question time or date
+ * When a reminder stops being true: a streak reminder at its deadline, a streak save push when the
+ * free save day ends, a trial reminder when the trial ends, an ending reminder when access ends, a question time or date
  * reminder at the end of the user's local day.
  * The send drops expired rows. APNs uses the deadline for queued alert delivery (background and
  * badge-only pushes always use `apns-expiration: 0` so they never overwrite a queued alert); the
@@ -318,7 +315,7 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
         : payload.type === "subscription_ending"
           ? payload.ends_at
           : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted" ||
-              payload.type === "talk_asked" || payload.type === "call_plan_reminder" || payload.type === "battery_wake"
+              payload.type === "streak_save" || payload.type === "talk_asked" || payload.type === "call_plan_reminder" || payload.type === "battery_wake"
             ? payload.expires_at
             : payload.type === "talk_answered"
               ? payload.planned_for

@@ -92,7 +92,9 @@ describe("encrypted notifications", () => {
     expect(JSON.stringify(row)).not.toContain(emoji);
     const push = await t.run((ctx) => prepareNotification(ctx, row!.id));
     const sent = JSON.parse(buildAppRequest(push!, bundle).body);
-    expect(sent.aps.alert.title).toBe("Your partner reacted");
+    expect(sent.aps.alert).toEqual({ title: "Your partner reacted to your story" });
+    // The app clears the alert by these once the person has seen the reaction.
+    expect(sent).toMatchObject({ target_kind: "story", target_id: target });
     expect(sent).not.toHaveProperty("emoji");
     expect(JSON.stringify(sent)).not.toContain(marker);
     // A row that was given the emoji afterwards is dropped at the send, not delivered with it.
@@ -101,6 +103,37 @@ describe("encrypted notifications", () => {
     expect(await t.run((ctx) => ctx.db.query("notification_outbox").unique())).toMatchObject({
       last_error: "notification payload contains sensitive or unsupported fields",
     });
+  });
+
+  test("the partner's name is off until the person asks for it, and then the push only asks the phone to add it", async () => {
+    const { t, alice, bob, coupleId } = await setup();
+    const send = async (kind: "partner_joined" | "question_time_reminder") => {
+      await t.run((ctx) => enqueueNotificationForUser(ctx, {
+        recipient_user_id: bob.userId, kind,
+        payload: kind === "partner_joined"
+          ? { type: kind, actor_user_id: alice.userId, couple_id: coupleId }
+          : { type: kind, couple_id: coupleId, partner_answered: true },
+      }));
+      const row = (await t.run((ctx) => ctx.db.query("notification_outbox").order("desc").first()))!;
+      return JSON.parse(buildAppRequest((await t.run((ctx) => prepareNotification(ctx, row.id)))!, bundle).body);
+    };
+    const enable = (p_enabled: boolean) =>
+      bob.as.mutation(api.identity.set_notification_preference, { p_column: "partner_name_enabled", p_enabled });
+
+    const off = await send("partner_joined");
+    expect(off).not.toHaveProperty("names_partner");
+    expect(off.aps).not.toHaveProperty("mutable-content");
+    expect(await enable(true)).toMatchObject({ partner_name_enabled: true });
+    const on = await send("partner_joined");
+    // The words stay the server's own. It holds no name to send.
+    expect(on).toMatchObject({ names_partner: true, aps: { "mutable-content": 1, alert: { title: "Your partner joined you" } } });
+    // Question time speaks in Paeonia's own voice.
+    await bob.as.mutation(api.identity.set_question_time_reminder, { p_enabled: true, p_minutes: 1200 });
+    const question = await send("question_time_reminder");
+    expect(question).toMatchObject({ type: "question_time_reminder", aps: { alert: { body: "Answer to see what your partner said." } } });
+    expect(question).not.toHaveProperty("names_partner");
+    await enable(false);
+    expect(await send("partner_joined")).not.toHaveProperty("names_partner");
   });
 
   test("a stale device registration cannot deliver an old couple's notification to another account", async () => {

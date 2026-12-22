@@ -1476,6 +1476,8 @@ export default defineSchema({
     question_time_minutes: v.number(),
     // Letter pushes. Missing reads as on, so rows from before letters existed need no rewrite.
     letters_enabled: v.optional(v.boolean()),
+    // The person's alerts say their partner's name. Their phone adds it: the server never holds it. Missing reads as off.
+    partner_name_enabled: v.optional(v.boolean()),
     // When the question time and date reminder windows next start, so their crons read only the
     // people who are due. Unset while the reminder is off or the person has no couple. See lib/reminderTimes.ts.
     question_time_due_at: optTs,

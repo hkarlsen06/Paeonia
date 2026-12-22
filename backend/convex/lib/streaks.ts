@@ -1,6 +1,6 @@
 import type { WithoutSystemFields } from "convex/server";
 import type { Doc } from "../_generated/dataModel";
-import { getCurrentEntitledCoupleId, listActiveMembers } from "./access";
+import { coupleHasEntitledMember, getCurrentEntitledCoupleId, listActiveMembers } from "./access";
 import { findCoupleDayAt, getOrCreateCoupleDayAt } from "./coupleDays";
 import { runClientOperation, type ClientOperationInput } from "./clientOperations";
 import type { ReaderCtx, WriterCtx } from "./db";
@@ -11,6 +11,7 @@ import { jsonbByteLength } from "./json";
 import {
   enqueueLockScreenRefreshForPartner,
   enqueueLockScreenRefreshForUser,
+  enqueueNotificationForUser,
   LOCK_SCREEN_GAME_DELAY_SECONDS,
   LOCK_SCREEN_REFRESH_DELAY_SECONDS,
 } from "./notifications";
@@ -24,10 +25,11 @@ import {
   getCoupleDayStreakQualifiedAt,
   MIN_PROTECTED_STREAK,
   nextEveningReminderAt,
+  resolveMemberStreakTimeZone,
   resolveNextActivityDeadlineAt,
 } from "./streakDeadlines";
 import { scheduleDailyReminders } from "./reminderTimes";
-import { addDaysToDate, nowIso, zonedLocalToUtcMs } from "./time";
+import { addDaysToDate, addHours, localDateOf, nowIso, zonedLocalToUtcMs } from "./time";
 import {
   dayEnd,
   dayOf,
@@ -664,7 +666,63 @@ export async function detectStreakBreak(ctx: WriterCtx, coupleId: string): Promi
         await enqueueLockScreenRefreshForUser(ctx, { couple_id: coupleId, user_id: member.user_id, delay_seconds: 0 });
       }
     }
+    if (change.restorable_count !== undefined) await enqueueStreakSavePushes(ctx, { ...state, ...change });
   }
+}
+
+/** Local hour of the streak save push: late enough to wake nobody, early enough for both to have the day. */
+const STREAK_SAVE_HOUR = 12;
+/** A break found late still gets its push when this much of the free save day is left. */
+const STREAK_SAVE_MIN_LEAD_HOURS = 2;
+
+/**
+ * Tells both partners, once per broken streak, that the streak comes back if both show up on the
+ * free save day. It goes out at noon on each partner's clock, or at once when no noon is left, and is
+ * dropped then if the streak is back or the person already showed up (`streakSavePushStillWanted`).
+ */
+async function enqueueStreakSavePushes(ctx: WriterCtx, state: Doc<"streak_states">): Promise<void> {
+  const offer = await currentOffer(ctx, state, await togetherDaysAfter(ctx, state.couple_id, state.last_qualified_date));
+  const deadline = offer.save_deadline;
+  const now = nowIso();
+  if (deadline === undefined || !(await coupleHasEntitledMember(ctx, state.couple_id))) return;
+  for (const member of await listActiveMembers(ctx, state.couple_id)) {
+    const timeZone = await resolveMemberStreakTimeZone(ctx, member.user_id);
+    const latest = addHours(deadline, -STREAK_SAVE_MIN_LEAD_HOURS);
+    const today = localDateOf(now, timeZone);
+    const noon = [today, addDaysToDate(today, 1)]
+      .map((date) => new Date(zonedLocalToUtcMs(date, timeZone, STREAK_SAVE_HOUR)).toISOString())
+      .find((at) => at > now && at <= latest);
+    const at = noon ?? now;
+    if (at > latest) continue;
+    await enqueueNotificationForUser(ctx, {
+      recipient_user_id: member.user_id,
+      kind: "streak_save",
+      payload: {
+        type: "streak_save",
+        couple_id: state.couple_id,
+        current_count: offer.restorable_count,
+        expires_at: deadline,
+        route: "streak",
+        deeplink: "paeonia://streak",
+      },
+      dedupe_key: `streak_save:${state.couple_id}:${state.last_qualified_date}:${member.user_id}`,
+      apns_push_type: "alert",
+      apns_collapse_id: `streak:${state.couple_id}`,
+      scheduled_for: at,
+    });
+  }
+}
+
+/** Whether a due streak save push still tells `userId` something: the save is open and waits for them. */
+export async function streakSavePushStillWanted(
+  ctx: ReaderCtx,
+  coupleId: string,
+  userId: string,
+  now: string,
+): Promise<boolean> {
+  if (!(await coupleHasEntitledMember(ctx, coupleId))) return false;
+  if (!(await readCoupleStreak(ctx, coupleId, now)).save_available) return false;
+  return !(await getCoupleStreakParticipationForUser(ctx, coupleId, userId, now)).current_user_contributed_today;
 }
 
 export type CoupleStreak = {

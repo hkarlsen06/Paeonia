@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { addDevice, createCouple, newTest, transactionClock, type TestConvex } from "../test.setup";
+import type { Doc } from "../_generated/dataModel";
 import { newUuid } from "./ids";
 import {
   enqueueMemoryCreatedNotification,
@@ -7,6 +8,7 @@ import {
   enqueuePartnerNotification,
   enqueueWidgetPushForUser,
   enqueueWidgetUpdateAlert,
+  memoryPushFollowsUp,
   notificationAlertBody,
   NOTIFICATION_KINDS,
   notificationLocaleLanguage,
@@ -426,9 +428,29 @@ describe("trigger helpers", () => {
       couple_id: couple.coupleId,
       memory_id: memoryId,
       actor_user_id: couple.first.userId,
+      memory_count: 1,
       route: "memories",
       deeplink: `paeonia://memories/memory?memoryId=${memoryId}`,
     });
+
+    // More memories in one sitting replace that alert without a sound, and count up.
+    const addAt = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      await t.run((ctx) => enqueueMemoryCreatedNotification(ctx, { ...memory, id: newUuid() }));
+      return (await outbox(t)).at(-1)!;
+    };
+    const quietly = (row: Doc<"notification_outbox">) => t.run((ctx) => memoryPushFollowsUp(ctx, row));
+    expect(await quietly(rows[0])).toBe(false);
+    const second = await addAt(2 * 60_000);
+    const third = await addAt(9 * 60_000);
+    expect([second, third].map((row) => row.payload.memory_count)).toEqual([2, 3]);
+    expect([await quietly(second), await quietly(third)]).toEqual([true, true]);
+    expect(new Set([rows[0], second, third].map((row) => row.apns_collapse_id))).toEqual(new Set([`memory:${couple.coupleId}`]));
+    expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "memory_created", third.payload, "en")))
+      .toBe("Your partner added 3 memories");
+    // Later is a new moment, so it rings and starts over.
+    const later = await addAt(11 * 60_000);
+    expect([later.payload.memory_count, await quietly(later)]).toEqual([1, false]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

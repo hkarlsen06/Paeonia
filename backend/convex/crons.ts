@@ -43,7 +43,7 @@ crons.interval("enqueue-question-time-reminders", { minutes: 5 }, internal.quest
 
 // New in Convex: reminders for birthdays, the anniversary, milestones and countdowns. Each goes out at
 // 09:00 on the recipient's clock. The window after that is 30 minutes, so 15-minute runs cover a late
-// run. Deduped per user, device and occurrence. See dateReminders.ts.
+// run. Deduped per user, device and morning. See dateReminders.ts.
 crons.interval("enqueue-date-reminders", { minutes: 15 }, internal.dateReminders.enqueue_date_reminders, {});
 
 // pg_cron 'queue-subscription-trial-reminders' (internal.queue_subscription_trial_reminders), minute 15 of every hour.

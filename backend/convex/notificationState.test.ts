@@ -96,8 +96,10 @@ test("game invites stop being valid after acceptance or 15 minutes, and games co
   }
   const rows = await s.t.run(ctx => ctx.db.query("notification_outbox").collect());
   expect(rows).toHaveLength(2);
-  // An invite names no collapse id, which would carry the game and the couple to Apple.
-  expect(rows.map(row => row.apns_collapse_id)).toEqual([undefined, undefined]);
+  // A later push about the same game replaces the invite. The payload already carries both ids.
+  expect(rows.map(row => row.apns_collapse_id).sort()).toEqual([
+    `game:ludo:${s.couple.coupleId}`, `game:mind_meld:${s.couple.coupleId}`,
+  ]);
   const ludo = rows.find(row => row.payload.game_kind === "ludo")!;
   const meld = rows.find(row => row.payload.game_kind === "mind_meld")!;
   expect(await s.obsolete([ludo.id, meld.id])).toEqual([]);

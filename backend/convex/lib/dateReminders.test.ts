@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { planDateReminders, type DateReminderFacts } from "./dateReminders";
+import { mainDateReminder, planDateReminders, type DateReminder, type DateReminderFacts } from "./dateReminders";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const PARTNER = "22222222-2222-4222-8222-222222222222";
@@ -16,10 +16,10 @@ describe("birthdays", () => {
 
   test("the partner hears a week ahead and on the day, and says whose birthday it is", () => {
     expect(plan({ today: "2026-10-21", birthdays })).toEqual([
-      { reminder: "partner_birthday_soon", occurrence: "2026-10-28", subject_user_id: PARTNER, extra: {} },
+      { reminder: "partner_birthday_soon", extra: {} },
     ]);
     expect(plan({ today: "2026-10-28", birthdays })).toEqual([
-      { reminder: "partner_birthday_today", occurrence: "2026-10-28", subject_user_id: PARTNER, extra: {} },
+      { reminder: "partner_birthday_today", extra: {} },
     ]);
     expect(kinds({ today: "2026-10-27", birthdays })).toEqual([]);
   });
@@ -53,10 +53,10 @@ describe("birthdays", () => {
 describe("the anniversary and milestones", () => {
   test("both hear a week ahead and on the day of an anniversary", () => {
     expect(plan({ today: "2026-10-14", started_on: "2023-10-21" })).toEqual([
-      { reminder: "anniversary_soon", occurrence: "2026-10-21", extra: { years: 3 } },
+      { reminder: "anniversary_soon", extra: { years: 3 } },
     ]);
     expect(plan({ today: "2026-10-21", started_on: "2023-10-21" })).toEqual([
-      { reminder: "milestone", occurrence: "2026-10-21", extra: { milestone: "years", years: 3 } },
+      { reminder: "milestone", extra: { milestone: "years", years: 3 } },
     ]);
   });
 
@@ -90,7 +90,7 @@ describe("countdowns", () => {
       { target_date: "2026-10-20" },
     ];
     expect(plan({ today: "2026-10-21", countdowns })).toEqual([
-      { reminder: "countdown", occurrence: "2026-10-21", extra: { count: 2 } },
+      { reminder: "countdown", extra: { count: 2 } },
     ]);
   });
 
@@ -117,7 +117,7 @@ describe("visits", () => {
       { start_date: "2026-10-30", end_date: "2026-11-02" },
     ];
     expect(plan({ today: "2026-10-21", visits })).toEqual([
-      { reminder: "visit_tomorrow", occurrence: "2026-10-22", extra: {} },
+      { reminder: "visit_tomorrow", extra: {} },
     ]);
     expect(kinds({ today: "2026-10-22", visits })).toEqual([]);
     expect(kinds({ today: "2026-10-20", visits })).toEqual([]);
@@ -136,4 +136,15 @@ describe("visits", () => {
     ];
     expect(kinds({ today: "2026-10-21", visits })).toEqual([]);
   });
+});
+
+test("the one reminder of a morning is the day itself before a date to plan for, and a birthday before a countdown", () => {
+  const main = (...reminders: DateReminder[]) => mainDateReminder(reminders)?.reminder ?? null;
+  const milestone = (kind: string): DateReminder => ({ reminder: "milestone", extra: { milestone: kind } });
+  const of = (reminder: DateReminder["reminder"]): DateReminder => ({ reminder, extra: {} });
+  expect(main()).toBeNull();
+  expect(main(of("countdown"), of("partner_birthday_soon"))).toBe("partner_birthday_soon");
+  expect(main(of("anniversary_soon"), of("visit_tomorrow"), of("partner_birthday_today"))).toBe("partner_birthday_today");
+  expect(main(of("partner_birthday_soon"), milestone("years"))).toBe("milestone");
+  expect(main(milestone("days"), of("anniversary_soon"))).toBe("anniversary_soon");
 });

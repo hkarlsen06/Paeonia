@@ -16,11 +16,12 @@ import { privateCollapseID, privatePushPayload, privateWidgetPayload, safeDelive
 import { getByUuid, withTouch } from "./lib/db";
 import { dailyPartnerPushFollowsUp, isDailyPartnerPushKind, resolveDailyPartnerPush } from "./lib/dailyPartnerPush";
 import { activitySaysYourTurn, GAME_PUSH_HOLD_MS } from "./lib/liveActivities";
-import { liveActivityAlert, notificationAlertBody, notificationAlertTitle, notificationLocaleLanguage, subscriptionTrialReminderBody } from "./lib/notificationCopy";
+import { liveActivityAlert, mentionsPartner, notificationAlertBody, notificationAlertTitle, notificationLocaleLanguage, subscriptionTrialReminderBody } from "./lib/notificationCopy";
 import { notificationStillWanted } from "./lib/notificationState";
 import { uuidArg } from "./lib/ids";
 import { apnsEnvironment, GAME_KINDS } from "./lib/validators";
 import {
+  memoryPushFollowsUp,
   notificationPayloadIsSafe,
   preferenceAllows,
   reactionPreferenceAllows,
@@ -88,6 +89,7 @@ async function drop(
 function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notification_preferences"> | null): boolean {
   switch (row.kind) {
     case "streak_reminder":
+    case "streak_save":
       return preference?.streak_reminders_enabled ?? false;
     case "question_time_reminder":
       return preference?.question_time_enabled ?? false;
@@ -161,8 +163,8 @@ const LOUD_AT_NIGHT_KINDS: readonly string[] = ["question_time_reminder", "call_
 /**
  * Whether an alert should land quietly: when the phone had too many loud ones (`quiet`, set by
  * `insertNotificationOutbox`), when the person shows as busy and the alert would break through a
- * Focus, when it is night where the phone is, or when it is a daily
- * lane update that replaces a push this phone showed a moment ago (lib/dailyPartnerPush.ts). Night
+ * Focus, when it is night where the phone is, or when it is a daily lane update or a memory
+ * that replaces a push this phone showed a moment ago (lib/dailyPartnerPush.ts, `memoryPushFollowsUp`). Night
  * uses the device's zone, else the profile zone. With neither, the alert keeps its sound rather than guess.
  */
 async function deliverQuietly(
@@ -175,6 +177,7 @@ async function deliverQuietly(
   if (PASSIVE_WHILE_BUSY_KINDS.includes(row.kind) && (await isBusyNow(ctx, device.user_id, nowIso()))) return true;
   if (LOUD_AT_NIGHT_KINDS.includes(row.kind)) return false;
   if (isDailyPartnerPushKind(row.kind) && (await dailyPartnerPushFollowsUp(ctx, row))) return true;
+  if (row.kind === "memory_created" && (await memoryPushFollowsUp(ctx, row))) return true;
   return await isNightFor(ctx, device.user_id, device.time_zone_id);
 }
 
@@ -199,8 +202,7 @@ async function heldByGameActivity(ctx: WriterCtx, row: Doc<"notification_outbox"
 
 /**
  * The title an alert goes out with. An operator wrote a breach notice's title. Every other title
- * is written when the push goes out, and names nobody. `sender_name` (lib/apns.ts) copies this
- * title. A badge-only push has none.
+ * is written when the push goes out, and names nobody. A badge-only push has none.
  */
 async function freshTitle(
   ctx: WriterCtx,
@@ -324,6 +326,9 @@ export async function prepareNotification(
     payload: sendable.payload,
     deliver_quietly,
     badge,
+    names_partner:
+      generic && row.apns_push_type === "alert" && preference?.partner_name_enabled === true &&
+      mentionsPartner(sendable.kind, title, body),
     lock_screen_detail_level: preference?.lock_screen_detail_level ?? "private",
   };
 }

@@ -42,6 +42,28 @@ export function eveningReminderAt(deadline: string, timeZone: string): string {
   return new Date(zonedLocalToUtcMs(addDaysToDate(date, -1), timeZone, EVENING_REMINDER_HOUR)).toISOString();
 }
 
+/** Question time this soon before the evening streak reminder also stands in for it. */
+const QUESTION_TIME_LEAD_HOURS = 1;
+
+/**
+ * True when the member's question time falls on the evening of the streak reminder: up to an hour
+ * before `eveningReminderAt`, or later but before the deadline. Its reminder asks for an answer, which
+ * keeps the streak too, so the streak reminders stay quiet instead of asking for the same thing.
+ */
+export function questionTimeCoversEvening(
+  preference: Pick<Doc<"notification_preferences">, "question_time_enabled" | "question_time_minutes"> | null,
+  deadline: string,
+  timeZone: string,
+): boolean {
+  if (preference?.question_time_enabled !== true) return false;
+  const eveningAt = eveningReminderAt(deadline, timeZone);
+  const minutes = preference.question_time_minutes;
+  const questionAt = new Date(
+    zonedLocalToUtcMs(localDateOf(eveningAt, timeZone), timeZone, Math.floor(minutes / 60), minutes % 60),
+  ).toISOString();
+  return questionAt >= addHours(eveningAt, -QUESTION_TIME_LEAD_HOURS) && questionAt < deadline;
+}
+
 /** A late run still sends the evening reminder up to this long after `eveningReminderAt`. */
 export const EVENING_REMINDER_WINDOW_HOURS = 1;
 

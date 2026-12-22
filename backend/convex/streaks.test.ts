@@ -6,12 +6,14 @@ import type { SealingUser } from "./media.testing";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
 import { applyStreakRestore, detectStreakBreak } from "./lib/streaks";
+import { prepareNotification } from "./pushQueue";
 import {
   addDevice,
   createCouple,
   createSignedInUser,
   documentsReadByCronRun,
   newTest,
+  type TestConvex,
   type TestUser,
 } from "./test.setup";
 
@@ -451,6 +453,61 @@ describe("streak freeze", () => {
   });
 });
 
+describe("the push on the free save day", () => {
+  const savePushes = async (t: TestConvex) =>
+    (await t.run((ctx) => ctx.db.query("notification_outbox").collect())).filter((row) => row.kind === "streak_save");
+  const prepared = (t: TestConvex, id: string) => t.run((ctx) => prepareNotification(ctx, id));
+
+  test("tells both partners once, at noon on their clock, what brings the streak back", async () => {
+    const { t, a, b } = await bothQualified();
+    await addDevice(t, a.userId, { locale: "en", timeZone: "Europe/Oslo" });
+    await addDevice(t, b.userId, { locale: "nb", timeZone: "Europe/Oslo" });
+    vi.setSystemTime(new Date("2026-10-11T22:05:00.000Z"));
+    await t.mutation(internal.streaks.detect_streak_breaks, {});
+    await t.mutation(internal.streaks.detect_streak_breaks, {});
+    const rows = await savePushes(t);
+    expect(rows.map((row) => row.recipient_user_id).sort()).toEqual([a.userId, b.userId].sort());
+    expect(rows[0]).toMatchObject({
+      scheduled_for: "2026-10-12T10:00:00.000Z",
+      payload: { current_count: 3, expires_at: "2026-10-12T22:00:00.000Z", deeplink: "paeonia://streak" },
+    });
+    vi.setSystemTime(new Date("2026-10-12T10:00:00.000Z"));
+    const [english, norwegian] = [a, b].map((user) => rows.find((row) => row.recipient_user_id === user.userId)!);
+    expect(await prepared(t, english.id)).toMatchObject({ title: "Your 3-day streak can come back", deliver_quietly: false });
+    expect(await prepared(t, norwegian.id)).toMatchObject({ title: "Rekken på 3 dager kan komme tilbake" });
+  });
+
+  test("goes to nobody who already showed up, and to neither once the streak is back", async () => {
+    const { t, a, b } = await bothQualified();
+    await addDevice(t, a.userId, { timeZone: "Europe/Oslo" });
+    await addDevice(t, b.userId, { timeZone: "Europe/Oslo" });
+    vi.setSystemTime(new Date("2026-10-12T08:00:00.000Z"));
+    await t.mutation(internal.streaks.detect_streak_breaks, {});
+    const rows = await savePushes(t);
+    const idOf = (user: typeof a) => rows.find((row) => row.recipient_user_id === user.userId)!.id;
+    await a.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    await answerAll(t, a);
+    vi.setSystemTime(new Date("2026-10-12T10:00:00.000Z"));
+    expect(await prepared(t, idOf(a))).toBeNull();
+    await answerAll(t, b);
+    expect(await prepared(t, idOf(b))).toBeNull();
+  });
+
+  test("says nothing about a streak too short to save, or one a freeze covers", async () => {
+    const short = await streakCouple();
+    await addDevice(short.t, short.a.userId);
+    await answerAll(short.t, short.a);
+    await answerAll(short.t, short.b);
+    const frozen = await bothQualified({ freezeReady: true });
+    await addDevice(frozen.t, frozen.a.userId);
+    vi.setSystemTime(new Date("2026-10-11T22:05:00.000Z"));
+    for (const { t } of [short, frozen]) {
+      await t.mutation(internal.streaks.detect_streak_breaks, {});
+      expect(await savePushes(t)).toEqual([]);
+    }
+  });
+});
+
 describe("enqueue_due_streak_reminders", () => {
   test("reminds the partners who have not checked in, once per streak day", async () => {
     const { t, a, b } = await streakCouple();
@@ -652,6 +709,30 @@ describe("enqueue_due_streak_reminders", () => {
     expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, { p_now: "2026-10-11T21:30:00Z" })).toBe(1);
     const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
     expect(outbox.map((row) => row.recipient_user_id)).toEqual([a.userId, b.userId]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("question time that evening stands in for the streak reminders, so one evening asks once", async () => {
+    const { t, a, b } = await streakCouple();
+    await addDevice(t, a.userId);
+    await addDevice(t, b.userId);
+    await answerAll(t, a);
+    await answerAll(t, b);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("notification_outbox").collect()) await ctx.db.delete(row._id);
+    });
+    const questionTime = (user: typeof a, p_minutes: number) =>
+      user.as.mutation(api.identity.set_question_time_reminder, { p_enabled: true, p_minutes });
+    // A hears at 20:00, after the evening reminder. B hears at 08:00, which leaves the evening open.
+    await questionTime(a, 20 * 60);
+    await questionTime(b, 8 * 60);
+    expect(await t.mutation(internal.streaks.enqueue_evening_streak_reminders, { p_now: "2026-10-11T17:00:00Z" })).toBe(1);
+    expect(await t.mutation(internal.questionTime.enqueue_question_time_reminders, { p_now: "2026-10-11T18:00:00Z" })).toBe(1);
+    expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, { p_now: "2026-10-11T21:30:00Z" })).toBe(0);
+    const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
+    expect(outbox.map((row) => [row.kind, row.recipient_user_id])).toEqual([
+      ["streak_reminder", b.userId], ["question_time_reminder", a.userId],
+    ]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

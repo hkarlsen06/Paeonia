@@ -855,7 +855,7 @@
           "partner_answered_enabled:boolean", "widget_updates_enabled:boolean", "location_updates_enabled:boolean",
           "lock_screen_detail_level:literal", "revision:number", "created_at", "updated_at", "memories_enabled:boolean",
           "messages_enabled:boolean", "games_enabled:boolean", "date_reminders_enabled:boolean",
-          "question_time_enabled:boolean", "letters_enabled?:boolean"
+          "question_time_enabled:boolean", "letters_enabled?:boolean", "partner_name_enabled?:boolean"
         ]
       },
       "game_live_activities": {
