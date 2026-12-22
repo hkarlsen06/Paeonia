@@ -185,7 +185,7 @@ struct DailySubmitAnswerPendingOperationHandler: PendingSyncOperationHandling {
               let payload = try? JSONDecoder().decode(DailySubmitAnswerOperationPayload.self, from: data),
               payload.matchesDestination(of: operation, in: context.session)
         else { return }
-        await refused(payload, attempt: attempt)
+        _ = await refused(payload, attempt: attempt)
     }
 
     /// Uploads the staged bytes for a media answer, then submits the resulting asset
@@ -290,7 +290,10 @@ struct DailySubmitAnswerPendingOperationHandler: PendingSyncOperationHandling {
             }
             return .succeeded
         } catch let error as PaeoniaConvexError where Self.isPermanentRejection(error) {
-            await refused(payload, attempt: attempt)
+            // The outbox has the only copy when the drafts could not take the answer back.
+            guard await refused(payload, attempt: attempt) || PaeoniaEncryption.pendingIdentity == nil else {
+                throw DeliveryUnconfirmed()
+            }
             return .terminalFailure(error.description)
         }
     }
@@ -325,13 +328,13 @@ extension DailySubmitAnswerPendingOperationHandler {
         return await keep(payload, attempt: attempt)
     }
 
-    private func refused(_ payload: DailySubmitAnswerOperationPayload, attempt: Attempt) async {
-        guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(attempt.token) else { return }
-        if let restoreDraft {
-            await restoreDraft(attempt.operation.ownerUserID, payload.instanceID, payload.content.restoredDraft)
-        } else {
-            _ = await keep(payload, attempt: attempt)
-        }
+    /// Returns false when the drafts did not keep the answer, such as when the person has written
+    /// another one since, or the phone could not save it.
+    private func refused(_ payload: DailySubmitAnswerOperationPayload, attempt: Attempt) async -> Bool {
+        guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(attempt.token) else { return false }
+        guard let restoreDraft else { return await keep(payload, attempt: attempt) }
+        await restoreDraft(attempt.operation.ownerUserID, payload.instanceID, payload.content.restoredDraft)
+        return true
     }
 
     @MainActor

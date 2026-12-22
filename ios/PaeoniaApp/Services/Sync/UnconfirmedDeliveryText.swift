@@ -2,8 +2,8 @@ import Foundation
 
 /// Only local writing with a known destination belongs in the delivery review.
 /// Chat and call replies need the chat cache's retraction and replacement checks.
-/// Stories check withdrawals in their cache, answers return to their own composer,
-/// and letters keep a separate draft outside the sync queue.
+/// Stories check withdrawals in their cache, and letters keep a separate draft outside
+/// the sync queue. An answer is here only when a newer draft kept it out of its composer.
 nonisolated enum UnconfirmedDeliveryText {
     static func read(_ operation: PendingSyncOperationSnapshot, for identity: EncryptionIdentity) -> String? {
         guard operation.status == .unconfirmed, let couple = identity.coupleID,
@@ -14,9 +14,12 @@ nonisolated enum UnconfirmedDeliveryText {
         return fields.compactMap(displayable).joined(separator: "\n\n").trimmedNonEmpty
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private static func writing(in operation: PendingSyncOperationSnapshot, data: Data) throws -> [String?] {
         let scope = operation.idempotencyScope
         switch operation.operationKind {
+        case .submitDailyAnswer:
+            return try answer(operation, data: data)
         case .upsertMemoryNote:
             return try note(operation, data: data)
         case .createMemory, .updateMemory, .attachMemoryMedia:
@@ -38,6 +41,14 @@ nonisolated enum UnconfirmedDeliveryText {
         default:
             return try game(operation, data: data)
         }
+    }
+
+    private static func answer(_ operation: PendingSyncOperationSnapshot, data: Data) throws -> [String?] {
+        let answer = try JSONDecoder().decode(DailySubmitAnswerOperationPayload.self, from: data)
+        // The person may have taken back their yes to a private topic since.
+        guard operation.idempotencyScope == "daily-answer:\(answer.instanceID.encryptionID)",
+              answer.topicQuestionID == nil else { return [] }
+        return [answer.content.restoredDraft.text]
     }
 
     private static func note(_ operation: PendingSyncOperationSnapshot, data: Data) throws -> [String?] {

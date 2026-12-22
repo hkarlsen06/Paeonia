@@ -163,6 +163,33 @@ struct DailyAnswerDraftRecoveryTests {
         #expect(media.stagedMediaData(instanceID: instance) == picked)
     }
 
+    @Test func aRefusedAnswerTheDraftsCannotTakeBackStaysInTheOutbox() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let newer = DailyAnswerDraft(text: "Another answer")
+        drafts.setDraft(newer, for: instance, userID: owner)
+        let store = InMemoryPendingSyncOperationRepository()
+        let refused = try queued(answer(.text("Original")))
+        try await store.enqueue(.init(
+            ownerUserID: owner, operation: refused.operation, operationKind: .submitDailyAnswer,
+            idempotencyScope: refused.idempotencyScope, requestData: refused.requestData, coupleID: couple
+        ))
+        await gateway.failSubmits(with: PaeoniaConvexError.server(code: "23514", message: "Closed"))
+        let identity = EncryptionIdentity(
+            userID: owner, deviceID: UUID(), coupleID: couple, partnerID: partner, epochID: UUID()
+        )
+        try await PendingSyncOperationDrainStream(handlers: [handler()], access: .init { identity }).push(
+            context: SyncContext(
+                session: SyncSession(userID: owner, activeCoupleID: couple),
+                reason: .localChange, pendingOperationStore: store
+            )
+        )
+
+        #expect(saved == newer)
+        let kept = try await store.operationsForMediaRetention(ownerUserID: owner, kind: .submitDailyAnswer)
+        #expect(kept?.first?.status == .unconfirmed)
+        #expect(kept?.first?.requestData == refused.requestData)
+    }
+
     @Test func aMissingPhotoIsRestagedAndVerifiedBeforeTheQueueCanReleaseIt() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let payload = answer(.textAndMedia("A caption", photo(bytes: bytes)))

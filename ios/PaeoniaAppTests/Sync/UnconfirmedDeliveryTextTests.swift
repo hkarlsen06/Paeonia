@@ -155,6 +155,16 @@ struct UnconfirmedDeliveryTextTests {
         #expect(try read(queued(.updateMediaAlternative, answer.target.scope, answer)) == nil)
     }
 
+    /// The drafts keep the newer answer, so this is the only place left to read the refused one.
+    @Test func aRefusedDailyAnswerCanBeRead() throws {
+        let instance = UUID()
+        let answer = DailySubmitAnswerOperationPayload(
+            instanceID: instance, answerID: UUID(), content: .text("Original"), coupleID: couple
+        )
+        #expect(try read(queued(.submitDailyAnswer, "daily-answer:\(instance.encryptionID)", answer)) == "Original")
+        #expect(try read(queued(.submitDailyAnswer, "daily-answer:\(UUID().encryptionID)", answer)) == nil)
+    }
+
     @Test func theReviewCannotBypassRetractionOrPrivateTopicChecks() throws {
         let photo = MemoryQueuedUpload(
             mediaAssetID: UUID(), memoryMediaID: memory, coupleID: couple,
