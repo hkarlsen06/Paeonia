@@ -1,3 +1,4 @@
+import { internal } from "../_generated/api";
 import type { WriterCtx, ReaderCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { fail } from "./errors";
@@ -260,13 +261,18 @@ export async function queueOldMediaAssetIfOrphaned(
   }
 }
 
-/** Port of `queue_memory_media_assets_if_orphaned`. Call after soft deleting a memory. */
-export async function queueMemoryMediaAssetsIfOrphaned(ctx: WriterCtx, memoryId: string): Promise<void> {
-  const links = await ctx.db
-    .query("memory_media")
-    .withIndex("by_memory_id_sort_order", (q) => q.eq("memory_id", memoryId))
-    .collect();
+// A Live Photo needs two orphan checks. The thread cleanup already uses
+// paginate in hide_memory, so resume on the unique (memory, asset) key.
+export async function queueMemoryMediaAssetsIfOrphaned(ctx: WriterCtx, memoryId: string, after = ""): Promise<void> {
+  const links = await ctx.db.query("memory_media")
+    .withIndex("by_memory_id_media_asset_id", q => q.eq("memory_id", memoryId).gt("media_asset_id", after))
+    .take(20);
   for (const link of links) await queueOldMediaAssetIfOrphaned(ctx, link.media_asset_id, link.motion_media_asset_id);
+  if (links.length === 20) {
+    await ctx.scheduler.runAfter(1000, internal.memories.purge_hidden_memory_media, {
+      memory_id: memoryId, after: links.at(-1)!.media_asset_id,
+    });
+  }
 }
 
 /** Port of `queue_thread_message_media_assets_if_orphaned`. Call after soft deleting a message. */
@@ -276,13 +282,4 @@ export async function queueThreadMessageMediaAssetsIfOrphaned(ctx: WriterCtx, me
     .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", messageId))
     .collect();
   for (const link of links) await queueOrphanedMediaAssetForDelete(ctx, link.media_asset_id);
-}
-
-/** Port of `queue_thread_media_assets_if_orphaned`. Call after soft deleting a thread. */
-export async function queueThreadMediaAssetsIfOrphaned(ctx: WriterCtx, threadId: string): Promise<void> {
-  const messages = await ctx.db
-    .query("thread_messages")
-    .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", threadId))
-    .collect();
-  for (const message of messages) await queueThreadMessageMediaAssetsIfOrphaned(ctx, message.id);
 }

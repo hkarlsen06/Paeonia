@@ -11,6 +11,7 @@ import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { dateArg, newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
+import { internalMutation } from "./_generated/server";
 import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { enqueueMemoryCreatedNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -789,6 +790,14 @@ export const set_memory_place = mutation({
   },
 });
 
+export const purge_hidden_memory_media = internalMutation({
+  args: { memory_id: v.string(), after: v.string() },
+  handler: async (ctx, { memory_id, after }) => {
+    const memory = await getByUuid(ctx, "memories", memory_id);
+    if (memory?.deleted_at !== undefined) await queueMemoryMediaAssetsIfOrphaned(ctx, memory_id, after);
+  },
+});
+
 export const hide_memory = mutation({
   args: {
     p_memory_id: v.string(),
@@ -814,7 +823,6 @@ export const hide_memory = mutation({
         const hidden = await patchMemory(ctx, memory, { deleted_at: nowIso(), last_edited_by_user_id: userId });
         await deleteReactionsOf(ctx, "memory", memory.id);
         await deleteThreadOfSubject(ctx, memory.couple_id, { kind: "memory", id: memory.id });
-        // Postgres ran this as a deferred trigger, after every write above.
         await queueMemoryMediaAssetsIfOrphaned(ctx, memory.id);
         return { memory_id: hidden.id, revision: hidden.revision, updated_at: hidden.updated_at };
       },

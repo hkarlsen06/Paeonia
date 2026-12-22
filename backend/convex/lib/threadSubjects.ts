@@ -1,3 +1,4 @@
+import { internal } from "../_generated/api";
 import { v, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { dailyQuestionThreadLink } from "./dailyQuestionRounds";
@@ -6,8 +7,8 @@ import { getByUuid, withUpdatedAt } from "./db";
 import { fail } from "./errors";
 import { gameChatSubjectId } from "./gameChatSubjects";
 import { uuidArg } from "./ids";
-import { queueThreadMediaAssetsIfOrphaned, queueThreadMessageMediaAssetsIfOrphaned } from "./mediaOrphans";
-import { deleteReactionsOf, deleteReactionsOfThread } from "./reactions";
+import { queueThreadMessageMediaAssetsIfOrphaned } from "./mediaOrphans";
+import { deleteReactionsOf } from "./reactions";
 import { nowIso } from "./time";
 import { memoryShowsChat, refreshThreadSummary, storyShowsChat } from "./threadSummary";
 import type { GameKind } from "./games";
@@ -198,8 +199,25 @@ export async function deleteThreadOfSubject(
   if (!thread || thread.deleted_at !== undefined) return;
   await ctx.db.patch(thread._id, withUpdatedAt({ deleted_at: nowIso() }));
   await refreshThreadSummary(ctx, thread.id);
-  await deleteReactionsOfThread(ctx, thread.id);
-  await queueThreadMediaAssetsIfOrphaned(ctx, thread.id);
+  await purgeDeletedThreadPage(ctx, thread.id, null);
+}
+
+// The deleted thread already blocks reads, signed links, new messages and reactions.
+// Each message can need ten orphan checks. The first page shares the transaction
+// with the memory or story deletion, including that subject's own media.
+export async function purgeDeletedThreadPage(ctx: WriterCtx, threadId: string, cursor: string | null): Promise<void> {
+  const result = await ctx.db.query("thread_messages")
+    .withIndex("by_thread_id_created_at_id", q => q.eq("thread_id", threadId))
+    .paginate({ cursor, numItems: 8 });
+  for (const message of result.page) {
+    await deleteReactionsOf(ctx, "thread_message", message.id);
+    await queueThreadMessageMediaAssetsIfOrphaned(ctx, message.id);
+  }
+  if (!result.isDone) {
+    await ctx.scheduler.runAfter(1000, internal.threads.purge_deleted_thread_page, {
+      thread_id: threadId, cursor: result.continueCursor,
+    });
+  }
 }
 
 /**

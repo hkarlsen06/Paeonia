@@ -1,5 +1,6 @@
 import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
+import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./lib/functions";
@@ -27,6 +28,7 @@ import { btrimToNull } from "./lib/text";
 import { nowIso } from "./lib/time";
 import {
   isChatSubjectAvailable,
+  purgeDeletedThreadPage,
   subjectOfThread,
   threadIdOfSubject,
   tombstoneThreadMessage,
@@ -1133,5 +1135,13 @@ export const get_thread_messages = readerQuery("threads:get_thread_messages", {
     messages.reverse();
     const rows = await projectThreadMessages(ctx, thread, messages, userId);
     return { messages: rows, has_more: hasMore };
+  },
+});
+
+export const purge_deleted_thread_page = internalMutation({
+  args: { thread_id: v.string(), cursor: v.string() },
+  handler: async (ctx, { thread_id, cursor }) => {
+    const thread = await getByUuid(ctx, "conversation_threads", thread_id);
+    if (thread?.deleted_at !== undefined) await purgeDeletedThreadPage(ctx, thread_id, cursor);
   },
 });

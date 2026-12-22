@@ -391,12 +391,3 @@ export async function deleteReactionsOf(ctx: WriterCtx, kind: ReactionTargetKind
   for (const row of rows) await ctx.db.delete(row._id);
   return rows.length;
 }
-
-/** Deletes the reactions on every message of a thread, for a thread that is deleted with its subject. */
-export async function deleteReactionsOfThread(ctx: WriterCtx, threadId: string): Promise<void> {
-  for await (const message of ctx.db
-    .query("thread_messages")
-    .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", threadId))) {
-    await deleteReactionsOf(ctx, "thread_message", message.id);
-  }
-}

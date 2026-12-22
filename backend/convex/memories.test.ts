@@ -678,6 +678,53 @@ describe("hide_memory", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("hides a large album and its whole chat at once, then finishes every page of cleanup", async () => {
+    const t = newTest({ enforceLimits: true });
+    const couple = await newCouple(t);
+    const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const memoryId = await createMemory(couple.first, { p_media_asset_ids: [up.assetId] });
+    const [first] = await couple.first.as.mutation(api.threads.create_memory_thread_with_message, {
+      ...(await sealedSend(couple.first, `memory:${memoryId}`)), p_memory_id: memoryId,
+    });
+    await t.run(async ctx => {
+      const { _id, _creationTime, storage_id, ...asset } = (await ctx.db.query("media_assets").first())!;
+      const now = new Date().toISOString();
+      for (let i = 0; i < 250; i++) {
+        const id = newUuid();
+        const media = newUuid();
+        await ctx.db.insert("media_assets", { ...asset, id: media, reserved_parent_id: id, storage_path: newUuid() });
+        await ctx.db.insert("memory_media", {
+          id, memory_id: memoryId, media_asset_id: media, owner_user_id: couple.first.userId, sort_order: i + 2,
+          moderation_status: "visible", created_at: now, updated_at: now,
+        });
+      }
+      for (let i = 0; i < 30; i++) {
+        const id = newUuid();
+        const media = newUuid();
+        await ctx.db.insert("thread_messages", {
+          id, thread_id: first.thread_id, sender_user_id: couple.first.userId, couple_id: couple.coupleId,
+          moderation_status: "visible", created_at: now, updated_at: now,
+        });
+        await ctx.db.insert("reactions", {
+          target_kind: "thread_message", target_id: id, couple_id: couple.coupleId, user_id: couple.second.userId,
+          created_at: now, updated_at: now,
+        });
+        await ctx.db.insert("media_assets", {
+          ...asset, id: media, reserved_parent_id: id, storage_path: newUuid(),
+          reserved_parent_kind: "thread_message_media", upload_purpose: "thread_media",
+        });
+        await ctx.db.insert("thread_message_media", { message_id: id, media_asset_id: media, sort_order: 1 });
+      }
+    });
+    await couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
+    const hidden = await couple.first.as.query(api.threads.get_thread_messages, { p_thread_id: first.thread_id, p_limit: 40 });
+    expect(hidden.messages.every(row => row.body === null && !row.media_asset_ids.length && !row.reactions.length)).toBe(true);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run(ctx => ctx.db.query("reactions").first())).toBeNull();
+    const assets = await t.run(ctx => ctx.db.query("media_assets").collect());
+    expect(assets.filter(asset => asset.storage_delete_status === "pending")).toHaveLength(281);
+  });
+
   test("a stale revision is a conflict", async () => {
     const t = newTest();
     const couple = await newCouple(t);
