@@ -787,6 +787,14 @@ export const requeue_after_restore = internalMutation({
     await ctx.scheduler.runAfter(0, internal.media.recheck_files_after_restore, { cursor: null, queued: 0 });
     const sweep = await ctx.db.query("media_sweep_progress").unique();
     if (sweep) await ctx.db.patch(sweep._id, { scan_from: 0 });
+    // The new pool can refuse an id of the old one, and that would stop `expire_data_exports` for
+    // everyone. Without the id the build counts as stuck two hours after its last step.
+    for (const row of await ctx.db
+      .query("data_exports")
+      .withIndex("by_status_expires_at", (q) => q.eq("status", "preparing"))
+      .collect()) {
+      await ctx.db.patch(row._id, { build_work_id: undefined });
+    }
     return { account_deletion_jobs: jobs.length, analytics_deletions: analyticsDeletions.length };
   },
 });

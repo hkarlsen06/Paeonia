@@ -26,6 +26,11 @@ export async function storeAndRecord<T>(
   }
 }
 
+/** Deletes a file that may be gone already: a backup leaves downloads out, so a restore brings back only their rows. */
+async function deleteStoredFile(ctx: MutationCtx, storageId: Id<"_storage">): Promise<void> {
+  if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+}
+
 /** Deletes the data files that wait for a zip file (all of them, or those of one part), and their rows. */
 export async function removeExportChunks(ctx: MutationCtx, exportId: string, partNumber?: number): Promise<void> {
   const chunks = await ctx.db
@@ -35,7 +40,7 @@ export async function removeExportChunks(ctx: MutationCtx, exportId: string, par
     )
     .collect();
   for (const chunk of chunks) {
-    await ctx.storage.delete(chunk.storage_id);
+    await deleteStoredFile(ctx, chunk.storage_id);
     await ctx.db.delete(chunk._id);
   }
 }
@@ -48,7 +53,7 @@ export async function removeExportParts(ctx: MutationCtx, exportId: string): Pro
     .withIndex("by_export_id_part_number", (q) => q.eq("export_id", exportId))
     .collect();
   for (const part of parts) {
-    if (part.storage_id) await ctx.storage.delete(part.storage_id);
+    if (part.storage_id) await deleteStoredFile(ctx, part.storage_id);
     await ctx.db.delete(part._id);
   }
 }

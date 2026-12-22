@@ -245,4 +245,46 @@ describe("files the backup itself gets out of step with its rows", () => {
     await runFileJobs(t, 1);
     expect(await storedFiles(t)).toEqual([kept.file]);
   });
+
+  test("a download whose files the backup left out still expires, and its owner can still delete the account", async () => {
+    const before = newTest();
+    const couple = await createCouple(before);
+    for (const user of [couple.first, couple.second]) {
+      await before.run(async (ctx) => {
+        const exportId = newUuid();
+        const bytes = new Blob([exportId]);
+        await ctx.db.insert("data_exports", {
+          id: exportId, user_id: user.userId, status: "ready", locale: "en", include_files: true, progress: 1, row_count: 1,
+          file_count: 0, skipped_file_count: 0, part_count: 1, byte_size: bytes.size, created_at: nowIso(), updated_at: nowIso(),
+          expires_at: new Date(Date.now() + 3 * DAY).toISOString(),
+        });
+        await ctx.db.insert("data_export_parts", {
+          id: newUuid(), export_id: exportId, part_number: 1, file_name: "1.zip", asset_ids: [], created_at: nowIso(),
+          storage_id: await ctx.storage.store(bytes),
+        });
+      });
+    }
+    const t = await restored(before);
+    expect(await storedFiles(t)).toEqual([]);
+    await t.mutation(internal.accountDeletion.begin_account_deletion, { clerk_user_id: couple.first.subject });
+    wait(4 * DAY);
+    await t.mutation(internal.dataExport.expire_data_exports, {});
+    expect(await t.run((ctx) => ctx.db.query("data_exports").collect())).toMatchObject([{ user_id: couple.second.userId, status: "expired" }]);
+    expect(await t.run((ctx) => ctx.db.query("data_export_parts").collect())).toEqual([]);
+  });
+
+  test("a download that was being built is given up on, so the hourly job never asks the new pool about the old one's work", async () => {
+    const before = newTest();
+    const couple = await createCouple(before);
+    await couple.first.as.mutation(api.dataExport.request_data_export, { p_include_files: false, p_language: "en" });
+    const t = await restored(before);
+    const download = () => t.run((ctx) => ctx.db.query("data_exports").first());
+    expect((await download())?.build_work_id).toBeDefined();
+    await requeue(t);
+    expect(await download()).toMatchObject({ status: "preparing" });
+    expect((await download())?.build_work_id).toBeUndefined();
+    wait(3 * HOUR);
+    await t.mutation(internal.dataExport.expire_data_exports, {});
+    expect(await download()).toMatchObject({ status: "failed", error_code: "export_timed_out" });
+  });
 });
