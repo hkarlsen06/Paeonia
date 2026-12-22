@@ -348,6 +348,7 @@ private struct LudoSceneView: UIViewRepresentable {
         context.coordinator.parent = self
         stage.onCameraSettled = onSettled
         stage.onDieLanded = onDieLanded
+        context.coordinator.catchUp()
     }
 
     /// Turns touches into play and camera moves. One finger plays: a tap picks a pawn,
@@ -368,6 +369,18 @@ private struct LudoSceneView: UIViewRepresentable {
 
         init(stage: LudoStage) {
             self.stage = stage
+        }
+
+        /// Hands the stage the newest state if `onChange` didn't. SwiftUI drops the third change
+        /// in one frame, which the end of a roll can reach. The stage then held an old die, so
+        /// the screen said "Roll again" and the die refused every throw. It waits a turn because
+        /// the screen's state can't change while SwiftUI updates the view.
+        func catchUp() {
+            guard let parent, stage.input != parent.input else { return }
+            Task { @MainActor in
+                guard let parent = self.parent, stage.input != parent.input else { return }
+                parent.onUpdate(stage.receive(parent.input))
+            }
         }
 
         func attach(to view: ARView) {
