@@ -32,7 +32,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var popup: CGRect?
     var isCover = false
     /// What a full-size cover keeps for its bar, and where its button row has room for the avatar.
-    private var coverBar: CGRect?
+    fileprivate var coverBar: CGRect?
     private var openBarSlots: [HorizontalEdge: CGRect] = [:]
     var prefersTop = false
     var compact = false
@@ -259,19 +259,25 @@ nonisolated extension CallBubblePlacement {
         return PartnerPosition(center, edge: .trailing, scale: fit, docked: true)
     }
 
-    /// Keep a tucked tab clear of the playfield whenever its own side has a gap.
+    /// Keep a tucked tab clear of the playfield whenever its own side has a gap. Without one it still
+    /// keeps clear of a cover's bar, whose buttons it would hide.
     func tabHeight(at y: CGFloat, edge: HorizontalEdge) -> CGFloat {
         guard layout.slide == 0 else { return y }
+        return tabHeight(at: y, edge: edge, clearOf: layout.occupied)
+            ?? layout.coverBar.flatMap { tabHeight(at: y, edge: edge, clearOf: [$0]) } ?? y
+    }
+
+    private func tabHeight(at y: CGFloat, edge: HorizontalEdge, clearOf occupied: [CGRect]) -> CGFloat? {
         let half = PresenceTab.size.height / 2
         let width = PresenceTab.size.width
         let x = edge == .leading ? width : size.width - width
-        let blocks = layout.occupied.filter { $0.minX <= x && $0.maxX >= x }
+        let blocks = occupied.filter { $0.minX <= x && $0.maxX >= x }
             .map { $0.insetBy(dx: 0, dy: -(half + PaeoniaSpacing.space4)) }
         let choices = [y, area.minY + half, area.maxY - half] + blocks.flatMap { [$0.minY, $0.maxY] }
         return choices.filter { candidate in
             candidate >= area.minY + half && candidate <= area.maxY - half
                 && !blocks.contains { candidate > $0.minY && candidate < $0.maxY }
-        }.min { abs($0 - y) < abs($1 - y) } ?? y
+        }.min { abs($0 - y) < abs($1 - y) }
     }
 
     /// The avatar's tab stays at the height the avatar left from, up in a cover's bar too when the bar
