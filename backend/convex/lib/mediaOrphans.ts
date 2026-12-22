@@ -134,8 +134,9 @@ export async function mediaAssetHasReference(ctx: ReaderCtx, assetId: string, sc
 
 /**
  * Whether the memory, chat or message this file was attached to is deleted. Those deletions check
- * their files in later pages (`queueMemoryMediaAssetsIfOrphaned`, `purgeDeletedThreadPage`), so
- * a read that only checks the file must ask this too. An upload that was never attached is not hidden.
+ * their files in later pages (`queueMemoryMediaAssetsIfOrphaned`, `purgeDeletedThreadPage`,
+ * `deleteOwnPrivateTopicAnswers`), so a read that only checks the file must ask this too. An
+ * upload that was never attached is not hidden.
  */
 export async function parentHidesFile(ctx: ReaderCtx, asset: Doc<"media_assets">): Promise<boolean> {
   if (asset.reserved_parent_kind === "memory_media") {
@@ -295,11 +296,11 @@ export async function queueMemoryMediaAssetsIfOrphaned(ctx: WriterCtx, memoryId:
   }
 }
 
-/** Port of `queue_thread_message_media_assets_if_orphaned`. Call after soft deleting a message. */
-export async function queueThreadMessageMediaAssetsIfOrphaned(ctx: WriterCtx, messageId: string): Promise<void> {
+/** At most ten media files per message. */
+export async function threadMessageMediaIds(ctx: ReaderCtx, messageId: string): Promise<string[]> {
   const links = await ctx.db
     .query("thread_message_media")
     .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", messageId))
     .collect();
-  for (const link of links) await queueOrphanedMediaAssetForDelete(ctx, link.media_asset_id);
+  return links.map(link => link.media_asset_id);
 }

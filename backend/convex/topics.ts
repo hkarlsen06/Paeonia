@@ -1,7 +1,7 @@
 import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
@@ -26,6 +26,7 @@ import {
 import { getByUuid } from "./lib/db";
 import { fail } from "./lib/errors";
 import { timestampArg, uuidArg } from "./lib/ids";
+import { queueOldMediaAssetIfOrphaned } from "./lib/mediaOrphans";
 import { deleteOwnPrivateTopicAnswers } from "./lib/privateTopics";
 import { findProfile, updateProfile } from "./lib/profiles";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -340,4 +341,9 @@ export const set_private_topics_consent = mutation({
     }
     return { private_topics_consented: args.p_consents };
   },
+});
+
+export const queue_withdrawn_chat_media = internalMutation({
+  args: { asset_ids: v.array(v.string()) },
+  handler: async (ctx, { asset_ids }) => queueOldMediaAssetIfOrphaned(ctx, ...asset_ids),
 });

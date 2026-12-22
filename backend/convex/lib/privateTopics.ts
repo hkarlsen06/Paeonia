@@ -1,3 +1,4 @@
+import { internal } from "../_generated/api";
 import { deleteAnswer } from "./dailyAnswers";
 import { dailyQuestionThreadLink } from "./dailyQuestionRounds";
 import type { WriterCtx } from "./db";
@@ -5,7 +6,8 @@ import { getFavorite } from "./favoriteRows";
 import type { FavoriteKind } from "./favorites";
 import { queueOldMediaAssetIfOrphaned } from "./mediaOrphans";
 import type { ReactionTargetKind } from "./reactions";
-import { tombstoneThreadMessage } from "./threadSubjects";
+import { removeMessageContent } from "./threadSubjects";
+import { refreshThreadSummary } from "./threadSummary";
 
 /**
  * Deletes what one person wrote in private topics (`question_collections.private`), in every
@@ -30,6 +32,7 @@ export async function deleteOwnPrivateTopicAnswers(ctx: WriterCtx, userId: strin
     .collect();
 
   const mediaAssetIds: string[] = [];
+  const chatFiles: string[] = [];
   let deleted = 0;
   for (const { couple_id: coupleId } of memberships) {
     for (const topic of topics) {
@@ -61,12 +64,17 @@ export async function deleteOwnPrivateTopicAnswers(ctx: WriterCtx, userId: strin
 
         const chat = await dailyQuestionThreadLink(ctx, coupleId, instance.question_id);
         if (chat) {
+          let changed = false;
           for await (const message of ctx.db
             .query("thread_messages")
             .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", chat.thread_id))) {
             if (message.sender_user_id !== userId) await deleteReaction(ctx, userId, "thread_message", message.id);
-            else if (message.deleted_at === undefined) await tombstoneThreadMessage(ctx, message);
+            else if (message.deleted_at === undefined) {
+              chatFiles.push(...await removeMessageContent(ctx, message));
+              changed = true;
+            }
           }
+          if (changed) await refreshThreadSummary(ctx, chat.thread_id);
         }
         const answerLeft = await ctx.db
           .query("daily_question_answers")
@@ -78,6 +86,14 @@ export async function deleteOwnPrivateTopicAnswers(ctx: WriterCtx, userId: strin
   }
   // After the last write, so each file is judged by what still shows it.
   await queueOldMediaAssetIfOrphaned(ctx, ...mediaAssetIds);
+  // Message tombstones already block links and exports. Check only the files
+  // detached by this withdrawal, even if the person answers again right away.
+  const pageSize = 40;
+  for (let start = 0; start < chatFiles.length; start += pageSize) {
+    await ctx.scheduler.runAfter(1000 * (start / pageSize), internal.topics.queue_withdrawn_chat_media, {
+      asset_ids: chatFiles.slice(start, start + pageSize),
+    });
+  }
   return deleted;
 }
 

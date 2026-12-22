@@ -7,7 +7,7 @@ import { getByUuid, withUpdatedAt } from "./db";
 import { fail } from "./errors";
 import { gameChatSubjectId } from "./gameChatSubjects";
 import { uuidArg } from "./ids";
-import { queueThreadMessageMediaAssetsIfOrphaned } from "./mediaOrphans";
+import { queueOldMediaAssetIfOrphaned, threadMessageMediaIds } from "./mediaOrphans";
 import { deleteReactionsOf } from "./reactions";
 import { nowIso } from "./time";
 import { memoryShowsChat, refreshThreadSummary, storyShowsChat } from "./threadSummary";
@@ -211,7 +211,7 @@ export async function purgeDeletedThreadPage(ctx: WriterCtx, threadId: string, c
     .paginate({ cursor, numItems: 8 });
   for (const message of result.page) {
     await deleteReactionsOf(ctx, "thread_message", message.id);
-    await queueThreadMessageMediaAssetsIfOrphaned(ctx, message.id);
+    await queueOldMediaAssetIfOrphaned(ctx, ...await threadMessageMediaIds(ctx, message.id));
   }
   if (!result.isDone) {
     await ctx.scheduler.runAfter(1000, internal.threads.purge_deleted_thread_page, {
@@ -226,17 +226,22 @@ export async function purgeDeletedThreadPage(ctx: WriterCtx, threadId: string, c
  * its reactions and its media files go.
  */
 export async function tombstoneThreadMessage(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<void> {
-  await ctx.db.patch(message._id, withUpdatedAt({
-      deleted_at: nowIso(),
-      sealed_body: undefined,
-      message_auth: undefined,
-      body_revision: undefined,
-      edited_at: undefined,
-      // Out of the expiry cron's index: nothing is left to expire.
-      view_once_expires_at: undefined,
-    }));
+  const media = await removeMessageContent(ctx, message);
   await refreshThreadSummary(ctx, message.thread_id);
+  await queueOldMediaAssetIfOrphaned(ctx, ...media);
+}
+
+/** The caller refreshes the chat once after its last removal and checks the returned files for deletion. */
+export async function removeMessageContent(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<string[]> {
+  await ctx.db.patch(message._id, withUpdatedAt({
+    deleted_at: nowIso(),
+    sealed_body: undefined,
+    message_auth: undefined,
+    body_revision: undefined,
+    edited_at: undefined,
+    // Out of the expiry cron's index: nothing is left to expire.
+    view_once_expires_at: undefined,
+  }));
   await deleteReactionsOf(ctx, "thread_message", message.id);
-  // After the patch above, so the media no longer counts as shown by a live message.
-  await queueThreadMessageMediaAssetsIfOrphaned(ctx, message.id);
+  return threadMessageMediaIds(ctx, message.id);
 }

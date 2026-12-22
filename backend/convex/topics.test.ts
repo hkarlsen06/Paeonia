@@ -5,9 +5,9 @@ import { encryptedPair, enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { rebuildTopicCatalogs } from "./lib/topicCatalog";
-import { failure, op, setMediaEnv } from "./media.testing";
+import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
-import { sealedReaction, sealedSend } from "./sealedChat.testHelpers";
+import { sealedMediaSend, sealedReaction, sealedSend } from "./sealedChat.testHelpers";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -135,8 +135,7 @@ const consent = (user: TestUser, consents = true) =>
 const skip = (user: TestUser, questionId: string, skipped = true) =>
   user.as.mutation(api.topics.set_topic_question_skipped, { p_question_id: questionId, p_skipped: skipped });
 
-async function setup() {
-  const t = newTest();
+async function setup(t = newTest()) {
   const plain = await createCouple(t);
   const pair = await enrollPair(t, plain);
   const couple = { ...plain, first: pair.alice, second: pair.bob };
@@ -476,6 +475,41 @@ describe("private topics", () => {
     await consent(couple.first, false);
     expect(await read(couple.first)).toEqual({ private_topics_consented: false, topics: flirt });
     expect(await failure(t.query(api.topics.get_own_private_topics_consent, {}))).toMatchObject({ code: "42501" });
+  });
+
+  test("withdrawing a chat full of photos blocks its links before cleanup and spares new messages", async () => {
+    const { t, a, b, couple } = await setup(newTest({ enforceLimits: { databaseQueries: 1000 } }));
+    const { questionIds: [question] } = await seedTopic(t, "flirt", { private: true, count: 1 });
+    for (const member of [a, b]) {
+      await consent(member);
+      await answer(member, question);
+    }
+    const post = async () => {
+      const file = await uploadAsset(t, a, photo(couple.coupleId, "thread_message_media", "thread_media"));
+      await a.as.mutation(api.threads.create_daily_question_thread_with_message, {
+        ...await sealedMediaSend(a, `daily:${question}`, [file]), p_couple_id: couple.coupleId, p_question_id: question,
+      });
+      return file.assetId;
+    };
+    const files: string[] = [];
+    for (let i = 0; i < 41; i++) files.push(await post());
+    const link = () => b.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: files[0] });
+    expect(await link()).toHaveLength(1);
+    const exported = () => t.query(internal.dataExport.export_assets, { user_id: a.userId, asset_ids: files.slice(0, 10) });
+    expect(await exported()).toHaveLength(10);
+    await consent(a, false);
+    await expect(link()).rejects.toThrow(/42501/);
+    expect(await exported()).toEqual([]);
+    const rows = await t.run(ctx => ctx.db.query("thread_messages").collect());
+    expect(rows.every(row => row.deleted_at !== undefined && row.sealed_body === undefined)).toBe(true);
+    await consent(a);
+    await answer(a, question);
+    const fresh = await post();
+    await expect(link()).rejects.toThrow(/42501/);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const assets = await t.run(ctx => ctx.db.query("media_assets").collect());
+    expect(assets.filter(asset => asset.storage_delete_status === "pending")).toHaveLength(files.length);
+    expect(assets.find(asset => asset.id === fresh)?.storage_delete_status).toBe("none");
   });
 
   test("taking the yes back deletes that person's private answers and chat messages, and nothing of the partner's", async () => {
