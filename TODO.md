@@ -19,6 +19,6 @@ Known gaps and recurring duties from the GDPR review on 2026-11-21.
 - [ ] Delete support mail 12 months after a conversation ended, as the policy promises. A privacy request's mail stays as long as that request's record.
 - [ ] Register Paeonia as an enkeltpersonforetak, then switch `docs/privacy/breach-routine.md` to Datatilsynet's Altinn form.
 - [ ] A phone whose account was deleted on another phone and stays closed longer than 15 minutes keeps its data until someone signs in on it. Closing that needs a durable server signal. `docs/privacy/dpia.md` describes the gap.
-- [ ] `begin_account_deletion` (`backend/convex/accountDeletion.ts`) reads every media asset the person owns in one mutation. Move that scan into a paged job, like `purge_push_history`, before any account nears Convex's read cap.
+- [x] Page abandoned uploads and owned profile photos in `accountDeletion:purge_account_media` after the deletion request commits.
 - [ ] Give Tidex the same server fixes: root-only database files, the nightly R2 orphan sweep (`/srv/backup/prune-r2-orphans.py`), and container logs in journald.
 - [ ] Review `docs/privacy/dpia.md` once a year, and check that Clerk, PostHog and Cloudflare are still on the EU-US Data Privacy Framework list.

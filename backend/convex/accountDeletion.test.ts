@@ -4,6 +4,7 @@ import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
 import { sha256Hex } from "./lib/crypto";
+import { canReadMediaAsset } from "./lib/mediaAssets";
 import { op, storeBlob } from "./media.testing";
 import schema from "./schema";
 import {
@@ -263,6 +264,55 @@ describe("request_account_deletion", () => {
     expect(state.photo!.deleted_at).toBe(timestamp(NOW));
     expect(state.events2.map((event) => event.event_kind).sort()).toEqual(["account_data_removed", "deletion_requested"]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a rolled back and replayed media page leaves no uploads or profile links behind", async () => {
+    const t = newTest({ enforceLimits: { documentsRead: 200 } });
+    const { first, second } = await appleCoupleWithData(t);
+    const reservation = {
+      ...op(), p_reserved_parent_kind: "problem_report", p_reserved_parent_id: newUuid(), p_media_type: "image",
+      p_upload_purpose: "problem_report_screenshot", p_file_extension: "jpg", p_support_disclosure: true,
+    } as const;
+    await first.as.mutation(api.media.create_pending_media_upload, reservation);
+    const { photos, other, snapshot, memory, abandoned } = await t.run(async ctx => {
+      const { _id, _creationTime, ...base } = (await ctx.db.query("media_assets").first())!;
+      const copy = () => ({ ...base, id: newUuid(), storage_path: newUuid() });
+      const photos = [];
+      for (let i = 0; i < 240; i++) photos.push(await ctx.db.insert("media_assets", copy()));
+      return {
+        photos,
+        other: await ctx.db.insert("media_assets", { ...copy(), owner_user_id: second.userId }),
+        snapshot: await ctx.db.insert("media_assets", { ...copy(), upload_purpose: "report_snapshot", upload_status: "failed" }),
+        memory: await ctx.db.insert("media_assets", { ...copy(), upload_purpose: "memory_photo" }),
+        abandoned: await ctx.db.insert("media_assets", { ...copy(), upload_status: "expired" }),
+      };
+    });
+    const read = (id: typeof other) => t.run(ctx => ctx.db.get(id));
+    await first.as.mutation(api.identity.request_account_deletion, {});
+    await expectFail(first.as.mutation(api.media.create_pending_media_upload, reservation), "42501");
+    expect(await t.run(async ctx => canReadMediaAsset(ctx, first.userId, (await ctx.db.get(photos[0]))!))).toBe(false);
+    const page = { user_id: first.userId, status: "finalized", cursor: null } as const;
+    await expect(t.run(async ctx => {
+      await ctx.runMutation(internal.accountDeletion.purge_account_media, page);
+      expect((await ctx.db.get(photos[0]))?.storage_delete_status).toBe("pending");
+      throw new Error("interrupted before commit");
+    })).rejects.toThrow("interrupted before commit");
+    expect((await read(photos[0]))?.storage_delete_status).toBe("none");
+    // Commit it once by hand, then let the scheduled copy deliver the same page again.
+    await t.mutation(internal.accountDeletion.purge_account_media, page);
+    await expectFail(first.as.mutation(api.media.create_pending_media_upload, {
+      ...reservation, ...op(), p_reserved_parent_id: newUuid(),
+    }), "42501");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    for (let i = 0; i < photos.length; i += 100) {
+      const rows = await t.run(ctx => Promise.all(photos.slice(i, i + 100).map(id => ctx.db.get(id))));
+      expect(rows.every(row => row?.storage_delete_status === "pending")).toBe(true);
+    }
+    expect((await read(abandoned))?.storage_delete_status).toBe("pending");
+    const pending = await t.run(ctx => ctx.db.query("media_assets").withIndex("by_upload_status_upload_expires_at",
+      q => q.eq("upload_status", "pending")).unique());
+    expect(pending?.storage_delete_status).toBe("pending");
+    for (const id of [other, snapshot, memory]) expect((await read(id))?.storage_delete_status).toBe("none");
   });
 
   test("deletes an account with more sent pushes than one mutation can remove", async () => {

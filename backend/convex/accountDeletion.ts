@@ -292,33 +292,9 @@ export async function requestAccountDeletion(
     });
   }
 
-  // Queue abandoned uploads and every profile photo this user owns for storage deletion. Read
-  // through the status index, because a long-time user owns far more finished files than one
-  // transaction may read.
-  const assets = await ctx.db
-    .query("media_assets")
-    .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) =>
-      q.eq("owner_user_id", userId).eq("upload_status", "finalized").eq("upload_purpose", "profile_photo"))
-    .collect();
-  for (const status of ["pending", "failed", "expired"] as const) {
-    assets.push(...(await ctx.db
-      .query("media_assets")
-      .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) => q.eq("owner_user_id", userId).eq("upload_status", status))
-      .collect()));
-  }
-  for (const asset of assets) {
-    if (asset.storage_delete_status !== "deleted" && asset.upload_purpose !== "report_snapshot") {
-      await ctx.db.patch(
-        asset._id,
-        withUpdatedAt({
-          deleted_at: asset.deleted_at ?? now,
-          storage_delete_status: "pending" as const,
-          storage_deleted_at: undefined,
-          last_storage_delete_error: undefined,
-        }),
-      );
-    }
-  }
+  await ctx.scheduler.runAfter(0, internal.accountDeletion.purge_account_media, {
+    user_id: userId, status: MEDIA_STAGES[0], cursor: null,
+  });
 
   const jobId = newUuid();
   await ctx.db.insert("account_deletion_jobs", {
@@ -360,6 +336,42 @@ type PushHistoryTable = (typeof PUSH_HISTORY_TABLES)[number];
 // for the next. Without the wait the pages and the push queue fail with "Too many writes per second".
 const DELETION_PAGE_SIZE = 500;
 const DELETION_PAGE_DELAY_MS = 1000;
+
+// A reservation or finalization must read the deletion tombstone before writing,
+// so it either commits before deletion or fails. Expiry can move pending rows
+// to expired, never back. Scan expired last. Queueing doesn't change the index.
+const MEDIA_STAGES = ["finalized", "pending", "failed", "expired"] as const;
+
+/** The page and its continuation commit together, even if the worker restarts. */
+export const purge_account_media = internalMutation({
+  args: { user_id: v.string(), status: literals(...MEDIA_STAGES), cursor: v.union(v.null(), v.string()) },
+  handler: async (ctx, { user_id, status, cursor }) => {
+    const job = await ctx.db.query("account_deletion_jobs").withIndex("by_user_id", q => q.eq("user_id", user_id)).first();
+    if (!job) return;
+    const result = await ctx.db.query("media_assets")
+      .withIndex("by_owner_user_id_upload_status_upload_purpose", q => {
+        const owned = q.eq("owner_user_id", user_id).eq("upload_status", status);
+        return status === "finalized" ? owned.eq("upload_purpose", "profile_photo") : owned;
+      })
+      .paginate({ cursor, numItems: 80 });
+    for (const asset of result.page) {
+      if (asset.upload_purpose === "report_snapshot" ||
+          (asset.storage_delete_status !== "none" && asset.storage_delete_status !== "failed")) continue;
+      await ctx.db.patch(asset._id, withUpdatedAt({
+        deleted_at: asset.deleted_at ?? job.created_at,
+        storage_delete_status: "pending" as const,
+        storage_deleted_at: undefined,
+        last_storage_delete_error: undefined,
+      }));
+    }
+    const next = result.isDone ? MEDIA_STAGES[MEDIA_STAGES.indexOf(status) + 1] : status;
+    if (next) {
+      await ctx.scheduler.runAfter(DELETION_PAGE_DELAY_MS, internal.accountDeletion.purge_account_media, {
+        user_id, status: next, cursor: result.isDone ? null : result.continueCursor,
+      });
+    }
+  },
+});
 
 // The upload can finish before the person submits the report. Such a screenshot
 // has no report link to remove, and the normal grace period would keep it for days.

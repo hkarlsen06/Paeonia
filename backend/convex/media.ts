@@ -384,8 +384,9 @@ export const create_pending_media_upload = mutation({
       asset.storage_id === undefined &&
       (asset.upload_status === "expired" || (asset.upload_status === "pending" && asset.deleted_at === undefined)) &&
       asset.upload_expires_at <= now;
+    // A replay skips the client operation guard, even before the purge reaches this page.
+    await assertNoPendingAccountDeletion(ctx, userId);
     if (ranOut) {
-      await assertNoPendingAccountDeletion(ctx, userId);
       await ctx.db.patch(
         asset._id,
         withUpdatedAt({

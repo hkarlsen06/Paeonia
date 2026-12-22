@@ -102,7 +102,10 @@ export async function canViewDailyAnswer(
 }
 
 async function canReadProfilePhoto(ctx: ReaderCtx, userId: string, asset: Doc<"media_assets">): Promise<boolean> {
-  if (asset.owner_user_id === userId) return true;
+  // An old signed link must stop working before the photo's purge page runs.
+  if (asset.owner_user_id === userId) {
+    return !(await ctx.db.query("account_deletion_jobs").withIndex("by_user_id", q => q.eq("user_id", userId)).first());
+  }
   const profile = await ctx.db
     .query("profiles")
     .withIndex("by_user_id", (q) => q.eq("user_id", asset.owner_user_id))
