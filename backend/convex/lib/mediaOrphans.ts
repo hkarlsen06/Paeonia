@@ -133,6 +133,26 @@ export async function mediaAssetHasReference(ctx: ReaderCtx, assetId: string, sc
 }
 
 /**
+ * Whether the memory, chat or message this file was attached to is deleted. Those deletions check
+ * their files in later pages (`queueMemoryMediaAssetsIfOrphaned`, `purgeDeletedThreadPage`), so
+ * a read that only checks the file must ask this too. An upload that was never attached is not hidden.
+ */
+export async function parentHidesFile(ctx: ReaderCtx, asset: Doc<"media_assets">): Promise<boolean> {
+  if (asset.reserved_parent_kind === "memory_media") {
+    const link = await getByUuid(ctx, "memory_media", asset.reserved_parent_id);
+    if (!link || (link.media_asset_id !== asset.id && link.motion_media_asset_id !== asset.id)) return false;
+    return (await getByUuid(ctx, "memories", link.memory_id))?.deleted_at !== undefined;
+  }
+  if (asset.reserved_parent_kind !== "thread_message_media") return false;
+  const message = await getByUuid(ctx, "thread_messages", asset.reserved_parent_id);
+  if (!message || (message.deleted_at === undefined &&
+      (await getByUuid(ctx, "conversation_threads", message.thread_id))?.deleted_at === undefined)) return false;
+  return (await ctx.db.query("thread_message_media")
+    .withIndex("by_message_id_media_asset_id", (q) => q.eq("message_id", message.id).eq("media_asset_id", asset.id))
+    .first()) !== null;
+}
+
+/**
  * True when a media asset, a report snapshot copy or a "Download my data" file holds the blob. Any
  * other blob is an upload nobody finalized, or a copy whose record failed.
  */

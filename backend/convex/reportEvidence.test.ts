@@ -239,6 +239,29 @@ describe("an enrolled reporter", () => {
     expect(await s.t.run((ctx) => ctx.db.query("report_snapshot_assets").collect())).toEqual([]);
   });
 
+  test("a file of a deleted chat cannot be reported before its cleanup page runs", async () => {
+    const s = await setup();
+    const message = await sealedMessage(s);
+    await s.t.run(async (ctx) => {
+      const asset = (await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", message.photo.id)).unique())!;
+      await ctx.db.patch(asset._id, {
+        reserved_parent_kind: "thread_message_media", reserved_parent_id: message.id, upload_purpose: "thread_media",
+      });
+    });
+    const target = { p_target_kind: "media_asset", p_target_id: message.photo.id };
+    const source = () => s.bob.as.query(api.reports.get_report_evidence_source, target);
+    expect((await source())?.files).toHaveLength(1);
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", message.id)).unique())!;
+      const thread = (await ctx.db.query("conversation_threads").withIndex("by_uuid", (q) => q.eq("id", row.thread_id)).unique())!;
+      await ctx.db.patch(thread._id, { deleted_at: "2026-10-10T12:00:00.000Z" });
+    });
+    expect(await source()).toBeNull();
+    await expect(s.bob.as.mutation(api.reports.create_report_evidence_upload, {
+      ...target, p_source_media_asset_id: message.photo.id,
+    })).rejects.toThrow(/22023/);
+  });
+
   test("previews the sealed target and stores only the selected evidence, marked as theirs", async () => {
     const s = await setup();
     const message = await sealedMessage(s, DISCLOSED);

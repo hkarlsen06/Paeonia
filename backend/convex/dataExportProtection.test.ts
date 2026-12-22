@@ -241,6 +241,15 @@ test("an album hidden while the file purge is pending loses its export keys, pat
   const image = await uploadAsset(t, alice, photo(coupleId));
   const { memoryId, args } = await sealedMemory(alice, { p_media_asset_ids: [image.assetId] });
   await alice.as.mutation(api.memories.create_memory, args);
+  const text = await alice.seal("media_description", image.assetId, newUuid(), "a beach");
+  const moderate = (moderation_status: "visible" | "rejected") => t.run(async ctx => {
+    const row = await getByUuid(ctx, "media_assets", image.assetId);
+    await ctx.db.patch(row!._id, { accessibility_text: text, moderation_status });
+  });
+  // Moderation takes the file out of the export. The author keeps their own description.
+  await moderate("rejected");
+  expect((await page(t, alice.userId, "media_assets")).rows[0]).toMatchObject({ accessibility_text: text });
+  await moderate("visible");
   const ids = { user_id: alice.userId, asset_ids: [image.assetId] };
   expect(await t.query(internal.dataExport.export_assets, ids)).toHaveLength(1);
   await t.run(async ctx => {
@@ -252,6 +261,7 @@ test("an album hidden while the file purge is pending loses its export keys, pat
   expect((await t.query(internal.dataExport.export_media_page, { user_id: alice.userId, cursor: null })).files).toEqual([]);
   const [asset] = (await page(t, alice.userId, "media_assets")).rows;
   expect(asset).not.toHaveProperty("encrypted_descriptor");
+  expect(asset).not.toHaveProperty("accessibility_text");
 });
 
 test("an export skips chat reactions and attachments before the deleted thread's cleanup runs", async () => {

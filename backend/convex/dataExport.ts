@@ -12,6 +12,7 @@ import { expireDataExport, removeExportChunks, removeExportParts } from "./lib/d
 import { exportAuthority, exportCoupleScope, hasExportAuthority } from "./lib/dataExportScope";
 import { ownedRows, protectExportRow, requireOwnerDescriptor } from "./lib/dataExportProtection";
 import { storageSha256Hex } from "./lib/mediaAssets";
+import { parentHidesFile } from "./lib/mediaOrphans";
 import { getByUuid, withUpdatedAt, type ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
@@ -268,7 +269,7 @@ export const export_rows = internalQuery({
           shaped.reserved_by_client_operation_id = doc.reserved_by_client_operation_id;
         } else {
           delete shaped.encrypted_descriptor;
-          if (doc.encrypted_descriptor) delete shaped.accessibility_text;
+          if (await parentHidesFile(ctx, doc as Doc<"media_assets">)) delete shaped.accessibility_text;
         }
       }
       rows.push(protectExportRow(args.table, shaped, args.user_id, scope));
@@ -330,22 +331,7 @@ export const export_referenced_rows = internalQuery({
 
 async function eligibleFile(ctx: ReaderCtx, asset: Doc<"media_assets">, scope: string[]) {
   if (!isExportableMedia(asset) || (asset.couple_id && !scope.includes(asset.couple_id))) return false;
-  // A hidden memory or chat is gone immediately, even when this file's
-  // cleanup page has not run. Unattached uploads still belong to their author.
-  if (asset.reserved_parent_kind === "memory_media") {
-    const link = await getByUuid(ctx, "memory_media", asset.reserved_parent_id);
-    if (link && (link.media_asset_id === asset.id || link.motion_media_asset_id === asset.id) &&
-        (await getByUuid(ctx, "memories", link.memory_id))?.deleted_at !== undefined) return false;
-  }
-  if (asset.reserved_parent_kind === "thread_message_media") {
-    const message = await getByUuid(ctx, "thread_messages", asset.reserved_parent_id);
-    if (message && (message.deleted_at !== undefined ||
-        (await getByUuid(ctx, "conversation_threads", message.thread_id))?.deleted_at !== undefined)) {
-      const attached = await ctx.db.query("thread_message_media")
-        .withIndex("by_message_id_media_asset_id", q => q.eq("message_id", message.id).eq("media_asset_id", asset.id)).first();
-      if (attached) return false;
-    }
-  }
+  if (await parentHidesFile(ctx, asset)) return false;
   if (asset.encrypted_descriptor) {
     requireOwnerDescriptor(asset, asset.encrypted_descriptor);
     return true;

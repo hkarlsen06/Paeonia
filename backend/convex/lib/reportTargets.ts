@@ -6,6 +6,7 @@ import { canAccessCoupleContent, pairPartnerOf } from "./access";
 import { fail } from "./errors";
 import { addMs, nowIso } from "./time";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { parentHidesFile } from "./mediaOrphans";
 
 const REPORTABLE_MEMBER_STATUSES = ["active", "left", "ended_notice_pending", "ended_notice_seen"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -349,7 +350,7 @@ export async function resolveContentReportTarget(
     }
     case "media_asset": {
       const asset = await getByUuid(ctx, "media_assets", targetId);
-      if (!isReportableAsset(asset) || asset.couple_id === undefined) return null;
+      if (!isReportableAsset(asset) || asset.couple_id === undefined || await parentHidesFile(ctx, asset)) return null;
       const pairId = await pairIdOf(ctx, asset.couple_id);
       if (!pairId) return null;
       return {
