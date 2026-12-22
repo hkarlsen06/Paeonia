@@ -41,7 +41,7 @@ if (film) {
     gestures.forEach((type) => addEventListener(type, unmute, true));
   }
 
-  // Scrolling past the film on the way to #games shouldn't start the soundtrack.
+  // Scrolling past the film shouldn't start the soundtrack.
   // Once playback starts, keep it going until the film leaves the screen.
   const startAt = 1 / 3;
   let startTimer;

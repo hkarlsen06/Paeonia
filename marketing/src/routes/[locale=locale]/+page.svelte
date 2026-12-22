@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ClassValue } from 'svelte/elements';
+  import DayMarker from '#lib/components/DayMarker.svelte';
   import HandwrittenNote from '#lib/components/HandwrittenNote.svelte';
   import Icon, { type IconName } from '#lib/components/Icon.svelte';
   import PageHead from '#lib/components/PageHead.svelte';
@@ -9,29 +10,28 @@
   import { appStoreURL, buildLocalizedPath } from '#lib/paths.ts';
 
   let { data } = $props();
-  const { meta, hero, film, games, moment, live, features, extras, privacy, faq, contact } = $derived(data.dictionary.marketing);
+  const { meta, hero, film, morning, question, evening, games, everyday, visit, together, memories, next, privacy, faq, contact } = $derived(data.dictionary.marketing);
   const [titleStart, titleEnd] = $derived(hero.title.split(hero.titleEmphasis));
   const screen = (name: string) => `/screens/${name}.webp`;
   const art = (name: string) => `/art/${name}.webp`;
   const liveIcons: IconName[] = ['radio', 'dice-5', 'phone', 'hourglass'];
-  // One sticker per feature and extra, in dictionary order.
-  const featureArt = ['envelope', 'photo-stack'];
-  const featureTints = [
-    'bg-[radial-gradient(120%_90%_at_100%_0%,color-mix(in_srgb,var(--color-brand-pink)_22%,transparent),transparent_60%),linear-gradient(180deg,#3a1030,#2a0b24)]',
-    'bg-[radial-gradient(120%_90%_at_0%_0%,rgba(167,139,250,0.22),transparent_60%),linear-gradient(180deg,#2f1238,#240b2a)]',
-  ];
-  const extraArt = ['calendar', 'pencil', 'wax-seal', 'heart', 'peony-bud', 'peony-pair'];
+  // One sticker per item, in dictionary order.
+  const everydayArt = ['heart', 'pencil', 'peony-bud'];
+  const visitArt = ['wax-seal', 'calendar'];
+  // Elena's note comes first, then yours.
+  const quoteArt = ['elena', 'hjalmar'];
 </script>
 
+<!-- The left padding is wider than the pill's 26px curve, so the square icon sits on the straight part. -->
 {#snippet storeButton(className: ClassValue = '')}
   <a
     href={appStoreURL}
     class={[
-      'store-button inline-flex h-13 items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-base font-semibold text-text-inverse shadow-[0_8px_32px_color-mix(in_srgb,var(--color-brand-pink)_35%,transparent)]',
+      'store-button inline-flex h-13 items-center justify-center gap-3 whitespace-nowrap rounded-full bg-[#f27eb2] pl-8 pr-10 max-[350px]:pl-5 max-[350px]:pr-7 text-base font-semibold text-[#2a0b1e]',
       className,
     ]}
   >
-    <Icon name="download" class="h-[1.1rem] w-[1.1rem] shrink-0" />
+    <img src="/brand/app-icon.webp" alt="" width="28" height="28" class="size-7 shrink-0 rounded-[22.5%]" />
     {hero.primaryCta}
   </a>
 {/snippet}
@@ -56,6 +56,37 @@
     style:rotate={`${tilt}deg`}
     class={['pointer-events-none absolute drop-shadow-[0_18px_30px_rgba(10,2,8,0.55)]', className]}
   />
+{/snippet}
+
+{#snippet chapterIntro(id: string, title: string, description: string)}
+  <h2 {id} class="mx-auto mt-6 max-w-[18ch] text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.04em] sm:text-6xl">{title}</h2>
+  <p class="mx-auto mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-text-secondary sm:text-xl">{description}</p>
+{/snippet}
+
+{#snippet pointList(points: readonly string[])}
+  <ul class="mt-8 space-y-3">
+    {#each points as point (point)}
+      <li class="flex gap-3 text-base leading-7 text-text-secondary">
+        <span aria-hidden="true" class="mt-[0.7rem] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-highlight"></span>
+        {point}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+{#snippet phonePair(screens: readonly { src: string; alt: string }[])}
+  <div class="relative isolate flex justify-center">
+    {@render glow('left-1/2 top-1/2 h-[44rem] w-[44rem] -translate-x-1/2 -translate-y-1/2')}
+    <div data-motion class="phone-pair flex w-full max-w-[33rem] items-start lg:max-w-[min(30rem,calc((100dvh-14rem)/1.4))]">
+      {#each screens as shot, index (shot.src)}
+        <PhoneScreenshot
+          src={screen(shot.src)}
+          alt={shot.alt}
+          class={['w-[56%]', index > 0 ? '-ml-[12%] mt-[18%] rotate-2' : '-rotate-2']}
+        />
+      {/each}
+    </div>
+  </div>
 {/snippet}
 
 <PageHead title={meta.title} description={meta.description} page={{ locale: data.locale }} />
@@ -85,12 +116,12 @@
           </p>
           <div class="mt-10 hidden flex-wrap items-center gap-x-7 gap-y-4 lg:flex">
             {@render storeButton()}
-            <a href="#games" class="games-link inline-flex items-center gap-1.5 text-base font-medium text-text-muted transition-colors hover:text-text-primary">
+            <a href="#film" class="film-link inline-flex items-center gap-1.5 text-base font-medium text-text-muted transition-colors hover:text-text-primary">
               {hero.secondaryCta}
               <Icon name="arrow-down" class="h-4 w-4" />
             </a>
           </div>
-          <p class="mt-4 hidden pl-7 text-sm text-text-muted lg:block">{hero.note}</p>
+          <p class="mt-4 hidden pl-8 text-sm text-text-muted lg:block">{hero.note}</p>
         </div>
 
         <div data-motion="running" class="hero-art relative isolate mx-auto w-[min(74vw,26rem)] lg:w-[90%] xl:w-[96%]">
@@ -116,8 +147,12 @@
       </div>
     </section>
 
-    <section id="film" aria-label={film.label} class="relative isolate scroll-mt-4 overflow-x-clip px-5 pb-10 pt-6 sm:px-8 lg:pb-16 lg:pt-12">
+    <section id="film" aria-labelledby="film-heading" class="relative isolate scroll-mt-4 overflow-x-clip px-5 pb-10 pt-6 sm:px-8 lg:pb-16 lg:pt-12">
       {@render glow('left-1/2 top-1/2 h-[40rem] w-[40rem] -translate-x-1/2 -translate-y-1/2 lg:h-[56rem] lg:w-[56rem]')}
+      <div class="mx-auto mb-10 max-w-3xl text-center lg:mb-14">
+        <h2 id="film-heading" class="text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.04em] sm:text-6xl">{film.title}</h2>
+        <p class="mx-auto mt-5 max-w-[40ch] text-pretty text-lg leading-relaxed text-text-secondary sm:text-xl">{film.description}</p>
+      </div>
       <div data-motion class="relative mx-auto w-[min(80vw,22rem,calc(75dvh*886/1920))] lg:w-[calc(75dvh*886/1920)]">
         <video
           src={`/film/paeonia-${data.locale}.mp4`}
@@ -138,76 +173,109 @@
       </div>
     </section>
 
-    <section id="games" aria-labelledby="games-heading" class="scroll-mt-4 overflow-x-clip px-3 pt-6 sm:px-6 lg:pt-12">
+    <section id="morning" aria-labelledby="morning-heading" class="scroll-mt-4 overflow-x-clip px-5 pt-10 text-center sm:px-8 lg:pt-16">
+      <DayMarker {...morning.marker} />
+      {@render chapterIntro('morning-heading', morning.title, morning.description)}
+      <div class="mt-12 flex justify-center bg-[radial-gradient(ellipse_60%_70%_at_50%_50%,color-mix(in_srgb,var(--color-brand-pink)_30%,transparent),transparent_70%)] py-10 sm:mt-14 sm:py-14">
+        <HandwrittenNote locale={data.locale} />
+      </div>
+    </section>
+
+    <section id="question" aria-labelledby="question-heading" class="scroll-mt-4 overflow-x-clip px-3 pt-10 sm:px-6">
       <div
-        class="relative isolate mx-auto max-w-[78rem] overflow-hidden rounded-[2.5rem] bg-[radial-gradient(80%_60%_at_15%_0%,color-mix(in_srgb,var(--color-brand-pink)_35%,transparent),transparent_60%),radial-gradient(70%_60%_at_95%_20%,rgba(167,139,250,0.3),transparent_60%),linear-gradient(180deg,#4a1238,#2c0b28_70%)] px-5 py-14 ring-1 ring-white/10 sm:px-10 sm:py-20 lg:px-14"
+        class="relative isolate mx-auto max-w-[78rem] overflow-hidden rounded-[2.5rem] px-5 py-14 ring-1 ring-white/10 sm:px-10 sm:py-20 lg:px-14 grid grid-cols-[minmax(0,1fr)] items-center gap-14 bg-[radial-gradient(120%_90%_at_100%_0%,color-mix(in_srgb,var(--color-brand-pink)_22%,transparent),transparent_60%),linear-gradient(180deg,#3a1030,#2a0b24)] lg:grid-cols-2 lg:gap-20"
       >
-        <img
-          src={art('ludo')}
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          decoding="async"
-          class="pointer-events-none absolute right-14 top-14 hidden w-56 rotate-6 drop-shadow-[0_18px_30px_rgba(10,2,8,0.55)] xl:block"
-        />
-        <div class="max-w-3xl">
-          <h2 id="games-heading" class="text-balance text-4xl font-semibold tracking-[-0.035em] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.05]">
-            {games.title}
+        <div>
+          <h2 id="question-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
+            {question.title}
           </h2>
-          <p class="mt-5 max-w-[50ch] text-pretty text-lg leading-relaxed text-white/80 sm:text-xl">
-            {games.description}
-          </p>
+          <p class="mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-text-secondary">{question.description}</p>
+          <figure class="mt-9 rounded-3xl bg-white/[0.06] p-6 ring-1 ring-white/10 sm:p-7">
+            <p class="text-base leading-6 text-text-muted">{question.quote.prompt}</p>
+            <blockquote class="mt-3 text-pretty font-serif text-2xl leading-snug sm:text-[1.75rem]">{question.quote.text}</blockquote>
+            <figcaption class="mt-5 flex items-center gap-3 text-base font-semibold">
+              <img src={art('elena')} alt="" width="36" height="36" loading="lazy" class="size-9 rounded-full" />
+              {question.quote.by}
+            </figcaption>
+          </figure>
+          {@render pointList(question.points)}
+        </div>
+        {@render phonePair(question.screens)}
+      </div>
+    </section>
+
+    <section id="evening" aria-labelledby="evening-heading" class="scroll-mt-4 overflow-x-clip px-5 pt-10 sm:px-8 lg:pt-20">
+      <DayMarker {...evening.marker} />
+      <div class="mx-auto mt-6 grid max-w-[68rem] grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,1fr)_22rem] lg:mt-12 lg:gap-20">
+        <div>
+          <div class="flex flex-col items-center text-center lg:items-start lg:text-left">
+            <h2 id="evening-heading" class="max-w-[18ch] text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.04em] sm:text-6xl">
+              {evening.title}
+            </h2>
+            <p class="mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-text-secondary sm:text-xl">{evening.description}</p>
+          </div>
+          <ul class="mt-12 grid gap-x-10 gap-y-8 sm:grid-cols-2">
+            {#each evening.items as item, index (item.title)}
+              <li class="flex items-center gap-4">
+                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10">
+                  <Icon name={liveIcons[index]} class="h-5 w-5 text-brand-highlight" />
+                </span>
+                <div>
+                  <h3 class="text-base font-semibold tracking-[-0.01em]">{item.title}</h3>
+                  <p class="mt-0.5 text-pretty text-base leading-6 text-text-secondary">{item.description}</p>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <div data-motion class="relative isolate mx-auto w-full max-w-[22rem]">
+          {@render glow('left-1/2 top-1/2 h-[44rem] w-[44rem] -translate-x-1/2 -translate-y-1/2')}
+          <PartnerPill copy={evening.pill} />
+          <PhoneScreenshot src={screen(evening.screenshot.src)} alt={evening.screenshot.alt} class="mx-auto w-[min(72vw,19rem)] rotate-2" />
+        </div>
+      </div>
+    </section>
+
+    <section id="games" aria-labelledby="games-heading" class="scroll-mt-4 overflow-x-clip px-3 pt-16 sm:px-6 lg:pt-24">
+      <div
+        class="relative isolate mx-auto max-w-[78rem] overflow-hidden rounded-[2.5rem] bg-[radial-gradient(80%_60%_at_15%_0%,color-mix(in_srgb,var(--color-brand-pink)_35%,transparent),transparent_60%),radial-gradient(70%_60%_at_95%_20%,rgba(167,139,250,0.3),transparent_60%),linear-gradient(180deg,#4a1638,#2f0f2a)] px-5 py-14 ring-1 ring-white/10 sm:px-10 sm:py-20 lg:px-14"
+      >
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center lg:gap-16">
+          <div class="lg:order-last">
+            <h2 id="games-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[3.25rem] lg:leading-[1.05]">
+              {games.title}
+            </h2>
+            <p class="mt-5 max-w-[40ch] text-pretty text-lg leading-relaxed text-white/80">{games.description}</p>
+          </div>
+          <div
+            data-motion
+            class="game-phones -mx-5 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-10 pt-4 [scrollbar-width:none] sm:-mx-10 sm:px-10 lg:mx-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-5 lg:overflow-visible lg:p-0"
+          >
+            {#each games.screens as shot, index (shot.src)}
+              <PhoneScreenshot
+                src={screen(shot.src)}
+                alt={shot.alt}
+                class={['w-[min(58vw,14rem)] shrink-0 snap-center lg:w-auto', index % 2 === 1 ? 'lg:mt-14 lg:rotate-2' : 'lg:-rotate-2']}
+              />
+            {/each}
+          </div>
         </div>
 
-        <div
-          data-motion
-          class="game-phones -mx-5 -mb-20 mt-6 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-26 pt-6 [scrollbar-width:none] sm:-mx-10 sm:px-10 lg:mx-0 lg:mb-0 lg:mt-12 lg:grid lg:grid-cols-4 lg:gap-6 lg:overflow-visible lg:px-0 lg:pb-6 lg:pt-0"
-        >
-          {#each games.screens as shot, index (shot.src)}
-            <PhoneScreenshot
-              src={screen(shot.src)}
-              alt={shot.alt}
-              class={[
-                'w-[min(62vw,15rem)] shrink-0 snap-center lg:w-auto',
-                index % 2 === 1 ? 'lg:mt-16 lg:rotate-2' : 'lg:-rotate-2',
-              ]}
-            />
-          {/each}
-        </div>
-
-        <div class="mt-12 grid gap-8 lg:grid-cols-3 lg:gap-10">
-          {#each games.points as point (point.title)}
-            <div class="border-t border-white/25 pt-5 sm:max-lg:grid sm:max-lg:grid-cols-[1fr_2fr] sm:max-lg:gap-6">
-              <h3 class="text-lg font-semibold tracking-[-0.02em]">{point.title}</h3>
-              <p class="mt-2 text-base leading-7 text-white/75 sm:max-lg:mt-0">{point.description}</p>
-            </div>
-          {/each}
-        </div>
-
-        <h3 class="mt-16 text-sm font-medium text-white/70">{games.listHeading}</h3>
-        <ul class="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <h3 class="mt-10 text-base font-medium text-white/70 lg:mt-20">{games.listHeading}</h3>
+        <!-- Each item fills its row, so icons line up across the row and every text is centered on its icon. -->
+        <ul class="mt-6 grid grid-cols-2 gap-x-5 gap-y-5 sm:gap-x-10 sm:gap-y-8 lg:grid-cols-3">
           {#each games.list as game (game.name)}
-            <li class="art-card overflow-hidden rounded-3xl bg-[#2a0b24]/80 ring-1 ring-white/10">
-              <div class="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-cover bg-center" style:background-image={`url(${art('backdrop')})`}>
-                <img
-                  src={art(game.art)}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="card-art max-h-[78%] max-w-[78%] object-contain drop-shadow-[0_14px_22px_rgba(60,10,40,0.45)]"
-                />
-                {#if "favorite" in game}
-                  <span
-                    class="absolute right-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-[linear-gradient(180deg,#5a2544,#3a1230)] py-1 pl-1.5 pr-3 text-xs font-semibold text-text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_14px_rgba(30,4,22,0.45)] ring-1 ring-[#f27eb2]/30 sm:right-3 sm:top-3"
-                  >
-                    <img src={art('favorite-star')} alt="" width="20" height="19" class="h-[19px] w-5 drop-shadow-[0_1px_2px_rgba(30,4,22,0.5)]" />
-                    {games.favoriteLabel}
-                  </span>
-                {/if}
-              </div>
-              <div class="p-4 sm:p-5">
-                <p class="text-base font-semibold tracking-[-0.01em]">{game.name}</p>
-                <p class="mt-1.5 text-sm leading-6 text-text-secondary">{game.description}</p>
+            <li class="flex items-center gap-3 sm:gap-5">
+              <img
+                src={art(game.art)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                class="h-12 w-12 shrink-0 object-contain drop-shadow-[0_8px_12px_rgba(30,4,22,0.45)] sm:h-18 sm:w-18"
+              />
+              <div class="min-w-0">
+                <p class="text-base font-semibold leading-6 text-text-primary sm:text-lg">{game.name}</p>
+                <p class="mt-0.5 hidden text-pretty text-base leading-6 text-white/75 sm:block">{game.description}</p>
               </div>
             </li>
           {/each}
@@ -215,127 +283,107 @@
       </div>
     </section>
 
-    <section
-      aria-labelledby="moment-heading"
-      class="bg-[radial-gradient(ellipse_75%_50%_at_50%_50%,color-mix(in_srgb,var(--color-brand-pink)_26%,transparent),color-mix(in_srgb,var(--color-brand-pink)_8%,transparent)_45%,transparent_72%)] px-5 py-24 sm:px-8 sm:py-32"
-    >
-      <div class="mx-auto flex max-w-4xl flex-col items-center text-center">
-        <HandwrittenNote locale={data.locale} />
-        <h2
-          id="moment-heading"
-          class="mt-8 text-balance bg-[linear-gradient(100deg,#fff_20%,#f8b4d4_60%,#d6c1ff)] bg-clip-text text-4xl font-semibold leading-[1.08] tracking-[-0.04em] text-transparent sm:text-6xl"
-        >
-          {moment.title}
-        </h2>
-        <p class="mt-6 max-w-[44ch] text-pretty text-lg leading-relaxed text-text-secondary sm:text-xl">{moment.description}</p>
-      </div>
-    </section>
-
-    <section id="live" aria-labelledby="live-heading" class="scroll-mt-4 overflow-x-clip px-3 sm:px-6">
-      <div
-        class="relative isolate mx-auto max-w-[78rem] overflow-hidden rounded-[2.5rem] bg-[radial-gradient(60%_70%_at_85%_40%,rgba(52,211,153,0.14),transparent_60%),radial-gradient(70%_60%_at_10%_100%,color-mix(in_srgb,var(--color-brand-pink)_20%,transparent),transparent_60%),linear-gradient(180deg,#1f0a22,#170819)] px-5 py-14 ring-1 ring-white/10 sm:px-10 sm:py-20 lg:px-14"
-      >
-        <div class="grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-16">
-          <div>
-            <h2 id="live-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-              {live.title}
-            </h2>
-
-            <ul class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
-              {#each live.items as item, index (item.title)}
-                <li class="flex gap-4">
-                  <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10">
-                    <Icon name={liveIcons[index]} class="h-5 w-5 text-brand-highlight" />
-                  </span>
-                  <div>
-                    <h3 class="text-base font-semibold tracking-[-0.01em]">{item.title}</h3>
-                    <p class="mt-1 text-base leading-7 text-text-secondary">{item.description}</p>
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          </div>
-
-          <div data-motion class="relative mx-auto w-full max-w-[22rem]">
-            <PartnerPill copy={live.pill} />
-            <PhoneScreenshot src={screen(live.screenshot.src)} alt={live.screenshot.alt} class="mx-auto w-[min(72vw,18rem)] rotate-2" />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="inside" class="scroll-mt-4 overflow-x-clip px-3 pt-6 sm:px-6 sm:pt-10">
-      <div class="mx-auto grid max-w-[78rem] gap-6">
-        {#each features.items as item, index (item.title)}
-          <article
-            class={[
-              'relative isolate grid grid-cols-[minmax(0,1fr)] items-center gap-12 overflow-hidden rounded-[2.5rem] px-5 py-14 ring-1 ring-white/10 sm:px-10 sm:py-20 lg:grid-cols-2 lg:gap-20 lg:px-14',
-              featureTints[index],
-            ]}
-          >
-            <div class={['relative', index % 2 === 1 && 'lg:order-last']}>
+    <section aria-labelledby="everyday-heading" class="px-5 pt-20 sm:px-8 sm:pt-28">
+      <div class="mx-auto max-w-6xl">
+        <h2 id="everyday-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{everyday.title}</h2>
+        <ul class="mt-10 grid gap-x-12 gap-y-9 sm:grid-cols-3">
+          {#each everyday.items as item, index (item.title)}
+            <li class="art-card flex items-center gap-5 sm:block">
               <img
-                src={art(featureArt[index])}
+                src={art(everydayArt[index])}
                 alt=""
                 loading="lazy"
                 decoding="async"
-                class="mb-6 w-28 drop-shadow-[0_16px_24px_rgba(10,2,8,0.5)] sm:w-36"
+                class="card-art h-14 w-14 shrink-0 object-contain drop-shadow-[0_10px_16px_rgba(10,2,8,0.5)] sm:h-16 sm:w-16"
               />
-              <h2 class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
-                {item.title}
-              </h2>
-              <p class="mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-text-secondary">{item.description}</p>
-              <ul class="mt-7 space-y-3">
-                {#each item.points as point (point)}
-                  <li class="flex gap-3 text-base leading-7 text-text-secondary">
-                    <span aria-hidden="true" class="mt-[0.7rem] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-highlight"></span>
-                    {point}
-                  </li>
-                {/each}
-              </ul>
-            </div>
-
-            <div class="relative isolate flex justify-center">
-              {@render glow('left-1/2 top-1/2 h-[44rem] w-[44rem] -translate-x-1/2 -translate-y-1/2')}
-              <div data-motion class="phone-pair flex w-full max-w-[33rem] items-start lg:max-w-[min(30rem,calc((100dvh-14rem)/1.4))]">
-                {#each item.screens as shot, shotIndex (shot.src)}
-                  <PhoneScreenshot
-                    src={screen(shot.src)}
-                    alt={shot.alt}
-                    class={['w-[56%]', shotIndex > 0 ? '-ml-[12%] mt-[18%] rotate-2' : '-rotate-2']}
-                  />
-                {/each}
+              <div>
+                <h3 class="text-lg font-semibold tracking-[-0.02em] sm:mt-5">{item.title}</h3>
+                <p class="mt-2 max-w-[36ch] text-base leading-7 text-text-secondary">{item.description}</p>
               </div>
-            </div>
-          </article>
-        {/each}
+            </li>
+          {/each}
+        </ul>
       </div>
     </section>
 
-    <section aria-labelledby="extras-heading" class="px-5 sm:px-8">
-      <div class="mx-auto max-w-6xl py-16 sm:py-24">
-        <h2 id="extras-heading" class="text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{extras.heading}</h2>
-        <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {#each extras.items as item, index (item.title)}
-            <div class="art-card rounded-3xl bg-surface-primary/70 p-6 ring-1 ring-white/8">
-              <img
-                src={art(extraArt[index])}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="card-art h-16 w-16 object-contain drop-shadow-[0_10px_16px_rgba(10,2,8,0.5)]"
-              />
-              <h3 class="mt-5 text-lg font-semibold tracking-[-0.02em]">{item.title}</h3>
-              <p class="mt-2 text-base leading-7 text-text-secondary">{item.description}</p>
-            </div>
-          {/each}
+    <section id="visit" aria-labelledby="visit-heading" class="scroll-mt-4 overflow-x-clip px-3 pt-16 sm:px-6 lg:pt-24">
+      <div class="px-2 text-center">
+        <DayMarker {...visit.marker} />
+        {@render chapterIntro('visit-heading', visit.title, visit.description)}
+      </div>
+      <div class="mx-auto mt-12 grid max-w-5xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-2 sm:mt-16 lg:grid-cols-2 lg:gap-20">
+        <div data-motion class="relative isolate flex justify-center">
+          {@render glow('left-1/2 top-1/2 h-[40rem] w-[40rem] -translate-x-1/2 -translate-y-1/2')}
+          <PhoneScreenshot src={screen(visit.screenshot.src)} alt={visit.screenshot.alt} class="w-[min(72vw,19rem)] -rotate-2" />
         </div>
+        <ul class="space-y-10">
+          {#each visit.points as point, index (point)}
+            <li class="flex items-center gap-6">
+              <img src={art(visitArt[index])} alt="" loading="lazy" decoding="async" class="h-20 w-20 shrink-0 object-contain drop-shadow-[0_12px_20px_rgba(10,2,8,0.5)] sm:h-24 sm:w-24" />
+              <p class="max-w-[24ch] text-pretty text-xl font-medium leading-snug text-text-primary sm:text-2xl">{point}</p>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </section>
+
+    <section
+      id="together"
+      aria-labelledby="together-heading"
+      class="mt-16 overflow-x-clip bg-[radial-gradient(ellipse_75%_50%_at_50%_58%,color-mix(in_srgb,var(--color-brand-pink)_38%,transparent),color-mix(in_srgb,var(--color-brand-pink)_10%,transparent)_48%,transparent_72%)] px-5 pb-28 text-center sm:px-8 sm:pb-40 lg:mt-24"
+    >
+      <DayMarker art="heart" landing />
+      <h2
+        id="together-heading"
+        class="mx-auto mt-8 max-w-[14ch] text-balance bg-[linear-gradient(100deg,#fff_20%,#f8b4d4_60%,#d6c1ff)] bg-clip-text pb-2 text-5xl font-semibold leading-[1.02] tracking-[-0.045em] text-transparent sm:text-8xl"
+      >
+        {together.title}
+      </h2>
+      <p class="mx-auto mt-6 max-w-[40ch] text-pretty text-lg leading-relaxed text-text-secondary sm:text-xl">{together.description}</p>
+      <img src={art('peony-pair')} alt="" loading="lazy" decoding="async" class="mx-auto mt-10 w-52 drop-shadow-[0_18px_30px_rgba(10,2,8,0.55)] sm:w-72" />
+    </section>
+
+    <section id="memories" aria-labelledby="memories-heading" class="scroll-mt-4 overflow-x-clip px-3 sm:px-6">
+      <div class="px-2 text-center">
+        <DayMarker {...memories.marker} art="photo-stack" />
+        {@render chapterIntro('memories-heading', memories.title, memories.description)}
+      </div>
+      <div
+        class="relative isolate mx-auto max-w-[78rem] overflow-hidden rounded-[2.5rem] px-5 py-14 ring-1 ring-white/10 sm:px-10 sm:py-20 lg:px-14 mt-12 grid grid-cols-[minmax(0,1fr)] items-center gap-14 bg-[radial-gradient(120%_90%_at_0%_0%,rgba(167,139,250,0.22),transparent_60%),linear-gradient(180deg,#2f1238,#240b2a)] sm:mt-14 lg:grid-cols-2 lg:gap-20"
+      >
+        {@render phonePair(memories.screens)}
+        <div>
+          {#each memories.quotes as quote, index (quote.by)}
+            <figure class={[index > 0 && 'mt-8 border-t border-white/12 pt-8']}>
+              <blockquote class="text-pretty font-serif text-2xl leading-snug sm:text-[1.75rem]">{quote.text}</blockquote>
+              <figcaption class="mt-4 flex items-center gap-3 text-base font-semibold">
+                <img src={art(quoteArt[index])} alt="" width="36" height="36" loading="lazy" class="size-9 rounded-full" />
+                {quote.by}
+              </figcaption>
+            </figure>
+          {/each}
+          {@render pointList(memories.points)}
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="next"
+      aria-labelledby="next-heading"
+      class="scroll-mt-4 overflow-x-clip bg-[radial-gradient(ellipse_70%_55%_at_50%_55%,color-mix(in_srgb,var(--color-brand-pink)_30%,transparent),color-mix(in_srgb,var(--color-brand-pink)_9%,transparent)_48%,transparent_74%)] px-5 pb-24 pt-10 text-center sm:px-8 sm:pb-36 lg:pt-16"
+    >
+      <div data-motion class="relative mx-auto max-w-4xl">
+        {@render sticker('petal-pink', 'petal left-[4%] top-[38%] w-9 sm:left-[8%] sm:w-12', -20)}
+        {@render sticker('petal-lavender', 'petal right-[4%] top-[24%] w-8 sm:right-[10%] sm:w-10', 25)}
+        <DayMarker {...next.marker} />
+        {@render chapterIntro('next-heading', next.title, next.description)}
+        {@render storeButton('mt-10 max-lg:hidden')}
       </div>
     </section>
 
     <section aria-labelledby="privacy-heading" class="px-5 sm:px-8">
       <div
-        class="mx-auto grid max-w-6xl gap-10 border-t border-white/8 py-16 sm:py-20 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-center lg:gap-20"
+        class="mx-auto grid max-w-6xl gap-10 py-16 sm:py-20 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-center lg:gap-20"
       >
         <div>
           <img src={art('wax-seal')} alt="" loading="lazy" decoding="async" class="mb-6 w-20 drop-shadow-[0_12px_20px_rgba(10,2,8,0.5)]" />
@@ -419,9 +467,9 @@
     </section>
 
     <div
-      class="sticky bottom-0 z-30 border-t border-white/8 bg-background/85 px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 backdrop-blur-xl lg:hidden"
+      class="download-bar pointer-events-none sticky z-30 flex flex-col items-center px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 lg:hidden"
     >
-      {@render storeButton('w-full')}
+      {@render storeButton('pointer-events-auto')}
       <p class="mt-2 text-center text-xs text-text-muted">{hero.note}</p>
     </div>
   </main>

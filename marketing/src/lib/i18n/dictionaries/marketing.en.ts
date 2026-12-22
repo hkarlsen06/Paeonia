@@ -6,9 +6,9 @@ export const marketingEn = {
   meta: {
     title: pageTitle,
     description:
-      'Paeonia is an iPhone and iPad app for couples. Play 11 games, answer a daily question, call each other, and save your favorite photos together.',
+      'Paeonia is an iPhone and iPad app for long-distance couples. Play 11 games, answer a daily question, call each other, and count down to your next visit.',
     ogTitle: pageTitle,
-    ogDescription: 'Games for two, one daily question, voice and video calls, and shared memories.',
+    ogDescription: 'Games for two, one daily question, voice and video calls, and a countdown to your next visit.',
     ogImageAlt: `Paeonia. ${tagline} ${subtitle}`,
   },
   hero: {
@@ -16,9 +16,9 @@ export const marketingEn = {
     title: tagline,
     titleEmphasis: 'two.',
     subtitle,
-    description: "Play games on a call, answer today's question, and save memories together.",
+    description: "For couples who live far apart. Play while you're on a call, answer today's question, and count down to your next visit.",
     primaryCta: 'Download on the App Store',
-    secondaryCta: 'See the games',
+    secondaryCta: 'Watch the film',
     note: 'For iPhone and iPad',
     screenshots: [
       {
@@ -32,66 +32,44 @@ export const marketingEn = {
     ],
   },
   film: {
+    title: 'Elena lands in 12 days',
+    description: "Until then, you're 301 miles apart. Here's how the two of you spend the wait.",
     label:
       'A 30-second preview of Paeonia showing a drawing and countdown on the Home Screen, the daily question with photo answers, Ludo, Draw & Guess, and shared memories.',
   },
-  games: {
-    title: '11 games for two',
-    description: 'Play live or take turns. No timers or forfeits.',
+  morning: {
+    marker: { value: '12', label: 'days to go' },
+    title: 'Good morning from Elena',
+    description: 'Elena drew this before bed. When you wake up, it is in the Paeonia widget on your Home Screen.',
+  },
+  question: {
+    title: 'Talk about more than your day',
+    description: "You both get the same question every day. Once you've both answered, your answers open in their own chat.",
+    quote: {
+      prompt: 'What is the first meal you want to share the next time you meet?',
+      text: 'Your homemade pizza, eaten on the floor because we never clear the table in time.',
+      by: 'Elena',
+    },
+    points: [
+      'Answer with text, a photo, or your voice',
+      'Pick a topic when you want more questions',
+      'Use Just us, your own chat, for everything else',
+    ],
     screens: [
       {
-        src: 'games',
-        alt: "The Games tab with 10 days in a row and 165 days played together. Under Right now, a Ludo card shows Elena is here now and Your turn, above a finished Draw & Guess round with both partners' points.",
+        src: 'questions',
+        alt: "The Chats tab with your couple chat, Just us, at the top, a card showing Elena answered today's question about your first meal together, and question topics below.",
       },
       {
-        src: 'draw-guess-solved',
-        alt: 'A solved round of Draw & Guess showing a drawing of a smiling yellow snail with a pink shell, green letter tiles spelling SNAIL, Got it!, points for both partners, and emoji reactions.',
+        src: 'question-chat',
+        alt: "A question chat showing Paeonia's prompt about the first meal to share, Elena's answer about homemade pizza, your answer about pancakes, and messages agreeing on both.",
       },
-      {
-        src: 'connect-four',
-        alt: "A Four in a Row board with pink star discs and lavender heart discs. The newest heart disc glows, the line below says Your turn, and Elena's photo at the top shows she is here now.",
-      },
-      {
-        src: 'mind-meld',
-        alt: "A finished Mind Meld round showing both partners' photos above a card with the word CAFE, with the heading You melded! in 3 rounds.",
-      },
-    ],
-    points: [
-      {
-        title: 'Your pieces',
-        description: 'Draw one mark for all your pieces.',
-      },
-      {
-        title: 'Friendly bets',
-        description: 'Agree on a bet before playing.',
-      },
-      {
-        title: 'Keep score',
-        description: 'Share a score or count wins.',
-      },
-    ],
-    listHeading: 'All games included',
-    favoriteLabel: 'Favorite',
-    list: [
-      { name: 'Ludo', art: 'ludo', description: 'Race both pieces home in 3D.' },
-      { name: 'Draw & Guess', favorite: true, art: 'draw-and-guess', description: 'Pick or write a word to draw.' },
-      { name: 'Four in a Row', art: 'connect-four', description: 'Line up four discs first.' },
-      { name: 'Mind Meld', favorite: true, art: 'mind-meld', description: 'Link words until your answers match.' },
-      { name: 'Consensio', art: 'consensio', description: "Guess your partner's opinion on a topic." },
-      { name: 'Guess my spot', favorite: true, art: 'guess-my-spot', description: 'Pinpoint where your partner took a photo.' },
-      { name: 'Dots and Boxes', art: 'dots-and-boxes', description: 'Close boxes to reveal a shared photo.' },
-      { name: 'Ultimate Tic-Tac-Toe', art: 'ultimate-tic-tac-toe', description: 'Your move decides which of nine boards comes next.' },
-      { name: 'Piccante', art: 'piccante', description: 'Take turns picking chocolates. Avoid the hidden chilies.' },
-      { name: 'Story Chain', art: 'story-chain', description: 'Take turns writing with words you give each other.' },
-      { name: 'Odd Creatures', art: 'odd-creatures', description: 'Draw two parts each, unfold, and name your creature.' },
     ],
   },
-  moment: {
-    title: 'Across time zones',
-    description: 'Leave a drawing for your partner to wake up to.',
-  },
-  live: {
-    title: "When you're both here",
+  evening: {
+    marker: { value: '8', label: 'days to go' },
+    title: 'Spend the evening together',
+    description: 'Start a call and keep playing while you talk. When one of you has to go, the game waits.',
     screenshot: {
       src: 'home-live',
       alt: "The Us tab while Elena has Ludo open. A large Ludo card above Today's question says Elena is here now, Your turn, with a Play button.",
@@ -108,8 +86,8 @@ export const marketingEn = {
         description: 'Tap their photo to call, chat, or join their game.',
       },
       {
-        title: 'Live play',
-        description: 'Watch each roll and pencil stroke.',
+        title: 'Play live',
+        description: 'Watch each roll and pencil stroke as it happens.',
       },
       {
         title: 'Voice and video calls',
@@ -121,88 +99,111 @@ export const marketingEn = {
       },
     ],
   },
-  features: {
-    items: [
+  games: {
+    title: '11 games for two',
+    description: 'Play live or take turns, with no timers. Draw your own mark for the pieces, and agree on a bet before you start.',
+    screens: [
       {
-        title: 'A daily question',
-        description: 'Your answers appear in a new chat once you both reply.',
-        points: [
-          'Reply by text, photo, or voice',
-          'Choose a topic for more questions',
-          'Swipe from the right to open Just us',
-        ],
-        screens: [
-          {
-            src: 'questions',
-            alt: "The Chats tab with your couple chat, Just us, at the top, a card showing Elena answered today's question about your first meal together, and question topics below.",
-          },
-          {
-            src: 'question-chat',
-            alt: "A question chat showing Paeonia's prompt about the first meal to share, Elena's answer about homemade pizza, your answer about pancakes, and messages agreeing on both.",
-          },
-        ],
+        src: 'draw-guess-solved',
+        alt: 'A solved round of Draw & Guess showing a drawing of a smiling yellow snail with a pink shell, green letter tiles spelling SNAIL, Got it!, points for both partners, and emoji reactions.',
       },
       {
-        title: 'Shared memories',
-        description: 'Add separate notes to shared photos and videos.',
-        points: [
-          '24-hour Stories stay in Memories',
-          'Saved places on one map',
-          'A chat per memory',
-        ],
-        screens: [
-          {
-            src: 'memories',
-            alt: 'The Memories tab with a map of your places at the top, then shared memories by month, including Cabin weekend in Noresund and A day in Copenhagen, each with photos and a note preview.',
-          },
-          {
-            src: 'memory',
-            alt: 'The Cabin weekend memory from Norefjell, Noresund, showing a photo of a cabin reflected in a lake and separate notes from both partners.',
-          },
-        ],
+        src: 'connect-four',
+        alt: "A Four in a Row board with pink star discs and lavender heart discs. The newest heart disc glows, the line below says Your turn, and Elena's photo at the top shows she is here now.",
+      },
+      {
+        src: 'mind-meld',
+        alt: "A finished Mind Meld round showing both partners' photos above a card with the word CAFE, with the heading You melded! in 3 rounds.",
       },
     ],
+    listHeading: 'All games included',
+    list: [
+      { name: 'Ludo', art: 'ludo', description: 'Race both pieces home in 3D.' },
+      { name: 'Draw & Guess', art: 'draw-and-guess', description: 'Pick or write a word to draw.' },
+      { name: 'Four in a Row', art: 'connect-four', description: 'Line up four discs first.' },
+      { name: 'Mind Meld', art: 'mind-meld', description: 'Link words until your answers match.' },
+      { name: 'Consensio', art: 'consensio', description: "Guess your partner's opinion on a topic." },
+      { name: 'Guess my spot', art: 'guess-my-spot', description: 'Pinpoint where your partner took a photo.' },
+      { name: 'Dots and Boxes', art: 'dots-and-boxes', description: 'Close boxes to reveal a shared photo.' },
+      { name: 'Ultimate Tic-Tac-Toe', art: 'ultimate-tic-tac-toe', description: 'Your move decides which of nine boards comes next.' },
+      { name: 'Piccante', art: 'piccante', description: 'Take turns picking chocolates. Avoid the hidden chilies.' },
+      { name: 'Story Chain', art: 'story-chain', description: 'Take turns writing with words you give each other.' },
+      { name: 'Odd Creatures', art: 'odd-creatures', description: 'Draw two parts each, unfold, and name your creature.' },
+    ],
   },
-  extras: {
-    heading: 'Also in Paeonia',
+  everyday: {
+    title: 'Small things on ordinary days',
     items: [
       {
-        title: 'Visits and birthdays',
-        description: 'Share a checklist, set countdowns, and count your days together.',
+        title: 'Send a heart',
+        description: 'Share locations to see how far apart you are. Tap the map to send hearts.',
       },
       {
         title: 'Draw together',
-        description: "Draw live or send a sketch to your partner's Home Screen.",
+        description: "Open the same drawing and watch each other's lines appear.",
       },
       {
-        title: 'Letters',
-        description: 'Send one of eight cards now, in the morning, on a birthday, or when you meet.',
-      },
-      {
-        title: 'Your map',
-        description: 'Share locations to see the distance between you. Tap to send hearts.',
-      },
-      {
-        title: 'Daily streak',
+        title: 'Keep a streak',
         description: 'After three days, you can miss one day every 30 days if you both check in the next day.',
-      },
-      {
-        title: 'Your anniversary',
-        description: "See your year's highlights and stats.",
       },
     ],
   },
-  privacy: {
-    heading: tagline,
-    description: 'Your messages, photos, drawings, and answers are end-to-end encrypted.',
-    items: [
+  visit: {
+    marker: { value: '1', label: 'Tomorrow' },
+    title: 'Plan the days you get together',
+    description: 'Add the dates, and Paeonia counts down for you both. Keep one list of what you want to do, and tick things off as you go.',
+    points: [
+      'Write a letter that arrives the evening your visit starts',
+      'Count down to birthdays and other big days too',
+    ],
+    screenshot: {
+      src: 'visit',
+      alt: 'The Next visit screen saying Tomorrow, December 23 to 27 in Oslo, above a shared list of things to do together: pancakes by the station, pizza on the floor, a rematch at cards, and a sauna. Buy extra blueberries is ticked off.',
+    },
+  },
+  together: {
+    title: "And then they're here",
+    description: 'The letter you wrote arrives that evening.',
+  },
+  memories: {
+    marker: { label: 'After the visit' },
+    title: 'Remember it from both sides',
+    description: 'Paeonia asks you both for photos from the visit. You each add your own note to the memory.',
+    quotes: [
+      { by: 'Elena', text: 'You beat me at cards every single night. I want a rematch at Christmas.' },
+      { by: 'You', text: "Best weekend of the autumn. Next time I'm bringing better cards." },
+    ],
+    points: [
+      'See the places you have saved on one map',
+      "Look back at your year's highlights on your anniversary",
+    ],
+    screens: [
       {
-        title: 'No public profiles',
-        description: 'No followers, people search, or suggested accounts.',
+        src: 'memories',
+        alt: 'The Memories tab with a map of your places at the top, then shared memories by month, including Cabin weekend in Noresund and A day in Copenhagen, each with photos and a note preview.',
       },
       {
-        title: 'By invitation only',
-        description: 'Pair with one partner at a time.',
+        src: 'memory',
+        alt: 'The Cabin weekend memory from Norefjell, Noresund, showing a photo of a cabin reflected in a lake and separate notes from both partners.',
+      },
+    ],
+  },
+  next: {
+    marker: { value: '?', label: 'Next visit' },
+    title: 'When do you meet next?',
+    description: 'Paeonia asks when a visit is over. Add a new date, and the countdown starts again.',
+  },
+  privacy: {
+    heading: 'Only the two of you',
+    description: "Everything you write, draw, photograph, or record for each other is end-to-end encrypted. Paeonia can't see any of it.",
+    items: [
+      {
+        title: 'Private notifications',
+        description: 'They never show what a message or an answer says.',
+      },
+      {
+        title: 'No location history',
+        description: "If you share your location, Paeonia keeps only the latest one, not where you've been.",
       },
       {
         title: 'No ads or cross-app tracking',
@@ -226,14 +227,14 @@ export const marketingEn = {
       {
         question: 'Do we both pay?',
         answers: [
-          'Only one partner needs to subscribe. Both get every feature.',
+          'No. One subscription covers you both and includes every feature. Paeonia has no free version.',
           'The only extra is an optional one-time payment to restore a streak.',
         ],
       },
       {
         question: 'How does end-to-end encryption work?',
         answers: [
-          'Your device encrypts your messages, photos, drawings, and answers before sending them. Only devices you and your partner approve can open them.',
+          'Your device encrypts everything you write, draw, photograph, or record for each other before sending it. Only devices you and your partner approve can open it.',
           'We can see some details, such as who you’re paired with, birthdays, and game moves and scores. We can also read what you choose to send us, such as a message you include in a report. See the privacy policy for details.',
         ],
       },
@@ -246,13 +247,17 @@ export const marketingEn = {
         answers: ['Create a space. Your partner scans your QR code, opens your invite link, or types both groups of six characters.'],
       },
       {
+        question: 'What if we live together?',
+        answers: ['Everything works the same way. Paeonia is made with long distance in mind, but you can play, answer questions, and save memories from the same sofa.'],
+      },
+      {
         question: 'What about Android?',
         answers: ['Only iPhone and iPad for now.'],
       },
     ],
   },
   contact: {
-    heading: 'Download Paeonia',
+    heading: 'Start your countdown',
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',

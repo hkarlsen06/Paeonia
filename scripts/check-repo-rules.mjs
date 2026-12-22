@@ -412,7 +412,7 @@ const LINE_RULES = [
   },
   {
     files: isHomepageCopy,
-    line: /^(?![ \t]*(?:description: ['"](?:Your messages, photos, drawings, and answers are |Meldingene, bildene, tegningene og svarene deres er )|question: ['"](?:How does |Hvordan fungerer ))).*\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
+    line: /^(?![ \t]*(?:description: ['"](?:Everything you write, draw, photograph, or record for each other is |Alt dere skriver, tegner, tar bilde av eller spiller inn til hverandre, er )|question: ['"](?:How does |Hvordan fungerer ))).*\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
     message: "claims encryption outside the scoped homepage description or FAQ question. Name the protected content and explain what the service can read.",
   },
   {

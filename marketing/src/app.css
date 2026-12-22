@@ -339,6 +339,48 @@
   transform-origin: 50% 80%;
 }
 
+/* The app's primary button (PaeoniaPrimaryButtonStyle): petal pink, a light rim at the top, darker when pressed. */
+.store-button {
+  box-shadow: inset 0 1px 0 rgb(251 243 247 / 16%);
+}
+
+.store-button:active {
+  background-color: #d9679b;
+}
+
+/* The download button floats on its own, without a bar behind it. In-app browsers such as X's draw their
+   controls over the bottom of the page, and a bar would end in a hard edge above them. The note under the
+   button stays below the edge until the button settles at the end of the page. */
+.download-bar {
+  bottom: -1.5rem;
+}
+
+.download-bar .store-button {
+  box-shadow:
+    inset 0 1px 0 rgb(251 243 247 / 16%),
+    0 0 0 1px rgb(20 4 13 / 35%),
+    0 10px 28px rgb(20 4 13 / 65%);
+}
+
+.download-bar p {
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.download-bar[data-settled] .store-button {
+  box-shadow: inset 0 1px 0 rgb(251 243 247 / 16%);
+}
+
+.download-bar[data-settled] p {
+  opacity: 1;
+}
+
+@media (width < 64rem) {
+  main:has(> .download-bar) + footer {
+    border-color: transparent;
+  }
+}
+
 /* Below the fold, show the finished illustration until the observer takes over. */
 [data-motion=""] * {
   animation-name: none !important;
@@ -417,7 +459,7 @@
   .game-phones > :nth-child(4) { animation-delay: 160ms; }
 
   .store-button {
-    transition: transform 120ms var(--settle);
+    transition: transform 120ms var(--settle), box-shadow 200ms ease;
   }
 
   .store-button:active {
@@ -431,17 +473,17 @@
     transition: transform 250ms var(--settle);
   }
 
-  .store-button svg,
-  .games-link svg,
+  .store-button img,
+  .film-link svg,
   .card-art {
     transition: transform 240ms var(--settle);
   }
 
-  .store-button:hover svg {
-    transform: translateY(2px);
+  .store-button:hover img {
+    transform: scale(1.08);
   }
 
-  .games-link:hover svg {
+  .film-link:hover svg {
     transform: translateY(3px);
   }
 

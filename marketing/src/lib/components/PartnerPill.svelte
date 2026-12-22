@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Dictionary } from '#lib/i18n/dictionaries/index.ts';
 
-  let { copy }: { copy: Dictionary['marketing']['live']['pill'] } = $props();
+  let { copy }: { copy: Dictionary['marketing']['evening']['pill'] } = $props();
 </script>
 
 <div aria-hidden="true" class="pill pointer-events-none absolute left-[4%] top-1/3 z-10">

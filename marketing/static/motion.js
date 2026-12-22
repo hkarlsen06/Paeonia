@@ -8,6 +8,12 @@ for (const scene of document.querySelectorAll('[data-motion]')) {
   scenes.observe(scene);
 }
 
+// The footer comes right after the bar, so once it shows, the bar has settled.
+const bar = document.querySelector('.download-bar');
+new IntersectionObserver((entries) => {
+  bar.toggleAttribute('data-settled', entries.at(-1).isIntersecting);
+}).observe(document.querySelector('footer'));
+
 const hero = document.querySelector('.hero-art');
 const phones = hero.querySelector('.phone-pair');
 const tilt = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
