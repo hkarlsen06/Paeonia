@@ -112,6 +112,8 @@ struct LookBackCacheTests {
         cache.save(LookBackCacheEntry(coupleID: nil, item: lookBackMemoryItem()), ownerUserID: LookBackIDs.user)
         let file = dir.appendingPathComponent(LookBackIDs.user.uuidString.lowercased() + ".json")
         try Data("not json".utf8).write(to: file)
-        #expect(cache.load(ownerUserID: LookBackIDs.user, coupleID: nil) == nil)
+        // The cache that saved keeps the entry in memory, so only the next launch reads the file.
+        let nextLaunch = FileLookBackCache(directoryURL: dir)
+        #expect(nextLaunch.load(ownerUserID: LookBackIDs.user, coupleID: nil) == nil)
     }
 }
