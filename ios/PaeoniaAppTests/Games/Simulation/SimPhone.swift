@@ -14,6 +14,7 @@ final class SimPhone {
     let server: SimServer
     let relay: SimRelay
     let clock: SimClock
+    let timers: SimTimers
     let log: SimLog
     let network: SimNetwork
     let canvasSide: CGFloat
@@ -62,6 +63,7 @@ final class SimPhone {
         server: SimServer,
         relay: SimRelay,
         clock: SimClock,
+        timers: SimTimers,
         log: SimLog,
         random: SimRandom,
         canvasSide: CGFloat
@@ -71,10 +73,12 @@ final class SimPhone {
         self.server = server
         self.relay = relay
         self.clock = clock
+        self.timers = timers
         self.log = log
         self.canvasSide = canvasSide
-        network = SimNetwork(name: name, log: log, random: random)
-        operations = SimOperationProvider(clock: clock)
+        var random = random
+        network = SimNetwork(name: name, log: log, random: random, faultSeed: random.next())
+        operations = SimOperationProvider(clock: clock, makeID: server.ids.next)
         let pending = pending
         let reporter = SimEnqueueReporter(phone: self)
         Task {
@@ -112,7 +116,7 @@ final class SimPhone {
         let transfer = SimDrawingTransfer(user: userID, server: server, network: network)
         self.gateway = gateway
         drain = makeDrain(gateway: gateway, transfer: transfer)
-        let clock = clock
+        let (clock, timers, ids) = (clock, timers, server.ids)
         let dependencies = GamesDependencies(
             gateway: gateway,
             cache: cache,
@@ -128,7 +132,9 @@ final class SimPhone {
             dependencies: dependencies,
             heartbeatInterval: .seconds(36_000),
             tickInterval: .seconds(36_000),
-            sleep: { try await Task.sleep(for: $0 / 1_000) }
+            monotonicNow: { clock.now.timeIntervalSinceReferenceDate },
+            makeRoundID: { ids.next() },
+            sleep: { try await timers.sleep(for: $0 / 1_000) }
         )
         let games = GamesViewModel(dependencies: dependencies, drawAndGuess: viewModel)
         games.configure(participants: participants)
@@ -171,7 +177,8 @@ final class SimPhone {
                 guard let self else { return false }
                 return isAlive && network.isOnline
             },
-            fetchTicket: { try await gateway?.fetchLiveTicket() }
+            fetchTicket: { try await gateway?.fetchLiveTicket() },
+            sleep: { [timers] in try await timers.sleep(for: $0) }
         )
         self.socket = socket
         // The simulation has no clock, so a canvas another phone asks for goes out at once.

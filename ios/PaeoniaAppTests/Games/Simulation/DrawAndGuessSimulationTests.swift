@@ -12,11 +12,14 @@ import Testing
 /// `TEST_RUNNER_DNG_SIM_SEED`. `TEST_RUNNER_DNG_SIM_STEPS` sets the steps per seed, and
 /// `TEST_RUNNER_DNG_SIM_FAULT_SCALE` multiplies the network fault rates, and
 /// `TEST_RUNNER_DNG_SIM_CHAOS_PERCENT` sets how many steps the world acts in.
+///
+/// A seed plays the same game on every run of the same code and steps, alone or after other
+/// seeds, so `TEST_RUNNER_DNG_SIM_DUMP=1` with a failing seed shows how it got there.
 @MainActor
 @Suite(.serialized)
 struct DrawAndGuessSimulationTests {
-    /// Seeds in the default run. `SimReport.play` runs 4 at once, so 4 take one
-    /// seed's time.
+    /// Seeds in the default run. They play one after another, because phones of two seeds
+    /// that run side by side wake each other and change the order things happen in.
     static let defaultSeedCount = 4
 
     private static func environmentNumber(_ name: String) -> UInt64? {
@@ -32,13 +35,29 @@ struct DrawAndGuessSimulationTests {
             let count = Self.environmentNumber("DNG_SIM_SEEDS") ?? UInt64(Self.defaultSeedCount)
             seeds = Array(first..<(first + count))
         }
-        let failures = await SimReport.play(seeds) { await Self.play(seed: $0) }
+        #expect(SimSerialExecutor.install(), "No enqueue hook in this Swift runtime, so a seed does not replay.")
+        defer { SimSerialExecutor.remove() }
+        let failures = await SimReport.play(seeds, atOnce: 1) { await Self.play(seed: $0) }
         SimReport.write("ran \(seeds.count) seeds, \(failures) failed")
+    }
+
+    /// Seed 4 once gave three different logs in three runs, from step 10 on.
+    @Test func aSeedPlaysTheSameGameAgain() async throws {
+        try #require(SimSerialExecutor.install())
+        defer { SimSerialExecutor.remove() }
+        var logs: [[String]] = []
+        for _ in 0..<2 {
+            let driver = SimDriver(seed: 4, config: SimDriver.Config(steps: 60, isReplayable: true))
+            try await SimReport.run(timeout: .seconds(60)) { try await driver.run() }
+            logs.append(driver.log.lines + [await driver.ledgerDump()])
+        }
+        let split = zip(logs[0], logs[1]).first { $0 != $1 }
+        #expect(logs[0] == logs[1], "First difference: \(split.map { "\($0.0) / \($0.1)" } ?? "the length")")
     }
 
     /// Plays one seed and returns whether it passed.
     private static func play(seed: UInt64) async -> Bool {
-        var config = SimDriver.Config()
+        var config = SimDriver.Config(isReplayable: true)
         if let steps = environmentNumber("DNG_SIM_STEPS") {
             config.steps = Int(steps)
         }

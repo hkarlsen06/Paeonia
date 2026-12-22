@@ -168,7 +168,7 @@ extension SimDriver {
         } else {
             let count = random.int(1...3)
             for _ in 0..<count {
-                canvas.draw(SimStrokes.stroke(seed: &random, side: canvas.side))
+                canvas.draw(makeStroke(seed: &random, side: canvas.side))
             }
             log.add("\(phone.name) draw \(count) strokes")
         }

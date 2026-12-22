@@ -22,7 +22,7 @@ extension SimDriver {
         guard let canvas = phone.canvas else { throw SimFailure(message: "\(phone.name) has no canvas") }
         var random = SimRandom(seed: 7)
         for _ in 0..<strokes {
-            canvas.draw(SimStrokes.stroke(seed: &random, side: canvas.side))
+            canvas.draw(makeStroke(seed: &random, side: canvas.side))
         }
         await pump()
     }

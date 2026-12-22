@@ -221,7 +221,7 @@ extension SimServer {
             throw Self.fail("23514", "hints used is more than the word allows")
         }
         let attempt = RemoteDrawAndGuessAttempt(
-            id: UUID(),
+            id: ids.next(),
             userID: user,
             text: guess,
             correct: correct,

@@ -18,12 +18,15 @@ final class SimDriver {
         var faultScale = 1.0
         /// The share of steps where the world acts instead of a person.
         var chaosRate = 0.38
+        /// The run has `SimSerialExecutor`, so its waits follow the driver and its log repeats.
+        var isReplayable = false
     }
 
     let seed: UInt64
     let config: Config
     let log = SimLog()
     let clock: SimClock
+    let timers: SimTimers
     let server: SimServer
     let relay: SimRelay
     let phones: [SimPhone]
@@ -47,6 +50,7 @@ final class SimDriver {
     var isBurst = false
     var pendingFailure: SimFailure?
     private(set) var settleCount = 0
+    private var strokesDrawn = 0
 
     init(seed: UInt64, config: Config = Config()) {
         self.seed = seed
@@ -54,19 +58,21 @@ final class SimDriver {
         var random = SimRandom(seed: seed)
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         clock = SimClock(start: start)
+        timers = SimTimers(isReplayable: config.isReplayable)
         lastHeartbeat = start
-        let userA = UUID()
-        let userB = UUID()
-        server = SimServer(users: [userA, userB], clock: clock, random: random.split())
+        let ids = SimIDs(random: random.split())
+        let userA = ids.next()
+        let userB = ids.next()
+        server = SimServer(users: [userA, userB], clock: clock, random: random.split(), ids: ids)
         relay = SimRelay(clock: clock, log: log)
         let sides: [CGFloat] = [300, 320, 360, 390]
         phones = [
             SimPhone(
-                name: "A", userID: userA, server: server, relay: relay, clock: clock,
+                name: "A", userID: userA, server: server, relay: relay, clock: clock, timers: timers,
                 log: log, random: random.split(), canvasSide: random.pick(sides)
             ),
             SimPhone(
-                name: "B", userID: userB, server: server, relay: relay, clock: clock,
+                name: "B", userID: userB, server: server, relay: relay, clock: clock, timers: timers,
                 log: log, random: random.split(), canvasSide: random.pick(sides)
             ),
         ]
@@ -80,6 +86,13 @@ final class SimDriver {
             phone.network.holdRate *= config.faultScale * weather
         }
         self.random = random
+    }
+
+    /// A new stroke for `canvas`, created a moment after the last one.
+    func makeStroke(seed: inout SimRandom, side: CGFloat) -> PKStroke {
+        strokesDrawn += 1
+        let created = 820_000_000 + Double(strokesDrawn) * 0.05
+        return SimStrokes.stroke(seed: &seed, side: side, created: created)
     }
 
     // MARK: - Running
@@ -114,6 +127,7 @@ final class SimDriver {
         for phone in phones {
             phone.shutDown()
         }
+        timers.cancelAll()
     }
 
     func setUp() async throws {
@@ -209,7 +223,7 @@ extension SimDriver {
                 phone.updateScreens()
                 await phone.feedTick()
             }
-            try? await Task.sleep(for: .milliseconds(2))
+            await timers.advance(by: .milliseconds(2))
             var parts = ["\(server.viewVersion)", "\(relay.isIdle)"]
             for phone in phones {
                 parts.append(await phone.fingerprint())

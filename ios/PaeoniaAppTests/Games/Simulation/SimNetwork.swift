@@ -27,16 +27,22 @@ final class SimNetwork {
 
     private final class HeldCall {
         let name: String
+        let number: Int
         var continuation: CheckedContinuation<Release, Never>?
 
-        init(name: String) {
+        init(name: String, number: Int) {
             self.name = name
+            self.number = number
         }
     }
 
     let name: String
     private let log: SimLog
     private var random: SimRandom
+    /// Set to draw each call's fault from its name and number, so one call more or less
+    /// does not move every later fault to another call.
+    private let faultSeed: UInt64?
+    private var callNumbers: [String: Int] = [:]
     var isOnline = true
     /// Faults are drawn only while this is on. The driver turns it off to settle.
     var faultsEnabled = true
@@ -50,10 +56,11 @@ final class SimNetwork {
     private(set) var inFlight = 0
     private(set) var callCount = 0
 
-    init(name: String, log: SimLog, random: SimRandom) {
+    init(name: String, log: SimLog, random: SimRandom, faultSeed: UInt64? = nil) {
         self.name = name
         self.log = log
         self.random = random
+        self.faultSeed = faultSeed
     }
 
     var heldCount: Int {
@@ -70,7 +77,7 @@ final class SimNetwork {
         held.removeFirst(releasing.count)
         for call in releasing {
             let plan: [(Release, Double)] = [(.deliver, 6), (.dropBefore, 1), (.dropAfter, 1)]
-            let release: Release = deliverAll ? .deliver : random.weighted(plan)
+            let release: Release = deliverAll ? .deliver : draw(plan, for: "release \(call.name)", number: call.number)
             log.add("\(name) net release \(call.name) \(release)")
             call.continuation?.resume(returning: release)
         }
@@ -83,7 +90,16 @@ final class SimNetwork {
         scriptedFaults[callName, default: []].append(fault)
     }
 
-    private func drawFault(for callName: String) -> Fault {
+    private func draw<T>(_ plan: [(T, Double)], for key: String, number: Int) -> T {
+        guard let faultSeed else { return random.weighted(plan) }
+        // FNV-1a, because Swift's own hashes differ between processes.
+        let offset: UInt64 = 0xCBF2_9CE4_8422_2325
+        let hash = "\(key) \(number)".utf8.reduce(offset) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 }
+        var own = SimRandom(seed: faultSeed ^ hash)
+        return own.weighted(plan)
+    }
+
+    private func drawFault(for callName: String, number: Int) -> Fault {
         if var scripted = scriptedFaults[callName], !scripted.isEmpty {
             let fault = scripted.removeFirst()
             scriptedFaults[callName] = scripted
@@ -93,26 +109,29 @@ final class SimNetwork {
         // Presence is a fire-and-forget heartbeat. Holding it would only delay
         // the next one, so it only drops.
         let canHold = callName != "presence"
-        return random.weighted([
+        let plan: [(Fault, Double)] = [
             (.none, 1 - dropRate * 2 - serverErrorRate - (canHold ? holdRate : 0)),
             (.dropBefore, dropRate),
             (.dropAfter, dropRate),
             (.serverError, serverErrorRate),
             (.hold, canHold ? holdRate : 0),
-        ])
+        ]
+        return draw(plan, for: callName, number: number)
     }
 
     /// - Parameter started: The incarnation of the app that makes the call.
     func call<T>(_ callName: String, from started: Int, apply: () throws -> T) async throws -> T {
         try requireCurrent(started)
         callCount += 1
+        let number = callNumbers[callName, default: 0] + 1
+        callNumbers[callName] = number
         inFlight += 1
         defer { inFlight -= 1 }
         await Task.yield()
         guard isOnline else { throw URLError(.notConnectedToInternet) }
-        var fault = drawFault(for: callName)
+        var fault = drawFault(for: callName, number: number)
         if fault == .hold {
-            fault = await holdUntilReleased(callName)
+            fault = await holdUntilReleased(callName, number: number)
             guard isOnline || fault == .dropAfter else { throw URLError(.networkConnectionLost) }
         }
         try failBeforeServer(fault, callName)
@@ -131,9 +150,9 @@ final class SimNetwork {
     }
 
     /// Parks the call until the driver lets it go, then returns how it ends.
-    private func holdUntilReleased(_ callName: String) async -> Fault {
+    private func holdUntilReleased(_ callName: String, number: Int) async -> Fault {
         log.add("\(name) net hold \(callName)")
-        let call = HeldCall(name: callName)
+        let call = HeldCall(name: callName, number: number)
         let release = await withCheckedContinuation { continuation in
             call.continuation = continuation
             held.append(call)

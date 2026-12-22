@@ -99,27 +99,31 @@ struct SimFailure: Error, CustomStringConvertible {
 /// survives a force quit, as `SyncClientOperationFactory` keeps it in defaults.
 @MainActor
 final class SimOperationProvider: SyncClientOperationProviding {
-    private let clientID = UUID()
+    private let clientID: UUID
     private var sequence: Int64 = 0
     private let clock: SimClock
+    private let makeID: () -> UUID
 
-    init(clock: SimClock) {
+    init(clock: SimClock, makeID: @escaping () -> UUID = { UUID() }) {
         self.clock = clock
+        self.makeID = makeID
+        clientID = makeID()
     }
 
     func makeOperation() -> SyncClientOperation {
         sequence += 1
-        return SyncClientOperation(clientID: clientID, clientSequence: sequence, localCreatedAt: clock.now)
+        return SyncClientOperation(
+            id: makeID(), clientID: clientID, clientSequence: sequence, localCreatedAt: clock.now
+        )
     }
 }
 
 /// Strokes for the drawer, made the way PencilKit makes them: points with time
 /// offsets, on a canvas of `side` points.
 enum SimStrokes {
-    /// Gives every stroke its own creation time, which is part of its live key.
-    nonisolated(unsafe) private static var created = Date().timeIntervalSinceReferenceDate
-
-    static func stroke(seed: inout SimRandom, side: CGFloat) -> PKStroke {
+    /// - Parameter created: The stroke's creation time, which is part of its live key, so
+    ///   every stroke of a run needs its own.
+    static func stroke(seed: inout SimRandom, side: CGFloat, created: TimeInterval) -> PKStroke {
         let count = seed.int(3...8)
         var x = CGFloat(seed.unit()) * side * 0.8 + side * 0.1
         var y = CGFloat(seed.unit()) * side * 0.8 + side * 0.1
@@ -137,7 +141,6 @@ enum SimStrokes {
             x = min(side - 2, max(2, x + CGFloat(seed.unit() - 0.5) * 40))
             y = min(side - 2, max(2, y + CGFloat(seed.unit() - 0.5) * 40))
         }
-        created += 0.05
         let path = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSinceReferenceDate: created))
         return PKStroke(ink: PKInk(.pen, color: .black), path: path)
     }

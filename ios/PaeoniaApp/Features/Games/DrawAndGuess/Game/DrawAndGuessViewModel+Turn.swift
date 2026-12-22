@@ -36,7 +36,7 @@ extension DrawAndGuessViewModel {
         guard let game = state?.game else { return }
         let payload = GamePickWordPayload(
             gameID: game.id,
-            roundID: UUID(),
+            roundID: makeRoundID(),
             choice: choice,
             word: word,
             wordID: wordID,

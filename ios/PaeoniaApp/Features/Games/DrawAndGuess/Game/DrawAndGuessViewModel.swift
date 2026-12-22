@@ -113,6 +113,7 @@ final class DrawAndGuessViewModel {
     @ObservationIgnored let loops: GameScreenLoops
     @ObservationIgnored let tickInterval: Duration
     @ObservationIgnored let monotonicNow: @Sendable () -> TimeInterval
+    @ObservationIgnored let makeRoundID: @Sendable () -> UUID
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     /// The square's side from the drawing screen, for the result screen that follows it.
     @ObservationIgnored let squareMemory = GameSideMemory()
@@ -181,6 +182,7 @@ final class DrawAndGuessViewModel {
         heartbeatInterval: Duration = GamePresence.heartbeatInterval,
         tickInterval: Duration = .seconds(15),
         monotonicNow: @escaping @Sendable () -> TimeInterval = { CACurrentMediaTime() },
+        makeRoundID: @escaping @Sendable () -> UUID = { UUID() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.dependencies = dependencies
@@ -188,6 +190,7 @@ final class DrawAndGuessViewModel {
         self.participants = participants
         self.tickInterval = tickInterval
         self.monotonicNow = monotonicNow
+        self.makeRoundID = makeRoundID
         self.sleep = sleep
         loops = GameScreenLoops(
             kind: .drawAndGuess,

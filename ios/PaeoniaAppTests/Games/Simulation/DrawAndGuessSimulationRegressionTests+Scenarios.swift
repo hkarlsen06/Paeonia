@@ -50,7 +50,7 @@ extension DrawAndGuessSimulationRegressionTests {
             #expect(driver.server.currentRound?.drawingAssetID == nil)
 
             var random = SimRandom(seed: 3)
-            let stroke = SimStrokes.stroke(seed: &random, side: canvas.side)
+            let stroke = driver.makeStroke(seed: &random, side: canvas.side)
             let drawing = PKDrawing(strokes: canvas.view.drawing.strokes + [stroke])
             canvas.view.drawing = drawing
             drawerModel.board.updateDrawing(drawing)

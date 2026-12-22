@@ -9,10 +9,11 @@ import Foundation
 /// nothing, like a rolled back Convex mutation.
 @MainActor
 final class SimServer {
-    let coupleID = UUID()
+    let coupleID: UUID
     let users: [UUID]
     let clock: SimClock
     private var random: SimRandom
+    let ids: SimIDs
 
     private(set) var settings: Settings?
     var game: Game?
@@ -27,10 +28,12 @@ final class SimServer {
     /// Goes up with every change a `get_draw_and_guess` subscriber would see.
     private(set) var viewVersion = 0
 
-    init(users: [UUID], clock: SimClock, random: SimRandom) {
+    init(users: [UUID], clock: SimClock, random: SimRandom, ids: SimIDs) {
         self.users = users
         self.clock = clock
         self.random = random
+        self.ids = ids
+        coupleID = ids.next()
     }
 
     var now: Date { clock.now }
@@ -161,7 +164,7 @@ final class SimServer {
         }
         guard let settings else { throw Self.fail("23514", "game settings are required") }
         game = Game(
-            id: UUID(),
+            id: ids.next(),
             state: .choosingWord,
             turnUser: user,
             turnNumber: 1,
@@ -209,7 +212,7 @@ final class SimServer {
             }
             return existing
         }
-        let id = UUID()
+        let id = ids.next()
         assets[id] = Asset(owner: user, roundID: roundID, data: data, createdAt: now)
         uploadsByReservation[reserveOperation.id] = id
         return id

@@ -192,6 +192,7 @@ final class SimRelaySocket: WidgetLiveConnection {
     private let isOnline: () -> Bool
     /// `games:create_game_live_ticket`, a request on the phone's network before every connect.
     private let fetchTicket: () async throws -> Void
+    private let sleep: (Duration) async throws -> Void
     private var socket: SimRelay.Socket?
     private var wantsConnection = false
     private var isConnecting = false
@@ -204,13 +205,15 @@ final class SimRelaySocket: WidgetLiveConnection {
         user: UUID,
         phoneName: String,
         isOnline: @escaping () -> Bool,
-        fetchTicket: @escaping () async throws -> Void
+        fetchTicket: @escaping () async throws -> Void,
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.relay = relay
         self.user = user
         self.phoneName = phoneName
         self.isOnline = isOnline
         self.fetchTicket = fetchTicket
+        self.sleep = sleep
         super.init(coupleID: UUID(), ticketProvider: { _ in nil })
     }
 
@@ -257,7 +260,7 @@ final class SimRelaySocket: WidgetLiveConnection {
             do {
                 try await fetchTicket()
                 // The socket handshake takes a moment after the ticket.
-                try await Task.sleep(for: .milliseconds(3))
+                try await sleep(.milliseconds(3))
             } catch {
                 return
             }
