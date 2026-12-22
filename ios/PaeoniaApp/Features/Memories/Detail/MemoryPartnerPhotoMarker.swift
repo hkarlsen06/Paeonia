@@ -22,9 +22,11 @@ nonisolated enum MemoryPartnerPhotoPosition: Equatable, Sendable {
         }
     }
 
-    fileprivate var alignment: Alignment {
+    /// On the same photo the face takes the top corner away from `avatarEdge`, where the partner's
+    /// floating avatar or its tab would cover it.
+    fileprivate func alignment(awayFrom avatarEdge: HorizontalEdge?) -> Alignment {
         switch self {
-        case .here: .topTrailing
+        case .here: avatarEdge == .trailing ? .topLeading : .topTrailing
         case .before: .leading
         case .after: .trailing
         }
@@ -32,7 +34,7 @@ nonisolated enum MemoryPartnerPhotoPosition: Equatable, Sendable {
 }
 
 /// The partner's face on a memory's photos while both partners have the memory open. It sits in
-/// the photo's top corner while the partner looks at the same photo, and at the edge toward their
+/// a top corner of the photo while the partner looks at the same photo, and at the edge toward their
 /// photo with a chevron while they look at another, where a tap scrolls to it. Fill the photo's
 /// frame with it.
 struct MemoryPartnerPhotoMarker: View {
@@ -42,6 +44,7 @@ struct MemoryPartnerPhotoMarker: View {
     let goToPartnerPhoto: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.callBubbleSource) private var overlay
 
     private static let faceSize: CGFloat = 28
 
@@ -50,7 +53,10 @@ struct MemoryPartnerPhotoMarker: View {
             if let position {
                 marker(position)
                     .padding(PaeoniaSpacing.space4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: position.alignment)
+                    .frame(
+                        maxWidth: .infinity, maxHeight: .infinity,
+                        alignment: position.alignment(awayFrom: overlay?.spot.edge)
+                    )
                     .transition(.opacity)
             }
         }
