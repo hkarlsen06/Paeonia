@@ -145,7 +145,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     }
 
     /// Reminders the app sends about the partner, which name them but are not something they did.
-    nonisolated private static let remindersAboutThePartner: Set<String> = ["date_reminder", "streak_reminder"]
+    nonisolated private static let remindersAboutThePartner: Set<String> = [
+        "date_reminder", "streak_reminder", "streak_save",
+    ]
 
     /// Pushes the open app already shows on every screen, so a notice would say it twice. A push about
     /// something one screen shows, such as the partner's answer, waits for `ForegroundScreen` instead.

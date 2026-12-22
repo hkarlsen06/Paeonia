@@ -124,8 +124,26 @@
     }
   }
 
+  extension SettingsViewModel {
+    /// For the paired tabs. Us offers the partner's name in notifications while the setting is off.
+    static func pairedScenario(offersPartnerName: Bool) -> SettingsViewModel {
+      SettingsViewModel(
+        preferences: DeveloperNotificationPreferences(namesPartner: !offersPartnerName),
+        authorization: DeveloperScenarioPushAuthorization(denied: false),
+        pairingService: DeveloperScenarioPairingService(mode: .failing),
+        operationProvider: DeveloperScenarioOperationProvider(),
+        storeKitService: DeveloperScenarioStoreKitService(),
+        loadAccessSnapshot: { DeveloperScenarioFixture.subscriptionSnapshot }
+      )
+    }
+  }
+
   actor DeveloperNotificationPreferences: NotificationPreferencesProviding {
-    private var preferences = NotificationPreferences()
+    private var preferences: NotificationPreferences
+
+    init(namesPartner: Bool = false) {
+      preferences = NotificationPreferences(partnerNameEnabled: namesPartner)
+    }
 
     func loadNotificationPreferences() throws -> NotificationPreferences { preferences }
 

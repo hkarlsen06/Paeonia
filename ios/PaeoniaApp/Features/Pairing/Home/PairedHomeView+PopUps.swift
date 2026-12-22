@@ -11,6 +11,7 @@ enum HomePopUpCard: CaseIterable, Hashable {
     case anniversaryRecap
     case waitingMail
     case firstSteps
+    case partnerName
     case visit
     case waitingVisitMemory
 
@@ -63,6 +64,8 @@ extension PairedHomeView {
             !(mail?.waiting.isEmpty ?? true)
         case .firstSteps:
             firstSteps != nil
+        case .partnerName:
+            offersPartnerName
         case .visit:
             switch visitCardState {
             case .prompt, .visit, .together, .togetherToday: true
@@ -116,6 +119,7 @@ extension PairedHomeView {
         case .anniversaryRecap: anniversaryRecapCard
         case .waitingMail: waitingMailCard
         case .firstSteps: firstStepsCard(inMapColumn: mapCardsColumnWidth != nil)
+        case .partnerName: partnerNameCard
         case .visit: visitCard
         case .waitingVisitMemory: waitingVisitMemoryCard
         }

@@ -305,7 +305,8 @@ struct MainTabView: View {
 
     var body: some View {
         tellingRouterTheScreen(on: runningPresence(on: openingTodaysQuestion(on: presentingSearch(
-            on: presentingTopicRounds(on: presentingDailyFlows(on: followingFirstSteps(on: tabContent)))))))
+            on: presentingTopicRounds(on: presentingDailyFlows(
+                on: followingFirstSteps(on: offeringPartnerName(on: tabContent))))))))
             // Outside the covers and sheets, so the Home drawing, the story viewer and every game
             // screen can show and take reactions.
             .environment(reactionStore)

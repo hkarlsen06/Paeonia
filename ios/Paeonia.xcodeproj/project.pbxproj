@@ -221,6 +221,11 @@
 			path = PaeoniaSiriShared;
 			sourceTree = "<group>";
 		};
+		2A2D0D112FE8000000A7BE1A /* PaeoniaNotificationShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PaeoniaNotificationShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -289,6 +294,7 @@
 				2A2D035F2FDD04D100A7BE1A /* PaeoniaNotificationService */,
 				2A2D0C052FE8000000A7BE1A /* PaeoniaSiriCalls */,
 				2A2D0C062FE8000000A7BE1A /* PaeoniaSiriShared */,
+				2A2D0D112FE8000000A7BE1A /* PaeoniaNotificationShared */,
 				2A2D036F2FDD055F00A7BE1A /* PaeoniaAppTests */,
 				2A2D037C2FDD058B00A7BE1A /* PaeoniaAppUITests */,
 				2A2D03442FDD045E00A7BE1A /* Frameworks */,
@@ -347,6 +353,7 @@
 				2A2D03492FDD045E00A7BE1A /* PaeoniaWidget */,
 				2A2D06052FE2000000A7BE1A /* PaeoniaShared */,
 				2A2D0C062FE8000000A7BE1A /* PaeoniaSiriShared */,
+				2A2D0D112FE8000000A7BE1A /* PaeoniaNotificationShared */,
 			);
 			name = PaeoniaApp;
 			packageProductDependencies = (
@@ -398,6 +405,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				2A2D035F2FDD04D100A7BE1A /* PaeoniaNotificationService */,
+				2A2D0D112FE8000000A7BE1A /* PaeoniaNotificationShared */,
 			);
 			name = PaeoniaNotificationService;
 			productName = PaeoniaNotificationService;

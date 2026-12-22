@@ -1,7 +1,8 @@
 import Foundation
 import UserNotifications
 
-/// Protected alerts arrive with generic copy and do not invoke this extension.
+/// Alerts arrive with generic copy. Only a push for someone who asked to see their partner's name
+/// invokes this extension, which puts the name in on the phone.
 /// A mutable alert from a previous build may still be in transit. Never expose
 /// its title, avatar or notification text to the Lock Screen or Siri.
 final class NotificationService: UNNotificationServiceExtension {
@@ -9,6 +10,10 @@ final class NotificationService: UNNotificationServiceExtension {
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
+        if request.content.userInfo[NotificationPartnerName.payloadKey] as? Bool == true {
+            contentHandler(Self.namingPartner(in: request.content))
+            return
+        }
         let content = UNMutableNotificationContent()
         content.title = "Paeonia"
         content.badge = request.content.badge
@@ -38,5 +43,14 @@ final class NotificationService: UNNotificationServiceExtension {
             }
         }
         contentHandler(content)
+    }
+
+    /// The server's own alert with the partner's name in it. Without a stored name it stays as it is.
+    private static func namingPartner(in content: UNNotificationContent) -> UNNotificationContent {
+        guard let name = NotificationPartnerName.read(from: NotificationPartnerName.fileURL),
+              let named = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+        named.title = NotificationPartnerName.naming(content.title, with: name)
+        named.body = NotificationPartnerName.naming(content.body, with: name)
+        return named
     }
 }

@@ -323,6 +323,7 @@ extension RootView {
             }
             .onChange(of: mayPresentProtectedContent ? viewModel.currentPartnerDisplayName : nil, initial: true) {
                 PaeoniaNotificationRouter.shared.partnerName = $1
+                if allowsSystemIntegrations { PartnerNameNotifications.shared.follow($1) }
             }
     }
 

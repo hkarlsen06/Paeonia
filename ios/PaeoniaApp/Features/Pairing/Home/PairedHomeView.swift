@@ -43,6 +43,8 @@ struct PairedHomeView: View {
     var firstSteps: HomeFirstSteps?
     var onOpenFirstStep: (HomeFirstStep) -> Void = { _ in }
     var onCloseFirstSteps: () -> Void = {}
+    /// Turns on the partner's name in notifications. Nil hides the card that offers it.
+    var onNamePartnerInNotifications: (() async -> Void)?
     var onOpenWidgetDrawing: () -> Void = {}
     /// Opens the photo screen from the button on the drawing tile.
     var onOpenWidgetPhoto: () -> Void = {}
@@ -64,6 +66,8 @@ struct PairedHomeView: View {
     /// The save day whose card this person closed, by its `saveDeadline`. A later broken
     /// streak has a new deadline, so its card shows again.
     @AppStorage("home.streakSave.dismissed") var dismissedStreakSaveDeadline: Double = 0
+    /// This person turned the partner's name in notifications on once, or closed the card.
+    @AppStorage(PartnerNameNotifications.offerAnsweredKey) var partnerNameOfferAnswered = false
     /// The next visit and the couple's list (`HomeVisitCard`). Nil hides the card.
     @Environment(VisitsViewModel.self) var visits: VisitsViewModel?
     @Environment(\.nearbyVisitExpiry) var nearbyVisitExpiry
@@ -93,8 +97,8 @@ struct PairedHomeView: View {
     @Environment(\.callPlansGateway) private var callPlansGateway
 
     private static let alertTypesSeenOnHome: Set<String> = [
-        "widget_updated", "streak_reminder", "story_posted", "date_reminder", "partner_joined", "letter_arrived",
-        "relationship_restore",
+        "widget_updated", "streak_reminder", "streak_save", "story_posted", "date_reminder", "partner_joined",
+        "letter_arrived", "relationship_restore",
     ]
 
     var body: some View {
@@ -303,6 +307,7 @@ extension PairedHomeView {
                 anniversaryRecapCard
                 waitingMailCard
                 firstStepsCard(inMapColumn: false)
+                partnerNameCard
                 visitCard
                 waitingVisitMemoryCard
                 milestoneAndWidget

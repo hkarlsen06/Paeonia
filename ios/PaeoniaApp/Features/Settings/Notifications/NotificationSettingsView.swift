@@ -126,9 +126,15 @@ struct NotificationSettingsView: View {
         }
     }
 
-    /// Applies only when iOS hides previews on the lock screen. The default keeps everything hidden.
+    /// The details switch applies only when iOS hides previews on the lock screen. Both are off by
+    /// default, which keeps everything hidden.
     private var lockScreenSection: some View {
         Section {
+            toggleRow(
+                .partnerName,
+                title: .settingsNotificationsPartnerNameTitle(partnerName),
+                subtitle: .settingsNotificationsPartnerNameSubtitle(partnerName)
+            )
             toggleRow(
                 .lockScreenDetails,
                 title: .settingsNotificationsLockScreenDetailsTitle,

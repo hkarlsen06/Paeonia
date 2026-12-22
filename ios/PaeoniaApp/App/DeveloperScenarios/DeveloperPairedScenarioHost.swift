@@ -14,6 +14,8 @@
     @State private var memoriesViewModel: MemoriesViewModel
     @State private var gamesViewModel: GamesViewModel
     @State private var visitsViewModel: VisitsViewModel
+    /// Us reads the notification settings for its card about the partner's name.
+    @State private var settingsViewModel: SettingsViewModel
     /// How far Robin has got on the selected route.
     @State private var partnerStop = 0
     /// Where `home-map-share-location` has got.
@@ -62,6 +64,7 @@
       gamesCache = gamesDependencies.cache
       _gamesViewModel = State(initialValue: GamesViewModel(dependencies: gamesDependencies))
       _visitsViewModel = State(initialValue: DeveloperVisitsFixture.model(for: scenario))
+      _settingsViewModel = State(initialValue: .pairedScenario(offersPartnerName: scenario == .homePartnerName))
       locationViewModel = Self.makeLocationViewModel(operationProvider: operationProvider)
       mapTiles = scenario == .homeMapShareLocationOutage ? DeveloperHomeMapTiles.outage.makeStatus() : nil
     }
@@ -242,7 +245,7 @@
             milestoneViewModel: milestoneViewModel,
             memoriesViewModel: memoriesViewModel,
             gamesViewModel: gamesViewModel,
-            visitsViewModel: visitsViewModel,
+            visitsViewModel: visitsViewModel, settingsViewModel: settingsViewModel,
             recapViewModel: DeveloperRecapFixture.model(for: scenario),
             homeMapTiles: mapTiles, partnerStatusModel: DeveloperPartnerStatusFixture.model(for: scenario),
             partnerPresenceModel: PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway()),

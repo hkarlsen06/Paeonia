@@ -16,14 +16,12 @@ nonisolated struct PaeoniaForegroundNotice: Equatable, Identifiable, Sendable {
 
     /// The server holds no readable name, so a partner's push says "your partner" or "partneren
     /// din". The open app puts what this person calls them in its own banner and avatar. The Lock
-    /// Screen keeps the server's words.
+    /// Screen keeps the server's words unless the person turned the name on (`PartnerNameNotifications`).
     func naming(partner name: String?) -> PaeoniaForegroundNotice {
         guard let name = name?.trimmedNonEmpty else { return self }
-        // The server's words for the partner, at the start of a sentence or inside one.
-        let partner = #/\b(?:[Yy]our partner|[Pp]artneren din)\b/#
         var named = self
-        named.title = title?.replacing(partner, with: name)
-        named.message = message.replacing(partner, with: name)
+        named.title = title.map { NotificationPartnerName.naming($0, with: name) }
+        named.message = NotificationPartnerName.naming(message, with: name)
         return named
     }
 }

@@ -33,6 +33,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let topicsCache: any TopicsCaching
     private let profilePhotoDiskCache: any ProfilePhotoImageCaching
     private let temporaryDirectory: URL
+    private let partnerNameNotifications: PartnerNameNotifications
     private let encryption: PaeoniaEncryption
     private let offlineApprovals: OfflineApprovalStore
     private let mediaUploads: EncryptedMediaUploadStore
@@ -70,6 +71,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         topicsCache: any TopicsCaching = FileTopicsCache.shared,
         profilePhotoDiskCache: any ProfilePhotoImageCaching = FileProfilePhotoImageCache.live(),
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
+        partnerNameNotifications: PartnerNameNotifications = .shared,
         encryption: PaeoniaEncryption = .shared,
         offlineApprovals: OfflineApprovalStore = .shared,
         mediaUploads: EncryptedMediaUploadStore = .shared,
@@ -106,6 +108,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.topicsCache = topicsCache
         self.profilePhotoDiskCache = profilePhotoDiskCache
         self.temporaryDirectory = temporaryDirectory
+        self.partnerNameNotifications = partnerNameNotifications
         self.encryption = encryption
         self.offlineApprovals = offlineApprovals
         self.mediaUploads = mediaUploads
@@ -138,6 +141,7 @@ extension LiveLocalPrivateContentPurger {
         if scope != .relationshipAccessHidden { await forgetPartnerContact() }
         // The call controls show the partner's name, and the purge deleted the snapshot it came from.
         LockScreenWidgetReloader.reloadControls()
+        partnerNameNotifications.forget()
         WidgetCanvasSyncService.clearPersistedState()
         // Delivered alerts name the partner and point into this relationship.
         DeliveredNotifications.clearAll()
@@ -357,6 +361,7 @@ extension LiveLocalPrivateContentPurger {
         if let containerURL = PaeoniaAppGroup.containerURL {
             urls.append(containerURL.appendingPathComponent(PaeoniaAppGroup.communicationPartnerAvatarPath))
         }
+        if let partnerName = partnerNameNotifications.file { urls.append(partnerName) }
         // The stores invalidate writers and make a first deletion attempt. Retry
         // the same directories here, including if the app quit mid-purge.
         if let drawings = gameDrawingStore as? FileGameDrawingStore {

@@ -270,6 +270,7 @@ extension MainTabView {
             firstSteps: firstSteps,
             onOpenFirstStep: openFirstStep,
             onCloseFirstSteps: closeFirstSteps,
+            onNamePartnerInNotifications: namePartnerInNotifications,
             onOpenWidgetDrawing: actions.openWidgetDrawing,
             onOpenWidgetPhoto: { isWidgetPhotoPresented = true },
             lookBack: lookBackViewModel,

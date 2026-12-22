@@ -3,7 +3,7 @@
 
   /// Home after the first day with the "Things to try together" card.
   nonisolated extension DeveloperScenario {
-    static let firstSteps: [DeveloperScenario] = [homeFirstSteps, homeFirstStepsFinished]
+    static let firstSteps: [DeveloperScenario] = [homeFirstSteps, homeFirstStepsFinished, homePartnerName]
 
     static let homeFirstSteps = DeveloperScenario(
       "home-first-steps", "Home · things to try together",
@@ -15,11 +15,17 @@
       "Every row done: the card plays its finish moment once Home shows it, then goes away", .pairing
     ) { DeveloperPairedScenarioHost(scenario: $0) }
 
+    static let homePartnerName = DeveloperScenario(
+      "home-partner-name", "Home · partner's name in notifications",
+      "The checklist is closed and iOS allows notifications: the card offers Robin's name", .pairing
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
+
     /// The saved card a first steps scenario starts with. Nil for every other scenario.
     var firstStepsProgress: HomeFirstStepsProgress? {
       switch self {
       case .homeFirstSteps: HomeFirstStepsProgress(doneSteps: [.game, .topic])
       case .homeFirstStepsFinished: HomeFirstStepsProgress(doneSteps: Set(HomeFirstStep.allCases))
+      case .homePartnerName: HomeFirstStepsProgress(isClosed: true)
       default: nil
       }
     }

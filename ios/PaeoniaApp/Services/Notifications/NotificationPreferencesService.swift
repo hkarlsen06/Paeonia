@@ -44,6 +44,9 @@ nonisolated struct NotificationPreferences: Equatable, Sendable {
     /// while iOS hides previews (`PaeoniaNotificationCategory`). The server stores it as
     /// `lock_screen_detail_level`: "descriptive" when on, "private" when off.
     var lockScreenDetailsEnabled = false
+    /// Off by default. On, this phone puts the partner's name in notifications that say "your
+    /// partner" (`PartnerNameNotifications`). The server only knows that the setting is on.
+    var partnerNameEnabled = false
     var questionTime = QuestionTimeReminder()
 }
 
@@ -61,6 +64,7 @@ nonisolated extension NotificationPreferences {
             case .dateReminders: dateRemindersEnabled
             case .letters: lettersEnabled
             case .lockScreenDetails: lockScreenDetailsEnabled
+            case .partnerName: partnerNameEnabled
             }
         }
         set {
@@ -75,6 +79,7 @@ nonisolated extension NotificationPreferences {
             case .dateReminders: dateRemindersEnabled = newValue
             case .letters: lettersEnabled = newValue
             case .lockScreenDetails: lockScreenDetailsEnabled = newValue
+            case .partnerName: partnerNameEnabled = newValue
             }
         }
     }
@@ -94,6 +99,8 @@ nonisolated enum NotificationPreferenceKind: CaseIterable, Hashable, Sendable {
     case letters
     /// Not a column: the server keeps it as `lock_screen_detail_level` and sets it with its own call.
     case lockScreenDetails
+    /// The partner's name in notifications instead of "your partner".
+    case partnerName
 
     var columnName: String {
         switch self {
@@ -117,6 +124,8 @@ nonisolated enum NotificationPreferenceKind: CaseIterable, Hashable, Sendable {
             "letters_enabled"
         case .lockScreenDetails:
             "lock_screen_detail_level"
+        case .partnerName:
+            "partner_name_enabled"
         }
     }
 }
@@ -169,11 +178,13 @@ actor ConvexNotificationPreferencesService: NotificationPreferencesProviding {
         )
     }
 
-    /// The preferences in `row`. Keeps the Lock Screen choice on the phone too, for the one
-    /// notification the phone posts itself (`CallDeclineReplyNotice`).
+    /// The preferences in `row`. Keeps two of them on the phone too: the Lock Screen choice, for the
+    /// one notification the phone posts itself (`CallDeclineReplyNotice`), and the partner's name,
+    /// for the notification extension.
     nonisolated private static func remembered(_ row: NotificationPreferencesRow) -> NotificationPreferences {
         let preferences = row.preferences
         NotificationLockScreenDetail.remember(preferences.lockScreenDetailsEnabled)
+        PartnerNameNotifications.shared.remember(preferences.partnerNameEnabled)
         return preferences
     }
 
@@ -190,6 +201,7 @@ actor ConvexNotificationPreferencesService: NotificationPreferencesProviding {
             "identity:set_notification_preference",
             args: SetNotificationPreferenceRequest(column: kind.columnName, enabled: enabled)
         )
+        if kind == .partnerName { PartnerNameNotifications.shared.remember(enabled) }
     }
 
     func setQuestionTimeReminder(_ reminder: QuestionTimeReminder) async throws {
@@ -247,6 +259,8 @@ nonisolated private struct NotificationPreferencesRow: Decodable {
     let dateRemindersEnabled: Bool
     let lettersEnabled: Bool
     let lockScreenDetailLevel: String
+    /// Missing from a backend older than the setting.
+    let partnerNameEnabled: Bool?
     let questionTimeEnabled: Bool
     let questionTimeMinutes: Int
 
@@ -262,6 +276,7 @@ nonisolated private struct NotificationPreferencesRow: Decodable {
             dateRemindersEnabled: dateRemindersEnabled,
             lettersEnabled: lettersEnabled,
             lockScreenDetailsEnabled: lockScreenDetailLevel == "descriptive",
+            partnerNameEnabled: partnerNameEnabled ?? false,
             questionTime: QuestionTimeReminder(isEnabled: questionTimeEnabled, minutes: questionTimeMinutes)
         )
     }
@@ -277,6 +292,7 @@ nonisolated private struct NotificationPreferencesRow: Decodable {
         case dateRemindersEnabled = "date_reminders_enabled"
         case lettersEnabled = "letters_enabled"
         case lockScreenDetailLevel = "lock_screen_detail_level"
+        case partnerNameEnabled = "partner_name_enabled"
         case questionTimeEnabled = "question_time_enabled"
         case questionTimeMinutes = "question_time_minutes"
     }

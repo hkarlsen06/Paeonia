@@ -35167,6 +35167,114 @@
         }
       }
     },
+    "home.partnerNameNotifications.done.message" : {
+      "comment" : "Banner text after the person turned on the partner's name in notifications. You is the last tab and Notifications is the row's name there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can change this in You, under Notifications."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan endre det i Deg, under Varsler."
+          }
+        }
+      }
+    },
+    "home.partnerNameNotifications.done.title" : {
+      "comment" : "Banner title after the person turned on the partner's name in notifications. %@ is what they call their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications now say %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varsler bruker nå navnet til %@"
+          }
+        }
+      }
+    },
+    "home.partnerNameNotifications.message" : {
+      "comment" : "Text on the Us tab card that offers to show the partner's name in notifications. The words in quotes are what a notification says now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They say “Your partner” until you turn this on. The name can then show on your lock screen."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nå står det «Partneren din». Slår du dette på, kan navnet også vises på låseskjermen."
+          }
+        }
+      }
+    },
+    "home.partnerNameNotifications.notNow" : {
+      "comment" : "Button on the Us tab card that offers the partner's name in notifications. Closes the card and changes nothing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke nå"
+          }
+        }
+      }
+    },
+    "home.partnerNameNotifications.title" : {
+      "comment" : "Title of a card on the Us tab that offers to show the partner's name in notifications. %@ is what the person calls their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say %@'s name in notifications?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du se navnet til %@ i varsler?"
+          }
+        }
+      }
+    },
+    "home.partnerNameNotifications.turnOn" : {
+      "comment" : "Button on the Us tab card. Turns on the partner's name in notifications.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på"
+          }
+        }
+      }
+    },
     "home.partnerStatus.batteryCharging" : {
       "comment" : "The partner's battery level while their phone charges. %@ is a percentage, such as 64 %.",
       "extractionState" : "manual",
@@ -57193,6 +57301,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nye svar"
+          }
+        }
+      }
+    },
+    "settings.notifications.partnerName.subtitle" : {
+      "comment" : "Explains the switch that shows the partner's name in notifications. %@ is what the person calls their partner. The words in quotes are what a notification says while the switch is off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Says %@ instead of “Your partner”. Your phone adds the name itself."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viser %@ i stedet for «Partneren din». Telefonen legger til navnet selv."
+          }
+        }
+      }
+    },
+    "settings.notifications.partnerName.title" : {
+      "comment" : "Switch in the notification settings. On, notifications show the partner's name. %@ is what the person calls their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use %@'s name"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk navnet til %@"
           }
         }
       }

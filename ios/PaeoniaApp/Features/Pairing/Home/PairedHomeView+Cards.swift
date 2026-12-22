@@ -235,6 +235,23 @@ extension PairedHomeView {
         }
     }
 
+    var offersPartnerName: Bool {
+        onNamePartnerInNotifications != nil && !partnerNameOfferAnswered
+    }
+
+    @ViewBuilder
+    var partnerNameCard: some View {
+        if offersPartnerName, let onNamePartnerInNotifications {
+            HomePartnerNameCard(
+                partnerName: partnerName,
+                onTurnOn: onNamePartnerInNotifications,
+                onNotNow: { partnerNameOfferAnswered = true }
+            )
+            .homeCardSwipesAway(.commonClose) { partnerNameOfferAnswered = true }
+            .transition(.opacity)
+        }
+    }
+
     var dailyPromptCard: some View {
         DailyPromptCard(
             state: dailyChallengeCardState,

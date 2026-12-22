@@ -61,6 +61,28 @@ extension LocalPrivacyPurgeTests {
         }
     }
 
+    @Test(arguments: everyPurgeScope)
+    func everyPurgeForgetsThePartnersNameInNotifications(scope: LocalPrivacyPurgeScope) async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "partner-name")
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let names = PartnerNameNotifications(file: file, defaults: defaults)
+        names.follow("Robin")
+        #expect(NotificationPartnerName.read(from: file) == nil)
+        names.remember(true)
+        try #require(NotificationPartnerName.read(from: file) == "Robin")
+        let fixture = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: folder.appending(path: "media"),
+            partnerNameNotifications: names)
+        #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
+        // A setting read that finishes after the purge writes nothing back.
+        names.remember(true)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
     @Test @MainActor func signingOutForgetsTheHiddenLaunchAvatar() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
