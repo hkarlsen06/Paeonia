@@ -5,7 +5,8 @@ import Synchronization
 /// signed-in person. Only what `letters:get_letters` returned is stored, so a sealed letter,
 /// or the note and photo of one not opened yet, never reach the partner's phone.
 protocol MailCaching: Actor {
-    func snapshot(ownerUserID: UUID) -> MailSnapshot
+    /// Throws when the stored letters can't be read now, as while the phone is locked.
+    func snapshot(ownerUserID: UUID) throws -> MailSnapshot
     /// The live feed's write.
     func save(_ snapshot: MailSnapshot, ownerUserID: UUID)
     /// Counts the purges of the stored letters. A change this phone started reads it first.
@@ -14,12 +15,14 @@ protocol MailCaching: Actor {
     /// hides the relationship for a while removes the letters and keeps the draft.
     var draftGeneration: Int { get }
     /// Applies a change this phone made and the server accepted. Does nothing and returns
-    /// false when a purge ran since `generation`.
+    /// false when a purge ran since `generation`, or when the stored letters can't be read.
     func update(
         ownerUserID: UUID, ifGeneration generation: Int, _ change: @Sendable (inout MailSnapshot) -> Void
     ) -> Bool
-    /// The letter being written, its photo, and the draft generation they were read in.
-    func storedDraft(ownerUserID: UUID) -> StoredLetterDraft
+    /// The letter being written, its photo, and the draft generation they were read in. Throws
+    /// when either can't be read now, as while the phone is locked. That is not "no draft", so
+    /// nothing may be saved or removed on the strength of it.
+    func storedDraft(ownerUserID: UUID) throws -> StoredLetterDraft
     /// Keeps the letter being written, or removes it with its photo when nil. Removes photo
     /// files the draft no longer names. Does nothing and returns false when drafts were purged since `generation`.
     func saveDraft(_ draft: LetterDraft?, ownerUserID: UUID, ifGeneration generation: Int) -> Bool
@@ -92,20 +95,15 @@ actor FileMailCache: MailCaching {
             .appendingPathComponent("MailCache", isDirectory: true)
     }
 
-    func snapshot(ownerUserID: UUID) -> MailSnapshot {
+    func snapshot(ownerUserID: UUID) throws -> MailSnapshot {
         syncCacheVersion()
         if let cached = cachedSnapshots[ownerUserID] {
             return cached
         }
-        do {
-            let url = lettersURL(ownerUserID)
-            let loaded = try stored(Envelope<MailSnapshot>.self, at: url, ownerUserID: ownerUserID) ?? MailSnapshot()
-            cachedSnapshots[ownerUserID] = loaded
-            return loaded
-        } catch {
-            // The phone is locked. Keeping this would hide every letter after it unlocks.
-            return MailSnapshot()
-        }
+        let url = lettersURL(ownerUserID)
+        let loaded = try stored(Envelope<MailSnapshot>.self, at: url, ownerUserID: ownerUserID) ?? MailSnapshot()
+        cachedSnapshots[ownerUserID] = loaded
+        return loaded
     }
 
     func save(_ snapshot: MailSnapshot, ownerUserID: UUID) {
@@ -121,22 +119,17 @@ actor FileMailCache: MailCaching {
         ifGeneration generation: Int,
         _ change: @Sendable (inout MailSnapshot) -> Void
     ) -> Bool {
-        guard generation == purgeGeneration else { return false }
-        var updated = snapshot(ownerUserID: ownerUserID)
+        guard generation == purgeGeneration, var updated = try? snapshot(ownerUserID: ownerUserID) else {
+            return false
+        }
         change(&updated)
         save(updated, ownerUserID: ownerUserID)
         return true
     }
 
-    /// The letter being written, for work that would delete its photo. Throws when the phone
-    /// can't read it now, such as while it is locked.
-    func savedDraft(ownerUserID: UUID) throws -> LetterDraft? {
-        try stored(Envelope<LetterDraft>.self, at: draftURL(ownerUserID), ownerUserID: ownerUserID)
-    }
-
-    func storedDraft(ownerUserID: UUID) -> StoredLetterDraft {
-        let draft = read(Envelope<LetterDraft>.self, from: draftURL(ownerUserID), ownerUserID: ownerUserID)
-        let photo = draft?.content.photo.flatMap { try? Data(contentsOf: draftPhotoURL(ownerUserID, $0.id)) }
+    func storedDraft(ownerUserID: UUID) throws -> StoredLetterDraft {
+        let draft = try stored(Envelope<LetterDraft>.self, at: draftURL(ownerUserID), ownerUserID: ownerUserID)
+        let photo = try draft?.content.photo.flatMap { try contents(of: draftPhotoURL(ownerUserID, $0.id)) }
         return StoredLetterDraft(draft: draft, photo: photo, generation: draftGeneration)
     }
 
@@ -144,7 +137,8 @@ actor FileMailCache: MailCaching {
         guard generation == draftGeneration else { return false }
         syncCacheVersion()
         if let draft {
-            write(draft, to: draftURL(ownerUserID), ownerUserID: ownerUserID)
+            // The file still holds the draft before this one, which may name another photo.
+            guard write(draft, to: draftURL(ownerUserID), ownerUserID: ownerUserID) else { return true }
         } else {
             try? FileManager.default.removeItem(at: draftURL(ownerUserID))
         }
@@ -252,18 +246,13 @@ actor FileMailCache: MailCaching {
         }
     }
 
-    private func read<Value: Decodable>(_ type: Envelope<Value>.Type, from url: URL, ownerUserID: UUID) -> Value? {
-        try? stored(type, at: url, ownerUserID: ownerUserID)
-    }
-
     /// Nil when there is no file, or one this version can't use. Throws when the file can't be
     /// read now, such as while the phone is locked.
     private func stored<Value: Decodable>(
         _ type: Envelope<Value>.Type, at url: URL, ownerUserID: UUID
     ) throws -> Value? {
-        let data: Data
-        do { data = try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
-        guard let envelope = try? decoder.decode(type, from: data),
+        guard let data = try contents(of: url),
+              let envelope = try? decoder.decode(type, from: data),
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
@@ -272,10 +261,21 @@ actor FileMailCache: MailCaching {
         return envelope.value
     }
 
-    private func write(_ value: some Codable, to url: URL, ownerUserID: UUID) {
+    /// Nil when there is no file. Throws when there is one that can't be read now.
+    private func contents(of url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    /// False when the file is as it was, as on a full disk or a locked phone.
+    @discardableResult
+    private func write(_ value: some Codable, to url: URL, ownerUserID: UUID) -> Bool {
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, value: value)
-        guard let data = try? encoder.encode(envelope) else { return }
-        try? AppStoragePrivacy.write(data, to: url, complete: true)
+        do {
+            try AppStoragePrivacy.write(encoder.encode(envelope), to: url, complete: true)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func fileName(_ ownerUserID: UUID, _ suffix: String) -> URL {

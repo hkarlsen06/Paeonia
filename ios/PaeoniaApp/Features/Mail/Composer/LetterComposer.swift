@@ -20,7 +20,9 @@ enum LetterSendOutcome: Equatable {
 /// The letter this person is writing, and its send. It is the only writer of the stored draft.
 ///
 /// The draft is read from the phone once per account and couple, and memory is the source
-/// after that, so a refresh never brings back a letter that was sent or thrown away. Every
+/// after that, so a refresh never brings back a letter that was sent or thrown away. Until that
+/// read works, which it can't while the phone is locked, no letter starts and nothing is
+/// written, so a new letter never takes the place of one the composer doesn't know about. Every
 /// change is written in the order it was made, through one chain of writes, and each write
 /// carries the draft generation the draft was read in, so a late write never lands after a
 /// privacy purge. Editing stops while a send runs.
@@ -39,7 +41,11 @@ final class LetterComposer {
     @ObservationIgnored private let cache: any MailCaching
     @ObservationIgnored private let gateway: (any MailGateway)?
     @ObservationIgnored private let operationProvider: any SyncClientOperationProviding
+    /// Nil until the stored draft was read.
     @ObservationIgnored private var session: Session?
+    @ObservationIgnored private var ownerUserID: UUID?
+    /// The last read of the stored draft failed, as while the phone is locked.
+    @ObservationIgnored private(set) var isUnread = false
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private var lastWrite: Task<Bool, Never>?
 
@@ -65,24 +71,31 @@ final class LetterComposer {
     func load(ownerUserID: UUID?) async {
         loads += 1
         let load = loads
+        self.ownerUserID = ownerUserID
         session = nil
         draft = nil
         photo = nil
         movedPastTime = false
+        isUnread = false
         guard let ownerUserID else { return }
         _ = await lastWrite?.value
-        let stored = await cache.storedDraft(ownerUserID: ownerUserID)
+        let stored = try? await cache.storedDraft(ownerUserID: ownerUserID)
         guard load == loads else { return }
+        isUnread = stored == nil
+        guard let stored else { return }
         session = Session(ownerUserID: ownerUserID, generation: stored.generation, load: load)
         draft = stored.draft
         photo = stored.photo
     }
 
-    /// Reads the draft again when drafts were purged since it was read, as when the couple
-    /// changed just before a leave purge ran.
-    func reloadIfPurged() async {
-        guard let session, await cache.draftGeneration != session.generation, self.session == session else { return }
-        await load(ownerUserID: session.ownerUserID)
+    /// Reads the draft again when it could not be read, or when drafts were purged since it was
+    /// read, as when the couple changed just before a leave purge ran.
+    func reloadIfNeeded() async {
+        if let session {
+            guard await cache.draftGeneration != session.generation, self.session == session else { return }
+        }
+        guard let ownerUserID else { return }
+        await load(ownerUserID: ownerUserID)
     }
 
     // MARK: Writing
@@ -90,11 +103,13 @@ final class LetterComposer {
     /// Starts a letter on `template`, or moves the one being written onto it. A note the
     /// author changed stays, otherwise the new card's first line replaces the old one. A time
     /// the author did not pick goes back to now, and the delivery step sets the new card's.
-    func choose(_ template: LetterTemplate) {
-        guard !isSending else { return }
+    /// False while a send runs, or before the stored draft was read.
+    @discardableResult
+    func choose(_ template: LetterTemplate) -> Bool {
+        guard !isSending, session != nil else { return false }
         guard var current = draft else {
             startDraft(LetterDraft(content: LetterContent(templateKey: template.key, body: template.startingBody)))
-            return
+            return true
         }
         let previous = LetterTemplate(current.content.templateKey)
         if current.content.trimmedBody.isEmpty || current.content.body == previous.startingBody {
@@ -103,6 +118,7 @@ final class LetterComposer {
         current.content.templateKey = template.key
         if !current.deliveryIsChosen { current.content.delivery = .now }
         change(current)
+        return true
     }
 
     func updateBody(_ body: String) {

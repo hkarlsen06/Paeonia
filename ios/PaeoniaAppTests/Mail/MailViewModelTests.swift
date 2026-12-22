@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import PaeoniaApp
 
 /// The Mail view model with the real file cache in a temporary folder and a fake server.
@@ -197,29 +198,6 @@ struct MailViewModelTests {
         #expect(await evictions.ids == [photo])
     }
 
-    @Test func lettersThatCouldNotBeReadWhileLockedShowOnceTheyCan() async throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let photo = UUID()
-        let saved = MailSnapshot(received: page([letter(.opened, photo: photo, hoursAgo: 2)], hasMore: false))
-        let writer = FileMailCache(directoryURL: directory)
-        await writer.save(saved, ownerUserID: me)
-        #expect(await writer.trackPhotos([photo], ownerUserID: me).isEmpty)
-        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        func setPermissions(_ mode: Int) throws {
-            for file in files {
-                try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path)
-            }
-        }
-
-        try setPermissions(0)
-        let reader = FileMailCache(directoryURL: directory)
-        #expect(await reader.snapshot(ownerUserID: me) == MailSnapshot())
-        #expect(await reader.trackPhotos([photo], ownerUserID: me).isEmpty)
-        try setPermissions(0o600)
-        #expect(await reader.snapshot(ownerUserID: me) == saved)
-        #expect(await reader.trackPhotos([], ownerUserID: me) == [photo])
-    }
-
     @Test func aDraftReadJustBeforeALeavePurgeLeavesMemoryWithIt() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = FileMailCache(directoryURL: directory)
@@ -369,5 +347,70 @@ extension MailViewModelTests {
         await read.value
         #expect(mail.deliveryOptions == nil)
         #expect(mail.deliveryOptionsFailure == nil)
+    }
+}
+
+// MARK: A locked phone
+
+extension MailViewModelTests {
+    /// File modes stand in for the lock, which makes these files unreadable the same way.
+    private func setFileModes(_ mode: Int) throws {
+        for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path)
+        }
+    }
+
+    @Test func lettersThatCouldNotBeReadWhileLockedShowOnceTheyCan() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photo = UUID()
+        let saved = MailSnapshot(received: page([letter(.opened, photo: photo, hoursAgo: 2)], hasMore: false))
+        let writer = FileMailCache(directoryURL: directory)
+        await writer.save(saved, ownerUserID: me)
+        #expect(await writer.trackPhotos([photo], ownerUserID: me).isEmpty)
+
+        try setFileModes(0)
+        let reader = FileMailCache(directoryURL: directory)
+        await #expect(throws: (any Error).self) { try await reader.snapshot(ownerUserID: me) }
+        #expect(await reader.trackPhotos([photo], ownerUserID: me).isEmpty)
+        try setFileModes(0o600)
+        #expect(try await reader.snapshot(ownerUserID: me) == saved)
+        #expect(await reader.trackPhotos([], ownerUserID: me) == [photo])
+    }
+
+    @Test func lettersAndTheUnsentOneSurviveALockedPhoneAndComeBackOnUnlock() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photo = LetterPhoto(id: UUID(), mimeType: "image/jpeg", fileExtension: "jpg", width: 4, height: 3)
+        var content = LetterContent(templateKey: .missYou, body: "Half a letter")
+        content.photo = photo
+        let unsent = LetterDraft(content: content)
+        let received = letter(.opened, hoursAgo: 2)
+        let writer = FileMailCache(directoryURL: directory)
+        await writer.save(MailSnapshot(received: page([received], hasMore: false)), ownerUserID: me)
+        #expect(await writer.saveDraftPhoto(Data("photo".utf8), id: photo.id, ownerUserID: me, ifGeneration: 0))
+        #expect(await writer.saveDraft(unsent, ownerUserID: me, ifGeneration: 0))
+
+        try setFileModes(0)
+        let mail = await mail(Server(), Evictions())
+        let center = NotificationCenter()
+        let observing = Task { await mail.observeUnlocks(in: center) }
+        defer { observing.cancel() }
+        #expect(mail.received.isEmpty)
+        #expect(mail.composer.draft == nil)
+        // A new letter would take the place of the one on the phone.
+        #expect(!mail.composer.choose(LetterTemplate(.birthday)))
+        #expect(await !mail.readDraft(thenChoose: LetterTemplate(.birthday)))
+        #expect(mail.notice?.error == .openFailed)
+        mail.composer.updateBody("A new letter")
+        _ = await mail.composer.send(coupleID: UUID())
+
+        try setFileModes(0o600)
+        // Posted until it is heard, since the observer starts on its own time.
+        try await waitFor {
+            center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+            return mail.composer.draft != nil
+        }
+        #expect(mail.received.map(\.id) == [received.id])
+        #expect(mail.composer.draft == unsent)
+        #expect(mail.composer.photo == Data("photo".utf8))
     }
 }

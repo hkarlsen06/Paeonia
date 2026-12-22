@@ -205,7 +205,7 @@ private nonisolated struct EncryptedUploadSweep {
         }
         if unused.contains(where: { $0.purpose == "letter_image" }) {
             do {
-                let draft = try await FileMailCache.shared.savedDraft(ownerUserID: owner)
+                let draft = try await FileMailCache.shared.storedDraft(ownerUserID: owner).draft
                 if let reservation = draft?.pendingSend?.operations.reserve.id { keep(reservation: reservation) }
             } catch {
                 // The letter waiting to be sent may need any of them.

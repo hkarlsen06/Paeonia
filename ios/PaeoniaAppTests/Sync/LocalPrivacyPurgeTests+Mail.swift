@@ -27,17 +27,17 @@ extension LocalPrivacyPurgeTests {
 
         #expect(await fixture.purger.purge(ownerUserID: owner, scope: scope) == .completed)
 
-        #expect(await mail.snapshot(ownerUserID: owner) == MailSnapshot())
+        #expect(try await mail.snapshot(ownerUserID: owner) == MailSnapshot())
         if scope == .relationshipAccessHidden {
-            #expect(await mail.storedDraft(ownerUserID: owner).draft == draft)
-            #expect(await mail.storedDraft(ownerUserID: owner).photo == Data("unsent photo".utf8))
+            #expect(try await mail.storedDraft(ownerUserID: owner).draft == draft)
+            #expect(try await mail.storedDraft(ownerUserID: owner).photo == Data("unsent photo".utf8))
         } else {
-            let stored = await mail.storedDraft(ownerUserID: owner)
+            let stored = try await mail.storedDraft(ownerUserID: owner)
             #expect(stored.draft == nil)
             #expect(stored.photo == nil)
             // A write made from the draft read before the purge does not bring it back.
             #expect(await !mail.saveDraft(draft, ownerUserID: owner, ifGeneration: 0))
-            #expect(await mail.storedDraft(ownerUserID: owner).draft == nil)
+            #expect(try await mail.storedDraft(ownerUserID: owner).draft == nil)
         }
     }
 }

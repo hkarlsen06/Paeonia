@@ -218,7 +218,7 @@ struct LetterComposerTests {
         composer.updateBody("Written after it")
         await composer.load(ownerUserID: owner)
         #expect(composer.draft == nil)
-        #expect(await cache.storedDraft(ownerUserID: owner).draft == nil)
+        #expect(try await cache.storedDraft(ownerUserID: owner).draft == nil)
 
         composer.choose(LetterTemplate(.thankYou))
         composer.updateBody("Thank you")

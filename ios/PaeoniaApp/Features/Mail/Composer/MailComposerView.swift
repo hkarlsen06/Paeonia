@@ -158,8 +158,11 @@ struct MailComposerView: View {
         switch step {
         case .template:
             MailTemplatePicker(selected: composer.draft?.content.templateKey) { template in
-                composer.choose(template)
-                step = .note
+                if composer.choose(template) {
+                    step = .note
+                } else {
+                    Task { if await mail.readDraft(thenChoose: template) { step = .note } }
+                }
             }
         case .note:
             MailNoteEditor(

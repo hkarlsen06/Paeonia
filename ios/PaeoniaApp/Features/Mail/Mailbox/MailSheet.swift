@@ -21,6 +21,7 @@ extension View {
             await mail.configure(ownerUserID: ownerUserID, coupleID: coupleID)
             await mail.observeStoreChanges()
         }
+        .task { await mail.observeUnlocks() }
         .onChange(of: coupleID) { _, coupleID in
             Task { await mail.updateCoupleID(coupleID) }
         }

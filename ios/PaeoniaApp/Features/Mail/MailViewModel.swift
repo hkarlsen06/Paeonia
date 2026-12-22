@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 #if DEBUG
 import OSLog
 #endif
@@ -59,6 +60,8 @@ final class MailViewModel {
     @ObservationIgnored private var ownerUserID: UUID?
     @ObservationIgnored private var coupleID: UUID?
     @ObservationIgnored private var reloadGeneration = 0
+    /// The last read of the stored letters failed, as while the phone is locked.
+    @ObservationIgnored private var lettersAreUnread = false
     @ObservationIgnored private var deliveryReadID: UUID?
     /// A letter a push or link asked for before this phone had it. It opens when it arrives.
     @ObservationIgnored private var pendingLetterID: UUID?
@@ -151,8 +154,29 @@ final class MailViewModel {
         }
     }
 
-    /// Reads the cache again. The letter being written is the composer's, which reads it again
-    /// only after a purge.
+    /// iOS can start the app on a locked phone, such as for a push, where the stored letters and
+    /// the letter being written can't be read. Reads them once they can be.
+    func observeUnlocks(in center: NotificationCenter = .default) async {
+        await withTaskGroup { group in
+            for name in [
+                UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification,
+            ] {
+                group.addTask { [weak self] in
+                    for await _ in center.notifications(named: name).map({ _ in }) {
+                        await self?.reloadIfUnread()
+                    }
+                }
+            }
+        }
+    }
+
+    private func reloadIfUnread() async {
+        guard lettersAreUnread || composer.isUnread else { return }
+        await reload()
+    }
+
+    /// Reads the cache again. Letters that can't be read now stay as they are shown. The letter
+    /// being written is the composer's, which reads it again only when it has to.
     func reload() async {
         reloadGeneration &+= 1
         let generation = reloadGeneration
@@ -161,13 +185,17 @@ final class MailViewModel {
             lists = [:]
             return
         }
-        let stored = await cache.snapshot(ownerUserID: ownerUserID)
+        let read = try? await cache.snapshot(ownerUserID: ownerUserID)
         guard generation == reloadGeneration, self.ownerUserID == ownerUserID else { return }
-        snapshot = stored
-        for tab in Array(lists.keys) {
-            lists[tab] = MailTimeline.merged(stored[tab], keeping: lists[tab] ?? stored[tab], in: tab)
+        lettersAreUnread = read == nil
+        if let read {
+            snapshot = read
+            for tab in Array(lists.keys) {
+                lists[tab] = MailTimeline.merged(read[tab], keeping: lists[tab] ?? read[tab], in: tab)
+            }
         }
-        await composer.reloadIfPurged()
+        await composer.reloadIfNeeded()
+        guard let stored = read else { return }
         if case .sentWithoutLastChanges = composer.forgetSent(stored.sent.letters) { post(.changesNotAdded) }
         if case let .notChanged(error) = composer.settleChange(stored.sent.letters) { post(error) }
         if let pendingLetterID, letter(id: pendingLetterID) != nil, presentation != nil {
@@ -435,13 +463,29 @@ extension MailViewModel {
         return draft.changing != nil && draft.keepsMeeting
     }
 
+    /// Starts a letter on `template` when the stored one could not be read before. False when
+    /// there turns out to be one, which the composer goes on with, or when it still can't be
+    /// read, and the person is told.
+    func readDraft(thenChoose template: LetterTemplate) async -> Bool {
+        await composer.reloadIfNeeded()
+        if composer.isUnread {
+            post(.openFailed)
+            return false
+        }
+        return composer.draft == nil && composer.choose(template)
+    }
+
     /// Opens the composer on a change to `letter`, which this person sent and which has not
-    /// arrived. False while another letter is being written, which stays as it is, and the
-    /// person is told.
+    /// arrived. False while another letter is being written, which stays as it is, or while the
+    /// stored draft can't be read, and the person is told.
     func change(_ letter: Letter) -> Bool {
         guard letter.authorUserID == ownerUserID, letter.state == .sealed else { return false }
         if composer.startChange(of: letter) { return true }
         if composer.draft != nil { post(.finishOtherLetterFirst) }
+        if composer.isUnread {
+            post(.openFailed)
+            Task { await composer.reloadIfNeeded() }
+        }
         return false
     }
 
