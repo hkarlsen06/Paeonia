@@ -579,10 +579,14 @@ export const purge_deleted_user_invites = internalMutation({
 /**
  * Deletes up to a page of a deleted account's rows, from `step` of `DELETED_USER_ROWS` on, and runs
  * again a second later from the step it stopped in. Each step reads only rows still there.
+ * It does nothing for an account whose deletion has not completed, because without its device keys a
+ * person could never read their history again.
  */
 export const purge_deleted_user_rows = internalMutation({
   args: { user_id: v.string(), step: v.number() },
   handler: async (ctx, args) => {
+    const job = await ctx.db.query("account_deletion_jobs").withIndex("by_user_id", (q) => q.eq("user_id", args.user_id)).first();
+    if (job?.status !== "completed") return;
     let left = DELETION_PAGE_SIZE;
     for (let step = args.step; step < DELETED_USER_ROWS.length; step += 1) {
       const rows = await DELETED_USER_ROWS[step](ctx, args.user_id, left);
@@ -760,9 +764,10 @@ export const delete_auth_user = internalAction({
 /**
  * Queues again the Clerk deletes and media purges of unfinished account deletions and the queued
  * PostHog deletes, because a restore drops every queued job and nothing else would run them.
- * Then it checks every file for the other deletions (`media:recheck_files_after_restore`), and
- * starts the sweep of files without a row again from the oldest one: an imported file keeps its
- * creation time, so one the sweep had passed would stay.
+ * Then it queues the record cleanups the restore dropped (`restore:resume_record_cleanups`) and
+ * checks every file for the other deletions (`media:recheck_files_after_restore`). It also starts
+ * the sweep of files without a row again from the oldest one: an imported file keeps its creation
+ * time, so one the sweep had passed would stay.
  * Running it when the jobs still exist sends a repeat request at worst: all are safe to repeat.
  */
 export const requeue_after_restore = internalMutation({
@@ -784,6 +789,7 @@ export const requeue_after_restore = internalMutation({
       .withIndex("by_status_updated_at", (q) => q.eq("status", "queued"))
       .collect();
     for (const row of analyticsDeletions) await enqueueAnalyticsDeletion(ctx, row.distinct_id);
+    await ctx.scheduler.runAfter(0, internal.restore.resume_record_cleanups, { step: 0, cursor: null });
     await ctx.scheduler.runAfter(0, internal.media.recheck_files_after_restore, { cursor: null, queued: 0 });
     const sweep = await ctx.db.query("media_sweep_progress").unique();
     if (sweep) await ctx.db.patch(sweep._id, { scan_from: 0 });

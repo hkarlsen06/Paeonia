@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { paired, provision } from "./encryptionTrust.testing";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { op, setMediaEnv } from "./media.testing";
@@ -10,11 +11,13 @@ import { createCouple, newTest, type TestConvex, type TestCouple } from "./test.
 
 beforeEach(() => {
   setMediaEnv();
+  vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-restore-only");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-10T12:00:00.000Z"));
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 const HOUR = 3_600_000;
@@ -223,6 +226,204 @@ describe("files of content deleted before a backup", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     await runFileJobs(t, 2);
     expect(await storedFiles(t)).toEqual([chat.files[0]]);
+  });
+});
+
+const addReaction = (ctx: MutationCtx, userId: string, coupleId: string, kind: Doc<"reactions">["target_kind"], targetId: string) =>
+  ctx.db.insert("reactions", {
+    target_kind: kind, target_id: targetId, couple_id: coupleId, user_id: userId, emoji: "p1.sealed",
+    created_at: nowIso(), updated_at: nowIso(),
+  });
+
+describe("records of content deleted before a backup", () => {
+  test("a deleted account loses its records and nobody else does, device keys least of all", async () => {
+    const { t: before, alice, bob, coupleId } = await paired();
+    const carol = await provision(before);
+    const dave = await provision(before);
+    const everyone = [alice, bob, carol, dave];
+    await before.run(async (ctx) => {
+      // More than one page, so the device keys are in a later one.
+      for (let index = 0; index < 600; index += 1) await addReaction(ctx, alice.userId, coupleId, "daily_answer", newUuid());
+      for (const { userId } of everyone) {
+        await addReaction(ctx, userId, coupleId, "daily_answer", newUuid());
+        await ctx.db.insert("favorites", {
+          couple_id: coupleId, user_id: userId, kind: "daily_answer", target_id: newUuid(), ordinal: 1, created_at: nowIso(),
+        });
+        await ctx.db.insert("client_operations", {
+          id: newUuid(), user_id: userId, client_operation_id: newUuid(), client_id: newUuid(), client_sequence: 1,
+          local_created_at: nowIso(), operation_kind: "fixture", idempotency_scope: "fixture", request_hash: "fixture",
+          status: "failed_terminal", attempt_count: 1, last_attempt_at: nowIso(), created_at: nowIso(), updated_at: nowIso(),
+        });
+        await ctx.db.insert("notification_outbox", {
+          id: newUuid(), recipient_user_id: userId, target_device_id: newUuid(), push_token_hash: "fixture",
+          apns_environment: "sandbox", kind: "date_reminder", payload_version: 1, redaction_level: "generic", payload: {},
+          apns_push_type: "alert", scheduled_for: nowIso(), sent_at: nowIso(), created_at: nowIso(),
+        });
+      }
+      for (let index = 0; index < 70; index += 1) {
+        await ctx.db.insert("pairing_invites", {
+          id: newUuid(), created_by_user_id: alice.userId, status: "expired", expires_at: nowIso(), created_at: nowIso(), updated_at: nowIso(),
+        });
+      }
+    });
+    const begin = async (subject: string) => {
+      await before.mutation(internal.accountDeletion.begin_account_deletion, { clerk_user_id: subject });
+      return before.run(async (ctx) => (await ctx.db.query("account_deletion_jobs").order("desc").first())!);
+    };
+    const finished = await begin(alice.subject);
+    await before.mutation(internal.accountDeletion.mark_account_deletion_completed, { p_job_id: finished.id });
+    // Clerk has not deleted this one, and an operator has to look at it.
+    const stuck = await begin(dave.subject);
+    await before.run((ctx) => ctx.db.patch(stuck._id, { status: "attention_required" }));
+
+    const recordsOf = (backend: TestConvex, userId: string) => backend.run(async (ctx) => ({
+      devices: (await ctx.db.query("encryption_devices").withIndex("by_user_id", (q) => q.eq("user_id", userId)).collect()).length,
+      accounts: (await ctx.db.query("encryption_accounts").withIndex("by_user_current", (q) => q.eq("user_id", userId)).collect()).length,
+      reactions: (await ctx.db.query("reactions").withIndex("by_user_id", (q) => q.eq("user_id", userId)).collect()).length,
+      favorites: (await ctx.db.query("favorites").withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId)).collect()).length,
+      operations: (await ctx.db.query("client_operations").withIndex("by_user_id_created_at", (q) => q.eq("user_id", userId)).collect())
+        .filter((row) => row.operation_kind === "fixture").length,
+      invites: (await ctx.db.query("pairing_invites").collect()).filter((row) => row.created_by_user_id === userId && row.status === "expired").length,
+      pushes: (await ctx.db.query("notification_outbox").collect())
+        .filter((row) => row.recipient_user_id === userId && row.push_token_hash === "fixture").length,
+    }));
+    const t = await restored(before, { enforceLimits: true });
+    const all = { devices: 1, accounts: 1, reactions: 1, favorites: 1, operations: 1, invites: 0, pushes: 1 };
+    const none = { devices: 0, accounts: 0, reactions: 0, favorites: 0, operations: 0, invites: 0, pushes: 0 };
+    expect((await recordsOf(t, alice.userId)).devices).toBe(1);
+    for (let run = 0; run < 2; run += 1) {
+      await requeue(t);
+      expect(await recordsOf(t, alice.userId)).toEqual(none);
+      expect(await recordsOf(t, bob.userId)).toEqual(all);
+      expect(await recordsOf(t, carol.userId)).toEqual(all);
+      // Everything goes once Clerk has deleted the account. Only the push history goes before that.
+      expect(await recordsOf(t, dave.userId)).toEqual({ ...all, pushes: 0 });
+    }
+    // Asked by mistake about an account that is not deleted, the purge leaves its keys alone.
+    for (const user of [bob, carol, dave]) {
+      await t.mutation(internal.accountDeletion.purge_deleted_user_rows, { user_id: user.userId, step: 0 });
+      expect(await recordsOf(t, user.userId)).toMatchObject({ devices: 1, accounts: 1, reactions: 1, favorites: 1 });
+    }
+  });
+
+  test("reactions in a deleted chat go, and reactions people can still see stay", async () => {
+    const before = newTest();
+    const couple = await createCouple(before);
+    const { first, second, coupleId } = couple;
+    const react = async (ctx: MutationCtx, messages: string[]) => {
+      for (const id of messages) for (const user of [first, second]) await addReaction(ctx, user.userId, coupleId, "thread_message", id);
+    };
+    const seeded = await before.run(async (ctx) => {
+      const memory = await addMemory(ctx, couple, 1);
+      const chat = await addChat(ctx, couple, "memory", 70);
+      await ctx.db.insert("memory_threads", { memory_id: memory.id, thread_id: chat.id, created_at: nowIso() });
+      const keptMemory = await addMemory(ctx, couple, 1);
+      const keptChat = await addChat(ctx, couple, "memory", 3);
+      await ctx.db.insert("memory_threads", { memory_id: keptMemory.id, thread_id: keptChat.id, created_at: nowIso() });
+      const coupleChat = await addChat(ctx, couple, "couple", 3);
+      for (const messages of [chat.messages, keptChat.messages, coupleChat.messages]) await react(ctx, messages);
+      await addReaction(ctx, second.userId, coupleId, "memory", keptMemory.id);
+      return { memory, kept: [...keptChat.messages, ...coupleChat.messages].flatMap((id) => [id, id]).concat(keptMemory.id).sort() };
+    });
+    await first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: seeded.memory.id, p_expected_revision: 1 });
+    const t = await restored(before, { enforceLimits: true });
+    const targets = () => t.run(async (ctx) => (await ctx.db.query("reactions").collect()).map((row) => row.target_id).sort());
+    expect(await targets()).toHaveLength(seeded.kept.length + 2 * 62);
+    await requeue(t);
+    expect(await targets()).toEqual(seeded.kept);
+    await requeue(t);
+    expect(await targets()).toEqual(seeded.kept);
+  });
+
+  test("replaced history keys go, and the ones an account uses or may still accept stay", async () => {
+    const { t: before, alice, bob, coupleId } = await paired();
+    const grants = { replaced: newUuid(), history: newUuid(), update: newUuid(), waiting: newUuid(), partner: newUuid() };
+    await before.run(async (ctx) => {
+      const addPages = async (userId: string, grant: string, count: number, expiresAt?: string) => {
+        for (let page = 0; page < count; page += 1) {
+          await ctx.db.insert("encryption_history_pages", {
+            user_id: userId, couple_id: coupleId, request_id: newUuid(), grant_id: grant, page, packet: "sealed", expires_at: expiresAt,
+          });
+        }
+      };
+      await addPages(alice.userId, grants.replaced, 90);
+      await addPages(alice.userId, grants.history, 45);
+      await addPages(alice.userId, grants.update, 2);
+      await addPages(alice.userId, grants.waiting, 2, new Date(Date.now() + 365 * DAY).toISOString());
+      await addPages(bob.userId, grants.partner, 2);
+      const account = (userId: string) => ctx.db.query("encryption_accounts").withIndex("by_user_current", (q) => q.eq("user_id", userId)).unique();
+      await ctx.db.patch((await account(alice.userId))!._id, {
+        history_id: grants.history, history_update: { couple_id: coupleId, grant_id: grants.update, receipt: "sealed" },
+      });
+      await ctx.db.patch((await account(bob.userId))!._id, { history_id: grants.partner });
+    });
+    const t = await restored(before, { enforceLimits: true });
+    const pages = (grant: string) =>
+      t.run(async (ctx) => (await ctx.db.query("encryption_history_pages").withIndex("by_grant_page", (q) => q.eq("grant_id", grant)).collect()).length);
+    for (let run = 0; run < 2; run += 1) {
+      await requeue(t);
+      expect(await Promise.all(Object.values(grants).map(pages))).toEqual([0, 45, 2, 2, 2]);
+    }
+  });
+
+  test("a code choice, a typed invitation and a one-off call plan go when their time comes, not before", async () => {
+    const before = newTest();
+    const { first, coupleId } = await createCouple(before);
+    const inviteId = newUuid();
+    const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+    await before.run(async (ctx) => {
+      await ctx.db.insert("partner_check_choices", {
+        couple_id: coupleId, scope: "a", id: newUuid(), device_id: newUuid(), archive_id: newUuid(), partner_archive_id: newUuid(),
+        sealed: "sealed", expires_at: soon,
+      });
+      await ctx.db.insert("pairing_invites", {
+        id: inviteId, created_by_user_id: first.userId, status: "accepted", expires_at: soon, created_at: nowIso(), updated_at: nowIso(),
+      });
+      await ctx.db.insert("typed_invite_locators", { invite_id: inviteId, code_hash: "locator", slot: { id: newUuid(), device_id: newUuid() } });
+      await ctx.db.insert("pairing_invite_secrets", {
+        invite_id: inviteId, code_hash: "secret", created_at: nowIso(),
+        private_pair: {
+          couple_id: coupleId, inviter_archive_id: newUuid(), joiner_archive_id: newUuid(),
+          typed: { id: newUuid(), inviter_device_id: newUuid(), offer: "offer" },
+        },
+      });
+    });
+    await before.run(async (ctx) => {
+      const plan = {
+        couple_id: coupleId, local_time: "14:00", time_zone_id: "UTC", skipped_dates: [], revision: 3,
+        created_by_user_id: first.userId, saved_by_user_id: first.userId, created_at: nowIso(), updated_at: nowIso(),
+      };
+      // The first plan's reminder went out before the backup, which left only its removal.
+      await ctx.db.insert("call_plans", { ...plan, id: newUuid(), repeat: "once", date: "2026-10-10", last_occurrence_at: "2026-10-10T14:00:00.000Z" });
+      await ctx.db.insert("call_plans", { ...plan, id: newUuid(), repeat: "once", date: "2026-10-12", next_at: "2026-10-12T14:00:00.000Z" });
+      await ctx.db.insert("call_plans", { ...plan, id: newUuid(), repeat: "weekly", weekday: 1, next_at: "2026-10-12T14:00:00.000Z" });
+    });
+    const t = await restored(before, { enforceLimits: true });
+    const left = () => t.run(async (ctx) => ({
+      choices: (await ctx.db.query("partner_check_choices").collect()).length,
+      slots: (await ctx.db.query("typed_invite_locators").collect()).filter((row) => row.slot).length,
+      exchanges: (await ctx.db.query("pairing_invite_secrets").collect()).filter((row) => row.private_pair?.typed).length,
+      plans: (await ctx.db.query("call_plans").collect()).map((row) => row.date ?? row.repeat).sort(),
+    }));
+    const pass = async (ms: number) => {
+      for (let step = 0; step < 10; step += 1) {
+        vi.advanceTimersByTime(ms / 10);
+        await t.finishInProgressScheduledFunctions();
+      }
+    };
+    for (let run = 0; run < 2; run += 1) {
+      await t.mutation(internal.accountDeletion.requeue_after_restore, {});
+      await pass(60_000);
+      expect(await left()).toEqual({ choices: 1, slots: 1, exchanges: 1, plans: ["2026-10-10", "2026-10-12", "weekly"] });
+    }
+    await pass(10 * 60_000);
+    expect(await left()).toEqual({ choices: 0, slots: 0, exchanges: 0, plans: ["2026-10-10", "2026-10-12", "weekly"] });
+    await pass(5 * HOUR);
+    expect((await left()).plans).toEqual(["2026-10-12", "weekly"]);
+    await pass(3 * DAY);
+    expect((await left()).plans).toEqual(["weekly"]);
+    // Both invitation rows stay until retention deletes the invitation, so its code is never given out again.
+    expect(await t.run((ctx) => ctx.db.query("typed_invite_locators").collect())).toHaveLength(1);
   });
 });
 

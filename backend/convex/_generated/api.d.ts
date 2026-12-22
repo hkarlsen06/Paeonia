@@ -228,6 +228,7 @@ import type * as recap from "../recap.js";
 import type * as relationship from "../relationship.js";
 import type * as relationshipJobs from "../relationshipJobs.js";
 import type * as reports from "../reports.js";
+import type * as restore from "../restore.js";
 import type * as retention from "../retention.js";
 import type * as storekit from "../storekit.js";
 import type * as storekitNode from "../storekitNode.js";
@@ -471,6 +472,7 @@ declare const fullApi: ApiFromModules<{
   relationship: typeof relationship;
   relationshipJobs: typeof relationshipJobs;
   reports: typeof reports;
+  restore: typeof restore;
   retention: typeof retention;
   storekit: typeof storekit;
   storekitNode: typeof storekitNode;
