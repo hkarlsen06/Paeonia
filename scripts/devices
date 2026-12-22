@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Drives the developer's own iPhone and iPad, and the spare DevPhone, each on
 # its own, for anything a real device shows better than a simulator.
-# docs/ios/devices.md says who each is signed in as, when to use them
-# and what to leave alone.
+# docs/ios/devices.md says when to use them and what to leave alone.
 #
 #   scripts/devices status                       which device is connected, and who holds it
 #   scripts/devices install [--release-build|--full-release-build] [<device>...]

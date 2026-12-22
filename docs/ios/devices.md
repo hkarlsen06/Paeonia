@@ -2,9 +2,9 @@
 
 `scripts/devices --help` lists the commands. This guide says when to use the devices and what to leave alone.
 
-The iPhone (Cold Harbor) is signed in as Hjalmar and the DevPhone 18 Pro (`devphone`) as tore, the two partners of one couple on `api.paeonia.no` (2026-12-03). Both show the app in Norwegian. The iPad is Allentown. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Deg" (You).
+The iPhone is Cold Harbor, the iPad is Allentown and the DevPhone 18 Pro is `devphone`. The app is in Norwegian. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Deg" (You).
 
-Use a device for anything it shows better than a simulator: the real app with real data, iPad hardware, performance and smoothness, the camera, haptics, sound, widgets, pushes, background work, calls, screen sharing and Picture in Picture. The developer prefers a device for these (2026-11-17). If your change needs a device that `scripts/devices status` does not show, ask the developer to connect it and say what you will test. Calls need both. Keep developer scenarios and UI tests on the simulator, because they need fixture data.
+Use a device for anything it shows better than a simulator: the real app with real data, iPad hardware, performance and smoothness, the camera, haptics, sound, widgets, pushes, background work, calls, screen sharing and Picture in Picture. The developer prefers a device for these (2026-11-17). If your change needs a device that `scripts/devices status` does not show, ask the developer to connect it and say what you will test. Calls need two devices. Keep developer scenarios and UI tests on the simulator, because they need fixture data.
 
 ## Rules
 
