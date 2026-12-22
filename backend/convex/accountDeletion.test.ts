@@ -1190,9 +1190,18 @@ describe("after a restore", () => {
     const { first, second } = await createCouple(before);
     await second.as.mutation(api.analytics.set_usage_sharing, { p_shares: true, p_notice: "2026-10-17" });
     await second.as.mutation(api.analytics.set_usage_sharing, { p_shares: false, p_notice: "2026-10-17" });
+    await before.run((ctx) => ctx.db.insert("media_assets", {
+      id: newUuid(), owner_user_id: first.userId, reserved_parent_kind: "profile_photo", reserved_parent_id: first.userId,
+      reserved_by_client_operation_id: newUuid(), bucket: "profile-photos", storage_path: newUuid(), media_type: "image",
+      upload_purpose: "profile_photo", expected_media_type: "image", expected_bucket: "profile-photos",
+      upload_status: "failed", upload_expires_at: "2026-10-17T00:00:00.000Z", moderation_status: "visible",
+      storage_delete_status: "none", storage_delete_attempts: 0,
+      created_at: "2026-10-17T00:00:00.000Z", updated_at: "2026-10-17T00:00:00.000Z",
+    }));
     await first.as.mutation(api.identity.request_account_deletion, {});
 
     const t = await restored(before);
+    const media = () => t.run(async (ctx) => (await ctx.db.query("media_assets").first())!.storage_delete_status);
     const calls = stubNetwork({ noAppleAccount: true });
     const state = () =>
       t.run(async (ctx) => ({
@@ -1203,6 +1212,7 @@ describe("after a restore", () => {
     // Without the step, nothing runs them.
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await state()).toEqual({ job: "ready_for_auth_delete", analytics: [second.userId] });
+    expect(await media()).toBe("none");
 
     expect(await t.mutation(internal.accountDeletion.requeue_after_restore, {})).toEqual({
       account_deletion_jobs: 1,
@@ -1210,6 +1220,7 @@ describe("after a restore", () => {
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await state()).toEqual({ job: "completed", analytics: [] });
+    expect(await media()).toBe("pending");
     expect(calls.filter((call) => call.method === "DELETE" && call.url.startsWith("https://api.clerk.com/"))).toHaveLength(1);
     const deleted = calls
       .filter((call) => call.url === POSTHOG_BULK_DELETE)

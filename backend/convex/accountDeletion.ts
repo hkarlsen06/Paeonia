@@ -758,9 +758,9 @@ export const delete_auth_user = internalAction({
 // ---- After a database restore ----
 
 /**
- * Queues again the Clerk deletes of unfinished account deletions and the queued PostHog deletes,
- * because a restore drops every pool job and nothing else would run them. Running it when the
- * jobs still exist sends a repeat request at worst: both deletes are safe to repeat.
+ * Queues again the Clerk deletes and media purges of unfinished account deletions and the queued
+ * PostHog deletes, because a restore drops every queued job and nothing else would run them.
+ * Running it when the jobs still exist sends a repeat request at worst: all are safe to repeat.
  */
 export const requeue_after_restore = internalMutation({
   args: {},
@@ -769,7 +769,13 @@ export const requeue_after_restore = internalMutation({
       .query("account_deletion_jobs")
       .withIndex("by_status_updated_at", (q) => q.eq("status", "ready_for_auth_delete"))
       .collect();
-    for (const job of jobs) await enqueueAuthDelete(ctx, job.id, 0);
+    for (const job of jobs) {
+      await enqueueAuthDelete(ctx, job.id, 0);
+      // The restore dropped any media page still to come too. Pages already done change nothing.
+      await ctx.scheduler.runAfter(0, internal.accountDeletion.purge_account_media, {
+        user_id: job.user_id, status: MEDIA_STAGES[0], cursor: null,
+      });
+    }
     const analyticsDeletions = await ctx.db
       .query("analytics_deletions")
       .withIndex("by_status_updated_at", (q) => q.eq("status", "queued"))
