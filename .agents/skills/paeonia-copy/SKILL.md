@@ -25,9 +25,10 @@ Paeonia's copy is warm, direct, calm and concise. It is never clingy, cutesy, gu
 The copy is in `backend/convex/lib/notificationCopy.ts`.
 
 - Only the subscription notices name the app, to say which subscription they mean.
-- Name the partner in the title when the push is about something they did.
+- A push names nobody. When it is about something the partner did, the title says "Your partner" ("Partneren din"). For someone who turned the name on, their phone swaps those exact words for the name, so keep them.
 - Never put an answer, a message, a topic, a game move or a place in a push. Every chat push has the same shape, so a Flirt chat looks like any other.
-- The daily reminders rotate between three wordings, one per day. Question time stays in Paeonia's own voice and never names the partner. A check-in reminder names what counts and never mentions losing the streak.
+- The daily reminders rotate between three wordings, one per day. Question time stays in Paeonia's own voice, and says the partner has answered only when they have. A check-in reminder names what counts and how many days the streak has, from day 3, and never mentions losing it.
+- A date reminder says what kind of day it is, never whose birthday by name or a countdown's title.
 
 ## App strings
 

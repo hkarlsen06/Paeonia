@@ -120,7 +120,7 @@ export const legalEn = {
       description: 'How Paeonia collects, uses, shares, and protects your personal data.',
     },
     title: 'Privacy Policy',
-    updated: 'Last updated 21 December 2026',
+    updated: 'Last updated 22 December 2026',
     sections: [
       {
         heading: 'Who this policy is for',
@@ -208,7 +208,7 @@ export const legalEn = {
       {
         heading: 'Notifications and widgets',
         paragraphs: [
-          'If you allow notifications, we use a device token and your preferences to deliver service and relationship updates. Notification previews can appear outside the app depending on your iPhone settings, so choose the preview settings that are right for you. A notification says what kind of thing happened, for example that your partner answered today\'s question or sent you a message. It does not name your partner, and it never shows what a message, answer or letter says or which emoji they reacted with.',
+          'If you allow notifications, we use a device token and your preferences to deliver service and relationship updates. Notification previews can appear outside the app depending on your iPhone settings, so choose the preview settings that are right for you. A notification says what kind of thing happened, for example that your partner answered today\'s question or sent you a message. A reminder can say what kind of day is coming up, such as a birthday. A notification does not name your partner unless you turn that on, and then your phone adds the name itself. It never shows what a message, answer or letter says or which emoji they reacted with.',
           'If you allow Live Activities, a game in progress can show on your Lock Screen and in the Dynamic Island. Apple\'s push service then carries which game it is and whose turn it is, never your partner\'s name, a move or anything you wrote.',
           'Widgets can show a photo or drawing, how long you’ve been together, a countdown, your streak, today’s question, whose turn it is in a game, and your partner’s battery, weather, local time or distance from you. The app saves an encrypted preview on your device. When you sign out, delete your account or lose access to the relationship, the app clears those previews once it learns about the change.',
           'Check what your widgets show on your Home Screen and Lock Screen. Turning on App lock stops widgets from opening new private previews. A preview that’s already on screen can stay visible. You can choose what to show while your device is locked in Settings.',

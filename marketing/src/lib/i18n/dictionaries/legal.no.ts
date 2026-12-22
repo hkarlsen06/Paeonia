@@ -120,7 +120,7 @@ export const legalNo = {
       description: 'Slik samler Paeonia inn, bruker, deler og beskytter personopplysninger.',
     },
     title: 'Personvern',
-    updated: 'Sist oppdatert 21. desember 2026',
+    updated: 'Sist oppdatert 22. desember 2026',
     sections: [
       {
         heading: 'Hvem personvernteksten gjelder for',
@@ -208,7 +208,7 @@ export const legalNo = {
       {
         heading: 'Varsler og widgeter',
         paragraphs: [
-          'Hvis du tillater varsler, bruker vi en enhetsnøkkel og valgene dine til å sende oppdateringer om tjenesten og forholdet. Forhåndsvisninger kan vises utenfor appen avhengig av iPhone-innstillingene dine. Velg innstillingene som passer for deg. Et varsel sier hva slags ting som skjedde, for eksempel at partneren din svarte på dagens spørsmål eller sendte deg en melding. Det nevner ikke partneren din ved navn, og viser aldri hva en melding, et svar eller et brev sier, eller hvilken emoji partneren reagerte med.',
+          'Hvis du tillater varsler, bruker vi en enhetsnøkkel og valgene dine til å sende oppdateringer om tjenesten og forholdet. Forhåndsvisninger kan vises utenfor appen avhengig av iPhone-innstillingene dine. Velg innstillingene som passer for deg. Et varsel sier hva slags ting som skjedde, for eksempel at partneren din svarte på dagens spørsmål eller sendte deg en melding. En påminnelse kan si hva slags dag som kommer, for eksempel en bursdag. Et varsel nevner ikke partneren din ved navn med mindre du slår det på, og da legger telefonen din til navnet selv. Det viser aldri hva en melding, et svar eller et brev sier, eller hvilken emoji partneren reagerte med.',
           'Hvis du tillater Direkteaktiviteter, kan et spill som pågår, vises på låseskjermen og i Dynamic Island. Pushtjenesten til Apple får da hvilket spill det er og hvem sin tur det er, aldri navnet til partneren din, et trekk eller noe du har skrevet.',
           'Widgeter kan vise et bilde eller en tegning, hvor lenge dere har vært sammen, en nedtelling, rekken deres, dagens spørsmål, hvem som har tur i et spill, og batteriet til partneren din, været og klokka der partneren er, eller avstanden mellom dere. Appen lagrer en kryptert forhåndsvisning på enheten. Logger du ut, sletter kontoen eller mister tilgangen til forholdet, fjerner appen forhåndsvisningene så snart den får vite om endringen.',
           'Sjekk hva widgetene viser på hjemskjermen og låseskjermen. Når du slår på applåsen, kan ikke widgetene åpne nye private forhåndsvisninger. Det som allerede vises på skjermen, kan fortsatt være synlig. I Innstillinger velger du hva som skal vises når enheten er låst.',

@@ -10,7 +10,7 @@ Read this before changing game functions, presence rooms, the Cloudflare relay o
 
 ## Date and question time reminders
 
-`dateReminders.ts` and `questionTime.ts` are cron-driven pushes and not streak events. A calendar date has no zone, so each partner counts it on their own local date, and the two can get the push a day apart. The copy never carries a countdown title, because the words on a lock screen belong to the couple.
+`dateReminders.ts` and `questionTime.ts` are cron-driven pushes and not streak events. A calendar date has no zone, so each partner counts it on their own local date, and the two can get the push a day apart. The copy says what kind of day it is, such as a birthday or an anniversary (the developer, 2026-12-22), but never carries a countdown title, because the words on a lock screen belong to the couple. A person gets one date reminder a morning, the first in the order `mainDateReminder` sets.
 
 ## Live relay
 
