@@ -72,7 +72,7 @@ enum ReviewMedia {
         }
     }
 
-    private nonisolated struct Write<Fields: Encodable>: Encodable {
+    private nonisolated struct Write<Fields: Encodable & Sendable>: Encodable {
         let operation: SyncClientOperation
         let fields: Fields
 

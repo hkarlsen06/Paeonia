@@ -106,7 +106,12 @@ struct Partner {
         launch = try await client.mutation("identity:launch")
         let storage = LocalStorage(base: root.appending(path: "vault"), install: "partner")
         vault = EncryptionVault(user: launch.profile.user, storage: storage)
-        coordinator = EncryptionCoordinator(vault: vault, remote: EncryptionGateway(client: client))
+        // The rehearsal's buyer starts over and has no Clerk sessions to end. Alex himself never starts over.
+        let isRehearsal = input.localPort != nil
+        coordinator = EncryptionCoordinator(
+            vault: vault, remote: EncryptionGateway(client: client),
+            endOtherSignIns: { if !isRehearsal { throw ContentProtectionError.locked } }
+        )
     }
 
     func run(_ input: Input) async throws -> Int32 {
