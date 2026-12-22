@@ -210,6 +210,33 @@ enum MemoryPendingOperationRefresh {
         }
     }
 
+    private nonisolated struct QueuedPhotos: Decodable {
+        let optimisticMedia: [MemoryMediaSnapshot]
+    }
+
+    /// The queued write that adds the photo, if it hasn't gone through yet.
+    nonisolated static func pendingAttach(
+        of memoryMediaID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSnapshot? {
+        try await context.pendingOperationStore
+            .inFlightOperations(ownerUserID: operation.ownerUserID, kind: .attachMemoryMedia)
+            .first { attach in
+                let photos = attach.requestData.flatMap { try? JSONDecoder().decode(QueuedPhotos.self, from: $0) }
+                return photos?.optimisticMedia.contains { $0.memoryMediaID == memoryMediaID } == true
+            }
+    }
+
+    /// The photos the person removed whose removal hasn't gone through yet.
+    nonisolated static func removedPhotoIDs(_ ownerUserID: UUID, context: SyncContext) async throws -> Set<UUID> {
+        let removals = try await context.pendingOperationStore
+            .inFlightOperations(ownerUserID: ownerUserID, kind: .removeMemoryMedia)
+        return Set(removals.compactMap { removal in
+            removal.requestData.flatMap {
+                try? JSONDecoder().decode(RemoveMemoryMediaOperationPayload.self, from: $0).memoryMediaID
+            }
+        })
+    }
+
     /// When to try a write again that waits for `older`: right after the older one's own
     /// retry, or in a few seconds if it is being sent now.
     nonisolated static func retryDate(after older: PendingSyncOperationSnapshot) -> Date {

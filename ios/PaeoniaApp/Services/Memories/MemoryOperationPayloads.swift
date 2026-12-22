@@ -77,6 +77,16 @@ nonisolated struct AttachMemoryMediaOperationPayload: Codable, Equatable, Sendab
     var callID: UUID?
     /// The photos and videos saved on this phone, sent before they are attached.
     var uploads: [MemoryQueuedUpload] = []
+
+    /// The same write without the photos the person removed after they queued it.
+    func without(_ removed: Set<UUID>) -> Self {
+        let kept = optimisticMedia.filter { !removed.contains($0.memoryMediaID) }
+        guard kept.count < optimisticMedia.count else { return self }
+        return Self(
+            memoryID: memoryID, mediaAssetIDs: kept.map(\.mediaAssetID), optimisticMedia: kept, callID: callID,
+            uploads: uploads.filter { !removed.contains($0.memoryMediaID) }
+        )
+    }
 }
 
 nonisolated struct RemoveMemoryMediaOperationPayload: Codable, Equatable, Sendable {

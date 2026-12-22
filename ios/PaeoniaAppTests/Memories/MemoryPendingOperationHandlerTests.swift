@@ -200,6 +200,50 @@ struct MemoryPendingOperationHandlerTests {
         #expect(result == .succeeded)
     }
 
+    /// The outbox sends a new removal at once, while the photo's failed upload waits for its retry.
+    @Test func aPhotoRemovedBeforeItsUploadGotThroughIsNeverSent() async throws {
+        let pendingStore = InMemoryPendingSyncOperationRepository()
+        let retryAt = Date(timeIntervalSinceNow: 60)
+        let photo = queuedPhoto()
+        let adding = try await enqueue(
+            .attachMemoryMedia, attaching([photo]), sequence: 1, retryAt: retryAt, in: pendingStore
+        )
+        let removal = RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: photo.memoryMediaID)
+        let removing = try await enqueue(.removeMemoryMedia, removal, sequence: 2, in: pendingStore)
+        let gateway = ScriptedMemoryGateway(
+            rows: [serverRow(title: "Trip", revision: 1)], removeFailures: [notWritable]
+        )
+        let store = InMemoryMemoryRecordRepository()
+        let uploader = MemoryTestMediaUploader()
+
+        let removed = try await RemoveMemoryMediaPendingOperationHandler(gateway: gateway, memoryStore: store)
+            .send(removing, context: context(pendingStore: pendingStore))
+        #expect(removed == .retry(after: retryAt))
+
+        let added = try await AttachMemoryMediaPendingOperationHandler(
+            gateway: gateway, memoryStore: store, uploader: uploader
+        ).send(adding, context: context(pendingStore: pendingStore))
+        #expect(added == .succeeded)
+        #expect(await uploader.uploadCount == 0)
+        #expect(await gateway.attaches.isEmpty)
+    }
+
+    @Test func removingOnePhotoStillSendsTheOthersAddedWithIt() async throws {
+        let pendingStore = InMemoryPendingSyncOperationRepository()
+        let (kept, wrong) = (queuedPhoto(), queuedPhoto())
+        let adding = try await enqueue(.attachMemoryMedia, attaching([kept, wrong]), sequence: 1, in: pendingStore)
+        let removal = RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: wrong.memoryMediaID)
+        _ = try await enqueue(.removeMemoryMedia, removal, sequence: 2, in: pendingStore)
+        let gateway = ScriptedMemoryGateway(rows: [serverRow(title: "Trip", revision: 1)])
+
+        let added = try await AttachMemoryMediaPendingOperationHandler(
+            gateway: gateway, memoryStore: InMemoryMemoryRecordRepository(), uploader: MemoryTestMediaUploader()
+        ).send(adding, context: context(pendingStore: pendingStore))
+
+        #expect(added == .succeeded)
+        #expect(await gateway.attaches.map(\.mediaAssetIDs) == [[kept.mediaAssetID]])
+    }
+
     @Test func aNewerEditWaitsForAnOlderEditThatIsRetrying() async throws {
         let pendingStore = InMemoryPendingSyncOperationRepository()
         let clientID = UUID()
@@ -312,6 +356,52 @@ extension MemoryPendingOperationHandlerTests {
         )
     }
 
+    private func queuedPhoto() -> MemoryQueuedUpload {
+        MemoryQueuedUpload(
+            mediaAssetID: UUID(), memoryMediaID: UUID(), coupleID: coupleID,
+            local: .photo(Data([1]), mimeType: "image/jpeg", fileExtension: "jpg"),
+            width: 1, height: 1, durationMs: nil, accessibilityText: "Photo",
+            reserveOperation: SyncClientOperation(clientID: UUID(), clientSequence: 1),
+            finalizeOperation: SyncClientOperation(clientID: UUID(), clientSequence: 2)
+        )
+    }
+
+    private func attaching(_ photos: [MemoryQueuedUpload]) -> AttachMemoryMediaOperationPayload {
+        AttachMemoryMediaOperationPayload(
+            memoryID: memoryID, mediaAssetIDs: photos.map(\.mediaAssetID),
+            optimisticMedia: photos.map {
+                MemoryMediaSnapshot(
+                    memoryMediaID: $0.memoryMediaID, mediaAssetID: $0.mediaAssetID, ownerUserID: ownerUserID,
+                    sortOrder: 0, updatedAt: Date()
+                )
+            },
+            uploads: photos
+        )
+    }
+
+    private func enqueue(
+        _ kind: SyncPendingOperationKind, _ payload: some Encodable, sequence: Int, retryAt: Date? = nil,
+        in pendingStore: InMemoryPendingSyncOperationRepository
+    ) async throws -> PendingSyncOperationSnapshot {
+        let operation = SyncClientOperation(
+            clientID: UUID(), clientSequence: Int64(sequence),
+            localCreatedAt: Date(timeIntervalSinceNow: Double(sequence - 10))
+        )
+        let queued = try snapshot(kind, payload, operation: operation)
+        try await pendingStore.enqueue(PendingSyncOperationRequest(
+            ownerUserID: ownerUserID, operation: operation, operationKind: kind, idempotencyScope: "memory",
+            requestData: queued.requestData
+        ))
+        if let retryAt {
+            try await pendingStore.markRetryableFailure(
+                clientOperationID: operation.id,
+                failure: PendingSyncFailure(kind: .offline, description: "offline"),
+                nextRetryAt: retryAt, at: Date()
+            )
+        }
+        return queued
+    }
+
     private func enqueueRetryingUpdate(
         title: String,
         operation: SyncClientOperation,
@@ -368,6 +458,7 @@ actor ScriptedMemoryGateway: MemoryGateway {
     private(set) var updates: [UpdateMemoryOperationPayload] = []
     private(set) var places: [SetMemoryPlaceOperationPayload] = []
     private(set) var hides: [HideMemoryOperationPayload] = []
+    private(set) var attaches: [AttachMemoryMediaOperationPayload] = []
     private(set) var creates: [CreateMemoryOperationPayload] = []
     /// The id `createMemory` answers with, when the server added the new memory to another one.
     private let joinedMemoryID: UUID?
@@ -441,7 +532,8 @@ actor ScriptedMemoryGateway: MemoryGateway {
         _ payload: AttachMemoryMediaOperationPayload,
         operation: SyncClientOperation
     ) throws -> [UUID] {
-        payload.optimisticMedia.map(\.memoryMediaID)
+        attaches.append(payload)
+        return payload.optimisticMedia.map(\.memoryMediaID)
     }
 
     func removeMemoryMedia(

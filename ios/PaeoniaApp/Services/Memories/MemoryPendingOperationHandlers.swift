@@ -344,9 +344,14 @@ nonisolated struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperatio
             return .terminalFailure("Missing attach memory media payload")
         }
 
-        let payload = try JSONDecoder().decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData)
+        let refresh = MemoryPendingOperationRefresh.self
+        var payload = try JSONDecoder().decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData)
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
+        payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
         try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
+        // An upload can take minutes, and the person may have removed a photo meanwhile.
+        payload = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+        guard !payload.optimisticMedia.isEmpty else { return .succeeded }
         do {
             _ = try await gateway.attachMemoryMedia(payload, operation: operation.operation)
         } catch {
@@ -399,6 +404,10 @@ nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperatio
         let payload = try JSONDecoder().decodeQueuedPayload(RemoveMemoryMediaOperationPayload.self, from: requestData)
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
+        // The server doesn't have the photo yet, so it would refuse this, and the photo would arrive later.
+        if let adding = try await refresh.pendingAttach(of: payload.memoryMediaID, operation, context: context) {
+            return .retry(after: refresh.retryDate(after: adding))
+        }
         do {
             _ = try await gateway.removeMemoryMedia(payload, operation: operation.operation)
         } catch {
