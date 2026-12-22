@@ -13,6 +13,7 @@ struct WidgetDrawingReactionControl: View {
     /// The revision id of the drawing the screen shows, as the saved payload or the sync names it.
     let shownRevisionID: String?
     var part: Part = .both
+    var badgeStyle: ReactionBadge.Style = .tag
     var buttonStyle: ReactionPickerButton.Style = .floating
 
     @Environment(ReactionStore.self) private var store: ReactionStore?
@@ -27,7 +28,7 @@ struct WidgetDrawingReactionControl: View {
             if part != .badge, reaction.isFromPartner {
                 ReactionPickerButton(target: reaction.target, style: buttonStyle)
             } else if part != .button {
-                StoredReactionBadge(target: reaction.target)
+                StoredReactionBadge(target: reaction.target, style: badgeStyle)
             }
         }
     }

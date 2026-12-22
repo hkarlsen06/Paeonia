@@ -12,6 +12,8 @@ struct ReactionBadge: View {
         /// A dark circle in the corner of a photo, the size of the photo's other marks.
         /// More than one emoji stretches it into a capsule.
         case photo
+        /// On a tile's corner, with the face and the place of a button on the opposite corner.
+        case tileCorner
     }
 
     let reactions: [EmojiReaction]
@@ -46,6 +48,11 @@ struct ReactionBadge: View {
                 .padding(.horizontal, 6)
                 .frame(minWidth: 32, minHeight: 32)
                 .background(.black.opacity(0.6), in: Capsule())
+        case .tileCorner:
+            content
+                .padding(.horizontal, 6)
+                .paeoniaCornerMarkFace()
+                .paeoniaCornerMarkPlace()
         }
     }
 
