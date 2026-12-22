@@ -85,8 +85,8 @@ final class PartnerContact {
         case failed
     }
 
-    private nonisolated enum Key {
-        static let record = "paeonia.partnerContact.record"
+    nonisolated enum Key {
+        fileprivate static let record = "paeonia.partnerContact.record"
         static let offerAnswered = "paeonia.partnerContact.offerAnswered"
     }
 
@@ -289,9 +289,17 @@ final class PartnerContact {
             shared.forgetGeneration += 1
             shared.offerIsDue = false
         }
-        UserDefaults.standard.removeObject(forKey: Key.offerAnswered)
+        forgetOfferAnswer(in: .standard)
         guard let record = storedRecord(), await PartnerContactCard.remove(record) else { return }
         await MainActor.run { shared.save(nil) }
+    }
+
+    /// A purge that removes the person's card lets the question come back, so they can add it again.
+    /// "Not now" stays, because a purge also runs on sign-out and each time premium lapses. Call it
+    /// before the record goes.
+    nonisolated static func forgetOfferAnswer(in defaults: UserDefaults) {
+        guard storedRecord(in: defaults) != nil else { return }
+        defaults.removeObject(forKey: Key.offerAnswered)
     }
 
     // MARK: The question after a call

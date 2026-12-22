@@ -111,6 +111,17 @@ final class PartnerContactCardTests {
         #expect(throws: (any Error).self) { try PartnerContactName.keychain(for: owner).read() }
     }
 
+    @Test(arguments: [false, true])
+    func aPurgeAsksAgainOnlySomeoneWhoHadACard(_ hadCard: Bool) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: PartnerContact.Key.offerAnswered)
+        if hadCard { PartnerContact.store(record, in: defaults) }
+        PartnerContact.forgetOfferAnswer(in: defaults)
+        #expect(defaults.bool(forKey: PartnerContact.Key.offerAnswered) == !hadCard)
+    }
+
     @Test func aCardThePersonMadeTheirsStopsFollowingTheNicknameAndIsNeverDeleted() {
         // Renamed in Contacts.
         #expect(PartnerContactCard.isTakenOver(card(givenName: "Robin Sofie"), from: record))
