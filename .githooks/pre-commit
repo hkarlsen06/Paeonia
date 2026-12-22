@@ -59,9 +59,15 @@ node scripts/check-repo-rules.mjs --staged
 if printf '%s\n' "$STAGED_PATHS" | grep -E '^backend/convex/' >/dev/null; then
   echo "[pre-commit] Checking the backend's source rules"
   scripts/ensure-deps backend >/dev/null
-  (cd backend && npx vitest run --reporter=dot \
-    convex/partnerNames.test.ts convex/partnerTimeZones.test.ts convex/publicFunctionTests.test.ts \
-    convex/schemaFieldRules.test.ts convex/lib/pushCopyNeverNamesApp.test.ts convex/lib/gameContent.test.ts)
+  SOURCE_RULE_TESTS=(
+    convex/partnerNames.test.ts convex/partnerTimeZones.test.ts convex/publicFunctionTests.test.ts
+    convex/schemaFieldRules.test.ts convex/lib/pushCopyNeverNamesApp.test.ts convex/lib/gameContent.test.ts
+  )
+  # vitest passes when only some of the files it is given exist, so a renamed test would stop running here.
+  for test in "${SOURCE_RULE_TESTS[@]}"; do
+    [ -f "backend/$test" ] || { echo "[pre-commit] backend/$test does not exist. Update the list in .githooks/pre-commit." >&2; exit 1; }
+  done
+  (cd backend && npx vitest run --reporter=dot "${SOURCE_RULE_TESTS[@]}")
 fi
 
 # .swiftlint.yml covers only ios/. Its app rules, such as no print(), don't fit the command line tools elsewhere.

@@ -17,7 +17,10 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     range="$remote_sha..$local_sha"
   fi
   # shellcheck disable=SC2086
-  if git log --format= --name-only $range -- 'ios/*.swift' | grep -q .; then
+  # Not `| grep -q`: grep stops reading at the first name, git log then dies of SIGPIPE
+  # and pipefail reads that as no Swift changes, so a push of several commits skipped the build.
+  swift_files="$(git log --format= --name-only $range -- 'ios/*.swift')"
+  if [ -n "$swift_files" ]; then
     needs_build=1
   fi
 done
