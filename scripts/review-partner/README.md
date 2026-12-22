@@ -10,7 +10,7 @@ The build checks the hashes of [Potion Base 8M](https://huggingface.co/minishlab
 
 ## Prepare a review
 
-`scripts/review-partner/setup` shows what exists. `scripts/review-partner/setup --apply` deletes the previous set and makes a new one: the reviewer, the purchase account and Alex on depressed-louis, with his invitation in the [inbox](../review-inbox/README.md) and the logins in `~/.local/share/paeonia-release/review/access.json`. It rebuilds the Linux image when the sources changed, and [its header](setup) lists the options. It writes to production, so run it only with the developer's go-ahead.
+`scripts/review-partner/setup` shows what exists. `scripts/review-partner/setup --apply` deletes the previous set and makes a new one: the reviewer, the purchase account and Alex on depressed-louis, with his invitation in the [inbox](../review-inbox/README.md) and the logins in `~/.local/share/paeonia-release/review/access.json`. When the sources changed, it builds the Linux image on this Mac in its own Colima VM and copies it over, so the server never compiles anything. [The script's header](setup) lists the options. It writes to production, so run it only with the developer's go-ahead.
 
 - Each reviewer needs a new set. An invitation works once, and nobody can open another phone's history.
 - The invitation expires after 30 days. Alex's sign-in lasts longer.

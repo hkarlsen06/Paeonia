@@ -26,6 +26,7 @@ import re
 import runpy
 import secrets
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -104,16 +105,27 @@ class Host:
                  f"if docker inspect {self.container} >/dev/null 2>&1; then docker rm -f {self.container} >/dev/null; fi; "
                  f"rm -rf {self.state}", "remove the previous Alex")
 
-    def build(self, archive, source):
-        with open(archive, "rb") as data:
-            result = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "depressed-louis",
-                                     # Kept between builds, so only Alex's own sources compile again.
-                                     "set -eu; umask 077; dir=~/.cache/paeonia-review-partner; mkdir -p $dir; cd $dir; "
-                                     f"rm -rf Sources assets; tar xf -; ./image {source}"],
-                                    stdin=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
-        lines = result.stdout.decode(errors="replace").splitlines()
-        errors = [line for line in lines if "error:" in line] or lines
-        require(result.returncode == 0, "build Alex's image:\n" + "\n".join(errors[-5:]))
+    def load_image(self):
+        """Copies the finished image, so the server never compiles anything."""
+        with subprocess.Popen(["docker", "--context", "colima-paeonia-review", "save", IMAGE], stdout=subprocess.PIPE) as image, \
+                subprocess.Popen(["gzip", "-1"], stdin=image.stdout, stdout=subprocess.PIPE) as packed:
+            loaded = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "depressed-louis", "sudo -n docker load"],
+                                    stdin=packed.stdout, capture_output=True, timeout=900)
+        require(image.returncode == packed.returncode == loaded.returncode == 0, "copy Alex's image to the server")
+
+
+def build_image(archive, source):
+    # Kept between builds, so only Alex's own sources compile again.
+    folder = Path.home() / ".cache/paeonia-review-partner"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for stale in ("Sources", "assets"):
+        shutil.rmtree(folder / stale, ignore_errors=True)
+    subprocess.run(["tar", "xf", str(archive)], cwd=folder, check=True)
+    result = subprocess.run([ROOT / "scripts/review-partner/image", source], cwd=folder,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
+    lines = result.stdout.decode(errors="replace").splitlines()
+    errors = [line for line in lines if "error:" in line] or lines
+    require(result.returncode == 0, "build Alex's image:\n" + "\n".join(errors[-5:]))
 
 
 class Inbox:
@@ -307,8 +319,13 @@ def main():
         if status not in ("absent", "ended", "stopped") and not options.replace:
             sys.exit("Alex is still waiting for a reviewer or playing with one. Add --replace to delete that pair.")
         if not options.end and not current:
-            step("Building Alex's image")
-            host.build(archive, source)
+            step("Building Alex's image on this Mac")
+            try:
+                build_image(archive, source)
+                host.load_image()
+            finally:
+                subprocess.run([ROOT / "scripts/review-partner/image", "--stop"], capture_output=True, check=False)
+            require(host.image_source() == source, "the image on the server")
     remove(host, people)
     if options.end:
         inbox.clear()

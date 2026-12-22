@@ -49,10 +49,10 @@ for file in scripts/review-partner/*.swift scripts/encryption-proof/{Adapters,Lo
     fi
 done
 if [[ "${1:-}" == --linux ]]; then
-    cp scripts/review-partner/{serve,Dockerfile,Package.resolved,image} "$work/"
+    cp scripts/review-partner/{serve,Dockerfile,Package.resolved} "$work/"
     (cd "$work" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - Package.swift Package.resolved Sources/Partner/*.swift \
         assets/{model.safetensors,tokenizer.json,LICENSE,photos/beach-dunes.jpg,widget-drawing-plane-en.pkdrawing} \
-        serve Dockerfile image)
+        serve Dockerfile)
 else
     rm -f "$work/Package.resolved"
     (cd "$work" && swift build --jobs 4 && cp .build/debug/Partner .)
