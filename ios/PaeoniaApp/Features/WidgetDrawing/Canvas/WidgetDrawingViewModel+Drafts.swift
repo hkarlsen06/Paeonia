@@ -17,10 +17,11 @@ extension WidgetDrawingViewModel {
         persistDraftImmediatelyIfNeeded()
     }
 
-    /// The draft key while it is still safe to use: nil without a couple, and
-    /// nil after a privacy purge ran while this screen stayed open.
+    /// The draft key while it is still safe to use: nil without a couple, nil
+    /// after a privacy purge ran while this screen stayed open, and nil while the
+    /// stored draft waits to go on the canvas, so nothing replaces or removes it.
     var usableDraftKey: WidgetDrawingDraftKey? {
-        guard let draftKey,
+        guard let draftKey, !draftIsWaiting,
               draftStore.purgeGeneration(for: draftKey.ownerUserID) == draftPurgeGeneration
         else {
             return nil

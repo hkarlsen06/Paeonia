@@ -277,6 +277,62 @@ struct WidgetDrawingSendFlowTests {
     }
 }
 
+// MARK: - The first load
+
+extension WidgetDrawingSendFlowTests {
+    @Test(arguments: [false, true])
+    func aStoredDraftOutlivesWhateverHappensDuringTheFirstLoad(drawsMeanwhile: Bool) async throws {
+        let key = WidgetDrawingDraftKey(ownerUserID: UUID(), coupleID: UUID())
+        let store = InMemoryWidgetDrawingDraftStore()
+        let service = GatedLoadCanvasService()
+        let onWidgets = flowDrawing(at: 20)
+        let draft = flowDrawing(at: 45)
+        await service.setSnapshot(
+            WidgetCanvasSnapshot(drawingData: onWidgets.dataRepresentation(), authorName: nil, createdAt: nil)
+        )
+        try store.saveDraft(
+            draft.dataRepresentation(), base: onWidgets.paeoniaStrokeFingerprint, description: "", for: key
+        )
+        let model = WidgetDrawingViewModel(
+            ownerUserID: key.ownerUserID, coupleID: key.coupleID,
+            service: service, uploader: FlowUploadSpy(), draftStore: store
+        )
+        await service.holdNextLoad()
+        let loading = Task { await model.loadSavedDrawingIfNeeded() }
+        await service.waitUntilLoadIsHeld()
+        let drawn = flowDrawing(at: 70)
+        if drawsMeanwhile { model.updateDrawing(drawn) }
+        // A sync lands, then the person leaves the canvas.
+        await model.reloadSavedDrawingFromSyncIfSafe()
+        model.persistDraftIfNeeded()
+        #expect(store.draft(for: key) == draft.dataRepresentation())
+
+        await service.releaseLoad()
+        await loading.value
+        let shown = drawsMeanwhile ? drawn : draft
+        #expect(model.drawing.paeoniaContentSignature == shown.paeoniaContentSignature)
+        #expect(model.setAsideDrawing?.paeoniaContentSignature
+            == (drawsMeanwhile ? draft.paeoniaContentSignature : nil))
+    }
+
+    @Test func drawingTogetherStartsOnceALateFirstLoadIsDone() async {
+        let connection = DrawingConnection()
+        let live = WidgetLiveDrawing(connection: connection, spot: .anyPlace, front: PresenceFront())
+        let service = GatedLoadCanvasService()
+        let model = WidgetDrawingViewModel(service: service, uploader: FlowUploadSpy(), live: live)
+        await service.holdNextLoad()
+        let loading = Task { await model.loadSavedDrawingIfNeeded() }
+        await service.waitUntilLoadIsHeld()
+        model.startLive()
+        #expect(!connection.started)
+
+        await service.releaseLoad()
+        await loading.value
+        #expect(connection.started)
+        model.stopLive()
+    }
+}
+
 private func flowDrawing(at origin: CGFloat) -> PKDrawing {
     let locations = [CGPoint(x: origin, y: origin), CGPoint(x: origin + 10, y: origin + 10)]
     let points = locations.enumerated().map { index, location in

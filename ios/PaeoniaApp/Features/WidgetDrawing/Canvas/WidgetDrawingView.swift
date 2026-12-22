@@ -157,6 +157,7 @@ struct WidgetDrawingView: View {
             case .active:
                 viewModel.startLive()
                 Task {
+                    await viewModel.loadSavedDrawingIfNeeded()
                     await viewModel.reloadSavedDrawingFromSyncIfSafe()
                     await viewModel.refreshDelivery()
                 }

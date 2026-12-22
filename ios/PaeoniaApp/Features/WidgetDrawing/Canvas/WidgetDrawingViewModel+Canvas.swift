@@ -22,11 +22,10 @@ extension WidgetDrawingViewModel {
         if !inProgress {
             scheduleCanvasRefreshes()
         }
-        guard !inProgress, reloadAfterStroke else {
+        guard !inProgress else {
             return
         }
-        reloadAfterStroke = false
-        Task { await reloadSavedDrawingFromSyncIfSafe() }
+        reloadIfWaiting()
     }
 
     func canvasDidApplyDrawing(revision: Int) {
@@ -157,6 +156,7 @@ extension WidgetDrawingViewModel {
     /// Connects once the saved drawing or draft is on the canvas, so the
     /// partner's strokes never land on a canvas that is still loading.
     func startLive() {
+        startsLiveOnceLoaded = !hasFinishedLoading
         guard hasFinishedLoading, sharesLive else {
             return
         }
@@ -164,6 +164,7 @@ extension WidgetDrawingViewModel {
     }
 
     func stopLive() {
+        startsLiveOnceLoaded = false
         live?.stop()
     }
 

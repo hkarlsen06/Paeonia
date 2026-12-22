@@ -25,10 +25,17 @@ protocol WidgetDrawingDraftStoring: AnyObject, Sendable {
     func hasRetainedDraft(for key: WidgetDrawingDraftKey) -> Bool
     func description(for key: WidgetDrawingDraftKey) -> String?
     func draft(for key: WidgetDrawingDraftKey) -> Data?
+    /// False when there is a draft that can't be read now, as while the phone is locked.
+    /// `draft(for:)` is nil then too, so nothing may replace or remove it.
+    func canReadDraft(for key: WidgetDrawingDraftKey) -> Bool
     func removeDraft(for key: WidgetDrawingDraftKey)
     func clearDraft(for ownerUserID: UUID)
     func purgeGeneration(for ownerUserID: UUID) -> Int
     func draftBase(for key: WidgetDrawingDraftKey) -> String?
+}
+
+extension WidgetDrawingDraftStoring {
+    func canReadDraft(for _: WidgetDrawingDraftKey) -> Bool { true }
 }
 
 @MainActor
@@ -82,14 +89,20 @@ final class FileWidgetDrawingDraftStore: WidgetDrawingDraftStoring {
         if let retained = retainedDrafts[key] { return retained }
         syncCacheVersion()
         if let cached = cachedSnapshots[key] { return cached }
-        guard let data = try? Data(contentsOf: fileURL(for: key)),
-              let decoded = try? decoder.decode(RetainedDraft.self, from: data)
-        else {
-            cachedSnapshots[key] = .some(nil)
+        let url = fileURL(for: key)
+        guard let data = try? Data(contentsOf: url) else {
+            // A file that is there but can't be read, as while the phone is locked, holds a
+            // draft. Remembering "no draft" would hide it after the phone unlocks.
+            if !FileManager.default.fileExists(atPath: url.path) { cachedSnapshots[key] = .some(nil) }
             return nil
         }
-        cachedSnapshots[key] = decoded
+        let decoded = try? decoder.decode(RetainedDraft.self, from: data)
+        cachedSnapshots[key] = .some(decoded)
         return decoded
+    }
+
+    func canReadDraft(for key: WidgetDrawingDraftKey) -> Bool {
+        snapshot(for: key) != nil || cachedSnapshots[key] != nil
     }
 
     func description(for key: WidgetDrawingDraftKey) -> String? { snapshot(for: key)?.description }

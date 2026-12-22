@@ -3,19 +3,19 @@ import UIKit
 
 extension WidgetDrawingViewModel {
     /// Loads the drawing on the widgets into the canvas once, or an unsent draft
-    /// if there is one. Never replaces strokes drawn while it loads.
+    /// if there is one. Never replaces strokes drawn while it loads. Waits for the
+    /// next call while the phone is locked, which hides the draft.
     func loadSavedDrawingIfNeeded() async {
-        guard !hasLoadedSavedDrawing else {
+        guard !hasLoadedSavedDrawing, canReadDrafts() else {
             return
         }
         hasLoadedSavedDrawing = true
         defer { finishLoading() }
-        refreshDraftSaveFailure()
-        setAsideDrawing = setAsideKey
-            .flatMap { draftStore.draft(for: $0) }
-            .flatMap { try? PKDrawing(data: $0) }
+        restoreSetAsideBar()
+        draftIsWaiting = true
 
         guard drawing.strokes.isEmpty else {
+            keepDraftAside()
             return
         }
         let signatureBeforeLoad = drawingSignature
@@ -43,12 +43,42 @@ extension WidgetDrawingViewModel {
         // The person may have started drawing while the saved drawing loaded.
         // Their strokes win; the loaded drawing is still the baseline above.
         guard drawingSignature == signatureBeforeLoad, accessibilityText == savedAccessibilityText else {
+            keepDraftAside()
             return
         }
 
+        draftIsWaiting = false
         restoreDraftOrBaseline()
         drawingCanvasSide = targetSide
         fitDrawingToCanvas()
+    }
+
+    private func canReadDrafts() -> Bool {
+        draftIsWaiting = false
+        draftIsWaiting = ![usableDraftKey, setAsideKey].compactMap { $0 }.allSatisfy(draftStore.canReadDraft)
+        return !draftIsWaiting
+    }
+
+    private func restoreSetAsideBar() {
+        refreshDraftSaveFailure()
+        setAsideDrawing = setAsideKey
+            .flatMap { draftStore.draft(for: $0) }
+            .flatMap { try? PKDrawing(data: $0) }
+    }
+
+    /// What the person made before the stored draft reached the canvas stays there. The draft
+    /// goes aside, where they can bring it back.
+    private func keepDraftAside() {
+        draftIsWaiting = false
+        if let draftKey = usableDraftKey,
+           let draft = draftStore.draft(for: draftKey).flatMap({ try? PKDrawing(data: $0) }),
+           draft.paeoniaContentSignature != drawingSignature {
+            let description = accessibilityText
+            accessibilityText = draftStore.description(for: draftKey) ?? ""
+            setAside(draft)
+            accessibilityText = description
+        }
+        persistDraftImmediatelyIfNeeded()
     }
 
     private func finishLoading() {
@@ -56,6 +86,17 @@ extension WidgetDrawingViewModel {
         addWaitingStrokes()
         // Never stream an unsent sketch just because the canvas reopened.
         if !drawing.strokes.isEmpty && hasUnsavedEdits { setLiveSharing(false) }
+        if startsLiveOnceLoaded { startLive() }
+        reloadIfWaiting()
+    }
+
+    /// Runs a reload that had to wait for the first load or for a stroke.
+    func reloadIfWaiting() {
+        guard reloadIsWaiting else {
+            return
+        }
+        reloadIsWaiting = false
+        Task { await reloadSavedDrawingFromSyncIfSafe() }
     }
 
     /// Strokes waiting for the canvas to load, in a square `side` points wide.
@@ -130,8 +171,9 @@ extension WidgetDrawingViewModel {
         guard !isPublishing else {
             return
         }
-        guard !isDrawingStroke else {
-            reloadAfterStroke = true
+        // Showing the new drawing would remove a draft that is not on the canvas yet.
+        guard !isDrawingStroke, !draftIsWaiting else {
+            reloadIsWaiting = true
             return
         }
         let signatureBeforeLoad = drawingSignature
@@ -159,7 +201,7 @@ extension WidgetDrawingViewModel {
         // A finger went down while the drawing loaded. Try again once it lifts,
         // before anything changes.
         guard !isDrawingStroke else {
-            reloadAfterStroke = true
+            reloadIsWaiting = true
             return
         }
 

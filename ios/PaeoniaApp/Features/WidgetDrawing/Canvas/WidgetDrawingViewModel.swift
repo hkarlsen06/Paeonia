@@ -155,6 +155,9 @@ final class WidgetDrawingViewModel {
         }
     }
     @ObservationIgnored var hasLoadedSavedDrawing = false
+    /// The stored draft is not on the canvas yet: the first load is running, or
+    /// the draft can't be read, as while the phone is locked.
+    @ObservationIgnored var draftIsWaiting = false
     /// The first load is done, so strokes added from code land on top of it.
     @ObservationIgnored var hasFinishedLoading = false
     /// Strokes from another screen that join the canvas once it has loaded
@@ -176,7 +179,8 @@ final class WidgetDrawingViewModel {
     /// replace, the canvas holds an older drawing than `drawing`.
     @ObservationIgnored var canvasDrawingRevision: Int?
     @ObservationIgnored var canvasRefreshTask: Task<Void, Never>?
-    @ObservationIgnored var reloadAfterStroke = false
+    @ObservationIgnored var reloadIsWaiting = false
+    @ObservationIgnored var startsLiveOnceLoaded = false
 
     init(
         ownerUserID: UUID? = nil,
