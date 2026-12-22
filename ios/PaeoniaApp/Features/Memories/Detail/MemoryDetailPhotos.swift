@@ -9,40 +9,52 @@ struct MemoryDetailViewport {
     /// The system's side margins.
     let margins: EdgeInsets
 
-    /// 9:16 across the width, the shape of a phone's camera and of a call, short enough that the
-    /// title under the photos shows too. Whole points, so the photo's bottom edge is on a pixel and
-    /// the fade covers a playing Live Photo there to its last row.
-    var photoHeight: CGFloat {
-        min(size.width * 16 / 9, size.height * 0.85).rounded(.down)
+    /// `proxy` is read outside the scroll view that reaches under the bar. Inside it the top inset is 0.
+    init(in proxy: GeometryProxy) {
+        topInset = proxy.safeAreaInsets.top
+        size = CGSize(width: proxy.size.width, height: proxy.size.height + topInset)
+        margins = proxy.contentMargins(for: .container, edges: .horizontal)
     }
 
-    /// Keeps a photo's Live and video badges clear of the bar's buttons and of the fade.
+    /// 3:4 across the width, the shape of a phone camera's photo, short enough that the title and
+    /// notes under the photos show too. Whole points, so the photo's bottom edge is sharp.
+    var photoHeight: CGFloat {
+        min(size.width * 4 / 3, size.height * 0.85).rounded(.down)
+    }
+
+    /// Keeps a photo's Live and video badges clear of the bar's buttons and off the photo's bottom edge.
     var badgeInsets: EdgeInsets {
         EdgeInsets(
             top: topInset + PaeoniaSpacing.space8,
             leading: margins.leading,
-            bottom: MemoryPhotoFade.height,
+            bottom: PaeoniaSpacing.space16,
             trailing: margins.trailing
         )
     }
 }
 
-/// The bottom of a memory's photos fading into the page, under the page dots and the title.
-struct MemoryPhotoFade: View {
-    static let height: CGFloat = 140
+/// A light blur behind the status bar, so its white text stays readable on a bright photo and over
+/// notes that scroll up. It thins out all the way down past the bar's buttons, so no edge shows.
+struct MemoryStatusBarBlur: View {
+    /// Eased at both ends. Two stops alone leave a visible line where the blur starts to thin.
+    private static let fade = Gradient(stops: (0...12).map { step in
+        let location = Double(step) / 12
+        let eased = location * location * (3 - 2 * location)
+        return .init(color: .black.opacity(0.7 * (1 - eased)), location: location)
+    })
+
+    /// The status bar and the navigation bar together.
+    let topInset: CGFloat
 
     var body: some View {
-        LinearGradient(
-            stops: [
-                .init(color: .paeoniaBackgroundPrimary.opacity(0), location: 0),
-                .init(color: .paeoniaBackgroundPrimary.paeoniaShade(.strong), location: 0.55),
-                .init(color: .paeoniaBackgroundPrimary, location: 1)
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: Self.height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .mask {
+                LinearGradient(gradient: Self.fade, startPoint: .top, endPoint: .bottom)
+            }
+            .frame(height: topInset * 1.2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

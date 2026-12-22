@@ -116,27 +116,26 @@ struct MemoryDetailView: View {
     private func content(for record: MemoryRecord) -> some View {
         let hasMedia = !visibleMedia(for: record).isEmpty
         return GeometryReader { proxy in
+            let viewport = MemoryDetailViewport(in: proxy)
             ScrollView {
                 VStack(spacing: 0) {
                     if hasMedia {
-                        photoGallery(
-                            for: record,
-                            in: MemoryDetailViewport(
-                                size: proxy.size, topInset: proxy.safeAreaInsets.top,
-                                margins: proxy.contentMargins(for: .container, edges: .horizontal)
-                            )
-                        )
-                        .partnerOverlayRegion(.avoid)
+                        photoGallery(for: record, in: viewport)
+                            .partnerOverlayRegion(.avoid)
                     }
                     details(for: record)
                         .paeoniaReadableWidth(in: proxy, alignment: .leading)
                 }
             }
             .partnerOverlayScrollContent()
+            // The system's edge effect tints the photo plum, so photos get a plain blur instead.
             .scrollEdgeEffectHidden(hasMedia, for: .top)
+            .overlay(alignment: .top) {
+                if hasMedia { MemoryStatusBarBlur(topInset: viewport.topInset) }
+            }
+            // The photos start at the top of the screen, under the status bar and the bar's buttons.
+            .ignoresSafeArea(.container, edges: hasMedia ? .top : [])
         }
-        // The photos start at the top of the screen, under the status bar and the bar's buttons.
-        .ignoresSafeArea(.container, edges: hasMedia ? .top : [])
     }
 
     private func details(for record: MemoryRecord) -> some View {
@@ -169,8 +168,7 @@ struct MemoryDetailView: View {
         .padding(.bottom, PaeoniaSpacing.space32)
     }
 
-    /// The photos edge to edge and as tall as 9:16, the shape of a phone's camera and of a call,
-    /// fading at the bottom into the title under them.
+    /// The photos edge to edge, ending in a straight edge above the title.
     private func photoGallery(for record: MemoryRecord, in viewport: MemoryDetailViewport) -> some View {
         let mediaItems = visibleMedia(for: record)
         let height = viewport.photoHeight
@@ -191,8 +189,6 @@ struct MemoryDetailView: View {
                         }
                     )
                 }
-                // In the page, under the page dots, and outside the menu's preview of the photo.
-                .overlay(alignment: .bottom) { MemoryPhotoFade() }
                 .accessibilityIdentifier("memory.photo.\(media.mediaAssetID.uuidString)")
                 .accessibilityAction(named: Text(.memoriesPhotoSave)) {
                     Task { await viewModel.saveToLibrary(media) }
@@ -205,11 +201,12 @@ struct MemoryDetailView: View {
             }
         }
         .tabViewStyle(.page(indexDisplayMode: mediaItems.count > 1 ? .automatic : .never))
-        // Clear of the bar's buttons and of the fade with the page dots.
+        // White dots alone disappear on a bright photo.
+        .indexViewStyle(.page(backgroundDisplayMode: .always))
+        // Clear of the bar's buttons.
         .overlay {
             partnerMarker(memoryID: record.snapshot.memoryID, shownPhotoID: selection.wrappedValue, in: mediaItems)
                 .padding(.top, viewport.topInset)
-                .padding(.bottom, MemoryPhotoFade.height / 2)
         }
         .frame(height: height)
     }

@@ -96,7 +96,7 @@ private struct MemoryLivePhotoPlayerLayer: UIViewRepresentable {
     func makeUIView(context _: Context) -> PlayerView {
         let view = PlayerView()
         view.playerLayer.videoGravity = .resizeAspectFill
-        // A filling clip reaches past the photo's edge, out from under the fade over it.
+        // A filling clip reaches past the photo's edge.
         view.clipsToBounds = true
         view.playerLayer.player = player
         return view

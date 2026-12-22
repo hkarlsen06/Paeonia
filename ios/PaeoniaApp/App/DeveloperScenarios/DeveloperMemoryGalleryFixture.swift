@@ -17,7 +17,7 @@ enum DeveloperMemoryGalleryFixture {
                 memoryMediaID: firstPhotoID, mediaAssetID: firstPhotoID,
                 ownerUserID: DeveloperScenarioFixture.currentUserID, motionAssetID: livePhotoMotionID, sortOrder: 1,
                 updatedAt: original.updatedAt,
-                accessibilityText: "Bryggen's wooden houses in Bergen under a snowy hillside, mirrored in the harbour."
+                accessibilityText: "A narrow canal in Venice between orange houses, with a white bell tower at the end."
             ),
             MemoryMediaSnapshot(
                 memoryMediaID: secondPhotoID, mediaAssetID: secondPhotoID,
@@ -60,7 +60,8 @@ actor DeveloperMemoryGalleryImageProvider: MemoryMediaImageProviding {
            requestCounts[mediaAssetID] == 2 { return nil }
         let name: String
         switch mediaAssetID {
-        case DeveloperMemoryGalleryFixture.firstPhotoID: name = "bergen-bryggen"
+        // No lettering in this one: the accessibility audit reads shop signs as unlabeled text.
+        case DeveloperMemoryGalleryFixture.firstPhotoID: name = "venice-canal"
         case DeveloperMemoryGalleryFixture.secondPhotoID: name = "oslo-cafe"
         default: return nil
         }
