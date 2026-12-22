@@ -2254,6 +2254,7 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_game_id_round_number", ["game_id", "round_number"])
     .index("by_couple_id", ["couple_id"])
+    .index("by_couple_state_guesser_hints_time", ["couple_id", "state", "guesser_user_id", "hints_used", "solve_ms"])
     .index("by_drawing_media_asset_id", ["drawing_media_asset_id"])
     .index("by_couple_id_chat_result_available_ended_at_id", ["couple_id", "chat_result_available", "ended_at", "id"]),
 

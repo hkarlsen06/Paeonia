@@ -1103,6 +1103,22 @@ describe("personal best", () => {
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("records from before hints still count, including a zero time", async () => {
+    const s = await startGame();
+    const { result } = await finishedRound(s, s.a, s.b, { p_solve_ms: 5000 });
+    expect(result.personal_best).toBe(false);
+    await s.t.run(async ctx => {
+      const { _id, _creationTime, ...first } = (await ctx.db.query("game_moves").unique())!;
+      // Beating the recent 5 seconds would set a record if the old zero was missed.
+      await ctx.db.insert("game_moves", { ...first, id: newUuid(), round_number: 0, hints_used: undefined, solve_ms: 0 });
+    });
+    const back = await pick(s.b, s.gameId, "easy");
+    await s.a.as.mutation(api.drawAndGuess.give_up_round, { ...op(), p_round_id: back.round_id });
+    const next = await finishedRound(s, s.a, s.b, { p_solve_ms: 1000 });
+    expect(next.result.personal_best).toBe(false);
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("a solve without a solve time is never a personal best", async () => {
     const s = await startGame();
     const first = await finishedRound(s, s.a, s.b, { p_solve_ms: 5000 });

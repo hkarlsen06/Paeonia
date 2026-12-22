@@ -138,19 +138,17 @@ export function scoreSolve(
 }
 
 /** Whether a solve with no hints beat every earlier hint-free solve by the same guesser. Needs at least one earlier one. */
-export function isPersonalBest(
-  moves: Pick<GameMove, "guesser_user_id" | "state" | "hints_used" | "solve_ms">[],
-  guesserId: string,
-  solveMs: number,
-): boolean {
-  const earlier = moves.filter(
-    (move) =>
-      move.guesser_user_id === guesserId &&
-      move.state === "solved" &&
-      (move.hints_used ?? 0) === 0 &&
-      move.solve_ms !== undefined,
-  );
-  return earlier.length > 0 && earlier.every((move) => solveMs < move.solve_ms!);
+export async function isPersonalBest(
+  ctx: ReaderCtx, coupleId: string, guesserId: string, solveMs: number,
+): Promise<boolean> {
+  // Older solves can omit hints_used. In each range skip untimed solves
+  // and read only the fastest, including a time of zero.
+  const fastest = await Promise.all([undefined, 0].map(hints => ctx.db.query("game_moves")
+    .withIndex("by_couple_state_guesser_hints_time", q => q.eq("couple_id", coupleId).eq("state", "solved")
+      .eq("guesser_user_id", guesserId).eq("hints_used", hints).gt("solve_ms", undefined))
+    .first()));
+  const times = fastest.flatMap(move => move?.solve_ms === undefined ? [] : [move.solve_ms]);
+  return times.length > 0 && solveMs < Math.min(...times);
 }
 
 /** One player's numbers across the couple's rounds. See `get_draw_and_guess_records`. */

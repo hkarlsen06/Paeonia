@@ -556,7 +556,7 @@ export const submit_guess = readerMutation("drawAndGuess:submit_guess", {
         const speedBonus = hintsUsed > 0 ? 0 : (claimedBonus ?? scored.speedBonus);
         const firstTryBonus = hintsUsed === 0 && firstAttempt ? FIRST_TRY_BONUS_POINTS : 0;
         const personalBest =
-          hintsUsed === 0 && solveMs !== undefined && isPersonalBest(await getMovesByCouple(ctx, move.couple_id), userId, solveMs);
+          hintsUsed === 0 && solveMs !== undefined && await isPersonalBest(ctx, move.couple_id, userId, solveMs);
         await patchMove(ctx, move, {
           state: "solved",
           attempt_count: move.attempt_count + 1,
