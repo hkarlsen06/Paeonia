@@ -42,6 +42,8 @@ struct GuessMySpotMap: View {
     /// False for a map that only shows, such as the reveal while it plays.
     var isInteractive = true
     var showsSatelliteButton = true
+    /// How far a card inside the screen's margins covers the map's top. The satellite button sits under it.
+    var coveredTop: CGFloat = 0
     /// Makes each pin a button that reports its id, as on "Our guesses".
     var onPinTap: ((String) -> Void)?
     /// Where the camera settled after each move.
@@ -107,11 +109,12 @@ struct GuessMySpotMap: View {
                     .mask {
                         Rectangle()
                             .overlay(alignment: .topTrailing) {
-                                Circle()
-                                    .opacity(showsSatelliteButton ? 1 : 0)
-                                    .frame(width: 44, height: 44)
-                                    .padding(PaeoniaSpacing.space8)
-                                    .blendMode(.destinationOut)
+                                inCorner(
+                                    Circle()
+                                        .opacity(showsSatelliteButton ? 1 : 0)
+                                        .frame(width: 44, height: 44)
+                                )
+                                .blendMode(.destinationOut)
                             }
                             .compositingGroup()
                     }
@@ -124,8 +127,7 @@ struct GuessMySpotMap: View {
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .overlay(alignment: .topTrailing) {
             if showsSatelliteButton {
-                satelliteButton
-                    .partnerOverlayRegion(.avoid)
+                inCorner(satelliteButton.partnerOverlayRegion(.avoid))
                     .transition(.opacity)
             }
         }
@@ -238,6 +240,18 @@ struct GuessMySpotMap: View {
         }
     }
 
+    /// The map's top corner. Under a card, it lines up with the card's edge.
+    @ViewBuilder
+    private func inCorner(_ content: some View) -> some View {
+        if coveredTop > 0 {
+            content
+                .contentMargins(for: .container, edges: .trailing)
+                .padding(.top, coveredTop + PaeoniaSpacing.space8)
+        } else {
+            content.padding(PaeoniaSpacing.space8)
+        }
+    }
+
     private var satelliteButton: some View {
         Button {
             PaeoniaHaptics.selection()
@@ -258,7 +272,6 @@ struct GuessMySpotMap: View {
             face: PaeoniaSpacing.compactButtonHeight,
             glass: .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
         ))
-        .padding(PaeoniaSpacing.space8)
         .accessibilityLabel(Text(.guessMySpotMapSatellite))
         .accessibilityAddTraits(isSatellite ? [.isToggle, .isSelected] : .isToggle)
         .accessibilityIdentifier("guessMySpot.map.satellite")

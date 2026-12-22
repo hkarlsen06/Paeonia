@@ -14,6 +14,8 @@ struct GuessMySpotHistoryScreen: View {
     @State private var oneSpot: GuessMySpotCluster?
     @State private var hasFramed = false
     @State private var mapSize: CGSize = .zero
+    /// How far the records card covers the map's top.
+    @State private var recordsHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -108,6 +110,7 @@ struct GuessMySpotHistoryScreen: View {
         return GuessMySpotMap(
             position: $camera,
             pins: clusters.compactMap(pin),
+            coveredTop: viewModel.records == nil ? 0 : recordsHeight,
             onPinTap: { id in open(clusters.first { $0.id.uuidString == id }) },
             onCameraChange: { span = $0.region.span }
         )
@@ -126,6 +129,7 @@ struct GuessMySpotHistoryScreen: View {
                     partner: viewModel.partner
                 )
                 .partnerOverlayRegion(.avoid)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { recordsHeight = $0 }
             }
         }
         .onChange(of: viewModel.rounds.map(\.id), initial: true) { _, _ in frameAllRounds() }
