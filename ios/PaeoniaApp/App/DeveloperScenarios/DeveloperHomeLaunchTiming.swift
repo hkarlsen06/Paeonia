@@ -96,14 +96,20 @@ struct DeveloperHomeLaunchArrivals {
 /// push to the restore screen starts a sync that the server refuses, since there is no couple yet.
 struct DeveloperHomeDrawing {
     let directory: URL
-    private let server = DeveloperHomeDrawingServer(heart: DeveloperPostPairingFixture.heart().dataRepresentation())
+    let revisionID = UUID()
+    let author: UUID
+    private let server: DeveloperHomeDrawingServer
     private let sync: WidgetCanvasSyncService
     private let defaults = UserDefaults(suiteName: "DeveloperHomeDrawing") ?? .standard
     private static let identity = WidgetSyncIdentity(
         currentUserID: DeveloperScenarioFixture.currentUserID, currentDisplayName: nil, partnerDisplayName: "Robin"
     )
 
-    init() {
+    init(author: UUID = DeveloperScenarioFixture.partnerUserID) {
+        self.author = author
+        server = DeveloperHomeDrawingServer(
+            heart: DeveloperPostPairingFixture.heart().dataRepresentation(), author: author, revisionID: revisionID
+        )
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("DeveloperHomeDrawing-\(UUID().uuidString)", isDirectory: true)
         WidgetCanvasSyncService.clearPersistedState(defaults: defaults)
@@ -135,6 +141,12 @@ struct DeveloperHomeDrawing {
         await sync.sync(identity: Self.identity)
     }
 
+    /// The drawing is on the tile, and the server has named it, so the tile can show or take a reaction.
+    func showWithReactions() async {
+        await syncAfterRestore()
+        LatestWidgetDrawing.shared.record(revisionID: revisionID, authorUserID: author)
+    }
+
     private struct NoWidgetReload: WidgetTimelineReloading {
         // swiftlint:disable:next async_without_await
         func reloadWidget() async {}
@@ -142,14 +154,17 @@ struct DeveloperHomeDrawing {
 }
 
 /// The server's side of the scenario's drawing. It refuses the canvas until the couple is back,
-/// as the real one does for a person with no couple, then names the partner's heart.
+/// as the real one does for a person with no couple, then names the heart `author` drew.
 private actor DeveloperHomeDrawingServer {
     private let heart: Data
+    private let author: UUID
+    private let revisionID: UUID
     private var coupleIsBack = false
-    private let revisionID = UUID()
 
-    init(heart: Data) {
+    init(heart: Data, author: UUID, revisionID: UUID) {
         self.heart = heart
+        self.author = author
+        self.revisionID = revisionID
     }
 
     func bringCoupleBack() { coupleIsBack = true }
@@ -160,7 +175,7 @@ extension DeveloperHomeDrawingServer: WidgetCanvasGateway, WidgetPayloadDownload
         guard coupleIsBack else { throw WidgetCanvasGatewayError.emptyResponse }
         return WidgetCanvasState(
             canvasID: UUID(), activeRevisionID: revisionID,
-            activeRevisionAuthorUserID: DeveloperScenarioFixture.partnerUserID, payloadMediaAssetID: UUID(),
+            activeRevisionAuthorUserID: author, payloadMediaAssetID: UUID(),
             bounds: nil, revisionCreatedAt: Date(), coupleID: DeveloperScenarioFixture.coupleID
         )
     }

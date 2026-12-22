@@ -295,6 +295,9 @@
             }
           }
       }
+      .developerReactions([3, 2].map {
+        DeveloperReactionFixture.fromPartner("😂", on: .storyChainStory(DeveloperStoryChainFixture.storyID($0)))
+      })
     }
   }
 

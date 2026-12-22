@@ -102,7 +102,7 @@ final class MainTabModels {
     lazy var search = SearchViewModel.live()
     /// The memories' comments and the stories' replies the partner wrote in and the user has not read.
     lazy var chatSummaries = ThreadChatSummaries(service: dailyChallenge.chatService)
-    lazy var reactions = ReactionStore()
+    lazy var reactions = dependencies.reactionStore ?? ReactionStore()
     lazy var topics = dependencies.topicsViewModel ?? TopicsViewModel()
     lazy var topicRounds = TopicRoundCoordinator(topics: topics, dailyChallenge: dailyChallenge)
     lazy var firstSteps = HomeFirstStepsModel(store: pairingCelebrationStore, memoryService: memories.memoryService)

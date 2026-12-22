@@ -22,6 +22,9 @@
     private let gamesCache: any GamesCaching
     private let locationViewModel: LocationMapViewModel
     private let mapTiles: HomeMapTileStatus?
+    /// The drawing on the Home tile in the scenarios about a reaction to it.
+    @State private var homeDrawing: DeveloperHomeDrawing?
+    @State private var reactionStore: ReactionStore
     private let scenario: DeveloperScenario
 
     init(scenario: DeveloperScenario) {
@@ -46,8 +49,14 @@
           operationProvider: operationProvider
         )
       )
+      let memories = Self.memoryRecords(for: scenario)
       _memoriesViewModel = State(
-        initialValue: Self.makeMemoriesViewModel(scenario: scenario, operationProvider: operationProvider)
+        initialValue: Self.makeMemoriesViewModel(records: memories, operationProvider: operationProvider)
+      )
+      let drawing = DeveloperReactionFixture.homeDrawing(for: scenario)
+      _homeDrawing = State(initialValue: drawing)
+      _reactionStore = State(
+        initialValue: DeveloperReactionFixture.store(for: scenario, drawing: drawing, memories: memories)
       )
       let gamesDependencies = DeveloperGamesScenarioFactory.dependencies(for: scenario)
       gamesCache = gamesDependencies.cache
@@ -121,31 +130,15 @@
     }
 
     private static func makeMemoriesViewModel(
-      scenario: DeveloperScenario,
+      records: [MemoryRecord],
       operationProvider: DeveloperScenarioOperationProvider
     ) -> MemoriesViewModel {
       MemoriesViewModel(
-        memoryService: DeveloperScenarioMemoryDataService(records: memoryRecords(for: scenario)),
+        memoryService: DeveloperScenarioMemoryDataService(records: records),
         operationProvider: operationProvider,
         attachesMedia: false,
         mediaImageCache: nil
       )
-    }
-
-    private static func memoryRecords(for scenario: DeveloperScenario) -> [MemoryRecord] {
-      switch scenario {
-      case .memoriesPopulated:
-        return DeveloperScenarioFixture.memoryRecords()
-      case .memoriesCards:
-        return DeveloperMemoryCardFixture.records()
-      case .memoriesMapTab:
-        DeveloperMemoriesMapFixture.seedPhotos()
-        return DeveloperMemoriesMapFixture.records(withPlaces: true)
-      case .visitEndedPartnerAdded:
-        return [DeveloperVisitsFixture.partnerVisitMemory()]
-      default:
-        return []
-      }
     }
 
     /// The Home map's other states, by name, for screenshots.
@@ -252,13 +245,15 @@
             visitsViewModel: visitsViewModel,
             recapViewModel: DeveloperRecapFixture.model(for: scenario),
             homeMapTiles: mapTiles, partnerStatusModel: DeveloperPartnerStatusFixture.model(for: scenario),
-            partnerPresenceModel: PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway())
+            partnerPresenceModel: PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway()),
+            reactionStore: reactionStore
           ),
           // Past the first day with a saved card, for the `home-first-steps` scenarios.
           pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(firstSteps: scenario.firstStepsProgress),
           todaysQuestionOpenings: scenario == .pairedHomeTodayOpens ? Self.todaysQuestionOpenings : nil,
           opensUnderLaunchScreen: scenario == .pairedHomeTodayOpens
         )
+        .environment(\.homeWidgetPreviewLoader, homeDrawing?.loader ?? HomeWidgetPreviewLoader())
         .task { await prepareTabs() }
         .task {
           if sharesLocationLater {
@@ -383,12 +378,29 @@
     /// The root loads the location model in the app. Here only the You tab reads it before the map does.
     fileprivate func prepareTabs() async {
       await seedUnreadChats()
+      await homeDrawing?.showWithReactions()
       guard scenario == .youTab else { return }
       await locationViewModel.configure(
         identity: LocationIdentity(
           currentUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID
         )
       )
+    }
+
+    fileprivate static func memoryRecords(for scenario: DeveloperScenario) -> [MemoryRecord] {
+      switch scenario {
+      case .memoriesPopulated:
+        return DeveloperScenarioFixture.memoryRecords()
+      case .memoriesCards:
+        return DeveloperMemoryCardFixture.records()
+      case .memoriesMapTab:
+        DeveloperMemoriesMapFixture.seedPhotos()
+        return DeveloperMemoriesMapFixture.records(withPlaces: true)
+      case .visitEndedPartnerAdded:
+        return [DeveloperVisitsFixture.partnerVisitMemory()]
+      default:
+        return []
+      }
     }
 
     /// The You tab is left out unless the scenario is about it.

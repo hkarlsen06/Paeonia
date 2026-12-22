@@ -161,6 +161,9 @@
             }
           }
       }
+      .developerReactions([12, 11, 9].map {
+        DeveloperReactionFixture.fromPartner("😂", on: .drawAndGuessRound(DeveloperGamesFixture.historyRoundID($0)))
+      })
     }
   }
 #endif

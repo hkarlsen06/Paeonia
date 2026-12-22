@@ -26,7 +26,8 @@
       firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
-      pairedHome, pairedHomeTodayOpens, homeUnreadChats, questions, chatsAttention, chatsAttentionAnswered,
+      pairedHome, pairedHomeTodayOpens, homeUnreadChats, homeDrawingReacted, homeDrawingToReactTo,
+      questions, chatsAttention, chatsAttentionAnswered,
       questionsPartial, questionsRevealed, questionsEmpty, questionsLoading,
       questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionAnswerFlowLoading,
       questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,
@@ -257,6 +258,14 @@
     )
     static let homeUnreadChats = pairedApp(
       "home-unread-chats", "Home · new messages", "Robin wrote in two question chats Alex has not opened", .questions
+    )
+    static let homeDrawingReacted = pairedApp(
+      "home-drawing-reacted", "Home · Robin reacted to your drawing",
+      "Robin's reaction on the drawing tile, across from the photo button", .widget
+    )
+    static let homeDrawingToReactTo = pairedApp(
+      "home-drawing-to-react-to", "Home · react to Robin's drawing",
+      "The reaction button on the drawing tile, across from the photo button", .widget
     )
     static let pairedHomeTodayOpens = pairedApp(
       "paired-home-today-opens", "Paired home · today's question opens",

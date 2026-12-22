@@ -31,6 +31,7 @@ struct RootFeatureDependencies {
     var partnerPresenceModel: PartnerPresenceModel?
     var partnerStatusModel: PartnerStatusModel?
     var topicsViewModel: TopicsViewModel?
+    var reactionStore: ReactionStore?
 
     init(
         paywallViewModel: PaywallViewModel? = nil,
@@ -57,7 +58,8 @@ struct RootFeatureDependencies {
         widgetHistoryViewModel: WidgetDrawingHistoryViewModel? = nil,
         widgetHistoryThumbnailLoader: (any WidgetRevisionThumbnailLoading)? = nil,
         partnerPresenceModel: PartnerPresenceModel? = nil,
-        topicsViewModel: TopicsViewModel? = nil
+        topicsViewModel: TopicsViewModel? = nil,
+        reactionStore: ReactionStore? = nil
     ) {
         self.paywallViewModel = paywallViewModel
         self.paywallPresentationOverride = paywallPresentationOverride
@@ -84,5 +86,6 @@ struct RootFeatureDependencies {
         self.partnerPresenceModel = partnerPresenceModel
         self.partnerStatusModel = partnerStatusModel
         self.topicsViewModel = topicsViewModel
+        self.reactionStore = reactionStore
     }
 }

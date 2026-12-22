@@ -406,6 +406,12 @@
           viewModel.screen(for: destination)
         }
       }
+      .developerReactions([12, 11].flatMap { number in
+        let creature = ReactionTarget.exquisiteCorpseFigure(ExquisiteCorpseDeveloperFixture.figureID(number))
+        return [
+          DeveloperReactionFixture.fromPartner("😂", on: creature), DeveloperReactionFixture.fromMe("❤️", on: creature),
+        ]
+      })
       .task {
         await seed()
         isReady = true
