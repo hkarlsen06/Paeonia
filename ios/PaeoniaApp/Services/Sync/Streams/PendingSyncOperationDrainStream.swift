@@ -45,6 +45,9 @@ nonisolated enum PendingSyncOperationDrainError: Error, Equatable, Sendable {
 }
 
 nonisolated struct PendingSyncOperationDrainStream: SyncStream {
+    /// Asks iOS to keep the app running, and returns what ends that.
+    typealias BeginBackgroundTime = @Sendable () async -> @Sendable () async -> Void
+
     nonisolated let streamKey: SyncStreamKey = .pendingOperations
 
     private let handlers: [SyncPendingOperationKind: any PendingSyncOperationHandling]
@@ -52,6 +55,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     private let retryPolicy: PendingSyncOperationRetryPolicy
     private let operationTimeout: Duration
     private let foregroundStint: @Sendable () async -> Int?
+    private let beginBackgroundTime: BeginBackgroundTime
     private let access: PendingSyncAccess?
     private let receiptLookup: OperationReceiptLookup?
 
@@ -65,7 +69,11 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         // uploads more states its own. The sync run has no timeout of its own while this
         // stream drains.
         operationTimeout: Duration = UploadTimeLimit.minimum,
-        foregroundStint: @escaping @Sendable () async -> Int? = { @MainActor in AppForeground.stint() }
+        foregroundStint: @escaping @Sendable () async -> Int? = { @MainActor in AppForeground.stint() },
+        beginBackgroundTime: @escaping BeginBackgroundTime = { @MainActor in
+            let token = BackgroundTaskToken(name: "Send saved changes")
+            return { @MainActor in token.end() }
+        }
     ) {
         self.handlers = Dictionary(uniqueKeysWithValues: handlers.map { ($0.operationKind, $0) })
         self.access = access
@@ -74,6 +82,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         self.retryPolicy = retryPolicy
         self.operationTimeout = operationTimeout
         self.foregroundStint = foregroundStint
+        self.beginBackgroundTime = beginBackgroundTime
     }
 
     nonisolated func scope(for _: SyncSession) -> SyncStreamScope? {
@@ -93,6 +102,9 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     /// `retryPolicy.maximumTimeouts` of them that ran with the app in front the whole
     /// time. When the network is down, the run stops, because every other write would
     /// only wait out its own timeout.
+    ///
+    /// People send a message and lock the phone at once. iOS would pause the app seconds later,
+    /// and the message would wait until they open it again, so sending asks for more time.
     func push(context: SyncContext) async throws {
         let ownerUserID = context.session.userID
         // Writes the server accepted still hold what was sent, and nothing reads
@@ -102,6 +114,10 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         var seen = Set<UUID>()
         var unsupportedKind: String?
         var isNetworkDown = false
+        var endBackgroundTime: (@Sendable () async -> Void)?
+        defer {
+            if let endBackgroundTime { Task { await endBackgroundTime() } }
+        }
         while !isNetworkDown {
             try Task.checkCancellation()
             let now = Date()
@@ -123,6 +139,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
                     unsupportedKind = unsupportedKind ?? operation.operationKind?.rawValue ?? "unknown"
                     continue
                 }
+                if endBackgroundTime == nil { endBackgroundTime = await beginBackgroundTime() }
                 isNetworkDown = try await send(operation, with: handler, context: context)
                 if isNetworkDown {
                     break
@@ -277,14 +294,18 @@ nonisolated extension PendingSyncOperationDrainStream {
         let timedOut = error is OperationDeadlineExceeded
         // The time limit's clock runs on while iOS pauses the app in the background, so a
         // try the person left the app during may have had little time to send.
-        let timedOutInFront = if timedOut, let stint { await foregroundStint() == stint } else { false }
+        let stintNow = await foregroundStint()
+        let timedOutInFront = timedOut && stint != nil && stintNow == stint
+        // iOS drops the connection of an app it pauses, which says nothing about the network. So the
+        // write goes again at once, not up to a minute after the person is back.
+        let wasCutOff = stintNow != stint && Self.isNetworkDown(error)
         var failure = PendingSyncFailure(error)
         failure.timedOut = timedOutInFront
         try await recordRetryOrTerminalFailure(
             operation: operation,
             attemptNumber: operation.attemptCount + 1,
             failure: failure,
-            nextRetryAt: nil,
+            nextRetryAt: wasCutOff ? Date() : nil,
             // A write that waits for a connection is safe on the phone, however long it waits.
             // A send that keeps running out of time with the app in front on a working
             // connection will not get through, so it gives up after a few tries and shows

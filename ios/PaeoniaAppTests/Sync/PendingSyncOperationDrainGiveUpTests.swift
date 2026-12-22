@@ -237,6 +237,64 @@ struct PendingSyncOperationDrainGiveUpTests {
         #expect(await handler.gaveUpIDs.isEmpty)
     }
 
+    /// Locking the phone mid-send breaks the connection. That says nothing about the network, so
+    /// the write must not wait up to a minute after the person is back, when they may leave again.
+    @Test(arguments: [[1, 2], [1, nil], [nil, 2]] as [[Int?]])
+    func aWriteCutOffWhileThePersonLeftTheAppGoesAgainRightAway(stints: [Int?]) async throws {
+        let store = InMemoryPendingSyncOperationRepository()
+        _ = try await enqueue(1, createdAt: Date(), in: store)
+        let script = StintScript(stints)
+        let stream = PendingSyncOperationDrainStream(
+            handlers: [ScriptedHandler(failure: URLError(.networkConnectionLost))],
+            foregroundStint: { await script.next() }
+        )
+        let start = Date()
+
+        try await stream.push(context: context(store))
+
+        let next = try #require(try await store.nextPendingOperationDate(ownerUserID: owner, now: start))
+        #expect(next.timeIntervalSince(start) < 5)
+    }
+
+    @Test(arguments: [[1, 1], [nil, nil]] as [[Int?]])
+    func aLostConnectionWhileThePersonStayedOrWasAwayWaitsForItsRetry(stints: [Int?]) async throws {
+        let store = InMemoryPendingSyncOperationRepository()
+        _ = try await enqueue(1, createdAt: Date(), in: store)
+        let script = StintScript(stints)
+        let stream = PendingSyncOperationDrainStream(
+            handlers: [ScriptedHandler(failure: URLError(.networkConnectionLost))],
+            foregroundStint: { await script.next() }
+        )
+        let start = Date()
+
+        try await stream.push(context: context(store))
+
+        let next = try #require(try await store.nextPendingOperationDate(ownerUserID: owner, now: start))
+        #expect(next.timeIntervalSince(start) > 20)
+    }
+
+    @Test func aRunAsksForBackgroundTimeOnlyWhileItSends() async throws {
+        let store = InMemoryPendingSyncOperationRepository()
+        let time = BackgroundTimeRecorder()
+        let stream = PendingSyncOperationDrainStream(
+            handlers: [BackgroundTimeHandler(time: time)],
+            beginBackgroundTime: {
+                await time.begin()
+                return { await time.end() }
+            }
+        )
+        try await stream.push(context: context(store))
+        #expect(await time.begins == 0)
+
+        _ = try await enqueue(1, createdAt: Date(), in: store)
+        _ = try await enqueue(2, createdAt: Date(), in: store)
+        try await stream.push(context: context(store))
+        #expect(await time.heldDuringSends == [true, true])
+        #expect(await time.begins == 1)
+        for _ in 0..<200 where await time.isHeld { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await !time.isHeld)
+    }
+
     @Test func aWriteThatStatesALongerLimitIsNotCutOffByTheDrainsLimit() async throws {
         let store = InMemoryPendingSyncOperationRepository()
         let upload = try await enqueue(1, createdAt: Date(), in: store)
@@ -325,7 +383,42 @@ struct PendingSyncOperationDrainGiveUpTests {
     }
 }
 
+private actor BackgroundTimeRecorder {
+    private(set) var begins = 0
+    private(set) var isHeld = false
+    private(set) var heldDuringSends: [Bool] = []
+
+    func begin() {
+        begins += 1
+        isHeld = true
+    }
+
+    func end() { isHeld = false }
+    func noteSend() { heldDuringSends.append(isHeld) }
+}
+
+private struct BackgroundTimeHandler: PendingSyncOperationHandling {
+    nonisolated let operationKind: SyncPendingOperationKind = .submitDailyAnswer
+    let time: BackgroundTimeRecorder
+
+    func send(
+        _: PendingSyncOperationSnapshot, context _: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        await time.noteSend()
+        return .succeeded
+    }
+}
+
 /// An app the person leaves during every try, so each reading differs from the last.
+/// What each read of the foreground stint gives. The last one repeats.
+private actor StintScript {
+    private var stints: [Int?]
+
+    init(_ stints: [Int?]) { self.stints = stints }
+
+    func next() -> Int? { stints.count > 1 ? stints.removeFirst() : stints[0] }
+}
+
 private actor LeaveCounter {
     private var leaves = 0
 
