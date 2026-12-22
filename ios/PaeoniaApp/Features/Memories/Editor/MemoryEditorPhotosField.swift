@@ -22,6 +22,7 @@ struct MemoryEditorPhotosField: View {
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var soundTracks: [UUID: Bool] = [:]
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isCameraPresented = false
@@ -197,8 +198,12 @@ struct MemoryEditorPhotosField: View {
         .disabled(isSaving)
     }
 
+    /// Side by side, or stacked at the accessibility text sizes so the words don't break apart.
     private var pickerControls: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        return layout {
             PhotosPicker(
                 selection: $pickerItems,
                 maxSelectionCount: nil,

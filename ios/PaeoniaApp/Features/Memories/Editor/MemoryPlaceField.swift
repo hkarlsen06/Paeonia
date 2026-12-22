@@ -11,6 +11,7 @@ struct MemoryPlaceField: View {
     let media: [MemoryDraftMedia]
     let knownPlaces: [MemoryPlace]
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var photoSpots: [CLLocationCoordinate2D] = []
     @State private var suggestion: MemoryPlace?
     @State private var isPicking = false
@@ -67,7 +68,10 @@ struct MemoryPlaceField: View {
     }
 
     private func suggestionRow(_ suggestion: MemoryPlace) -> some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+        return layout {
             Image(systemName: "photo")
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .accessibilityHidden(true)
