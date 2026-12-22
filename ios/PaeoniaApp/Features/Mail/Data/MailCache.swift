@@ -128,6 +128,12 @@ actor FileMailCache: MailCaching {
         return true
     }
 
+    /// The letter being written, for work that would delete its photo. Throws when the phone
+    /// can't read it now, such as while it is locked.
+    func savedDraft(ownerUserID: UUID) throws -> LetterDraft? {
+        try stored(Envelope<LetterDraft>.self, at: draftURL(ownerUserID), ownerUserID: ownerUserID)
+    }
+
     func storedDraft(ownerUserID: UUID) -> StoredLetterDraft {
         let draft = read(Envelope<LetterDraft>.self, from: draftURL(ownerUserID), ownerUserID: ownerUserID)
         let photo = draft?.content.photo.flatMap { try? Data(contentsOf: draftPhotoURL(ownerUserID, $0.id)) }

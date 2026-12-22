@@ -45,26 +45,40 @@ nonisolated enum OutgoingMediaSweep {
             processStart: processStart
         )
         await sweep(files, ownerUserID: ownerUserID, token: token, pending: pendingOperationStore) {
-            var kept = Retained(
-                chat: chatDrafts.fileNamesInAllDrafts(), memories: memoryDrafts.videoFileNamesInAllDrafts()
+            await retained(
+                ownerUserID: ownerUserID, chatCache: chatCache, chatDrafts: chatDrafts, memoryDrafts: memoryDrafts,
+                storiesCache: storiesCache
             )
-            kept.chat.formUnion(
-                await chatCache.unsentMessages(ownerUserID: ownerUserID)
-                    .flatMap { $0.attachments ?? [] }
-                    .compactMap { $0.localFileURL?.lastPathComponent }
-            )
-            if let refused = await storiesCache.snapshot(ownerUserID: ownerUserID).refusedPost {
-                kept.memories.formUnion(refused.upload.fileURLs.map(\.lastPathComponent))
-                kept.refusedReservation = refused.upload.reserveOperation.id
-            }
-            return kept
         }
+    }
+
+    /// The files that drafts and unsent messages still need. Nil when the stories can't be read
+    /// now, such as while the phone is locked.
+    @MainActor
+    static func retained(
+        ownerUserID: UUID, chatCache: any ThreadChatCaching, chatDrafts: FileThreadChatAttachmentDraftStore,
+        memoryDrafts: LocalMemoryDraftStore, storiesCache: any StoriesCaching
+    ) async -> Retained? {
+        var kept = Retained(
+            chat: chatDrafts.fileNamesInAllDrafts(), memories: memoryDrafts.videoFileNamesInAllDrafts()
+        )
+        kept.chat.formUnion(
+            await chatCache.unsentMessages(ownerUserID: ownerUserID)
+                .flatMap { $0.attachments ?? [] }
+                .compactMap { $0.localFileURL?.lastPathComponent }
+        )
+        guard let stories = try? await storiesCache.savedSnapshot(ownerUserID: ownerUserID) else { return nil }
+        if let refused = stories.refusedPost {
+            kept.memories.formUnion(refused.upload.fileURLs.map(\.lastPathComponent))
+            kept.refusedReservation = refused.upload.reserveOperation.id
+        }
+        return kept
     }
 
     @concurrent
     static func sweep(
         _ files: Files, ownerUserID: UUID, token: LocalPrivacyWriteGuard.Token,
-        pending: any PendingSyncOperationPersisting, drafts: @MainActor @Sendable () async -> Retained
+        pending: any PendingSyncOperationPersisting, drafts: @MainActor @Sendable () async -> Retained?
     ) async {
         guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
         let candidates = await files.uploads.sweepCandidates(
@@ -88,7 +102,8 @@ nonisolated enum OutgoingMediaSweep {
         }
         // A refusal can move a file from the queue to a draft while these reads suspend.
         // Read the destination last so the file is always covered by at least one snapshot.
-        let saved = await drafts()
+        // The next launch sweeps when one of them can't be read now.
+        guard let saved = await drafts() else { return }
         if let reservation = saved.refusedReservation { uploads.keep(reservation: reservation) }
         kept.chat.formUnion(saved.chat)
         kept.memories.formUnion(saved.memories)
@@ -189,8 +204,13 @@ private nonisolated struct EncryptedUploadSweep {
             keepQueued(operations)
         }
         if unused.contains(where: { $0.purpose == "letter_image" }) {
-            let draft = await FileMailCache.shared.storedDraft(ownerUserID: owner).draft
-            if let reservation = draft?.pendingSend?.operations.reserve.id { keep(reservation: reservation) }
+            do {
+                let draft = try await FileMailCache.shared.savedDraft(ownerUserID: owner)
+                if let reservation = draft?.pendingSend?.operations.reserve.id { keep(reservation: reservation) }
+            } catch {
+                // The letter waiting to be sent may need any of them.
+                unused.removeAll { $0.purpose == "letter_image" }
+            }
         }
         if unused.contains(where: { $0.purpose == "widget_drawing_payload" }) { keepPendingWidget() }
         guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(token),

@@ -191,6 +191,35 @@ struct OutgoingMediaSweepTests {
         #expect(try await pending.isSending(claimed))
     }
 
+    @Test func aSweepThatCannotReadTheStoriesDeletesNothing() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "stories")
+        await FileStoriesCache(directoryURL: folder, mediaCache: nil)
+            .save(StoriesSnapshot(takenBackPostIDs: [UUID()]), ownerUserID: owner)
+        let saved = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        // Nobody may read the file, as while the phone is locked.
+        for file in saved {
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        }
+        let stories = FileStoriesCache(directoryURL: folder, mediaCache: nil)
+        let drafts = FileThreadChatAttachmentDraftStore(directory: root.appending(path: "drafts"))
+        let target = files
+        try FileManager.default.createDirectory(at: target.memories, withIntermediateDirectories: true)
+        let video = target.memories.appending(path: "refused.mp4")
+        try Data("a refused story".utf8).write(to: video)
+        let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
+        await OutgoingMediaSweep.sweep(
+            target, ownerUserID: owner, token: token, pending: InMemoryPendingSyncOperationRepository()
+        ) { [owner] in
+            await OutgoingMediaSweep.retained(
+                ownerUserID: owner, chatCache: InMemoryThreadChatCache(), chatDrafts: drafts,
+                memoryDrafts: makeIsolatedMemoryDraftStore(), storiesCache: stories
+            )
+        }
+        #expect(!saved.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: video.path))
+    }
+
     @Test func invalidatedOwnerCannotSweepFilesAfterSignOut() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let target = files
