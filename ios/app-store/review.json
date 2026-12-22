@@ -14,11 +14,13 @@
       "new": [
         "Your partner's picture sits at the top right, in the toolbar where there is room. A small symbol and a short label show what they are doing in the app.",
         "Tapping the picture opens a card that now also shows their battery and, when both share their location, the weather, with the age of each reading.",
-        "The first board game asks you to draw a mark for your pieces. Close the canvas to skip it.",
+        "The first board game asks you to draw a mark for your pieces, now with fill, eraser and pen size. Tap \"Use my initial\" to skip it.",
+        "Notifications can say the partner's name instead of \"Your partner\". It is off until you turn it on in You > Notifications, or on a card that Us shows after the first day.",
+        "A new notification says when a streak you just lost can still come back. A new drawing, widget photo, memory or game turn replaces the earlier notification.",
         "Photos in a memory have a new layout.",
         "Fixes to layout, scrolling, location sharing and speed."
       ],
-      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. The features and purchases in the video work the same way."
+      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. Notifications can say the partner's name. The features and purchases in the video work the same way."
     }
   }
 }
