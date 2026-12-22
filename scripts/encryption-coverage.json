@@ -98,7 +98,10 @@
       "pairing_invite_secrets": {
         "export": "excluded",
         "secret": ["code_hash"],
-        "derived": ["private_pair?.typed?.offer?", "private_pair?.typed?.reply?", "private_pair?.typed?.confirmation?"],
+        "derived": [
+          "private_pair?.typed?.offer?", "private_pair?.typed?.reply?", "private_pair?.typed?.confirmation?",
+          "sealed_preview?"
+        ],
         "metadata": [
           "invite_id", "created_at", "private_pair?.couple_id", "private_pair?.inviter_archive_id",
           "private_pair?.joiner_archive_id", "private_pair?.typed?.id", "private_pair?.typed?.inviter_device_id",
@@ -2121,6 +2124,7 @@
         "p_local_created_at", "p_expires_at?:null|string"
       ]
     },
+    "pairing.set_invite_preview": {"kind": "mutation", "derived": ["p_preview"], "metadata": ["p_invite_id"]},
     "pairing.validate_my_pairing_invite": {"kind": "query", "secret": ["p_invite_code:null|string"], "metadata": ["p_invite_id:null|string"]},
     "partnerChecks.choose": {
       "kind": "mutation",
