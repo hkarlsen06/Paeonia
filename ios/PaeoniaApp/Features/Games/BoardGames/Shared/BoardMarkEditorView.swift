@@ -1,34 +1,34 @@
 import SwiftUI
 
 /// The "Your mark" sheet. The person draws a small mark once, and the boards
-/// print it on every piece they play. The sheet mounts its own banner,
-/// because it covers the app's.
+/// print it on every piece they play. It is the drawing games' canvas and tools
+/// without the colors, because each board tints the mark itself. The sheet mounts
+/// its own banner, because it covers the app's.
 struct BoardMarkEditorView: View {
-    /// The color of my pieces.
-    let color: Color
+    /// The sheet is a step on the way into the first board game. Leaving it opens
+    /// the game, so it offers the initial instead of Cancel.
+    let isBeforeFirstGame: Bool
 
     @State private var model: BoardMarkEditorModel
     @State private var isCompositionPresented = false
-    @AccessibilityPresentation(.controls) private var showsControls
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isCanvasMounted = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
-    private static let maxCanvasSide: CGFloat = 360
-
     /// The sheet keeps the first model it gets, so a parent that builds a new model
     /// whenever it redraws cannot reset the canvas while the person draws.
-    init(color: Color, model: BoardMarkEditorModel) {
-        self.color = color
+    init(model: BoardMarkEditorModel, isBeforeFirstGame: Bool = false) {
+        self.isBeforeFirstGame = isBeforeFirstGame
         _model = State(initialValue: model)
     }
 
+    private var board: GameDrawingBoard { model.board }
+
     var body: some View {
         NavigationStack {
-            content
+            layout
                 .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
-                .paeoniaBottomBar { bottomBar }
                 .navigationTitle(Text(.boardGamesMarkTitle))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
@@ -36,13 +36,17 @@ struct BoardMarkEditorView: View {
                 // bars are opaque. Otherwise the content shows through them.
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar)
-                .toolbar { cancelButton }
+                .toolbar {
+                    if !isBeforeFirstGame { cancelButton }
+                }
+                .gameClearDrawingToolbar(board: board, identifier: "boardGames.mark.clear")
         }
         .drawingCompositionSheet(
             isPresented: $isCompositionPresented,
-            drawing: model.drawing, side: model.canvasSide,
-            isLocked: model.canvasSide <= 0 || model.isSaving, fixedInkColor: .white
-        ) { model.applyEdit($0) }
+            drawing: board.drawing, side: board.canvasSide,
+            isLocked: board.canvasSide <= 0 || model.isSaving, fixedInkColor: UIColor(cgColor: board.selectedCGColor)
+        ) { board.applyEdit($0) }
+        .modifier(WidgetDrawingPencilDoubleTap(viewModel: board))
         // The sheet covers the app's banner, so it mounts its own copy.
         // Otherwise a failed save would look like nothing happened.
         .paeoniaBanner(bannerCenter)
@@ -54,67 +58,80 @@ struct BoardMarkEditorView: View {
         }
     }
 
-    private var content: some View {
-        PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth) {
-            VStack(spacing: PaeoniaSpacing.space24) {
-                Text(.boardGamesMarkIntro)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                // Keep native creation before the gesture canvas when enlarged text
-                // pushes the tools below it. A swipe over PencilKit draws instead of scrolling.
-                if dynamicTypeSize.isAccessibilitySize { compositionButton }
-
-                canvas
-
+    private var layout: some View {
+        GamePhaseLayout {
+            VStack(spacing: PaeoniaSpacing.space12) {
+                BoardMarkPreviews(style: previewStyle)
+                // Large text does not fit on the canvas, and native creation stays before
+                // the gesture canvas, where a swipe draws instead of scrolling.
                 if dynamicTypeSize.isAccessibilitySize {
-                    editButtons
-                } else {
-                    toolsBelowCanvas
-                }
-
-                if model.failure == .tooBig {
-                    Text(.boardGamesMarkTooBig)
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaErrorText)
+                    Text(.boardGamesMarkIntro)
+                        .font(PaeoniaTypography.body)
+                        .foregroundStyle(.paeoniaTextSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                    DrawingCompositionButton { isCompositionPresented = true }
+                        .disabled(model.isSaving)
                 }
-
-                BoardMarkPreviews(color: color, style: previewStyle)
             }
-            .padding(.top, PaeoniaSpacing.space8)
-            .padding(.bottom, PaeoniaSpacing.space24)
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsControls)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    /// Assistive controls can appear after the sheet opens. Keep Undo and
-    /// Clear at the leading edge, with room beside them for the extra action.
-    private var toolsBelowCanvas: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: PaeoniaSpacing.space12) {
-                editButtons.fixedSize()
-                compositionButton
+        } square: { side in
+            canvas(side: side)
+                .overlay { emptyCanvasHint }
+        } footer: {
+            GameDrawingTools(
+                board: board,
+                tools: [.pen, .fill, .eraser],
+                showsColors: false,
+                showsComposition: !dynamicTypeSize.isAccessibilitySize
+            ) {
+                isCompositionPresented = true
             }
-            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight, alignment: .leading)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-                editButtons
-                    .frame(minHeight: PaeoniaSpacing.buttonHeight)
-                compositionButton
+            if model.failure == .tooBig {
+                Text(.boardGamesMarkTooBig)
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaErrorText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+        } bottom: {
+            bottomButtons
         }
     }
 
-    private var compositionButton: some View {
-        DrawingCompositionButton { isCompositionPresented = true }
-            .disabled(model.canvasSide <= 0 || model.isSaving)
+    /// A sheet lays out at two or three sizes in its first moments, and PencilKit can
+    /// keep showing a saved mark at the first of them. The empty square holds the place
+    /// until the size is final, so the canvas gets the mark once, at the right size.
+    private func canvas(side: CGFloat) -> some View {
+        ZStack {
+            if isCanvasMounted {
+                GameDrawingCanvas(
+                    board: board,
+                    side: side,
+                    onCanvasReady: board.bindCanvasView,
+                    identifier: "boardGames.mark.canvas"
+                )
+            } else {
+                GameSquare(side: side) { Color.clear }
+            }
+        }
+        .task(id: side) {
+            guard !isCanvasMounted else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            board.canvasDidLayout(side: side)
+            isCanvasMounted = true
+        }
     }
 
-    @ToolbarContentBuilder
+    @ViewBuilder
+    private var emptyCanvasHint: some View {
+        if !dynamicTypeSize.isAccessibilitySize {
+            WidgetDrawingEmptyCanvasHint(hint: .boardGamesMarkIntro) {
+                board.isEmpty && !board.isStrokeInProgress
+            }
+        }
+    }
+
     private var cancelButton: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button {
@@ -129,74 +146,15 @@ struct BoardMarkEditorView: View {
     }
 
     private var previewStyle: BoardPieceStyle {
-        BoardPieceStyle(color: color, mark: model.previewMark, initial: model.initial, owner: .one)
+        BoardPieceStyle(color: model.color, mark: model.previewMark, initial: model.initial, owner: .one)
     }
 
-    // MARK: Canvas
+    // MARK: Buttons
 
-    /// A square at most `maxCanvasSide` wide. The model learns its width, so it can
-    /// scale the drawing to the size every phone stores.
-    private var canvas: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .frame(maxWidth: Self.maxCanvasSide)
-            .overlay {
-                PencilKitCanvasView(
-                    drawing: model.drawing,
-                    drawingRevision: model.drawingRevision,
-                    tool: model.tool,
-                    onCanvasReady: { _ in },
-                    onDrawingChange: model.drawingChanged,
-                    onStrokeInProgressChange: { _ in }
-                )
-                .allowsHitTesting(!model.isSaving)
-                .accessibilityLabel(Text(.boardGamesMarkCanvasA11Y))
-                .accessibilityIdentifier("boardGames.mark.canvas")
-            }
-            .background(.paeoniaBackgroundPrimary)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous)
-                    .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
-                    .allowsHitTesting(false)
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { side in
-                model.canvasDidLayout(side: side)
-            }
-    }
-
-    private var editButtons: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Button {
-                model.undo()
-            } label: {
-                Text(.widgetDrawingUndoButton)
-            }
-            .disabled(!model.canUndo || model.isSaving)
-            .accessibilityIdentifier("boardGames.mark.undo")
-
-            Button {
-                model.clear()
-            } label: {
-                Text(.widgetDrawingClearButton)
-            }
-            .disabled(model.isEmpty || model.isSaving)
-            .accessibilityIdentifier("boardGames.mark.clear")
-        }
-        .buttonStyle(PaeoniaQuietButtonStyle())
-    }
-
-    // MARK: Bottom bar
-
-    private var bottomBar: some View {
+    private var bottomButtons: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Button {
-                Task {
-                    if await model.save() {
-                        bannerCenter.dismiss(for: .boardMark)
-                        dismiss()
-                    }
-                }
+                Task { if await model.save() { close() } }
             } label: {
                 Text(.boardGamesMarkSave)
             }
@@ -204,26 +162,30 @@ struct BoardMarkEditorView: View {
             .disabled(!model.canSave)
             .accessibilityIdentifier("boardGames.mark.save")
 
-            if model.hasSavedMark {
-                Button {
-                    Task {
-                        if await model.useInitial() {
-                            bannerCenter.dismiss(for: .boardMark)
-                            dismiss()
-                        }
-                    }
-                } label: {
-                    Text(.boardGamesMarkUseInitial)
+            if isBeforeFirstGame {
+                // The pieces already show the initial, so there is nothing to save.
+                useInitialButton { dismiss() }
+                    .accessibilityIdentifier("boardGames.mark.cancel")
+            } else if model.hasSavedMark {
+                useInitialButton {
+                    Task { if await model.useInitial() { close() } }
                 }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-                .disabled(model.isSaving)
                 .accessibilityIdentifier("boardGames.mark.useInitial")
             }
         }
-        .contentMargins(for: .container, edges: .horizontal)
-        .padding(.vertical, PaeoniaSpacing.space12)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .background(.paeoniaBackgroundSecondary)
+    }
+
+    private func useInitialButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(.boardGamesMarkUseInitial)
+        }
+        .buttonStyle(PaeoniaQuietButtonStyle())
+        .disabled(model.isSaving)
+    }
+
+    private func close() {
+        bannerCenter.dismiss(for: .boardMark)
+        dismiss()
     }
 
     // MARK: Failures
@@ -246,48 +208,33 @@ struct BoardMarkEditorView: View {
     }
 }
 
-/// The mark on a Connect Four disc, a Dots and Boxes box and an Ultimate
+/// The mark on a Four in a Row disc, a Dots and Boxes box and an Ultimate
 /// Tic-Tac-Toe cell, drawn the way the boards draw them. It repeats what the
 /// canvas shows, so VoiceOver skips it.
 private struct BoardMarkPreviews: View {
-    let color: Color
     let style: BoardPieceStyle
 
-    private let side: CGFloat = 72
-    private var inset: CGFloat { side * 0.14 }
+    private let side: CGFloat = 56
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space24) {
-            BoardMarkView(style: style, tint: .paeoniaTextInverse)
-                .padding(inset)
-                .frame(width: side, height: side)
-                .background(color, in: Circle())
-
-            BoardMarkView(style: style, tint: .paeoniaTextPrimary)
-                .padding(inset)
-                .frame(width: side, height: side)
-                .background(
-                    color.paeoniaShade(.medium),
-                    in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
-                )
-
-            BoardMarkView(style: style, tint: color)
-                .padding(inset)
-                .frame(width: side, height: side)
-                .background(
-                    .paeoniaSurfacePrimary,
-                    in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
-                )
+        HStack(spacing: PaeoniaSpacing.space16) {
+            ConnectFourDiscView(style: style, diameter: side)
+            tile(tint: .paeoniaTextPrimary, fill: style.color.paeoniaShade(.medium))
+            tile(tint: style.color, fill: .paeoniaSurfacePrimary)
         }
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
     }
+
+    private func tile(tint: Color, fill: Color) -> some View {
+        BoardMarkView(style: style, tint: tint)
+            .padding(side * 0.16)
+            .frame(width: side, height: side)
+            .background(fill, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+    }
 }
 
 #Preview {
-    BoardMarkEditorView(
-        color: .boardGameMine,
-        model: BoardMarkEditorModel(initialMarkData: nil, initial: "H", save: { _ in })
-    )
-    .environment(PaeoniaBannerCenter())
+    BoardMarkEditorView(model: BoardMarkEditorModel(initialMarkData: nil, initial: "H", save: { _ in }))
+        .environment(PaeoniaBannerCenter())
 }

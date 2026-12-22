@@ -197,6 +197,7 @@ extension BoardGameViewModel {
         markEditor = .live(
             savedMark: document.marks?.mine,
             initial: meInfo.style.initial,
+            color: meInfo.style.color,
             userID: currentUserID,
             dependencies: dependencies
         )

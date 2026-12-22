@@ -1,11 +1,11 @@
 import Observation
 import PencilKit
-import UIKit
+import SwiftUI
 
-/// The state of the "Your mark" sheet: the drawing, undo, the live preview and
-/// the save. The canvas draws at whatever size fits the screen. The model keeps
-/// the drawing at that size and scales it to `BoardMarkRenderer.canvasSide`
-/// when it saves or renders, so every phone stores the same square.
+/// The state of the "Your mark" sheet: the canvas, the live preview and the save.
+/// The canvas is the drawing games' `GameDrawingBoard`, so it has their tools. A mark
+/// is stored on a square of `BoardMarkRenderer.canvasSide`, so every phone keeps the
+/// same drawing.
 @Observable
 final class BoardMarkEditorModel {
     enum Failure: Equatable {
@@ -16,14 +16,7 @@ final class BoardMarkEditorModel {
         case couldNotSave(PaeoniaFailure)
     }
 
-    /// The ink width in canvas points, before the canvas is scaled.
-    private static let inkWidth: CGFloat = 10
-
-    /// The drawing at the size of the canvas on screen.
-    private(set) var drawing: PKDrawing
-    /// Changes only when the drawing was replaced from code (undo, clear or a
-    /// resize), so strokes drawn on the canvas are never pushed back into it.
-    private(set) var drawingRevision = 0
+    let board = GameDrawingBoard()
     private(set) var isSaving = false
     private(set) var failure: Failure?
     /// The mark as a template image for the piece previews. Nil while the canvas
@@ -33,91 +26,50 @@ final class BoardMarkEditorModel {
     let hasSavedMark: Bool
     /// The person's initial, shown on the previews while the canvas is empty.
     let initial: String
+    /// The color of the person's pieces, which the canvas draws with. The boards tint
+    /// the mark, so only its shape is kept.
+    let color: Color
 
-    private var history = DrawingEditHistory()
-    /// The native shape composer uses the same coordinates as the visible canvas.
-    private(set) var canvasSide: CGFloat = 0
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private let saveMark: (Data?) async throws -> Void
 
     /// - Parameters:
     ///   - initialMarkData: The saved mark's `PKDrawing` data, or nil without one.
     ///   - initial: The person's initial, for the previews.
+    ///   - color: The color of the person's pieces. Ludo lets them pick another one.
     ///   - save: Stores the mark, or clears it when given nil. It throws when the
     ///     mark did not reach the server.
-    init(initialMarkData: Data?, initial: String, save: @escaping (Data?) async throws -> Void) {
-        drawing = initialMarkData.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+    init(
+        initialMarkData: Data?,
+        initial: String,
+        color: Color = LudoColorPair.standard.mine.color,
+        save: @escaping (Data?) async throws -> Void
+    ) {
         hasSavedMark = initialMarkData != nil
         self.initial = initial
+        self.color = color
         saveMark = save
+        board.selectCustomColor(UIColor(color).cgColor)
+        if let saved = initialMarkData.flatMap({ try? PKDrawing(data: $0) }) {
+            board.restore(canonical: Self.inked(saved, with: UIColor(cgColor: board.selectedCGColor))
+                .scaled(fromSide: BoardMarkRenderer.canvasSide, toSide: GameCanvas.canonicalSide))
+        }
+        board.onUserChange = { [weak self] _ in self?.drawingEdited() }
         schedulePreview(after: .zero)
     }
 
-    var isEmpty: Bool {
-        drawing.strokes.isEmpty
-    }
-
-    var canUndo: Bool {
-        history.canUndo
-    }
-
     var canSave: Bool {
-        !isEmpty && !isSaving
+        !board.isEmpty && !isSaving
     }
 
-    /// One ink in one width. White, because the boards tint the mark and only
-    /// its shape matters. It uses the app's pen, which draws exactly the width it
-    /// is given. PencilKit's own pen sizes finger strokes by speed.
-    var tool: CanvasTool {
-        WidgetDrawingTool.pen.canvasTool(color: .white, width: Self.inkWidth, lineStyle: .solid)
-    }
-
-    // MARK: Canvas
-
-    /// The canvas was laid out at `side` points. A drawing made at another size is
-    /// scaled with it, so the resize is never mistaken for an edit. The saved mark
-    /// is at the canonical size until the first layout.
-    func canvasDidLayout(side: CGFloat) {
-        guard side > 0, abs(side - canvasSide) >= 0.5 else { return }
-        let previous = canvasSide > 0 ? canvasSide : BoardMarkRenderer.canvasSide
-        canvasSide = side
-        guard !isEmpty else { return }
-        history.scale(fromSide: previous, toSide: side)
-        show(drawing.scaled(fromSide: previous, toSide: side))
-    }
-
-    /// The person drew a stroke on the canvas.
-    func drawingChanged(_ newDrawing: PKDrawing) {
-        history.record(from: drawing, to: newDrawing)
-        drawing = newDrawing
-        drawingEdited()
-    }
-
-    /// Native creation follows the same history and preview path as freehand ink.
-    func applyEdit(_ newDrawing: PKDrawing) {
-        guard !isSaving else { return }
-        history.record(from: drawing, to: newDrawing)
-        show(newDrawing)
-        drawingEdited()
-    }
-
-    // MARK: Undo and clear
-
-    func undo() {
-        guard let previous = history.undo(drawing) else { return }
-        show(previous)
-        PaeoniaHaptics.selection()
-        drawingEdited()
-    }
-
-    /// Clears the canvas. Undo brings the strokes back.
-    func clear() {
-        guard !isEmpty else { return }
-        let cleared = PKDrawing()
-        history.record(from: drawing, to: cleared)
-        show(cleared)
-        PaeoniaHaptics.selection()
-        drawingEdited()
+    /// A mark saved in another color shows in this one, so old and new strokes match
+    /// and the paint bucket sees one color.
+    private static func inked(_ drawing: PKDrawing, with color: UIColor) -> PKDrawing {
+        PKDrawing(strokes: drawing.strokes.map { stroke in
+            var stroke = stroke
+            stroke.ink = PKInk(stroke.ink.inkType, color: color)
+            return stroke
+        })
     }
 
     // MARK: Saving
@@ -126,8 +78,14 @@ final class BoardMarkEditorModel {
     /// the sheet can close. A drawing over the server's limit is refused, and a
     /// failed save keeps the drawing on the canvas. Both set `failure`.
     func save() async -> Bool {
-        guard canSave else { return false }
-        let data = drawing.scaled(fromSide: canvasSide, toSide: BoardMarkRenderer.canvasSide).dataRepresentation()
+        guard canSave, board.beginFinishing() else { return false }
+        defer { board.endFinishing() }
+        isSaving = true
+        defer { isSaving = false }
+        let drawing = Self.stored(await board.finishedCanonicalDrawing())
+        // The eraser can finish taking the last stroke after the button was tapped.
+        guard !drawing.strokes.isEmpty else { return false }
+        let data = drawing.dataRepresentation()
         guard BoardMarkRenderer.fits(data) else {
             failure = .tooBig
             PaeoniaHaptics.validationError()
@@ -139,7 +97,10 @@ final class BoardMarkEditorModel {
     /// Removes the drawn mark, so the person's initial shows on their pieces
     /// again. Returns true when it is removed.
     func useInitial() async -> Bool {
-        guard !isSaving else { return false }
+        guard !isSaving, board.beginFinishing() else { return false }
+        defer { board.endFinishing() }
+        isSaving = true
+        defer { isSaving = false }
         return await commit(nil)
     }
 
@@ -148,9 +109,7 @@ final class BoardMarkEditorModel {
     }
 
     private func commit(_ data: Data?) async -> Bool {
-        isSaving = true
         failure = nil
-        defer { isSaving = false }
         do {
             try await saveMark(data)
             PaeoniaHaptics.drawingSent()
@@ -163,11 +122,11 @@ final class BoardMarkEditorModel {
         }
     }
 
-    // MARK: Changes from code
+    // MARK: Preview
 
-    private func show(_ newDrawing: PKDrawing) {
-        drawing = newDrawing
-        drawingRevision += 1
+    /// A drawing at the games' canonical size, scaled to the square a mark is stored on.
+    private static func stored(_ canonical: PKDrawing) -> PKDrawing {
+        canonical.scaled(fromSide: GameCanvas.canonicalSide, toSide: BoardMarkRenderer.canvasSide)
     }
 
     private func drawingEdited() {
@@ -183,12 +142,11 @@ final class BoardMarkEditorModel {
         previewTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
-            let canonical = drawing.scaled(fromSide: canvasSide, toSide: BoardMarkRenderer.canvasSide)
-            guard !canonical.strokes.isEmpty else {
+            guard !board.isEmpty else {
                 previewMark = nil
                 return
             }
-            let image = await BoardMarkRenderer.image(from: canonical.dataRepresentation())
+            let image = await BoardMarkRenderer.image(from: Self.stored(board.canonicalDrawing).dataRepresentation())
             guard !Task.isCancelled else { return }
             previewMark = image
         }
@@ -202,13 +160,14 @@ extension BoardMarkEditorModel {
     static func live(
         savedMark: RemoteBoardGameMark?,
         initial: String,
+        color: Color = LudoColorPair.standard.mine.color,
         userID: UUID?,
         dependencies: GamesDependencies
     ) -> BoardMarkEditorModel {
         let gateway = dependencies.boardGamesGateway
         let cache = dependencies.boardGamesCache
         let existing = savedMark.flatMap { BoardMarkRenderer.data(fromBase64: $0.drawing) }
-        return BoardMarkEditorModel(initialMarkData: existing, initial: initial) { data in
+        return BoardMarkEditorModel(initialMarkData: existing, initial: initial, color: color) { data in
             _ = try await gateway.setMark(data)
             if let userID {
                 _ = try? await cache.fetchMarks(from: gateway, ownerUserID: userID)

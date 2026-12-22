@@ -74,7 +74,7 @@ struct GamesHubView: View {
         }
         .sheet(isPresented: isEditingMark) {
             if let markEditor {
-                BoardMarkEditorView(color: .boardGameMine, model: markEditor)
+                BoardMarkEditorView(model: markEditor)
                     .analyticsScreen("mark_editor")
             }
         }

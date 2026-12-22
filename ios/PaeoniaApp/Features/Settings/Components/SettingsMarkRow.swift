@@ -32,7 +32,7 @@ struct SettingsMarkRow: View {
         .accessibilityIdentifier("settings.gameMark")
         .sheet(isPresented: isEditing) {
             if let editor {
-                BoardMarkEditorView(color: .boardGameMine, model: editor)
+                BoardMarkEditorView(model: editor)
                     .analyticsScreen("mark_editor")
             }
         }

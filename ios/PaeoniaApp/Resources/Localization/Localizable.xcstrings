@@ -4543,24 +4543,6 @@
         }
       }
     },
-    "boardGames.mark.canvas.a11y" : {
-      "comment" : "VoiceOver label for the square drawing area on the mark sheet.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drawing canvas for your mark"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tegneflate for merket ditt"
-          }
-        }
-      }
-    },
     "boardGames.mark.intro" : {
       "comment" : "Short line under the title of the mark sheet. Pieces are the discs, boxes, cells and Ludo pieces in the board games. One mark is used in all of them.",
       "extractionState" : "manual",

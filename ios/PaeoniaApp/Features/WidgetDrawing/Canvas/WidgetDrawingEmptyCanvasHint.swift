@@ -7,16 +7,17 @@ import SwiftUI
 /// starts over with the line. Neither is part of the drawing.
 struct WidgetDrawingEmptyCanvasHint: View {
     let hint: LocalizedStringResource
-    let viewModel: WidgetDrawingViewModel
+    /// Whether nothing is drawn and no stroke is being drawn. A closure, so the canvas
+    /// is read here instead of in the drawing screen, and a finger touching down redraws
+    /// only this overlay.
+    let isCanvasEmpty: () -> Bool
 
     @State private var showsFace = false
 
     private static let idleDelay: Duration = .seconds(2)
 
-    /// Read here instead of in the drawing screen, so a finger touching down redraws
-    /// only this overlay.
     private var isEmpty: Bool {
-        viewModel.drawing.strokes.isEmpty && !viewModel.isDrawingStroke
+        isCanvasEmpty()
     }
 
     var body: some View {

@@ -38,7 +38,7 @@ struct GamesIntroSheet: View {
                 GamesPartnerPickedView(viewModel: viewModel, settings: settings)
             }
         case let .mark(model):
-            BoardMarkEditorView(color: .boardGameMine, model: model)
+            BoardMarkEditorView(model: model, isBeforeFirstGame: true)
                 .analyticsScreen("mark_editor")
         case nil:
             EmptyView()

@@ -382,7 +382,9 @@ private extension WidgetDrawingView {
     @ViewBuilder
     var emptyCanvasHintView: some View {
         if let emptyCanvasHint {
-            WidgetDrawingEmptyCanvasHint(hint: emptyCanvasHint, viewModel: viewModel)
+            WidgetDrawingEmptyCanvasHint(hint: emptyCanvasHint) {
+                viewModel.drawing.strokes.isEmpty && !viewModel.isDrawingStroke
+            }
         }
     }
 

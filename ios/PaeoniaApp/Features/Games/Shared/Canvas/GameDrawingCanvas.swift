@@ -37,22 +37,27 @@ struct GameDrawingCanvas: View {
 /// The tool, color and size rows under the canvas.
 struct GameDrawingTools: View {
     let board: GameDrawingBoard
+    var tools = WidgetDrawingTool.allCases
+    /// Off where the drawing has one color, such as a mark the boards tint.
+    var showsColors = true
     var showsComposition = true
     let onBuildWithShapes: () -> Void
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             ViewThatFits(in: .horizontal) {
-                WidgetDrawingToolControlsView(viewModel: board)
+                WidgetDrawingToolControlsView(viewModel: board, tools: tools)
                 ScrollView(.horizontal) {
-                    WidgetDrawingToolControlsView(viewModel: board)
+                    WidgetDrawingToolControlsView(viewModel: board, tools: tools)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(height: PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space4 * 2)
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             }
-            WidgetDrawingColorControlsView(viewModel: board)
+            if showsColors {
+                WidgetDrawingColorControlsView(viewModel: board)
+            }
             WidgetDrawingSizeControlsView(viewModel: board)
             if showsComposition {
                 DrawingCompositionButton(action: onBuildWithShapes)
