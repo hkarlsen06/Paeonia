@@ -26,6 +26,8 @@ How to ship an update, and what is still open. Finished items are deleted.
    bun run asc versions attach-build --version <version> --platform IOS --build-number <build> --wait
    ```
 
+   Apple drops a leading zero in the time, so build `20261222.0550` attaches as `20261222.550`.
+
 6. **Review.** Submit only when the developer has said so.
 
    ```sh
