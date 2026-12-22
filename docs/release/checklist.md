@@ -1,10 +1,46 @@
 # Release checklist
 
-What must be true before Paeonia ships. Only open items are listed, and finished items are deleted. Each open item says why it is open: it needs a device or a person, lives in App Store Connect, or is a gap in the source.
+How to ship an update, and what is still open. Finished items are deleted.
+
+## Ship an update
+
+1. **Version and notes.** Raise `MARKETING_VERSION` in `ios/Version.xcconfig` above the last `v*` tag. Write the release notes with the `paeonia-ios-whats-new` skill, which also fills in the version's entry in `ios/app-store/review.json`.
+2. **Checks.** From a clean worktree at a pushed `main`, run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Say which ones you skipped and why.
+3. **Backend.** If `backend/` or `relay/` changed since the last deploy, run `scripts/deploy-backend` before the build reaches anyone.
+4. **Build and upload.**
+
+   ```sh
+   OUT=~/.local/share/paeonia-release/builds/$(git rev-parse --short HEAD)
+   xcodebuild archive -project ios/Paeonia.xcodeproj -scheme App -configuration Release \
+     -destination 'generic/platform=iOS' -archivePath "$OUT/Paeonia.xcarchive" -allowProvisioningUpdates
+   xcodebuild -exportArchive -archivePath "$OUT/Paeonia.xcarchive" -exportPath "$OUT/export" \
+     -exportOptionsPlist ios/app-store/ExportOptions.plist -allowProvisioningUpdates
+   bun run asc builds upload --ipa "$OUT/export/PaeoniaApp.ipa" --if-exists skip --verify-timeout 5m
+   ```
+
+5. **App Store version.** Create it with manual release, upload the metadata and attach the build.
+
+   ```sh
+   bun run asc versions create --version <version> --platform IOS --release-type MANUAL
+   bun run app-store metadata --apply
+   bun run asc versions attach-build --version <version> --platform IOS --build-number <build> --wait
+   ```
+
+6. **Review.** Submit only when the developer has said so.
+
+   ```sh
+   scripts/review-partner/setup --apply       # new reviewer, buyer and Alex
+   bun run app-store review                   # plan and the notes Apple will read
+   bun run app-store review --apply --submit
+   ```
+
+7. **After approval.** The developer releases the version. Then tag the build's commit with `git tag -s v<version> <commit>`, naming the build number and release date as `v1.0.0` does, push the tag, and run `scripts/review-partner/setup --end --apply`.
+
+The review reuses one [recording](app-review-recording.md), and its notes say which version it shows and what changed since. Record again only when a feature in it works differently. Rehearse on one iPhone only when sign-in, joining a partner, encryption setup, the subscription screen or Alex changed.
 
 ## Shipping standard
 
-Paeonia is ready to ship when:
+A version is ready to ship when:
 
 - a real couple can sign in, pay, pair, use the core features, and recover from ordinary failures without developer help
 - one partner can pay and both partners receive access through server-enforced entitlement
@@ -13,18 +49,11 @@ Paeonia is ready to ship when:
 - every public claim, screenshot, legal page, and privacy label matches the shipped build
 - no reachable surface contains test, placeholder, or "not ready" language
 
-## Before each submission
-
-Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
-
-- [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. With nobody available, a fresh agent given only the notes and the video drives it. Verify the first sample opens in under five minutes without help, the separate purchase works and the video timestamps match the attached cut.
-- [ ] Run the [review plan](app-review-recording.md#upload-and-submit) for the attached build. Confirm the notes, login and recording match in ASC and Alex is ready for this reviewer. Submit through the same command only when authorized.
-
-## Before launch
+## Open items
 
 - [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
 - [ ] Confirm the EU trader declaration for Paeonia's subscriptions and paid extras. App Store Connect showed non-trader on 21 December. Check [Apple's criteria and public contact requirements](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/) before EU distribution.
-- [ ] Confirm the Apple agreements stay active across the December renewal. At release, verify the public product page opens from both versions of the website and that an installation from the App Store can load the offers.
+- [ ] Confirm the Apple agreements stay active across the December renewal, and that an installation from the App Store can load the offers.
 
 ### Usability check and open decisions
 
@@ -39,15 +68,15 @@ Open decisions for Hjalmar:
 
 ## App Store Connect
 
-Keep Apple silicon Mac and Vision Pro availability off. A Mac with a VoIP token can take a ring and fail to present it ([calling decisions](../features/calling.md#not-built)). Use [the App Review workflow](../../ios/app-store/README.md) and fresh demo access for the next submission.
+Keep Apple silicon Mac and Vision Pro availability off. A Mac with a VoIP token can take a ring and fail to present it ([calling decisions](../features/calling.md#not-built)).
 
-## Launch monitoring
+## Monitoring
 
 Check crash reports, the [operator inbox and watchdog](../backend/operations.md#watchdog-and-security-alerts) and the support mailbox daily. PostHog only covers opt-in diagnostics. Check Apple's crash reports separately.
 
 ## Skipped by the developer
 
-The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these device checks before the MVP release. They stay listed so nobody mistakes them for passed.
+The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these device checks before 1.0.0. They stay listed so nobody mistakes them for passed.
 
 - Sign in with Apple with Hide My Email. Apple offers it only on an Apple ID's first sign-in to the app. Nothing in the app reads the email address.
 - Small iPhone layout pass at 375 points wide. The closed iPhone Duo passed at Large and AX5 ([accessibility gate](accessibility.md#november-2026-checks)).

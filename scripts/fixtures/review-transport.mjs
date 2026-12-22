@@ -11,7 +11,7 @@ const state = JSON.parse(readFileSync('remote.json', 'utf8'));
 const login = JSON.parse(readFileSync('access.json', 'utf8'));
 const stdin = () => readFileSync(0, 'utf8');
 const print = data => console.log(JSON.stringify(data));
-const build = { type: 'builds', id: 'build-id', attributes: { version: state.build, processingState: 'VALID', expired: false } };
+const build = { type: 'builds', id: 'build-id', attributes: { version: state.build, processingState: state.processing ?? 'VALID', expired: false } };
 const version = { type: 'appStoreVersions', id: 'version-id', attributes: {
   versionString: state.version, platform: 'IOS', appVersionState: state.state, releaseType: state.releaseType,
 }, relationships: { build: { data: build }, appStoreReviewDetail: { data: state.detail ?? null } } };
@@ -27,7 +27,10 @@ if (command === '-T') {
   console.log(++state.probes === state.failProbe ? 'offline' : 'invitation-ready');
 } else if (command === 'api' && operation === 'GET') {
   if (state.plan) assert.equal(process.env.ASC_READ_ONLY, '1');
-  if (path.endsWith('/appStoreVersions')) {
+  if (path.endsWith('/appStoreVersions') && !args.some(arg => arg.startsWith('filter[versionString]'))) {
+    print({ included: [{ type: 'appStoreReviewDetails', attributes: { contactFirstName: 'Taylor', contactLastName: 'Demo',
+      contactEmail: 'contact@example.org', contactPhone: '+12025550123' } }] });
+  } else if (path.endsWith('/appStoreVersions')) {
     assert(args.includes('filter[versionString]=' + state.version));
     print({ data: [version], included: state.detail ? [build, state.detail] : [build] });
   } else {

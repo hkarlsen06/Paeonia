@@ -1,5 +1,8 @@
 Paeonia is for couples. One subscription covers both partners.
 
+New in {{version}}
+{{new}}
+
 Demo
 Open the inbox below with the login in Sign-in Information.
 Both accounts receive their codes there.
@@ -15,8 +18,9 @@ Alex replies in chat and plays Four in a Row. Please use fictional details.
 
 Sandbox purchases
 Go to You > Your profile > Sign out.
-Tap "Sign in" and use the purchase address below. Its subscription expired.
+Tap "Sign in" and use the purchase address below. Its paid access has expired.
+Turn on encryption if asked. The subscription screen follows.
 If asked for an old key, use "More options" > "Start over" only on this account.
 
 Video
-{{chapters}}
+{{video}}

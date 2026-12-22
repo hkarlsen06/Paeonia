@@ -1,0 +1,24 @@
+{
+  "video": {
+    "version": "1.0.0",
+    "size": 26709851,
+    "md5": "e0d179d4ab4ad692863802a84ce593d0",
+    "chapters": {
+      "02:31": "Streak restore",
+      "03:00": "Video call",
+      "03:40": "Screen sharing"
+    }
+  },
+  "versions": {
+    "1.0.1": {
+      "new": [
+        "Your partner's picture sits at the top right, in the toolbar where there is room. A small symbol and a short label show what they are doing in the app.",
+        "Tapping the picture opens a card that now also shows their battery and, when both share their location, the weather, with the age of each reading.",
+        "The first board game asks you to draw a mark for your pieces. Close the canvas to skip it.",
+        "Photos in a memory have a new layout.",
+        "Fixes to layout, scrolling, location sharing and speed."
+      ],
+      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. The features and purchases in the video work the same way."
+    }
+  }
+}

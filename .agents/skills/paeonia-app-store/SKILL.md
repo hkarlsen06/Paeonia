@@ -1,11 +1,11 @@
 ---
 name: paeonia-app-store
-description: App Store listing and screenshots. Use before changing the App Store description, subtitle, keywords, promotional text, screenshot captions, website screenshots or other marketing copy, or before uploading to App Store Connect or submitting for App Review.
+description: App Store releases, listing and screenshots. Use before shipping an update, uploading a build or changing the App Store description, subtitle, keywords, promotional text, screenshot captions, website screenshots or other marketing copy, or before uploading to App Store Connect or submitting for App Review.
 ---
 
 # Paeonia App Store
 
-Read `ios/app-store/README.md` before uploading anything to App Store Connect. For every App Review submission, follow `docs/release/checklist.md` and the one-phone rehearsal in `docs/release/app-review-recording.md`. Submit through `bun run app-store review "$CASE"`, which checks the build, Alex and App Store Connect first. It prints the plan, uploads with `--apply` and submits with `--submit`, each only when authorized. Use `asc` directly for everything else, such as reading a version's status.
+Read `ios/app-store/README.md` before uploading anything to App Store Connect. To ship an update, follow the steps in `docs/release/checklist.md`. Submit through `bun run app-store review --apply --submit`, only when authorized. Use `asc` directly for everything else, such as reading a version's status.
 
 - Base the App Store description, subtitle, keywords, promotional text, screenshot captions and other marketing copy on evidence: how competing couples apps' listings read, and App Store search optimization (ASO) case studies with measured results. Research both before you write. A new description or caption set repays splitting that research across parallel agents. A one-word keyword change does not.
 - Screenshots are real captures from the app, never mockups. The test users have profile photos. Where two avatars sit side by side, the first account (Hjalmar, looking right) sits left of the second (Elena, looking left), so they face each other. The app puts the signed-in user first, so capture signed in as Hjalmar.

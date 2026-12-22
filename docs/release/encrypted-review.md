@@ -1,12 +1,6 @@
-# Reviewing the encrypted candidate
+# Encryption checks on devices
 
-Private rehearsal for the encrypted candidate. Neither a saved password nor an invite can unlock an existing couple’s encrypted history.
-
-## One reviewer, one iPhone
-
-Use a [dedicated automated partner](../../scripts/review-partner/README.md) on depressed-louis. Alex signs the ordinary private invitation agreement. The reviewer controls a fresh test inbox, opens the invitation, signs in once and confirms joining. The Mac can be offline. The [review rehearsal](app-review-recording.md) times access to the first sample. For purchases, the reviewer signs in with an unpaired buyer address that receives codes in the same inbox.
-
-The invitation belongs to one reviewer account and one installation. Prepare fresh pairs for a second reviewer, a reinstall without keys or a repeat review. If automated access fails, resolve it before submitting. Never recover another reviewer's history for a new reviewer.
+Checks to repeat when encryption, pairing or recovery changes, and the results so far. Neither a saved password nor an invite can unlock an existing couple’s encrypted history. App Review has its own [accounts and automated partner](../../scripts/review-partner/README.md).
 
 ## Internal account-switching exercise
 
@@ -64,4 +58,4 @@ Rehearse the reviewer instructions from a clean install of the [signed candidate
 
 [Apple’s review guidelines](https://developer.apple.com/app-store/review/guidelines/#app-completeness) require working access and any resources needed for review. A fully featured demonstration mode for security or legal reasons requires prior approval. The local encryption illustration and developer scenarios are insufficient. If account switching or reviewer access fails, resolve it before submission.
 
-Reassess [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) against the actual binary, including CryptoKit, protocol code and bundled WebRTC. Record the determination and any required [documentation](https://developer.apple.com/help/app-store-connect/manage-app-information/determine-and-upload-app-encryption-documentation/) before uploading to TestFlight or App Review. The [release checklist](checklist.md#first-encrypted-candidate) records the current answer.
+Reassess [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) against the actual binary, including CryptoKit, protocol code and bundled WebRTC. Record the determination and any required [documentation](https://developer.apple.com/help/app-store-connect/manage-app-information/determine-and-upload-app-encryption-documentation/) before uploading to TestFlight or App Review. The [release checklist](checklist.md#open-items) records the current answer.

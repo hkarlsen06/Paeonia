@@ -1,3 +1,4 @@
-- Paeonia is an unreleased iOS couples app (`ios/`, Convex in `backend/`, SvelteKit site in `marketing/`). Docs that say "production" or "release" mean the future 1.0.0 launch. Every hosted account is a test or review account and end-to-end encrypted, so never accept a plaintext downgrade.
+- Paeonia is an iOS couples app (`ios/`, Convex in `backend/`, SvelteKit site in `marketing/`), on the App Store since 21 December 2026. Each release has a signed `v<version>` tag.
+- Treat every hosted account as a real person's. Private content is end-to-end encrypted, so never accept a plaintext downgrade. Keep backend functions and payloads working for every released build.
 - Other agents share this repo. Work in your thread's T3 worktree (move off the project root with `t3_worktree_handoff` before your first edit), and touch only your own files and hunks.
 - Ask me before changing how anything deploys.

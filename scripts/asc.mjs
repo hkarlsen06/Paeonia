@@ -23,7 +23,7 @@ function submitsReview(args) {
 try {
   const args = process.argv.slice(2);
   if (submitsReview(args)) {
-    throw new Error('Use bun run app-store review DIRECTORY --apply --submit after the rehearsal in docs/release/app-review-recording.md.');
+    throw new Error('Use bun run app-store review --apply --submit. See docs/release/checklist.md.');
   }
   // `asc web` signs in with the Apple web session that asc keeps in the keychain. It needs no
   // API key, and the keychain bypass that comes with the key would hide the session.

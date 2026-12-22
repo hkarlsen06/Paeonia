@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,32 +14,26 @@ function setup(t, version = '1.0.1') {
   const save = (name, data) => writeFileSync(file(name), JSON.stringify(data), { mode: 0o600 });
   const read = name => JSON.parse(readFileSync(file(name), 'utf8'));
   // No developer credentials, production CLI or real SSH in this fixture.
-  for (const name of ['scripts/app-store.mjs', 'scripts/asc.mjs', 'scripts/review-packet.mjs',
-    'scripts/lib/app-review.mjs', 'scripts/lib/app-store-connect.mjs',
-    'ios/app-store/config.json', 'ios/app-store/encrypted-review-notes.txt']) {
+  for (const name of ['scripts/app-store.mjs', 'scripts/asc.mjs', 'scripts/lib/app-review.mjs',
+    'scripts/lib/app-store-connect.mjs', 'ios/app-store/config.json', 'ios/app-store/review-notes.txt']) {
     cpSync(join(root, name), file(name));
   }
+  writeFileSync(file('ios/Version.xcconfig'), 'MARKETING_VERSION = ' + version + '\n');
   for (const name of ['ssh', 'asc']) cpSync(join(root, 'scripts/fixtures/review-transport.mjs'), file(name));
   const env = { PATH: dir + ':' + process.env.PATH, ASC_BIN: file('asc') };
   const options = { cwd: dir, env, encoding: 'utf8', timeout: 10000 };
   const build = '20261216.0025';
   const access = { inbox: 'primary@example.org', password: 'only-on-stdin', purchase: 'buyer@example.org',
-    webmail: 'https://mail.example.org', reviewer: 'd6e799ac-8702-4a27-8643-97d462eb357c', partner: 'review1',
-    contact: { firstName: 'Taylor', lastName: 'Demo', phone: '+12025550123', email: 'contact@example.org' } };
-  const record = { kind: 'private_distribution_candidate', signing: 'apple_distribution', version, build,
-    source: { signature: 'git_verify_commit_passed', dirty: false }, toolchain: { platform: 'iphoneos' },
-    evidence_sha256: ['a'.repeat(64)], components: [{ id: 'no.paeonia.app', tree_sha256: 'b'.repeat(64) }] };
+    webmail: 'https://mail.example.org', reviewer: 'd6e799ac-8702-4a27-8643-97d462eb357c', partner: 'review1' };
   save('access.json', access);
-  save('record.json', record);
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=16x16:r=1:d=12', file('review.mp4')]);
-  const packet = (...args) => execFileSync(process.execPath, ['scripts/review-packet.mjs', ...args], options);
-  const report = JSON.parse(packet('--template'));
-  Object.assign(report, { build, devices: [{ model: 'iPhone 16', os: '27.3' }], sameFeaturesAcrossRegions: true, servicesConfirmed: true });
-  Object.keys(report.chapters).forEach((key, i) => { report.chapters[key] = '00:0' + i; });
-  save('review.json', report);
-  report.rehearsal = { ...Object.fromEntries(Object.keys(report.rehearsal).map(key => [key, true])),
-    secondsToFirstSample: 44, packetSHA256: packet('--draft', dir).split('\n')[1].split(' ')[1] };
-  save('review.json', report);
+  const video = Buffer.from('the recording');
+  writeFileSync(file('review.mp4'), video);
+  const review = {
+    video: { version: '1.0.0', size: video.length, md5: createHash('md5').update(video).digest('hex'),
+      chapters: { '00:05': 'Video call' } },
+    versions: { [version]: { new: ['A new card'], sinceVideo: '' } },
+  };
+  save('ios/app-store/review.json', review);
   const remote = { version, build, reviewer: access.reviewer, releaseType: 'MANUAL', state: 'PREPARE_FOR_SUBMISSION',
     probes: 0, files: [], writes: 0 };
   function run(state, flags, expectedError) {
@@ -54,12 +49,12 @@ function setup(t, version = '1.0.1') {
     if (!flags.includes('--submit') || expectedError) assert.equal(saved.submitted, undefined);
     return saved;
   }
-  return { run, remote, access, save, report, record, options };
+  return { run, remote, access, save, review, options };
 }
 
 const submit = ['--apply', '--submit'];
 
-test('plan, create, rotate and submit use one rehearsed attachment and keep secrets off the command line', t => {
+test('plan, create, rotate and submit use one attachment and keep secrets off the command line', t => {
   const { run, remote, access, save } = setup(t);
   const plan = run({ ...remote, plan: true }, []);
   assert.equal(plan.writes, 0);
@@ -71,6 +66,7 @@ test('plan, create, rotate and submit use one rehearsed attachment and keep secr
   assert.equal(fields.demoAccountPassword, access.password);
   assert(fields.notes.includes(access.purchase) && fields.notes.includes(access.webmail));
   assert(!fields.notes.includes(access.password) && !fields.notes.includes('{{'));
+  assert.equal(fields.contactEmail, 'contact@example.org');
   assert.equal(applied.files.length, 1);
   save('access.json', { ...access, password: 'rotated' });
   const rotated = run(applied, ['--apply']);
@@ -82,20 +78,30 @@ test('plan, create, rotate and submit use one rehearsed attachment and keep secr
   assert.equal(sent.probes, rotated.probes + 2);
 });
 
-test('wrong versions, builds, access or rehearsal evidence fail before any write', t => {
-  const { run, remote, access, save, record, report } = setup(t);
+test('the notes say which version the video shows and what changed since', t => {
+  const { run, remote, save, review } = setup(t);
+  const notes = () => run(remote, ['--apply']).detail.attributes.notes;
+  assert.match(notes(), /New in 1\.0\.1\n- A new card\n[^]*Recorded with 1\.0\.0\. Nothing it shows has changed since\.\n00:05  Video call/);
+  save('ios/app-store/review.json', { ...review, versions: { '1.0.1': { new: ['A new card'], sinceVideo: 'The button moved.' } } });
+  assert.match(notes(), /Recorded with 1\.0\.0\. The button moved\.\n/);
+  save('ios/app-store/review.json', { ...review, video: { ...review.video, version: '1.0.1' } });
+  assert.match(notes(), /Recorded with 1\.0\.1\.\n/);
+});
+
+test('wrong versions, builds, access, notes or video fail before any write', t => {
+  const { run, remote, access, save, review } = setup(t);
   for (const [changes, error] of [
-    [{ state: 'PENDING_DEVELOPER_RELEASE' }, /editable/], [{ build: '20261207.2259' }, /candidate build/],
+    [{ state: 'PENDING_DEVELOPER_RELEASE' }, /editable/], [{ processing: 'PROCESSING' }, /valid, unexpired build/],
     [{ releaseType: 'AFTER_APPROVAL' }, /manual release/], [{ failProbe: 1 }, /Alex/],
   ]) assert.equal(run({ ...remote, ...changes }, submit, error).writes, 0);
   save('access.json', { ...access, partner: 'partner; echo' });
   assert.equal(run(remote, submit, /partner name/).writes, 0);
   save('access.json', access);
-  save('record.json', { ...record, build: '20261207.2259' });
-  assert.equal(run(remote, submit, /later build/).writes, 0);
-  save('record.json', record);
-  save('review.json', { ...report, chapters: { ...report.chapters, deletion: '00:10' } });
-  assert.equal(run(remote, submit, /Rehearse/).writes, 0);
+  // The previous version's entry must not stand in for a missing one.
+  save('ios/app-store/review.json', { ...review, versions: { '1.0.0': review.versions['1.0.1'] } });
+  assert.equal(run(remote, submit, /Add 1\.0\.1/).writes, 0);
+  save('ios/app-store/review.json', { ...review, video: { ...review.video, md5: '0'.repeat(32) } });
+  assert.equal(run(remote, submit, /not the recording/).writes, 0);
 });
 
 test('readback, terminal upload failures and loss of Alex after upload prevent submission', t => {
@@ -119,6 +125,6 @@ test('submission needs explicit approval and routes agents away from direct CLI 
     ['api', 'PATCH', '/v1/reviewSubmissions/22']]) {
     const result = spawnSync(process.execPath, ['scripts/asc.mjs', ...args, '--confirm'], options);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /app-store review DIRECTORY/);
+    assert.match(result.stderr, /app-store review --apply/);
   }
 });

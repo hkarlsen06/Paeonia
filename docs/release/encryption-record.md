@@ -1,5 +1,7 @@
 # Record a private Paeonia candidate
 
+Optional evidence that ties one signed build to its source. An App Store submission does not need it.
+
 Run on a trusted Mac with the signed source checked out, a clean working tree and the intended commit signer already trusted by Git. Use local files. The tool reads the retained distribution-signed device app and runs Git and codesign checks. It never builds, signs, uploads or publishes anything.
 
 Keep the app, recipe, test evidence and record outside the checkout. The recipe should describe the actual build configuration, commands and toolchain. Keep the test commands, results and open findings with the evidence. Omit credentials, personal information and user content. Use ordinary files and direct paths without links or `..`. Set `CASE` to the absolute path of an existing private directory.

@@ -1,11 +1,16 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, lstat, mkdtemp, open, readFile, realpath, rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertEditable, config, withAsc } from './app-store-connect.mjs';
-import { Refused, reviewPacket } from '../review-packet.mjs';
+import { assertEditable, config, releaseVersion, store, withAsc } from './app-store-connect.mjs';
+
+// The recording and the logins. scripts/review-partner/setup writes access.json here.
+const reviewDirectory = join(homedir(), '.local/share/paeonia-release/review');
+
+class Refused extends Error {}
 
 function check(ok, message) {
   if (!ok) throw new Refused(message);
@@ -45,6 +50,31 @@ async function readAccess(directory) {
   return access;
 }
 
+// One recording serves every version until a feature it shows works differently. The notes say which
+// version it shows and what has changed since, so each version needs its own entry in review.json.
+async function reviewPacket(video, footer) {
+  const version = await releaseVersion();
+  const { video: recorded, versions } = JSON.parse(await readFile(join(store, 'review.json'), 'utf8'));
+  const entry = versions[version];
+  check(Array.isArray(entry?.new) && entry.new.length && entry.new.every(text) && typeof entry.sinceVideo === 'string',
+    `Add ${version} to ios/app-store/review.json: what is new, and what changed since the video ("" for nothing).`);
+  const bytes = await readFile(video);
+  // Apple reports the original attachment's MD5 in sourceFileChecksum.
+  const checksum = createHash('md5').update(bytes).digest('hex');
+  check(bytes.length === recorded.size && checksum === recorded.md5,
+    'review.mp4 is not the recording in ios/app-store/review.json. Update its version, size, md5 and chapters together.');
+  const change = entry.sinceVideo.trim() || 'Nothing it shows has changed since.';
+  const fields = {
+    version, new: entry.new.map(line => '- ' + line).join('\n'),
+    video: [recorded.version === version ? `Recorded with ${version}.` : `Recorded with ${recorded.version}. ${change}`,
+      ...Object.entries(recorded.chapters).map(([time, title]) => `${time}  ${title}`)].join('\n'),
+  };
+  const template = await readFile(join(store, 'review-notes.txt'), 'utf8');
+  const notes = template.replace(/{{(\w+)}}/g, (_, name) => fields[name]) + footer;
+  check(Buffer.byteLength(notes) <= 4000, 'Shorten the review notes to 4,000 bytes.');
+  return { version, video, size: bytes.length, checksum, notes };
+}
+
 function checkPartner({ partner, reviewer }) {
   // The remote shell sees only the validated container name. Never send the login or invitation.
   let reply;
@@ -77,24 +107,29 @@ async function readTarget(asc, packet) {
   try { assertEditable(version); } catch { throw new Refused('The App Store version is not editable.'); }
   check(version.attributes.releaseType === 'MANUAL', 'Select manual release in App Store Connect first.');
   const build = included(response, version, 'build', 'builds');
-  check(build?.attributes.version === packet.build && build.attributes.processingState === 'VALID'
-    && build.attributes.expired === false, 'Attach the exact valid, unexpired candidate build to the version first.');
+  check(build?.attributes.processingState === 'VALID' && build.attributes.expired === false,
+    'Attach a valid, unexpired build to the version first.');
   const detail = included(response, version, 'appStoreReviewDetail', 'appStoreReviewDetails');
-  return { versionID: version.id, buildID: build.id, detail };
+  return { versionID: version.id, buildID: build.id, build: build.attributes.version, detail };
 }
 
-function reviewFields(packet, access, detail) {
-  const values = {
-    demoAccountRequired: true, demoAccountName: access.inbox, demoAccountPassword: access.password,
-    notes: packet.notes + access.footer,
+const contactFields = ['contactFirstName', 'contactLastName', 'contactEmail', 'contactPhone'];
+
+// Apple usually copies the contact to a new version. Take it from an earlier one when it didn't.
+async function earlierContact(asc) {
+  const response = await asc(['api', 'GET', '/v1/apps/' + config.appId + '/appStoreVersions',
+    '--query', 'filter[platform]=IOS', '--query', 'include=appStoreReviewDetail']);
+  const contact = response?.included?.map(item => item.attributes)
+    .find(attributes => contactFields.every(name => text(attributes?.[name])));
+  check(contact, 'Fill in the App Review contact in App Store Connect first.');
+  return Object.fromEntries(contactFields.map(name => [name, contact[name]]));
+}
+
+async function reviewFields(asc, packet, access, detail) {
+  return {
+    demoAccountRequired: true, demoAccountName: access.inbox, demoAccountPassword: access.password, notes: packet.notes,
+    ...(detail ? {} : await earlierContact(asc)),
   };
-  if (!detail) {
-    const { firstName, lastName, email: address, phone } = access.contact ?? {};
-    check(text(firstName) && text(lastName) && email(address) && text(phone) && /^\+[\d ()-]+$/.test(phone),
-      'New review information needs contact.firstName, lastName, email and phone in access.json.');
-    Object.assign(values, { contactFirstName: firstName, contactLastName: lastName, contactEmail: address, contactPhone: phone });
-  }
-  return values;
 }
 
 function matches(detail, fields) {
@@ -123,7 +158,7 @@ async function attachment(asc, detailID, packet) {
   const file = item.attributes;
   check(result.data.length === 1 && item.type === 'appStoreReviewAttachments'
     && file?.fileSize === packet.size && file.sourceFileChecksum?.toLowerCase() === packet.checksum,
-    'Review attachments differ from the rehearsed video. Inspect them in ASC before retrying. Nothing was removed.');
+    'Review attachments differ from review.mp4. Inspect them in ASC before retrying. Nothing was removed.');
   const state = file.assetDeliveryState?.state;
   check(state === 'COMPLETE' || state === 'UPLOAD_COMPLETE', 'Review video processing failed or is incomplete. Check ASC.');
   return state === 'COMPLETE' ? 'verified' : 'processing';
@@ -141,13 +176,16 @@ async function verifyAttachment(asc, detailID, packet) {
 async function syncReview(asc, packet, access, { apply, submit }) {
   const target = await readTarget(asc, packet);
   let detailID = target.detail?.id;
-  const fields = reviewFields(packet, access, target.detail);
+  const fields = await reviewFields(asc, packet, access, target.detail);
   const change = !matches(target.detail, fields);
   const video = await attachment(asc, detailID, packet);
   checkPartner(access);
-  console.log(JSON.stringify({ version: packet.version, build: packet.build, alex: 'invitation-ready',
+  console.log(JSON.stringify({ version: packet.version, build: target.build, alex: 'invitation-ready',
     reviewDetails: change ? (detailID ? 'update' : 'create') : 'verified', video, apply, submit }));
-  if (!apply) return;
+  if (!apply) {
+    console.log('\n' + packet.notes.slice(0, -access.footer.length));
+    return;
+  }
 
   if (change) detailID = await writeDetail(asc, target, fields);
   if (video === 'missing') {
@@ -156,7 +194,7 @@ async function syncReview(asc, packet, access, { apply, submit }) {
   await verifyAttachment(asc, detailID, packet);
   const saved = await readTarget(asc, packet);
   check(saved.versionID === target.versionID && saved.buildID === target.buildID && saved.detail?.id === detailID
-    && matches(saved.detail, fields), 'ASC readback did not match the candidate, notes or credentials. Check App Review Information.');
+    && matches(saved.detail, fields), 'ASC readback did not match the build, notes or credentials. Check App Review Information.');
   console.log('Verified the build, review notes, credentials and video in ASC.');
   if (!submit) return;
   checkPartner(access);
@@ -164,20 +202,20 @@ async function syncReview(asc, packet, access, { apply, submit }) {
   console.log('Submitted the verified build for review with manual release.');
 }
 
-export async function appReview(directory, flags) {
+export async function appReview(directory = reviewDirectory, flags) {
   let temporary;
-  let failure = 'Check the private directory, access.json, distribution record, review.json, review.mp4 and ffprobe.';
+  let failure = 'Check access.json and review.mp4 in the private directory, and ios/app-store/review.json.';
   try {
     directory = await realpath(directory);
     const access = await readAccess(directory);
     access.footer = '\nInbox  ' + access.webmail + '\nPurchase address  ' + access.purchase;
     const source = join(directory, 'review.mp4');
     check((await lstat(source)).isFile(), 'Use a local review.mp4 file.');
-    // Probe, hash and upload a single private snapshot, even if the editor replaces the original.
+    // Hash and upload a single private snapshot, even if the editor replaces the original.
     temporary = await mkdtemp(join(tmpdir(), 'paeonia-review-'));
     const video = join(temporary, 'review.mp4');
     await copyFile(source, video, constants.COPYFILE_FICLONE);
-    const packet = await reviewPacket(directory, { video, privateDetailsBytes: Buffer.byteLength(access.footer) });
+    const packet = await reviewPacket(video, access.footer);
     failure = 'Private ASC operation failed. Check the version, App Review Information, attachments and submission status before retrying.';
     await withAsc(asc => syncReview(asc, packet, access, flags), { readOnly: !flags.apply, sensitive: true });
   } catch (error) {

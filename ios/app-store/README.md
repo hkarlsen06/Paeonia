@@ -23,7 +23,7 @@ bun run app-store metadata --apply
 
 ## App Review
 
-Metadata uploads leave review information alone. Follow the [one-phone rehearsal and submission instructions](../../docs/release/app-review-recording.md). Run `bun run app-store review "$CASE"` to check the attached build, private review information, recording and Alex. Use the same command with `--apply` to upload and verify. Add `--submit` only for an authorized submission.
+Metadata uploads leave review information alone. [Ship an update](../../docs/release/checklist.md#ship-an-update) has the whole sequence. `review-notes.txt` is the template for the notes, and `review.json` holds what is new in each version and the [recording](../../docs/release/app-review-recording.md) it reuses. `bun run app-store review` prints the notes Apple will read and checks the attached build, the login, the recording and Alex. `--apply` uploads, and `--submit` needs the developer's word.
 
 ## Screenshots
 

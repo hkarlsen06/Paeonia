@@ -1,4 +1,4 @@
-# App Privacy answers for 1.0.0
+# App Privacy answers
 
 These are the answers for App Privacy in App Store Connect for the end-to-end encrypted 1.0.0. They follow Apple's [App privacy details](https://developer.apple.com/app-store/app-privacy-details/) as read on 2026-12-17 and the code on `main` after `refactor/remove-legacy-compat`. Line numbers are from that branch's tip, `ce19dc25d`. Check them again when a feature sends something new off the phone, and change the [privacy manifest](../../ios/PaeoniaApp/Resources/PrivacyInfo.xcprivacy) with them.
 

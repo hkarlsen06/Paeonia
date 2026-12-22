@@ -6,15 +6,15 @@ import { parseArgs } from 'node:util';
 import { assertEditable, checkPNG, config, releaseVersion, resolveVersion, root, store, versionLocalizations, withAsc } from './lib/app-store-connect.mjs';
 
 const help = `Usage: bun run app-store <metadata|screenshots|validate> [options]
-       bun run app-store review DIRECTORY [--apply [--submit]]
+       bun run app-store review [DIRECTORY] [--apply [--submit]]
   --apply               Apply changes. The default is a read-only dry run.
-  --submit              With review --apply only. Submit after verifying the packet in ASC and checking Alex.
+  --submit              With review --apply only. Submit after verifying the notes, login and video in ASC and checking Alex.
   --version VERSION     Defaults to ios/Version.xcconfig.
   --locales en-US,no    Limit the operation to these locales.
   --device TYPE         screenshots only: iphone, ipad, all (default).
   --assets-dir PATH     screenshots only: version screenshot directory.
   --replace             screenshots only: replace each selected device set.
-See docs/release/app-review-recording.md for the private review directory.
+DIRECTORY holds access.json and review.mp4. Defaults to ~/.local/share/paeonia-release/review.
 No command releases the app.`;
 
 const devices = {
@@ -76,9 +76,9 @@ async function main() {
   if (flags.help || (!positionals.length && !flags.submit)) { console.log(help); return; }
   const [command] = positionals;
   if (flags.apply && flags['dry-run']) throw new Error('Choose --apply or --dry-run');
-  if (flags.submit && (command !== 'review' || !flags.apply)) throw new Error('--submit requires review DIRECTORY --apply');
+  if (flags.submit && (command !== 'review' || !flags.apply)) throw new Error('--submit requires review --apply');
   if (command === 'review') {
-    if (positionals.length !== 2 || !positionals[1] || Object.keys(flags).some(key => !['apply', 'dry-run', 'submit'].includes(key))) {
+    if (positionals.length > 2 || positionals[1] === '' || Object.keys(flags).some(key => !['apply', 'dry-run', 'submit'].includes(key))) {
       throw new Error(help);
     }
     const { appReview } = await import('./lib/app-review.mjs');
