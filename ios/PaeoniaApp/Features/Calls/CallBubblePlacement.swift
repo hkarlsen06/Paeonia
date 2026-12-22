@@ -44,8 +44,9 @@ nonisolated struct CallBubblePlacement {
     private(set) var toolbarAvatar: PartnerPosition?
 
     @MainActor
-    func fittingToolbarAvatar() -> Self {
-        guard let slot = layout.toolbarAvatar, layout.slide < 1, layout.visit == nil,
+    func fittingToolbarAvatar(at edge: HorizontalEdge) -> Self {
+        guard let slot = layout.avatarSlot(at: edge), layout.slide < 1, layout.visit == nil || layout.isCover,
+              (slot.midX < area.midX) == (edge == .leading),
               slot.minX >= 0, slot.maxX <= size.width,
               slot.midY >= 0, slot.midY < area.minY, slot.maxY <= area.maxY else { return self }
         var result = self

@@ -18,6 +18,19 @@ extension View {
             if isActive { PartnerRegionReader(region: region) }
         }
     }
+
+    /// A sheet without a navigation bar has nothing in its top corner, so the partner's avatar can stay
+    /// there, where a bar's button would be.
+    func partnerAvatarCorner(isEmpty: Bool = true) -> some View {
+        overlay(alignment: .topTrailing) {
+            Color.clear
+                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                .partnerOverlayRegion(.toolbarAvatar, isActive: isEmpty)
+                .padding(PaeoniaSpacing.space16)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 private struct PartnerRegionReader: View {
@@ -89,13 +102,18 @@ private struct PartnerRegionMarker: UIViewRepresentable {
                 guard let self else { return }
                 pending = false
                 let rect = CGRect(origin: .zero, size: measuredSize)
-                guard let window, !rect.isEmpty else { return removeRegion() }
+                guard let window else { return leaveWindow() }
+                guard !rect.isEmpty else { return removeRegion() }
                 let owner = Array(PaeoniaAppWindow.presentedControllers).last { controller in
                     controller.viewIfLoaded.map { self.isDescendant(of: $0) } == true
                 }
                 scene?.report(
                     id: ObjectIdentifier(self), region: region, frame: convert(rect, to: window), owner: owner)
             }
+        }
+
+        private func leaveWindow() {
+            scene?.leaveWindow(ObjectIdentifier(self))
         }
 
         func removeRegion() {
@@ -111,14 +129,8 @@ final class PartnerOverlayScene {
         let region: PartnerOverlayRegion
         let frame: CGRect
         let owner: ObjectIdentifier?
-    }
-
-    struct Cover: Equatable {
-        let id: ObjectIdentifier
-        let frame: CGRect
-        let alert: Bool
-        /// The sides of its navigation bar without a button. None when it has no such bar.
-        let openBarEdges: HorizontalEdge.Set
+        /// Marks count in the order they first showed, so a banner that comes later doesn't become the screen.
+        let order: Int
     }
 
     struct Slide: Equatable {
@@ -128,59 +140,91 @@ final class PartnerOverlayScene {
 
     @ObservationIgnored var endVisit: ((PartnerOverlayLayout.Visit) -> Void)?
     private(set) var marks: [ObjectIdentifier: Mark] = [:]
-    private(set) var cover: Cover?
+    /// The sheet or cover that is the front screen. Nil from when the last one starts to close.
+    private(set) var cover: PartnerOverlayCovers.Screen?
+    /// The menu, popover, dialog or alert over the front screen.
+    private(set) var popup: CGRect?
+    /// Something is over the app's screens, or still closing.
+    private(set) var isCovered = false
+    /// A cover's bar and marks are known a moment after it starts to open. Until then the avatar stays put.
+    private(set) var isMeasuring = false
     var slide = Slide()
 
+    @ObservationIgnored private weak var closing: UIViewController?
+    @ObservationIgnored private var coverIDs: [ObjectIdentifier] = []
+    /// iOS takes a screen out of the window under a full-screen cover. Its marks still say where
+    /// everything is when the cover closes.
+    @ObservationIgnored private var covered: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var nextOrder = 0
+
     func report(id: ObjectIdentifier, region: PartnerOverlayRegion, frame: CGRect, owner: UIViewController?) {
-        let mark = Mark(region: region, frame: frame, owner: owner.map(ObjectIdentifier.init))
-        if marks[id] != mark { marks[id] = mark }
-        if let owner, cover?.id == mark.owner { refreshCover(owner) }
+        covered.remove(id)
+        let known = marks[id]
+        let mark = Mark(
+            region: region, frame: frame, owner: owner.map(ObjectIdentifier.init), order: known?.order ?? nextOrder)
+        if known == nil { nextOrder += 1 }
+        if known != mark { marks[id] = mark }
+        if owner != nil, cover?.id == mark.owner { refreshCovers() }
+    }
+
+    func leaveWindow(_ id: ObjectIdentifier) {
+        if isCovered { covered.insert(id) } else { remove(id) }
     }
 
     func remove(_ id: ObjectIdentifier) {
+        covered.remove(id)
         guard marks[id] != nil else { return }
         marks[id] = nil
         endVisit?(.screen(id))
     }
 
-    func refreshCover(_ opening: UIViewController? = nil) {
-        guard let controller = opening ?? Array(PaeoniaAppWindow.presentedControllers).last else {
-            cover = nil
-            return
+    func open(_ controller: UIViewController) {
+        refreshCovers(opening: controller)
+        isMeasuring = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            refreshCovers()
+            isMeasuring = false
         }
-        let presentation = controller.presentationController
-        let frame = presentation.flatMap { sheet in
-            sheet.containerView?.convert(sheet.frameOfPresentedViewInContainerView, to: nil)
-        } ?? .zero
-        let current = Cover(
-            id: ObjectIdentifier(controller), frame: frame, alert: controller is UIAlertController,
-            openBarEdges: Self.openBarEdges(of: controller))
-        if cover != current { cover = current }
     }
 
-    /// UIKit doesn't say when a bar's buttons change, such as Edit once a visit is planned.
-    func followCoverBar() async {
-        while !Task.isCancelled, cover != nil {
-            refreshCover()
+    /// The cover no longer counts once it starts to close, or once the finger that swipes it lets it go.
+    func close(_ controller: UIViewController) {
+        guard let swipe = controller.transitionCoordinator, swipe.isInteractive else {
+            closing = controller
+            return refreshCovers()
+        }
+        swipe.notifyWhenInteractionChanges { [weak self, weak controller] context in
+            guard !context.isCancelled else { return }
+            self?.closing = controller
+            self?.refreshCovers()
+        }
+    }
+
+    func didClose() {
+        closing = nil
+        refreshCovers()
+        guard !isCovered else { return }
+        covered.forEach(remove)
+    }
+
+    func refreshCovers(opening: UIViewController? = nil) {
+        let covers = PartnerOverlayCovers(opening: opening, closing: closing)
+        if cover != covers.screen { cover = covers.screen }
+        if popup != covers.popup { popup = covers.popup }
+        let isUp = opening != nil || PaeoniaAppWindow.isCovered
+        if isCovered != isUp { isCovered = isUp }
+        let gone = coverIDs.filter { !covers.ids.contains($0) }
+        coverIDs = covers.ids
+        gone.forEach { endVisit?(.screen($0)) }
+    }
+
+    /// UIKit doesn't say when a bar's buttons change, such as Edit once a visit is planned, or where a menu opens.
+    func followCovers() async {
+        while !Task.isCancelled, isCovered {
+            refreshCovers()
             try? await Task.sleep(for: .milliseconds(250))
         }
-    }
-
-    private static func openBarEdges(of cover: UIViewController) -> HorizontalEdge.Set {
-        guard let navigation = navigationController(in: cover),
-              let item = navigation.topViewController?.navigationItem else { return [] }
-        var edges: HorizontalEdge.Set = []
-        if navigation.viewControllers.count == 1, item.leadingItemGroups.isEmpty,
-           item.leftBarButtonItems?.isEmpty != false { edges.insert(.leading) }
-        if item.trailingItemGroups.isEmpty, item.rightBarButtonItems?.isEmpty != false { edges.insert(.trailing) }
-        return edges
-    }
-
-    private static func navigationController(in controller: UIViewController) -> UINavigationController? {
-        if let navigation = controller as? UINavigationController {
-            return navigation.isNavigationBarHidden ? nil : navigation
-        }
-        return controller.children.lazy.compactMap { navigationController(in: $0) }.first
     }
 }
 
@@ -188,21 +232,19 @@ extension View {
     func followingPartnerCovers(_ model: CallOverlayModel) -> some View {
         let scene = model.surroundings
         return onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillOpen)) { notification in
-            guard let controller = PaeoniaAppWindow.cover(in: notification) else { return }
-            scene.refreshCover(controller)
-            controller.transitionCoordinator?.animate(alongsideTransition: nil) { _ in scene.refreshCover() }
+            if let controller = PaeoniaAppWindow.cover(in: notification) { scene.open(controller) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillClose)) { notification in
+            if let controller = PaeoniaAppWindow.cover(in: notification) { scene.close(controller) }
         }
         .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverDidClose)) { _ in
-            DispatchQueue.main.async {
-                let previous = scene.cover?.id
-                scene.refreshCover()
-                if let previous, scene.cover?.id != previous { model.endVisit(.screen(previous)) }
-            }
+            // The cover may still be up while this posts, so look once it is out.
+            DispatchQueue.main.async { scene.didClose() }
         }
-        .task(id: scene.cover?.id) { await scene.followCoverBar() }
+        .task(id: scene.isCovered) { await scene.followCovers() }
         .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
         .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in scene.refreshCover() }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in scene.refreshCovers() }
     }
 }
 
@@ -236,14 +278,13 @@ extension CallOverlayModel {
         if screenWindow?.adjustments[visit] != nil { screenWindow?.adjustments[visit] = nil }
     }
 
-    func placement(in proxy: GeometryProxy, ignoresCover: Bool = false) -> CallBubblePlacement {
-        placement(in: proxy.frame(in: .global), ignoresCover: ignoresCover)
+    func placement(in proxy: GeometryProxy, over ground: PartnerOverlayLayout.Ground = .front) -> CallBubblePlacement {
+        placement(in: proxy.frame(in: .global), over: ground)
     }
 
-    func placement(in frame: CGRect, ignoresCover: Bool = false) -> CallBubblePlacement {
+    func placement(in frame: CGRect, over ground: PartnerOverlayLayout.Ground = .front) -> CallBubblePlacement {
         let layout = PartnerOverlayLayout(
-            scene: surroundings, frame: frame, controlsTop: controlsTop, panelTop: panelTop,
-            ignoresCover: ignoresCover)
+            scene: surroundings, frame: frame, controlsTop: controlsTop, panelTop: panelTop, ground: ground)
         return CallBubblePlacement(size: frame.size, layout: layout)
     }
 }

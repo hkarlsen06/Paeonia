@@ -4,8 +4,8 @@ import UIKit
 /// Places the partner's avatar at the call bubble's spot (`CallBubblePlacement`), or as a tab at its
 /// edge while it is tucked away. A notice widens the capsule. A tap opens the partner's status
 /// and actions around the face (`PresenceIsland`). A drag moves it along any edge of the
-/// screen, as it moves the call's windows. While a sheet or cover is over the app the avatar waits as
-/// the tab at its side (`PresencePill`).
+/// screen, as it moves the call's windows. While something over the app needs its place the avatar
+/// waits as the tab at its side (`AvatarStanding`).
 struct PresencePillLayer: View {
     let overlay: CallOverlayModel
 
@@ -20,6 +20,8 @@ struct PresencePillLayer: View {
     @State var tabHold: TabHold?
     /// The avatar's width with the pill under it, which it slides past its edge to tuck away.
     @State var pillWidth: CGFloat = 0
+    /// Where the avatar stands until a cover that just started to open has been measured.
+    @State private var lastStanding = AvatarStanding()
     /// The avatar has come in from its edge. It waits past the edge until the layer first shows,
     /// unless a call's bubble or ring turns into it.
     @State private var hasEntered: Bool
@@ -41,7 +43,8 @@ struct PresencePillLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let layout = avatarLayout(in: proxy)
+            let standing = overlay.surroundings.isMeasuring ? lastStanding : overlay.avatarStanding(in: proxy)
+            let layout = avatarLayout(in: proxy, standing: standing)
             let placement = layout.placement
             ZStack {
                 if model.mode.isExpanded {
@@ -72,6 +75,7 @@ struct PresencePillLayer: View {
             // A toolbar face fades in where the bar measured it. Only a floating
             // face needs to travel in from the edge.
             .onChange(of: layout.position, initial: true) { _, result in overlay.showAvatar(at: result) }
+            .onChange(of: standing, initial: true) { old, new in stand(new, animated: old != new) }
             .movingPartner(in: placement.layout, held: isDragging, reduceMotion: reduceMotion)
             .offset(x: hasEntered || reduceMotion || placement.toolbarAvatar != nil
                 ? 0 : pastEdge(overlay.spot.edge, in: placement))
@@ -92,21 +96,19 @@ struct PresencePillLayer: View {
                 tabHold = nil
             }
         }
-        // Over a cover, the avatar first shows as its tab, without going there.
         .onAppear {
-            var appearing = Transaction()
-            appearing.disablesAnimations = true
-            withTransaction(appearing) { AppCovers.update(overlay) }
             if !hasEntered {
                 withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : motion) { hasEntered = true }
             }
         }
-        .followingAvatarCovers(overlay)
+        .onChange(of: overlay.surroundings.isCovered) { _, isCovered in
+            if isCovered { model.collapse() }
+        }
         .onDisappear {
             overlay.avatarSpot = nil
             overlay.isDocked = false
             overlay.avatarNeedsTab = false
-            model.coversClosed()
+            model.makeRoom(at: nil)
         }
         .onChange(of: model.mode.isExpanded) { _, expanded in
             if expanded { PaeoniaHaptics.menuOpened() }
@@ -126,6 +128,8 @@ extension PresencePillLayer {
         let placement: CallBubblePlacement
         /// Where the tab may go, clear of the cover that is up.
         var tabPlacement: CallBubblePlacement
+        /// The tab's height before it makes way for anything.
+        var tabStart: CGFloat
         let position: PartnerPosition
         let anchor: PartnerPosition
         var toolbarOffset: CGSize = .zero
@@ -139,32 +143,43 @@ extension PresencePillLayer {
         }
     }
 
-    /// A cover only slides the avatar sideways past its edge, so it leaves from its place on the
-    /// screen underneath and comes back to it. Brought out over the cover, it keeps clear of it.
-    private func avatarLayout(in proxy: GeometryProxy) -> AvatarLayout {
-        let covered = overlay.placement(in: proxy)
-        guard isUnderCover else { return avatarLayout(in: covered) }
-        var layout = avatarLayout(in: overlay.placement(in: proxy, ignoresCover: true))
-        layout.tabPlacement = covered
+    /// Tucked away for a cover, the avatar only slides sideways past its edge, so it leaves from its
+    /// place and comes back to it.
+    private func avatarLayout(in proxy: GeometryProxy, standing: AvatarStanding) -> AvatarLayout {
+        var layout = avatarLayout(in: overlay.placement(in: proxy, over: standing.ground))
+        // A tab that was there before a pop-up stays there.
+        let hadTab = model.isPutAway || layout.position.needsTab
+        if hadTab { layout.tabStart = layout.placement.tabHeight(at: layout.tabStart, edge: overlay.spot.edge) }
+        layout.tabPlacement = overlay.placement(in: proxy, over: hadTab ? .underPopup : .front)
         return layout
     }
 
-    /// The avatar isn't out over the sheet or cover that is up, or about to close.
-    var isUnderCover: Bool { overlay.surroundings.cover != nil && !model.isOutOverCover }
+    /// Over a cover, the avatar first shows as its tab, without going there.
+    private func stand(_ standing: AvatarStanding, animated: Bool) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = !animated
+        withTransaction(transaction) {
+            lastStanding = standing
+            model.makeRoom(at: standing.tuckEdge)
+        }
+    }
 
     /// The open card's spot anchors the layout even when the avatar is in the toolbar.
     private func avatarLayout(in standard: CallBubblePlacement) -> AvatarLayout {
         let floating = position(in: standard)
         let normal = AvatarLayout(
-            placement: standard, tabPlacement: standard, position: floating, anchor: floating)
-        guard overlay.toolbarAvatarEdge != nil, model.status?.callout == nil else {
+            placement: standard, tabPlacement: standard, tabStart: floating.center.y,
+            position: floating, anchor: floating)
+        guard let edge = overlay.toolbarAvatarEdge, model.status?.callout == nil else {
             return normal
         }
-        let compact = standard.fittingToolbarAvatar()
+        let compact = standard.fittingToolbarAvatar(at: edge)
         guard compact.toolbarAvatar != nil else { return normal }
         let docked = position(in: compact)
         var layout = model.mode.isExpanded ? normal
-            : AvatarLayout(placement: compact, tabPlacement: compact, position: docked, anchor: floating)
+            : AvatarLayout(
+                placement: compact, tabPlacement: compact, tabStart: docked.center.y,
+                position: docked, anchor: floating)
         // Reveal from the lower, outer corner of the toolbar glass. Its
         // unscaled layout frame extends a little past that corner.
         let inset = PresenceAvatar.outerSize.height * (1 - docked.scale) / 2

@@ -26,6 +26,7 @@ struct StreakDetailView: View {
     var onClose: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showCelebrationDetails = false
 
     private var shouldShowDetails: Bool {
@@ -89,6 +90,7 @@ struct StreakDetailView: View {
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollBounceBehavior(.basedOnSize)
         .background(.paeoniaSurfacePrimary)
+        .partnerAvatarCorner(isEmpty: !dynamicTypeSize.isAccessibilitySize)
         .closesOnSwipeRight(perform: onClose)
         // The app's petal shower draws under this sheet, so the stem's flowers need their own.
         .modifier(PaeoniaPetalShowerHost())

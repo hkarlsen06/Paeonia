@@ -12,8 +12,8 @@ extension PresencePillLayer {
             return carriedOffset(
                 edge: edge, translation: translation, in: placement, tabY: tabY(edge: edge, in: layout))
         }
-        // Under a cover it goes straight out and back, wherever the cover's buttons put the tab.
-        if isUnderCover { return CGSize(width: pastEdge(edge, in: placement), height: 0) }
+        // For a cover it goes straight out and back, wherever the cover's buttons put the tab.
+        if model.isTuckedByCover { return CGSize(width: pastEdge(edge, in: placement), height: 0) }
         let row = placement.center(of: position(in: placement).spot, bubble: PresenceAvatar.outerSize)
         let alongEdge = tabY(edge: edge, in: layout) - row.y
         return CGSize(width: pastEdge(edge, in: placement), height: alongEdge)
@@ -63,7 +63,7 @@ extension PresencePillLayer {
         let placement = layout.tabPlacement
         // A tab slid along its edge over this cover stays where it was dropped.
         let wasSlid = placement.layout.currentVisit.flatMap { overlay.bubble.adjustments[$0]?.spot } != nil
-        let y = wasSlid ? position(in: placement).center.y : layout.position.center.y
+        let y = wasSlid ? position(in: placement).center.y : layout.tabStart
         return placement.avatarTabHeight(at: y, edge: edge)
     }
 

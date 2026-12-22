@@ -28,43 +28,4 @@ enum AppCovers {
         root.dismiss(animated: true, completion: then)
         return true
     }
-
-    static func update(_ overlay: CallOverlayModel) {
-        if PaeoniaAppWindow.isCovered {
-            overlay.presence.coverOpened(tuckingAt: overlay.spot.edge)
-        } else {
-            overlay.presence.coversClosed()
-        }
-    }
-
-    /// The last cover over the app starts to close, and the avatar comes out as it goes. A sheet
-    /// swiped down lets it out once the finger lets the sheet go.
-    static func closing(_ notification: Notification, model: PartnerPresenceModel) {
-        guard let closing = PaeoniaAppWindow.cover(in: notification),
-              closing === PaeoniaAppWindow.rootViewController?.presentedViewController
-        else { return }
-        guard let swipe = closing.transitionCoordinator, swipe.isInteractive else {
-            model.coversClosed()
-            return
-        }
-        swipe.notifyWhenInteractionChanges { [model] context in
-            if !context.isCancelled { model.coversClosed() }
-        }
-    }
-}
-
-extension View {
-    func followingAvatarCovers(_ overlay: CallOverlayModel) -> some View {
-        onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillOpen)) { notification in
-            guard PaeoniaAppWindow.cover(in: notification) != nil else { return }
-            overlay.presence.coverOpened(tuckingAt: overlay.spot.edge)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillClose)) { notification in
-            AppCovers.closing(notification, model: overlay.presence)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverDidClose)) { _ in
-            // The cover may still be up while this posts, so look once it is out.
-            Task { AppCovers.update(overlay) }
-        }
-    }
 }

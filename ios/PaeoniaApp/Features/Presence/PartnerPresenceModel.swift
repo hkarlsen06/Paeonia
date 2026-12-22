@@ -190,8 +190,13 @@ final class PartnerPresenceModel {
         if case .tucked = pill.chosen { true } else { false }
     }
 
-    /// The person brought the avatar out over the cover that is up.
+    /// The person brought the avatar out over what would tuck it away.
     var isOutOverCover: Bool { pill.cover == .broughtOut }
+
+    /// Something over the app tucked the avatar away, not the person.
+    var isTuckedByCover: Bool {
+        if case .tucksAvatar = pill.cover { !isPutAway } else { false }
+    }
 
     /// What the call's bubble says, while it still tells this person something new.
     var callCallout: PresenceCallout? {
@@ -634,14 +639,10 @@ extension PartnerPresenceModel {
         show(pill.untucked)
     }
 
-    /// A sheet or cover is over the app, which puts the avatar away at `edge` until the person
-    /// brings it out.
-    func coverOpened(tuckingAt edge: HorizontalEdge) {
-        show(pill.covered(tuckingAt: edge))
-    }
-
-    func coversClosed() {
-        show(pill.uncovered)
+    /// Something over the app needs the avatar's place, which puts it away at `edge` until the person
+    /// brings it out. With nil, its place is free.
+    func makeRoom(at edge: HorizontalEdge?) {
+        show(edge.map { pill.covered(tuckingAt: $0) } ?? pill.uncovered)
     }
 
     /// Asks `MainTabView` to open `destination`.

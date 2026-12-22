@@ -7,6 +7,16 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         case gameChat, justUs
     }
 
+    /// Which screen to lay out on.
+    enum Ground {
+        /// The one in front, clear of a pop-up over it.
+        case front
+        /// The one in front, as if no pop-up were over it.
+        case underPopup
+        /// The app's own screen, as if nothing were over it.
+        case underCovers
+    }
+
     var visit: Visit?
     private var slots: [PartnerOverlayRegion: CGRect] = [:]
     var portrait: CGRect? { slots[.playerPortrait] }
@@ -18,42 +28,33 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var openSpace: CGRect?
     var boardHeader: CGRect?
     var occupied: [CGRect] = []
-    /// The bar at the top of a full-size cover, where it has no button at `openBarEdges`.
-    var coverBar: CGRect?
-    var openBarEdges: HorizontalEdge.Set = []
+    /// The menu, popover, dialog or alert over the screen.
+    var popup: CGRect?
+    var isCover = false
+    /// What a full-size cover keeps for its bar, and where its button row has room for the avatar.
+    private var coverBar: CGRect?
+    private var openBarSlots: [HorizontalEdge: CGRect] = [:]
     var prefersTop = false
     var compact = false
     var controlsTop: CGFloat?
     var slide: CGFloat = 0
     var followsFinger = false
 
-    /// With `ignoresCover` this is the layout of the screen under the sheet or cover.
     @MainActor
     init(
         scene: PartnerOverlayScene, frame: CGRect, controlsTop: CGFloat?, panelTop: CGFloat?,
-        ignoresCover: Bool = false
+        ground: Ground = .front
     ) {
-        let cover = ignoresCover ? nil : scene.cover
+        let cover = ground == .underCovers ? nil : scene.cover
         func local(_ rect: CGRect) -> CGRect {
             rect.offsetBy(dx: -frame.minX, dy: -frame.minY)
         }
+        if ground == .front, let popup = scene.popup {
+            self.popup = local(popup)
+            occupied.append(local(popup))
+        }
         if let cover {
-            compact = true
-            prefersTop = true
-            let rect = local(cover.frame)
-            // Stay outside a popover or a partial sheet. On a full sheet keep below its own bar.
-            if cover.alert || rect.width < frame.width * 0.9 || rect.minY > frame.height * 0.25 {
-                if !rect.isEmpty {
-                    occupied.append(rect)
-                    if !cover.alert { column = rect }
-                }
-            } else {
-                let bar = CGRect(x: 0, y: 0, width: frame.width,
-                                 height: max(0, rect.minY) + PaeoniaSpacing.buttonHeight)
-                occupied.append(bar)
-                coverBar = bar
-                openBarEdges = cover.openBarEdges
-            }
+            self.cover(with: local(cover.frame), bar: cover.bar, in: frame.size, local: local)
         } else {
             self.controlsTop = controlsTop.map { $0 - frame.minY }
             slide = scene.slide.progress
@@ -67,11 +68,31 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         }
         // Keep a screen's identity stable as its other controls appear and disappear.
         var columnVisit: Visit?
-        for (id, mark) in scene.marks where mark.owner == cover?.id && frame.intersects(mark.frame) {
+        let marks = scene.marks.sorted { $0.value.order < $1.value.order }
+        for (id, mark) in marks where mark.owner == cover?.id && frame.intersects(mark.frame) {
             include(mark.region, id: id, rect: local(mark.frame))
             if mark.region == .column { columnVisit = .screen(id) }
         }
         visit = cover.map { .screen($0.id) } ?? columnVisit ?? visit
+    }
+
+    private mutating func cover(
+        with rect: CGRect, bar: PartnerOverlayCovers.Bar?, in size: CGSize, local: (CGRect) -> CGRect
+    ) {
+        isCover = true
+        compact = true
+        prefersTop = true
+        // Stay outside a partial sheet. On a full sheet keep below its own bar.
+        if rect.width < size.width * 0.9 || rect.minY > size.height * 0.25 {
+            guard !rect.isEmpty else { return }
+            occupied.append(rect)
+            column = rect
+        } else {
+            let top = CGRect(x: 0, y: 0, width: size.width, height: max(0, rect.minY) + PaeoniaSpacing.buttonHeight)
+            occupied.append(top)
+            coverBar = top
+            for edge in HorizontalEdge.allCases { openBarSlots[edge] = bar?.slot(at: edge).map(local) }
+        }
     }
 
     private mutating func include(_ region: PartnerOverlayRegion, id: ObjectIdentifier, rect: CGRect) {
@@ -95,6 +116,15 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         }
     }
 
+    /// The place in the top row the front screen has for the avatar at `edge`.
+    func avatarSlot(at edge: HorizontalEdge) -> CGRect? { toolbarAvatar ?? openBarSlots[edge] }
+
+    /// A tab at `edge` can sit at height `y` up in the cover's bar, where the bar has no button.
+    func barIsOpen(at y: CGFloat, edge: HorizontalEdge) -> Bool {
+        guard let coverBar, openBarSlots[edge] != nil else { return false }
+        return y > coverBar.minY && y < coverBar.maxY
+    }
+
     var currentVisit: Visit? { slide == 1 ? .justUs : visit }
 }
 
@@ -106,6 +136,10 @@ nonisolated struct PartnerPosition: Equatable {
     var needsTab = false
 
     var spot: CallBubbleSpot { CallBubbleSpot(edge: edge, height: .center(center.y), x: center.x) }
+
+    func frame(of base: CGSize) -> CGRect {
+        CGRect(origin: center, size: .zero).insetBy(dx: -base.width * scale / 2, dy: -base.height * scale / 2)
+    }
 
     init(_ center: CGPoint, edge: HorizontalEdge, scale: CGFloat = 1, docked: Bool = false, needsTab: Bool = false) {
         self.center = center
@@ -156,7 +190,8 @@ nonisolated extension CallBubblePlacement {
         let home = manual?.spot ?? float.spot
         let requested = manual?.scale ?? float.scale
         if manual?.spot == nil, !chat,
-           let dock = dock(item, base: base, scale: requested, pillHeight: pillHeight) { return dock }
+           let dock = dock(item, base: base, scale: requested, pillHeight: pillHeight),
+           item == .avatar || !meetsPopup(dock, base: base) { return dock }
         if manual?.spot == nil, item == .video, let picture = videoSpace(
             for: base, edge: home.edge, scale: requested, chat: chat, pillHeight: pillHeight
         ) { return picture }
@@ -192,6 +227,11 @@ nonisolated extension CallBubblePlacement {
         let fallback = center(of: target, bubble: size)
         let tooLarge = size.width > area.width || size.height > area.height
         return PartnerPosition(fallback, edge: home.edge, scale: minScale, needsTab: tooLarge || manual?.spot == nil)
+    }
+
+    /// The pop-up would be under the window at `position`.
+    private func meetsPopup(_ position: PartnerPosition, base: CGSize) -> Bool {
+        layout.popup?.intersects(position.frame(of: base)) == true
     }
 
     private func dock(_ item: Item, base: CGSize, scale: CGFloat?, pillHeight: CGFloat) -> PartnerPosition? {
@@ -237,9 +277,7 @@ nonisolated extension CallBubblePlacement {
     /// The avatar's tab stays at the height the avatar left from, up in a cover's bar too when the bar
     /// has no button at that edge.
     func avatarTabHeight(at y: CGFloat, edge: HorizontalEdge) -> CGFloat {
-        if let bar = layout.coverBar, layout.openBarEdges.contains(HorizontalEdge.Set(edge)),
-           y > bar.minY, y < bar.maxY { return y }
-        return tabHeight(at: y, edge: edge)
+        layout.barIsOpen(at: y, edge: edge) ? y : tabHeight(at: y, edge: edge)
     }
 
     /// Only the edges of the usable area and of the fixed obstacles can be nearer

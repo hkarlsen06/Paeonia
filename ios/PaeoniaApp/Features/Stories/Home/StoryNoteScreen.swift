@@ -236,6 +236,11 @@ private extension StoryNoteScreen {
             HStack {
                 closeButton
                 Spacer()
+                // The partner's avatar keeps its place in the corner.
+                Color.clear
+                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                    .partnerOverlayRegion(.toolbarAvatar)
+                    .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
             restingPlace

@@ -72,10 +72,9 @@ nonisolated enum PresencePillMode: Equatable, Sendable {
     }
 }
 
-/// The avatar as the person left it, and whether a sheet or cover over the app puts it away for a
-/// while. A sheet's or cover's own controls sit where the avatar would, and its preferences can't
-/// reach the overlay window to move it, so the avatar shows as a tab at its side until the person
-/// brings it out or the cover closes.
+/// The avatar as the person left it, and whether something over the app puts it away for a while. When
+/// a sheet, cover or menu needs the avatar's place, it shows as a tab at its side until the person
+/// brings it out or the place is free again (`AvatarStanding`).
 nonisolated struct PresencePill: Equatable, Sendable {
     nonisolated enum Cover: Equatable, Sendable {
         case none
