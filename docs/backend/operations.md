@@ -12,7 +12,7 @@ Live games still go through `relay.paeonia.no`, whose rooms are keyed by couple.
 
 ## Hosted deployment
 
-`api.paeonia.no` is the only hosted deployment. It serves the App Store and TestFlight builds, and its accounts can belong to real people. Deploying `main` to it is pre-approved. Report the deploy in your summary. Keep old functions and payload shapes while a build in use calls them, and check `user_devices.app_version` for which builds are still in use. Hosted rows change only through the app's own functions. An operator mutation, an import or any other hand edit on it needs the developer's go-ahead, and tests that write data run on `scripts/local-backend`.
+`api.paeonia.no` is the only hosted deployment. It serves the App Store and TestFlight builds, and its accounts can belong to real people. Deploying `main` to it is pre-approved while every build in use keeps working, so keep the functions and payload shapes those builds call. `user_devices.app_version` lists them. Ask the developer before a deploy that breaks one. Report the deploy in your summary. Hosted rows change only through the app's own functions. An operator mutation, an import or any other hand edit on it needs the developer's go-ahead, and tests that write data run on `scripts/local-backend`.
 
 Deploy with `scripts/deploy-backend`. When `backend/.env.local` exists, add `CONVEX_DEPLOYMENT=` (empty) to any other hosted command, because the CLI refuses it next to `CONVEX_SELF_HOSTED_URL`. A failed deploy regenerates `convex/_generated/api.d.ts`. Commit it before you retry, because the script refuses a dirty `backend/`.
 

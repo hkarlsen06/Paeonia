@@ -51,6 +51,7 @@ A version is ready to ship when:
 
 ## Open items
 
+- [ ] Practise `scripts/review-partner/setup --name rehearsal-2 --apply` once, which has never run against production. The developer approved it on 22 December for when depressed-louis has its new power adapter. Check on an iPhone that the purchase account reaches the subscription screen, then remove the set with `--end --apply`.
 - [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
 - [ ] Confirm the EU trader declaration for Paeonia's subscriptions and paid extras. App Store Connect showed non-trader on 21 December. Check [Apple's criteria and public contact requirements](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/) before EU distribution.
 - [ ] Confirm the Apple agreements stay active across the December renewal, and that an installation from the App Store can load the offers.
