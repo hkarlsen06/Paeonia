@@ -49,6 +49,18 @@ extension LocalPrivacyPurgeTests {
         #expect(drawings.draft(ownerUserID: owner, roundID: instance) == (hidden ? bytes : nil))
     }
 
+    @Test(arguments: everyPurgeScope)
+    func onlyATemporaryHideKeepsThePartnersContact(scope: LocalPrivacyPurgeScope) async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await confirmation(expectedCount: scope == .relationshipAccessHidden ? 0 : 1) { forgotten in
+            let fixture = try LivePurgeFixture(
+                widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: folder,
+                forgetPartnerContact: { forgotten() })
+            #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
+        }
+    }
+
     @Test @MainActor func signingOutForgetsTheHiddenLaunchAvatar() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

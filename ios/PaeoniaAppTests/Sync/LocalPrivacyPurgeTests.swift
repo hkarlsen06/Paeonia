@@ -270,7 +270,8 @@ struct LivePurgeFixture {
          drawings: any GameDrawingStoring = FileGameDrawingStore.shared,
          guessMySpotPhotos: any GuessMySpotPhotoStoring = FileGuessMySpotPhotoStore.shared,
          mailCache: any MailCaching = FileMailCache.shared,
-         recapCache: any RecapCaching = FileRecapCache.shared) throws {
+         recapCache: any RecapCaching = FileRecapCache.shared,
+         forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget) throws {
         let client = PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://privacy-purge.invalid")),
             session: URLSession(configuration: .ephemeral),
@@ -290,7 +291,8 @@ struct LivePurgeFixture {
                 gameDrawingStore: drawings,
                 guessMySpotPhotos: guessMySpotPhotos,
                 mailCache: mailCache,
-                recapCache: recapCache
+                recapCache: recapCache,
+                forgetPartnerContact: forgetPartnerContact
             ),
             entityIndex: FakeSpotlightIndex(),
             retryStore: InMemoryLocalPrivacyPurgeRetryStore(),

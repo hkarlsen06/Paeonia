@@ -38,7 +38,8 @@ The person can add the partner to Contacts so calls show the partner's photo and
 
 - Siri needs the Intents extension `PaeoniaSiriCalls`, because iOS lists Paeonia as a call provider, and without a handler "Ring Henrik i Paeonia" placed a Phone call to a different Henrik in Contacts.
 - The app asks for Siri once, after a call that connected ends. The Contacts card is offered after the first such call, Siri after the next (the developer's order). If the person touches the app or leaves it while the call screen closes, the question waits for a later call.
-- "Not now" to the Contacts card is final on that phone, through sign-out, a lapsed subscription and a new partner, because clearing it there kept bringing the question back. The You tab still adds the card. Someone whose card one of these removed is offered it again.
+- "Not now" to the Contacts card is final on that phone, through sign-out and a new partner, because clearing it there kept bringing the question back. The You tab still adds the card. Someone whose card a sign-out or leaving removed is offered it again.
+- A lapsed subscription leaves the card in Contacts, with the partner's name and photo, so nobody has to link it again when they subscribe again (the developer's choice, 2026-12-22).
 - The App Shortcuts stay beside Siri, because they serve Shortcuts, Spotlight and the Action button and need no Siri permission.
 - The call controls and Siri extension receive an opaque partner ID. Contacts can still display the name chosen by the person who linked the card.
 - On a cold launch UIKit hands quick actions only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)), so a scene delegate leaves the request.

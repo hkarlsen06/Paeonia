@@ -36,6 +36,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let encryption: PaeoniaEncryption
     private let offlineApprovals: OfflineApprovalStore
     private let mediaUploads: EncryptedMediaUploadStore
+    private let forgetPartnerContact: @Sendable () async -> Void
 
     init(
         widgetSync: any WidgetCanvasSyncing = WidgetCanvasSyncServiceFactory.shared,
@@ -71,7 +72,8 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         encryption: PaeoniaEncryption = .shared,
         offlineApprovals: OfflineApprovalStore = .shared,
-        mediaUploads: EncryptedMediaUploadStore = .shared
+        mediaUploads: EncryptedMediaUploadStore = .shared,
+        forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget
     ) {
         self.widgetSync = widgetSync
         self.widgetCanvas = widgetCanvas
@@ -107,6 +109,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.encryption = encryption
         self.offlineApprovals = offlineApprovals
         self.mediaUploads = mediaUploads
+        self.forgetPartnerContact = forgetPartnerContact
     }
 }
 
@@ -129,8 +132,10 @@ extension LiveLocalPrivateContentPurger {
 
         WidgetSyncIdentityStore.shared.clear()
         CallPartner.clearCache()
-        // The partner's card in Contacts holds their name and photo.
-        await PartnerContact.forget()
+        await PartnerContact.withdrawOffer()
+        // The partner's card in Contacts holds their name and photo. The person put it there, so it
+        // stays while premium has lapsed and works again when premium is back.
+        if scope != .relationshipAccessHidden { await forgetPartnerContact() }
         // The call controls show the partner's name, and the purge deleted the snapshot it came from.
         LockScreenWidgetReloader.reloadControls()
         WidgetCanvasSyncService.clearPersistedState()

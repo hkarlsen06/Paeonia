@@ -17,7 +17,8 @@ import UIKit
 ///
 /// `sync` writes a new nickname or photo to a card Paeonia made, and forgets a card the person
 /// deleted or took the address off. Turning it off, leaving, signing out and deleting the account
-/// delete a card Paeonia made and take Paeonia's rows off the person's own.
+/// delete a card Paeonia made and take Paeonia's rows off the person's own. A lapsed subscription
+/// leaves both.
 @MainActor
 @Observable
 final class PartnerContact {
@@ -285,18 +286,14 @@ final class PartnerContact {
     /// For the privacy purge, which runs off the main actor: removes the card and the record, and
     /// stops a card that is being made from staying (`keep`).
     nonisolated static func forget() async {
-        await MainActor.run {
-            shared.forgetGeneration += 1
-            shared.offerIsDue = false
-        }
+        await MainActor.run { shared.forgetGeneration += 1 }
         forgetOfferAnswer(in: .standard)
         guard let record = storedRecord(), await PartnerContactCard.remove(record) else { return }
         await MainActor.run { shared.save(nil) }
     }
 
     /// A purge that removes the person's card lets the question come back, so they can add it again.
-    /// "Not now" stays, because a purge also runs on sign-out and each time premium lapses. Call it
-    /// before the record goes.
+    /// "Not now" stays, because a purge also runs on every sign-out. Call it before the record goes.
     nonisolated static func forgetOfferAnswer(in defaults: UserDefaults) {
         guard storedRecord(in: defaults) != nil else { return }
         defaults.removeObject(forKey: Key.offerAnswered)
@@ -317,6 +314,11 @@ final class PartnerContact {
             offerIsDue = true
         }
         return true
+    }
+
+    /// Takes down a question that is due when the tabs it shows over go away.
+    static func withdrawOffer() {
+        shared.offerIsDue = false
     }
 
     /// Either answer is final for the question after a call. The You tab still has the switch.
