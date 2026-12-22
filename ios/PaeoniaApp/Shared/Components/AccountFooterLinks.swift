@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What a person can do about their own account and data on a screen they cannot
 /// leave without a partner or a subscription: privacy settings, "Download my data",
-/// sign out, leave the relationship and delete the account. A nil callback hides
+/// the support code, sign out, leave the relationship and delete the account. A nil callback hides
 /// its link. Confirmations and the data export sheet belong to this view.
 struct AccountFooterLinks: View {
     /// Opens the privacy settings. Nil hides the link for someone with nothing to set.
@@ -21,6 +21,8 @@ struct AccountFooterLinks: View {
             EncryptionAccountButton()
             Group {
                 dataActions
+                SupportCodeButton()
+                    .buttonStyle(.paeoniaPressableRow)
                 accountActions
             }
             .font(PaeoniaTypography.caption)

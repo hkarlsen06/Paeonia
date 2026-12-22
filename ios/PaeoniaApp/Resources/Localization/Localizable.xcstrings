@@ -65512,6 +65512,42 @@
         }
       }
     },
+    "support.code.copied" : {
+      "comment" : "VoiceOver announcement after the person's support code is copied to the clipboard.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Support code copied"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supportkoden er kopiert"
+          }
+        }
+      }
+    },
+    "support.code.copy" : {
+      "comment" : "Button that copies the person's account ID, so support can find their account. A row in the You tab next to Report a problem, and a small button on screens without a You tab: the paywall, the invite screen, the encryption screens, the closed account, and the screen shown when the app can't open its data.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy support code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier supportkode"
+          }
+        }
+      }
+    },
     "topics.answerNext" : {
       "comment" : "Button at the bottom of a topic screen that opens the next question to answer",
       "extractionState" : "manual",

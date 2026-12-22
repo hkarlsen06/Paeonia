@@ -65,6 +65,7 @@ Profile, partner nickname, notifications, location, sounds, accessibility, subsc
 - App lock: `Features/AppLock/`.
 - Privacy and safety, including "Download my data": `Features/PrivacySafety/`.
 - Report a problem: `Features/Settings/ProblemReports/`. The developer answers in Admin (`Features/Admin/Cases/`).
+- Copy support code: `Shared/Components/SupportCodeButton.swift`. It copies the account ID, which Admin search takes. Screens without a You tab have it too: the paywall, the invite screen, the encryption recovery and unavailable screens, the closed account, and the screen shown when the app can't open its data.
 - Admin: `Features/Admin/`.
 
 ## Before the tabs

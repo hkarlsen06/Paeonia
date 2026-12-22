@@ -87,6 +87,7 @@ struct EncryptionRecoveryStep: View {
             } else {
                 startOverOption
             }
+            supportCode
         }
     }
 
@@ -114,9 +115,17 @@ struct EncryptionRecoveryStep: View {
             secondary: signOut
         ) {
             otherWays
+            supportCode
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("encryption.recovery.declined")
+    }
+
+    private var supportCode: some View {
+        SupportCodeButton()
+            .font(PaeoniaTypography.caption)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .buttonStyle(.paeoniaPressableRow)
     }
 
     private var otherWays: some View {

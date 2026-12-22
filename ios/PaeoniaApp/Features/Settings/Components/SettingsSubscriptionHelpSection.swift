@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The You tab's last section: the subscription, support, reporting a
-/// problem and the open source licences, with the legal links and the app version in its footer.
+/// problem, the support code and the open source licences, with the legal links and the app version in its footer.
 struct SettingsSubscriptionHelpSection: View {
     let viewModel: SettingsViewModel
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
@@ -24,6 +24,7 @@ struct SettingsSubscriptionHelpSection: View {
 
             supportRow
             problemReportRow
+            SupportCodeButton(isMenuRow: true)
             licencesRow
         } header: {
             Text(.settingsSectionSubscriptionHelp)

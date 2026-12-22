@@ -187,6 +187,9 @@ struct EncryptionGateContent: View {
                     .disabled(model.isWorking)
                     .accessibilityIdentifier("encryption.unavailable.retry")
 
+                    SupportCodeButton()
+                        .buttonStyle(PaeoniaQuietButtonStyle())
+
                     Button {
                         isConfirmingSignOut = true
                     } label: {

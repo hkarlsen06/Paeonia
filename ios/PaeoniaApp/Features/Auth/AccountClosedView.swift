@@ -67,6 +67,9 @@ struct AccountClosedView: View {
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
 
+            SupportCodeButton()
+                .buttonStyle(PaeoniaQuietButtonStyle())
+
             AccountActionLinks(signOutTitle: .settingsAccountLogoutButton, onSignOut: onSignOut) {
                 isConfirmingDelete = true
             }

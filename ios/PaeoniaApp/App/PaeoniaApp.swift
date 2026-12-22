@@ -194,6 +194,13 @@ struct PaeoniaApp: App {
                             Link(destination: address) { Text(.authAccountClosedEmailSupport) }
                                 .buttonStyle(PaeoniaQuietButtonStyle())
                         }
+                        SupportCodeButton()
+                            .buttonStyle(PaeoniaQuietButtonStyle())
+                            // Nobody is signed in yet, but the phone remembers whose data it holds.
+                            .environment(
+                                \.supportUserID,
+                                UserDefaultsRootDeviceOwnerStore().ownerUserID.flatMap(UUID.init(uuidString:))
+                            )
                     }
                 }
             }

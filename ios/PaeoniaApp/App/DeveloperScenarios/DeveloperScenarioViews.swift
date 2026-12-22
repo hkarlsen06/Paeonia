@@ -125,6 +125,7 @@
         // The menu opens a scenario in a cover, which draws above the app root's host.
         .modifier(PaeoniaPetalShowerHost())
         .environment(bannerCenter)
+        .environment(\.supportUserID, DeveloperScenarioFixture.currentUserID)
         .preferredColorScheme(.dark)
         // No host-level accessibilityIdentifier here: a container identifier
         // cascades onto every descendant element, replacing the production
