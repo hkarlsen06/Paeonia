@@ -27,6 +27,25 @@ struct PendingSyncOperationRepositoryTests {
         #expect(!inFlight.contains { $0.operation.id == otherUser.id })
     }
 
+    /// Screens and the drain each have their own repository on one store. A read that started
+    /// before a write must not hide that write from the reads after it.
+    @Test func aReadThatOverlapsAWriteNeverHidesIt() async throws {
+        let store = try PaeoniaLocalStore(inMemory: true)
+        let writer = SwiftDataPendingSyncOperationRepository(container: store.container)
+        let reader = SwiftDataPendingSyncOperationRepository(container: store.container)
+        var hidden = 0
+        for sequence in 1...300 {
+            // The first write empties the shared cache, so the next read goes to the store.
+            _ = try await enqueue(sequence * 2 - 1, in: writer)
+            async let overlapping = reader.inFlightOperations(ownerUserID: owner, kind: .submitDailyAnswer)
+            let written = try await enqueue(sequence * 2, in: writer)
+            _ = try await overlapping
+            let after = try await reader.inFlightOperations(ownerUserID: owner, kind: .submitDailyAnswer)
+            if !after.contains(where: { $0.operation.id == written.id }) { hidden += 1 }
+        }
+        #expect(hidden == 0)
+    }
+
     @Test func nextPendingOperationDateIsTheEarliestRetry() async throws {
         let store = try PaeoniaLocalStore(inMemory: true)
         let repository = SwiftDataPendingSyncOperationRepository(container: store.container)

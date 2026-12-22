@@ -2,7 +2,8 @@ import Foundation
 import SwiftData
 
 /// Forget readable projections of an archive this installation can no longer open.
-/// The caller commits these changes together with the other history resets.
+/// The caller commits these changes together with the other history resets, then clears
+/// `PendingSyncOperationCache`.
 nonisolated enum ArchiveProjectionReset {
     static func redact(owner: UUID, couple: UUID?, lostArchive: Bool = false, in context: ModelContext) throws {
         try redactNames(owner: owner, couple: couple, in: context)
@@ -60,7 +61,6 @@ nonisolated enum ArchiveProjectionReset {
             }
             context.delete(operation)
         }
-        PendingSyncOperationCache.invalidate(container: context.container, ownerUserID: owner)
     }
 
     /// The pin holds the unsent fix. Remove older builds' duplicate coordinates

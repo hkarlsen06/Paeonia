@@ -386,6 +386,7 @@ extension SwiftDataPendingSyncOperationRepository {
         ) {
             return cached
         }
+        let writes = PendingSyncOperationCache.writes
         let context = ModelContext(container)
         let queued = SyncPendingOperationStatus.queued.rawValue
         let sending = SyncPendingOperationStatus.sending.rawValue
@@ -408,7 +409,7 @@ extension SwiftDataPendingSyncOperationRepository {
         )
 
         let all = try context.fetch(descriptor).map(Self.snapshot(from:))
-        PendingSyncOperationCache.store(all, for: container, ownerUserID: ownerUserID)
+        PendingSyncOperationCache.store(all, for: container, ownerUserID: ownerUserID, readAt: writes)
         return all.filter { $0.operationKind == kind }
     }
 

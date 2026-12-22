@@ -102,6 +102,9 @@ actor HistoryRefresh {
             try SwiftDataMemoryRecordRepository.redactHistory(owner: owner, couple: couple, in: context)
             try ArchiveProjectionReset.redact(owner: owner, couple: couple, lostArchive: lostArchive, in: context)
             if context.hasChanges { try context.save() }
+            // After the save, so a read that overlapped it can't put the old rows back.
+            MemoryRecordCache.clear(ownerUserID: owner)
+            PendingSyncOperationCache.invalidate(container: container, ownerUserID: owner)
         }
         try LocalStoreCompaction.compact(container)
         LocalStoreChanges.post(.memories, ownerUserID: owner)

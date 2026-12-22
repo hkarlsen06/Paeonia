@@ -32,45 +32,59 @@ nonisolated enum MemoryRecordCache {
         }
     }
 
-    private static let storage = Mutex<[ObjectIdentifier: ContainerBox]>([:])
+    private struct Storage {
+        var boxes: [ObjectIdentifier: ContainerBox] = [:]
+        var writes: UInt64 = 0
+    }
+
+    private static let storage = Mutex(Storage())
+
+    /// Counts the writes. A reader takes it before it reads the store and passes it to `store`,
+    /// so rows read before a write that has landed since are never kept.
+    static var writes: UInt64 { storage.withLock { $0.writes } }
 
     static func snapshot(for container: ModelContainer, ownerUserID: UUID) -> OwnerMemorySnapshot? {
         let key = ObjectIdentifier(container)
-        return storage.withLock { map in
-            guard let box = map[key], box.container === container else { return nil }
+        return storage.withLock { state in
+            guard let box = state.boxes[key], box.container === container else { return nil }
             return box.byOwner[ownerUserID]
         }
     }
 
-    static func store(_ snapshot: OwnerMemorySnapshot, for container: ModelContainer, ownerUserID: UUID) {
+    static func store(
+        _ snapshot: OwnerMemorySnapshot, for container: ModelContainer, ownerUserID: UUID, readAt writes: UInt64
+    ) {
         let key = ObjectIdentifier(container)
-        storage.withLock { map in
-            if map.count > 4 {
-                map = map.filter { $0.value.container != nil }
+        storage.withLock { state in
+            guard state.writes == writes else { return }
+            if state.boxes.count > 4 {
+                state.boxes = state.boxes.filter { $0.value.container != nil }
             }
-            if let box = map[key], box.container === container {
+            if let box = state.boxes[key], box.container === container {
                 box.byOwner[ownerUserID] = snapshot
             } else {
                 let box = ContainerBox(container: container)
                 box.byOwner[ownerUserID] = snapshot
-                map[key] = box
+                state.boxes[key] = box
             }
         }
     }
 
     static func invalidate(container: ModelContainer, ownerUserID: UUID) {
         let key = ObjectIdentifier(container)
-        storage.withLock { map in
-            guard let box = map[key], box.container === container else { return }
+        storage.withLock { state in
+            state.writes &+= 1
+            guard let box = state.boxes[key], box.container === container else { return }
             box.byOwner.removeValue(forKey: ownerUserID)
         }
     }
 
     static func clear(ownerUserID: UUID) {
-        storage.withLock { map in
-            for (key, box) in map {
+        storage.withLock { state in
+            state.writes &+= 1
+            for (key, box) in state.boxes {
                 guard box.container != nil else {
-                    map.removeValue(forKey: key)
+                    state.boxes.removeValue(forKey: key)
                     continue
                 }
                 box.byOwner.removeValue(forKey: ownerUserID)

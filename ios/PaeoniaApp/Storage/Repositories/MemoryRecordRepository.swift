@@ -264,10 +264,11 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID) {
             return cached
         }
+        let writes = MemoryRecordCache.writes
         let context = ModelContext(container)
         let all = try records(ownerUserID: ownerUserID, in: context)
         let snapshot = OwnerMemorySnapshot(all: all)
-        MemoryRecordCache.store(snapshot, for: container, ownerUserID: ownerUserID)
+        MemoryRecordCache.store(snapshot, for: container, ownerUserID: ownerUserID, readAt: writes)
         return snapshot
     }
 
@@ -571,7 +572,8 @@ private extension LocalMemoryRecord {
 
 extension SwiftDataMemoryRecordRepository {
     /// Runs in the same transaction as rewinding the feed after losing a key. Keep the row
-    /// identity and outbox separately recoverable. The caller clears the media files.
+    /// identity and outbox separately recoverable. The caller clears the media files, and
+    /// `MemoryRecordCache` after it saves.
     nonisolated static func redactHistory(owner: UUID, couple: UUID?, in context: ModelContext) throws {
         let rows = FetchDescriptor<LocalMemoryRecord>(predicate: #Predicate { $0.ownerUserID == owner })
         let encodedEmptyIDs = try JSONEncoder().encode([UUID]())
@@ -588,6 +590,5 @@ extension SwiftDataMemoryRecordRepository {
             row.threadID = nil
             row.conflictReason = nil
         }
-        MemoryRecordCache.clear(ownerUserID: owner)
     }
 }

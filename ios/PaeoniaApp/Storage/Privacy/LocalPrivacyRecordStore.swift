@@ -46,7 +46,7 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
         try deleteMemoryRecords(ownerUserID: ownerUserID, in: context)
 
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
+        clearCaches(ownerUserID: ownerUserID)
         try LocalStoreCompaction.compact(container)
         Self.postChanges(Self.purgedDomains, ownerUserID: ownerUserID)
     }
@@ -85,7 +85,7 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
         }
 
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
+        clearCaches(ownerUserID: ownerUserID)
         try LocalStoreCompaction.compact(container)
         Self.postChanges(Self.purgedDomains, ownerUserID: ownerUserID)
     }
@@ -153,6 +153,11 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
         ) {
             context.delete(value)
         }
+    }
+
+    /// After the save, so a read that overlapped it can't put the old rows back.
+    private func clearCaches(ownerUserID: UUID) {
+        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
         MemoryRecordCache.clear(ownerUserID: ownerUserID)
     }
 
