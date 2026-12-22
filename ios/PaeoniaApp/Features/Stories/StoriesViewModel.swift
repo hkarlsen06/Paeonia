@@ -394,10 +394,13 @@ extension StoriesViewModel {
 
     /// Writes a change this phone made into the cache, unless the account changed or a
     /// privacy purge ran since `stamp` was taken.
-    private func save(stamp: WriteStamp, _ change: @escaping @Sendable (inout StoriesSnapshot) -> Void) async {
-        guard let owner = stamp.ownerUserID, owner == ownerUserID, stamp.coupleID == coupleID else { return }
-        guard await cache.update(ownerUserID: owner, ifGeneration: stamp.generation, change) else { return }
+    /// Returns whether the phone saved it.
+    @discardableResult
+    private func save(stamp: WriteStamp, _ change: @escaping @Sendable (inout StoriesSnapshot) -> Void) async -> Bool {
+        guard let owner = stamp.ownerUserID, owner == ownerUserID, stamp.coupleID == coupleID else { return false }
+        guard await cache.update(ownerUserID: owner, ifGeneration: stamp.generation, change) else { return false }
         LocalStoreChanges.post(.stories, ownerUserID: owner)
+        return true
     }
 
     nonisolated static func cleanNote(_ note: String) -> String? {
@@ -464,9 +467,16 @@ private extension StoriesViewModel {
             if try await pendingOperationStore.discardUnsent(clientOperationID: post.operation.operation.id) {
                 MemoryQueuedUploads.deleteFiles(of: [post.payload.upload])
             } else {
-                await save(stamp: stamp) { $0.takenBackPostIDs.insert(post.payload.storyID) }
+                guard await save(stamp: stamp, { $0.takenBackPostIDs.insert(post.payload.storyID) }) else {
+                    error = .deleteFailed
+                    return false
+                }
                 // Stops a try that is sending now (`PostStoryPendingOperationHandler.isTakenBack`).
                 LocalStoreChanges.post(.pendingOperations, ownerUserID: post.operation.ownerUserID)
+                guard await deleteIfPosted(post, stamp: stamp) else {
+                    error = .deleteFailed
+                    return false
+                }
             }
         } catch {
             self.error = .deleteFailed
@@ -478,5 +488,34 @@ private extension StoriesViewModel {
         await reload()
         PaeoniaHaptics.destructiveActionConfirmed()
         return true
+    }
+
+    /// The post can finish just before its mark is saved. No try reads the mark after that, and it
+    /// would only hide the story from its author, so delete the story here. Returns false when the
+    /// partner still has it.
+    private func deleteIfPosted(_ post: QueuedStoryPost, stamp: WriteStamp) async -> Bool {
+        let (storyID, operationID) = (post.payload.storyID, post.operation.operation.id)
+        // Also has a post the phone can't send right now, whose next try still reads the mark.
+        let queued = try? await pendingOperationStore.operationsForMediaRetention(
+            ownerUserID: post.operation.ownerUserID, kind: .postStory
+        )
+        if queued?.contains(where: { $0.operation.id == operationID && $0.status != .unconfirmed }) == true {
+            return true
+        }
+        let isDeleted = (try? await gateway?.delete(id: storyID, operation: post.payload.deleteOperation)) != nil
+        await save(stamp: stamp) { snapshot in
+            if isDeleted {
+                snapshot.stories.removeAll { $0.id == storyID }
+                // The server may have refused the post instead, and the mark would hide that too.
+                if snapshot.refusedPost?.storyID == storyID {
+                    snapshot.refusedPost = nil
+                    snapshot.unconfirmedPostID = nil
+                }
+            } else if queued != nil {
+                // Shows the story again, so the person can delete it.
+                snapshot.takenBackPostIDs.remove(storyID)
+            }
+        }
+        return isDeleted
     }
 }

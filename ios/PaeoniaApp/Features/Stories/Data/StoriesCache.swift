@@ -4,6 +4,9 @@ import Foundation
 /// Home and the Stories archive show them offline and right after launch.
 protocol StoriesCaching: Actor {
     func snapshot(ownerUserID: UUID) -> StoriesSnapshot
+    /// The same, but throws when the phone can't read it now, such as while it is locked. For
+    /// work that would post a deleted story, or delete a kept video, on an empty answer.
+    func savedSnapshot(ownerUserID: UUID) throws -> StoriesSnapshot
     /// Replaces the whole snapshot. The live feed applies its pages through `update` instead.
     func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) async
     /// Counts the privacy purges. A change this phone started reads it first.
@@ -26,6 +29,8 @@ protocol StoriesCaching: Actor {
 }
 
 extension StoriesCaching {
+    func savedSnapshot(ownerUserID: UUID) throws -> StoriesSnapshot { snapshot(ownerUserID: ownerUserID) }
+
     func keepUnconfirmedPost(
         _: PostStoryOperationPayload, ownerUserID _: UUID, ifGeneration _: Int
     ) -> Bool { false }
@@ -92,6 +97,20 @@ actor FileStoriesCache: StoriesCaching {
 
     func snapshot(ownerUserID: UUID) -> StoriesSnapshot {
         (try? loadSnapshot(ownerUserID: ownerUserID)) ?? StoriesSnapshot()
+    }
+
+    func savedSnapshot(ownerUserID: UUID) throws -> StoriesSnapshot {
+        do {
+            return try loadSnapshot(ownerUserID: ownerUserID) ?? StoriesSnapshot()
+        } catch is DecodingError {
+            // Damaged for good. Waiting on it would hold back every later story too.
+            return StoriesSnapshot()
+        } catch CocoaError.fileReadCorruptFile {
+            return StoriesSnapshot()
+        } catch {
+            // The outbox waits for an unlocked phone on this error.
+            throw ContentProtectionError.locked
+        }
     }
 
     private func loadSnapshot(ownerUserID: UUID) throws -> StoriesSnapshot? {

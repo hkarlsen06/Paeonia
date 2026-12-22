@@ -222,12 +222,16 @@ struct StoryPostQueueTests {
         #expect(await gateway.deletedIDs.isEmpty)
 
         let uploader = RecordingStoryUploader()
-        let result = try await handler(uploader).send(try await queued(), context: context())
+        let operation = try await queued()
+        let result = try await handler(uploader).send(operation, context: context())
 
         #expect(result == .succeeded)
         #expect(await uploader.calls.isEmpty)
         #expect(await gateway.posts.isEmpty)
         #expect(await gateway.deletedIDs == [sending.id])
+        // Until the outbox has recorded the delete, a retry still needs to know about it.
+        #expect(await cache.snapshot(ownerUserID: owner).takenBackPostIDs == [sending.id])
+        await handler(uploader).didRecordSuccess(of: operation)
         #expect(await cache.snapshot(ownerUserID: owner).takenBackPostIDs.isEmpty)
     }
 }

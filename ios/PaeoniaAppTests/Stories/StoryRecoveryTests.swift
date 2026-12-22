@@ -343,6 +343,127 @@ extension StoryRecoveryTests {
 
 // A process can stop after preserving the draft but before the outbox records its disposition.
 extension StoryRecoveryTests {
+    @Test func quittingAfterADeleteResponseCannotTurnARetryIntoAPost() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let withdrawn = post("withdrawn")
+        let pending = try operation(withdrawn)
+        await cache.save(StoriesSnapshot(takenBackPostIDs: [withdrawn.storyID]), ownerUserID: owner)
+        #expect(try await handler(cache).send(pending, context: context) == .succeeded)
+
+        // The outbox still has this send if the app quits before markSucceeded.
+        let reopened = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let retry = handler(reopened)
+        #expect(try await retry.send(pending, context: context) == .succeeded)
+        #expect(await gateway.deletedIDs == [withdrawn.storyID, withdrawn.storyID])
+        #expect(await uploader.calls.isEmpty)
+        #expect(await gateway.posts.isEmpty)
+        await retry.didRecordSuccess(of: pending)
+        #expect(await reopened.snapshot(ownerUserID: owner).takenBackPostIDs.isEmpty)
+    }
+
+    @Test func anUnreadableWithdrawalDefersThePostUntilTheCacheCanBeRead() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let withdrawn = post("withdrawn")
+        let pending = try operation(withdrawn)
+        await cache.save(StoriesSnapshot(takenBackPostIDs: [withdrawn.storyID]), ownerUserID: owner)
+        let file = directory.appendingPathComponent(owner.uuidString.lowercased() + ".json")
+        // The file can't be opened, as while the phone is locked.
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let sender = handler(FileStoriesCache(directoryURL: directory, mediaCache: nil))
+        await #expect(throws: ContentProtectionError.locked) {
+            _ = try await sender.send(pending, context: context)
+        }
+        #expect(await uploader.calls.isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try await sender.send(pending, context: context) == .succeeded)
+        #expect(await gateway.deletedIDs == [withdrawn.storyID])
+        #expect(await uploader.calls.isEmpty)
+        #expect(await gateway.posts.isEmpty)
+    }
+
+    @Test func aDamagedCacheDoesNotHoldBackEveryLaterStory() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data([0]).write(to: directory.appendingPathComponent(owner.uuidString.lowercased() + ".json"))
+        let sender = handler(FileStoriesCache(directoryURL: directory, mediaCache: nil))
+        #expect(try await sender.send(operation(post("later")), context: context) == .succeeded)
+        #expect(await gateway.posts.count == 1)
+    }
+
+    @Test func aStoryDeletedJustAsItsPostSucceedsIsDeletedOnTheServer() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let story = post("too late")
+        let pending = try operation(story)
+        let sender = handler(cache)
+        #expect(try await sender.send(pending, context: context) == .succeeded)
+        #expect(await cache.update(ownerUserID: owner, ifGeneration: cache.purgeGeneration) {
+            $0.takenBackPostIDs.insert(story.storyID)
+        })
+
+        await sender.didRecordSuccess(of: pending)
+        #expect(await gateway.deletedIDs == [story.storyID])
+        let kept = await cache.snapshot(ownerUserID: owner)
+        #expect(kept.stories.isEmpty)
+        #expect(kept.takenBackPostIDs.isEmpty)
+    }
+
+    /// A post confirmed by its receipt, or one the phone could not save, is not in the cache.
+    @Test func aStoryDeletedAsItsPostSucceedsIsDeletedEvenWhenThePhoneHasNoCopy() async throws {
+        let cache = InMemoryStoriesCache()
+        let story = post("confirmed by its receipt")
+        await cache.save(StoriesSnapshot(takenBackPostIDs: [story.storyID]), ownerUserID: owner)
+
+        await handler(cache).didRecordSuccess(of: try operation(story))
+
+        #expect(await gateway.deletedIDs == [story.storyID])
+        #expect(await cache.snapshot(ownerUserID: owner).takenBackPostIDs.isEmpty)
+    }
+
+    @Test func aStoryDeletedRightAfterItsPostWasRecordedIsDeletedOnTheServer() async throws {
+        let cache = InterruptedStoriesCache()
+        let story = post("too late")
+        let pending = try operation(story)
+        try await store.enqueue(PendingSyncOperationRequest(
+            ownerUserID: owner, operation: pending.operation, operationKind: .postStory,
+            idempotencyScope: pending.idempotencyScope, requestData: pending.requestData, coupleID: couple
+        ))
+        try await store.markSending(clientOperationID: pending.operation.id, at: .now)
+        let model = await model(cache)
+        let shown = try #require(model.stories.first)
+        let sender = handler(cache)
+        await cache.beforeNextUpdate { [context, store] in
+            _ = try? await sender.send(pending, context: context)
+            try? await store.markSucceeded(clientOperationID: pending.operation.id, at: .now)
+            await sender.didRecordSuccess(of: pending)
+        }
+
+        #expect(await model.delete(shown))
+
+        #expect(await gateway.deletedIDs == [story.storyID])
+        #expect(await cache.snapshot(ownerUserID: owner).stories.isEmpty)
+        #expect(model.stories.isEmpty)
+    }
+
+    @Test func aWithdrawalThatCannotBeSavedReportsFailure() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data([0]).write(to: directory)
+        let cache = FileStoriesCache(directoryURL: directory, mediaCache: nil)
+        let pending = try operation(post("still sending"))
+        try await store.enqueue(PendingSyncOperationRequest(
+            ownerUserID: owner, operation: pending.operation, operationKind: .postStory,
+            idempotencyScope: pending.idempotencyScope, requestData: pending.requestData, coupleID: couple
+        ))
+        try await store.markSending(clientOperationID: pending.operation.id, at: .now)
+        let model = await model(cache)
+        let story = try #require(model.stories.first)
+        #expect(await !model.delete(story))
+        #expect(model.error == .deleteFailed)
+        #expect(model.stories.map(\.id) == [story.id])
+    }
+
     @Test func aLateSuccessDoesNotDeleteAVideoStillOwnedByRecovery() async throws {
         let cache = InMemoryStoriesCache()
         let sender = handler(cache)
@@ -399,5 +520,27 @@ extension StoryRecoveryTests {
         await cache.save(StoriesSnapshot(stories: [delivered]), ownerUserID: owner)
         #expect(await sender.recoverUnconfirmed(queued, context: context))
         #expect(await cache.snapshot(ownerUserID: owner).refusedPost == nil)
+    }
+}
+
+/// Runs work right before it saves a change, such as a send that ends at that moment.
+private actor InterruptedStoriesCache: StoriesCaching {
+    private var stored = StoriesSnapshot()
+    private var interruption: (@Sendable () async -> Void)?
+    var purgeGeneration: Int { 0 }
+
+    func beforeNextUpdate(_ work: @escaping @Sendable () async -> Void) { interruption = work }
+    func snapshot(ownerUserID _: UUID) -> StoriesSnapshot { stored }
+    func save(_ snapshot: StoriesSnapshot, ownerUserID _: UUID) { stored = snapshot }
+    func clearAll() { stored = StoriesSnapshot() }
+
+    func update(
+        ownerUserID _: UUID, ifGeneration _: Int, _ change: @Sendable (inout StoriesSnapshot) -> Void
+    ) async -> Bool {
+        let work = interruption
+        interruption = nil
+        await work?()
+        change(&stored)
+        return true
     }
 }

@@ -241,7 +241,7 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         guard payload.matches(operation, session: context.session) else { throw DeliveryUnconfirmed() }
         // Read before the server call, so an answer after a privacy purge writes nothing.
         let generation = await cache.purgeGeneration
-        if await isTakenBack(payload, ownerUserID: owner) {
+        if try await isTakenBack(payload, ownerUserID: owner) {
             return try await deleteTakenBack(payload, ownerUserID: owner, generation: generation)
         }
         guard payload.draft != nil else { throw DeliveryUnconfirmed() }
@@ -253,7 +253,7 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
                 caption: payload.caption,
                 operation: operation.operation
             )
-            if await isTakenBack(payload, ownerUserID: owner) {
+            if try await isTakenBack(payload, ownerUserID: owner) {
                 return try await deleteTakenBack(payload, ownerUserID: owner, generation: generation)
             }
             if let story {
@@ -275,7 +275,7 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
 
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool {
         guard let payload = PostStoryOperationPayload.decoded(from: operation) else { return false }
-        return await isTakenBack(payload, ownerUserID: operation.ownerUserID)
+        return (try? await isTakenBack(payload, ownerUserID: operation.ownerUserID)) == true
     }
 
     func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
@@ -299,14 +299,16 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         }
         guard payload.matches(operation, session: context.session) else { throw DeliveryUnconfirmed() }
         let generation = await cache.purgeGeneration
-        if await isTakenBack(payload, ownerUserID: operation.ownerUserID) {
+        if try await isTakenBack(payload, ownerUserID: operation.ownerUserID) {
             return try await deleteTakenBack(payload, ownerUserID: operation.ownerUserID, generation: generation)
         }
         return .succeeded
     }
 
     func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async {
-        guard let queued = QueuedStoryPost(operation), let file = queued.payload.upload.videoFileURL else { return }
+        guard let queued = QueuedStoryPost(operation) else { return }
+        await forgetTakenBack(queued.payload, ownerUserID: operation.ownerUserID)
+        guard let file = queued.payload.upload.videoFileURL else { return }
         let retained = await cache.snapshot(ownerUserID: operation.ownerUserID).refusedPost
         guard retained?.upload.videoFileURL != file else { return }
         MemoryQueuedUploads.deleteFiles(of: [queued.payload.upload])
@@ -322,8 +324,24 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         return code == "23514"
     }
 
-    private func isTakenBack(_ payload: PostStoryOperationPayload, ownerUserID: UUID) async -> Bool {
-        await cache.snapshot(ownerUserID: ownerUserID).takenBackPostIDs.contains(payload.storyID)
+    /// Throws when the phone can't read the mark now, so a deleted story is never posted on a guess.
+    private func isTakenBack(_ payload: PostStoryOperationPayload, ownerUserID: UUID) async throws -> Bool {
+        try await cache.savedSnapshot(ownerUserID: ownerUserID).takenBackPostIDs.contains(payload.storyID)
+    }
+
+    /// The outbox has recorded the delete, so no later try can post the story again and its mark
+    /// can go. A person can also delete the story just as its post succeeds, too late for `send`
+    /// to see, so ask the server to delete it here too, which does nothing the second time. If
+    /// that fails, the story shows again and they can delete it from there.
+    private func forgetTakenBack(_ payload: PostStoryOperationPayload, ownerUserID: UUID) async {
+        let generation = await cache.purgeGeneration
+        let snapshot = await cache.snapshot(ownerUserID: ownerUserID)
+        guard snapshot.takenBackPostIDs.contains(payload.storyID) else { return }
+        let isDeleted = (try? await gateway.delete(id: payload.storyID, operation: payload.deleteOperation)) != nil
+        await apply(ownerUserID: ownerUserID, generation: generation) { snapshot in
+            snapshot.takenBackPostIDs.remove(payload.storyID)
+            if isDeleted { snapshot.stories.removeAll { $0.id == payload.storyID } }
+        }
     }
 
     private func deleteTakenBack(
@@ -332,8 +350,9 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         generation: Int
     ) async throws -> PendingSyncOperationSendResult {
         try await gateway.delete(id: payload.storyID, operation: payload.deleteOperation)
+        // The mark stays until the outbox has recorded this (`didRecordSuccess`). The server keeps
+        // no trace of a story it never had, so a retry without the mark would post it.
         await apply(ownerUserID: ownerUserID, generation: generation) { snapshot in
-            snapshot.takenBackPostIDs.remove(payload.storyID)
             snapshot.stories.removeAll { $0.id == payload.storyID }
         }
         return .succeeded
