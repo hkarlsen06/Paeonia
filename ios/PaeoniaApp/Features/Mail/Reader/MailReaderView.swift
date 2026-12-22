@@ -28,6 +28,8 @@ struct MailReaderView: View {
     @State private var cardFrame = CGRect.zero
     @State private var reportTarget: PrivacyReportTarget?
     @State private var isConfirmingUnsend = false
+    /// VoiceOver goes to the letter once it is out, because the envelope it was on is gone.
+    @AccessibilityFocusState(for: .voiceOver) private var isLetterFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -131,7 +133,7 @@ struct MailReaderView: View {
 
     private func page(_ letter: Letter) -> some View {
         VStack(spacing: PaeoniaSpacing.sectionSpacing) {
-            MailLetterPage(letter: letter, people: people)
+            MailLetterPage(letter: letter, people: people, isFocused: $isLetterFocused)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { cardFrame = $0 }
             if letter.recipientUserID == people.currentUserID {
                 Button(action: onWriteBack) {
@@ -304,7 +306,7 @@ private extension MailReaderView {
         }
         PaeoniaHaptics.giftUnwrapped()
         guard !reduceMotion else {
-            withAnimation(PaeoniaMotion.stateChange) { openRequest = nil }
+            showLetter()
             return
         }
         // The paper slides up out of the pocket, then grows into the page.
@@ -320,7 +322,7 @@ private extension MailReaderView {
     /// The paper grows from the pocket into the page's card, and the page fades in on top of it.
     func unfold() {
         guard cardFrame != .zero else {
-            withAnimation(PaeoniaMotion.stateChange) { openRequest = nil }
+            showLetter()
             return
         }
         let paper = CGRect(
@@ -335,6 +337,15 @@ private extension MailReaderView {
         } completion: {
             guard openRequest == nil else { return }
             unfolding = nil
+            isLetterFocused = true
+        }
+    }
+
+    func showLetter() {
+        withAnimation(PaeoniaMotion.stateChange) {
+            openRequest = nil
+        } completion: {
+            isLetterFocused = true
         }
     }
 }
@@ -343,6 +354,7 @@ private extension MailReaderView {
 struct MailLetterPage: View {
     let letter: Letter
     let people: MailPeople
+    var isFocused: AccessibilityFocusState<Bool>.Binding
 
     @ScaledMetric(relativeTo: .title) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -397,6 +409,7 @@ struct MailLetterPage: View {
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused(isFocused)
                 if let createdAt = letter.createdAt {
                     Text(.mailReaderWritten(createdAt.formatted(date: .long, time: .shortened)))
                         .font(PaeoniaTypography.caption)

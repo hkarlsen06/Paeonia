@@ -18,6 +18,10 @@ struct MailComposerView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isNoteFocused: Bool
+    /// Each step replaces the last one, with the control VoiceOver was on, so VoiceOver starts
+    /// the new step at its heading. The first step opens like any other screen.
+    @AccessibilityFocusState(for: .voiceOver) private var isTitleFocused: Bool
+    @State private var hasChangedStep = false
 
     init(mail: MailViewModel, partnerName: String) {
         self.mail = mail
@@ -104,7 +108,10 @@ struct MailComposerView: View {
         }
         .navigationBarBackButtonHidden(isSending)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: step)
-        .onChange(of: step) { composer.updateStep(step) }
+        .onChange(of: step) {
+            hasChangedStep = true
+            composer.updateStep(step)
+        }
         // The stored draft can arrive after this screen, as when Mail opens while the app starts.
         .onChange(of: composer.draft == nil) { _, hasNoDraft in
             if !hasNoDraft, step == .template, let saved = composer.draft?.step { step = saved }
@@ -122,6 +129,8 @@ struct MailComposerView: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                    .task { if hasChangedStep { isTitleFocused = true } }
             }
             content
                 .disabled(isSending)
