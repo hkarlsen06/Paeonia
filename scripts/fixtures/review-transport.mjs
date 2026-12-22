@@ -33,10 +33,16 @@ if (command === '-T') {
   } else if (path.endsWith('/appStoreVersions')) {
     assert(args.includes('filter[versionString]=' + state.version));
     print({ data: [version], included: state.detail ? [build, state.detail] : [build] });
+  } else if (path.endsWith('/reviewSubmissions')) {
+    assert(args.includes('filter[state]=READY_FOR_REVIEW'));
+    print({ data: state.drafts.map(({ id, platform }) => ({ type: 'reviewSubmissions', id, attributes: { platform } })) });
   } else {
     assert.equal(path, '/v1/appStoreReviewDetails/review-id/appStoreReviewAttachments');
     print({ data: state.files });
   }
+} else if (command === 'review' && operation === 'items-list') {
+  const draft = state.drafts.find(({ id }) => id === flag('--submission'));
+  print({ data: draft.items.map(id => ({ type: 'reviewSubmissionItems', relationships: { appStoreVersion: { data: { id } } } })) });
 } else {
   assert.notEqual(process.env.ASC_READ_ONLY, '1');
   state.writes++;
@@ -68,11 +74,20 @@ if (command === '-T') {
       assetDeliveryState: { state: state.uploadState ?? 'COMPLETE' },
     } });
     print({ data: state.files.at(-1) });
+  } else if (command === 'review' && operation === 'submissions-create') {
+    assert.equal(flag('--platform'), 'IOS');
+    state.drafts.push({ id: 'new-draft', platform: 'IOS', items: [] });
+    print({ data: { type: 'reviewSubmissions', id: 'new-draft' } });
+  } else if (command === 'review' && operation === 'items-add') {
+    assert.equal(flag('--item-type'), 'appStoreVersions');
+    const { items } = state.drafts.find(({ id }) => id === flag('--submission'));
+    if (!items.includes(flag('--item-id'))) items.push(flag('--item-id'));
+    print({ data: { type: 'reviewSubmissionItems' } });
   } else {
-    assert.deepEqual([command, operation], ['review', 'submit']);
+    assert.deepEqual([command, operation], ['review', 'submissions-submit']);
     assert(args.includes('--confirm'));
-    state.submitted = [flag('--version-id'), flag('--build-id')];
-    print({ submitted: true });
+    state.submitted = state.drafts.find(({ id }) => id === flag('--id'));
+    print({ data: { type: 'reviewSubmissions', id: flag('--id') } });
   }
 }
 writeFileSync('remote.json', JSON.stringify(state));

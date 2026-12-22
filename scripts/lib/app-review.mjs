@@ -173,6 +173,26 @@ async function verifyAttachment(asc, detailID, packet) {
   throw new Refused('Apple has not finished processing the review video. Check ASC and rerun the plan.');
 }
 
+// `asc review submit` fails while the app has another draft submission without a platform, such as a
+// retention message. Those drafts are someone else's, so the version gets a submission of its own.
+async function submitVersion(asc, versionID) {
+  const response = await asc(['api', 'GET', '/v1/apps/' + config.appId + '/reviewSubmissions',
+    '--query', 'filter[state]=READY_FOR_REVIEW']);
+  check(Array.isArray(response?.data) && !response.links?.next, 'Could not check the draft submissions in ASC.');
+  const drafts = response.data.filter(draft => draft.attributes?.platform === 'IOS');
+  check(drafts.length < 2, 'ASC has more than one iOS draft submission. Nothing was submitted.');
+  const id = drafts[0]?.id
+    ?? (await asc(['review', 'submissions-create', '--app', config.appId, '--platform', 'IOS']))?.data?.id;
+  check(id, 'ASC did not return the new submission. Check the submission status before retrying.');
+  await asc(['review', 'items-add', '--submission', id, '--item-type', 'appStoreVersions', '--item-id', versionID,
+    '--if-exists', 'skip']);
+  // A draft left by someone else can hold more than the version, and submitting sends all of it.
+  const items = await asc(['review', 'items-list', '--submission', id, '--include', 'appStoreVersion']);
+  check(items?.data?.length === 1 && items.data[0].relationships?.appStoreVersion?.data?.id === versionID,
+    'The iOS draft submission does not hold exactly this version. Inspect it in ASC. Nothing was submitted.');
+  await asc(['review', 'submissions-submit', '--id', id, '--confirm']);
+}
+
 async function syncReview(asc, packet, access, { apply, submit }) {
   const target = await readTarget(asc, packet);
   let detailID = target.detail?.id;
@@ -198,7 +218,7 @@ async function syncReview(asc, packet, access, { apply, submit }) {
   console.log('Verified the build, review notes, credentials and video in ASC.');
   if (!submit) return;
   checkPartner(access);
-  await asc(['review', 'submit', '--app', config.appId, '--version-id', saved.versionID, '--build-id', saved.buildID, '--confirm']);
+  await submitVersion(asc, saved.versionID);
   console.log('Submitted the verified build for review with manual release.');
 }
 

@@ -35,7 +35,7 @@ function setup(t, version = '1.0.1') {
   };
   save('ios/app-store/review.json', review);
   const remote = { version, build, reviewer: access.reviewer, releaseType: 'MANUAL', state: 'PREPARE_FOR_SUBMISSION',
-    probes: 0, files: [], writes: 0 };
+    probes: 0, files: [], drafts: [], writes: 0 };
   function run(state, flags, expectedError) {
     save('remote.json', state);
     const result = spawnSync(process.execPath, ['scripts/app-store.mjs', 'review', dir, ...flags], options);
@@ -73,8 +73,8 @@ test('plan, create, rotate and submit use one attachment and keep secrets off th
   assert.equal(rotated.detail.attributes.demoAccountPassword, 'rotated');
   assert.equal(rotated.files.length, 1);
   const sent = run(rotated, submit);
-  assert.deepEqual(sent.submitted, ['version-id', 'build-id']);
-  assert.equal(sent.writes, rotated.writes + 1);
+  assert.deepEqual(sent.submitted, { id: 'new-draft', platform: 'IOS', items: ['version-id'] });
+  assert.equal(sent.writes, rotated.writes + 3);
   assert.equal(sent.probes, rotated.probes + 2);
 });
 
@@ -113,6 +113,19 @@ test('readback, terminal upload failures and loss of Alex after upload prevent s
   assert.equal(partial.files.length, 1);
   partial.files[0].attributes.sourceFileChecksum = '0'.repeat(32);
   assert.equal(run(partial, submit, /attachments differ/).writes, partial.writes);
+});
+
+test('submission sends only this version and leaves other drafts alone', t => {
+  const { run, remote } = setup(t);
+  const message = { id: 'message-draft', platform: null, items: ['retention-message'] };
+  const sent = run({ ...remote, drafts: [message] }, submit);
+  assert.deepEqual(sent.submitted.items, ['version-id']);
+  assert.deepEqual(sent.drafts[0], message);
+  // A rerun after a failed submit finishes the draft it left.
+  const left = { id: 'left-draft', platform: 'IOS', items: ['version-id'] };
+  assert.equal(run({ ...remote, drafts: [message, left] }, submit).submitted.id, 'left-draft');
+  run({ ...remote, drafts: [{ ...left, items: ['app-event'] }] }, submit, /exactly this version/);
+  run({ ...remote, drafts: [left, { ...left, id: 'other-draft' }] }, submit, /more than one/);
 });
 
 test('submission needs explicit approval and routes agents away from direct CLI writes', t => {
