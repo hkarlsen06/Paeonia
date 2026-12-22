@@ -24,6 +24,7 @@ struct NotificationSettingsView: View {
                 case .failed(let failure):
                     loadFailedNote(failure)
                 case .loading, .loaded:
+                    partnerNameSection
                     partnerSection
                     remindersSection
                     lockScreenSection
@@ -67,6 +68,17 @@ struct NotificationSettingsView: View {
     /// With notifications off in iOS, nothing arrives whatever the switches say.
     private var canChangeSettings: Bool {
         viewModel.isNotificationSettingsLoaded && viewModel.systemNotificationPermission != .denied
+    }
+
+    /// On its own, because it changes the words in every notification, locked phone or not.
+    private var partnerNameSection: some View {
+        Section {
+            toggleRow(
+                .partnerName,
+                title: .settingsNotificationsPartnerNameTitle(partnerName),
+                subtitle: .settingsNotificationsPartnerNameSubtitle(partnerName)
+            )
+        }
     }
 
     private var partnerSection: some View {
@@ -126,19 +138,17 @@ struct NotificationSettingsView: View {
         }
     }
 
-    /// The details switch applies only when iOS hides previews on the lock screen. Both are off by
-    /// default, which keeps everything hidden.
+    /// Applies only when iOS hides previews on the lock screen. The default keeps everything hidden.
+    /// The example follows the switch for the partner's name.
     private var lockScreenSection: some View {
         Section {
             toggleRow(
-                .partnerName,
-                title: .settingsNotificationsPartnerNameTitle(partnerName),
-                subtitle: .settingsNotificationsPartnerNameSubtitle(partnerName)
-            )
-            toggleRow(
                 .lockScreenDetails,
                 title: .settingsNotificationsLockScreenDetailsTitle,
-                subtitle: .settingsNotificationsLockScreenDetailsSubtitle
+                subtitle: .settingsNotificationsLockScreenDetailsSubtitle(
+                    viewModel.isEnabled(.partnerName)
+                        ? partnerName : String(localized: .dailyChallengeChoicePartnerFallback)
+                )
             )
         } header: {
             Text(.settingsNotificationsLockScreenSectionTitle)

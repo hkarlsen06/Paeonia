@@ -57180,37 +57180,37 @@
       }
     },
     "settings.notifications.lockScreenDetails.subtitle" : {
-      "comment" : "Description of this notification switch. The section heading already names the partner.",
+      "comment" : "Explains the lock screen switch with an example. %@ is the partner's name or 'Your partner', the first word of the example. The words in quotes are what the locked phone says with the switch on and off. Match the push and notifications.hiddenPreview.answer.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows who sent it, even when iOS hides previews. Messages stay hidden."
+            "value" : "If iOS hides previews, you see “%@ answered today's question” instead of “New answer”. What they wrote stays hidden."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viser hvem som sendte den, også når iOS skjuler forhåndsvisninger. Meldingsinnholdet forblir skjult."
+            "value" : "Hvis iOS skjuler forhåndsvisninger, ser du «%@ svarte på dagens spørsmål» i stedet for «Nytt svar». Det som er skrevet, forblir skjult."
           }
         }
       }
     },
     "settings.notifications.lockScreenDetails.title" : {
-      "comment" : "Title of the switch that lets a locked phone show who a notification is from, even when iOS hides previews",
+      "comment" : "Title of the switch that lets a locked phone show what happened, even when iOS hides previews",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show who it's from when locked"
+            "value" : "Show more when locked"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vis avsender når skjermen er låst"
+            "value" : "Vis mer når skjermen er låst"
           }
         }
       }
@@ -57306,19 +57306,19 @@
       }
     },
     "settings.notifications.partnerName.subtitle" : {
-      "comment" : "Explains the switch that shows the partner's name in notifications. %@ is what the person calls their partner. The words in quotes are what a notification says while the switch is off.",
+      "comment" : "Explains the switch that shows the partner's name in every notification. %@ is what the person calls their partner. The words in quotes are what a notification says while the switch is off.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Says %@ instead of “Your partner”. Your phone adds the name itself."
+            "value" : "Notifications say %@ instead of “Your partner”."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viser %@ i stedet for «Partneren din». Telefonen legger til navnet selv."
+            "value" : "Det står %@ i stedet for «Partneren din» i varsler."
           }
         }
       }
