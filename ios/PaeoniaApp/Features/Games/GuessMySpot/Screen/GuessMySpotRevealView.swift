@@ -22,6 +22,9 @@ struct GuessMySpotRevealView: View {
     @State private var bottomInset: CGFloat?
     /// The safe area over the map, under the top bar, which MapKit's own view reaches up into.
     @State private var topInset: CGFloat = 0
+    /// The screen's side margin. The controls take it as padding, because with container margins
+    /// `ViewThatFits` measured the card at the full width, and a title on two lines pushed the button out.
+    @State private var sideMargin: CGFloat = 0
     @State private var hasPlacedCamera = false
     @State private var preloader = GuessMySpotMapPreloader()
     @State private var hasPreloaded = false
@@ -230,6 +233,9 @@ struct GuessMySpotRevealView: View {
             preloadIfReady()
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.contentMargins(for: .container, edges: .leading).leading
+        } action: { sideMargin = $0 }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: {
@@ -256,7 +262,7 @@ extension GuessMySpotRevealView {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.horizontal, sideMargin)
         .padding(.vertical, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaMapAttribution.height)
         .frame(maxWidth: Self.cardColumn)

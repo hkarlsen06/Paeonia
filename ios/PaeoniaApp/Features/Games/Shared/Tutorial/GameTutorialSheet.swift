@@ -66,10 +66,20 @@ struct GameTutorialSheet: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            cards(in: proxy)
+        }
+        .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+        .preferredColorScheme(.dark)
+        .presentationDetents([detent])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func cards(in proxy: GeometryProxy) -> some View {
         VStack(spacing: PaeoniaSpacing.space16) {
             TabView(selection: $selection) {
                 ForEach(Array(tutorial.pages.enumerated()), id: \.element.id) { index, page in
-                    pageView(page)
+                    pageView(page, in: proxy)
                         .tag(index)
                 }
             }
@@ -79,7 +89,7 @@ struct GameTutorialSheet: View {
             .frame(maxHeight: pageHeight)
             .background {
                 ZStack {
-                    ForEach(tutorial.pages) { pageContent($0) }
+                    ForEach(tutorial.pages) { pageContent($0, in: proxy) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .hidden()
@@ -98,20 +108,18 @@ struct GameTutorialSheet: View {
         .padding(.bottom, PaeoniaSpacing.space16)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
-        .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
-        .preferredColorScheme(.dark)
-        .presentationDetents([detent])
-        .presentationDragIndicator(.visible)
     }
 
-    private func pageView(_ page: GameTutorial.Page) -> some View {
+    private func pageView(_ page: GameTutorial.Page, in proxy: GeometryProxy) -> some View {
         ScrollView {
-            pageContent(page)
+            pageContent(page, in: proxy)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    private func pageContent(_ page: GameTutorial.Page) -> some View {
+    /// The hidden copy that sets the pages' height wraps its text at the same width as the page on screen,
+    /// or a text that takes another line there runs into the page dots.
+    private func pageContent(_ page: GameTutorial.Page, in proxy: GeometryProxy) -> some View {
         VStack(spacing: PaeoniaSpacing.space24) {
             Image(page.image)
                 .resizable()
@@ -134,11 +142,10 @@ struct GameTutorialSheet: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .contentMargins(for: .container, edges: .horizontal)
         // Room for the page dots, which sit about 27 points above the bottom
         // of the pages, plus a clear gap between them and the text.
         .padding(.bottom, PaeoniaSpacing.space40 + PaeoniaSpacing.space16)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .paeoniaReadableWidth(in: proxy, maxWidth: PaeoniaSpacing.focusedContentWidth)
     }
 
     private func advance() {
