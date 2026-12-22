@@ -19,7 +19,7 @@ import {
   subscriptionRunningPushStillWanted,
 } from "./subscriptionNotices";
 import { addMs } from "./time";
-import { hasTopicWaiting, topicPushTooSoon } from "./topics";
+import { topicWaitsForUser, topicPushTooSoon } from "./topics";
 
 const GAME_PUSH_KINDS: readonly string[] = ["game_turn_ready", "game_result", "game_invite", "game_turn_reminder"];
 
@@ -33,6 +33,7 @@ export async function notificationStillWanted(
   row: Doc<"notification_outbox">,
   recipientUserId: string,
   now: string,
+  topicWaits = topicWaitsForUser(ctx, recipientUserId),
 ): Promise<{ wanted: true } | { wanted: false; reason: "ineligible" | "out_of_date" }> {
   const payload = (row.payload ?? {}) as Record<string, unknown>;
   if (GAME_PUSH_KINDS.includes(row.kind)) {
@@ -111,7 +112,7 @@ export async function notificationStillWanted(
   if (
     row.kind === "topics_waiting" &&
     typeof payload.couple_id === "string" &&
-    (!(await hasTopicWaiting(ctx, payload.couple_id, recipientUserId)) ||
+    ((await topicWaits(payload.couple_id)).size === 0 ||
       (await topicPushTooSoon(ctx, recipientUserId, row.scheduled_for, now)))
   ) {
     return { wanted: false, reason: "out_of_date" };

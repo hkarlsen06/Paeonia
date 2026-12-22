@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
-import { isLive, type QuestionRowContent, visibleAnswersOf } from "./dailyQuestions";
+import { isLive, isVisibleAnswer, type QuestionRowContent, visibleAnswersOf } from "./dailyQuestions";
 import { fail } from "./errors";
 import { enqueueNotificationForUser } from "./notifications";
 import { findProfile } from "./profiles";
@@ -137,6 +137,14 @@ export type TopicStates = Map<
   Awaited<ReturnType<typeof answerState>> & { instance: Doc<"daily_question_instances">; seen: boolean }
 >;
 
+async function eligibleTopicInstances(ctx: ReaderCtx, topic: Topic, coupleId: string, leaveOut: Set<string>) {
+  const inTopic = new Set(topic.questions.map((question) => question.question_id));
+  const instances = await topicInstances(ctx, coupleId, topic.collection_id);
+  return [...instances.entries()].filter(
+    ([questionId]) => inTopic.has(questionId) && !leaveOut.has(questionId),
+  );
+}
+
 /**
  * The couple's started questions of `topic`, read once for both the topic screen and its card.
  * Questions in `leaveOut` are not read, so the shelf does not load answers it never counts.
@@ -148,11 +156,7 @@ export async function topicStates(
   viewerId: string,
   leaveOut: Set<string> = new Set(),
 ): Promise<TopicStates> {
-  const inTopic = new Set(topic.questions.map((question) => question.question_id));
-  const instances = await topicInstances(ctx, coupleId, topic.collection_id);
-  const eligible = [...instances.entries()].filter(
-    ([questionId]) => inTopic.has(questionId) && !leaveOut.has(questionId),
-  );
+  const eligible = await eligibleTopicInstances(ctx, topic, coupleId, leaveOut);
   const entries = await Promise.all(
     eligible.map(async ([questionId, instance]) => {
       const state = await answerState(ctx, instance, viewerId);
@@ -231,16 +235,34 @@ export async function topicsWaitingQuestionIds(ctx: ReaderCtx, coupleId: string,
     activeTopics(ctx),
   ]);
   const eligibleTopics = topics.filter((topic) => !topic.private || consented);
-  const allStates = await Promise.all(
-    eligibleTopics.map((topic) => topicStates(ctx, topic, coupleId, userId, skipped)),
-  );
+  const eligible = await Promise.all(eligibleTopics.map(topic => eligibleTopicInstances(ctx, topic, coupleId, skipped)));
   const waiting = new Set<string>();
-  for (const states of allStates) {
-    for (const [questionId, { own, partner, seen }] of states) {
-      if (partner !== null && (own === null || !seen)) waiting.add(questionId);
+  await Promise.all(eligible.flat().map(async ([questionId, instance]) => {
+    const seen = await ctx.db.query("daily_answer_seen_states")
+      .withIndex("by_instance_id_user_id", q => q.eq("instance_id", instance.id).eq("user_id", userId)).unique();
+    if (seen) {
+      // Once opened, the partner's answer cannot count while ours is visible.
+      // Moderation can hide ours without removing the seen mark.
+      const own = await ctx.db.query("daily_question_answers")
+        .withIndex("by_instance_id_user_id", q => q.eq("instance_id", instance.id).eq("user_id", userId)).unique();
+      if (isVisibleAnswer(own)) return;
     }
-  }
+    if ((await visibleAnswersOf(ctx, instance.id)).some(answer => answer.user_id !== userId)) waiting.add(questionId);
+  }));
   return waiting;
+}
+
+/** A single recipient's topic reads within one query or push claim, shared across devices and the icon. */
+export function topicWaitsForUser(ctx: ReaderCtx, userId: string) {
+  const byCouple = new Map<string, Promise<Set<string>>>();
+  return (coupleId: string) => {
+    let waits = byCouple.get(coupleId);
+    if (!waits) {
+      waits = topicsWaitingQuestionIds(ctx, coupleId, userId);
+      byCouple.set(coupleId, waits);
+    }
+    return waits;
+  };
 }
 
 /** How many topic questions wait for the viewer. */
@@ -256,13 +278,12 @@ const TOPIC_PUSH_LOOKBACK_MS = 2 * TOPIC_PUSH_INTERVAL_MS + 60 * 60 * 1000;
 
 /** The recipient's recent `topics_waiting` rows, one per device and push. */
 async function recentTopicPushes(ctx: ReaderCtx, recipientId: string, now: string) {
-  const rows = await ctx.db
+  return await ctx.db
     .query("notification_outbox")
-    .withIndex("by_recipient_user_id_created_at", (q) =>
-      q.eq("recipient_user_id", recipientId).gte("created_at", addMs(now, -TOPIC_PUSH_LOOKBACK_MS)),
+    .withIndex("by_recipient_user_id_kind_created_at", (q) =>
+      q.eq("recipient_user_id", recipientId).eq("kind", "topics_waiting").gte("created_at", addMs(now, -TOPIC_PUSH_LOOKBACK_MS)),
     )
     .collect();
-  return rows.filter((row) => row.kind === "topics_waiting");
 }
 
 /**

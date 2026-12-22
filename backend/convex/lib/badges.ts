@@ -7,7 +7,7 @@ import { gamesWaitingFor } from "./gameRegistry";
 import { MAX_WAITING_LETTERS } from "./letters";
 import { insertNotificationOutbox, listActiveUserDevices, preferenceAllows } from "./notifications";
 import { addMs, nowIso } from "./time";
-import { topicsWaitingQuestionIds } from "./topics";
+import { topicWaitsForUser } from "./topics";
 import { pushStatus } from "./pushStatus";
 
 // The app icon counts outstanding conversations, games, unseen partner stories, unopened letters and
@@ -51,8 +51,18 @@ export type BadgeCounts = {
 
 const NO_BADGES: BadgeCounts = { questions: 0, games: 0, us: 0, more: 0, icon: 0, changes_at: null };
 
+type BadgeRecipient = {
+  preference: Doc<"notification_preferences"> | null;
+  topicWaits: ReturnType<typeof topicWaitsForUser>;
+};
+
 /** What waits for `userId`. All zero without an entitled couple. */
-export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: string = nowIso()): Promise<BadgeCounts> {
+export async function badgeCountsForUser(
+  ctx: ReaderCtx,
+  userId: string,
+  now: string = nowIso(),
+  recipient?: BadgeRecipient,
+): Promise<BadgeCounts> {
   const couple = await findEntitledCouple(ctx, userId);
   if (couple === null) return NO_BADGES;
   const { coupleId } = couple;
@@ -68,12 +78,12 @@ export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: st
   ] = await Promise.all([
     unreadChats(ctx, coupleId, userId),
     answersWaiting(ctx, coupleId, userId, now),
-    topicsWaitingQuestionIds(ctx, coupleId, userId),
+    (recipient?.topicWaits ?? topicWaitsForUser(ctx, userId))(coupleId),
     unseenStoryEnds(ctx, coupleId, userId, now),
     unopenedLetters(ctx, coupleId, userId),
     gamesWaitingFor(ctx, coupleId, userId),
     unreadProblemReportReplies(ctx, userId),
-    ctx.db
+    recipient ? recipient.preference : ctx.db
       .query("notification_preferences")
       .withIndex("by_user_id", (q) => q.eq("user_id", userId))
       .unique(),
@@ -112,8 +122,10 @@ function earliest(times: (string | null | undefined)[]): string | null {
 }
 
 /** The number on the app icon for `userId`. Zero without an entitled couple. */
-export async function badgeCountForUser(ctx: ReaderCtx, userId: string, now: string = nowIso()): Promise<number> {
-  return (await badgeCountsForUser(ctx, userId, now)).icon;
+export async function badgeCountForUser(
+  ctx: ReaderCtx, userId: string, now: string = nowIso(), recipient?: BadgeRecipient,
+): Promise<number> {
+  return (await badgeCountsForUser(ctx, userId, now, recipient)).icon;
 }
 
 /** The most chats the icon counts. Past it the number on the icon stops growing. */
@@ -184,12 +196,12 @@ async function answersWaiting(
 async function unseenStoryEnds(ctx: ReaderCtx, coupleId: string, userId: string, now: string): Promise<string[]> {
   const stories = await ctx.db
     .query("stories")
-    .withIndex("by_couple_id_created_at", (q) =>
-      q.eq("couple_id", coupleId).gt("created_at", addMs(now, -STORY_BADGE_MS)),
+    .withIndex("by_couple_id_seen_at_deleted_at_created_at", (q) =>
+      q.eq("couple_id", coupleId).eq("seen_at", undefined).eq("deleted_at", undefined).gt("created_at", addMs(now, -STORY_BADGE_MS)),
     )
     .collect();
   return stories
-    .filter((story) => story.author_user_id !== userId && story.deleted_at === undefined && story.seen_at === undefined)
+    .filter((story) => story.author_user_id !== userId)
     .map((story) => addMs(story.created_at, STORY_BADGE_MS));
 }
 
@@ -225,12 +237,12 @@ export async function queueBadgeUpdate(ctx: WriterCtx, userId: string): Promise<
     const now = nowIso();
     const recent = await ctx.db
       .query("notification_outbox")
-      .withIndex("by_recipient_user_id_created_at", (q) =>
-        q.eq("recipient_user_id", userId).gte("created_at", addMs(now, -BADGE_UPDATE_LOOKBACK_MS)),
+      .withIndex("by_recipient_user_id_kind_created_at", (q) =>
+        q.eq("recipient_user_id", userId).eq("kind", "badge_update").gte("created_at", addMs(now, -BADGE_UPDATE_LOOKBACK_MS)),
       )
       .collect();
     const waiting = new Set(
-      recent.filter((row) => row.kind === "badge_update" && isPending(row)).map((row) => row.target_device_id),
+      recent.filter(isPending).map((row) => row.target_device_id),
     );
     const scheduledFor = addMs(now, BADGE_UPDATE_DELAY_MS);
     let queued = 0;

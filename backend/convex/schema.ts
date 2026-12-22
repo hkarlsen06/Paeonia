@@ -313,6 +313,7 @@ export default defineSchema({
     // Set when the phone's `loudAlert` bucket was empty, so the alert arrives without sound.
     quiet: v.optional(v.literal(true)),
   })
+    .index("by_recipient_user_id_kind_created_at", ["recipient_user_id", "kind", "created_at"])
     .index("by_uuid", ["id"])
     .index("by_dedupe_key", ["dedupe_key"])
     .index("by_recipient_user_id_created_at", ["recipient_user_id", "created_at"])
@@ -1125,6 +1126,7 @@ export default defineSchema({
     seen_at: optTs,
     deleted_at: optTs,
   })
+    .index("by_couple_id_seen_at_deleted_at_created_at", ["couple_id", "seen_at", "deleted_at", "created_at"])
     .index("by_uuid", ["id"])
     .index("by_couple_id_created_at", ["couple_id", "created_at"])
     .index("by_couple_id_updated_at_id", ["couple_id", "updated_at", "id"])

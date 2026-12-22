@@ -12,6 +12,7 @@ import {
 import type { WriterCtx } from "./lib/db";
 import { canAccessCoupleContent, findCurrentCouple } from "./lib/access";
 import { badgeCountForUser } from "./lib/badges";
+import { topicWaitsForUser } from "./lib/topics";
 import { privateCollapseID, privatePushPayload, privateWidgetPayload, safeDeliveryError } from "./lib/notificationPrivacy";
 import { getByUuid, withTouch } from "./lib/db";
 import { dailyPartnerPushFollowsUp, isDailyPartnerPushKind, resolveDailyPartnerPush } from "./lib/dailyPartnerPush";
@@ -129,6 +130,14 @@ function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notificat
   }
 }
 
+// A claim can include several users and several devices per user. Only share
+// recipient state within this mutation. Device eligibility and copy stay per row.
+type Recipient = {
+  preference: Doc<"notification_preferences"> | null;
+  topicWaits: ReturnType<typeof topicWaitsForUser>;
+  badge?: Promise<number | null>;
+};
+
 /**
  * The app icon number an alert carries, read at send time. A badge-only push always carries it,
  * zero too. Any other alert carries it only when something waits, so it never clears the icon on
@@ -138,15 +147,11 @@ async function sendBadge(
   ctx: WriterCtx,
   row: Doc<"notification_outbox">,
   userId: string,
-  badgeCache?: Map<string, Promise<number | null>>,
+  recipient: Recipient,
 ): Promise<number | null> {
   if (row.apns_push_type !== "alert") return null;
-  let countPromise = badgeCache?.get(userId);
-  if (!countPromise) {
-    countPromise = badgeCountForUser(ctx, userId).catch(() => null);
-    badgeCache?.set(userId, countPromise);
-  }
-  const count = await countPromise;
+  recipient.badge ??= badgeCountForUser(ctx, userId, nowIso(), recipient).catch(() => null);
+  const count = await recipient.badge;
   if (count === null) {
     // A badge that cannot be counted leaves the icon as it is. The alert still goes.
     return null;
@@ -251,7 +256,7 @@ async function freshBody(
 export async function prepareNotification(
   ctx: WriterCtx,
   outboxId: string,
-  badgeCache?: Map<string, Promise<number | null>>,
+  recipients: Map<string, Recipient> = new Map(),
 ): Promise<PreparedNotification | null> {
   let row = await pendingRow(ctx, "notification_outbox", outboxId);
   if (!row) return null;
@@ -279,10 +284,16 @@ export async function prepareNotification(
     }
     row = { ...row, ...patch };
   }
-  const preference = await ctx.db
-    .query("notification_preferences")
-    .withIndex("by_user_id", (q) => q.eq("user_id", device.user_id))
-    .unique();
+  let recipient = recipients.get(device.user_id);
+  if (!recipient) {
+    recipient = {
+      preference: await ctx.db.query("notification_preferences")
+        .withIndex("by_user_id", q => q.eq("user_id", device.user_id)).unique(),
+      topicWaits: topicWaitsForUser(ctx, device.user_id),
+    };
+    recipients.set(device.user_id, recipient);
+  }
+  const { preference } = recipient;
   let sendable = row;
   // A partner's daily answer push waits in a lane and picks its kind and copy now
   // (lib/dailyPartnerPush.ts). The row keeps what went out.
@@ -298,7 +309,7 @@ export async function prepareNotification(
   if (!notificationPayloadIsSafe(sendable.kind, sendable.payload)) return await drop(ctx, row, UNSAFE_PAYLOAD_ERROR);
   if (!kindAllowed(sendable, preference)) return await drop(ctx, row, TARGET_INELIGIBLE);
   const now = nowIso();
-  const still = await notificationStillWanted(ctx, sendable, device.user_id, now);
+  const still = await notificationStillWanted(ctx, sendable, device.user_id, now, recipient.topicWaits);
   if (!still.wanted) return await drop(ctx, row, still.reason === "ineligible" ? TARGET_INELIGIBLE : OUT_OF_DATE);
   // The activity rang for this move. The push asks again until the activity is gone, and goes out if the turn still waits then.
   if (await heldByGameActivity(ctx, sendable, device.user_id)) {
@@ -311,7 +322,7 @@ export async function prepareNotification(
     freshTitle(ctx, sendable, device),
     freshBody(ctx, sendable, device),
     deliverQuietly(ctx, sendable, device),
-    sendBadge(ctx, sendable, device.user_id, badgeCache),
+    sendBadge(ctx, sendable, device.user_id, recipient),
   ]);
   return {
     ...(generic ? { generic: true } : {}),
@@ -446,11 +457,11 @@ export const due_pushes = internalQuery({
 async function prepare(
   ctx: WriterCtx,
   push: QueuedPush,
-  badgeCache?: Map<string, Promise<number | null>>,
+  recipients: Map<string, Recipient>,
 ): Promise<ClaimedPush | null> {
   switch (push.kind) {
     case "app": {
-      const prepared = await prepareNotification(ctx, push.outbox_id, badgeCache);
+      const prepared = await prepareNotification(ctx, push.outbox_id, recipients);
       return prepared && { kind: "app", push: prepared };
     }
     case "widget": {
@@ -475,7 +486,7 @@ export const claim_pushes = internalMutation({
   handler: async (ctx, { pushes }): Promise<ClaimedPush[]> => {
     const now = nowIso();
     const claimed: ClaimedPush[] = [];
-    const badgeCache = new Map<string, Promise<number | null>>();
+    const recipients = new Map<string, Recipient>();
     for (const push of pushes) {
       const row = await getByUuid(ctx, PUSH_OUTBOX[push.kind], uuidArg(push.outbox_id));
       if (row?.next_attempt_at === undefined || row.next_attempt_at > now) continue;
@@ -490,7 +501,7 @@ export const claim_pushes = internalMutation({
       }
       await ctx.db.patch(row._id, { send_attempts: attempts + 1, next_attempt_at: addMs(now, CLAIM_LEASE_MS) });
       try {
-        const prepared = await prepare(ctx, push, badgeCache);
+        const prepared = await prepare(ctx, push, recipients);
         if (prepared) claimed.push(prepared);
       } catch (error) {
         await retryOrFail(ctx, push, errorText(error));

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { sealedAnswerPayload } from "./dailyEncryption.testHelpers";
 import { encryptedPair, enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
@@ -538,6 +538,28 @@ describe("private topics", () => {
 });
 
 describe("topic push spacing", () => {
+  test("a claim shares waits across phones but keeps each recipient's own badge and device language", async () => {
+    const { t, a, b } = await setup();
+    const topic = await seedTopic(t, "travel");
+    const first = await addDevice(t, a.userId, { locale: "en" });
+    const second = await addDevice(t, a.userId, { locale: "nb" });
+    const partner = await addDevice(t, b.userId, { locale: "en" });
+    await answer(b, topic.questionIds[0]);
+    await answer(b, topic.questionIds[1]);
+    await answer(a, topic.questionIds[2]);
+    const rows = await t.run(ctx => ctx.db.query("notification_outbox").collect());
+    const pushes = rows.filter(row => row.kind === "topics_waiting").map(row => ({ kind: "app" as const, outbox_id: row.id }));
+    const claimed = await t.mutation(internal.pushQueue.claim_pushes, { pushes });
+    const app = claimed.flatMap(row => row.kind === "app" ? [row.push] : []);
+    expect(app).toHaveLength(3);
+    const byDevice = new Map(app.map(push => [push.target_device_id, push]));
+    expect(byDevice.get(first.id)?.badge).toBe(2);
+    expect(byDevice.get(second.id)?.badge).toBe(2);
+    expect(byDevice.get(partner.id)?.badge).toBe(1);
+    expect(byDevice.get(first.id)?.title).not.toBe(byDevice.get(second.id)?.title);
+    expect(JSON.stringify(app)).not.toContain("secret prompt");
+  });
+
   test("the next topic push waits 3 hours from when the last one really went out", async () => {
     const { t, a, b } = await setup();
     await addDevice(t, b.userId, { locale: "en", token: "b" });

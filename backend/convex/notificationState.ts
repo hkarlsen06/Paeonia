@@ -6,6 +6,7 @@ import { resolveDailyPartnerPush, isDailyPartnerPushKind } from "./lib/dailyPart
 import { getByUuid } from "./lib/db";
 import { fail } from "./lib/errors";
 import { timestampArg, uuidArg } from "./lib/ids";
+import { topicWaitsForUser } from "./lib/topics";
 import { notificationStillWanted } from "./lib/notificationState";
 import { preferenceAllows } from "./lib/notifications";
 
@@ -18,6 +19,7 @@ export const get_obsolete_notifications = query({
     const now = timestampArg(args.p_now);
     const preference = await ctx.db.query("notification_preferences")
       .withIndex("by_user_id", q => q.eq("user_id", userId)).unique();
+    const topicWaits = topicWaitsForUser(ctx, userId);
     const obsolete: string[] = [];
     for (const value of args.p_notification_ids) {
       const id = uuidArg(value);
@@ -34,7 +36,7 @@ export const get_obsolete_notifications = query({
         ? await resolveDailyPartnerPush(ctx, row, userId, null, allows) : null;
       if (!allows(row.kind) || (expires !== null && expires <= now) ||
           (daily !== null && daily.push === null) ||
-          !(await notificationStillWanted(ctx, row, userId, now)).wanted) obsolete.push(id);
+          !(await notificationStillWanted(ctx, row, userId, now, topicWaits)).wanted) obsolete.push(id);
     }
     return obsolete;
   },
