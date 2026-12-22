@@ -1,4 +1,5 @@
 #if WIDGET_EXTENSION
+import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -33,7 +34,8 @@ enum PhotoWidgetContent: Sendable {
 /// Reads `Widget/photo.json` and the copy for `family`. Anything missing or unreadable shows the
 /// empty state, never an older photo.
 enum PhotoWidgetStore {
-    static func loadContent(for family: WidgetFamily) -> PhotoWidgetContent {
+    /// `pixelSize` is the widget's size in pixels.
+    static func loadContent(for family: WidgetFamily, pixelSize: CGSize) -> PhotoWidgetContent {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: "group.no.paeonia.app"
         ),
@@ -43,11 +45,25 @@ enum PhotoWidgetStore {
             let payload = WidgetPhotoPayload.load(in: containerURL),
             let path = payload.path(for: family == .systemSmall ? "small" : "large"),
             let bytes = try? WidgetProjection.read(containerURL.appendingPathComponent(path), in: containerURL),
-            let image = UIImage(data: bytes)
+            let image = image(from: bytes, filling: pixelSize)
         else {
             return .empty
         }
         return .photo(image)
+    }
+
+    private static func image(from bytes: Data, filling pixelSize: CGSize) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat
+        else { return nil }
+        let photo = CGSize(width: width, height: height)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: WidgetPhotoFiles.maxPixelSize(of: photo, filling: pixelSize),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
 }
 
@@ -62,15 +78,18 @@ struct PhotoWidgetTimelineProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (PhotoWidgetEntry) -> Void) {
         completion(PhotoWidgetEntry(
             date: .now,
-            content: context.isPreview ? .empty : PhotoWidgetStore.loadContent(for: context.family)
+            content: context.isPreview ? .empty : PhotoWidgetStore.loadContent(
+                for: context.family, pixelSize: Self.pixelSize(in: context)
+            )
         ))
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<PhotoWidgetEntry>) -> Void) {
         let family = context.family
+        let pixelSize = Self.pixelSize(in: context)
         Task {
             await Self.refreshWithinDeadline()
-            let content = PhotoWidgetStore.loadContent(for: family)
+            let content = PhotoWidgetStore.loadContent(for: family, pixelSize: pixelSize)
             let now = Date.now
             let calendar = Calendar.current
             let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
@@ -85,6 +104,12 @@ struct PhotoWidgetTimelineProvider: TimelineProvider {
                 policy: .atEnd
             ))
         }
+    }
+
+    /// Without a scale it assumes 3, the largest any iPhone or iPad has.
+    private static func pixelSize(in context: Context) -> CGSize {
+        let scale = context.environmentVariants.displayScale?.max() ?? 3
+        return CGSize(width: context.displaySize.width * scale, height: context.displaySize.height * scale)
     }
 
     private static func refreshWithinDeadline() async {

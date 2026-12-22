@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The app publishes authenticated previews in the App Group for WidgetKit and
@@ -11,6 +12,14 @@ nonisolated enum WidgetPhotoFiles {
     static let directory = "Widget/photo"
     /// A small and a large copy, like the drawing widget's previews. The medium widget uses the large one.
     static let sizes: [(name: String, maxPixelSize: Int)] = [("small", 520), ("large", 1_100)]
+
+    /// How many pixels the long side of a `photo` needs to fill a `widget`, both in pixels. Never more
+    /// than the photo has. WidgetKit shows nothing when an image is much bigger than the widget.
+    static func maxPixelSize(of photo: CGSize, filling widget: CGSize) -> CGFloat {
+        guard photo.width > 0, photo.height > 0 else { return 0 }
+        let scale = max(widget.width / photo.width, widget.height / photo.height)
+        return (max(photo.width, photo.height) * min(scale, 1)).rounded(.up)
+    }
 }
 
 /// `Widget/photo.json`: the partner's photo the widget shows now.

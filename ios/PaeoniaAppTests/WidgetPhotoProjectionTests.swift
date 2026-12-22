@@ -44,6 +44,22 @@ struct WidgetPhotoProjectionTests {
         }
     }
 
+    /// The limits WidgetKit logged for an 11-inch iPad's small and medium widgets (issue #22).
+    @Test(arguments: [
+        (widget: CGSize(width: 310, height: 310), limit: 682.0 * 620, copy: 520.0),
+        (widget: CGSize(width: 684, height: 310), limit: 1_504.4 * 620, copy: 1_100.0)
+    ])
+    func aPhotoFillsTheWidgetWithinWhatWidgetKitAccepts(widget: CGSize, limit: Double, copy: Double) {
+        for aspect in [0.25, 0.5, 9.0 / 16, 0.75, 1, 4.0 / 3, 16.0 / 9, 3] {
+            let photo = CGSize(width: copy * min(aspect, 1), height: copy / max(aspect, 1))
+            let side = WidgetPhotoFiles.maxPixelSize(of: photo, filling: widget)
+            let shown = CGSize(width: side * min(aspect, 1), height: side / max(aspect, 1))
+            #expect(shown.width * shown.height <= limit)
+            // As sharp as the widget can show it, unless the copy itself has fewer pixels.
+            #expect(side == copy || (shown.width >= widget.width - 1 && shown.height >= widget.height - 1))
+        }
+    }
+
     private static func image() throws -> Data {
         let context = try #require(CGContext(
             data: nil, width: 1_200, height: 610, bitsPerComponent: 8, bytesPerRow: 0,
