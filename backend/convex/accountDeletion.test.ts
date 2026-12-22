@@ -6,7 +6,7 @@ import { rateLimiter } from "./lib/rateLimits";
 import { sha256Hex } from "./lib/crypto";
 import { canReadMediaAsset } from "./lib/mediaAssets";
 import { op, storeBlob } from "./media.testing";
-import schema from "./schema";
+import { restored } from "./restore.testHelpers";
 import {
   addDevice,
   createCouple,
@@ -1164,26 +1164,6 @@ describe("PostHog delete", () => {
 });
 
 describe("after a restore", () => {
-  /**
-   * A fresh backend with every app table of `t`, as `convex import` leaves it: components such as
-   * the workpools start empty, so nothing is queued for the copied rows.
-   */
-  async function restored(t: TestConvex): Promise<TestConvex> {
-    const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
-    const rows = await t.run(async (ctx) =>
-      Promise.all(tables.map(async (table) => ({ table, docs: await ctx.db.query(table).collect() }))),
-    );
-    const fresh = newTest();
-    await fresh.run(async (ctx) => {
-      for (const { table, docs } of rows) {
-        for (const { _id, _creationTime, ...fields } of docs) await ctx.db.insert(table, fields as never);
-      }
-    });
-    // Both backends share the fake timers, so run out the old one's jobs before the test counts calls.
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    return fresh;
-  }
-
   test("requeue_after_restore finishes the account deletions and PostHog deletes the restore dropped", async () => {
     const before = newTest();
     stubNetwork({ noAppleAccount: true });

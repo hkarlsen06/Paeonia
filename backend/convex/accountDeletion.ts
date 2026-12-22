@@ -760,6 +760,9 @@ export const delete_auth_user = internalAction({
 /**
  * Queues again the Clerk deletes and media purges of unfinished account deletions and the queued
  * PostHog deletes, because a restore drops every queued job and nothing else would run them.
+ * Then it checks every file for the other deletions (`media:recheck_files_after_restore`), and
+ * starts the sweep of files without a row again from the oldest one: an imported file keeps its
+ * creation time, so one the sweep had passed would stay.
  * Running it when the jobs still exist sends a repeat request at worst: all are safe to repeat.
  */
 export const requeue_after_restore = internalMutation({
@@ -781,6 +784,9 @@ export const requeue_after_restore = internalMutation({
       .withIndex("by_status_updated_at", (q) => q.eq("status", "queued"))
       .collect();
     for (const row of analyticsDeletions) await enqueueAnalyticsDeletion(ctx, row.distinct_id);
+    await ctx.scheduler.runAfter(0, internal.media.recheck_files_after_restore, { cursor: null, queued: 0 });
+    const sweep = await ctx.db.query("media_sweep_progress").unique();
+    if (sweep) await ctx.db.patch(sweep._id, { scan_from: 0 });
     return { account_deletion_jobs: jobs.length, analytics_deletions: analyticsDeletions.length };
   },
 });

@@ -42,7 +42,9 @@ import {
   mediaAssetHasLiveReference,
   orphanCheckAfterFailedDelete,
   orphanCheckAfterUpload,
+  parentHidesFile,
   queueDueOrphanedMediaAssets,
+  queueOrphanedMediaAssetForDelete,
 } from "./lib/mediaOrphans";
 import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
@@ -54,6 +56,7 @@ import { updateMediaAlternative, updateMediaAlternativeArgs } from "./lib/mediaA
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { addStoredMediaBytes, releaseStoredMediaBytes } from "./lib/mediaStorage";
 import { mediaReservationStage, mediaStageOperation, retireMediaReservation } from "./lib/mediaRotation";
+import { removeViewOnceMedia, saveWindowHasEnded, VIEW_ONCE_SAVE_WINDOW_MS } from "./lib/viewOnce";
 
 type MediaAsset = Doc<"media_assets">;
 
@@ -1173,6 +1176,43 @@ export const sweep_orphan_blobs = internalMutation({
   args: { window_start: v.optional(v.number()), window_end: v.number(), limit: v.number(), cursor: v.string() },
   handler: async (ctx, args) => scanUnclaimedBlobs(ctx, args.window_end, args.limit, args.cursor, args.window_start),
 });
+
+/**
+ * One page of the check `accountDeletion:requeue_after_restore` starts. A deleted memory, a deleted
+ * chat and a withdrawn private topic queue their files in scheduled pages, and an opened view-once
+ * message loses its file ten minutes later. A restore drops those jobs, and the sweeps above never
+ * look at the files again. So this asks about every file once whether anything still shows it.
+ */
+export const recheck_files_after_restore = internalMutation({
+  args: { cursor: v.union(v.null(), v.string()), queued: v.number() },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("media_assets").paginate({ cursor: args.cursor, numItems: ORPHAN_ASSET_PAGE });
+    let queued = args.queued;
+    for (const asset of page.page) {
+      if (asset.storage_delete_status !== "none" && asset.storage_delete_status !== "failed") continue;
+      if (asset.reserved_parent_kind === "thread_message_media") {
+        await resumeViewOnceRemoval(ctx, asset.reserved_parent_id);
+      }
+      // A phone may still attach an upload in its grace, and the sweep asks when that ends.
+      if (asset.orphan_check_at !== undefined && !(await parentHidesFile(ctx, asset))) continue;
+      if (await queueOrphanedMediaAssetForDelete(ctx, asset.id)) queued += 1;
+    }
+    if (page.isDone) console.log("recheck_files_after_restore finished", { queued });
+    else {
+      await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.recheck_files_after_restore, {
+        cursor: page.continueCursor, queued,
+      });
+    }
+  },
+});
+
+/** Does what a lost `finish_view_once` would have, at once or when the message's save window ends. */
+async function resumeViewOnceRemoval(ctx: MutationCtx, messageId: string): Promise<void> {
+  const message = await getByUuid(ctx, "thread_messages", messageId);
+  if (message?.view_once !== "opened") return;
+  if (saveWindowHasEnded(message, nowIso())) await removeViewOnceMedia(ctx, message.id);
+  else await ctx.scheduler.runAfter(VIEW_ONCE_SAVE_WINDOW_MS, internal.viewOnce.finish_view_once, { message_id: message.id });
+}
 
 /** The trusted owner device grants a verified partner access to these personal files. */
 export const list_pre_pair_media = query({
