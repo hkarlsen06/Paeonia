@@ -97,10 +97,15 @@ actor FileMailCache: MailCaching {
         if let cached = cachedSnapshots[ownerUserID] {
             return cached
         }
-        let loaded = read(Envelope<MailSnapshot>.self, from: lettersURL(ownerUserID), ownerUserID: ownerUserID)
-            ?? MailSnapshot()
-        cachedSnapshots[ownerUserID] = loaded
-        return loaded
+        do {
+            let url = lettersURL(ownerUserID)
+            let loaded = try stored(Envelope<MailSnapshot>.self, at: url, ownerUserID: ownerUserID) ?? MailSnapshot()
+            cachedSnapshots[ownerUserID] = loaded
+            return loaded
+        } catch {
+            // The phone is locked. Keeping this would hide every letter after it unlocks.
+            return MailSnapshot()
+        }
     }
 
     func save(_ snapshot: MailSnapshot, ownerUserID: UUID) {
@@ -167,7 +172,11 @@ actor FileMailCache: MailCaching {
         if let cached = cachedTrackedPhotos[ownerUserID] {
             tracked = cached
         } else {
-            tracked = read(Envelope<Set<UUID>>.self, from: url, ownerUserID: ownerUserID) ?? []
+            // While the phone is locked, leave the saved photos for the next call to compare.
+            guard let saved = try? stored(Envelope<Set<UUID>>.self, at: url, ownerUserID: ownerUserID) ?? [] else {
+                return []
+            }
+            tracked = saved
             cachedTrackedPhotos[ownerUserID] = tracked
         }
         if tracked != shown {
@@ -238,8 +247,17 @@ actor FileMailCache: MailCaching {
     }
 
     private func read<Value: Decodable>(_ type: Envelope<Value>.Type, from url: URL, ownerUserID: UUID) -> Value? {
-        guard let data = try? Data(contentsOf: url),
-              let envelope = try? decoder.decode(type, from: data),
+        try? stored(type, at: url, ownerUserID: ownerUserID)
+    }
+
+    /// Nil when there is no file, or one this version can't use. Throws when the file can't be
+    /// read now, such as while the phone is locked.
+    private func stored<Value: Decodable>(
+        _ type: Envelope<Value>.Type, at url: URL, ownerUserID: UUID
+    ) throws -> Value? {
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
+        guard let envelope = try? decoder.decode(type, from: data),
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {

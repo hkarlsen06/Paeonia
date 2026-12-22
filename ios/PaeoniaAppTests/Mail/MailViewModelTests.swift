@@ -197,6 +197,29 @@ struct MailViewModelTests {
         #expect(await evictions.ids == [photo])
     }
 
+    @Test func lettersThatCouldNotBeReadWhileLockedShowOnceTheyCan() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photo = UUID()
+        let saved = MailSnapshot(received: page([letter(.opened, photo: photo, hoursAgo: 2)], hasMore: false))
+        let writer = FileMailCache(directoryURL: directory)
+        await writer.save(saved, ownerUserID: me)
+        #expect(await writer.trackPhotos([photo], ownerUserID: me).isEmpty)
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        func setPermissions(_ mode: Int) throws {
+            for file in files {
+                try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path)
+            }
+        }
+
+        try setPermissions(0)
+        let reader = FileMailCache(directoryURL: directory)
+        #expect(await reader.snapshot(ownerUserID: me) == MailSnapshot())
+        #expect(await reader.trackPhotos([photo], ownerUserID: me).isEmpty)
+        try setPermissions(0o600)
+        #expect(await reader.snapshot(ownerUserID: me) == saved)
+        #expect(await reader.trackPhotos([], ownerUserID: me) == [photo])
+    }
+
     @Test func aDraftReadJustBeforeALeavePurgeLeavesMemoryWithIt() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = FileMailCache(directoryURL: directory)
