@@ -19,18 +19,18 @@ Every query but the sanity pair allows one exception: the row reached the attack
 
 `typed-invitation-weak.pv` asks **offlineSafe** (promise 2): `testedRow` is a weak secret, so nothing the attacker sees lets it test a guess offline.
 
-Run it on depressed-louis from the repository root. It takes about 26 minutes on 4 cores:
+Run it on the Mac from the repository root. It runs at most one ProVerif process per 4 GB of memory and takes about 11 minutes:
 
 ```sh
-louis-run 'node scripts/models/typed-invitation.mjs'                  # every variant
-louis-run 'node scripts/models/typed-invitation.mjs current'          # one variant, every verdict, output kept
+node scripts/models/typed-invitation.mjs                  # every variant
+node scripts/models/typed-invitation.mjs current          # one variant, every verdict, output kept
 ```
 
 Each line reads `ok` when its variant breaks every query its `breaks` in `VARIANTS` names, each with an attack trace. `current` must hold all nine queries and find both honest runs. A variant that stops breaking a query means the model lost the power to see that bug.
 
 Three variants are marked `unseen`: they remove a guard, must break nothing and must still let an honest pair finish. [Guards the queries cannot see](#guards-the-queries-cannot-see) says why. The runner fails when one starts breaking a query, so the record stays true.
 
-ProVerif 2.05 is built from source in `~/opt/proverif2.05` on depressed-louis (`./build -nointeract`, OCaml from apt) and linked from `~/.local/bin/proverif`. Ubuntu has no package.
+ProVerif 2.05 is built from source in `~/opt/proverif2.05` (`./build -nointeract`, OCaml from Homebrew) and linked from `~/.local/bin/proverif`. Homebrew has no package.
 
 ## Covered code
 

@@ -4,7 +4,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -243,7 +243,7 @@ if (only && !VARIANTS[only]) {
   process.exit(2);
 }
 if (spawnSync("proverif", ["-help"]).error) {
-  console.error("proverif is not on PATH. depressed-louis has it: louis-run 'node scripts/models/typed-invitation.mjs'");
+  console.error("proverif is not on PATH. The typed-invitation-model skill says how it is built.");
   process.exit(2);
 }
 
@@ -262,12 +262,13 @@ for (const name of names) {
   }
 }
 
-// One ProVerif process per core. The largest takes about 2 GB.
+// The largest ProVerif process takes about 2 GB, so leave half the memory to everything else.
+const workers = Math.max(1, Math.min(availableParallelism(), Math.floor(totalmem() / 4 / 1024 ** 3)));
 const runs = [];
 const worker = async () => {
   for (let job = jobs.shift(); job; job = jobs.shift()) runs.push({ ...job, ...(await prove(job.directory, job.file)) });
 };
-await Promise.all(Array.from({ length: availableParallelism() }, worker));
+await Promise.all(Array.from({ length: workers }, worker));
 
 let failed = false;
 for (const name of names) {
