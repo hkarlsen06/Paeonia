@@ -2364,6 +2364,7 @@ export default defineSchema({
     created_at: ts,
   })
     .index("by_uuid", ["id"])
+    .index("by_token_recipient_event_sent_failed", ["target_token_id", "recipient_user_id", "event", "sent_at", "failed_at"])
     .index("by_recipient_user_id", ["recipient_user_id"])
     .index("by_created_at", ["created_at"])
     .index("by_next_attempt_at", ["next_attempt_at"]),

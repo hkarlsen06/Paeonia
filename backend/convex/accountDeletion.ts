@@ -227,21 +227,15 @@ export async function requestAccountDeletion(
     .collect();
   // The ends the relationship end queued above still go to the user's other phones, so their
   // activity tokens stay. `record_pushes` deletes each token once its end went or failed.
-  const pendingEndTokenIds = new Set(
-    (
-      await ctx.db
-        .query("live_activity_push_outbox")
-        .withIndex("by_recipient_user_id", (q) => q.eq("recipient_user_id", userId))
-        .collect()
-    )
-      .filter(isPendingActivityEnd)
-      .map((row) => row.target_token_id),
-  );
   for (const token of await ctx.db
     .query("live_activity_tokens")
     .withIndex("by_user_id_kind", (q) => q.eq("user_id", userId))
     .collect()) {
-    if (!(token.kind === "update" && pendingEndTokenIds.has(token.id))) await ctx.db.delete(token._id);
+    const pendingEnd = token.kind === "update" && await ctx.db.query("live_activity_push_outbox")
+      .withIndex("by_token_recipient_event_sent_failed", q => q.eq("target_token_id", token.id)
+        .eq("recipient_user_id", userId).eq("event", "end").eq("sent_at", undefined).eq("failed_at", undefined))
+      .first();
+    if (!pendingEnd) await ctx.db.delete(token._id);
   }
   await ctx.scheduler.runAfter(0, internal.accountDeletion.purge_push_history, {
     user_id: userId,
