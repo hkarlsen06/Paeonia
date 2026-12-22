@@ -12,10 +12,10 @@ history. So this first deletes the previous set through the app's own account de
 
     NAME@review.paeonia.no          the reviewer, onboarded but unpaired, without keys
     NAME-buyer@review.paeonia.no    the purchase account, whose monthly access has expired
-    alex-NAME@review.paeonia.no     Alex, who runs in a container on depressed-louis
+    alex-NAME@review.paeonia.no     Alex, who runs in a container on down-south
 
 It writes access.json for `bun run app-store review`. --apply writes to production sign-ins, the hosted
-backend, the review inbox and depressed-louis, so run it only with the developer's go-ahead. Secrets
+backend, the review inbox and down-south, so run it only with the developer's go-ahead. Secrets
 travel on stdin and are never printed. If a step fails, run the same command again.
 """
 import argparse
@@ -47,6 +47,7 @@ PRIVATE = Path.home() / ".local/share/paeonia-release/review"
 DOMAIN = "review.paeonia.no"
 INBOX = "https://" + DOMAIN
 IMAGE = "paeonia-review-partner"
+SERVER = "down-south"  # scripts/lib/app-review.mjs asks the same server.
 
 
 def step(text):
@@ -70,7 +71,10 @@ def write_private(path, value):
 
 
 class Host:
-    """Alex's container on depressed-louis. NAME is validated, and secrets go through stdin."""
+    """Alex's container on down-south. NAME is validated, and secrets go through stdin.
+
+    He gets half a core, because CPU is what the production backend there runs out of first.
+    """
 
     def __init__(self, name):
         self.name, self.container, self.state = name, "paeonia-review-" + name, "/var/lib/paeonia-review/" + name
@@ -78,7 +82,7 @@ class Host:
 
     @staticmethod
     def ssh(command, stage, data=None, timeout=90):
-        result = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "depressed-louis",
+        result = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", SERVER,
                                  "sudo -n bash -c " + shlex.quote("set -eu; umask 077; " + command)],
                                 input=data, text=True, capture_output=True, timeout=timeout)
         require(result.returncode == 0, stage)
@@ -86,7 +90,7 @@ class Host:
 
     def docker(self, action, rest, stage, **options):
         return self.ssh(f"docker {action} --name {self.container} --read-only --cap-drop=ALL "
-                        "--security-opt=no-new-privileges --memory=512m --cpus=1 --tmpfs /tmp:mode=1777 "
+                        "--security-opt=no-new-privileges --memory=512m --cpus=0.5 --tmpfs /tmp:mode=1777 "
                         f"--mount type=bind,src={self.state},dst=/state {rest}", stage, **options)
 
     def status(self):
@@ -103,13 +107,14 @@ class Host:
     def remove(self):
         self.ssh(f"systemctl disable --now {self.unit} 2>/dev/null || true; "
                  f"if docker inspect {self.container} >/dev/null 2>&1; then docker rm -f {self.container} >/dev/null; fi; "
+                 f"systemctl reset-failed {self.unit} 2>/dev/null || true; "  # A stopped Alex exits with an error.
                  f"rm -rf {self.state}", "remove the previous Alex")
 
     def load_image(self):
         """Copies the finished image, so the server never compiles anything."""
         with subprocess.Popen(["docker", "--context", "colima-paeonia-review", "save", IMAGE], stdout=subprocess.PIPE) as image, \
                 subprocess.Popen(["gzip", "-1"], stdin=image.stdout, stdout=subprocess.PIPE) as packed:
-            loaded = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "depressed-louis", "sudo -n docker load"],
+            loaded = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", SERVER, "sudo -n docker load"],
                                     stdin=packed.stdout, capture_output=True, timeout=900)
         require(image.returncode == packed.returncode == loaded.returncode == 0, "copy Alex's image to the server")
 

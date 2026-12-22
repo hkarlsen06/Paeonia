@@ -79,13 +79,13 @@ function checkPartner({ partner, reviewer }) {
   // The remote shell sees only the validated container name. Never send the login or invitation.
   let reply;
   try {
-    reply = execFileSync('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', 'depressed-louis',
+    reply = execFileSync('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', 'down-south',
       'sudo', '-n', 'docker', 'exec', '-i', 'paeonia-review-' + partner, '/app/serve', 'ready'], {
       input: reviewer + '\n', encoding: 'utf8', stdio: 'pipe', timeout: 30000, maxBuffer: 4096,
     });
   } catch { /* Treat any transport failure as unavailable. */ }
   check(reply?.trim() === 'invitation-ready',
-    'Alex did not confirm a live invitation for this reviewer. Check the partner on depressed-louis.');
+    'Alex did not confirm a live invitation for this reviewer. Check the partner on down-south.');
 }
 
 function included(response, version, relation, type) {
