@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Prepares everything App Review signs in with, for one submission.
+
+    scripts/review-partner/setup                   what exists now, changes nothing
+    scripts/review-partner/setup --apply           new reviewer, buyer and Alex, with the invitation in the inbox
+    scripts/review-partner/setup --end --apply     remove them after the review
+    --name NAME   another set, such as rehearsal-2, that never touches Apple's
+    --replace     also replace a set whose Alex is still waiting or playing
+
+Each reviewer needs a new pair, because an invitation works once and nobody can open another phone's
+history. So this first deletes the previous set through the app's own account deletion, then creates:
+
+    NAME@review.paeonia.no          the reviewer, onboarded but unpaired, without keys
+    NAME-buyer@review.paeonia.no    the purchase account, whose monthly access has expired
+    alex-NAME@review.paeonia.no     Alex, who runs in a container on depressed-louis
+
+It writes access.json for `bun run app-store review`. --apply writes to production sign-ins, the hosted
+backend, the review inbox and depressed-louis, so run it only with the developer's go-ahead. Secrets
+travel on stdin and are never printed. If a step fails, run the same command again.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import runpy
+import secrets
+import shlex
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PAIRING = runpy.run_path(str(ROOT / "scripts/encryption-proof/hosted-pairing"))
+Failed, require = PAIRING["Failed"], PAIRING["require"]
+iso = PAIRING["HELPERS"]["iso"]
+PRIVATE = Path.home() / ".local/share/paeonia-release/review"
+DOMAIN = "review.paeonia.no"
+INBOX = "https://" + DOMAIN
+IMAGE = "paeonia-review-partner"
+
+
+def step(text):
+    print(text, flush=True)
+
+
+def wait(seconds, check, stage, pause=4):
+    deadline = time.monotonic() + seconds
+    while True:
+        if value := check():
+            return value
+        require(time.monotonic() < deadline, stage)
+        time.sleep(pause)
+
+
+def write_private(path, value):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as out:  # 0600 from the start.
+        out.write(value)
+    os.replace(out.name, path)
+
+
+class Host:
+    """Alex's container on depressed-louis. NAME is validated, and secrets go through stdin."""
+
+    def __init__(self, name):
+        self.name, self.container, self.state = name, "paeonia-review-" + name, "/var/lib/paeonia-review/" + name
+        self.unit = f"paeonia-review@{name}.service"
+
+    @staticmethod
+    def ssh(command, stage, data=None, timeout=90):
+        result = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "depressed-louis",
+                                 "sudo -n bash -c " + shlex.quote("set -eu; umask 077; " + command)],
+                                input=data, text=True, capture_output=True, timeout=timeout)
+        require(result.returncode == 0, stage)
+        return result.stdout.strip()
+
+    def docker(self, action, rest, stage, **options):
+        return self.ssh(f"docker {action} --name {self.container} --read-only --cap-drop=ALL "
+                        "--security-opt=no-new-privileges --memory=512m --cpus=1 --tmpfs /tmp:mode=1777 "
+                        f"--mount type=bind,src={self.state},dst=/state {rest}", stage, **options)
+
+    def status(self):
+        """The last label Alex logged, or why there is none."""
+        return self.ssh(f"if ! docker inspect {self.container} >/dev/null 2>&1; then echo absent; "
+                        f"elif [ -e {self.state}/done ]; then echo ended; "
+                        f"elif [ \"$(docker inspect -f '{{{{.State.Running}}}}' {self.container})\" != true ]; then echo stopped; "
+                        f"else docker logs --tail 1 {self.container} 2>&1; fi", "Alex's status")
+
+    def image_source(self):
+        return self.ssh(f"docker image inspect -f '{{{{index .Config.Labels \"source\"}}}}' {IMAGE} 2>/dev/null || true",
+                        "Alex's image")
+
+    def remove(self):
+        self.ssh(f"systemctl disable --now {self.unit} 2>/dev/null || true; "
+                 f"if docker inspect {self.container} >/dev/null 2>&1; then docker rm -f {self.container} >/dev/null; fi; "
+                 f"rm -rf {self.state}", "remove the previous Alex")
+
+    def build(self, archive, source):
+        with open(archive, "rb") as data:
+            result = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "depressed-louis",
+                                     "set -eu; umask 077; dir=$(mktemp -d); trap 'sudo -n rm -rf \"$dir\"' EXIT; "
+                                     f"cd \"$dir\"; tar xf -; ./image {source}"],
+                                    stdin=data, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=1800)
+        require(result.returncode == 0, "build Alex's image: " + result.stderr.decode(errors="replace")[-400:])
+
+
+class Inbox:
+    def __init__(self, name):
+        self.name, self.file = name, PRIVATE / "inbox-accounts.json"
+        self.accounts = json.loads(self.file.read_text()) if self.file.exists() else {}
+        self.token = (PRIVATE / "inbox-admin-token").read_text().strip()
+
+    def admin(self, message=None):
+        data = None if message is None else json.dumps(message).encode()
+        request = urllib.request.Request(INBOX + "/admin/messages", data=data, headers={
+            "Authorization": "Bearer " + self.token, "Content-Type": "application/json", "User-Agent": "paeonia-review-setup"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+
+    def messages(self):
+        def mine(to):
+            local = to.rsplit("@", 1)[0]
+            return local == self.name or local.startswith(self.name + "-")
+        return [message for message in self.admin() if mine(message["to"])]
+
+    @staticmethod
+    def wrangler(*args, data=None):
+        subprocess.run(["../wrangler", *args], cwd=ROOT / "scripts/review-inbox", input=data, text=True,
+                       capture_output=True, check=True, timeout=120)
+
+    def clear(self):
+        namespace, = re.findall(r'^id = "(\w+)"', (ROOT / "scripts/review-inbox/wrangler.toml").read_text(), re.M)
+        for message in self.messages():
+            self.wrangler("kv", "key", "delete", message["key"], "--namespace-id=" + namespace, "--remote")
+
+    def opens(self):
+        class Stay(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *_):
+                return None
+        form = urllib.parse.urlencode({"email": f"{self.name}@{DOMAIN}", "password": self.accounts.get(self.name, "")})
+        try:
+            urllib.request.build_opener(Stay).open(urllib.request.Request(
+                INBOX + "/login", data=form.encode(), headers={"User-Agent": "paeonia-review-setup"}), timeout=30)
+        except urllib.error.HTTPError as reply:
+            return reply.code == 303 and reply.headers.get("location") == "/"
+        return False
+
+    def ensure_login(self):
+        if self.name in self.accounts and self.opens():
+            return
+        self.accounts.setdefault(self.name, secrets.token_urlsafe(12))
+        write_private(self.file, json.dumps(self.accounts))
+        self.wrangler("secret", "put", "ACCOUNTS", data=json.dumps(self.accounts))
+        wait(90, self.opens, "the inbox login")
+
+
+class People:
+    """The three sign-ins of one set, found only by their exact addresses."""
+
+    def __init__(self, name):
+        self.hosted = PAIRING["Hosted"]()
+        self.clerk = PAIRING["Clerk"](self.hosted.env_get("CLERK_SECRET_KEY"), self.hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
+        self.reviewer, self.buyer, self.alex = (f"{local}@{DOMAIN}" for local in (name, name + "-buyer", "alex-" + name))
+
+    def existing(self):
+        query = urllib.parse.urlencode([("email_address", address) for address in (self.reviewer, self.buyer, self.alex)])
+        users = self.clerk.api("GET", "/users?" + query)
+        for user in users:
+            addresses = [entry["email_address"] for entry in user["email_addresses"]]
+            require(len(addresses) == 1 and addresses[0] in (self.reviewer, self.buyer, self.alex)
+                    and not user["external_accounts"], "a sign-in with other addresses")
+        return {user["email_addresses"][0]["email_address"]: user["id"] for user in users}
+
+    def create(self, address, metadata):
+        user = self.clerk.api("POST", "/users", {
+            "email_address": [address], "skip_password_requirement": True, "public_metadata": metadata})
+        return user["id"]
+
+    def launch(self, clerk_id):
+        token = self.clerk.convex_token(clerk_id)
+        launch = self.hosted.call(token, "mutation", "identity:launch", {"p_private_client": True})
+        return token, launch["profile"]["user_id"]
+
+    def delete(self, clerk_id):
+        # Launching first gives a sign-in that never opened the app an account, so both go together.
+        token, _ = self.launch(clerk_id)
+        self.hosted.call(token, "action", "identity:delete_account", {"appleAuthorizationCode": None})
+        wait(120, lambda: self.clerk.gone(clerk_id), "delete a previous account")
+
+    def onboard(self, clerk_id):
+        token, user_id = self.launch(clerk_id)
+        profile = self.hosted.call(token, "mutation", "identity:complete_profile_onboarding", {"p_time_zone_id": "Europe/Oslo"})
+        require(profile["onboarding_completed_at"] and profile["time_zone_id"] and not profile.get("profile_photo_asset_id"),
+                "a blank, onboarded profile")
+        return token, user_id
+
+    def sign_out(self, clerk_id):
+        for session in self.clerk.api("GET", f"/sessions?status=active&user_id={clerk_id}"):
+            self.clerk.api("POST", f"/sessions/{session['id']}/revoke", {})
+
+    def grant(self, user_id, ends, product=None):
+        self.hosted.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({
+            "p_user_id": user_id, "p_grant_kind": "review", "p_reason": "App Review",
+            "p_granted_by": "scripts/review-partner/setup", "p_expires_at": iso(datetime.now(timezone.utc) + ends),
+            **({"p_product_id": product} if product else {})}))
+
+    def expired(self, token):
+        access, = self.hosted.call(token, "query", "access:get_access_snapshot", {})
+        grant = access["user_entitlement"]
+        return access["relationship_state"] is None and not grant["is_entitled"] and grant["status"] == "expired"
+
+
+def package(folder):
+    """Alex's sources, and one hash over them that the image keeps as a label."""
+    archive = Path(folder) / "partner.tar"
+    with archive.open("wb") as out:
+        subprocess.run(["scripts/review-partner/build", "--linux"], cwd=ROOT, stdout=out, stderr=subprocess.DEVNULL,
+                       check=True, timeout=300)
+    digest = hashlib.sha256()
+    with tarfile.open(archive) as tar:
+        for member in sorted((m for m in tar if m.isfile()), key=lambda m: m.name):
+            digest.update(member.name.encode() + b"\0" + hashlib.sha256(tar.extractfile(member).read()).digest())
+    return archive, digest.hexdigest()
+
+
+def remove(host, people):
+    step("Removing the previous set")
+    host.remove()
+    for clerk_id in people.existing().values():
+        people.delete(clerk_id)
+
+
+def create(name, host, people, inbox):
+    step("Creating the reviewer and the purchase account")
+    reviewer = people.create(people.reviewer, {"paeonia_review_account": name})
+    _, reviewer_id = people.onboard(reviewer)
+    buyer = people.create(people.buyer, {"paeonia_review_account": name})
+    token, buyer_id = people.onboard(buyer)
+    monthly, = (product["id"] for product in json.loads((ROOT / "backend/seed/subscription_products.json").read_text())
+                if product["billing_period"] == "monthly" and product["is_active"])
+    people.grant(buyer_id, timedelta(seconds=30), monthly)
+    wait(90, lambda: people.expired(token), "the purchase account's expired access")
+    for clerk_id in (reviewer, buyer):
+        people.sign_out(clerk_id)
+
+    step("Starting Alex")
+    alex = people.create(people.alex, {"paeonia_review_partner": True})
+    ticket = people.clerk.api("POST", "/sign_in_tokens", {"user_id": alex, "expires_in_seconds": 300})["token"]
+    host.ssh(f"mkdir -p {host.state}; cat > {host.state}/ticket; chown -R 10001:10001 {host.state}", "store the ticket", ticket)
+    host.docker("run --rm", IMAGE + " prepare", "prepare Alex", timeout=180)
+    people.grant(host.ssh(f"cat {host.state}/owner", "read Alex's account"), timedelta(days=40))
+    host.ssh(f"cat > {host.state}/reviewer; chown 10001:10001 {host.state}/reviewer", "store the reviewer", reviewer_id)
+    host.docker("create", IMAGE + " serve", "create Alex's container")
+    host.ssh(f"systemctl enable --now {host.unit}", "start Alex")
+    wait(120, lambda: host.status() == "invitation-ready", "Alex's invitation")
+
+    step("Putting the invitation in the inbox")
+    inbox.ensure_login()
+    inbox.clear()
+    invitation = host.ssh(f"cat {host.state}/invitation", "read the invitation")
+    inbox.admin({"to": people.reviewer, "from": people.alex, "subject": "Invite from Alex", "text": invitation})
+    wait(90, lambda: [m["subject"] for m in inbox.messages()] == ["Invite from Alex"], "an inbox with only the invitation")
+
+    access = PRIVATE / ("access.json" if name == "appreview" else f"access-{name}.json")
+    write_private(access, json.dumps({"inbox": people.reviewer, "password": inbox.accounts[name], "webmail": INBOX,
+                                      "purchase": people.buyer, "partner": name, "reviewer": reviewer_id}, indent=2))
+    ready = host.ssh(f"docker exec -i {host.container} /app/serve ready", "Alex's readiness", reviewer_id + "\n")
+    require(ready == "invitation-ready", "Alex's readiness")
+    step(f"Ready until {datetime.now() + timedelta(days=30):%-d %B}, when the invitation expires. Logins are in {access}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--end", action="store_true")
+    parser.add_argument("--replace", action="store_true")
+    parser.add_argument("--name", default="appreview")
+    options = parser.parse_args()
+    name = options.name
+    # "appreview-..." would share Apple's inbox. Clerk no longer sends to rehearsal@.
+    if not re.fullmatch(r"[a-z][a-z0-9-]{2,30}", name) or name.startswith(("appreview-", "alex")) or name == "rehearsal":
+        sys.exit("Use a short lowercase name, such as rehearsal-2")
+    os.umask(0o077)
+    socket.setdefaulttimeout(60)
+    host, people, inbox = Host(name), People(name), Inbox(name)
+    status, existing = host.status(), people.existing()
+    with tempfile.TemporaryDirectory() as folder:
+        archive, source = package(folder)
+        current = host.image_source() == source
+        step(f"Alex: {status}. Image: {'current' if current else 'needs a build'}.")
+        step(f"Sign-ins: {', '.join(existing) or 'none'}. Inbox login: {'works' if inbox.opens() else 'missing'}, "
+             f"{len(inbox.messages())} messages.")
+        if not options.apply:
+            return
+        if status not in ("absent", "ended", "stopped") and not options.replace:
+            sys.exit("Alex is still waiting for a reviewer or playing with one. Add --replace to delete that pair.")
+        if not options.end and not current:
+            step("Building Alex's image")
+            host.build(archive, source)
+    remove(host, people)
+    if options.end:
+        inbox.clear()
+        step("Removed")
+    else:
+        create(name, host, people, inbox)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (Failed, TimeoutError) as error:
+        sys.exit(f"Stopped at: {error or 'timeout'}")
+    except subprocess.SubprocessError as error:
+        # Arguments and output can hold private data, so name only the kind of failure.
+        sys.exit(f"Stopped at a {type(error).__name__}")

@@ -1,8 +1,9 @@
 #!/bin/bash
 # Run in the private directory extracted from build --linux. State lives elsewhere.
+# setup passes a hash of the sources, and rebuilds the image when it no longer matches.
 set -euo pipefail
 sudo -n docker run --rm --cpus=2 --memory=4g --user="$(id -u):$(id -g)" \
     -e HOME=/build/.home -v "$PWD:/build" -w /build swift:6.3-noble \
     bash -ec 'mkdir -p .home && swift build --disable-automatic-resolution --jobs 3 && cp .build/debug/Partner .'
-tar cf - Dockerfile Partner assets serve | sudo -n docker build -t paeonia-review-partner -
+tar cf - Dockerfile Partner assets serve | sudo -n docker build --label "source=${1:-}" -t paeonia-review-partner -
 sudo -n docker run --rm --network=none --read-only --tmpfs /tmp:mode=1777 --cap-drop=ALL paeonia-review-partner --test
