@@ -244,6 +244,73 @@ struct MemoryPendingOperationHandlerTests {
         #expect(await gateway.attaches.map(\.mediaAssetIDs) == [[kept.mediaAssetID]])
     }
 
+    /// The same for a photo the new memory itself carries.
+    @Test func aPhotoRemovedBeforeItsNewMemoryWasSentIsNeverSent() async throws {
+        let pendingStore = InMemoryPendingSyncOperationRepository()
+        let retryAt = Date(timeIntervalSinceNow: 60)
+        let (kept, wrong) = (queuedPhoto(), queuedPhoto())
+        let creating = try await enqueue(
+            .createMemory, creating([kept, wrong]), sequence: 1, retryAt: retryAt, in: pendingStore
+        )
+        let removal = RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: wrong.memoryMediaID)
+        let removing = try await enqueue(.removeMemoryMedia, removal, sequence: 2, in: pendingStore)
+        // The partner's phone already made the memory of the same call.
+        let gateway = ScriptedMemoryGateway(
+            rows: [serverRow(title: "Trip", revision: 1)], removeFailures: [notWritable]
+        )
+        let store = InMemoryMemoryRecordRepository()
+        let uploader = MemoryTestMediaUploader()
+
+        let removed = try await RemoveMemoryMediaPendingOperationHandler(gateway: gateway, memoryStore: store)
+            .send(removing, context: context(pendingStore: pendingStore))
+        #expect(removed == .retry(after: retryAt))
+
+        let created = try await CreateMemoryPendingOperationHandler(
+            gateway: gateway, memoryStore: store, uploader: uploader
+        ).send(creating, context: context(pendingStore: pendingStore))
+        #expect(created == .succeeded)
+        #expect(await uploader.calls.map(\.mediaAssetID) == [kept.mediaAssetID])
+        #expect(await gateway.creates.map(\.mediaAssetIDs) == [[kept.mediaAssetID]])
+    }
+
+    /// An earlier try made the memory with the photo and its answer was lost. The server refuses the
+    /// changed request, and the original one returns the memory, so the removal can follow.
+    @Test func aPhotoRemovedAfterItsNewMemoryWasMadeDoesNotHoldTheMemoryBack() async throws {
+        let pendingStore = InMemoryPendingSyncOperationRepository()
+        let (kept, wrong) = (queuedPhoto(), queuedPhoto())
+        let creating = try await enqueue(.createMemory, creating([kept, wrong]), sequence: 1, in: pendingStore)
+        let removal = RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: wrong.memoryMediaID)
+        _ = try await enqueue(.removeMemoryMedia, removal, sequence: 2, in: pendingStore)
+        let mismatch = PaeoniaConvexError.server(code: "23505", message: "client operation replay hash mismatch")
+        for failures in [[mismatch], [mismatch, mismatch]] {
+            let gateway = ScriptedMemoryGateway(
+                rows: [serverRow(title: "Trip", revision: 1)], createFailures: failures
+            )
+            let created = try await CreateMemoryPendingOperationHandler(
+                gateway: gateway, memoryStore: InMemoryMemoryRecordRepository(), uploader: MemoryTestMediaUploader()
+            ).send(creating, context: context(pendingStore: pendingStore))
+            #expect(created == .succeeded)
+            #expect(await gateway.creates.last?.mediaAssetIDs == [kept.mediaAssetID, wrong.mediaAssetID])
+        }
+    }
+
+    /// The server refuses a memory with no photo and no note, and the person kept the memory.
+    @Test func aNewMemoryWhoseOnlyPhotoWasRemovedIsStillSent() async throws {
+        let pendingStore = InMemoryPendingSyncOperationRepository()
+        let photo = queuedPhoto()
+        let creating = try await enqueue(.createMemory, creating([photo]), sequence: 1, in: pendingStore)
+        let removal = RemoveMemoryMediaOperationPayload(memoryID: memoryID, memoryMediaID: photo.memoryMediaID)
+        _ = try await enqueue(.removeMemoryMedia, removal, sequence: 2, in: pendingStore)
+        let gateway = ScriptedMemoryGateway(rows: [serverRow(title: "Trip", revision: 1)])
+
+        let created = try await CreateMemoryPendingOperationHandler(
+            gateway: gateway, memoryStore: InMemoryMemoryRecordRepository(), uploader: MemoryTestMediaUploader()
+        ).send(creating, context: context(pendingStore: pendingStore))
+
+        #expect(created == .succeeded)
+        #expect(await gateway.creates.map(\.mediaAssetIDs) == [[photo.mediaAssetID]])
+    }
+
     @Test func aNewerEditWaitsForAnOlderEditThatIsRetrying() async throws {
         let pendingStore = InMemoryPendingSyncOperationRepository()
         let clientID = UUID()
@@ -379,6 +446,14 @@ extension MemoryPendingOperationHandlerTests {
         )
     }
 
+    private func creating(_ photos: [MemoryQueuedUpload]) -> CreateMemoryOperationPayload {
+        let media = attaching(photos)
+        return CreateMemoryOperationPayload(
+            memoryID: memoryID, coupleID: coupleID, title: "Trip", memoryDate: "2026-06-30", noteBody: nil,
+            mediaAssetIDs: media.mediaAssetIDs, optimisticMedia: media.optimisticMedia, place: nil, uploads: photos
+        )
+    }
+
     private func enqueue(
         _ kind: SyncPendingOperationKind, _ payload: some Encodable, sequence: Int, retryAt: Date? = nil,
         in pendingStore: InMemoryPendingSyncOperationRepository
@@ -450,6 +525,7 @@ extension MemoryPendingOperationHandlerTests {
 actor ScriptedMemoryGateway: MemoryGateway {
     private let rows: [MemoryRemoteRow]
     var shortPages: Int?
+    private var createFailures: [PaeoniaConvexError]
     private var updateFailures: [PaeoniaConvexError]
     private var hideFailures: [PaeoniaConvexError]
     private var noteFailures: [PaeoniaConvexError]
@@ -465,6 +541,7 @@ actor ScriptedMemoryGateway: MemoryGateway {
 
     init(
         rows: [MemoryRemoteRow],
+        createFailures: [PaeoniaConvexError] = [],
         updateFailures: [PaeoniaConvexError] = [],
         hideFailures: [PaeoniaConvexError] = [],
         noteFailures: [PaeoniaConvexError] = [],
@@ -474,6 +551,7 @@ actor ScriptedMemoryGateway: MemoryGateway {
     ) {
         self.rows = rows
         self.joinedMemoryID = joinedMemoryID
+        self.createFailures = createFailures
         self.updateFailures = updateFailures
         self.hideFailures = hideFailures
         self.noteFailures = noteFailures
@@ -488,6 +566,7 @@ actor ScriptedMemoryGateway: MemoryGateway {
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
         creates.append(payload)
+        if !createFailures.isEmpty { throw createFailures.removeFirst() }
         return joinedMemoryID ?? payload.memoryID
     }
 

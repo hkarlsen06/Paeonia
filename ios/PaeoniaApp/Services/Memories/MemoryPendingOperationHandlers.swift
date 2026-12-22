@@ -44,11 +44,37 @@ nonisolated struct CreateMemoryPendingOperationHandler: PendingSyncOperationHand
             return .retry(after: MemoryPendingOperationRefresh.retryDate(after: source))
         }
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
-        try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
-        let storedID = try await gateway.createMemory(payload, operation: operation.operation)
+        let refresh = MemoryPendingOperationRefresh.self
+        var kept = payload.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+        try await MemoryQueuedUploads.send(kept.uploads, with: uploader)
+        // An upload can take minutes, and the person may have removed a photo meanwhile.
+        kept = kept.without(try await refresh.removedPhotoIDs(operation.ownerUserID, context: context))
+        let storedID = try await create(kept, queued: payload, operation)
         return try await reconcile(
             OperationAcknowledgment(committed: true, memoryID: storedID), for: operation, context: context
         )
+    }
+
+    /// Sends the memory as `kept`. A mismatch means an earlier try, whose answer was lost, already
+    /// made the memory with a photo the person removed since. Repeating that request returns the
+    /// memory's id, and the queued removal then takes the photo off.
+    private func create(
+        _ kept: CreateMemoryOperationPayload, queued: CreateMemoryOperationPayload,
+        _ operation: PendingSyncOperationSnapshot
+    ) async throws -> UUID {
+        let refresh = MemoryPendingOperationRefresh.self
+        do {
+            return try await gateway.createMemory(kept, operation: operation.operation)
+        } catch where refresh.isReplayOfRebasedWrite(error) {
+            do {
+                return try await gateway.createMemory(queued, operation: operation.operation)
+            } catch where refresh.isReplayOfRebasedWrite(error) {
+                // The earlier try had left out some removed photos, but not all of them.
+                guard let row = try await refresh.serverRow(memoryID: queued.memoryID, gateway: gateway),
+                      row.isVisibleMemory else { throw error }
+                return queued.memoryID
+            }
+        }
     }
 
     func reconcile(
@@ -405,7 +431,7 @@ nonisolated struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperatio
         try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
         // The server doesn't have the photo yet, so it would refuse this, and the photo would arrive later.
-        if let adding = try await refresh.pendingAttach(of: payload.memoryMediaID, operation, context: context) {
+        if let adding = try await refresh.pendingAdd(of: payload.memoryMediaID, operation, context: context) {
             return .retry(after: refresh.retryDate(after: adding))
         }
         do {

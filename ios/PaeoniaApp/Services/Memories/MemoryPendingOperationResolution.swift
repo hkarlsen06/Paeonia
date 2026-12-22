@@ -214,16 +214,20 @@ enum MemoryPendingOperationRefresh {
         let optimisticMedia: [MemoryMediaSnapshot]
     }
 
-    /// The queued write that adds the photo, if it hasn't gone through yet.
-    nonisolated static func pendingAttach(
+    /// The queued write that adds the photo, alone or with its new memory, if it hasn't gone through yet.
+    nonisolated static func pendingAdd(
         of memoryMediaID: UUID, _ operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> PendingSyncOperationSnapshot? {
-        try await context.pendingOperationStore
-            .inFlightOperations(ownerUserID: operation.ownerUserID, kind: .attachMemoryMedia)
-            .first { attach in
-                let photos = attach.requestData.flatMap { try? JSONDecoder().decode(QueuedPhotos.self, from: $0) }
-                return photos?.optimisticMedia.contains { $0.memoryMediaID == memoryMediaID } == true
-            }
+        for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia] {
+            let adding = try await context.pendingOperationStore
+                .inFlightOperations(ownerUserID: operation.ownerUserID, kind: kind)
+                .first { add in
+                    let photos = add.requestData.flatMap { try? JSONDecoder().decode(QueuedPhotos.self, from: $0) }
+                    return photos?.optimisticMedia.contains { $0.memoryMediaID == memoryMediaID } == true
+                }
+            if let adding { return adding }
+        }
+        return nil
     }
 
     /// The photos the person removed whose removal hasn't gone through yet.
