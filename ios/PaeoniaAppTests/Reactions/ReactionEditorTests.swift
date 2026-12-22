@@ -93,4 +93,30 @@ struct ReactionEditorTests {
         editor.settle(userID: me) { _ in [EmojiReaction(userID: me, emoji: "❤️")] }
         #expect(editor.pending.isEmpty)
     }
+
+    @Test func aRefreshBeforeTheFirstSendFinishesCannotCancelATakeback() async throws {
+        let editor = makeEditor()
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        var remote: String?
+        let first = Task {
+            await editor.toggle("❤️", on: target, saved: [], userID: me) { choice in
+                remote = choice
+                for await _ in gate.stream {}
+            }
+        }
+        try #require(await waitForMain { remote == "❤️" })
+        let removal = Task {
+            await editor.toggle("❤️", on: target, saved: [], userID: me) { remote = $0 }
+        }
+        try #require(await waitForMain { editor.pending[target]?.emoji == nil })
+        // An unrelated update still shows the state from before the first tap.
+        editor.settle(userID: me) { _ in [EmojiReaction(userID: partner, emoji: "🥰")] }
+        gate.continuation.finish()
+        #expect(await first.value == nil)
+        #expect(await removal.value == nil)
+        #expect(remote == nil)
+        editor.settle(userID: me) { _ in [] }
+        #expect(editor.pending.isEmpty)
+    }
 }

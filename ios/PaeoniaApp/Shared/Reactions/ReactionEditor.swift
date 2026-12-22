@@ -15,6 +15,8 @@ final class ReactionEditor {
         let emoji: String?
         /// Tells this change apart from a later one on the same thing.
         let id = UUID()
+        /// False while an earlier change on the same thing is still going out.
+        fileprivate(set) var isSent = false
     }
 
     private(set) var pending: [ReactionTarget: Pending] = [:]
@@ -75,11 +77,12 @@ final class ReactionEditor {
         let task = Task { @MainActor in
             await previous?.value
             // Skip superseded taps: only the latest pending choice for this target needs to go out.
-            guard pending[target] == change else { return }
+            guard pending[target]?.id == change.id else { return }
+            pending[target]?.isSent = true
             do {
                 try await send(next)
             } catch {
-                if pending[target] == change { pending[target] = nil }
+                if pending[target]?.id == change.id { pending[target] = nil }
                 failure = PaeoniaFailure(error)
             }
         }
@@ -92,9 +95,10 @@ final class ReactionEditor {
     }
 
     /// Forgets the changes the saved reactions now show, once a read brings them. `saved`
-    /// returns the saved reactions on a target.
+    /// returns the saved reactions on a target. A change that has not gone out yet stays, because
+    /// a match then only shows the reaction from before it, and forgetting it would never send it.
     func settle(userID: UUID?, saved: (ReactionTarget) -> [EmojiReaction]) {
-        for (target, change) in pending {
+        for (target, change) in pending where change.isSent {
             let own = saved(target).first { $0.userID == userID }?.emoji
             if own == change.emoji { pending[target] = nil }
         }
