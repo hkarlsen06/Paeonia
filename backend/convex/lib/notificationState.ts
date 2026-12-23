@@ -87,7 +87,9 @@ export async function notificationStillWanted(
   if ((row.kind === "letter_arrived" || row.kind === "letter_opened") && typeof payload.letter_id === "string") {
     const letter = await getByUuid(ctx, "letters", payload.letter_id);
     if (!letter || letter.deleted_at !== undefined ||
-        (row.kind === "letter_arrived" && letter.state !== "delivered")) return { wanted: false, reason: "out_of_date" };
+        (row.kind === "letter_arrived" && (payload.for_later === true
+          ? letter.state !== "sealed" || letter.delivery_kind !== "open_when"
+          : letter.state !== "delivered"))) return { wanted: false, reason: "out_of_date" };
   }
   // A reaction its sender took back before the alert went out needs no alert.
   if (

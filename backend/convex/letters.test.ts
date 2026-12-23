@@ -1109,6 +1109,7 @@ describe("letters for the next meeting", () => {
     expect(await deliveryOptions(couple.first)).toEqual({
       partner_time_zone_id: "Europe/Oslo",
       partner_birthday: null,
+      takes_open_when: false,
       together_now: false,
       next_visit_start_date: null,
       next_visit_too_soon: false,

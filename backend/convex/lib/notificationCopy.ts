@@ -315,6 +315,9 @@ export function notificationAlertBody(
     case "story_posted":
       return nb ? "Den ligger i Oss-fanen i 24 timer." : "It's in the Us tab for 24 hours.";
     case "letter_arrived":
+      if (payload.for_later === true) {
+        return nb ? "Det ligger i Oss-fanen til du trenger det." : "It's in the Us tab for when you need it.";
+      }
       return nb ? "Åpne det i Oss-fanen." : "Open it in the Us tab.";
     case "letter_opened":
       return nb ? "Se det blant brevene du har sendt." : "See it in the letters you sent.";
@@ -549,6 +552,9 @@ export async function notificationAlertTitle(
     case "story_posted":
       return nb ? `${name} delte en story` : `${name} shared a story`;
     case "letter_arrived":
+      if (payload.for_later === true) {
+        return nb ? `${name} skrev et brev du kan spare på` : `${name} wrote you a letter to keep for later`;
+      }
       return nb ? `${name} sendte deg et brev` : `${name} sent you a letter`;
     case "letter_opened":
       return nb ? `${name} åpnet brevet ditt` : `${name} opened your letter`;

@@ -1165,6 +1165,9 @@ export default defineSchema({
     recipient_user_id: uuid,
     // The sealed letter text (`letter_body`).
     body: v.optional(v.string()),
+    // What stands on the envelope of an `open_when` letter (`letter_occasion`), sealed for both
+    // partners because the recipient reads it before they open the letter.
+    occasion: optString,
     media_asset_id: optUuid,
     delivery_kind: literals(...LETTER_DELIVERY_KINDS),
     deliver_at: optTs,
@@ -2054,6 +2057,8 @@ export default defineSchema({
     locale: optString,
     time_zone_id: optString,
     app_version: optString,
+    // The app on this device shows `open_when` letters. Missing from every app before 1.0.2.
+    takes_open_when: v.optional(v.boolean()),
     // The PushKit token that rings this phone for a call (`push:send_call_ring`).
     voip_push_token: optString,
     last_seen_at: ts,

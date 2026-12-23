@@ -23,7 +23,7 @@ const links = [
 function validValue(key: string, value: unknown): boolean {
   if (value == null) return true;
   if (typeof value === "boolean") {
-    return ["at_time", "video", "partner_checked_in", "contribution_needed", "own_subscription", "partner_answered"]
+    return ["at_time", "video", "partner_checked_in", "contribution_needed", "own_subscription", "partner_answered", "for_later"]
       .includes(key);
   }
   if (typeof value === "number") {

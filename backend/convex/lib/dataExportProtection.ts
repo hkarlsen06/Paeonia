@@ -80,7 +80,7 @@ const sealed: Record<string, Record<string, string>> = {
     sealed_partner_choice: "daily_partner", media_accessibility_text: "media_description",
   },
   first_day_drafts: { "answer.body": "first_day_answer" },
-  letters: { body: "letter_body", sealed_template: "letter_template" },
+  letters: { body: "letter_body", sealed_template: "letter_template", occasion: "letter_occasion" },
   couple_notes: { text: "note" },
   stories: { caption: "story_caption" },
   countdowns: { title: "countdown_title" },
@@ -302,6 +302,12 @@ export function protectExportRow(table: string, row: Row, userId: string, scope:
     if (target[name] === undefined || eligibleEnvelope(target[name], userId, kind, scope, row, target)) continue;
     delete target[name];
     missing.push(path);
+  }
+  // Apps before 1.0.2 stop the whole download at a sealed value they don't know, so this one travels
+  // without the prefix that marks it as sealed. A newer app puts the prefix back and reads it.
+  if (table === "letters" && typeof row.occasion === "string") {
+    row.locked_occasion = row.occasion.slice("p1.".length);
+    delete row.occasion;
   }
   if (table === "story_chain_stories" && Array.isArray(row.lines)) {
     for (const line of row.lines) {

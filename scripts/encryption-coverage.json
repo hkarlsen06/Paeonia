@@ -77,7 +77,7 @@
         "export": "own:user_id hide:push_failures,push_token,push_token_hash,voip_push_token",
         "secret": ["push_token", "push_token_hash", "voip_push_token?"],
         "metadata": [
-          "id", "user_id", "platform:literal", "apns_environment:literal", "locale?", "time_zone_id?", "app_version?",
+          "id", "user_id", "platform:literal", "apns_environment:literal", "locale?", "time_zone_id?", "app_version?", "takes_open_when?:boolean",
           "last_seen_at", "revision:number", "created_at", "updated_at", "disabled_at?", "push_failures?:number"
         ]
       },
@@ -240,6 +240,7 @@
       "letters": {
         "export": "yours:author_user_id select hide:delivery_job_id",
         "gated": ["body?", "sealed_template?"],
+        "shared": ["occasion?"],
         "schedule": ["deliver_at?", "waits_since"],
         "secret": ["delivery_job_id?:id(_scheduled_functions)", "moderated_by?", "moderation_report_id?"],
         "metadata": [
@@ -1829,7 +1830,7 @@
       "secret": ["p_push_token:null|string", "p_voip_push_token:null|string"],
       "metadata": [
         "p_platform:null|string", "p_apns_environment:null|string", "p_locale?:null|string",
-        "p_time_zone_id?:null|string", "p_app_version?:null|string"
+        "p_time_zone_id?:null|string", "p_app_version?:null|string", "p_open_when?:boolean"
       ]
     },
     "identity.request_account_deletion": {"kind": "mutation"},
@@ -1854,30 +1855,32 @@
     "letters.delete_letter": {
       "kind": "mutation",
       "metadata": [
-        "p_letter_id", "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at"
+        "p_letter_id", "p_unsend?:boolean", "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at"
       ]
     },
     "letters.edit_letter": {
       "kind": "mutation",
       "gated": ["p_template_key", "p_body"],
+      "shared": ["p_occasion?"],
       "proof": ["p_reader?", "p_delivery_proof?"],
       "schedule": ["p_delivery_kind", "p_deliver_at?:null|string"],
       "metadata": [
-        "p_letter_id", "p_media_asset_id?:null|string", "p_client_operation_id", "p_client_id",
+        "p_letter_id", "p_open_when?:boolean", "p_media_asset_id?:null|string", "p_client_operation_id", "p_client_id",
         "p_client_sequence:number", "p_local_created_at"
       ]
     },
     "letters.get_letter_delivery_options": {"kind": "query", "metadata": ["p_now"]},
-    "letters.get_letters": {"kind": "query", "proof": ["p_reader?"]},
-    "letters.get_older_letters": {"kind": "query", "proof": ["p_reader?"], "metadata": ["p_list", "p_before_at", "p_before_id", "p_limit:number"]},
-    "letters.open_letter": {"kind": "mutation", "proof": ["p_reader?"], "metadata": ["p_letter_id"]},
+    "letters.get_letters": {"kind": "query", "proof": ["p_reader?"], "metadata": ["p_open_when?:boolean"]},
+    "letters.get_older_letters": {"kind": "query", "proof": ["p_reader?"], "metadata": ["p_list", "p_before_at", "p_before_id", "p_limit:number", "p_open_when?:boolean"]},
+    "letters.open_letter": {"kind": "mutation", "proof": ["p_reader?"], "metadata": ["p_letter_id", "p_open_when?:boolean"]},
     "letters.send_letter": {
       "kind": "mutation",
       "gated": ["p_template_key", "p_body"],
+      "shared": ["p_occasion?"],
       "proof": ["p_reader?", "p_delivery_proof?"],
       "schedule": ["p_delivery_kind", "p_deliver_at?:null|string"],
       "metadata": [
-        "p_letter_id", "p_media_asset_id?:null|string", "p_client_operation_id", "p_client_id",
+        "p_letter_id", "p_open_when?:boolean", "p_media_asset_id?:null|string", "p_client_operation_id", "p_client_id",
         "p_client_sequence:number", "p_local_created_at"
       ]
     },

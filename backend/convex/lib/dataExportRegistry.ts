@@ -598,8 +598,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   letters: yours("by_couple_id_created_at", "author_user_id", {
     group: "letters",
     about: {
-      en: "The letters you wrote: the words, the template, when each one arrived and when it was opened. A letter set to arrive in your partner's morning or when you next meet has no arrival time, because that time is on your partner's clock. The images are in the files folder. Letters your partner wrote to you are not included.",
-      nb: "Brevene du skrev: teksten, malen, når hvert brev kom fram og når det ble åpnet. Et brev som skulle komme fram om morgenen hos partneren din eller neste gang dere møtes, har ingen tid for når det kom fram, fordi den tiden følger partnerens klokke. Bildene ligger i mappen files. Brev partneren din skrev til deg er ikke med.",
+      en: "The letters you wrote: the words, the template, what stands on the envelope of a letter for later (`occasion`), when each one arrived and when it was opened. If you see `locked_occasion` instead, update Paeonia and download a new copy to read it. A letter set to arrive in your partner's morning or when you next meet has no arrival time, because that time is on your partner's clock. The images are in the files folder. Letters your partner wrote to you are not included.",
+      nb: "Brevene du skrev: teksten, malen, det som står på konvolutten til et brev for senere (`occasion`), når hvert brev kom fram og når det ble åpnet. Ser du `locked_occasion` i stedet, kan du oppdatere Paeonia og laste ned en ny kopi for å lese det. Et brev som skulle komme fram om morgenen hos partneren din eller neste gang dere møtes, har ingen tid for når det kom fram, fordi den tiden følger partnerens klokke. Bildene ligger i mappen files. Brev partneren din skrev til deg er ikke med.",
     },
     hide: ["delivery_job_id"],
     select: letterExport,

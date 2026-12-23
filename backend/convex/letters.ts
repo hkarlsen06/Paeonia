@@ -18,9 +18,11 @@ import {
   deliverAtFor,
   DUE_LETTER_PAGE,
   LETTER_DELIVERY_KINDS,
+  LETTER_OCCASION_BYTES,
   MAILBOX_FIRST_PAGE,
   MAX_LETTER_BODY_CODE_POINTS,
   MAX_LETTER_WAIT_MS,
+  MAX_LETTERS_FOR_LATER,
   MAX_OLDER_PAGE,
   MAX_WAITING_LETTERS,
   nextLetterState,
@@ -32,25 +34,35 @@ import {
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { requireMediaProtection } from "./lib/mediaEncryption";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
-import { enqueueLetterNotification } from "./lib/notifications";
+import { enqueueLetterNotification, listActiveUserDevices } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { resolveMemberStreakTimeZone } from "./lib/streakDeadlines";
 import { addDaysToDate, nowIso } from "./lib/time";
 import { isCoupleTogetherAt, todayOnStreakClock } from "./lib/together";
 import { openVisits } from "./lib/visits";
 
-/** Who reads a letter, and whether they may see times on their partner's clock. */
-type LetterViewer = { id: string; seesPartnerClock: boolean };
+/**
+ * Sent as true by every app that knows `open_when` letters. Apps before 1.0.2 fail to read a
+ * `delivery_kind` they don't know, and their whole mailbox with it, so without this flag no
+ * answer holds a sealed one or names the kind of an opened one, and none can be opened.
+ */
+const openWhenArg = { p_open_when: v.optional(v.boolean()) };
+
+/** Who reads a letter, whether they may see times on their partner's clock, and `openWhenArg`. */
+type LetterViewer = { id: string; seesPartnerClock: boolean; takesOpenWhen: boolean };
 
 /**
  * The caller as a letter reader. The partner's clock shows only while the partner shares their
  * location, read as the map reads it so a pause stays hidden, as `partner_time_zone_id` in
  * `get_letter_delivery_options` does.
  */
-async function letterViewer(ctx: ReaderCtx, coupleId: string, userId: string): Promise<LetterViewer> {
+async function letterViewer(
+  ctx: ReaderCtx, coupleId: string, userId: string, args: { p_open_when?: boolean },
+): Promise<LetterViewer> {
   const partnerId = await partnerOf(ctx, coupleId, userId);
   return {
     id: userId,
+    takesOpenWhen: args.p_open_when === true,
     seesPartnerClock: partnerId !== null && sharesLocationAsPartnerSees(await locationPreference(ctx, coupleId, partnerId)),
   };
 }
@@ -61,11 +73,20 @@ async function letterViewer(ctx: ReaderCtx, coupleId: string, userId: string): P
  * only as arrived, without its words, card, image or written time, until they open it. A morning
  * letter arrives at 08:00 on the recipient's clock and a letter for the next meeting on a visit's
  * evening on it, so the author gets neither time while the recipient's clock is hidden.
+ *
+ * A sealed `open_when` letter is the exception for its recipient: they get its envelope, which is
+ * who wrote it and what stands on it (`occasion`), with the revision that text is sealed for. An
+ * app that doesn't know these letters gets no sealed one, not even its author's, because saving a
+ * change from there would turn it into another kind. It shows an opened one as any opened letter.
  */
 function letterForViewer(row: Doc<"letters">, viewer: LetterViewer) {
   if (row.deleted_at !== undefined) return null;
   const isAuthor = row.author_user_id === viewer.id;
-  if (!isAuthor && (row.recipient_user_id !== viewer.id || row.state === "sealed" || row.moderation_status !== "visible")) {
+  const isOpenWhen = row.delivery_kind === "open_when";
+  const showsEnvelope = isOpenWhen && row.state === "sealed" && viewer.takesOpenWhen;
+  if (isOpenWhen && row.state === "sealed" && !showsEnvelope) return null;
+  if (!isAuthor && (row.recipient_user_id !== viewer.id || (row.state === "sealed" && !showsEnvelope) ||
+      row.moderation_status !== "visible")) {
     return null;
   }
   const showsContent = isAuthor || row.state === "opened";
@@ -74,11 +95,12 @@ function letterForViewer(row: Doc<"letters">, viewer: LetterViewer) {
     id: row.id,
     author_user_id: row.author_user_id,
     recipient_user_id: row.recipient_user_id,
-    ...(showsContent && row.content_revision ? { content_revision: row.content_revision } : {}),
+    ...((showsContent || showsEnvelope) && row.content_revision ? { content_revision: row.content_revision } : {}),
+    ...(isOpenWhen && viewer.takesOpenWhen && row.occasion ? { occasion: row.occasion } : {}),
     template_key: showsContent ? row.sealed_template ?? null : null,
     body: showsContent ? row.body ?? null : null,
     media_asset_id: showsContent ? row.media_asset_id ?? null : null,
-    delivery_kind: isAuthor ? row.delivery_kind : null,
+    delivery_kind: isOpenWhen ? (viewer.takesOpenWhen ? row.delivery_kind : null) : isAuthor ? row.delivery_kind : null,
     deliver_at: isAuthor && !hidesRecipientClock ? row.deliver_at ?? null : null,
     state: row.state,
     delivered_at: hidesRecipientClock ? null : row.delivered_at ?? null,
@@ -143,16 +165,27 @@ async function letterPage(
   return { letters: page, next_before };
 }
 
+/** The `open_when` letters `recipientId` hasn't opened, oldest first. */
+const lettersForLater = (ctx: ReaderCtx, coupleId: string, recipientId: string) =>
+  ctx.db
+    .query("letters")
+    .withIndex("by_couple_id_recipient_user_id_delivery_kind_state_deleted_at", (q) =>
+      q.eq("couple_id", coupleId).eq("recipient_user_id", recipientId).eq("delivery_kind", "open_when")
+        .eq("state", "sealed").eq("deleted_at", undefined))
+    .take(MAX_LETTERS_FOR_LATER);
+
 /**
  * The caller's Mail for the Us tab card, the badge and the top of the mailbox. It holds the
  * letters that arrived and wait to be opened (oldest first, at most 50), and the newest page of
  * the received and the sent list. `get_older_letters` reads further back. It reads no clock and no
  * device. A letter appears for the recipient when it is delivered, and a sealed letter is outside
- * every range the recipient reads. Fails with `42501` without an entitled couple.
+ * every range the recipient reads, except that an app that asks with `p_open_when` also gets the
+ * envelopes of the `open_when` letters they haven't opened (`for_later`, oldest first). Fails with
+ * `42501` without an entitled couple.
  */
 export const get_letters = readerQuery("letters:get_letters", {
-  args: {},
-  handler: async (ctx) => {
+  args: openWhenArg,
+  handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const waiting = await ctx.db
@@ -160,8 +193,12 @@ export const get_letters = readerQuery("letters:get_letters", {
       .withIndex("by_couple_id_recipient_user_id_deleted_at_state_delivered_at", (q) =>
         q.eq("couple_id", coupleId).eq("recipient_user_id", userId).eq("deleted_at", undefined).eq("state", "delivered"))
       .take(MAX_WAITING_LETTERS);
-    const viewer = await letterViewer(ctx, coupleId, userId);
+    const viewer = await letterViewer(ctx, coupleId, userId, args);
+    const forLater = viewer.takesOpenWhen
+      ? await lettersForLater(ctx, coupleId, userId)
+      : null;
     return {
+      ...(forLater ? { for_later: forLater.flatMap((row) => letterForViewer(row, viewer) ?? []) } : {}),
       waiting: waiting.flatMap((row) => letterForViewer(row, viewer) ?? []),
       received: await letterPage(ctx, coupleId, viewer, "received", null, MAILBOX_FIRST_PAGE),
       sent: await letterPage(ctx, coupleId, viewer, "sent", null, MAILBOX_FIRST_PAGE),
@@ -175,14 +212,14 @@ export const get_letters = readerQuery("letters:get_letters", {
  * shape of a `get_letters` list. Fails with `42501` without an entitled couple.
  */
 export const get_older_letters = readerQuery("letters:get_older_letters", {
-  args: { p_list: v.string(), p_before_at: v.string(), p_before_id: v.string(), p_limit: v.number() },
+  args: { p_list: v.string(), p_before_at: v.string(), p_before_id: v.string(), p_limit: v.number(), ...openWhenArg },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     if (args.p_list !== "received" && args.p_list !== "sent") return fail("23514", "mailbox list is not supported");
     if (!Number.isFinite(args.p_limit) || args.p_limit < 1) return fail("23514", "limit must be 1 or more");
     const before = { at: timestampArg(args.p_before_at), id: uuidArg(args.p_before_id) };
-    const viewer = await letterViewer(ctx, coupleId, userId);
+    const viewer = await letterViewer(ctx, coupleId, userId, args);
     return await letterPage(ctx, coupleId, viewer, args.p_list, before, Math.min(Math.floor(args.p_limit), MAX_OLDER_PAGE));
   },
 });
@@ -221,6 +258,33 @@ const offersMeetingLetter = (options: Awaited<ReturnType<typeof meetingOptions>>
   !options.together_now && (options.next_visit_start_date !== null || options.both_share_location);
 
 /**
+ * Whether an `open_when` envelope would show on one of `userId`'s devices. Signing out turns a
+ * device off, so without an active one the device seen last answers. Someone without any device
+ * can't be told apart from someone who updated, so they count as yes.
+ */
+async function takesOpenWhen(ctx: ReaderCtx, userId: string): Promise<boolean> {
+  const active = await listActiveUserDevices(ctx, userId);
+  if (active.length > 0) return active.some((device) => device.takes_open_when === true);
+  const off = await ctx.db
+    .query("user_devices")
+    .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", userId).gt("disabled_at", ""))
+    .collect();
+  const last = off.reduce<Doc<"user_devices"> | null>(
+    (latest, device) => (latest === null || device.last_seen_at > latest.last_seen_at ? device : latest), null);
+  return last === null || last.takes_open_when === true;
+}
+
+/** Fails unless `recipientId` can be given one more `open_when` letter and would see its envelope. */
+async function assertTakesOneForLater(ctx: ReaderCtx, coupleId: string, recipientId: string) {
+  if (!(await takesOpenWhen(ctx, recipientId))) {
+    return fail("55000", "the partner's app does not show letters for later yet");
+  }
+  if ((await lettersForLater(ctx, coupleId, recipientId)).length >= MAX_LETTERS_FOR_LATER) {
+    return fail("54000", "too many letters for later are waiting");
+  }
+}
+
+/**
  * What the composer's delivery step needs at `p_now`, the phone's time, read once when it opens.
  * `partner_time_zone_id` is the zone the partner's morning letters follow, null without a
  * partner and while the partner does not share their location, since a time zone says roughly
@@ -230,7 +294,8 @@ const offersMeetingLetter = (options: Awaited<ReturnType<typeof meetingOptions>>
  * on, null when nobody saved it. `together_now`,
  * `next_visit_start_date`, `next_visit_too_soon` and `both_share_location` say whether a letter
  * for the next meeting can be sent (`offersMeetingLetter`) and how it would arrive
- * (`meetingOptions`). Fails with `42501` without an entitled couple.
+ * (`meetingOptions`). `takes_open_when` is false while the partner's app is too old to show an
+ * `open_when` envelope. Fails with `42501` without an entitled couple.
  */
 export const get_letter_delivery_options = query({
   args: { p_now: v.string() },
@@ -250,6 +315,7 @@ export const get_letter_delivery_options = query({
       partner_time_zone_id:
         partner !== undefined && sharesLocationAsPartnerSees(partnerSharing) ? await resolveMemberStreakTimeZone(ctx, partner.user_id) : null,
       partner_birthday: partner?.birthday ?? null,
+      takes_open_when: partner !== undefined && (await takesOpenWhen(ctx, partner.user_id)),
       ...(await meetingOptions(ctx, coupleId, partner?.user_id ?? null, now)),
     };
   },
@@ -263,6 +329,8 @@ function parseDelivery(kind: string, deliverAt: string | null | undefined, nowMs
       return { kind: "morning" };
     case "together":
       return { kind: "together" };
+    case "open_when":
+      return { kind: "open_when" };
     case "at": {
       const at = optionalTimestampArg(deliverAt) ?? fail("23514", "a letter for a set time needs the time");
       if (Date.parse(at) > nowMs + MAX_LETTER_WAIT_MS) fail("23514", "a letter can wait at most a year");
@@ -299,6 +367,9 @@ const letterWriteArgs = {
   p_delivery_kind: v.string(),
   p_deliver_at: v.optional(v.union(v.null(), v.string())),
   p_delivery_proof: v.optional(v.string()),
+  // What stands on the envelope of an `open_when` letter, and only of one.
+  p_occasion: v.optional(v.string()),
+  ...openWhenArg,
   ...clientOperationArgs,
 };
 
@@ -310,18 +381,24 @@ async function letterWrite(ctx: ReaderCtx, userId: string, action: "send" | "edi
   const delivery = parseDelivery(args.p_delivery_kind, args.p_deliver_at, nowMs);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
   const revision = uuidArg(args.p_client_operation_id);
-  if (!args.p_delivery_proof || (delivery.kind !== "at" && args.p_deliver_at != null)) return refuseEncryption();
+  if (!args.p_delivery_proof || (delivery.kind !== "at" && args.p_deliver_at != null) ||
+      (delivery.kind === "open_when") !== (args.p_occasion !== undefined)) return refuseEncryption();
   const expected = { userId, coupleId, object: letterId, revision, audience: "g" as const };
   const when = delivery.kind === "at" ? Date.parse(delivery.at) : "-";
   const intent = [letterId, action, delivery.kind, when, assetId ?? "-"].join(":");
-  const [body, card, proof] = await Promise.all([
+  const [body, card, proof, occasion] = await Promise.all([
     requireSealed(ctx, args.p_body, { ...expected, kind: "letter_body", maxBytes: MAX_LETTER_BODY_CODE_POINTS * 4 }),
     requireSealed(ctx, args.p_template_key, { ...expected, kind: "letter_template", maxBytes: 16 }),
     requireSealed(ctx, args.p_delivery_proof, { ...expected, kind: "letter_delivery", object: intent, maxBytes: 1 }),
+    // Both partners read the envelope from the start, so it is shared and not withheld like the rest.
+    args.p_occasion === undefined ? null : requireSealed(ctx, args.p_occasion, {
+      ...expected, kind: "letter_occasion", audience: "s", maxBytes: LETTER_OCCASION_BYTES,
+    }),
   ]);
   // All cards occupy the same number of bytes so their lengths don't identify the template.
   if (!body.size || card.size !== 16 || proof.size !== 1 ||
-      body.device !== card.device || body.device !== proof.device) return refuseEncryption();
+      body.device !== card.device || body.device !== proof.device ||
+      (occasion !== null && (occasion.size !== LETTER_OCCASION_BYTES || occasion.device !== body.device))) return refuseEncryption();
   const content = {
     sealed_template: args.p_template_key,
     body: args.p_body,
@@ -333,9 +410,11 @@ async function letterWrite(ctx: ReaderCtx, userId: string, action: "send" | "edi
     request: {
       kind, couple_id: coupleId, id: letterId, ...content, media_asset_id: assetId ?? null, delivery,
       delivery_proof: args.p_delivery_proof,
+      ...(args.p_occasion === undefined ? {} : { occasion: args.p_occasion }),
     },
   });
-  return { coupleId, letterId, assetId, nowMs, delivery, content, input };
+  // An edit to another kind takes the envelope's text away.
+  return { coupleId, letterId, assetId, nowMs, delivery, content: { ...content, occasion: args.p_occasion }, input };
 }
 
 /**
@@ -415,7 +494,10 @@ async function deliverVisitLetters(ctx: WriterCtx, visit: Doc<"visits">, now: st
  * stays sealed until then, and `deliver_letter` runs at that time. A letter for the next meeting
  * arrives when the caller's phone shows the partners together (`location.ts`), or at 20:00 on the
  * partner's clock on the first day of a planned visit (`sweep_letters_for_visits`). It fails with
- * `55000` when the composer would not offer it now (`offersMeetingLetter`). The optional image is a
+ * `55000` when the composer would not offer it now (`offersMeetingLetter`). An `open_when` letter
+ * shows its envelope at once and stays sealed until the partner opens it, and fails with `55000`
+ * while the partner's app is too old to show it, and with `54000` while
+ * `MAX_LETTERS_FOR_LATER` of them wait. The optional image is a
  * `letter_image` upload reserved for this letter. Returns the letter as its author sees it now, or
  * null when the author deleted it since.
  */
@@ -439,6 +521,7 @@ export const send_letter = readerMutation("letters:send_letter", {
       if (delivery.kind === "together" && !offersMeetingLetter(await meetingOptions(ctx, coupleId, recipientId, new Date(nowMs).toISOString()))) {
         return fail("55000", "a letter for the next meeting needs a visit ahead or both sharing location, while apart");
       }
+      if (delivery.kind === "open_when") await assertTakesOneForLater(ctx, coupleId, recipientId);
 
       if (assetId !== undefined) await assertLetterImage(ctx, assetId, userId, coupleId, letterId);
 
@@ -458,6 +541,7 @@ export const send_letter = readerMutation("letters:send_letter", {
         moderation_status: "visible",
         created_at: sentAt,
       });
+      if (delivery.kind === "open_when") await ctx.scheduler.runAfter(0, internal.letters.notify_letter_arrived, { letter_id: letterId });
       if (deliverAt === null) return null;
       if (Date.parse(deliverAt) <= nowMs) {
         await deliverLetter(ctx, (await ctx.db.get(docId))!);
@@ -468,7 +552,7 @@ export const send_letter = readerMutation("letters:send_letter", {
     });
     // Read after the operation, so a replay returns the letter as it is now.
     const letter = await getByUuid(ctx, "letters", letterId);
-    return letter && letter.couple_id === coupleId ? letterForViewer(letter, await letterViewer(ctx, coupleId, userId)) : null;
+    return letter && letter.couple_id === coupleId ? letterForViewer(letter, await letterViewer(ctx, coupleId, userId, args)) : null;
   },
 });
 
@@ -518,7 +602,8 @@ export const deliver_meeting_letters = internalMutation({
  * Changes the sealed letter `p_letter_id` that the caller wrote. It takes the card, the note, the
  * image and the delivery as `send_letter` does, and replaces all of them, so the last change saved
  * wins. The partner can tell nothing until the letter arrives: a sealed letter is outside every
- * range they read. A replaced or removed image is queued for deletion. Moving a letter to the next
+ * range they read. Only the envelope of an `open_when` letter shows before, so they see its text
+ * change, and see it go when the letter gets another delivery. A replaced or removed image is queued for deletion. Moving a letter to the next
  * meeting needs what `send_letter` needs (`55000` otherwise), and it then waits from now, so a visit
  * whose evening has passed does not bring it on. A change that keeps "in the morning" keeps the
  * morning it was set for, so it arrives at once when that morning came before its job ran. A letter that arrived fails with `40001`, a
@@ -543,6 +628,8 @@ export const edit_letter = readerMutation("letters:edit_letter", {
       if (startsWaiting && !offersMeetingLetter(await meetingOptions(ctx, coupleId, letter.recipient_user_id, now))) {
         return fail("55000", "a letter for the next meeting needs a visit ahead or both sharing location, while apart");
       }
+      const showsEnvelope = delivery.kind === "open_when" && letter.delivery_kind !== "open_when";
+      if (showsEnvelope) await assertTakesOneForLater(ctx, coupleId, letter.recipient_user_id);
       if (assetId !== undefined) {
         await assertLetterImage(ctx, assetId, userId, coupleId, letterId);
       }
@@ -560,7 +647,8 @@ export const edit_letter = readerMutation("letters:edit_letter", {
       });
       if (letter.media_asset_id !== assetId) await queueOrphanedMediaAssetForDelete(ctx, letter.media_asset_id);
       if (deliverAt !== letter.deliver_at) await cancelDelivery(ctx, letter);
-      // A letter for the next meeting has no time. The meeting paths read only `together` letters.
+      if (showsEnvelope) await ctx.scheduler.runAfter(0, internal.letters.notify_letter_arrived, { letter_id: letterId });
+      // A letter for the next meeting or a moment has no time. The meeting paths read only `together` letters.
       if (deliverAt === null) return null;
       if (Date.parse(deliverAt) <= nowMs) {
         await deliverLetter(ctx, (await ctx.db.get(letter._id))!);
@@ -570,7 +658,7 @@ export const edit_letter = readerMutation("letters:edit_letter", {
       return null;
     });
     const letter = await getByUuid(ctx, "letters", letterId);
-    return letter && letter.couple_id === coupleId ? letterForViewer(letter, await letterViewer(ctx, coupleId, userId)) : null;
+    return letter && letter.couple_id === coupleId ? letterForViewer(letter, await letterViewer(ctx, coupleId, userId, args)) : null;
   },
 });
 
@@ -633,12 +721,17 @@ export const sweep_letters_for_visits = internalMutation({
   },
 });
 
-/** Tells the recipient that the letter `letter_id` arrived, unless it was deleted or the couple ended since. */
+/**
+ * Tells the recipient that the letter `letter_id` arrived, or that the envelope of an `open_when`
+ * letter did, unless it was deleted or opened or the couple ended since.
+ */
 export const notify_letter_arrived = internalMutation({
   args: { letter_id: v.string() },
   handler: async (ctx, args) => {
     const letter = await getByUuid(ctx, "letters", args.letter_id);
-    if (!letter || letter.deleted_at !== undefined || letter.state !== "delivered" || !(await bothStillTogether(ctx, letter))) {
+    const showsEnvelope = letter?.state === "sealed" && letter.delivery_kind === "open_when";
+    if (!letter || letter.deleted_at !== undefined || !(showsEnvelope || letter.state === "delivered") ||
+        !(await bothStillTogether(ctx, letter))) {
       return null;
     }
     await enqueueLetterNotification(ctx, letter, "letter_arrived");
@@ -649,10 +742,11 @@ export const notify_letter_arrived = internalMutation({
 /**
  * Opens the letter `p_letter_id` that the caller received, and tells its author. Opening it again
  * changes nothing. Returns the whole letter. A letter its author deleted fails with `P0002`. A
- * sealed, hidden or someone else's letter fails with `42501`.
+ * sealed, hidden or someone else's letter fails with `42501`. An `open_when` letter arrives by
+ * being opened, and only an app that asks with `p_open_when` can do that.
  */
 export const open_letter = readerMutation("letters:open_letter", {
-  args: { p_letter_id: v.string() },
+  args: { p_letter_id: v.string(), ...openWhenArg },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const letterId = uuidArg(args.p_letter_id);
@@ -662,12 +756,15 @@ export const open_letter = readerMutation("letters:open_letter", {
       return fail("42501", "letter is not available");
     }
     if (!letter || letter.deleted_at !== undefined) return fail("P0002", "letter was deleted");
-    const viewer = await letterViewer(ctx, coupleId, userId);
+    const viewer = await letterViewer(ctx, coupleId, userId, args);
     if (letterForViewer(letter, viewer) === null) return fail("42501", "letter is not available");
-    const state = nextLetterState(letter.state, "open");
+    // The recipient sees a sealed letter only when it is an `open_when` one.
+    const arrives = letter.state === "sealed";
+    const state = nextLetterState(letter.state, arrives ? "open_when" : "open");
     if (state === null) return letterForViewer(letter, viewer);
-    const opened = { ...letter, state, opened_at: nowIso() };
-    await ctx.db.patch(letter._id, { state, opened_at: opened.opened_at });
+    const now = nowIso();
+    const opened = { ...letter, state, opened_at: now, ...(arrives ? { delivered_at: now } : {}) };
+    await ctx.db.patch(letter._id, { state, opened_at: now, delivered_at: opened.delivered_at });
     await enqueueLetterNotification(ctx, opened, "letter_opened");
     return letterForViewer(opened, viewer);
   },
@@ -679,9 +776,13 @@ export const open_letter = readerMutation("letters:open_letter", {
  * arrives. The row stays as a tombstone without its card, words or image, and the image is queued
  * for deletion. A report keeps what it showed in its snapshot. A missing or already deleted letter
  * of the caller's is fine.
+ *
+ * `p_unsend` says the author was told that the partner never gets the letter, so it fails with
+ * `40001` once the letter arrived. Apps before 1.0.2 don't send it. There a delete of an arrived
+ * letter looks the same whether the author meant to unsend it or to delete it for both.
  */
 export const delete_letter = mutation({
-  args: { p_letter_id: v.string(), ...clientOperationArgs },
+  args: { p_letter_id: v.string(), p_unsend: v.optional(v.boolean()), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const letterId = uuidArg(args.p_letter_id);
@@ -690,7 +791,7 @@ export const delete_letter = mutation({
     const input = toClientOperation(args, {
       kind: "delete_letter",
       scope: `letter:${letterId}`,
-      request: { kind: "delete_letter", couple_id: coupleId, id: letterId },
+      request: { kind: "delete_letter", couple_id: coupleId, id: letterId, ...(args.p_unsend ? { unsend: true } : {}) },
     });
     await runClientOperation(ctx, userId, input, async () => {
       const existing = await getByUuid(ctx, "letters", letterId);
@@ -698,10 +799,11 @@ export const delete_letter = mutation({
         return fail("42501", "only the author can delete a letter");
       }
       if (!existing || existing.deleted_at !== undefined) return null;
+      if (args.p_unsend && existing.state !== "sealed") return fail("40001", "letter already arrived");
       await cancelDelivery(ctx, existing);
       await ctx.db.patch(existing._id, {
         deleted_at: nowIso(), sealed_template: undefined,
-        body: undefined, content_revision: undefined, media_asset_id: undefined,
+        body: undefined, occasion: undefined, content_revision: undefined, media_asset_id: undefined,
       });
       // After the patch above, so the image no longer counts as shown by this letter.
       await queueOrphanedMediaAssetForDelete(ctx, existing.media_asset_id);

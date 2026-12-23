@@ -97,7 +97,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   ],
   badge_update: ["type"],
   data_export_ready: ["type", "route", "deeplink", "export_id"],
-  letter_arrived: ["type", "couple_id", "actor_user_id", "route", "deeplink", "letter_id"],
+  // `for_later` marks an `open_when` letter, whose envelope came but which waits for its moment.
+  letter_arrived: ["type", "couple_id", "actor_user_id", "route", "deeplink", "letter_id", "for_later"],
   letter_opened: ["type", "couple_id", "actor_user_id", "route", "deeplink", "letter_id"],
 } as const satisfies Record<string, readonly string[]>;
 export type NotificationKind = keyof typeof NOTIFICATION_PAYLOAD_FIELDS;
@@ -302,7 +303,7 @@ export function reactionPreferenceAllows(targetKind: unknown, preference: Doc<"n
 
 /** Active (not disabled) push devices of a user. */
 export async function listActiveUserDevices(
-  ctx: WriterCtx,
+  ctx: ReaderCtx,
   userId: string,
 ): Promise<Doc<"user_devices">[]> {
   return await ctx.db
@@ -327,6 +328,8 @@ export async function enqueueNotificationForUser(
     apns_push_type?: "alert" | "background";
     apns_collapse_id?: string | null;
     scheduled_for?: string | null;
+    /** Leaves out the devices whose app cannot show what the push is about. */
+    reaches?: (device: Doc<"user_devices">) => boolean;
   },
 ): Promise<number> {
   if (!args.recipient_user_id) {
@@ -354,7 +357,7 @@ export async function enqueueNotificationForUser(
 
   let queued = 0;
   for (const device of await listActiveUserDevices(ctx, args.recipient_user_id)) {
-    if (!preferenceAllows(kind, pushType, preference, args.payload)) {
+    if (args.reaches?.(device) === false || !preferenceAllows(kind, pushType, preference, args.payload)) {
       continue;
     }
     const inserted = await insertNotificationOutbox(ctx, {
@@ -670,7 +673,8 @@ export async function enqueueStoryPostedNotification(ctx: WriterCtx, story: Doc<
 
 /**
  * Queues the push about a letter: `letter_arrived` to the recipient when it is delivered, and
- * `letter_opened` to the author when the recipient opens it. The payload never holds the letter's words.
+ * `letter_opened` to the author when the recipient opens it. The payload never holds the letter's words,
+ * nor what stands on an `open_when` envelope. Only the devices that show such an envelope hear of it.
  */
 export async function enqueueLetterNotification(
   ctx: WriterCtx,
@@ -680,6 +684,7 @@ export async function enqueueLetterNotification(
   const [recipient, actor] = kind === "letter_arrived"
     ? [letter.recipient_user_id, letter.author_user_id]
     : [letter.author_user_id, letter.recipient_user_id];
+  const forLater = kind === "letter_arrived" && letter.state === "sealed";
   await enqueueNotificationForUser(ctx, {
     recipient_user_id: recipient,
     kind,
@@ -690,8 +695,10 @@ export async function enqueueLetterNotification(
       actor_user_id: actor,
       route: "us",
       deeplink: letterDeepLink(letter.id),
+      ...(forLater ? { for_later: true } : {}),
     },
-    dedupe_key: `${kind}:${letter.id}`,
+    ...(forLater ? { reaches: (device) => device.takes_open_when === true } : {}),
+    dedupe_key: `${kind}:${letter.id}${forLater ? ":for_later" : ""}`,
     apns_push_type: "alert",
     apns_collapse_id: `letter:${letter.id}`,
     scheduled_for: nowIso(),

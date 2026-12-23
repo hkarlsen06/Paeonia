@@ -6,17 +6,20 @@ import { addDaysToDate, localDateOf, zonedLocalToUtcMs } from "./time";
 
 /**
  * When a letter arrives. A new kind joins this list and gets its case in `deliverAtFor`. A
- * `together` letter has no time: it waits for the partners' next meeting (`letters.ts`).
+ * `together` letter has no time: it waits for the partners' next meeting (`letters.ts`). An
+ * `open_when` letter has none either. Its recipient sees the envelope and opens it when the moment
+ * on it comes.
  */
-export const LETTER_DELIVERY_KINDS = ["now", "at", "morning", "together"] as const;
+export const LETTER_DELIVERY_KINDS = ["now", "at", "morning", "together", "open_when"] as const;
 export type LetterDeliveryKind = (typeof LETTER_DELIVERY_KINDS)[number];
 
 export const LETTER_STATES = ["sealed", "delivered", "opened"] as const;
 export type LetterState = (typeof LETTER_STATES)[number];
-export type LetterEvent = "deliver" | "open";
+/** `open_when` is the recipient opening an `open_when` letter, which arrives by being opened. */
+export type LetterEvent = "deliver" | "open" | "open_when";
 
 const TRANSITIONS: Record<LetterState, Partial<Record<LetterEvent, LetterState>>> = {
-  sealed: { deliver: "delivered" },
+  sealed: { deliver: "delivered", open_when: "opened" },
   delivered: { open: "opened" },
   opened: {},
 };
@@ -33,9 +36,13 @@ export function lettersEnabled(preference: Pick<Doc<"notification_preferences">,
 
 /** Letters count code points, so "❤️" is two, the heart and the sign that makes it red. */
 export const MAX_LETTER_BODY_CODE_POINTS = 2000;
+/** What stands on an `open_when` envelope is padded to this many bytes, so its length says nothing. */
+export const LETTER_OCCASION_BYTES = 256;
 
 /** The most letters waiting to be opened that a read returns or a badge counts. */
 export const MAX_WAITING_LETTERS = 50;
+/** The most `open_when` letters one person can have unopened. A read returns all of them, so none is out of reach. */
+export const MAX_LETTERS_FOR_LATER = 100;
 /** The newest letters of each mailbox list that `get_letters` returns. */
 export const MAILBOX_FIRST_PAGE = 25;
 /** The most letters one page of `get_older_letters` returns. */
@@ -85,11 +92,11 @@ export function visitLettersWrittenBefore(visit: Pick<Doc<"visits">, "start_date
   return letterTime < firstDayBegun ? letterTime : firstDayBegun;
 }
 
-export type LetterDelivery = { kind: "now" } | { kind: "at"; at: string } | { kind: "morning" } | { kind: "together" };
+export type LetterDelivery = { kind: "now" } | { kind: "at"; at: string } | { kind: "morning" } | { kind: "together" } | { kind: "open_when" };
 
 /**
  * The instant a letter arrives, worked out once when it is sent, or null for a letter that waits
- * for the next meeting. A set time that already passed, such as a send that waited offline,
+ * for the next meeting or for the moment on its envelope. A set time that already passed, such as a send that waited offline,
  * arrives at once.
  */
 export function deliverAtFor(delivery: LetterDelivery, nowMs: number, recipientTimeZone: string): string | null {
@@ -101,6 +108,7 @@ export function deliverAtFor(delivery: LetterDelivery, nowMs: number, recipientT
     case "morning":
       return nextLocalHour(nowMs, recipientTimeZone, MORNING_HOUR);
     case "together":
+    case "open_when":
       return null;
     default:
       return delivery satisfies never;

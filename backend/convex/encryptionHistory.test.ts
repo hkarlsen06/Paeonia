@@ -131,20 +131,8 @@ async function openWith(key: CryptoKey, envelope: string) {
   return new TextDecoder().decode(await decrypt(parts[12]!, content, "body"));
 }
 
-test("a phone its partner approved opens a letter written before the approval, and only once it arrives", async () => {
-  const { t, alice, bob, next, r, grant_id, page, period, coupleId } = await example();
-  const id = newUuid();
-  const arrives = new Date(Date.now() + 86_400_000).toISOString();
-  const write = op();
-  const revision = write.p_client_operation_id;
-  const seal = (kind: string, object: string, value: string) => signedItem(bob, period, kind, object, revision, value, "g");
-  await bob.as.mutation(api.letters.send_letter, {
-    ...write, p_letter_id: id, p_delivery_kind: "at", p_deliver_at: arrives,
-    p_template_key: await seal("letter_template", id, "miss_you".padEnd(16)),
-    p_body: await seal("letter_body", id, "written before the new phone"),
-    p_delivery_proof: await seal("letter_delivery", [id, "send", "at", Date.parse(arrives), "-"].join(":"), "1"),
-  });
-
+/** Bob approves Alice's new phone. Returns the keys the approval hands over and the new phone's proofs. */
+async function approveNewPhone({ alice, bob, next, r, grant_id, page, period, coupleId }: Awaited<ReturnType<typeof example>>) {
   // Bob's phone grants one key per envelope the server lists. The keys, not the envelopes, go to Alice.
   const granted = new Map<string, CryptoKey>();
   let cursor: string | null = null;
@@ -168,6 +156,25 @@ test("a phone its partner approved opens a letter written before the approval, a
     const proof = ["read1", alice.userId, next.account.archive_id, next.phone.device.id, coupleId, renewed.epoch.id, route].join(".");
     return `${proof}.${await next.phone.sign(proof)}`;
   };
+  return { granted, reader };
+}
+
+test("a phone its partner approved opens a letter written before the approval, and only once it arrives", async () => {
+  const couple = await example();
+  const { t, alice, bob, period } = couple;
+  const id = newUuid();
+  const arrives = new Date(Date.now() + 86_400_000).toISOString();
+  const write = op();
+  const revision = write.p_client_operation_id;
+  const seal = (kind: string, object: string, value: string) => signedItem(bob, period, kind, object, revision, value, "g");
+  await bob.as.mutation(api.letters.send_letter, {
+    ...write, p_letter_id: id, p_delivery_kind: "at", p_deliver_at: arrives,
+    p_template_key: await seal("letter_template", id, "miss_you".padEnd(16)),
+    p_body: await seal("letter_body", id, "written before the new phone"),
+    p_delivery_proof: await seal("letter_delivery", [id, "send", "at", Date.parse(arrives), "-"].join(":"), "1"),
+  });
+
+  const { granted, reader } = await approveNewPhone(couple);
   const inbox = async () => alice.as.query(api.letters.get_letters, { p_reader: await reader("letters:get_letters") });
   const open = async () => alice.as.mutation(api.letters.open_letter, { p_letter_id: id, p_reader: await reader("letters:open_letter") });
   expect(await inbox()).toMatchObject({ waiting: [], received: { letters: [] } });
@@ -180,6 +187,38 @@ test("a phone its partner approved opens a letter written before the approval, a
   await expect(alice.as.mutation(api.letters.open_letter, { p_letter_id: id })).rejects.toThrow(/42501/);
   const letter = await open();
   const key = granted.get(letter!.body!.split(".").slice(0, 10).join("."));
+  expect(key, "the approval holds the letter's key").toBeDefined();
+  expect(await openWith(key!, letter!.body!)).toBe("written before the new phone");
+});
+
+test("a phone its partner approved finds the envelopes kept for later, and opens one", async () => {
+  const couple = await example();
+  const { alice, bob, period } = couple;
+  const id = newUuid();
+  const write = op();
+  const seal = (kind: string, object: string, value: string, audience: "s" | "g" = "g") =>
+    signedItem(bob, period, kind, object, write.p_client_operation_id, value, audience);
+  await bob.as.mutation(api.letters.send_letter, {
+    ...write, p_letter_id: id, p_delivery_kind: "open_when", p_open_when: true,
+    p_template_key: await seal("letter_template", id, "miss_you".padEnd(16)),
+    p_body: await seal("letter_body", id, "written before the new phone"),
+    p_occasion: await seal("letter_occasion", id, "key:cant_sleep".padEnd(256), "s"),
+    p_delivery_proof: await seal("letter_delivery", [id, "send", "open_when", "-", "-"].join(":"), "1"),
+  });
+  const { granted, reader } = await approveNewPhone(couple);
+  const header = (envelope: string) => envelope.split(".").slice(0, 10).join(".");
+  const inbox = await alice.as.query(api.letters.get_letters, {
+    p_reader: await reader("letters:get_letters"), p_open_when: true,
+  });
+  expect(inbox.for_later).toMatchObject([{ id, state: "sealed", body: null, template_key: null }]);
+  // The couple's earlier shared key, which the approval hands over too, reads what stands on the envelope.
+  const occasion = inbox.for_later![0]!.occasion!;
+  expect(granted.has(header(occasion))).toBe(false);
+  expect((await openWith(await wrappingKey(period.sharedKey, header(occasion)), occasion)).trimEnd()).toBe("key:cant_sleep");
+  const letter = await alice.as.mutation(api.letters.open_letter, {
+    p_letter_id: id, p_reader: await reader("letters:open_letter"), p_open_when: true,
+  });
+  const key = granted.get(header(letter!.body!));
   expect(key, "the approval holds the letter's key").toBeDefined();
   expect(await openWith(key!, letter!.body!)).toBe("written before the new phone");
 });
