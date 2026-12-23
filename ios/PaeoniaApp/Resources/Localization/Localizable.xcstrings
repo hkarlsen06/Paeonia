@@ -18902,19 +18902,19 @@
       }
     },
     "encryption.history.factShared" : {
-      "comment" : "What approving a request for earlier history gives the partner.",
+      "comment" : "On the approval sheet, what approving the partner's new device or request for earlier history gives them. Letters this person wrote are included, but still open only once they arrive.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They get some shared history. Drafts stay private."
+            "value" : "They get some shared history and can open letters you’ve written when they arrive. Drafts stay private."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partneren får noe dere har delt. Utkast forblir private."
+            "value" : "Partneren får noe dere har delt, og kan åpne brev du har skrevet, når de kommer frem. Utkast forblir private."
           }
         }
       }
