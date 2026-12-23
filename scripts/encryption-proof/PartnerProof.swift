@@ -32,16 +32,23 @@ extension Proof {
         let eligible = Letter(p_letter_id: UUID(), p_expected_owner_id: sender.userID, p_expected_couple_id: couple, p_body: marker)
         let pending = Letter(p_letter_id: UUID(), p_expected_owner_id: sender.userID, p_expected_couple_id: couple,
                              p_body: "unopened-" + UUID().encryptionID)
-        let laterLetter = Letter(p_letter_id: UUID(), p_expected_owner_id: sender.userID, p_expected_couple_id: couple,
-                                 p_body: "still-unopened-" + UUID().encryptionID)
-        for letter in [eligible, pending, laterLetter] {
+        for letter in [eligible, pending] {
             let _: ReadLetter = try await alice.client.mutation("letters:send_letter", args: letter)
+        }
+        // Alice's phone lists what it hands over, so Bob's own letters stay out until she opens them.
+        let reply = Letter(p_letter_id: UUID(), p_expected_owner_id: lost.userID, p_expected_couple_id: couple,
+                           p_body: "reply-" + UUID().encryptionID)
+        let laterReply = Letter(p_letter_id: UUID(), p_expected_owner_id: lost.userID, p_expected_couple_id: couple,
+                                p_body: "unopened-reply-" + UUID().encryptionID)
+        for letter in [reply, laterReply] {
+            let _: ReadLetter = try await bob.client.mutation("letters:send_letter", args: letter)
         }
         let args = ["p_letter_id": eligible.p_letter_id.encryptionID]
         let before: ReadLetter = try await bob.client.mutation("letters:open_letter", args: args)
         try require(before.body == marker, "originally opened item")
-        let heldBack = try alice.client.encryption.sealText(pending.p_body, for: pending.binding)
-        let sealedLater = try alice.client.encryption.sealText(laterLetter.p_body, for: laterLetter.binding)
+        // The same header as the sent letter, so the same key opens it.
+        let sealedReply = try bob.client.encryption.sealText(reply.p_body, for: reply.binding)
+        let sealedLater = try bob.client.encryption.sealText(laterReply.p_body, for: laterReply.binding)
         let own = ContentBinding("draft", object: lost.userID.encryptionID, revision: UUID().encryptionID, audience: .personal)
         let localDraft = try bob.client.encryption.sealText("privately held", for: own)
         let store = UUID()
@@ -69,7 +76,7 @@ extension Proof {
         try require(current.deviceID != lost.deviceID && current.epochID != lost.epochID, "fresh epoch")
         let opened: ReadLetter = try await fresh.client.mutation("letters:open_letter", args: args)
         try require(opened.body == marker, "approved history")
-        for (value, binding) in [(localDraft, own), (heldBack, pending.binding)] {
+        for (value, binding) in [(localDraft, own), (sealedReply, reply.binding), (sealedLater, laterReply.binding)] {
             do {
                 _ = try fresh.client.encryption.open(value, for: binding)
                 throw Failure(check: "unreleased or private material was transferred")
@@ -82,16 +89,19 @@ extension Proof {
             _ = try bob.client.encryption.open(next, for: future)
             throw Failure(check: "old device access")
         } catch is ContentProtectionError {}
-        // A current account must make a separate request for a later release.
-        let newlyOpened = ["p_letter_id": pending.p_letter_id.encryptionID]
+        // The approval holds the key of a letter Alice wrote before it. Only the new installation may open it.
+        let unopened = ["p_letter_id": pending.p_letter_id.encryptionID]
         do {
-            let _: ReadLetter = try await bob.client.mutation("letters:open_letter", args: newlyOpened)
+            let _: ReadLetter = try await bob.client.mutation("letters:open_letter", args: unopened)
             throw Failure(check: "old installation opened another letter")
         } catch PaeoniaConvexError.server(code: "42501", message: _) {}
-        do {
-            let missing: ReadLetter = try await fresh.client.mutation("letters:open_letter", args: newlyOpened)
-            try require(missing.body == nil, "first approval exposed an unopened letter")
-        } catch ContentProtectionError.missingKey {}
+        let waited: ReadLetter = try await fresh.client.mutation("letters:open_letter", args: unopened)
+        try require(waited.body == pending.p_body, "letter written before the approval")
+        // A current account must make a separate request for a later release.
+        let answered: ReadLetter = try await alice.client.mutation(
+            "letters:open_letter", args: ["p_letter_id": reply.p_letter_id.encryptionID]
+        )
+        try require(answered.body == reply.p_body, "reply opened by the partner")
         guard case .request(let readCode, _, .history) = try await fresh.update(.request(.history)),
               let followup = try await alice.coordinator.resolve().state.requests.first(where: { $0.scope == .history })
         else { throw Failure(check: "history request from a verified installation") }
@@ -99,9 +109,9 @@ extension Proof {
         try await fresh.loseCompletion()
         try require(try await fresh.update() == .ready, "independent earlier history approval")
         try require(try fresh.client.encryption.requireIdentity() == current, "history changed current keys")
-        let reopened: ReadLetter = try await fresh.client.mutation("letters:open_letter", args: newlyOpened)
-        try require(reopened.body == pending.p_body, "released since first approval")
-        for (value, binding) in [(localDraft, own), (sealedLater, laterLetter.binding)] {
+        try require(try fresh.client.encryption.openText(sealedReply, for: reply.binding) == reply.p_body,
+                    "released since first approval")
+        for (value, binding) in [(localDraft, own), (sealedLater, laterReply.binding)] {
             do {
                 _ = try fresh.client.encryption.open(value, for: binding)
                 throw Failure(check: "history gave access beyond what has been shared")
@@ -112,9 +122,11 @@ extension Proof {
         try require(try await restored.update() == .ready, "approved pins on delayed cloud enable")
         let later: ReadLetter = try await restored.client.mutation("letters:open_letter", args: args)
         try require(later.body == marker, "durable approved history")
-        let extra: ReadLetter = try await restored.client.mutation("letters:open_letter", args: newlyOpened)
-        try require(extra.body == pending.p_body, "durable later approval")
-        print("Independent further approval added only a newly opened letter without replacing either identity")
-        print("Independent partner approval restored an opened letter, withheld an unopened one and a private draft, revoked the prior installation, then restored from the new simulated Keychain")
+        let extra: ReadLetter = try await restored.client.mutation("letters:open_letter", args: unopened)
+        try require(extra.body == pending.p_body, "durable unopened letter")
+        try require(try restored.client.encryption.openText(sealedReply, for: reply.binding) == reply.p_body,
+                    "durable later approval")
+        print("Independent further approval added only a letter the partner had since opened, without replacing either identity")
+        print("Independent partner approval restored an opened letter and one still unopened, withheld the person's own unopened letters and a private draft, revoked the prior installation, then restored from the new simulated Keychain")
     }
 }
