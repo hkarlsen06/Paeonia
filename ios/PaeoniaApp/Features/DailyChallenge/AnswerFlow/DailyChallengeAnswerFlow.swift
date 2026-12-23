@@ -49,23 +49,16 @@ struct DailyChallengeAnswerFlow: View {
     }
 
     var body: some View {
-        Group {
-            if let chat {
-                DailyAnswerFlowChat(
-                    chat: chat,
-                    viewModel: viewModel,
-                    submittedAnswer: submittedAnswer,
-                    privacySafetyService: privacySafetyService,
-                    privacyOperationProvider: privacyOperationProvider,
-                    onReportedAndLeft: onReportedAndLeft,
-                    onClose: dismiss,
-                    waitingContent: { answeringPresentation }
-                )
-                .transition(.opacity)
-            } else {
-                answeringPresentation
-            }
-        }
+        DailyAnswerFlowChat(
+            chat: chat,
+            viewModel: viewModel,
+            submittedAnswer: submittedAnswer,
+            privacySafetyService: privacySafetyService,
+            privacyOperationProvider: privacyOperationProvider,
+            onReportedAndLeft: onReportedAndLeft,
+            onClose: dismiss,
+            answerScreen: { answeringPresentation }
+        )
         .task(id: currentQuestion?.id) {
             guard let question = currentQuestion,
                   question.hasOwnAnswer || viewModel.isSending(question.id)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The question's chat inside an answer flow's cover, once the user has sent their
-/// answer: the question, both answers with the partner's lit up, and the composer. It
+/// An answer flow's cover: the answer screen, and once the user has sent their answer, the
+/// question's chat, with both answers, the partner's lit up, and the composer. The chat
 /// has its own navigation stack, a close button and the report screen. The daily flow
 /// (`DailyChallengeAnswerFlow`) and the topic flow (`DailyPartnerAnswerFlow`) both end
 /// here, so closing returns the user to the screen that opened the flow.
@@ -11,10 +11,13 @@ import SwiftUI
 /// fades into the chat while the question and the user's answer move into their bubbles
 /// (`DailyRevealMorph`), so the page never shifts as the partner's answer lands. A slow
 /// upload still opens the waiting page, which shows the user's answer until the reply
-/// unlocks. After the couple's day ends, today's snapshot can drop the exchange, so the
+/// unlocks. The answer screen is one view from the first letter to the chat. A second copy
+/// would leave the first at the keyboard's height, with black below it, while the chat is
+/// built. After the couple's day ends, today's snapshot can drop the exchange, so the
 /// chat keeps its own copy of the question instead of going back to the unanswered one.
-struct DailyAnswerFlowChat<WaitingContent: View>: View {
-    let chat: ThreadChatViewModel
+struct DailyAnswerFlowChat<AnswerScreen: View>: View {
+    /// Nil while the answer is being written and until its chat is ready.
+    let chat: ThreadChatViewModel?
     let viewModel: DailyChallengeViewModel
     var submittedAnswer: DailySendingPreview?
     var privacySafetyService: (any PrivacySafetyServicing)?
@@ -24,7 +27,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
     /// Moves on to the topic's next question. Nil for a daily question.
     var onNext: (() -> Void)?
 
-    @ViewBuilder var waitingContent: () -> WaitingContent
+    @ViewBuilder var answerScreen: () -> AnswerScreen
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var didWaitForReveal = false
@@ -41,14 +44,14 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
 
     /// The live copy of the chat's question, carrying the partner's reply once it unlocks.
     private var question: DailyChallengeQuestion? {
-        chat.question.map { viewModel.latestQuestion($0) }
+        chat?.question.map { viewModel.latestQuestion($0) }
     }
 
     var body: some View {
         // The fade carries its own timing, so the chat's first layout doesn't animate.
         ZStack {
-            if stage != .answerScreen {
-                conversation
+            if let chat, stage != .answerScreen {
+                conversation(chat)
                     .environment(\.dailyRevealMorph, isMorphRunning ? .init(morph: morph, side: .chat) : nil)
                     .animation(morph.phase == .moving ? DailyRevealMorph.animation : nil) { content in
                         content.opacity(stage == .morphing && morph.phase < .moving ? 0 : 1)
@@ -56,7 +59,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
                     .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
             }
             if stage != .chat {
-                waitingContent()
+                answerScreen()
                     .environment(\.dailyRevealMorph, .init(morph: morph, side: .answerScreen))
                     .animation(morph.phase == .moving ? DailyRevealMorph.animation : nil) { content in
                         content.opacity(morph.phase >= .moving ? 0 : 1)
@@ -69,9 +72,16 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
             await morph.play()
         }
         .onChange(of: question, initial: true) { _, question in
-            if let question { chat.refreshQuestion(question) }
+            if let question { chat?.refreshQuestion(question) }
+        }
+        // A refused answer goes back to the answer screen, and sending it again reveals afresh.
+        .onChange(of: chat == nil) { _, isGone in
+            guard isGone else { return }
+            morph = DailyRevealMorph()
+            didWaitForReveal = false
         }
         .task(id: partnerHasAnswered) {
+            guard let partnerHasAnswered else { return }
             // Keep the filled composer briefly while a quick answer uploads and unlocks
             // the partner's reply. On a slow connection, open the waiting conversation
             // after 2 seconds instead of leaving the Send spinner frozen.
@@ -96,10 +106,11 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
     }
 
     private var stage: Stage {
+        guard let chat else { return .answerScreen }
         if morph.hasLanded { return .chat }
         // Once the parts are placed the morph runs to the end.
         if morph.phase > .measuring { return .morphing }
-        if showsWaitingContent { return .answerScreen }
+        if chat.revealsPartnerAnswer, !didWaitForReveal, !isReadyToReveal(chat) { return .answerScreen }
         return chat.revealsPartnerAnswer && !didWaitForReveal && !reduceMotion ? .morphing : .chat
     }
 
@@ -107,16 +118,13 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
         stage == .morphing || morph.hasLanded
     }
 
-    private var showsWaitingContent: Bool {
-        chat.revealsPartnerAnswer && !isReadyToReveal && !didWaitForReveal
-    }
-
-    private var partnerHasAnswered: Bool {
-        question?.hasPartnerAnswer == true
+    /// Nil until there is a chat to wait for.
+    private var partnerHasAnswered: Bool? {
+        chat == nil ? nil : question?.hasPartnerAnswer == true
     }
 
     /// The chat can open on the reveal with nothing left to load in after it shows.
-    private var isReadyToReveal: Bool {
+    private func isReadyToReveal(_ chat: ThreadChatViewModel) -> Bool {
         chat.isChatAvailable && preloadedPhotos == revealedPhotos
     }
 
@@ -127,7 +135,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
 
     /// Both answers' photos in the round the chat opens on, once the partner's can be seen.
     private var revealedPhotos: [RevealedPhoto] {
-        guard let round = chat.rounds.first(where: { $0.id == chat.question?.id }),
+        guard let chat, let round = chat.rounds.first(where: { $0.id == chat.question?.id }),
               round.mediaAnswerKind == .photo,
               let partnerAnswer = round.partnerAnswerDetail, partnerAnswer.canViewAnswer
         else { return [] }
@@ -137,7 +145,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
         }
     }
 
-    private var conversation: some View {
+    private func conversation(_ chat: ThreadChatViewModel) -> some View {
         NavigationStack {
             ThreadChatView(
                 viewModel: chat,

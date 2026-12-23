@@ -58,24 +58,17 @@ struct DailyPartnerAnswerFlow: View {
     }
 
     var body: some View {
-        Group {
-            if phase == .revealed, let chat {
-                DailyAnswerFlowChat(
-                    chat: chat,
-                    viewModel: viewModel,
-                    submittedAnswer: submittedAnswer,
-                    privacySafetyService: privacySafetyService,
-                    privacyOperationProvider: privacyOperationProvider,
-                    onReportedAndLeft: onReportedAndLeft,
-                    onClose: dismiss,
-                    onNext: onNext,
-                    waitingContent: { answering }
-                )
-                .transition(.opacity)
-            } else {
-                answering
-            }
-        }
+        DailyAnswerFlowChat(
+            chat: phase == .revealed ? chat : nil,
+            viewModel: viewModel,
+            submittedAnswer: submittedAnswer,
+            privacySafetyService: privacySafetyService,
+            privacyOperationProvider: privacyOperationProvider,
+            onReportedAndLeft: onReportedAndLeft,
+            onClose: dismiss,
+            onNext: onNext,
+            answerScreen: { answering }
+        )
         .onAppear { if focusesComposer { isComposerFocused = true } }
         .onChange(of: viewModel.notice) { _, notice in showBanner(for: notice) }
         .onChange(of: wasAnswerReturned) { _, returned in
