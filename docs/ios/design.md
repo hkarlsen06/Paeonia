@@ -57,6 +57,8 @@ Motion is calm, fast, interruptible and respects Reduce Motion. Most interaction
 
 An entrance that runs when a view appears animates its own modifiers with `.animation(_:body:)`. Do not use `.animation(_:value:)` there. It also animates the screen's first real layout, so each part glides in from where the empty first pass put it. `screenEntrance(order:)` and `launchEntrance(order:)` already do this for a screen's cascade.
 
+The wave after a sent drawing or story, the drawing's flight to the widget and the full-screen arrival before the paywall are deliberate. If one gets in the way of a touch, fix how it handles the touch. Ask the developer before you remove, shrink or shorten one.
+
 Haptics go through `PaeoniaHaptics`, never straight from a feature view. None fires repeatedly while browsing. Key moments, such as pairing, a shared reveal, a saved memory or a milestone, may be stronger than ordinary controls. Never use haptics for streak pressure. Showing a destructive confirmation has no haptic. Celebrate only moments that matter, and without confetti.
 
 ## Errors and confirmations

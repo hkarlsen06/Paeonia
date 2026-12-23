@@ -15,6 +15,10 @@ struct PairingCodeEntrySheet: View {
     var savedInvite: PendingJoinInvite?
     var recovering = false
 
+    /// How long the lit cells stay on screen before the sheet closes. Long enough for
+    /// the wave to reach the last cell and settle.
+    private static let acceptedHold: Duration = .milliseconds(650)
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -88,11 +92,12 @@ struct PairingCodeEntrySheet: View {
             // A complete code had its wave as soon as it was in.
             let cells = isComplete ? 0 : code.count
             if cells > 0, !reduceMotion { waves += 1 }
-            Task {
-                await PaeoniaHaptics.pairingCodeAccepted(
-                    cells: cells, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
-                )
-            }
+            async let feedback: Void = PaeoniaHaptics.pairingCodeAccepted(
+                cells: cells, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
+            )
+            try? await Task.sleep(for: Self.acceptedHold)
+            guard !Task.isCancelled else { return }
+            await feedback
             dismiss()
         }
         .onDisappear {

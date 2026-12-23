@@ -50,6 +50,7 @@ struct PaeoniaApp: App {
             .modifier(PaeoniaInterfacePreferences())
             .modifier(AppInteractionObserver())
             .modifier(PaeoniaPetalShowerHost())
+            .modifier(PaeoniaScreenWaveHost())
             .modifier(PaeoniaContrastPreference())
             .environment(CallCenter.shared)
             .onChange(of: scenePhase, initial: true) { _, phase in watchGate(in: phase) }

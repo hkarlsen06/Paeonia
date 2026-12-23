@@ -57,7 +57,8 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// One soft heartbeat, for a heart from the partner during a call while Paeonia is in the
     /// background, where the phone can't tap.
     case heartbeat = "Heartbeat"
-    /// A sent drawing or story. The chord lands half a second into the recording.
+    /// A screen wave: a drawing or a story sent off. `PaeoniaScreenWaveHost` plays it with the wave,
+    /// and its release is `PaeoniaScreenWaveHost.soundRelease` seconds in.
     case wave = "Wave"
     /// The paywall arrival's score. `ios/Scripts/arrival-sound.py` places its notes on
     /// `PaywallArrivalScore`'s beats.

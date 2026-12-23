@@ -11,6 +11,7 @@ struct PaywallHeader: View {
     let audience: PaywallAudience
     let drawing: Drawing
     let hidesMark: Bool
+    let isEntranceReady: Bool
 
     @Environment(\.compactPaywall) private var compact
 
@@ -26,17 +27,20 @@ struct PaywallHeader: View {
                 markSlot
                 if drawing != .none {
                     drawingSquare
+                        .screenEntrance(order: 1, isReady: isEntranceReady)
                         .transition(.opacity)
                 }
             }
 
             text
+                .screenEntrance(order: 1, isReady: isEntranceReady)
         }
     }
 
     private var markSlot: some View {
         PaeoniaMarkView()
             .animation(nil) { $0.opacity(hidesMark ? 0 : 1) }
+            .screenEntrance(order: 0, isReady: isEntranceReady || hidesMark)
             .frame(
                 width: markWidth,
                 height: markWidth * PaeoniaMarkPaths.bounds.height / PaeoniaMarkPaths.bounds.width

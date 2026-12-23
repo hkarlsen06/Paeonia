@@ -32,6 +32,8 @@ struct HomeStoriesStrip: View {
 
     @State private var viewer: StoryViewerContent?
     @State private var composer: StoryComposerSession?
+    /// A story went from the composer, so its wave plays once the composer has closed.
+    @State private var hasPostedStory = false
     @State private var openNote: OpenNote?
     private final class AvatarFrameBox {
         var own: CGRect = .zero
@@ -59,6 +61,7 @@ struct HomeStoriesStrip: View {
     @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(PartnerStatusModel.self) var partnerStatusModel: PartnerStatusModel?
+    @Environment(\.screenWave) private var screenWave
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
@@ -97,11 +100,10 @@ struct HomeStoriesStrip: View {
             openComposer()
         }
         // Clear behind, so Home shows as a swipe from the left edge moves the composer away.
-        .fullScreenCover(item: $composer) { session in
+        .fullScreenCover(item: $composer, onDismiss: playPostedWave) { session in
             if session.isCurrent {
                 StoryComposerView(destination: session, partnerName: people.partnerName) {
-                    PaeoniaHaptics.storyShared()
-                    if !reduceMotion && !voiceOverEnabled { GameSound.wave.play(in: .app, from: 0.5) }
+                    hasPostedStory = true
                 }
                 .onDisappear { session.finish() }
                 .analyticsScreen("story_composer")
@@ -172,6 +174,25 @@ struct HomeStoriesStrip: View {
         let id = UUID()
         let mode: StoryNoteScreen.Mode
         let sourceFrame: CGRect
+    }
+
+    /// A wave from a cover would play under it, so the story's wave waits for the composer to
+    /// close and rings out from your avatar, which now shows the new story. It starts a beat
+    /// later: starting the wave holds the app for about a tenth of a second, and right as the
+    /// cover closes, the composer's last frames had not reached the screen yet, so it stopped
+    /// short of the edge until the wave began. A touch in that beat means the person has moved on.
+    private func playPostedWave() {
+        guard hasPostedStory else { return }
+        hasPostedStory = false
+        let interaction = AppInteraction.generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard interaction == AppInteraction.generation,
+                  screenWave(from: avatarFrames.own, style: .storyPosted)
+            else {
+                PaeoniaHaptics.storyShared()
+                return
+            }
+        }
     }
 
     private func showNote(_ mode: StoryNoteScreen.Mode, from sourceFrame: CGRect) {

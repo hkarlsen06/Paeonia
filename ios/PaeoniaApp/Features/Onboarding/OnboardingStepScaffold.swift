@@ -65,8 +65,8 @@ struct OnboardingStepAction {
 
 /// The shared layout of an onboarding step: optional art at the top, a title and a
 /// short message, the step's own content, and a bottom bar with a primary button and
-/// a quiet second choice under it. The action bar stays in place as the
-/// art, text and content appear. Either button can come and go, for a
+/// a quiet second choice under it. Everything drops in with the screen entrance
+/// cascade (art, text, content, then the bar). Either button can come and go, for a
 /// step whose choices change, and the bar animates the change. A step shorter than
 /// the screen sits a little above the middle of the space above the bar.
 struct OnboardingStepScaffold<Art: View, Content: View>: View {
@@ -148,9 +148,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
                 .launchEntrance(order: 3)
         } actions: {
             actionBar
-                .opacity(isReady ? 1 : 0)
-                .allowsHitTesting(isReady)
-                .accessibilityHidden(true, isEnabled: !isReady)
+                .launchEntrance(order: 4)
         }
         .screenEntranceGroup(isReady: isReady)
     }

@@ -9,7 +9,8 @@ felt piano chord drawn in backwards through the pull, a beat of silence, the cho
 release, and celesta notes climbing with the front. Behind it, quieter and darker, a warm pad
 through the pull and a harp running up F major with the front.
 
-The app plays from RELEASE on a successful drawing or story save.
+The release is RELEASE seconds into the file. `PaeoniaScreenWaveHost` starts a wave with a shorter
+pull that much later into the file, so the release lands on every wave's launch.
 
     uv run ios/Scripts/wave-sound.py
 """

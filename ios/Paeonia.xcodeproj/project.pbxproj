@@ -19,6 +19,7 @@
 		2A2D08012FE4000000A7BE1A /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D08032FE4000000A7BE1A /* PostHog */; };
 		2A2D09012FE5000000A7BE1A /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D09032FE5000000A7BE1A /* MapLibre */; };
 		2A2D0A012FE6000000A7BE1A /* LiveKitWebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0A032FE6000000A7BE1A /* LiveKitWebRTC */; };
+		2A2D0B012FE7000000A7BE1A /* DistortionWavesKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0B032FE7000000A7BE1A /* DistortionWavesKit */; };
 		2A2D0B042FE7000000A7BE1A /* ThinkingOrbsKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0B052FE7000000A7BE1A /* ThinkingOrbsKit */; };
 		2A2D0B062FE7000000A7BE1A /* VoiceGlowKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0B072FE7000000A7BE1A /* VoiceGlowKit */; };
 		2A2D0B082FE7000000A7BE1A /* BorderBeamKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0B092FE7000000A7BE1A /* BorderBeamKit */; };
@@ -237,6 +238,7 @@
 				2A2D08012FE4000000A7BE1A /* PostHog in Frameworks */,
 				2A2D09012FE5000000A7BE1A /* MapLibre in Frameworks */,
 				2A2D0A012FE6000000A7BE1A /* LiveKitWebRTC in Frameworks */,
+				2A2D0B012FE7000000A7BE1A /* DistortionWavesKit in Frameworks */,
 				2A2D0B042FE7000000A7BE1A /* ThinkingOrbsKit in Frameworks */,
 				2A2D0B062FE7000000A7BE1A /* VoiceGlowKit in Frameworks */,
 				2A2D0B082FE7000000A7BE1A /* BorderBeamKit in Frameworks */,
@@ -361,6 +363,7 @@
 				2A2D08032FE4000000A7BE1A /* PostHog */,
 				2A2D09032FE5000000A7BE1A /* MapLibre */,
 				2A2D0A032FE6000000A7BE1A /* LiveKitWebRTC */,
+				2A2D0B032FE7000000A7BE1A /* DistortionWavesKit */,
 				2A2D0B052FE7000000A7BE1A /* ThinkingOrbsKit */,
 				2A2D0B072FE7000000A7BE1A /* VoiceGlowKit */,
 				2A2D0B092FE7000000A7BE1A /* BorderBeamKit */,
@@ -1392,6 +1395,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 2A2D0A022FE6000000A7BE1A /* XCRemoteSwiftPackageReference "webrtc-xcframework" */;
 			productName = LiveKitWebRTC;
+		};
+		2A2D0B032FE7000000A7BE1A /* DistortionWavesKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */;
+			productName = DistortionWavesKit;
 		};
 		2A2D0B052FE7000000A7BE1A /* ThinkingOrbsKit */ = {
 			isa = XCSwiftPackageProductDependency;

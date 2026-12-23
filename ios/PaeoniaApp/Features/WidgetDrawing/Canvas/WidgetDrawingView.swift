@@ -17,7 +17,8 @@ struct WidgetDrawingView: View {
     private let showsShareButton: Bool
     private let firstDrawing: FirstDrawingPurpose?
     private let emptyCanvasHint: LocalizedStringResource?
-    /// Advance as soon as the drawing is saved.
+    /// Runs once a send has saved the drawing and its wave is over, so a flow that moves
+    /// on then, such as onboarding, does not change the screen under the wave's picture.
     private let onSentDrawing: (() -> Void)?
     /// Where the canvas square is in the window, whenever it moves.
     private let onCanvasFrameChange: ((CGRect) -> Void)?
@@ -29,12 +30,17 @@ struct WidgetDrawingView: View {
     @State var isDescriptionPresented = false
     /// The width of the controls column beside the canvas, or nil while they sit below it.
     @State private var sideColumnWidth: CGFloat?
+    @State private var sendButtonFrame: CGRect = .zero
+    /// The last send played a wave, whose own haptic was the send's.
+    @State private var sendWavePlayed = false
+    @State private var sendWaveIsPlaying = false
+    /// The send finished while its wave still played, so `onSentDrawing` waits for the wave.
+    @State private var sentDrawingWaitsForWave = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(ReactionStore.self) var reactionStore: ReactionStore?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.screenWave) private var screenWave
     @AccessibilityPresentation(.media) private var showsMedia
 
     init(
@@ -177,7 +183,19 @@ struct WidgetDrawingView: View {
         }
         .modifier(WidgetDrawingPencilDoubleTap(viewModel: viewModel))
         .onChange(of: viewModel.delivery) { _, delivery in
-            if delivery == .sent { PaeoniaHaptics.drawingSaved() }
+            switch delivery {
+            case .sent:
+                if !sendWavePlayed { PaeoniaHaptics.drawingSaved() }
+            case .waiting:
+                break
+            case .sending:
+                // Only a send that starts plays the wave. A drawing too big to send
+                // fails before this, and its error banner must not sit under a wave.
+                sendWavePlayed = screenWave(from: sendButtonFrame, style: .widgetDrawingSend, onEnd: sendWaveEnded)
+                sendWaveIsPlaying = sendWavePlayed
+            case .idle:
+                break
+            }
         }
         .onChange(of: viewModel.partnerSentWhileEditing) { _, didSend in
             if didSend {
@@ -190,6 +208,14 @@ struct WidgetDrawingView: View {
                 return
             }
             showBanner(for: failure)
+        }
+    }
+
+    private func sendWaveEnded() {
+        sendWaveIsPlaying = false
+        if sentDrawingWaitsForWave {
+            sentDrawingWaitsForWave = false
+            onSentDrawing?()
         }
     }
 
@@ -355,11 +381,15 @@ private extension WidgetDrawingView {
                 .foregroundStyle(.paeoniaTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        WidgetDrawingActions(viewModel: viewModel, purpose: firstDrawing) {
+        WidgetDrawingActions(viewModel: viewModel, sendButtonFrame: $sendButtonFrame, purpose: firstDrawing) {
             Task {
                 guard await viewModel.save() else { return }
-                if !reduceMotion && !voiceOver { GameSound.wave.play(in: .app, from: 0.5) }
-                onSentDrawing?()
+                // Finish the wave on this canvas before handing off to the next screen.
+                if sendWaveIsPlaying {
+                    sentDrawingWaitsForWave = true
+                } else {
+                    onSentDrawing?()
+                }
             }
         }
     }

@@ -2,7 +2,7 @@
 
 iOS audit, 20 December 2026, commit `630c87f04`. This is the pre-fix record for the app, excluding widgets and extensions. Timings and observations describe that revision. Links follow the current files.
 
-The follow-up changed the inviter landing, checklist completion, chat shortcut, drawing and story confirmations, onboarding, paywall, game feedback, chat positioning and automatic prompts. For the inviter regression, launch the paired local flow with the Debug argument '-paeonia-scenario-new-inviter'.
+The follow-up changed the inviter landing, checklist completion, chat shortcut, drawing and story confirmations, onboarding, paywall, game feedback, chat positioning and automatic prompts. On 23 December the developer had the drawing and story waves, the drawing's flight and the full-screen paywall arrival brought back, because 1.0.1 had cut them. The waves now let touches through. For the inviter regression, launch the paired local flow with the Debug argument '-paeonia-scenario-new-inviter'.
 
 After Continue, Us gives you a target to aim at and then moves it. In two recordings of the inviter flow, the pink Answer now button traveled roughly 300 points up a 402 × 874 point screen. By the end, Add a countdown occupied part of the area where Answer now had appeared. I could open the countdown editor there. I did not observe iOS sending a tap to the wrong button.
 
