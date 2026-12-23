@@ -34,6 +34,7 @@ struct StoriesLiveConvexIntegrationTests {
               (try recipient.encryption.readerProof(for: "stories:get_stories") != nil) == rotated else {
             throw Failure.stage("reader policy")
         }
+        try await ViewOnceLiveSession(sender: sender, recipient: recipient).check()
         let socket = try ProofSocket(config: config, author: author, rotated: rotated)
         try await socket.login()
         let gateway = LiveStoriesGateway(client: sender)

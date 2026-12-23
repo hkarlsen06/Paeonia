@@ -31,12 +31,6 @@ protocol ThreadChatGateway: Actor {
         mediaAssetIDs: [UUID],
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessageResponse
-    /// Sends one uploaded photo or video the partner can open once.
-    func sendViewOnceMessage(
-        threadID: UUID,
-        mediaAssetIDs: [UUID],
-        operation: SyncClientOperation
-    ) async throws -> ThreadChatMessageResponse
     /// Opens, keeps or reports a screenshot of a view-once message. Doing it again is fine,
     /// so a retry from the send queue is safe.
     func actOnViewOnceMessage(
@@ -86,14 +80,6 @@ extension ThreadChatGateway {
 
     nonisolated var editIdentity: EncryptionIdentity? { nil }
     func editMessage(_: EditThreadMessageRequest) throws {
-        throw ThreadChatServiceError.unavailable
-    }
-
-    func sendViewOnceMessage(
-        threadID _: UUID,
-        mediaAssetIDs _: [UUID],
-        operation _: SyncClientOperation
-    ) throws -> ThreadChatMessageResponse {
         throw ThreadChatServiceError.unavailable
     }
 
@@ -249,27 +235,6 @@ actor LiveThreadChatGateway: ThreadChatGateway {
         batch.finish()
     }
 
-    func sendViewOnceMessage(
-        threadID: UUID,
-        mediaAssetIDs: [UUID],
-        operation: SyncClientOperation
-    ) async throws -> ThreadChatMessageResponse {
-        try await PaeoniaSignedIn.require(isSignedIn)
-        let rows: [ThreadChatMessageResponse] = try await client.mutation(
-            "threads:send_thread_message",
-            args: SendThreadMessageRequest(
-                threadID: threadID,
-                body: "",
-                mediaAssetIDs: mediaAssetIDs,
-                replyTo: nil,
-                operation: operation,
-                viewOnce: true
-            )
-        )
-        guard let response = rows.first else { throw ThreadChatServiceError.missingResponse }
-        return response
-    }
-
     func actOnViewOnceMessage(
         messageID: UUID,
         action: ThreadChatViewOnceAction,
@@ -380,12 +345,7 @@ actor LiveThreadChatGateway: ThreadChatGateway {
         let rows: [ThreadChatMessageResponse] = try await client.mutation(
             "threads:send_thread_message",
             args: SendThreadMessageRequest(
-                threadID: threadID,
-                body: payload.body,
-                attachmentMessageID: payload.voice?.messageID ?? payload.attachments?.messageID,
-                mediaAssetIDs: mediaAssetIDs,
-                replyTo: payload.replyTo,
-                operation: operation
+                threadID: threadID, payload: payload, mediaAssetIDs: mediaAssetIDs, operation: operation
             )
         )
         guard let response = rows.first else { throw ThreadChatServiceError.missingResponse }

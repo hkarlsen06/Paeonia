@@ -244,6 +244,23 @@ nonisolated struct SendThreadMessageRequest: Encodable {
         self.viewOnce = viewOnce ? true : nil
     }
 
+    init(
+        threadID: UUID,
+        payload: SendChatMessagePayload,
+        mediaAssetIDs: [UUID],
+        operation: SyncClientOperation
+    ) {
+        self.init(
+            threadID: threadID,
+            body: payload.body,
+            attachmentMessageID: payload.voice?.messageID ?? payload.attachments?.messageID,
+            mediaAssetIDs: mediaAssetIDs,
+            replyTo: payload.replyTo,
+            operation: operation,
+            viewOnce: payload.viewOnce
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case threadID = "p_thread_id"
         case body = "p_body"

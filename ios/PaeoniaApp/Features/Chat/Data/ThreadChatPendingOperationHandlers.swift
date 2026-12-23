@@ -195,8 +195,8 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
         }
         let response: ThreadChatMessageResponse
         do {
-            response = try await gateway.send(
-                payload, threadID: threadID, mediaAssetIDs: mediaAssetIDs, operation: operation.operation
+            response = try await gateway.sendMessage(
+                threadID: threadID, payload: payload, mediaAssetIDs: mediaAssetIDs, operation: operation.operation
             )
         } catch {
             guard isPermanentChatFailure(error) else { throw error }
@@ -231,23 +231,6 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
 
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
         await ThreadChatSendAttachments.isTakenBack(operation, context: context)
-    }
-}
-
-private extension ThreadChatGateway {
-    /// A queued message to a chat that exists, as a view-once message when it is one.
-    func send(
-        _ payload: SendChatMessagePayload,
-        threadID: UUID,
-        mediaAssetIDs: [UUID],
-        operation: SyncClientOperation
-    ) async throws -> ThreadChatMessageResponse {
-        if payload.viewOnce {
-            return try await sendViewOnceMessage(threadID: threadID, mediaAssetIDs: mediaAssetIDs, operation: operation)
-        }
-        return try await sendMessage(
-            threadID: threadID, payload: payload, mediaAssetIDs: mediaAssetIDs, operation: operation
-        )
     }
 }
 

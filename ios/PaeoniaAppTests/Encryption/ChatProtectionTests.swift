@@ -169,6 +169,29 @@ extension ChatProtectionTests {
         #expect(photoRequest["p_message_auth"] is String)
     }
 
+    /// Starts from the queued payload, so a field the request forgets fails here.
+    @Test(arguments: [true, false])
+    func aQueuedPhotoForAChatThatExistsCanBeSealed(once: Bool) throws {
+        let (alice, _) = try EncryptionFixture.makePair()
+        let coupleID = try #require(try alice.requireIdentity().coupleID)
+        let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let item = ThreadChatAttachmentsPayload.Item(
+            kind: .photo, local: .bytes(Data([1])), width: 1, height: 1,
+            reserveOperation: operation, finalizeOperation: operation
+        )
+        let payload = SendChatMessagePayload(
+            subject: .couple, coupleID: coupleID, threadID: UUID(), body: "",
+            attachments: .init(messageID: UUID(), items: [item]), viewOnce: once
+        )
+        let request = SendThreadMessageRequest(
+            threadID: UUID(), payload: payload, mediaAssetIDs: [UUID()], operation: operation
+        )
+        let json = try JSONSerialization.jsonObject(with: PaeoniaConvexClient.encoder.encode(request))
+        let sealed = try protect(send, try #require(json as? Row), alice)
+        #expect(sealed["p_view_once"] as? Bool == (once ? true : nil))
+        #expect(sealed["p_message_auth"] is String)
+    }
+
     @Test func privateReactionsOpenOnlyForTheirTargetAndAuthorAndRemovalIsSigned() throws {
         let (alice, bob) = try EncryptionFixture.makePair()
         let author = try alice.requireIdentity()
