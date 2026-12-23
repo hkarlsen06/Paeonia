@@ -47,12 +47,12 @@ final class ReactionPalette {
         emojis = Array((recent + Self.defaults.filter { !recent.contains($0) }).prefix(Self.maxVisible))
     }
 
-    /// The first character, when it is an emoji. Digits and letters are refused.
+    /// The first character, when it is an emoji that can be sent. Digits, letters and keycaps are refused.
     nonisolated static func normalized(_ value: String) -> String? {
         guard let first = value.trimmingCharacters(in: .whitespacesAndNewlines).first else { return nil }
         let scalars = first.unicodeScalars
         let isEmoji = scalars.contains { $0.properties.isEmojiPresentation }
             || (scalars.count > 1 && scalars.first?.properties.isEmoji == true)
-        return isEmoji ? String(first) : nil
+        return isEmoji && ChatProtection.canReact(with: String(first)) ? String(first) : nil
     }
 }

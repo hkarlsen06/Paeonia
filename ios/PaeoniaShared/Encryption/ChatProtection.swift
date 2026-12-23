@@ -292,11 +292,16 @@ nonisolated extension ChatProtection {
     }
 
     private static func validateEmoji(_ emoji: String) throws {
+        guard canReact(with: emoji) else { throw ContentProtectionError.malformed }
+    }
+
+    /// Keycaps such as 1️⃣ are left out. Released builds refuse a chat page that holds one.
+    static func canReact(with emoji: String) -> Bool {
         let pictograph = #"[\p{Extended_Pictographic}\p{Regional_Indicator}]"#
-        guard emoji.utf16.count <= 32, emoji.count == 1,
-              emoji.range(of: pictograph, options: .regularExpression) != nil,
-              emoji.range(of: #"^[\p{Extended_Pictographic}\p{Emoji_Component}]+$"#, options: .regularExpression) != nil
-        else { throw ContentProtectionError.malformed }
+        let whole = #"^[\p{Extended_Pictographic}\p{Emoji_Component}]+$"#
+        return emoji.utf16.count <= 32 && emoji.count == 1
+            && emoji.range(of: pictograph, options: .regularExpression) != nil
+            && emoji.range(of: whole, options: .regularExpression) != nil
     }
 
     private static func normalizedBody(_ value: Any?) throws -> String {

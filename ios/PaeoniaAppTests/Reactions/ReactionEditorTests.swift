@@ -31,6 +31,13 @@ struct ReactionEditorTests {
         return ReactionEditor(gateway: gateway, palette: ReactionPalette(userDefaults: defaults))
     }
 
+    @Test func onlyAnEmojiThatCanBeSealedIsPicked() {
+        for emoji in ReactionPalette(userDefaults: .init()).emojis + ["👩‍👩‍👦", "🇳🇴", "👍🏽"] {
+            #expect(ReactionPalette.normalized(emoji) == emoji)
+        }
+        for other in ["1️⃣", "#️⃣", "1", "a", ""] { #expect(ReactionPalette.normalized(other) == nil) }
+    }
+
     @Test func aChosenEmojiShowsWhileItIsBeingSent() async {
         let editor = makeEditor()
         var shownWhileSending: String?
