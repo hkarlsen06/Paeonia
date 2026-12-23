@@ -135,8 +135,66 @@ extension View {
             .task(id: tabs.launchScreenCoversTabs) { await tabs.passThroughTab() }
             .allowsHitTesting(!isWaiting)
             .accessibilityHidden(isWaiting)
+            .background { TabsAccessibilityHiding(isHidden: isWaiting) }
             .task(id: tabs.homeHasFirstLayout) {
                 await tabs.settleHomeLayout()
             }
+    }
+}
+
+/// `accessibilityHidden` does not reach the screens inside a `TabView`, which is a UIKit controller.
+/// Without this, VoiceOver finds all of Us behind the pairing celebration, before Continue.
+private struct TabsAccessibilityHiding: UIViewControllerRepresentable {
+    let isHidden: Bool
+
+    func makeUIViewController(context _: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context _: Context) {
+        controller.isHidden = isHidden
+        controller.apply()
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator _: ()) {
+        controller.isHidden = false
+        controller.apply()
+    }
+
+    final class Controller: UIViewController {
+        var isHidden = false
+        /// The view this one hid, so the same one is always shown again.
+        private weak var hiddenView: UIView?
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.accessibilityElementsHidden = true
+        }
+
+        // The tab view can join the screen after this controller.
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            apply()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply()
+        }
+
+        func apply() {
+            guard isHidden else {
+                hiddenView?.accessibilityElementsHidden = false
+                hiddenView = nil
+                return
+            }
+            guard hiddenView == nil, let tabs = parent.flatMap(Self.tabBarController) else { return }
+            tabs.view.accessibilityElementsHidden = true
+            hiddenView = tabs.view
+        }
+
+        private static func tabBarController(in controller: UIViewController) -> UITabBarController? {
+            if let tabs = controller as? UITabBarController { return tabs }
+            return controller.children.lazy.compactMap { tabBarController(in: $0) }.first
+        }
     }
 }

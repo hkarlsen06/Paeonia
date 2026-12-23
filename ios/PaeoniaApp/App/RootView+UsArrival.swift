@@ -22,7 +22,12 @@ extension RootView {
     func leaveCelebrationForUs() {
         Task {
             try? await Task.sleep(for: .seconds(UsArrival.gatherDuration))
-            guard usArrival.link != nil, viewModel.isPairingCelebrationPresented else { return }
+            guard usArrival.link != nil else { return }
+            // Something else closed the celebration meanwhile, so there is nothing to open from.
+            guard viewModel.isPairingCelebrationPresented else {
+                cancelUsArrival()
+                return
+            }
             usArrival.hold()
             viewModel.dismissPairingCelebration()
             if let landing = permissionPrimerCoordinator.firstStepsSpotlight, !landing.isAwaited {
