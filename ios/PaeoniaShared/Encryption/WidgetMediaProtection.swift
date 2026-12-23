@@ -111,7 +111,7 @@ nonisolated enum WidgetMediaProtection {
         [
             "widget:get_widget_canvas", "widget:get_widget_drawing_revisions", "widgetPhotos:get_widget_photos",
             "firstDay:start_first_day_draft", "firstDay:get_first_day_draft",
-            "favorites:get_favorite_summaries", "lookBack:get_look_back"
+            "favorites:get_favorite_summaries", "lookBack:get_look_back", "recap:get_recap_moments"
         ].contains(path)
     }
 
@@ -129,6 +129,8 @@ nonisolated enum WidgetMediaProtection {
             value = try favorites(value, encryption: encryption)
         case "lookBack:get_look_back":
             value = try lookBack(value, encryption: encryption)
+        case "recap:get_recap_moments":
+            value = try recapMoments(value, encryption: encryption)
         default:
             throw ContentProtectionError.wrongContext
         }
@@ -278,12 +280,24 @@ nonisolated enum WidgetMediaProtection {
         }
     }
 
-    private static func lookBack(_ value: Any, encryption: PaeoniaEncryption) throws -> Any {
+    private static func lookBack(_ value: Any, encryption: PaeoniaEncryption) throws -> Row {
         guard var response = value as? Row else { throw ContentProtectionError.malformed }
-        guard var item = try optionalRow(response["item"]) else { return value }
+        guard let item = try optionalRow(response["item"]) else { return response }
+        response["item"] = try lookBackItem(item, encryption: encryption) ?? NSNull()
+        return response
+    }
+
+    private static func recapMoments(_ value: Any, encryption: PaeoniaEncryption) throws -> [Row] {
+        guard let items = value as? [Row] else { throw ContentProtectionError.malformed }
+        return try items.compactMap { try lookBackItem($0, encryption: encryption) }
+    }
+
+    /// Nil when this phone lacks the key of the item's drawing.
+    private static func lookBackItem(_ value: Row, encryption: PaeoniaEncryption) throws -> Row? {
+        var item = value
         guard var row = try optionalRow(item["drawing"]) else {
             guard item["kind"] as? String != "drawing" else { throw ContentProtectionError.malformed }
-            return value
+            return item
         }
         guard item["kind"] as? String == "drawing",
               try optionalRow(item["memory"]) == nil, try optionalRow(item["question"]) == nil else {
@@ -292,15 +306,11 @@ nonisolated enum WidgetMediaProtection {
         guard let bounds = try openBounds(
             row, source: .shared, revision: id(row["revision_id"]),
             author: id(row["author_user_id"]), encryption: encryption
-        ) else {
-            response["item"] = NSNull()
-            return response
-        }
+        ) else { return nil }
         row["canvas_side"] = bounds["canvasSide"]
         row["bounds"] = nil
         item["drawing"] = row
-        response["item"] = item
-        return response
+        return item
     }
 
     private static func optionalRow(_ value: Any?) throws -> Row? {

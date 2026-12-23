@@ -146,6 +146,10 @@ struct WidgetMediaRecoveryTests {
         let item = try #require(next["item"] as? Row)
         let drawing = try #require(item["drawing"] as? Row)
         #expect(drawing["canvas_side"] as? Double == 420 && drawing["bounds"] == nil)
+        let moments = try history.reveal(
+            "recap:get_recap_moments", [old, fresh].compactMap { $0.lookBack["item"] }, as: [Row].self
+        )
+        #expect(moments.count == 1 && (moments.first?["drawing"] as? Row)?["canvas_side"] as? Double == 420)
         let draft = try Drawing(history.previous, personal: true)
         #expect(throws: ContentProtectionError.wrongContext) {
             try history.reveal(favoritesPath, [draft.favorite], as: [Row].self)
