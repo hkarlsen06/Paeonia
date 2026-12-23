@@ -257,6 +257,11 @@ extension MemoryProtectionTests {
             "items": [["id": itemID, "title": name, "added_by_user_id": couple.aliceID.encryptionID]],
         ], couple.bob) as? Row)
         #expect((((page["visits"] as? [Row])?[0])?["place"] as? Row)?["name"] as? String == "Cabin")
+        // Hiding the photo prompt answers with the whole visit, which replaces the saved one.
+        let dismissed = try #require(Self.reveal("visits:dismiss_visit_memory_prompt", [
+            "id": visitID, "place": NSNull(), "sealed_place": sealedPlace, "place_revision": operation
+        ] as Row, couple.bob) as? Row)
+        #expect((dismissed["place"] as? Row)?["name"] as? String == "Cabin")
         #expect(((page["items"] as? [Row])?[0])?["title"] as? String == "Swim")
         #expect(throws: (any Error).self) {
             try Self.reveal("visits:save_together_item", [

@@ -239,6 +239,8 @@ extension MemoryProtectionRecoveryTests {
         #expect(throws: ContentProtectionError.missingKey) {
             try history.reveal("visits:save_visit", visit, as: Row.self)
         }
+        let dismissed = try history.reveal("visits:dismiss_visit_memory_prompt", visit, as: Row.self)
+        #expect(dismissed["place"] is NSNull && dismissed["unreadable"] as? Bool == true)
         for path in ["visits:save_together_item", "visits:set_together_item_done"] {
             #expect(throws: ContentProtectionError.missingKey) { try history.reveal(path, item, as: Row.self) }
         }

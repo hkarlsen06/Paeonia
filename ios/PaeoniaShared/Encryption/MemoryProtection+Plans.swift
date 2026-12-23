@@ -5,7 +5,8 @@ import Foundation
 nonisolated extension MemoryProtection {
     static let planPaths: Set<String> = [
         "countdowns:save_countdown", "countdowns:get_countdowns",
-        "visits:save_visit", "visits:get_visits", "visits:save_together_item", "visits:set_together_item_done",
+        "visits:save_visit", "visits:get_visits", "visits:dismiss_visit_memory_prompt",
+        "visits:save_together_item", "visits:set_together_item_done",
         "callPlans:save_call_plan", "callPlans:skip_call_plan", "callPlans:get_call_plans",
     ]
 
@@ -42,7 +43,8 @@ nonisolated extension MemoryProtection {
                 &arguments, "p_title", object: id(arguments, "p_plan_id"), revision: revision, encryption
             )
             arguments["p_title_revision"] = revision.encryptionID
-        case "countdowns:get_countdowns", "visits:get_visits", "callPlans:skip_call_plan", "callPlans:get_call_plans":
+        case "countdowns:get_countdowns", "visits:get_visits", "visits:dismiss_visit_memory_prompt",
+             "callPlans:skip_call_plan", "callPlans:get_call_plans":
             return
         default: throw ContentProtectionError.wrongContext
         }
@@ -85,6 +87,9 @@ nonisolated extension MemoryProtection {
             value = try countdown(row, encryption)
         case "visits:save_visit":
             value = try visit(row, encryption)
+        case "visits:dismiss_visit_memory_prompt":
+            // It sends no place, so one this phone can't open must not hold it up.
+            value = try historyRow(row, encryption, .place, open: visit)
         case "visits:save_together_item", "visits:set_together_item_done":
             value = try item(row, encryption)
         case "callPlans:save_call_plan", "callPlans:skip_call_plan":
