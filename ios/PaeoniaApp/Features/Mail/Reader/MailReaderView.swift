@@ -358,6 +358,9 @@ struct MailLetterPage: View {
 
     @ScaledMetric(relativeTo: .title) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if DEBUG
+    @Environment(\.encryptionAccountPreview) private var encryptionPreview
+    #endif
 
     var body: some View {
         PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
@@ -421,11 +424,26 @@ struct MailLetterPage: View {
     }
 
     private var unavailable: some View {
-        Text(.mailLetterUnavailableHere)
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(.paeoniaTextSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("mail.reader.unavailable")
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            Text(.mailLetterUnavailableHere)
+                .accessibilityIdentifier("mail.reader.unavailable")
+            if canAskForHistory {
+                Text(.mailLetterAskForHistory)
+                    .accessibilityIdentifier("mail.reader.askForHistory")
+            }
+        }
+        .font(PaeoniaTypography.body)
+        .foregroundStyle(.paeoniaTextSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Asking doesn't help with a letter this person wrote until the partner opens it.
+    private var canAskForHistory: Bool {
+        guard letter.state == .opened else { return false }
+        #if DEBUG
+        if let encryptionPreview { return encryptionPreview.canAskForEarlierHistory }
+        #endif
+        return EncryptionAccess.shared.state.canAskForEarlierHistory
     }
 
     private var isOwn: Bool {

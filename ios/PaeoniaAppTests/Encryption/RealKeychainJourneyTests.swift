@@ -256,10 +256,14 @@ extension RealKeychainTests {
                                    revision: UUID().encryptionID, audience: .gated)
         let waiting = ContentBinding("letter_body", object: UUID().encryptionID,
                                      revision: UUID().encryptionID, audience: .gated)
+        let hidden = ContentBinding("mind_meld_word", object: UUID().encryptionID,
+                                    revision: UUID().encryptionID, audience: .gated)
         let opened = try keys.sealText("opened", for: shown)
+        // The server lists the approver's own unopened letters, but never a choice still hidden.
         let pending = try keys.sealText("unopened", for: waiting)
+        let choice = try keys.sealText("hidden", for: hidden)
         let requester = try pair.replacement.coordinator(pair.owner)
-        try await pair.approve(requester, scope: .released, released: [opened])
+        try await pair.approve(requester, scope: .released, released: [opened, pending])
 
         await pair.owner.board.loseNextReplacement()
         await #expect(throws: ApprovalBoard.Lost.beforeCommit) { try await requester.resolve() }
@@ -272,7 +276,8 @@ extension RealKeychainTests {
         #expect(try pair.replacement.read("secret." + current.archiveID.encryptionID, synchronized: true) == nil)
         keys.install(try await pair.replacement.session(pair.owner))
         #expect(try keys.openText(opened, for: shown) == "opened")
-        #expect(throws: ContentProtectionError.missingKey) { try keys.openText(pending, for: waiting) }
+        #expect(try keys.openText(pending, for: waiting) == "unopened")
+        #expect(throws: ContentProtectionError.missingKey) { try keys.openText(choice, for: hidden) }
         #expect(throws: ContentProtectionError.missingKey) { try keys.openText(personal, for: own) }
     }
 }

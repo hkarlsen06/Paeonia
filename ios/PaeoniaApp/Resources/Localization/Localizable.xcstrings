@@ -19682,13 +19682,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your partner can help with some shared items. Private drafts and unopened letters stay locked."
+            "value" : "Your partner can help with some shared items. Private drafts and letters your partner hasn’t opened stay locked."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partneren din kan hjelpe deg å få tilbake noe av det dere har delt. Private utkast og uåpnede brev forblir låst."
+            "value" : "Partneren din kan hjelpe deg å få tilbake noe av det dere har delt. Private utkast og brev partneren din ikke har åpnet, forblir låst."
           }
         }
       }
@@ -20816,13 +20816,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You’ll get a new key and check codes again. Your other devices will be signed out. Private drafts and unopened letters stay locked."
+            "value" : "You’ll get a new key and check codes again. Your other devices will be signed out. Private drafts and letters your partner hasn’t opened stay locked."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du får ny nøkkel, og dere sjekker kodene igjen. De andre enhetene dine blir logget ut. Private utkast og uåpnede brev forblir låst."
+            "value" : "Du får ny nøkkel, og dere sjekker kodene igjen. De andre enhetene dine blir logget ut. Private utkast og brev partneren din ikke har åpnet, forblir låst."
           }
         }
       }
@@ -38855,6 +38855,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brevet er for langt. Kort det ned og prøv igjen."
+          }
+        }
+      }
+    },
+    "mail.letter.askForHistory" : {
+      "comment" : "Under a letter that can't be opened on this device. It names the You tab, the Encryption & devices row and the Ask for earlier history button, so keep those names the same as there.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner may be able to unlock it. Under You › Encryption & devices, tap “Ask for earlier history”."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din kan kanskje låse det opp. Trykk på «Be om tidligere innhold» under Deg › Kryptering og enheter."
           }
         }
       }

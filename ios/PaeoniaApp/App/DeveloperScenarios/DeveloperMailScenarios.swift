@@ -83,6 +83,17 @@ nonisolated extension DeveloperScenario {
             mail: .everyKind(showing: MailPresentation(path: [.reader(DeveloperMailFixture.waitingLetterID)]))
         )
     }
+    static let mailReaderLocked = DeveloperScenario(
+        "mail-reader-locked", "Mail · locked letter",
+        "An opened letter from Robin whose key this device lacks, on a phone that can ask for earlier history",
+        .localFlows
+    ) { _ in
+        DeveloperLocalFlowHost(seed: .paired, mail: DeveloperMailSeed(
+            letters: [DeveloperMailFixture.lockedLetter],
+            presentation: MailPresentation(path: [.reader(DeveloperMailFixture.openedLetterID)])
+        ))
+        .environment(\.encryptionAccountPreview, DeveloperEncryptionFixture(.ready, missingHistory: true).state)
+    }
     static let mailReaderGone = DeveloperScenario(
         "mail-reader-gone", "Mail · letter gone", "A link to a letter its author deleted", .localFlows
     ) { _ in
@@ -217,6 +228,16 @@ enum DeveloperMailFixture {
             waiting: MailTimeline.waiting(received, for: me),
             received: MailPage(letters: received),
             sent: MailPage(letters: sent)
+        )
+    }
+
+    /// As `DailyProtection` returns a letter whose key this device lacks.
+    static var lockedLetter: Letter {
+        Letter(
+            id: openedLetterID, authorUserID: DeveloperScenarioFixture.partnerUserID,
+            recipientUserID: DeveloperScenarioFixture.currentUserID, templateKey: nil, body: nil, mediaAssetID: nil,
+            deliveryKind: nil, deliverAt: nil, state: .opened, deliveredAt: .now.addingTimeInterval(-7_200),
+            openedAt: .now.addingTimeInterval(-3_600), createdAt: .now.addingTimeInterval(-90_000), unreadable: true
         )
     }
 
