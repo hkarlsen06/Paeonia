@@ -119,23 +119,24 @@ function letterEnvelopes(pair: Pair, letter: Doc<"letters">): string[] {
 }
 
 /**
- * The letters the approver wrote that the requester has not opened, with their images. The requester
- * lost the key they were sealed with, so without this they stay locked when they arrive. Only the
- * approver's own letters: one the requester wrote would reach the approver's phone before its time.
+ * Every letter the approver wrote to the requester, with its image, so the unopened ones open when
+ * they arrive although the requester lost the key they were sealed with. An opened letter may be
+ * listed twice, which the phone allows. Skipping it would miss one opened after `openedLetters` ran.
+ * Only the approver's own letters: one the requester wrote would reach the approver's phone before
+ * its time.
  */
-const unopenedLetters: Source = async (ctx, pair, cursor) => {
+const approverLetters: Source = async (ctx, pair, cursor) => {
   const page = await ctx.db.query("letters")
     .withIndex("by_couple_id_author_user_id_deleted_at_created_at_id", (q) => q
       .eq("couple_id", pair.coupleId).eq("author_user_id", pair.approverId).eq("deleted_at", undefined))
     .paginate({ ...paged, cursor });
   const envelopes: string[] = [];
   for (const letter of page.page) {
-    if (letter.state === "opened" || letter.recipient_user_id !== pair.requesterId) continue;
+    if (letter.recipient_user_id !== pair.requesterId) continue;
     envelopes.push(...letterEnvelopes(pair, letter));
     const asset = letter.media_asset_id ? await getByUuid(ctx, "media_assets", letter.media_asset_id) : null;
-    if (asset?.upload_purpose === "letter_image" && asset.reserved_parent_id === letter.id &&
-        asset.couple_id === pair.coupleId && asset.owner_user_id === pair.approverId &&
-        await canReadMediaAsset(ctx, pair.approverId, asset)) {
+    // Also requires that the letter is visible, and that the image belongs to its author and couple.
+    if (asset?.reserved_parent_id === letter.id && await canReadMediaAsset(ctx, pair.approverId, asset)) {
       envelopes.push(...fileEnvelopes(pair, asset) ?? []);
     }
   }
@@ -315,7 +316,7 @@ const piccanteResults: Source = async (ctx, pair, cursor) => {
 /** Append only. A source's position is part of every cursor a client may hold. */
 const sources: readonly Source[] = [
   dailyAnswers, openedLetters("approver"), openedLetters("requester"), mediaFiles,
-  mindMeldWords, consensioSpots, guessMySpots, corpseIdeas, piccanteResults, unopenedLetters,
+  mindMeldWords, consensioSpots, guessMySpots, corpseIdeas, piccanteResults, approverLetters,
 ];
 
 const cursorFormat = /^rh1\.(\d{1,2})\.([\s\S]{1,4096})$/;

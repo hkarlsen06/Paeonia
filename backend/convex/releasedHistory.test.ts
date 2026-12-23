@@ -201,7 +201,7 @@ test("hands an unopened letter and its image only to its author, to both once op
   await alice.as.mutation(api.letters.send_letter, args);
   // Bob reads the page when he approves Alice's phone, so her letter to him must not be on it yet.
   const seenBy = async (approver: Member) =>
-    (await history(pair, { approver, requester: approver === alice ? bob : alice })).envelopes.sort();
+    [...new Set((await history(pair, { approver, requester: approver === alice ? bob : alice })).envelopes)].sort();
   const whole = [args.p_body, args.p_template_key, media.descriptor].sort();
   expect(await seenBy(bob)).toEqual([]);
   expect(await seenBy(alice)).toEqual(whole);
@@ -216,6 +216,72 @@ test("hands an unopened letter and its image only to its author, to both once op
 
   await alice.as.mutation(api.letters.delete_letter, { ...op(), p_letter_id: id });
   expect(await seenBy(alice)).toEqual([]);
+});
+
+/** A letter with an image from Alice to Bob that waits for the next meeting, written straight to the table. */
+async function waitingLetter(pair: EncryptedPair) {
+  const { alice, bob, coupleId } = pair;
+  const id = newUuid();
+  const revision = newUuid();
+  const media = await attachProtectedFile(pair, id, "letter_image");
+  const row = {
+    id, couple_id: coupleId, author_user_id: alice.userId, recipient_user_id: bob.userId, content_revision: revision,
+    body: await alice.seal("letter_body", id, revision, "marker", "g"), media_asset_id: media.id,
+    delivery_kind: "together" as const, waits_since: nowIso(), state: "sealed" as const,
+    moderation_status: "visible" as const, created_at: nowIso(),
+  };
+  return { media, row, letter: await pair.t.run((ctx) => ctx.db.insert("letters", row)) };
+}
+
+test("still lists a letter that is opened while the approver's phone reads the pages", async () => {
+  const pair = await encryptedPair();
+  const { t, alice, bob } = pair;
+  const { media, row, letter } = await waitingLetter(pair);
+  await t.run((ctx) => ctx.db.patch(letter, { state: "delivered", delivered_at: nowIso() }));
+  const listed: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const next = await page(pair, { approver: alice, requester: bob, cursor });
+    listed.push(...next.envelopes);
+    cursor = next.cursor;
+    // The opened letters and the files are read. Bob opens the letter on a phone he still has.
+    if (cursor === "rh1.4.-") {
+      expect(listed).toEqual([]);
+      await bob.as.mutation(api.letters.open_letter, { p_letter_id: row.id });
+    }
+  } while (cursor);
+  expect(new Set(listed)).toEqual(new Set([row.body, media.descriptor]));
+});
+
+test("hands over a letter's image only while its letter is visible and the image is that letter's own", async () => {
+  const pair = await encryptedPair();
+  const { t, alice, bob } = pair;
+  const { media, row, letter } = await waitingLetter(pair);
+  const listed = async () => (await history(pair, { approver: alice, requester: bob })).envelopes.sort();
+  const whole = [row.body, media.descriptor].sort();
+  expect(await listed()).toEqual(whole);
+
+  await t.run((ctx) => ctx.db.patch(letter, { moderation_status: "removed" }));
+  expect(await listed()).toEqual([]);
+  await t.run((ctx) => ctx.db.patch(letter, { moderation_status: "visible" }));
+
+  // The image names a letter to someone else that shows it too, so only the parent check can refuse it.
+  const other = { ...row, id: newUuid(), recipient_user_id: newUuid() };
+  await t.run((ctx) => ctx.db.insert("letters", other));
+  for (const change of [
+    { reserved_parent_id: other.id, encrypted_descriptor: await alice.seal("media_letter_image", `${media.id}:${other.id}:image`,
+      media.descriptor.split(".")[9]!, "descriptor", "g") },
+    { couple_id: newUuid() }, { owner_user_id: bob.userId },
+  ]) {
+    const before = await t.run(async (ctx) => {
+      const asset = (await getByUuid(ctx, "media_assets", media.id))!;
+      await ctx.db.patch(asset._id, change);
+      return asset;
+    });
+    expect(await listed(), Object.keys(change)[0]).toEqual([row.body]);
+    await t.run((ctx) => ctx.db.replace(before._id, before));
+  }
+  expect(await listed()).toEqual(whole);
 });
 
 test("leaves out an unopened letter of another couple, a hidden one, and one someone else signed or bound", async () => {
