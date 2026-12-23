@@ -70,12 +70,15 @@ nonisolated enum ImageCompressor {
     static func compressKeepingAnimation(_ data: Data) throws -> CompressedImage {
         if let source = CGImageSourceCreateWithData(data as CFData, nil),
            CGImageSourceGetType(source) == UTType.gif.identifier as CFString,
-           CGImageSourceGetCount(source) > 1 {
+           case let frames = CGImageSourceGetCount(source), frames > 1 {
             guard data.count <= maxAnimatedGIFBytes else { throw CompressionError.animatedGIFTooBig }
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
             guard let width = properties?[kCGImagePropertyPixelWidth] as? Int,
                   let height = properties?[kCGImagePropertyPixelHeight] as? Int
             else { throw CompressionError.unreadable }
+            guard EncryptedMediaMetadata.canDecode(frames: frames, width: width, height: height) else {
+                throw CompressionError.animatedGIFTooBig
+            }
             return CompressedImage(
                 data: data, mediaType: "image/gif", fileExtension: "gif", width: width, height: height
             )

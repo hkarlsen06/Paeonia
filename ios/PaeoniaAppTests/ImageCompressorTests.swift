@@ -71,6 +71,15 @@ struct ImageCompressorTests {
         }
     }
 
+    /// Encryption refuses an animation this long, so the picker must refuse it first.
+    @Test func aSmallGIFWithTooManyFramesIsTooBig() throws {
+        let gif = try Self.gif(frames: 513, width: 4, height: 4)
+
+        #expect(throws: ImageCompressor.CompressionError.animatedGIFTooBig) {
+            try ImageCompressor.compressKeepingAnimation(gif)
+        }
+    }
+
     @Test func oneFrameGIFBecomesAJPEG() throws {
         let gif = try Self.gif(frames: 1, width: 120, height: 80)
 

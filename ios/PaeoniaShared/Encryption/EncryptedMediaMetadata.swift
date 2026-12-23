@@ -84,14 +84,22 @@ nonisolated struct EncryptedMediaMetadata: Codable, Equatable, Sendable {
         }
     }
 
+    /// The most animation a phone decodes for its partner. The chat asks before it accepts a GIF, since
+    /// one that is over this can never be sealed.
+    static func canDecode(frames: Int, width: Int, height: Int) -> Bool {
+        frames <= 512 && width * height * frames <= 100_000_000
+    }
+
     private func validateImage(_ bytes: Data) throws {
         guard let imageType,
               let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               CGImageSourceGetType(source) == imageType.identifier as CFString,
               CGImageSourceGetStatus(source) == .statusComplete else { throw ContentProtectionError.malformed }
         let frames = CGImageSourceGetCount(source)
-        guard let width, let height, frames > 0, frames <= (imageType == .gif ? 512 : 1),
-              width * height * frames <= 100_000_000 else { throw ContentProtectionError.malformed }
+        guard let width, let height, frames > 0, imageType == .gif || frames == 1,
+              Self.canDecode(frames: frames, width: width, height: height) else {
+            throw ContentProtectionError.malformed
+        }
         for index in 0..<frames {
             guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
                   let pixelsWide = properties[kCGImagePropertyPixelWidth] as? Int,

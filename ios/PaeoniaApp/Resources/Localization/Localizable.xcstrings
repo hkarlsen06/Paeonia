@@ -40540,13 +40540,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This GIF is too big. Pick a GIF under 8 MB."
+            "value" : "This GIF is too big or too long. Pick a shorter one under 8 MB."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denne GIF-en er for stor. Velg en GIF under 8 MB."
+            "value" : "Denne GIF-en er for stor eller for lang. Velg en kortere under 8 MB."
           }
         }
       }
