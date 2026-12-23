@@ -4,7 +4,7 @@ import SwiftUI
 /// person taps it. The envelope jumps, the flap folds back, and the drawing slides out
 /// and plays back stroke by stroke, the way the partner drew it. Holding anywhere
 /// speeds it up. When the last stroke lands, petals burst and the step
-/// offers to draw back, send a message or reply later. Someone who drew before joining
+/// offers to draw back or reply later. Someone who drew before joining
 /// has already sent their drawing, so the step says so and offers Continue in its place.
 /// A gift opened before an app kill shows the whole drawing at once.
 ///
@@ -16,7 +16,6 @@ struct PostPairingGiftStep: View {
     let onOpen: () -> Void
     let onDrawBack: () -> Void
     let onContinue: () -> Void
-    let onMessage: () -> Void
     let onReplyLater: () -> Void
 
     @State private var stage: PostPairingEnvelopeStage
@@ -40,7 +39,6 @@ struct PostPairingGiftStep: View {
         onOpen: @escaping () -> Void,
         onDrawBack: @escaping () -> Void,
         onContinue: @escaping () -> Void,
-        onMessage: @escaping () -> Void,
         onReplyLater: @escaping () -> Void
     ) {
         self.model = model
@@ -48,7 +46,6 @@ struct PostPairingGiftStep: View {
         self.onOpen = onOpen
         self.onDrawBack = onDrawBack
         self.onContinue = onContinue
-        self.onMessage = onMessage
         self.onReplyLater = onReplyLater
         let isOpen = model.phase == .finished
         _stage = State(initialValue: isOpen ? .cardFull : .sealed)
@@ -71,13 +68,7 @@ struct PostPairingGiftStep: View {
                 .overlay { GeometryReader { proxy in stageView(side: proxy.size.width) } }
                 .frame(maxWidth: .infinity)
         } content: {
-            if offersReply {
-                Button(action: onMessage) {
-                    Label { Text(.chatsCoupleChatEmpty(partnerName)) } icon: { Image(systemName: "bubble.left") }
-                }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-                .accessibilityIdentifier("firstDay.gift.message")
-            }
+            EmptyView()
         }
         .animation(PaeoniaMotion.stateChange, value: model.phase)
         .simultaneousGesture(
@@ -368,7 +359,6 @@ private struct GiftAccessibility: ViewModifier {
         onOpen: {},
         onDrawBack: {},
         onContinue: {},
-        onMessage: {},
         onReplyLater: {}
     )
     .preferredColorScheme(.dark)

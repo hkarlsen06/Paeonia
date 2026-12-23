@@ -33,8 +33,10 @@ struct OnboardingPage<Content: View, Actions: View>: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            // On the content, so the scroll view is as wide as the screen. It clips at its
+            // edges, which cut the glow around a gift short of the screen's.
+            .modifier(OnboardingStepColumn(placement: placement))
         }
-        .modifier(OnboardingStepColumn(placement: placement))
         .paeoniaBottomBar(spacing: 0) {
             if !scrollsActions {
                 actions

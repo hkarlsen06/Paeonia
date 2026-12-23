@@ -125,8 +125,7 @@ struct PostPairingFlowView: View {
                     onOpen: { model.giftOpened() },
                     onDrawBack: { model.drawBack(authorName: currentDisplayName) },
                     onContinue: model.giftContinued,
-                    onMessage: { model.leaveGift(openChat: true) },
-                    onReplyLater: { model.leaveGift(openChat: false) }
+                    onReplyLater: model.replyLater
                 )
             }
         case let .sentDrawing(sent):

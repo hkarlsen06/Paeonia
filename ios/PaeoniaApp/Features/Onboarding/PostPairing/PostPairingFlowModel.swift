@@ -328,15 +328,13 @@ extension PostPairingFlowModel {
         finish()
     }
 
-    /// Only an unwrapped gift can be answered later or in Just us. Neither path
-    /// should open a required question on the way to the tabs.
-    func leaveGift(openChat: Bool) {
+    /// Only an unwrapped gift can be answered later. The sequence then ends on Us, with no
+    /// required question on the way to the tabs.
+    func replyLater() {
         guard !isFinished, screen == .gift, !isDrawing, let gift,
               gift.phase == .finished, !gift.drewBeforeJoining else { return }
-        if !openChat {
-            saveProgress { $0.deferredGiftRevisionID = gift.revisionID }
-        }
-        destination = openChat ? .firstDayChat : .us
+        saveProgress { $0.deferredGiftRevisionID = gift.revisionID }
+        destination = .us
         finish()
     }
 

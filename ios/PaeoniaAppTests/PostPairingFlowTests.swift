@@ -257,27 +257,26 @@ struct PostPairingFlowModelTests {
         #expect(restarted.gift?.phase == .finished)
     }
 
-    @Test(arguments: [false, true])
-    func anOpenedGiftCanWaitOrBeAnsweredInChat(openChat: Bool) async throws {
+    @Test func anOpenedGiftCanWait() async throws {
         let store = TestPairingCelebrationStore()
         let gift = PostPairingGift(drawing: PKDrawing(), revisionID: UUID())
         let loader = PostPairingFakeLoader(gift: .ready(gift))
         let model = makeModel(store: store, loader: loader)
         model.prepare(context)
         await model.start()
-        model.leaveGift(openChat: openChat)
+        model.replyLater()
         #expect(!model.isFinished)
 
         model.giftOpened()
         let reopened = makeModel(store: store, loader: loader)
         reopened.prepare(context)
         await reopened.start()
-        reopened.leaveGift(openChat: openChat)
+        reopened.replyLater()
         #expect(reopened.isFinished)
-        #expect(reopened.destination == (openChat ? .firstDayChat : .us))
+        #expect(reopened.destination == .us)
         let progress = try #require(store.postPairingProgress(forCoupleID: context.coupleID))
         #expect(!progress.drewBack)
-        #expect(progress.deferredGiftRevisionID == (openChat ? nil : gift.revisionID))
+        #expect(progress.deferredGiftRevisionID == gift.revisionID)
     }
 
     @Test func aGiftThatIsTooSlowEndsTheSequence() async {

@@ -288,7 +288,7 @@ extension MainTabView {
             await openGames(for: deepLink)
         case .streak:
             await openStreak(for: deepLink)
-        case .stories, .us, .dates, .story, .firstDayAnswer, .firstDayChat, .mail, .recap, .widgetPhoto:
+        case .stories, .us, .dates, .story, .firstDayAnswer, .mail, .recap, .widgetPhoto:
             await openUs(for: deepLink)
         }
     }
@@ -310,10 +310,6 @@ extension MainTabView {
     /// never shows in between, and closing the question shows the things to try on Home
     /// and ends the first day. A question answered already ends it at once.
     private func openUs(for deepLink: PaeoniaDeepLink) async {
-        guard deepLink != .firstDayChat else {
-            await openFirstDayChat()
-            return
-        }
         selection.wrappedValue = .us
         if deepLink == .dates {
             coupleDatesViewModel.requestTimeline()
