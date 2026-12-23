@@ -157,7 +157,7 @@ Calls connect directly between the two phones where the network allows it, so ea
 
 With no key held by the operator, a person who loses every way back to their keys loses their content for good, and nobody can restore it.
 
-- A person can recover through their iCloud Keychain, an approved installation or a current partner. The approving person needs the private 32-character code from the new phone. A partner can release eligible shared history, including only already released items among gated content. An existing device of the same person can restore the personal key. The operator cannot do either.
+- A person can recover through their iCloud Keychain, an approved installation or a current partner. The approving person needs the private 32-character code from the new phone. A partner can release eligible shared history, including only already released items among gated content, and the keys to unopened letters they wrote to that person. The server still withholds those letters until they arrive. An existing device of the same person can restore the personal key. The operator cannot do either.
 - An approval names the account, the exact new device, its scope and an expiry, and works once (`backend/convex/lib/encryptionTrust.ts`).
 - Setup explains that Paeonia has no spare key. Starting over needs a confirmation. A delayed personal secret or a device with the earlier key may allow a later recovery. A fresh approval can add previously shared history. Unfinished rounds that can no longer be read or scored are set aside after both partners confirm the new keys.
 - "Download my data" lists what this device could not open, and says why (`unavailable.json`).
