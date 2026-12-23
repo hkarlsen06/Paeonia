@@ -38,6 +38,7 @@ final class DailyQuestionJourneyUITests: XCTestCase {
         XCTAssertTrue(fieldExists, app.debugDescription)
         answerField.tap()
         answerField.typeText("The lake walk")
+        waitForKeyboard(app)
         capture(app, named: "Daily answer with keyboard")
 
         let send = app.buttons["daily.flow.primary"]
@@ -77,6 +78,7 @@ final class DailyQuestionJourneyUITests: XCTestCase {
         let prompt = app.staticTexts["daily.answer.question"].label
         answer.tap()
         answer.typeText("The first coffee together")
+        waitForKeyboard(app)
         app.buttons["daily.flow.primary"].tap()
 
         // The partner hasn't answered, so the chat would only show this answer. The
@@ -106,6 +108,7 @@ final class DailyQuestionJourneyUITests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 5))
         answer.tap()
         answer.typeText("Wish you were sitting here too")
+        waitForKeyboard(app)
         XCTAssertTrue(photo.exists)
         XCTAssertTrue(app.descendants(matching: .any)["daily.answer.question"].exists)
         capture(app, named: "Photo and text with keyboard")
@@ -135,6 +138,7 @@ final class DailyQuestionJourneyUITests: XCTestCase {
             answer.tap()
             let text = "Jeg tenkte på kaffen vi drakk sammen."
             answer.typeText(text)
+            waitForKeyboard(app)
             XCTAssertEqual(question.label, fullPrompt)
             XCTAssertTrue(app.buttons["daily.answer.photo.remove"].exists)
             capture(app, named: "AX5 photo answer with keyboard")
@@ -142,6 +146,18 @@ final class DailyQuestionJourneyUITests: XCTestCase {
             XCTAssertTrue(app.buttons["daily.chat.close"].waitForExistence(timeout: 10))
             XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5))
         }
+    }
+
+    /// Typing can finish before the keyboard is on screen. It would then rise over Send
+    /// between finding the button and tapping it.
+    @MainActor
+    private func waitForKeyboard(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        let isUp = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in keyboard.exists && keyboard.frame.maxY <= app.frame.maxY },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [isUp], timeout: 10), .completed, "The keyboard never came up")
     }
 
     @MainActor
