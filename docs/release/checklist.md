@@ -53,6 +53,7 @@ A version is ready to ship when:
 
 ## Open items
 
+- [ ] 1.0.2 has "Open when" letters. Deploy the backend (step 3) before a build with them reaches TestFlight, any phone or App Review. An older backend refuses `p_open_when`, and then Mail and device registration both fail. Released versions keep working with the new backend. After the backend, deploy the website, whose privacy policy says what the server sees of these letters ([details](../features/open-when-letters.md#older-versions)).
 - [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
 - [ ] Confirm the EU trader declaration for Paeonia's subscriptions and paid extras. App Store Connect showed non-trader on 21 December. Check [Apple's criteria and public contact requirements](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/) before EU distribution.
 - [ ] Confirm the Apple agreements stay active across the December renewal, and that an installation from the App Store can load the offers.
