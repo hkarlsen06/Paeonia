@@ -115,15 +115,20 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     /// A notification from the partner that arrived while the app is open, such as a letter or a
     /// story.
     case update(PaeoniaForegroundNotice)
-    /// A game newly needs this person. Only the full call screen says it, because it covers the game.
+    /// A game newly needs this person.
     case game(GameKind, GameNeed)
     /// The partner turned location sharing on.
     case startedSharingLocation
 
     /// True when the notice tells this person something new. A message must come from a chat they
-    /// don't have on screen.
-    func concerns(_ viewer: PresenceViewerPlace) -> Bool {
-        if case let .message(message) = self { message.chat != viewer.visibleChat } else { true }
+    /// don't have on screen, and a game that needs them must not be the one they have open, unless
+    /// the full call screen covers it.
+    func concerns(_ viewer: PresenceViewerPlace, isUnderCall: Bool = false) -> Bool {
+        switch self {
+        case let .message(message): message.chat != viewer.visibleChat
+        case let .game(kind, _): isUnderCall || viewer.place.game != kind
+        case .leftApp, .update, .startedSharingLocation: true
+        }
     }
 
     /// False once the partner is back, for a notice that says they left.
@@ -137,8 +142,8 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         if case .game = self { false } else { true }
     }
 
-    /// A game that needs this person shows only on the full call screen, which covers the game, so it
-    /// goes when the call shrinks.
+    /// On a call, a game that needs this person shows only on the full call screen, so it goes when
+    /// the call shrinks. Beside a small call a banner says it.
     var isFullScreenOnly: Bool {
         if case .game = self { true } else { false }
     }

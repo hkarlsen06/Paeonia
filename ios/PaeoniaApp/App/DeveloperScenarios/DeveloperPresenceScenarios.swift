@@ -9,6 +9,7 @@
       presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
       presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
+      presenceYourTurn, presenceYourTurnBanner,
       presenceMemoryPhoto, localFlowPresence, localFlowPresenceActivity, localFlowMapStatus, localFlowPresenceGameChat,
     ]
 
@@ -132,6 +133,25 @@
         avatarStories: .noStory,
         presence: DeveloperPresenceFixture.model(
           partner: .at(.game(.connectFour)), later: .at(.chat(.game(subject)))))
+    }
+
+    static let presenceYourTurn = DeveloperScenario(
+      "presence-your-turn", "Presence · your turn on the Games tab",
+      "Robin plays in Four in a Row a few seconds after Games shows, and the picture says it is your turn",
+      .presence
+    ) { _ in yourTurn(partner: .at(.game(.connectFour))) }
+
+    static let presenceYourTurnBanner = DeveloperScenario(
+      "presence-your-turn-banner", "Presence · your turn while Robin is hidden",
+      "Robin hides their presence and plays in Four in a Row, and a banner says it is your turn", .presence
+    ) { _ in yourTurn(partner: .hidden) }
+
+    @MainActor private static func yourTurn(partner: PartnerState) -> some View {
+      DeveloperLocalFlowHost(
+        seed: .paired, gameConversation: .connectFourPartnerTurn, launchLink: "paeonia://games",
+        avatarStories: .noStory,
+        presence: DeveloperPresenceFixture.model(partner: partner, noticeDuration: .seconds(5)),
+        partnerMovesAfter: .seconds(6))
     }
 
     static let presenceMemoryPhoto = DeveloperScenario(

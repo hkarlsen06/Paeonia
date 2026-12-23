@@ -54,7 +54,8 @@ extension MainTabView {
                     gamesViewModel: gamesViewModel,
                     locationViewModel: locationViewModel,
                     topicsViewModel: topicsViewModel,
-                    onOpenPresenceRequest: openPresenceRequest
+                    onOpenPresenceRequest: openPresenceRequest,
+                    showGameBanner: showGameBanner
                 )
             }
     }
@@ -120,6 +121,16 @@ extension MainTabView {
             // partner again that this person opened it.
             isDrawing: widgetDrawingPresented.wrappedValue
         )
+    }
+
+    /// A game that newly needs this person, in the avatar's words, while the avatar can't say it.
+    private func showGameBanner(_ kind: GameKind, _ need: GameNeed) {
+        let callout = PresenceCallout.game(kind, need)
+        guard let detail = callout.detail(partnerName: dailyChallengeParticipants.partnerName) else { return }
+        bannerCenter.showNews(.info(
+            title: callout.title, message: detail, gameKind: kind,
+            action: { PaeoniaNotificationRouter.shared.route(.game(kind)) }
+        ))
     }
 
     /// Opens what a tap on the partner's avatar asked for. The avatar has closed the sheets and

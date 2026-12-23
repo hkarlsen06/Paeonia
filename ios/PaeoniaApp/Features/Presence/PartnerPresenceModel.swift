@@ -203,7 +203,7 @@ final class PartnerPresenceModel {
 
     /// What the call's bubble says, while it still tells this person something new.
     var callCallout: PresenceCallout? {
-        callNotice.flatMap { $0.concerns(viewer) ? $0.callout : nil }
+        callNotice.flatMap { $0.concerns(viewer, isUnderCall: callCover == .fullScreen) ? $0.callout : nil }
     }
 
     var status: PresencePillStatus? {
@@ -491,6 +491,9 @@ final class PartnerPresenceModel {
     func receive(_ notice: PresenceNotice) -> Bool {
         guard isShown else { return false }
         switch (callCover, notice) {
+        case (.none, .leftApp) where showsGameNotice:
+            // Partners often leave right after a move. The gray face still says they left.
+            break
         case (.none, _):
             if notice.concerns(viewer) { choose(pill.chosen.receiving(notice)) }
         case (.small, .message), (.small, .update):
@@ -514,12 +517,28 @@ final class PartnerPresenceModel {
         return receive(notice)
     }
 
-    /// Says on the full call screen that `kind` newly needs this person, because the call covers the
-    /// game. Without a call, or beside a small one, the game, the Games tab and the badges say it.
-    /// It is the game's news, not the avatar's, so it shows while either partner hides their presence.
-    func gameNeedsYou(_ kind: GameKind, _ need: GameNeed) {
-        guard callCover == .fullScreen else { return }
-        setCallNotice(.game(kind, need))
+    /// Says that `kind` newly needs this person, on the full call screen or in the avatar. Seeing the
+    /// Games tab clears its badge, so the badge alone could go unseen there. The game on screen says it
+    /// itself. False while neither can say it, as while either partner hides their presence, so the
+    /// caller shows a banner instead.
+    func gameNeedsYou(_ kind: GameKind, _ need: GameNeed) -> Bool {
+        let notice = PresenceNotice.game(kind, need)
+        if callCover == .fullScreen {
+            setCallNotice(notice)
+            return true
+        }
+        return notice.concerns(viewer) ? receiveNow(notice) : true
+    }
+
+    /// Drops a notice, shown or kept for later, about a game that no longer needs this person.
+    func dropGameNotice(unlessIn needs: [GameKind: GameNeed]) {
+        choose(pill.chosen.keepingNotice {
+            if case let .game(kind, need) = $0 { needs[kind] == need } else { true }
+        })
+    }
+
+    private var showsGameNotice: Bool {
+        if case .game = mode.shownNotice { true } else { false }
     }
 
     func clearNotice() {
@@ -742,7 +761,9 @@ private extension PartnerPresenceModel {
     /// leave it.
     func dropNoticesAboutTheScreen() {
         choose(pill.chosen.keepingNotice { $0.concerns(viewer) })
-        if let callNotice, !callNotice.concerns(viewer) { setCallNotice(nil) }
+        if let callNotice, !callNotice.concerns(viewer, isUnderCall: callCover == .fullScreen) {
+            setCallNotice(nil)
+        }
         dropTogetherAlreadyHere()
     }
 

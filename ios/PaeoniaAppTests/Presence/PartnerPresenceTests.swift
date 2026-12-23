@@ -230,6 +230,60 @@ struct PartnerPresenceModelTests {
         #expect(harness.model.status?.pill == nil)
     }
 
+    /// Partners often leave right after their move, and the turn is the news.
+    @Test func aGameThatNeedsThisPersonShowsInTheAvatarUntilTheyOpenIt() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.model.viewer.place = .tab(.games)
+        harness.readings.yield(reading(PartnerPresence(place: .game(.connectFour))))
+        try await harness.until { harness.model.partner?.presence != nil }
+
+        #expect(harness.model.gameNeedsYou(.connectFour, .yourTurn))
+        #expect(harness.model.status?.callout == .game(.connectFour, .yourTurn))
+        harness.readings.yield(both)
+        try await harness.until { harness.model.status?.isAway == true }
+        #expect(harness.model.status?.callout == .game(.connectFour, .yourTurn))
+
+        harness.model.viewer.place = .game(.connectFour)
+        #expect(harness.model.mode.shownNotice == nil)
+        #expect(harness.model.gameNeedsYou(.connectFour, .yourTurn))
+        #expect(harness.model.mode.shownNotice == nil)
+    }
+
+    /// The caller then shows a banner.
+    @Test func aGameThatNeedsThisPersonIsLeftToABannerWhenTheAvatarCannotSayIt() async throws {
+        let harness = PresenceHarness()
+        #expect(!harness.model.gameNeedsYou(.ludo, .yourTurn))
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(PartnerPresenceReading(showsPresence: true, partnerShowsPresence: false, partner: nil))
+        try await harness.until { harness.model.partner == .hidden }
+        #expect(!harness.model.gameNeedsYou(.ludo, .yourTurn))
+
+        harness.readings.yield(both)
+        try await harness.until { harness.model.isShown }
+        harness.model.callCover = .small
+        #expect(!harness.model.gameNeedsYou(.ludo, .yourTurn))
+        harness.model.callCover = .fullScreen
+        harness.model.viewer.place = .game(.ludo)
+        #expect(harness.model.gameNeedsYou(.ludo, .yourTurn))
+        #expect(harness.model.callCallout == .game(.ludo, .yourTurn))
+    }
+
+    @Test func aTurnPlayedElsewhereTakesItsNoticeAway() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(both)
+        try await harness.until { harness.model.isShown }
+        #expect(harness.model.gameNeedsYou(.ludo, .yourTurn))
+        harness.model.dropGameNotice(unlessIn: [.ludo: .yourTurn, .mindMeld: .yourTurn])
+        #expect(harness.model.mode.shownNotice == .game(.ludo, .yourTurn))
+        harness.model.dropGameNotice(unlessIn: [.mindMeld: .yourTurn])
+        #expect(harness.model.mode.shownNotice == nil)
+    }
+
     @Test func thisPhoneTellsThePartnerWhereItIs() async throws {
         let harness = PresenceHarness()
         let task = harness.start()

@@ -201,6 +201,7 @@ struct MainTabPresenceObserver: View {
     let locationViewModel: LocationMapViewModel
     let topicsViewModel: TopicsViewModel
     let onOpenPresenceRequest: () -> Void
+    let showGameBanner: (GameKind, GameNeed) -> Void
 
     @Environment(CallCenter.self) private var callCenter: CallCenter?
 
@@ -269,9 +270,13 @@ struct MainTabPresenceObserver: View {
                 if request != nil { onOpenPresenceRequest() }
             }
             .onChange(of: gamesViewModel.needs) { previous, current in
-                guard let news = GameNeed.newlyNeeded(previous: previous, current: current, openGame: openGameKind)
+                if let current { presenceModel.dropGameNotice(unlessIn: current) }
+                guard isHere, let news = GameNeed.newlyNeeded(
+                    previous: previous, current: current, openGame: openGameKind)
                 else { return }
-                presenceModel.gameNeedsYou(news.kind, news.need)
+                if !presenceModel.gameNeedsYou(news.kind, news.need), hasLaunched {
+                    showGameBanner(news.kind, news.need)
+                }
             }
             .onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
                 if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }
