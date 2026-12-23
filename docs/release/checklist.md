@@ -6,6 +6,7 @@ How to ship an update, and what is still open. Finished items are deleted.
 
 1. **Version and notes.** Raise `MARKETING_VERSION` in `ios/Version.xcconfig` above the last `v*` tag. Write the release notes with the `paeonia-ios-whats-new` skill, which also fills in the version's entry in `ios/app-store/review.json`.
 2. **Checks.** From a clean worktree at a pushed `main`, run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Say which ones you skipped and why.
+   Then record onboarding on the new build, from the welcome screen to Us, for the person inviting and the person invited. Compare it with the last release side by side, and ask the developer about any animation that is gone or shorter.
 3. **Backend.** If `backend/` or `relay/` changed since the last deploy, run `scripts/deploy-backend` before the build reaches anyone.
 4. **Build and upload.**
 
