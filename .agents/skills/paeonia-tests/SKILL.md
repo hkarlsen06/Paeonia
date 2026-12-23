@@ -10,7 +10,7 @@ Most of the test weight sits on integration and end-to-end tests. Unit tests are
 - Do not add tests unless the developer asks for them or a rule in the list below requires one. A behavior change alone does not need a new test.
 - These changes need a test in the same change:
   - A new cross-screen journey in an interactive local flow gets one UI test.
-  - A bug fix in the pure logic below gets a test that fails without the fix.
+  - A bug fix in the pure logic below gets a test.
   - A new rule in the pure logic below gets a case in that logic's existing tests.
 - Pure logic that keeps unit tests:
   - parsers and decoders of wire formats

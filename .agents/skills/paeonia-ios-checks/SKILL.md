@@ -9,9 +9,8 @@ Build and test only through `scripts/xcode-build-agent.sh` and `scripts/xcode-te
 
 ## Pick the check
 
-- A small visual fix to one view, such as spacing, a color, a corner or an icon, gets one after screenshot (`scripts/scenario-screenshot <scenario-id>`).
-- A changed screen gets Before and After screenshots of one state, from this worktree; an addition gets After. Capture Before before editing, or use a screenshot the developer sent of the screen as it is now. Embed them as Markdown images with absolute paths.
-- A change to how something moves also gets `scripts/scenario-record <scenario-id>` before and after. Quote the lines it prints for the motion you changed.
+- A changed screen gets one screenshot (`scripts/scenario-screenshot <scenario-id>`), embedded as a Markdown image with an absolute path.
+- A change to how something moves gets `scripts/scenario-record <scenario-id>` instead. Quote the lines it prints for the motion you changed.
 - A change to what a screen does, such as where a control leads or what it saves, gets driven on the simulator when no test covers it.
 - A call-screen change gets `scripts/call-sweep --quick`, and the full sweep before it lands. Look at its contact sheets too, because predicates miss what looks amateur.
 - Copy, translations, comments and docs: see the `paeonia-copy` skill. No build.
@@ -30,7 +29,7 @@ Agents from every repo on this Mac share the simulators.
 
 - Take a simulator with `SIM="$(scripts/lock acquire simulator)"`. Build first, and hold it only around the commands that use it.
 - When you are done, close your T3 Device panel session with `device_close`, then run `scripts/lock release simulator`. Never close or take over the device session of an agent that holds the simulator's lock. Once you hold the lock, a session another agent left open on it is yours to close.
-- Check a layout that can differ on wide screens with `scripts/scenario-screenshot <scenario-id> --ipad --landscape` and `--duo`.
+- For a change to the iPad or Duo layout, use `scripts/scenario-screenshot <scenario-id> --ipad --landscape` or `--duo`.
 - To clear app data, uninstall the app. Never erase a shared simulator. Never download simulator runtimes or platforms. If a shared simulator or runtime is missing, stop and ask the developer.
 - A simulator outside the shared pool, which the App Store screenshots need, needs the developer's explicit, temporary exception. Shut that simulator down and restore the default policy afterwards.
 
