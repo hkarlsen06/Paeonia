@@ -16,7 +16,7 @@ How to ship an update, and what is still open. Finished items are deleted.
      -destination 'generic/platform=iOS' -archivePath "$OUT/Paeonia.xcarchive" -allowProvisioningUpdates
    xcodebuild -exportArchive -archivePath "$OUT/Paeonia.xcarchive" -exportPath "$OUT/export" \
      -exportOptionsPlist ios/app-store/ExportOptions.plist -allowProvisioningUpdates
-   bun run asc builds upload --ipa "$OUT/export/PaeoniaApp.ipa" --if-exists skip --verify-timeout 5m
+   bun run asc builds upload --ipa "$OUT/export/Paeonia.ipa" --if-exists skip --verify-timeout 5m
    ```
 
 5. **App Store version.** Create it with manual release, upload the metadata and attach the build.
