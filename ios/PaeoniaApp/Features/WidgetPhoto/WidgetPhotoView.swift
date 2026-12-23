@@ -65,6 +65,7 @@ struct WidgetPhotoView: View {
                     .accessibilityIdentifier("widgetPhoto.options")
                 }
             }
+            PresenceToolbarItem()
         }
         .task { await viewModel.run() }
         .task { await DeliveredNotifications.clear(types: ["widget_photo_updated"]) }

@@ -59,6 +59,7 @@ struct AdminProblemReportView: View {
                 }
                 .disabled(!hasChanges)
             }
+            PresenceToolbarItem()
         }
         .task(id: screenshotAttempt) {
             await loadScreenshots()

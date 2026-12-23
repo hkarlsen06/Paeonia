@@ -45,7 +45,7 @@ nonisolated struct CallBubblePlacement {
 
     @MainActor
     func fittingToolbarAvatar(at edge: HorizontalEdge) -> Self {
-        guard let slot = layout.avatarSlot(at: edge), layout.slide < 1, layout.visit == nil || layout.isCover,
+        guard let slot = layout.avatarSlot(at: edge), layout.slide < 1,
               (slot.midX < area.midX) == (edge == .leading),
               slot.minX >= 0, slot.maxX <= size.width,
               slot.midY >= 0, slot.midY < area.minY, slot.maxY <= area.maxY else { return self }

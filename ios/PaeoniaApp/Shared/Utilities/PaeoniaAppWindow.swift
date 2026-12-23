@@ -58,6 +58,20 @@ enum PaeoniaAppWindow {
     static let coverWillClose = Notification.Name("UIPresentationControllerDismissalTransitionWillBeginNotification")
     static let coverDidClose = Notification.Name("UIPresentationControllerDismissalTransitionDidEndNotification")
 
+    /// UIKit says that a screen starts to push or pop, has finished, or stays after a swipe back was
+    /// let go, only in these undocumented notifications. Their object is the navigation controller.
+    static let screenWillShow = Notification.Name("UINavigationControllerWillShowViewControllerNotification")
+    static let screenDidShow = Notification.Name("UINavigationControllerDidShowViewControllerNotification")
+    static let screenDidCancel =
+        Notification.Name("UINavigationControllerDidCancelShowingViewControllerNotification")
+
+    /// The navigation that `notification` is about, when it is one of the app's tabs and not a sheet's.
+    static func tabNavigation(in notification: Notification) -> UINavigationController? {
+        guard let navigation = notification.object as? UINavigationController, let window,
+              navigation.tabBarController?.viewIfLoaded?.window === window else { return nil }
+        return navigation
+    }
+
     /// The sheet, cover or alert that `notification` is about, when it is over the app's screens.
     static func cover(in notification: Notification) -> UIViewController? {
         guard let cover = notification.object as? UIViewController,

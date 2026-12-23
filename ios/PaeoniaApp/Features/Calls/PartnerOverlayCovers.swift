@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 
 /// What is presented over the app's screens, as the partner's avatar and the call bubble need to
-/// know it: the sheet or cover that is the front screen now, and the pop-up over it.
+/// know it: the sheet or cover that is the front screen now, and the pop-up over it. It also reads
+/// the bar of a screen pushed in the front tab.
 @MainActor
 struct PartnerOverlayCovers {
     /// A sheet or cover that takes the screen's place.
@@ -12,7 +13,7 @@ struct PartnerOverlayCovers {
         let bar: Bar?
     }
 
-    /// The row of buttons in a cover's navigation bar.
+    /// The row of buttons in a navigation bar.
     nonisolated struct Bar: Equatable {
         let row: CGRect
         /// The sides of the row with room for the avatar.
@@ -83,10 +84,26 @@ struct PartnerOverlayCovers {
 
     /// Measured from the cover's own frame, where it comes to rest, not where it is as it slides in.
     private static func bar(of cover: UIViewController, in frame: CGRect) -> Bar? {
-        guard let navigation = navigationController(in: cover), let view = cover.viewIfLoaded,
-              let item = navigation.topViewController?.navigationItem else { return nil }
+        guard let navigation = navigationController(in: cover), let view = cover.viewIfLoaded else { return nil }
         let bar = navigation.navigationBar
-        let bounds = bar.convert(bar.bounds, to: view).offsetBy(dx: frame.minX, dy: frame.minY)
+        return self.bar(of: navigation, at: bar.convert(bar.bounds, to: view).offsetBy(dx: frame.minX, dy: frame.minY))
+    }
+
+    /// The front tab's navigation, while it shows a screen pushed on the tab's own.
+    static var pushedNavigation: UINavigationController? {
+        guard let tabs = PaeoniaAppWindow.rootViewController.flatMap(tabBarController),
+              let navigation = tabs.selectedViewController.flatMap(navigationController),
+              navigation.viewControllers.count > 1 else { return nil }
+        return navigation
+    }
+
+    static func bar(of navigation: UINavigationController) -> Bar? {
+        bar(of: navigation, at: navigation.navigationBar.convert(navigation.navigationBar.bounds, to: nil))
+    }
+
+    private static func bar(of navigation: UINavigationController, at bounds: CGRect) -> Bar? {
+        guard let item = navigation.topViewController?.navigationItem else { return nil }
+        let bar = navigation.navigationBar
         let margins = bar.layoutMargins
         let row = CGRect(
             x: bounds.minX + margins.left, y: bounds.minY,
@@ -112,6 +129,11 @@ struct PartnerOverlayCovers {
         guard let title = item.title, !bar.prefersLargeTitles || item.largeTitleDisplayMode == .never else { return 0 }
         let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: bar.traitCollection)
         return (title as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    private static func tabBarController(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        return controller.children.lazy.compactMap { tabBarController(in: $0) }.first
     }
 
     private static func navigationController(in controller: UIViewController) -> UINavigationController? {

@@ -6,6 +6,8 @@ import UIKit
 nonisolated enum PartnerOverlayRegion {
     case writing, controls, avoid, playfield, column, tools, openSpace
     case playerPortrait, boardHeader, boardSideHeader, boardVideo, toolbarAvatar
+    /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
+    case banner
 }
 
 extension EnvironmentValues {
@@ -149,7 +151,17 @@ final class PartnerOverlayScene {
     /// A cover's bar and marks are known a moment after it starts to open. Until then the avatar stays put.
     private(set) var isMeasuring = false
     var slide = Slide()
+    /// The bar of a screen pushed in the front tab. The tab's own screen marks the avatar's place itself.
+    private(set) var pushedBar: PartnerOverlayCovers.Bar?
+    private(set) var isPushed = false
+    /// Where the avatar stood when a screen started to push or pop. It stays until the new one is measured.
+    private(set) var heldSlot: CGRect?
+    /// The toolbar places of the screen that is on its way out. Its bar reshapes them as it goes.
+    private(set) var leaving: Set<ObjectIdentifier> = []
 
+    @ObservationIgnored private var pushes = 0
+    /// Each tab's navigation and the screens it last had, the front one last.
+    @ObservationIgnored private var stacks: [ObjectIdentifier: [ObjectIdentifier]] = [:]
     @ObservationIgnored private weak var closing: UIViewController?
     @ObservationIgnored private var coverIDs: [ObjectIdentifier] = []
     /// iOS takes a screen out of the window under a full-screen cover. Its marks still say where
@@ -173,6 +185,7 @@ final class PartnerOverlayScene {
 
     func remove(_ id: ObjectIdentifier) {
         covered.remove(id)
+        if leaving.contains(id) { leaving.remove(id) }
         guard marks[id] != nil else { return }
         marks[id] = nil
         endVisit?(.screen(id))
@@ -219,11 +232,75 @@ final class PartnerOverlayScene {
         gone.forEach { endVisit?(.screen($0)) }
     }
 
+    /// A screen starts to push or pop in one of the tabs. The new one's marks show only a moment later.
+    func willShowScreen(in navigation: UINavigationController, avatarAt slot: CGRect?) {
+        let stack = navigation.viewControllers.map(ObjectIdentifier.init)
+        let known = stacks.updateValue(stack, forKey: ObjectIdentifier(navigation)) ?? Array(stack.prefix(1))
+        // UIKit says the same when a tab comes to the front with the screen it had.
+        guard known.last != stack.last else { return refreshPushedBar() }
+        let places = Set(marks.filter { $0.value.region == .toolbarAvatar && $0.value.owner == nil }.keys)
+        // Going back before the push is over, the screen that was leaving is the one that comes back.
+        leaving = stack.count < known.count ? places.subtracting(leaving) : places
+        pushes += 1
+        let push = pushes
+        if let slot { heldSlot = slot }
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard push == pushes else { return }
+            refreshPushedBar()
+            // Going back, the tab's own mark may show only once the pop is over. A new screen's mark
+            // swells with the bar's glass until then.
+            if isPushed, !marks.contains(where: isToolbarPlace) { return heldSlot = nil }
+            try? await Task.sleep(for: .seconds(1))
+            if push == pushes { heldSlot = nil }
+        }
+    }
+
+    /// The front tab's place for the avatar beside its toolbar buttons.
+    var toolbarPlace: CGRect? { marks.first(where: isToolbarPlace)?.value.frame }
+
+    private func isToolbarPlace(_ id: ObjectIdentifier, _ mark: Mark) -> Bool {
+        mark.region == .toolbarAvatar && mark.owner == nil && !leaving.contains(id)
+    }
+
+    /// The screen is in, or a swipe back was let go and the old one stays.
+    func didShowScreen(in navigation: UINavigationController, isCancelled: Bool) {
+        stacks[ObjectIdentifier(navigation)] = navigation.viewControllers.map(ObjectIdentifier.init)
+        pushes += 1
+        if isCancelled { leaving = [] }
+        refreshPushedBar()
+        heldSlot = nil
+    }
+
+    func refreshPushedBar() {
+        let navigation = PartnerOverlayCovers.pushedNavigation
+        let bar = navigation.flatMap(PartnerOverlayCovers.bar(of:))
+        if pushedBar != bar { pushedBar = bar }
+        if isPushed != (navigation != nil) { isPushed = navigation != nil }
+    }
+
+    /// Something whose bar can change is in front.
+    var needsFollowing: Bool { isCovered || isPushed }
+
     /// UIKit doesn't say when a bar's buttons change, such as Edit once a visit is planned, or where a menu opens.
     func followCovers() async {
-        while !Task.isCancelled, isCovered {
-            refreshCovers()
+        while !Task.isCancelled, needsFollowing {
+            if isCovered { refreshCovers() }
+            if heldSlot == nil { refreshPushedBar() }
             try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+}
+
+/// Each tab keeps its own pushed screens, so the front one's bar changes with the tab.
+struct PartnerFrontTab: ViewModifier {
+    @Environment(\.callBubbleSource) private var model
+    @Environment(\.partnerOverlayTabIsActive) private var isActive
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isActive) { _, isActive in
+            guard isActive, let model else { return }
+            DispatchQueue.main.async { model.surroundings.refreshPushedBar() }
         }
     }
 }
@@ -241,7 +318,19 @@ extension View {
             // The cover may still be up while this posts, so look once it is out.
             DispatchQueue.main.async { scene.didClose() }
         }
-        .task(id: scene.isCovered) { await scene.followCovers() }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.screenWillShow)) { notification in
+            guard let navigation = PaeoniaAppWindow.tabNavigation(in: notification) else { return }
+            scene.willShowScreen(in: navigation, avatarAt: model.toolbarAvatarSlot)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.screenDidShow)) { notification in
+            guard let navigation = PaeoniaAppWindow.tabNavigation(in: notification) else { return }
+            DispatchQueue.main.async { scene.didShowScreen(in: navigation, isCancelled: false) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.screenDidCancel)) { notification in
+            guard let navigation = PaeoniaAppWindow.tabNavigation(in: notification) else { return }
+            DispatchQueue.main.async { scene.didShowScreen(in: navigation, isCancelled: true) }
+        }
+        .task(id: scene.needsFollowing) { await scene.followCovers() }
         .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
         .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in scene.refreshCovers() }

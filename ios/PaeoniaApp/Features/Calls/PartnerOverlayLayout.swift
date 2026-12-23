@@ -34,6 +34,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     /// What a full-size cover keeps for its bar, and where its button row has room for the avatar.
     fileprivate var coverBar: CGRect?
     private var openBarSlots: [HorizontalEdge: CGRect] = [:]
+    /// Where the avatar was in the toolbar when a screen started to push or pop.
+    private var heldSlot: CGRect?
     var prefersTop = false
     var compact = false
     var controlsTop: CGFloat?
@@ -57,6 +59,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             self.cover(with: local(cover.frame), bar: cover.bar, in: frame.size, local: local)
         } else {
             self.controlsTop = controlsTop.map { $0 - frame.minY }
+            for edge in HorizontalEdge.allCases { openBarSlots[edge] = scene.pushedBar?.slot(at: edge).map(local) }
+            heldSlot = scene.heldSlot.map(local)
             slide = scene.slide.progress
             followsFinger = scene.slide.interactive
             if let panelTop {
@@ -70,6 +74,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         var columnVisit: Visit?
         let marks = scene.marks.sorted { $0.value.order < $1.value.order }
         for (id, mark) in marks where mark.owner == cover?.id && frame.intersects(mark.frame) {
+            if scene.leaving.contains(id) { continue }
             include(mark.region, id: id, rect: local(mark.frame))
             if mark.region == .column { columnVisit = .screen(id) }
         }
@@ -112,12 +117,18 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             visit = visit ?? .screen(id)
             if region == .tools { tools = rect }
             occupied.append(rect)
+        case .banner: occupied.append(rect)
         case .boardVideo, .playerPortrait, .toolbarAvatar: slots[region] = rect
         }
     }
 
     /// The place in the top row the front screen has for the avatar at `edge`.
-    func avatarSlot(at edge: HorizontalEdge) -> CGRect? { toolbarAvatar ?? openBarSlots[edge] }
+    func avatarSlot(at edge: HorizontalEdge) -> CGRect? {
+        // A player's portrait holds the avatar on a board. Other fixed content is below the bar.
+        let barSlot = heldSlot ?? openBarSlots[edge]
+        guard visit == nil || isCover || (portrait == nil && barSlot != nil) else { return nil }
+        return heldSlot ?? toolbarAvatar ?? barSlot
+    }
 
     /// A tab at `edge` can sit at height `y` up in the cover's bar, where the bar has no button.
     func barIsOpen(at y: CGFloat, edge: HorizontalEdge) -> Bool {

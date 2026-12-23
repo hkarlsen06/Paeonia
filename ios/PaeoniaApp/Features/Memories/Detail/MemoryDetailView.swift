@@ -306,6 +306,7 @@ extension MemoryDetailView {
             .accessibilityIdentifier("memories.detail.menu")
             .disabled(record?.snapshot.isUnavailable != false)
         }
+        PresenceToolbarItem()
     }
 
     // MARK: - Actions

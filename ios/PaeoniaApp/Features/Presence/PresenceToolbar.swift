@@ -42,6 +42,12 @@ struct PresenceToolbarItem: ToolbarContent {
 }
 
 extension CallOverlayModel {
+    /// Where the front tab's bar has the avatar now, in the window.
+    var toolbarAvatarSlot: CGRect? {
+        guard let edge = toolbarAvatarEdge else { return nil }
+        return surroundings.toolbarPlace ?? surroundings.pushedBar?.slot(at: edge)
+    }
+
     var toolbarAvatarEdge: HorizontalEdge? {
         // Measure the slot while the launch screen is still up. Waiting for the
         // overlay window to show would move the other buttons after the reveal.
