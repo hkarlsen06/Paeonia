@@ -48,6 +48,10 @@ enum PaeoniaMotion {
     }
 
     static let stateChange = easeOut(duration: motionDefault)
+
+    /// When what `stateChange` moves is at rest, with a few frames to spare.
+    static let stateChangeSettled = Duration.seconds(motionDefault + 0.06)
+
     /// Follows the keyboard's own slide, for layout that changes as it opens or closes.
     /// Its notification says 0.38 s, but measured frame by frame on iOS 27 it moves
     /// like this spring.

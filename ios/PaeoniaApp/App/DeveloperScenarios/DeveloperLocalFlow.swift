@@ -100,6 +100,7 @@
         }
         await environment.happen(partnerNews)
       }
+      .task { await DeveloperPartnerJoin.shared.run { await environment.partnerJoins() } }
       .overlay(alignment: .topTrailing) {
         if let gameFlow = environment.gameConversationFlow,
            UserDefaults.standard.bool(forKey: "paeonia-game-chat-test-events") {
@@ -163,6 +164,7 @@
     let callCenter: CallCenter?
     let mediaAlternativeEditingService: MediaAlternativeEditingService
     let homeDrawing: DeveloperHomeDrawing?
+    private let store: DeveloperLocalFlowStore
     private let homeLaunch: DeveloperHomeLaunchTiming?
     private let dailyService: DeveloperDailyChallengeService
     private let dailyViewModel: DailyChallengeViewModel
@@ -181,6 +183,7 @@
       self.homeLaunch = homeLaunch
       homeDrawing = homeLaunch?.drawing == nil ? nil : DeveloperHomeDrawing()
       let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil)
+      self.store = store
       let authService = DeveloperLocalFlowAuthService(store: store)
       let accessService = DeveloperLocalFlowAccessService(store: store)
       let pairingService = DeveloperLocalFlowPairingService(store: store)
@@ -400,6 +403,11 @@
   extension DeveloperLocalFlowEnvironment {
     func happen(_ news: DeveloperPartnerNews) async {
       await news.happen(daily: dailyService, viewModel: dailyViewModel, stories: storiesCache)
+    }
+
+    func partnerJoins() async {
+      await store.partnerJoined()
+      await rootViewModel.refreshAfterPairingChange()
     }
 
     func prepareHomeLaunch() async {

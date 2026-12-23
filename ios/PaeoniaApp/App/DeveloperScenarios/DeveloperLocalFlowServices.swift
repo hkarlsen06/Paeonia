@@ -116,6 +116,9 @@
       acceptedInvite = true
     }
 
+    /// The partner used this person's invitation.
+    func partnerJoined() { isPaired = true }
+
     func leaveRelationship() {
       isPaired = false
       acceptedInvite = false

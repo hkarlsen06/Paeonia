@@ -1,0 +1,34 @@
+#if DEBUG
+  import SwiftUI
+
+  /// The partner joins while this person's invitation is open, in `local-flow-pairing` with
+  /// `-paeonia-scenario-partner-joins <seconds>`. The phones agree on their keys for that long,
+  /// so a short value shows the pairing as two unlocked phones on a fast network make it, and
+  /// 0 goes from the invitation to the celebration. Add `-paeonia-scenario-pending-check` for a
+  /// typed code, whose check waits until after the celebration.
+  @MainActor @Observable
+  final class DeveloperPartnerJoin {
+    static let shared = DeveloperPartnerJoin()
+    @ObservationIgnored let keyCheck = UserDefaults.standard.string(forKey: "paeonia-scenario-partner-joins")
+      .flatMap(Double.init).map { Duration.seconds($0) }
+    private(set) var isCheckingKeys = false
+
+    func run(join: () async -> Void) async {
+      guard let keyCheck else { return }
+      do {
+        try await Task.sleep(for: .seconds(4))
+        isCheckingKeys = keyCheck > .zero
+        try await Task.sleep(for: keyCheck)
+      } catch { return }
+      await join()
+      isCheckingKeys = false
+    }
+
+    func handoff(atInvitation: Bool) -> RootPairingHandoff? {
+      guard keyCheck != nil else { return nil }
+      let session = DeveloperScenarioFixture.currentUserID
+      if isCheckingKeys { return .connecting(session, .access) }
+      return atInvitation ? .invitation(session) : .idle
+    }
+  }
+#endif

@@ -40,6 +40,13 @@ enum RootPairingHandoff: Hashable {
         session != nil && session == previous.session
     }
 
+    /// Two unlocked phones can agree on their keys in a tenth of a second. If the heart left while
+    /// it still replaced the invitation, the invitation would come back whole for a moment, so the
+    /// celebration waits until the heart has arrived.
+    func thenCelebration(_ next: Self, heartIsArriving: Bool) -> Self {
+        heartIsArriving && showsHeart && !next.showsHeart ? self : next
+    }
+
     var showsOptions: Bool {
         if case .waiting = self { return true }
         return false

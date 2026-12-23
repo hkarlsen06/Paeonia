@@ -25,6 +25,7 @@ struct RootView: View {
     /// two is checked once.
     @State var pairingJoinViewModel: PairingJoinViewModel
     @State var pairingHandoff = RootPairingHandoff.idle
+    @State var pairingHeartIsArriving = false
     @State var pairingHeart = PairingHeartTravel()
     /// The celebration's heart opening into Us, for the person who started the couple.
     @State var usArrival = UsArrival()

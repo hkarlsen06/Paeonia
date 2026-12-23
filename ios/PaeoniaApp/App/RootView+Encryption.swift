@@ -66,6 +66,13 @@ extension RootView {
     }
 
     private var nextHandoff: RootPairingHandoff {
+        let next = committedHandoff
+        // A heart that travels from the join screen covers the change by itself.
+        guard celebratingCouple != nil, pairingHeart.trip == nil else { return next }
+        return pairingHandoff.thenCelebration(next, heartIsArriving: pairingHeartIsArriving)
+    }
+
+    private var committedHandoff: RootPairingHandoff {
         guard !viewModel.isReunionCelebration, !inviterTaskIsOpen || !mayPresentProtectedContent else { return .idle }
         #if DEBUG
         if let fixture = localPartnerCheck, let couple = celebratingCouple {
@@ -73,6 +80,8 @@ extension RootView {
                 fixture.state, session: DeveloperScenarioFixture.currentUserID, couple: couple, needsHelp: false
             ) ?? .idle
         }
+        if !allowsSystemIntegrations,
+           let step = DeveloperPartnerJoin.shared.handoff(atInvitation: framedScreen == .pairing) { return step }
         #endif
         return pairingHandoff.updated(
             user: encryptionUser, access: .shared,
@@ -96,7 +105,13 @@ extension RootView {
         }
         .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .onChange(of: handoff, initial: true) { _, value in
+            if value.showsHeart != pairingHandoff.showsHeart { pairingHeartIsArriving = value.showsHeart }
             pairingHandoff = value
+        }
+        .task(id: pairingHeartIsArriving) {
+            guard pairingHeartIsArriving else { return }
+            do { try await Task.sleep(for: PaeoniaMotion.stateChangeSettled) } catch { return }
+            pairingHeartIsArriving = false
         }
         .task(id: access.state.firstPairingCheck) {
             // The directory can shut down feature feeds before the access feed
@@ -291,7 +306,9 @@ extension RootView {
     private func handoffAnimation(_ handoff: RootPairingHandoff) -> Animation? {
         let carriesHeart = !reduceMotion && pairingHeart.trip != nil
         let returnsStill = reduceMotion && pairingHandoff.showsHeart && handoff.screen == .root
-        guard handoff.showsHeart || carriesHeart || returnsStill,
+        let celebratesAtOnce = handoff.showsCelebration && pairingHandoff.screen == .root
+            && handoff.continues(pairingHandoff)
+        guard handoff.showsHeart || carriesHeart || returnsStill || celebratesAtOnce,
               scenePhase == .active, !AppLockModel.shared.isCovering,
               mayFade(to: handoff) else { return nil }
         if carriesHeart { return PairingHeartTravel.dissolve }
@@ -300,7 +317,7 @@ extension RootView {
 
     private func mayFade(to handoff: RootPairingHandoff) -> Bool {
         #if DEBUG
-        if localPartnerCheck != nil { return true }
+        if localPartnerCheck != nil || DeveloperPartnerJoin.shared.keyCheck != nil { return true }
         #endif
         guard let user = encryptionUser else { return false }
         return EncryptionAccess.shared.canOpen(user: user, couple: nil) || handoff.continues(pairingHandoff)

@@ -67,6 +67,20 @@ struct PairingHandoffTests {
         #expect(!next(heart, access).continues(heart))
     }
 
+    /// Leaving the heart while it still fades in showed the whole invitation again.
+    @Test func quickKeysWaitForTheHeartToArrive() {
+        let session = UUID()
+        let celebration = RootPairingHandoff.celebrating(session, couple: UUID())
+        for wait in [RootPairingHandoff.Wait.access, .partner] {
+            let heart = RootPairingHandoff.connecting(session, wait)
+            #expect(heart.thenCelebration(.idle, heartIsArriving: true) == heart)
+            #expect(heart.thenCelebration(celebration, heartIsArriving: true) == heart)
+            #expect(heart.thenCelebration(.idle, heartIsArriving: false) == .idle)
+            #expect(heart.thenCelebration(.waiting(session, .access), heartIsArriving: true).showsOptions)
+        }
+        #expect(RootPairingHandoff.invitation(session).thenCelebration(.idle, heartIsArriving: true) == .idle)
+    }
+
     @Test func aCompletedRetryReturnsToTheInvitationAfterThePartnerLeft() async throws {
         defer { try? FileManager.default.removeItem(at: files) }
         let phone = try await EncryptionAutomaticInviteTests.Invitation().phones.bob
