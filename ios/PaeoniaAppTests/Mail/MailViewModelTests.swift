@@ -38,7 +38,7 @@ struct MailViewModelTests {
         // swiftlint:disable async_without_await
         func send(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? { nil }
         func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, operation: SyncClientOperation) async throws {}
+        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
         func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
         func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
             nil
@@ -85,7 +85,7 @@ struct MailViewModelTests {
 
         // swiftlint:disable async_without_await
         func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, operation: SyncClientOperation) async throws {}
+        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
         func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
         func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
         func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
@@ -117,7 +117,7 @@ struct MailViewModelTests {
         }
 
         func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, operation: SyncClientOperation) async throws {}
+        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
         func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
         func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
             nil

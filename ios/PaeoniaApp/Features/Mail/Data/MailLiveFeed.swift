@@ -20,7 +20,9 @@ nonisolated struct MailLiveFeed: LiveFeed {
             return
         }
 
-        let results = live.subscribe("letters:get_letters", as: MailSnapshot.self)
+        let results = live.subscribe(
+            "letters:get_letters", args: ["p_open_when": true], as: MailSnapshot.self
+        )
         for await result in results {
             guard !Task.isCancelled else {
                 return

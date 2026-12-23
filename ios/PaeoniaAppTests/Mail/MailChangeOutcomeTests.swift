@@ -40,7 +40,7 @@ private actor Server: MailGateway {
     }
 
     func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-    func delete(id: UUID, operation: SyncClientOperation) async throws { letters[id] = nil }
+    func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws { letters[id] = nil }
     func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
     func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions {
         guard let options else { throw URLError(.notConnectedToInternet) }
@@ -217,12 +217,12 @@ struct MailChangeOutcomeTests {
         let (mail, _) = await mail(server, showing: [untouched, edited])
 
         #expect(mail.change(untouched))
-        #expect(await mail.delete(untouched))
+        #expect(await mail.delete(untouched, unsending: true))
         #expect(mail.composer.draft == nil)
 
         #expect(mail.change(edited))
         mail.composer.updateBody("New words")
-        #expect(await mail.delete(edited))
+        #expect(await mail.delete(edited, unsending: true))
         #expect(mail.composer.draft?.changing == nil)
         #expect(mail.composer.draft?.content.body == "New words")
         #expect(mail.notice == nil)

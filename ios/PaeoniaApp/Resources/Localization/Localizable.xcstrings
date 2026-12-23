@@ -37419,6 +37419,42 @@
         }
       }
     },
+    "mail.card.laterMany" : {
+      "comment" : "Row on the Us tab for letters to open when a certain moment comes. The variables are the number of letters, two or more, and the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld letters from %2$@ for later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld brev fra %2$@ til senere"
+          }
+        }
+      }
+    },
+    "mail.card.laterOne" : {
+      "comment" : "Row on the Us tab for one letter to open when a certain moment comes. The variable is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A letter from %@ for later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Et brev fra %@ til senere"
+          }
+        }
+      }
+    },
     "mail.card.waitingMany" : {
       "comment" : "Title of the Mail card when several letters from the partner wait. %1$lld is how many, at least 2. %2$@ is the partner's name",
       "extractionState" : "manual",
@@ -38193,6 +38229,42 @@
         }
       }
     },
+    "mail.delivery.openWhen.detail" : {
+      "comment" : "Under the heading 'When Robin needs it'. The variable is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sees the envelope now and opens it when the moment comes."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ser konvolutten nå og åpner den når øyeblikket kommer."
+          }
+        }
+      }
+    },
+    "mail.delivery.openWhen.title" : {
+      "comment" : "Heading over the envelopes for letters the partner opens when a certain moment comes. The page asks 'Which envelope?'. The variable is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When %@ needs it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når %@ trenger det"
+          }
+        }
+      }
+    },
     "mail.delivery.together.near" : {
       "comment" : "When a letter for the next meeting arrives, for a couple that shares location and has no visit planned. %@ is the partner's name",
       "extractionState" : "manual",
@@ -38369,6 +38441,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kommer fram når telefonen din viser at du er i nærheten av %1$@, eller på kvelden den dagen neste besøk starter, %2$@."
+          }
+        }
+      }
+    },
+    "mail.envelope.change" : {
+      "comment" : "VoiceOver hint for the envelope shown while writing. Tapping it goes back to the page with all the envelopes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose another envelope"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg en annen konvolutt"
+          }
+        }
+      }
+    },
+    "mail.envelope.ordinary.detail" : {
+      "comment" : "Under 'An ordinary letter'. The author picks the arrival time after writing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You pick when it arrives."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du velger når det kommer."
+          }
+        }
+      }
+    },
+    "mail.envelope.ordinary.title" : {
+      "comment" : "Envelope choice for a letter that isn't tied to a moment. Shown above 'You pick when it arrives.'",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An ordinary letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Et vanlig brev"
+          }
+        }
+      }
+    },
+    "mail.envelope.partnerNeedsUpdate" : {
+      "comment" : "Under the envelopes for letters the partner opens when a certain moment comes, while the partner's app is too old to get them. The variable is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs to update Paeonia to get letters like this."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ må oppdatere Paeonia for å få slike brev."
+          }
+        }
+      }
+    },
+    "mail.envelope.title" : {
+      "comment" : "Title of the page where the author picks an envelope before writing the letter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which envelope?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvilken konvolutt?"
           }
         }
       }
@@ -38751,6 +38913,24 @@
         }
       }
     },
+    "mail.error.partnerNeedsUpdate" : {
+      "comment" : "Error when a letter for a certain moment can't be sent because the partner's app is too old. The letter stays on the phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner needs to update Paeonia before you can send a letter like this. What you wrote is saved."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din må oppdatere Paeonia før du kan sende et slikt brev. Det du skrev, er lagret."
+          }
+        }
+      }
+    },
     "mail.error.photoMissing" : {
       "comment" : "Error when the photo in a saved letter can no longer be read",
       "extractionState" : "manual",
@@ -38855,6 +39035,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brevet er for langt. Kort det ned og prøv igjen."
+          }
+        }
+      }
+    },
+    "mail.error.tooManyForLater" : {
+      "comment" : "Error when the partner already has 100 letters for certain moments that they have not opened. The letter stays on the phone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner has a lot of letters left to open. You can send this one when they've opened some. What you wrote is saved."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din har mange brev igjen å åpne. Du kan sende dette når noen av dem er åpnet. Det du skrev, er lagret."
+          }
+        }
+      }
+    },
+    "mail.error.unsendTooLate" : {
+      "comment" : "Shown when the author unsends a letter that has already reached the partner. The letter stays with the partner",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This letter already arrived, so it can't be unsent."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet har allerede kommet fram, så du kan ikke angre sendingen."
+          }
+        }
+      }
+    },
+    "mail.later.title" : {
+      "comment" : "Heading over the letters the partner wrote for the person to open when a certain moment comes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For when you need them"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Til når du trenger dem"
           }
         }
       }
@@ -39039,6 +39273,132 @@
         }
       }
     },
+    "mail.occasion.badDay" : {
+      "comment" : "Written on the envelope of a letter. The partner opens it when this happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open when you've had a bad day"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne når du har hatt en dårlig dag"
+          }
+        }
+      }
+    },
+    "mail.occasion.cantSleep" : {
+      "comment" : "Written on the envelope of a letter. The partner opens it when this happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open when you can't sleep"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne når du ikke får sove"
+          }
+        }
+      }
+    },
+    "mail.occasion.celebrate" : {
+      "comment" : "Written on the envelope of a letter. The partner opens it when this happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open when you have something to celebrate"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne når du har noe å feire"
+          }
+        }
+      }
+    },
+    "mail.occasion.missMe" : {
+      "comment" : "Written on the envelope of a letter. The partner opens it when this happens. 'Me' is the writer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open when you miss me"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne når du savner meg"
+          }
+        }
+      }
+    },
+    "mail.occasion.own" : {
+      "comment" : "Choice that lets the writer type what stands on the envelope.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your own words"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med dine egne ord"
+          }
+        }
+      }
+    },
+    "mail.occasion.ownStart" : {
+      "comment" : "Start of the line in the field where the writer types what stands on the envelope. They continue the sentence. Keep the space at the end.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open when you "
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne når du "
+          }
+        }
+      }
+    },
+    "mail.occasion.unreadable" : {
+      "comment" : "On the envelope of a letter kept for a certain moment, when this phone can't read which moment it is for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open when you need it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne når du trenger det"
+          }
+        }
+      }
+    },
     "mail.reader.backToMailbox" : {
       "comment" : "Button on the screen of a letter that is gone, back to the mailbox",
       "extractionState" : "manual",
@@ -39071,6 +39431,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fra %@"
+          }
+        }
+      }
+    },
+    "mail.reader.keepForLater" : {
+      "comment" : "Button that leaves a letter unopened and goes back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep for later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spar til senere"
           }
         }
       }
@@ -39111,6 +39489,24 @@
         }
       }
     },
+    "mail.reader.openNow" : {
+      "comment" : "Button that opens a letter kept for a certain moment.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne nå"
+          }
+        }
+      }
+    },
     "mail.reader.photo" : {
       "comment" : "Accessibility name of the photo in a letter",
       "extractionState" : "manual",
@@ -39143,6 +39539,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rapporter brevet"
+          }
+        }
+      }
+    },
+    "mail.reader.showsOpened" : {
+      "comment" : "Shown under a sealed letter before the person opens it. The variable is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can see when you've opened it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kan se når du har åpnet det."
           }
         }
       }
@@ -39251,6 +39665,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Levert, ikke åpnet ennå"
+          }
+        }
+      }
+    },
+    "mail.status.notOpened" : {
+      "comment" : "Status of a sent letter that the partner keeps for a later moment. The variable is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hasn't opened it yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ har ikke åpnet det ennå"
           }
         }
       }

@@ -10,9 +10,13 @@ nonisolated extension DeveloperScenario {
         "mail-mailbox", "Mail · mailbox", "Received letters, one sealed and one opened", .localFlows
     ) { _ in DeveloperLocalFlowHost(seed: .paired, mail: .everyKind(showing: MailPresentation())) }
     static let mailComposerTemplates = DeveloperScenario(
-        "mail-composer-templates", "Mail · pick a card", "The composer's first step with all eight cards", .localFlows
+        "mail-composer-templates", "Mail · pick a card",
+        "All eight cards, for a letter with only its envelope picked", .localFlows
     ) { _ in
-        DeveloperLocalFlowHost(seed: .paired, mail: .empty(showing: MailPresentation(path: [.composer], tab: .sent)))
+        DeveloperLocalFlowHost(seed: .paired, mail: DeveloperMailSeed(
+            letters: [], presentation: MailPresentation(path: [.composer], tab: .sent),
+            draft: DeveloperMailFixture.envelopeDraft
+        ))
     }
     static let mailReader = DeveloperScenario(
         "mail-reader", "Mail · reader", "An opened letter from Robin with a note and a photo", .localFlows
@@ -150,7 +154,9 @@ struct DeveloperMailSeed {
     var presentation: MailPresentation?
     var draft: LetterDraft?
     /// Nil when the delivery options can't be read.
-    var deliveryOptions: MailDeliveryOptions? = MailDeliveryOptions(partnerTimeZoneID: "Asia/Tokyo")
+    var deliveryOptions: MailDeliveryOptions? = MailDeliveryOptions(
+        partnerTimeZoneID: "Asia/Tokyo", takesOpenWhen: true
+    )
 
     static let none = DeveloperMailSeed(letters: [], presentation: nil)
 
@@ -170,6 +176,15 @@ enum DeveloperMailFixture {
     nonisolated static let openedLetterID = UUID(uuidString: "8a1d3c5e-0000-4000-8000-000000000002") ?? UUID()
     nonisolated static let sealedSentLetterID = UUID(uuidString: "8a1d3c5e-0000-4000-8000-000000000003") ?? UUID()
     nonisolated static let photo = UUID(uuidString: "8a1d3c5e-0000-4000-8000-0000000000aa") ?? UUID()
+    static var envelopeDraft: LetterDraft {
+        var content = LetterContent(templateKey: .blank, body: "")
+        content.delivery = .openWhen(.badDay)
+        var draft = LetterDraft(content: content)
+        draft.step = .template
+        draft.deliveryIsChosen = true
+        draft.awaitsCard = true
+        return draft
+    }
     static var pastDraft: LetterDraft {
         var content = LetterContent(templateKey: .goodNight, body: "Sleep well. I'm thinking of you.")
         content.delivery = .at(Date.now.addingTimeInterval(-2 * 3_600))
@@ -227,7 +242,10 @@ enum DeveloperMailFixture {
         return MailSnapshot(
             waiting: MailTimeline.waiting(received, for: me),
             received: MailPage(letters: received),
-            sent: MailPage(letters: sent)
+            sent: MailPage(letters: sent),
+            forLater: letters
+                .filter { $0.recipientUserID == me && $0.isForLater }
+                .map(\.sealedForRecipient)
         )
     }
 
@@ -285,12 +303,13 @@ enum DeveloperMailFixture {
 }
 
 nonisolated extension Letter {
-    /// How the recipient's phone gets a letter it has not opened, as arrived and nothing more.
+    /// How the recipient's phone gets a letter it has not opened, as arrived and nothing more
+    /// than what stands on its envelope.
     var sealedForRecipient: Letter {
         Letter(
             id: id, authorUserID: authorUserID, recipientUserID: recipientUserID, templateKey: nil,
-            body: nil, mediaAssetID: nil, deliveryKind: nil, deliverAt: nil, state: state,
-            deliveredAt: deliveredAt, openedAt: openedAt, createdAt: nil
+            body: nil, mediaAssetID: nil, deliveryKind: isForLater ? .openWhen : nil, deliverAt: nil, state: state,
+            deliveredAt: deliveredAt, openedAt: openedAt, createdAt: nil, occasion: occasion
         )
     }
 }
@@ -379,7 +398,7 @@ actor DeveloperMailGateway: MailGateway {
                 after: now, in: TimeZone(identifier: options?.partnerTimeZoneID ?? "UTC") ?? .current
             )
         case let .at(date): date
-        case .together: nil
+        case .together, .openWhen: nil
         }
         let arrived = deliverAt.map { $0 <= now } ?? false
         let stored = Letter(
@@ -389,21 +408,20 @@ actor DeveloperMailGateway: MailGateway {
             mediaAssetID: photo == nil ? letter.content.storedPhotoID : DeveloperMailFixture.photo,
             deliveryKind: letter.content.delivery.kind, deliverAt: deliverAt,
             state: arrived ? .delivered : .sealed, deliveredAt: arrived ? now : nil,
-            openedAt: nil, createdAt: createdAt
+            openedAt: nil, createdAt: createdAt, occasion: letter.content.delivery.occasion
         )
         letters[stored.id] = stored
         return stored
     }
 
     func open(id: UUID) async throws -> Letter {
-        guard var letter = letters[id] else { throw URLError(.fileDoesNotExist) }
-        letter.state = .opened
-        letter.openedAt = letter.openedAt ?? .now
+        guard let sealed = letters[id] else { throw URLError(.fileDoesNotExist) }
+        let letter = sealed.opened(at: sealed.openedAt ?? .now)
         letters[id] = letter
         return letter
     }
 
-    func delete(id: UUID, operation: SyncClientOperation) async throws {
+    func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {
         letters[id] = nil
     }
 

@@ -24,6 +24,18 @@ extension EncryptedReviewJourneyTests {
             second.client.encryption.lock()
             second.store.clean()
         }
+        let couple = try await pairPrivately(first, second, invitation: invitation)
+        // The hosted service gets profiles and keys, never shared content.
+        guard exchanging else { return try await checkRepeatGuide(first, second) }
+        try first.leave()
+        guard second.access.canOpen(user: second.user, couple: couple) else { throw Failure.lock }
+        try await exchange(first, second, in: couple, marker: marker, files: files)
+    }
+
+    /// Pairs two installations through an invitation that only `first` and `second` see.
+    func pairPrivately(
+        _ first: Tester, _ second: Tester, invitation: SimulatorProof.AutomaticInvite
+    ) async throws -> UUID {
         let inbox = try isolatedStore(user: UUID())
         defer { inbox.clean() }
 
@@ -40,12 +52,7 @@ extension EncryptedReviewJourneyTests {
         try checkStorage(inbox, holdsInvite: true)
         try await second.create()
         try await approve(captured, on: second, inbox: inbox, inviter: first.user, inviteID: invite.id)
-        let couple = try await authenticate(first, second, inviteID: invite.id, slot: captured.slot)
-        // The hosted service gets profiles and keys, never shared content.
-        guard exchanging else { return try await checkRepeatGuide(first, second) }
-        try first.leave()
-        guard second.access.canOpen(user: second.user, couple: couple) else { throw Failure.lock }
-        try await exchange(first, second, in: couple, marker: marker, files: files)
+        return try await authenticate(first, second, inviteID: invite.id, slot: captured.slot)
     }
 
     private func isolatedStore(user: UUID) throws -> JourneyStore {
@@ -53,7 +60,7 @@ extension EncryptedReviewJourneyTests {
         return try JourneyStore(user, namespace, UUID())
     }
 
-    private func isolatedTester(
+    func isolatedTester(
         _ login: SimulatorProof.Login, name: String, host: URL, files: URL
     ) throws -> Tester {
         guard login.local.isEmpty, login.cloud.isEmpty else { throw Failure.handoff }

@@ -14,6 +14,7 @@ struct MailboxView: View {
     var body: some View {
         let page = mail.list(tab)
         let letters = page.letters
+        let forLater = tab == .received ? mail.forLater : []
         List {
             Section {
                 Picker(selection: $tab) {
@@ -26,9 +27,11 @@ struct MailboxView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
+            shelf(forLater)
             if letters.isEmpty {
-                emptyState
-                    .listRowBackground(Color.clear)
+                if forLater.isEmpty {
+                    emptyState.listRowBackground(Color.clear)
+                }
             } else {
                 Section {
                     ForEach(letters, content: row)
@@ -70,12 +73,23 @@ struct MailboxView: View {
         ) { letter in
             Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
-                Task { _ = await mail.delete(letter) }
+                Task { _ = await mail.delete(letter, unsending: letter.state == .sealed) }
             } label: {
                 Text(deleteTitle(for: letter))
             }
         } message: { letter in
             Text(letter.state == .sealed ? .mailDeleteSealedMessage(people.partnerName) : .mailDeleteMessage)
+        }
+    }
+
+    @ViewBuilder
+    private func shelf(_ forLater: [Letter]) -> some View {
+        if !forLater.isEmpty {
+            Section {
+                MailForLaterShelf(letters: forLater) { onOpen(.reader($0.id)) }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
         }
     }
 
@@ -194,19 +208,7 @@ private struct MailboxRow: View {
                 }
             }
             .frame(width: size, height: size)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(headline)
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize || letter.unreadable == true ? nil : 2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(status)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(waitsForMe ? .paeoniaAccentPrimary : .paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            words
             if !dynamicTypeSize.isAccessibilitySize {
                 Image(systemName: "chevron.right")
                     .font(PaeoniaTypography.caption.weight(.semibold))
@@ -215,6 +217,28 @@ private struct MailboxRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            if let line = letter.envelopeLine {
+                Text(verbatim: line)
+                    .font(.system(.footnote, design: .serif))
+                    .foregroundStyle(.paeoniaOrnament)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(headline)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize || letter.unreadable == true ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(status)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(waitsForMe ? .paeoniaAccentPrimary : .paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var waitsForMe: Bool {

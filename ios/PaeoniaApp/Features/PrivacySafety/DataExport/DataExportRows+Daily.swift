@@ -72,6 +72,16 @@ nonisolated extension DataExportRows {
             try text("template_key", field, row: &row, missing: missing)
             trimPadding("template_key", row: &row)
         }
+        // The server takes the prefix off, because apps before 1.0.2 stop at a sealed value they don't know.
+        if let locked = row.removeValue(forKey: "locked_occasion") {
+            guard let locked = locked as? String, row["occasion"] == nil else { throw DataExportServiceError.integrity }
+            row["occasion"] = "p1." + locked
+            let field = try Field("letter_occasion", item, id(row, "content_revision"))
+            try text("occasion", field, row: &row, missing: missing)
+            trimPadding("occasion", row: &row)
+            // "own:" or "key:" tells the app how to show the line. A reader needs only the line.
+            if let wire = row["occasion"] as? String { row["occasion"] = String(wire.unicodeScalars.dropFirst(4)) }
+        }
         row["content_revision"] = nil
     }
 

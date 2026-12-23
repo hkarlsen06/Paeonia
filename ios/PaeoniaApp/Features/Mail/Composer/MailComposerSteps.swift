@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-private extension View {
+extension View {
     func letterChoice(selected: Bool, available: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         let rest: Color = available ? .paeoniaSurfacePrimary : .paeoniaSurfaceDisabled

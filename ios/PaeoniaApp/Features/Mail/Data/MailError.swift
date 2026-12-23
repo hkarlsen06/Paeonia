@@ -12,6 +12,10 @@ nonisolated enum MailError: Equatable, Sendable {
     case birthdayPassed
     /// The server would not take a letter for the next meeting, as when the visit was deleted.
     case meetingUnavailable
+    /// No app the partner uses knows "Open when" letters yet, so the server refused one.
+    case partnerNeedsUpdate
+    /// The partner has as many unopened "Open when" letters as the server lets wait.
+    case tooManyForLater
     /// The letter had already reached the server when the author changed it and sent again.
     /// The changes stay as a new letter.
     case changesNotAdded
@@ -22,6 +26,8 @@ nonisolated enum MailError: Equatable, Sendable {
     case letterGone
     case deleteOffline
     case deleteFailed
+    /// The letter arrived, or the partner opened it, before the author unsent it.
+    case unsendTooLate
     case loadOffline
     case loadFailed
     /// The letter being changed arrived first, so the changes stay as a new letter.
@@ -44,13 +50,16 @@ nonisolated enum MailError: Equatable, Sendable {
     case changeFailed
     case finishOtherLetterFirst
 
-    init(sending error: any Error) {
+    /// `delivery` is what the letter asked for, since the server refuses two of them with one code.
+    init(sending error: any Error, delivery: LetterDeliveryKind) {
         if PaeoniaFailure(error) == .offline {
             self = .sendOffline
         } else if case .server(code: "22001", _)? = error as? PaeoniaConvexError {
             self = .letterTooLong
         } else if case .server(code: "55000", _)? = error as? PaeoniaConvexError {
-            self = .meetingUnavailable
+            self = delivery == .openWhen ? .partnerNeedsUpdate : .meetingUnavailable
+        } else if case .server(code: "54000", _)? = error as? PaeoniaConvexError {
+            self = .tooManyForLater
         } else {
             self = .sendFailed
         }
@@ -59,9 +68,10 @@ nonisolated enum MailError: Equatable, Sendable {
     /// A server refusal rolls the whole save back, and a phone without a connection never sent
     /// it. Any other failure, such as a timeout or a dropped connection, may come after the
     /// server saved the change, so the change is not called unsaved.
-    init(changing error: any Error) {
+    init(changing error: any Error, delivery: LetterDeliveryKind) {
         if let error = error as? PaeoniaConvexError {
-            self = Self(refusing: error)
+            let refusal = Self(refusing: error)
+            self = refusal == .changeMeetingUnavailable && delivery == .openWhen ? .partnerNeedsUpdate : refusal
         } else if let error = error as? URLError, Self.neverSent.contains(error.code) {
             self = .changeOffline
         } else {
@@ -73,6 +83,7 @@ nonisolated enum MailError: Equatable, Sendable {
         switch error {
         case .server(code: "40001", _): self = .changeTooLate
         case .server(code: "55000", _): self = .changeMeetingUnavailable
+        case .server(code: "54000", _): self = .tooManyForLater
         case .server(code: "P0002", _): self = .changeLetterGone
         case .server(code: "22001", _): self = .letterTooLong
         case .server(code: "23514", _): self = .changePhotoChanged
@@ -99,8 +110,18 @@ nonisolated enum MailError: Equatable, Sendable {
     var isNews: Bool {
         [
             .changesNotAdded, .changeTooLate, .changeTooLatePhotoStays, .changeLetterGone,
-            .changeLetterGonePhotoStays, .changePhotoChanged,
+            .changeLetterGonePhotoStays, .changePhotoChanged, .unsendTooLate,
         ].contains(self)
+    }
+
+    init(deleting error: any Error) {
+        if PaeoniaFailure(error) == .offline {
+            self = .deleteOffline
+        } else if case .server(code: "40001", _)? = error as? PaeoniaConvexError {
+            self = .unsendTooLate
+        } else {
+            self = .deleteFailed
+        }
     }
 
     init(opening error: any Error) {
@@ -121,6 +142,8 @@ nonisolated enum MailError: Equatable, Sendable {
         case .timePassed: String(localized: .mailErrorTimePassed)
         case .birthdayPassed: String(localized: .mailErrorBirthdayPassed)
         case .meetingUnavailable: String(localized: .mailErrorMeetingUnavailable)
+        case .partnerNeedsUpdate: String(localized: .mailErrorPartnerNeedsUpdate)
+        case .tooManyForLater: String(localized: .mailErrorTooManyForLater)
         case .changesNotAdded: String(localized: .mailErrorChangesNotAdded)
         case .photoUnreadable: String(localized: .mailErrorPhotoUnreadable)
         case .photoMissing: String(localized: .mailErrorPhotoMissing)
@@ -129,6 +152,7 @@ nonisolated enum MailError: Equatable, Sendable {
         case .letterGone: String(localized: .mailErrorLetterGone)
         case .deleteOffline: String(localized: .mailErrorDeleteOffline)
         case .deleteFailed: String(localized: .mailErrorDeleteFailed)
+        case .unsendTooLate: String(localized: .mailErrorUnsendTooLate)
         case .loadOffline: String(localized: .mailErrorLoadOffline)
         case .loadFailed: String(localized: .mailErrorLoadFailed)
         case .changeTooLate: String(localized: .mailErrorChangeTooLate)

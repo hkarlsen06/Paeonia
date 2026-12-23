@@ -33,25 +33,58 @@ struct HomeMailCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
         return PaeoniaCard(padding: PaeoniaSpacing.space12) {
-            layout {
-                Button {
-                    mail.present(MailPresentation(path: [.composer], tab: .sent))
-                } label: {
-                    HStack(spacing: PaeoniaSpacing.space12) {
-                        HomeCardIcon(systemName: isDraft ? "pencil.line" : "envelope.fill")
-                        Text(isDraft ? .mailCardDraft(partnerName) : .mailCardWriteTo(partnerName))
-                            .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                forLaterRow
+                layout {
+                    Button {
+                        mail.present(MailPresentation(path: [.composer], tab: .sent))
+                    } label: {
+                        HStack(spacing: PaeoniaSpacing.space12) {
+                            HomeCardIcon(systemName: isDraft ? "pencil.line" : "envelope.fill")
+                            Text(isDraft ? .mailCardDraft(partnerName) : .mailCardWriteTo(partnerName))
+                                .font(PaeoniaTypography.bodyEmphasis)
+                                .foregroundStyle(.paeoniaTextPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .paeoniaTapTarget()
                     }
-                    .paeoniaTapTarget()
+                    .buttonStyle(.paeoniaPressableRow)
+                    .accessibilityIdentifier(isDraft ? "home.mail.draft" : "home.mail.write")
+                    mailboxButton
                 }
-                .buttonStyle(.paeoniaPressableRow)
-                .accessibilityIdentifier(isDraft ? "home.mail.draft" : "home.mail.write")
-                mailboxButton
             }
             .narrowsToHomeTiles(.trailing)
+        }
+    }
+
+    /// How many letters the person can open when a moment comes. It never says which moments,
+    /// since others can see this screen, and it stays as quiet as the row under it.
+    @ViewBuilder
+    private var forLaterRow: some View {
+        let count = mail.forLater.count
+        if count > 0 {
+            Button {
+                mail.present()
+            } label: {
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    MailSealedEnvelope(width: 32, isForLater: true)
+                    Text(count == 1 ? .mailCardLaterOne(partnerName) : .mailCardLaterMany(count, partnerName))
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .foregroundStyle(.paeoniaTextTertiary)
+                        .accessibilityHidden(true)
+                }
+                .paeoniaTapTarget()
+            }
+            .buttonStyle(.paeoniaPressableRow)
+            .accessibilityIdentifier("home.mail.forLater")
+            Divider()
         }
     }
 

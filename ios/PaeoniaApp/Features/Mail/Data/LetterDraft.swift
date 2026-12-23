@@ -40,9 +40,16 @@ nonisolated struct LetterContent: Codable, Equatable, Sendable {
     /// keeps what that try sent. When it arrives is left out on purpose. The server and the app
     /// both move a set time that has passed, and a letter that went at another time lost
     /// nothing the author wrote.
+    /// An envelope this phone can't read is no reason to send the letter twice.
     func matches(_ letter: Letter) -> Bool {
         letter.templateKey == templateKey && letter.body == trimmedBody
-            && (letter.mediaAssetID != nil) == (photo != nil)
+            && (letter.mediaAssetID != nil) == (photo != nil) && matchesEnvelope(letter)
+    }
+
+    private func matchesEnvelope(_ letter: Letter) -> Bool {
+        let isOpenWhen = letter.deliveryKind == .openWhen
+        guard isOpenWhen, let written = letter.occasion else { return isOpenWhen == (delivery.kind == .openWhen) }
+        return written == delivery.occasion?.settled
     }
 }
 
@@ -60,12 +67,14 @@ nonisolated struct LetterSend: Codable, Equatable, Sendable {
     let operations: LetterSendOperations
 }
 
-/// The four steps of writing a letter, in order.
-nonisolated enum LetterComposerStep: Int, Codable, CaseIterable, Sendable {
+/// The parts of writing a letter. `MailComposerView` puts them in order. A saved draft holds the number.
+nonisolated enum LetterComposerStep: Int, Codable, Sendable {
     case template
     case note
     case photo
     case delivery
+    /// The envelope, picked before anything is written.
+    case envelope
 }
 
 /// The letter one person is writing. There is at most one per person on a phone, and only
@@ -86,6 +95,9 @@ nonisolated struct LetterDraft: Codable, Equatable, Sendable {
     /// A save of this change may have reached the server, but no answer said so. The letter may
     /// already hold it, so discarding the change cannot promise the letter stays as it was.
     var unconfirmed = false
+    /// Only the envelope is picked, so there is no letter to write on yet. Nil once a card is
+    /// picked, and in a draft from a version before "Open when" letters.
+    var awaitsCard: Bool?
 
     /// The send to make now. A draft that started a send keeps that send's letter id, even when
     /// the letter changed since, as when a set time that passed was moved. An operation is reused
@@ -135,6 +147,9 @@ nonisolated extension LetterDraft {
         case .at:
             guard let deliverAt = letter.deliverAt else { return nil }
             content.delivery = .at(deliverAt)
+        case .openWhen:
+            // An envelope this phone can't read is written again.
+            content.delivery = .openWhen(letter.occasion ?? .own(""))
         }
         self.init(content: content)
         changing = letter.id

@@ -98,9 +98,12 @@ final class MailViewModel {
     var sent: [Letter] { list(.sent).letters }
     /// Letters that arrived and wait to be opened, oldest first. The Us tab badge counts them.
     var waiting: [Letter] { MailTimeline.waiting(snapshot.waiting, for: ownerUserID) }
+    /// Letters this person opens when the moment on the envelope comes. No badge counts them.
+    var forLater: [Letter] { snapshot.forLater ?? [] }
 
     func letter(id: UUID) -> Letter? {
-        received.first { $0.id == id } ?? sent.first { $0.id == id } ?? snapshot.waiting.first { $0.id == id }
+        received.first { $0.id == id } ?? sent.first { $0.id == id }
+            ?? (snapshot.waiting + forLater).first { $0.id == id }
     }
 
     func present(_ presentation: MailPresentation = MailPresentation()) {
@@ -279,8 +282,12 @@ final class MailViewModel {
             let opened = try await gateway.open(id: letter.id)
             await save(stamp: stamp) { snapshot in
                 snapshot.waiting.removeAll { $0.id == opened.id }
+                snapshot.forLater?.removeAll { $0.id == opened.id }
                 if let index = snapshot.received.letters.firstIndex(where: { $0.id == opened.id }) {
                     snapshot.received.letters[index] = opened
+                } else if opened.deliveryKind == .openWhen {
+                    // It joins the letters that arrived once it is opened.
+                    snapshot.received.letters.insert(opened, at: 0)
                 }
             }
             replaceShown(opened)
@@ -298,18 +305,21 @@ final class MailViewModel {
         }
     }
 
-    /// Deletes one of this person's letters for both partners. A sealed one is unsent.
-    func delete(_ letter: Letter) async -> Bool {
+    /// Deletes one of this person's letters for both partners. `unsending` says that they were asked
+    /// about a letter that had not arrived. If it arrived since, it stays with the partner.
+    func delete(_ letter: Letter, unsending: Bool) async -> Bool {
         guard letter.authorUserID == ownerUserID, let gateway else { return false }
         let stamp = await writeStamp()
         do {
-            try await gateway.delete(id: letter.id, operation: operationProvider.makeOperation())
+            try await gateway.delete(
+                id: letter.id, unsending: unsending, operation: operationProvider.makeOperation()
+            )
             composer.endChange(of: letter)
             await forget(letter.id, stamp: stamp)
             PaeoniaHaptics.destructiveActionConfirmed()
             return true
         } catch {
-            post(PaeoniaFailure(error) == .offline ? .deleteOffline : .deleteFailed)
+            post(MailError(deleting: error))
             return false
         }
     }
@@ -356,6 +366,7 @@ extension MailViewModel {
         }
         await save(stamp: stamp) { snapshot in
             snapshot.waiting.removeAll { $0.id == letterID }
+            snapshot.forLater?.removeAll { $0.id == letterID }
             snapshot.received.letters.removeAll { $0.id == letterID }
             snapshot.sent.letters.removeAll { $0.id == letterID }
         }
@@ -430,7 +441,7 @@ extension MailViewModel {
         #endif
         post(error)
         switch error {
-        case .meetingUnavailable, .changeMeetingUnavailable:
+        case .meetingUnavailable, .changeMeetingUnavailable, .partnerNeedsUpdate:
             // The refused choice stays unavailable even if the refresh times out.
             clearDeliveryOptions()
             await loadDeliveryOptions()
@@ -456,25 +467,6 @@ extension MailViewModel {
         }
     }
 
-    /// True while the composer changes a letter that waits for the next meeting. Keeping that
-    /// choice needs no new check, since only a move to the next meeting is checked (`edit_letter`).
-    var keepsMeeting: Bool {
-        guard let draft = composer.draft else { return false }
-        return draft.changing != nil && draft.keepsMeeting
-    }
-
-    /// Starts a letter on `template` when the stored one could not be read before. False when
-    /// there turns out to be one, which the composer goes on with, or when it still can't be
-    /// read, and the person is told.
-    func readDraft(thenChoose template: LetterTemplate) async -> Bool {
-        await composer.reloadIfNeeded()
-        if composer.isUnread {
-            post(.openFailed)
-            return false
-        }
-        return composer.draft == nil && composer.choose(template)
-    }
-
     /// Opens the composer on a change to `letter`, which this person sent and which has not
     /// arrived. False while another letter is being written, which stays as it is, or while the
     /// stored draft can't be read, and the person is told.
@@ -487,14 +479,5 @@ extension MailViewModel {
             Task { await composer.reloadIfNeeded() }
         }
         return false
-    }
-
-    /// Attaches a photo the picker loaded, or tells the person it could not be read.
-    func pickPhoto(_ data: Data?) async {
-        guard let data, await composer.pickPhoto(data) else {
-            guard !Task.isCancelled else { return }
-            post(.photoUnreadable)
-            return
-        }
     }
 }

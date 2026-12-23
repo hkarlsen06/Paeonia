@@ -105,12 +105,20 @@ nonisolated struct DataExportRowsTests {
         let letter: Row = [
             "id": id, "author_user_id": fixture.userID, "couple_id": fixture.pair.couple.encryptionID,
             "content_revision": revision, "body": try wire("letter_body", value: fixture.marker),
-            "sealed_template": try wire("letter_template", value: "paper           ")
+            "sealed_template": try wire("letter_template", value: "paper           "),
+            "locked_occasion": String(
+                try wire("letter_occasion", value: "own:Open when it snows    ", audience: .shared).dropFirst(3)
+            )
         ]
+        // Every released app runs this on the fields it doesn't know, and stops the download if it throws.
+        let unknown: Row = ["locked_occasion": try #require(letter["locked_occasion"])]
+        try fixture.reader(workspace: DataExportWorkspace()).rejectUnknownEnvelopes(unknown)
         let opened = try reveal(letter, table: "letters", fixture: fixture)
         #expect(opened["body"] as? String == fixture.marker)
         #expect(opened["template_key"] as? String == "paper")
         #expect(opened["sealed_template"] == nil)
+        #expect(opened["occasion"] as? String == "Open when it snows")
+        #expect(opened["locked_occasion"] == nil)
         let answer = try wire("first_day_answer", value: fixture.marker, audience: .personal)
         let draft: Row = [
             "user_id": fixture.userID, "question_version_id": id, "answer_revision": revision,

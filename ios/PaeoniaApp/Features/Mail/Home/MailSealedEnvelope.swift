@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// A letter that waits to be opened. It is the daily card's envelope with the pink wax seal on
-/// the tip of its flap, at the spot measured for `DailyPromptHeroArtwork`.
+/// the tip of its flap, at the spot measured for `DailyPromptHeroArtwork`. A letter to open when a
+/// moment comes has the lavender seal, since pink marks what waits for the person now.
 struct MailSealedEnvelope: View {
     let width: CGFloat
+    var isForLater = false
 
     var body: some View {
         let height = width / PaeoniaEnvelopeLayer.aspect
@@ -12,7 +14,7 @@ struct MailSealedEnvelope: View {
             .accessibilityHidden(true)
             .frame(width: width, height: height)
             .overlay(alignment: .topLeading) {
-                Image(.homeWaxSealPink)
+                Image(isForLater ? .homeWaxSealLavender : .homeWaxSealPink)
                     .resizable()
                     .accessibilityHidden(true)
                     .scaledToFit()

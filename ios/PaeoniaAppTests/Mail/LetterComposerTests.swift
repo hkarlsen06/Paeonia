@@ -43,7 +43,7 @@ struct LetterComposerTests {
         // The protocol's calls go to a server, so they are async even where this fake answers at once.
         // swiftlint:disable async_without_await
         func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, operation: SyncClientOperation) async throws {}
+        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
         func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
         func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
         func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
@@ -76,7 +76,7 @@ struct LetterComposerTests {
         }
 
         func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, operation: SyncClientOperation) async throws {}
+        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
         func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
         func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
         func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {

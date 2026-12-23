@@ -36,6 +36,7 @@ struct SimulatorProof: Decodable {
         case live = "app-live"
         case review = "app-review"
         case hosted = "app-hosted"
+        case offline = "app-offline"
 
         var directory: URL? {
             guard let source = ProcessInfo.processInfo.environment["PAEONIA_IOS_SOURCE_ROOT"],
@@ -82,7 +83,7 @@ struct SimulatorProof: Decodable {
 
     private func validateInvitation(for journey: Journey) throws {
         if journey == .hosted, automaticInvite != .typed || typedHandoff != nil { throw Failure.handoff }
-        guard automaticInvite == nil || journey == .review || journey == .hosted else { throw Failure.handoff }
+        guard automaticInvite == nil || [.review, .hosted, .offline].contains(journey) else { throw Failure.handoff }
         if typedHandoff == true, journey != .review || automaticInvite != nil { throw Failure.handoff }
     }
 

@@ -9,12 +9,13 @@ nonisolated enum LetterState: String, Codable, Sendable {
 }
 
 /// When a letter arrives. Only the author's phone knows it. A `together` letter has no time and
-/// arrives when the partners next meet.
+/// arrives when the partners next meet. An `openWhen` letter waits until its recipient opens it.
 nonisolated enum LetterDeliveryKind: String, Codable, Sendable {
     case now
     case at
     case morning
     case together
+    case openWhen = "open_when"
 }
 
 /// One letter as the server shows it to this person (`letters:get_letters`).
@@ -35,6 +36,9 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
     /// When it was written. Nil on a letter this person received and has not opened.
     let createdAt: Date?
     var unreadable: Bool?
+    /// What stands on the envelope of an "Open when" letter. Its recipient reads it before opening.
+    /// Nil on other letters, and when this phone can't read it.
+    var occasion: LetterOccasion?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -50,16 +54,27 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
         case openedAt = "opened_at"
         case createdAt = "created_at"
         case unreadable
+        case occasion
     }
 }
 
-extension Letter {
+nonisolated extension Letter {
+    /// An "Open when" letter its recipient has not opened yet.
+    var isForLater: Bool { deliveryKind == .openWhen && state == .sealed }
+
+    /// What to show for the envelope of an "Open when" letter. Nil on other letters.
+    var envelopeLine: String? {
+        guard deliveryKind == .openWhen else { return nil }
+        return occasion?.text ?? String(localized: .mailOccasionUnreadable)
+    }
+
     /// What the author reads about a letter they sent. The server sends no time for a morning
     /// letter while the partner keeps their location to themselves, because 08:00 on the
     /// partner's clock would give their time zone away.
     func sentStatus(partnerName: String) -> String {
         switch state {
         case .sealed:
+            if isForLater { return String(localized: .mailStatusNotOpened(partnerName)) }
             if let deliverAt {
                 let when = deliverAt.formatted(.dateTime.weekday(.wide).day().month().hour().minute())
                 return String(localized: .mailStatusArrives(when))
@@ -106,6 +121,14 @@ nonisolated struct MailSnapshot: Codable, Equatable, Sendable {
     var waiting: [Letter] = []
     var received = MailPage()
     var sent = MailPage()
+    /// "Open when" letters this person received and has not opened, with only their envelopes.
+    /// Nil from a server or a stored file from before them.
+    var forLater: [Letter]?
+
+    enum CodingKeys: String, CodingKey {
+        case waiting, received, sent
+        case forLater = "for_later"
+    }
 
     subscript(tab: MailboxTab) -> MailPage {
         get { tab == .received ? received : sent }
@@ -117,7 +140,7 @@ nonisolated struct MailSnapshot: Codable, Equatable, Sendable {
     /// Every letter the snapshot holds, each once.
     var letters: [Letter] {
         var seen = Set<UUID>()
-        return (waiting + received.letters + sent.letters).filter { seen.insert($0.id).inserted }
+        return (waiting + (forLater ?? []) + received.letters + sent.letters).filter { seen.insert($0.id).inserted }
     }
 }
 
@@ -162,6 +185,7 @@ nonisolated enum LetterDelivery: Codable, Equatable, Sendable {
     case morning
     case at(Date)
     case together
+    case openWhen(LetterOccasion)
 
     var kind: LetterDeliveryKind {
         switch self {
@@ -169,7 +193,12 @@ nonisolated enum LetterDelivery: Codable, Equatable, Sendable {
         case .morning: .morning
         case .at: .at
         case .together: .together
+        case .openWhen: .openWhen
         }
+    }
+
+    var occasion: LetterOccasion? {
+        if case let .openWhen(occasion) = self { occasion } else { nil }
     }
 
     /// The next 08:00 in `timeZone` after `now`, which is when the server delivers a morning letter.
@@ -212,6 +241,8 @@ nonisolated struct MailDeliveryOptions: Decodable, Equatable, Sendable {
     var bothShareLocation = false
     /// The partner's birthday (`yyyy-MM-dd`) as saved in Settings. Nil when nobody saved it.
     var partnerBirthday: String?
+    /// False while no app the partner uses knows "Open when" letters. Nil from an older server.
+    var takesOpenWhen: Bool?
 
     enum CodingKeys: String, CodingKey {
         case partnerTimeZoneID = "partner_time_zone_id"
@@ -220,6 +251,7 @@ nonisolated struct MailDeliveryOptions: Decodable, Equatable, Sendable {
         case nextVisitStartDate = "next_visit_start_date"
         case nextVisitTooSoon = "next_visit_too_soon"
         case bothShareLocation = "both_share_location"
+        case takesOpenWhen = "takes_open_when"
     }
 
     /// How a letter for the next meeting would arrive, or why it can't be sent now.
@@ -244,9 +276,13 @@ nonisolated struct MailDeliveryOptions: Decodable, Equatable, Sendable {
         }
     }
 
-    /// False while a draft that chose the next meeting can't be sent with that choice.
+    /// False while a draft can't be sent with the arrival it chose, as for a next meeting that
+    /// can't be told. `MailViewModel.partnerNeedsUpdate` answers for an "Open when" letter.
     func allows(_ delivery: LetterDelivery) -> Bool {
-        delivery != .together || nextMeeting().offersLetter
+        switch delivery {
+        case .now, .morning, .at, .openWhen: true
+        case .together: nextMeeting().offersLetter
+        }
     }
 
     func nextMeeting(calendar: Calendar = .current) -> NextMeeting {

@@ -11,8 +11,9 @@ nonisolated protocol MailGateway: Sendable {
     func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter?
     /// Opens a letter this person received. Returns it with its note and photo.
     func open(id: UUID) async throws -> Letter
-    /// Deletes one of this person's letters for both partners. A sealed one never arrives.
-    func delete(id: UUID, operation: SyncClientOperation) async throws
+    /// Deletes one of this person's letters for both partners. With `unsending` it is refused once
+    /// the letter arrived.
+    func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws
     /// The page of `list` after `before`.
     func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage
     /// What the composer's delivery step offers at `now`.
@@ -58,13 +59,13 @@ nonisolated struct LiveMailGateway: MailGateway {
     }
 
     func open(id: UUID) async throws -> Letter {
-        try await client.mutation("letters:open_letter", args: ["p_letter_id": id.uuidString])
+        try await client.mutation("letters:open_letter", args: OpenLetterRequest(id: id))
     }
 
-    func delete(id: UUID, operation: SyncClientOperation) async throws {
+    func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {
         try await client.mutation(
             "letters:delete_letter",
-            args: DeleteLetterRequest(id: id, operation: ClientOperationFields(operation))
+            args: DeleteLetterRequest(id: id, unsending: unsending, operation: ClientOperationFields(operation))
         )
     }
 
@@ -95,6 +96,18 @@ nonisolated struct LiveMailGateway: MailGateway {
     }
 }
 
+/// `p_open_when` on a letter request says that this app knows "Open when" letters. The server
+/// shows and opens none of them without it.
+nonisolated private struct OpenLetterRequest: Encodable {
+    let id: UUID
+    let takesOpenWhen = true
+
+    enum CodingKeys: String, CodingKey {
+        case id = "p_letter_id"
+        case takesOpenWhen = "p_open_when"
+    }
+}
+
 nonisolated private struct OlderLettersRequest: Encodable {
     let list: MailboxTab
     let before: LetterCursor
@@ -105,6 +118,7 @@ nonisolated private struct OlderLettersRequest: Encodable {
         case beforeAt = "p_before_at"
         case beforeID = "p_before_id"
         case limit = "p_limit"
+        case takesOpenWhen = "p_open_when"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -113,6 +127,7 @@ nonisolated private struct OlderLettersRequest: Encodable {
         try container.encode(before.at, forKey: .beforeAt)
         try container.encode(before.id, forKey: .beforeID)
         try container.encode(limit, forKey: .limit)
+        try container.encode(true, forKey: .takesOpenWhen)
     }
 }
 
@@ -137,6 +152,8 @@ nonisolated private struct SendLetterRequest: Encodable {
         case mediaAssetID = "p_media_asset_id"
         case deliveryKind = "p_delivery_kind"
         case deliverAt = "p_deliver_at"
+        case occasion = "p_occasion"
+        case takesOpenWhen = "p_open_when"
         case expectedOwnerID = "p_expected_owner_id"
         case expectedCoupleID = "p_expected_couple_id"
     }
@@ -153,21 +170,26 @@ nonisolated private struct SendLetterRequest: Encodable {
         if case let .at(date) = letter.content.delivery {
             try container.encode(date, forKey: .deliverAt)
         }
+        try container.encodeIfPresent(letter.content.delivery.occasion?.settled, forKey: .occasion)
+        try container.encode(true, forKey: .takesOpenWhen)
         try ClientOperationFields(letter.operations.send).encode(to: encoder)
     }
 }
 
 nonisolated private struct DeleteLetterRequest: Encodable {
     let id: UUID
+    let unsending: Bool
     let operation: ClientOperationFields
 
     enum CodingKeys: String, CodingKey {
         case id = "p_letter_id"
+        case unsending = "p_unsend"
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
+        try container.encode(unsending, forKey: .unsending)
         try operation.encode(to: encoder)
     }
 }

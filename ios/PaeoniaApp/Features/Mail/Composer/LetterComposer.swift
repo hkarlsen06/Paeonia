@@ -116,6 +116,7 @@ final class LetterComposer {
             current.content.body = template.startingBody
         }
         current.content.templateKey = template.key
+        current.awaitsCard = nil
         if !current.deliveryIsChosen { current.content.delivery = .now }
         change(current)
         return true
@@ -235,7 +236,7 @@ final class LetterComposer {
             guard self.session == session else { return .sent(letter) }
             return settle(attempt, isRetry: isRetry, with: letter)
         } catch {
-            return .failed(MailError(sending: error))
+            return .failed(MailError(sending: error, delivery: attempt.content.delivery.kind))
         }
     }
 
@@ -325,9 +326,43 @@ final class LetterComposer {
     }
 }
 
-// MARK: Defaults and changes to a sent letter
+// MARK: Defaults, the envelope, and changes to a sent letter
 
 extension LetterComposer {
+    /// Puts `occasion` on the envelope before the letter is written. Nil makes it an ordinary
+    /// letter, whose arrival the author picks last. An envelope with something on it is kept
+    /// from here on, before there is a card. An ordinary one holds nothing to keep.
+    func pickEnvelope(_ occasion: LetterOccasion?) {
+        guard !isSending else { return }
+        guard var current = draft, current.awaitsCard != true else {
+            pickFirstEnvelope(occasion)
+            return
+        }
+        guard current.content.delivery.occasion != occasion else { return }
+        current.content.delivery = occasion.map(LetterDelivery.openWhen) ?? .now
+        current.deliveryIsChosen = occasion != nil
+        movedPastTime = false
+        change(current)
+    }
+
+    private func pickFirstEnvelope(_ occasion: LetterOccasion?) {
+        guard let occasion, occasion.isWritten else {
+            if draft != nil { discard() }
+            return
+        }
+        guard session != nil else { return }
+        var new = draft ?? LetterDraft(content: LetterContent(templateKey: .blank, body: ""))
+        new.awaitsCard = true
+        new.content.delivery = .openWhen(occasion)
+        new.deliveryIsChosen = true
+        if draft == nil {
+            new.step = .envelope
+            startDraft(new)
+        } else {
+            change(new)
+        }
+    }
+
     /// Sets when the letter arrives until the author picks it: a birthday card on the partner's
     /// next birthday morning when their birthday is saved, and now otherwise. A birthday card
     /// waits for the partner's time zone before it moves.
@@ -415,8 +450,9 @@ extension LetterComposer {
             guard self.session == session else { return .sent(letter) }
             return settle(attempt, isRetry: false, with: letter)
         } catch {
-            guard self.session == session else { return .failed(MailError(changing: error)) }
-            return settleFailedChange(MailError(changing: error))
+            let failure = MailError(changing: error, delivery: attempt.content.delivery.kind)
+            guard self.session == session else { return .failed(failure) }
+            return settleFailedChange(failure)
         }
     }
 
