@@ -202,7 +202,7 @@ extension RootView {
         if !allowed && !handoff.showsHeart && !handoff.showsCelebration {
             encryptionGate(access)
         } else {
-            ZStack {
+            followingUsArrival(on: ZStack {
                 if handoff.showsCelebration {
                     celebrationBeforeCheck(handoff)
                         .id(handoff)
@@ -220,7 +220,7 @@ extension RootView {
                             if offline { offlineNotice }
                         }
                 }
-            }
+            })
             // Only the signed-in person's still-open invitation may fade out.
             // A lock or a change of account removes protected content at once.
             .animation(handoffAnimation(handoff), value: handoff.showsHeart || handoff.showsCelebration)

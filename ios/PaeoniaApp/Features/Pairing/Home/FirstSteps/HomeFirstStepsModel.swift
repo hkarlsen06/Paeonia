@@ -25,14 +25,17 @@ final class HomeFirstStepsModel {
     }
 
     /// Reads the couple's saved card, then follows this person's memories until one is saved.
-    /// Runs until the calling task is cancelled.
-    func load(coupleID: UUID?, ownerUserID: UUID?) async {
+    /// Runs until the calling task is cancelled. The first day has to be over, or about to end
+    /// with the celebration Us is built behind (`UsArrival`).
+    func load(coupleID: UUID?, ownerUserID: UUID?, firstDayIsEnding: Bool = false) async {
         self.coupleID = coupleID
         progress = nil
         hasOwnMemory = nil
         deferredGiftRevisionID = nil
-        guard let coupleID, let day = store.postPairingProgress(forCoupleID: coupleID), day.isFinished else { return }
-        deferredGiftRevisionID = day.deferredGiftRevisionID
+        guard let coupleID else { return }
+        let day = store.postPairingProgress(forCoupleID: coupleID)
+        guard firstDayIsEnding || day?.isFinished == true else { return }
+        deferredGiftRevisionID = day?.deferredGiftRevisionID
         let saved = store.homeFirstSteps(forCoupleID: coupleID)
         progress = saved
         guard !saved.isClosed, !saved.doneSteps.contains(.memory), let ownerUserID else { return }

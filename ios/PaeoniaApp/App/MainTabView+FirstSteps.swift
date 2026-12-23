@@ -23,21 +23,27 @@ extension MainTabView {
             // Position the measured list while the first layout is still hidden.
             .environment(\.firstStepsSpotlight, landingStage == .positioning ? firstStepsLanding : nil)
             .background {
-                if firstStepsLanding?.isPending == true {
+                // Nothing on Us is in reach behind the celebration, so a touch there changes nothing.
+                if firstStepsLanding?.isPending == true, !isBehindCelebration {
                     PaeoniaWindowTouches { down in
                         if down { firstStepsLanding?.isPending = false }
                     }
                     .allowsHitTesting(false)
                 }
             }
-            .task(id: landingStage) { await finishMissingLanding() }
+            .task(id: LandingWait(stage: landingStage, isAwaited: firstStepsLanding?.isAwaited == true)) {
+                await finishMissingLanding()
+            }
             .onChange(of: selection.wrappedValue) { _, tab in
                 guard tab != .us else { return }
                 firstStepsLanding?.isPending = false
             }
             .task(id: firstStepsLoadKey) {
                 guard firstStepsLoadKey.introComplete else { return }
-                await firstStepsModel.load(coupleID: identity.coupleID, ownerUserID: identity.currentUserID)
+                await firstStepsModel.load(
+                    coupleID: identity.coupleID, ownerUserID: identity.currentUserID,
+                    firstDayIsEnding: isBehindCelebration
+                )
             }
             .onChange(of: observedDoneFirstSteps, initial: true) { _, doneSteps in
                 firstStepsModel.record(doneSteps)
@@ -46,6 +52,11 @@ extension MainTabView {
 
     private enum LandingStage {
         case inactive, loading, positioning
+    }
+
+    private struct LandingWait: Hashable {
+        let stage: LandingStage
+        let isAwaited: Bool
     }
 
     private var landingStage: LandingStage {
@@ -61,7 +72,7 @@ extension MainTabView {
     // read of the question above the checklist finish before measuring it.
     private func finishMissingLanding() async {
         let stage = landingStage
-        guard stage != .inactive, let landing = firstStepsLanding else { return }
+        guard stage != .inactive, let landing = firstStepsLanding, landing.isAwaited else { return }
         guard selection.wrappedValue == .us, firstStepsModel.progress?.isClosed != true else {
             landing.isPending = false
             return
@@ -125,7 +136,7 @@ extension MainTabView {
         FirstStepsLoadKey(
             coupleID: identity.coupleID,
             userID: identity.currentUserID,
-            introComplete: launchIntroComplete,
+            introComplete: loadsMayStart,
             hasFinishedFirstDay: hasFinishedFirstDay
         )
     }

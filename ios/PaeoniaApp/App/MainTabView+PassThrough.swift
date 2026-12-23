@@ -65,7 +65,15 @@ extension MainTabView {
     var isWaitingForTabs: Bool { isWaitingForPassThrough || isWaitingForHomeLayout }
 
     /// The avatar lives in a second window. Reveal it with the tab underneath it.
-    var tabsRevealed: Bool { launchContentRevealed && !isWaitingForTabs && launchScreenHold != .holding }
+    var tabsRevealed: Bool {
+        launchContentRevealed && !isWaitingForTabs && launchScreenHold != .holding && usArrival?.isActive != true
+    }
+
+    /// Us is built behind the pairing celebration (`UsArrival`).
+    var isBehindCelebration: Bool { usArrival?.coversTabs == true }
+
+    /// The celebration has settled, so the tabs load behind it and are ready for Continue.
+    var loadsMayStart: Bool { launchIntroComplete || isBehindCelebration }
 
     var isWaitingForHomeLayout: Bool {
         guard selection.wrappedValue == .us else { return false }
@@ -107,10 +115,14 @@ extension View {
     /// Hides the tab view until its pass is over and Home's first layout is in, then fades it
     /// in and cues its content's launch entrance (`launchEntrance(order:)`).
     func revealedAfterPassThrough(_ tabs: MainTabView) -> some View {
-        let isWaiting = tabs.isWaitingForTabs
-        let fades = !tabs.reduceMotion && tabs.launchScreenHold == .done
+        let isWaiting = tabs.isWaitingForTabs || tabs.isBehindCelebration
+        // After the celebration the plum over Us opens instead (`UsArrivalCover`).
+        let fades = !tabs.reduceMotion && tabs.launchScreenHold == .done && tabs.usArrival?.isHolding != true
         // Home's entrance also waits for the tabs' copy of the launch screen to start fading.
         return environment(\.launchContentRevealed, tabs.tabsRevealed)
+            .onChange(of: tabs.isWaitingForTabs, initial: true) { _, isWaiting in
+                tabs.usArrival?.tabsAreReady = !isWaiting
+            }
             // Hidden changes land in place, so nothing still moves once the tabs fade in.
             .transaction { transaction in
                 guard isWaiting || tabs.launchScreenHold == .holding else { return }

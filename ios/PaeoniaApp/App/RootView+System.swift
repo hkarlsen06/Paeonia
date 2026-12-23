@@ -85,7 +85,8 @@ extension RootView {
     /// it only after the unlock.
     var deepLinkForTabs: Binding<PaeoniaDeepLink?> {
         Binding(
-            get: { isHeldByAppLock ? nil : deepLink },
+            // A link waits until Us shows. Opened behind the celebration, it would cover it.
+            get: { isHeldByAppLock || usArrival.coversTabs ? nil : deepLink },
             set: { deepLink = $0 }
         )
     }

@@ -14,6 +14,9 @@ struct HomeIsCoveredKey: PreferenceKey {
 @Observable
 final class FirstStepsLanding {
     var isPending = true
+    /// False while Us is only being made ready behind the pairing celebration. The card
+    /// takes its place, and takes it again once the person is on the way.
+    var isAwaited = true
     var allowsLoadingQuestion = false
 
     // A task yield can resume before SwiftUI registers the scroll target.
@@ -65,6 +68,7 @@ struct HomeFirstStepsCard: View {
     @Environment(\.homeScrollProxy) private var scrollProxy
     @Environment(\.firstStepsSpotlight) private var landing
     @Environment(\.homeIsMapColumn) private var isMapColumn
+    @Environment(UsArrival.self) private var arrival: UsArrival?
     @State private var isSpotlit = false
     @State private var hasSize = false
     @ScaledMetric(relativeTo: .largeTitle) private var checkSize: CGFloat = 72
@@ -78,6 +82,9 @@ struct HomeFirstStepsCard: View {
     private var canPosition: Bool {
         hasSize && !isCovered && needsMapColumn == isMapColumn && landing?.isPending == true
     }
+
+    /// The celebration's ring draws the outline until it has landed on the card.
+    private var showsOutline: Bool { isSpotlit && arrival?.drawsOutline != true }
 
     /// The person can see the card, so its finish moment can play.
     private var isSeen: Bool {
@@ -94,7 +101,7 @@ struct HomeFirstStepsCard: View {
         .overlay {
             RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
                 .strokeBorder(Color.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
-                .opacity(isSpotlit ? 1 : 0)
+                .opacity(showsOutline ? 1 : 0)
                 .allowsHitTesting(false)
         }
         .id(Self.scrollID)
@@ -104,7 +111,10 @@ struct HomeFirstStepsCard: View {
             let width = proxy.bounds(of: .scrollView)?.width ?? proxy.size.width
             return proxy.size.height > 0 && width > 0 && width < PaeoniaSpacing.wideLayoutMinWidth
         } action: { hasSize = $0 }
-        .task(id: canPosition) {
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            if arrival?.isActive == true { arrival?.cardFrame = frame }
+        }
+        .task(id: [canPosition, landing?.isAwaited == true]) {
             // ScrollViewReader registers the target as the layout is committed.
             await FirstStepsLanding.nextLayout()
             guard !Task.isCancelled, canPosition, let landing, let scrollProxy else { return }
@@ -115,7 +125,7 @@ struct HomeFirstStepsCard: View {
                 isSpotlit = true
             }
             await FirstStepsLanding.nextLayout()
-            guard !Task.isCancelled, landing.isPending else { return }
+            guard !Task.isCancelled, landing.isPending, landing.isAwaited else { return }
             landing.isPending = false
         }
         .onGeometryChange(for: Bool.self) { proxy in
@@ -140,8 +150,8 @@ struct HomeFirstStepsCard: View {
             case .idle, .waiting, .finished: momentTask?.cancel()
             }
         }
-        .task(id: isSpotlit) {
-            guard isSpotlit else { return }
+        .task(id: showsOutline) {
+            guard showsOutline else { return }
             AccessibilityNotification.Announcement(String(localized: .homeFirstStepsTitle)).post()
             try? await Task.sleep(for: .milliseconds(1_800))
             withAnimation(PaeoniaMotion.meaningfulMoment) { isSpotlit = false }

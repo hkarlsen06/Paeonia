@@ -61,7 +61,8 @@ These moments are deliberate:
 
 - The wave after a sent drawing or story, the drawing's flight to the widget and the full-screen arrival before the paywall.
 - The seal breaking and the envelope opening on today's question, and the answer moving into the chat.
-- The check and petals when Things to try is finished, and Us fading in after onboarding.
+- The check and petals when Things to try is finished.
+- The heart between the portraits opening into Us when the person who started the couple taps Continue (`UsArrival`), and Us fading in after the joiner's first day.
 - The edge of Just us peeking in, to show the swipe or because the partner opened it.
 
 If one gets in the way of a touch, fix how it handles the touch. Ask the developer before you remove, shrink or shorten one.

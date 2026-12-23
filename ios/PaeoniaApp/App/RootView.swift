@@ -26,6 +26,8 @@ struct RootView: View {
     @State var pairingJoinViewModel: PairingJoinViewModel
     @State var pairingHandoff = RootPairingHandoff.idle
     @State var pairingHeart = PairingHeartTravel()
+    /// The celebration's heart opening into Us, for the person who started the couple.
+    @State var usArrival = UsArrival()
     /// The first day sequence after the pairing celebration. It starts loading
     /// while the celebration plays.
     @State var postPairingFlow: PostPairingFlowModel

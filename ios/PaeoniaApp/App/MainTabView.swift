@@ -156,6 +156,7 @@ struct MainTabView: View {
     /// Home has its first layout, or stopped waiting for it (`MainTabView+PassThrough.swift`).
     @State var isHomeLayoutSettled = false
     @Environment(\.firstStepsSpotlight) var firstStepsLanding
+    @Environment(UsArrival.self) var usArrival: UsArrival?
     @State var homeLayoutDeadline: ContinuousClock.Instant?
     /// The tabs are in and Home's map has landed (`MainTabView+Arrival.swift`).
     @State var hasArrived = false
@@ -338,7 +339,7 @@ struct MainTabView: View {
 
     private var tabContent: some View {
         followingTabBanners(on: tabsUnderOverlays)
-        .tracksTabArrival(isReady: launchIntroComplete && isHomeLayoutSettled, hasArrived: $hasArrived)
+        .tracksTabArrival(isReady: loadsMayStart && isHomeLayoutSettled, hasArrived: $hasArrived)
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))
         .task(id: profileTabIconSource) { await loadProfileTabIcon(profileTabIconSource) }

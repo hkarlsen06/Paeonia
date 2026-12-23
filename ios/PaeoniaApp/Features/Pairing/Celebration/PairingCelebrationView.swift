@@ -22,11 +22,13 @@ struct PairingCelebrationView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(PairingHeartTravel.self) private var travel: PairingHeartTravel?
+    @Environment(UsArrival.self) private var arrival: UsArrival?
 
     @State private var timeline: PairingCelebrationTimeline
     @State private var currentPhoto = PairingProfilePhoto()
     @State private var partnerPhoto: PairingProfilePhoto
     @State private var partnerSlot: CGRect = .zero
+    @State private var heartInWindow: CGPoint?
 
     let currentDisplayName: String?
     let currentProfilePhotoAssetID: UUID?
@@ -40,6 +42,8 @@ struct PairingCelebrationView: View {
     /// The last button. It names the partner's gift when one is waiting.
     let dismissTitle: LocalizedStringResource
     let onIntroComplete: () -> Void
+    /// The celebration has come to rest, button and all.
+    let onSettled: () -> Void
     let onDismiss: () -> Void
     private let profilePhotoProvider: (any ProfilePhotoImageProviding)?
 
@@ -55,6 +59,7 @@ struct PairingCelebrationView: View {
         dismissTitle: LocalizedStringResource = .pairingCelebrationGetStartedButton,
         profilePhotoProvider: (any ProfilePhotoImageProviding)? = nil,
         onIntroComplete: @escaping () -> Void = {},
+        onSettled: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {}
     ) {
         self.currentDisplayName = currentDisplayName
@@ -66,6 +71,7 @@ struct PairingCelebrationView: View {
         self.isReunion = isReunion
         self.dismissTitle = dismissTitle
         self.onIntroComplete = onIntroComplete
+        self.onSettled = onSettled
         self.onDismiss = onDismiss
         self.profilePhotoProvider = profilePhotoProvider ?? ProfilePhotoImageProviderFactory.shared
 
@@ -88,6 +94,9 @@ struct PairingCelebrationView: View {
         partnerDisplayName?.trimmedNonEmpty ?? String(localized: .pairingCelebrationPartnerName)
     }
 
+    /// `UsArrival` has taken over the portraits and the heart. The rest fades around them.
+    private var isLeaving: Bool { arrival?.link != nil }
+
     private var stacksNames: Bool {
         dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
@@ -99,7 +108,8 @@ struct PairingCelebrationView: View {
     var body: some View {
         PairingCelebrationStage(
             title: dismissTitle, showsAction: timeline.dismissButtonShown,
-            identifier: "pairingCelebration.continue", action: dismiss
+            identifier: "pairingCelebration.continue", action: dismiss,
+            isLeaving: isLeaving
         ) { field in
             let heartCenter = field.center
             let slotTarget = partnerSlot == .zero
@@ -134,6 +144,12 @@ struct PairingCelebrationView: View {
             if isSettled {
                 AccessibilityNotification.Announcement(connectedText).post()
             }
+        }
+        .task(id: timeline.isSettled) {
+            guard timeline.isSettled else { return }
+            // The button springs in first.
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            onSettled()
         }
         .task(id: currentProfilePhotoAssetID) {
             await currentPhoto.load(assetID: currentProfilePhotoAssetID, provider: profilePhotoProvider)
@@ -176,10 +192,13 @@ struct PairingCelebrationView: View {
                 surroundingsOpacity: timeline.surroundingsShown ? 1 : 0,
                 slotCoordinateSpace: Self.coordinateSpace,
                 stacksNames: stacksNames,
+                isLeaving: isLeaving,
+                onHeartMove: { heartInWindow = $0 },
                 onPartnerSlotChange: { partnerSlot = $0 }
             )
 
             partnerHero(heartCenter: heartCenter, slotTarget: slotTarget)
+                .opacity(isLeaving ? 0 : 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -252,6 +271,13 @@ struct PairingCelebrationView: View {
     private func dismiss() {
         petalShower.cancel(seed: "pairing")
         PaeoniaHaptics.pairingCelebrationDismissed()
+        arrival?.offeredLink = heartInWindow.map { center in
+            UsArrival.Link(
+                currentName: currentName, currentPhoto: currentPhoto.image,
+                partnerName: partnerName, partnerPhoto: partnerPhoto.image,
+                partnerGlow: timeline.mode == .playing ? timeline.partnerGlow : 0, center: center
+            )
+        }
         onDismiss()
     }
 }

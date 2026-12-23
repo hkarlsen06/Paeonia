@@ -82,6 +82,7 @@ struct PairingCelebrationProfilesView: View {
         var connectorCircleDiameter: CGFloat
         var heartFontSize: CGFloat
         var connectorLineThickness: CGFloat
+        var connectorRingWidth: CGFloat
 
         static let celebration = Metrics(
             avatarDiameter: 84,
@@ -91,7 +92,8 @@ struct PairingCelebrationProfilesView: View {
             nameFont: PaeoniaTypography.bodyEmphasis,
             connectorCircleDiameter: 34,
             heartFontSize: 13,
-            connectorLineThickness: 1.5
+            connectorLineThickness: 1.5,
+            connectorRingWidth: 1.2
         )
     }
 
@@ -106,6 +108,9 @@ struct PairingCelebrationProfilesView: View {
     let surroundingsOpacity: Double
     let slotCoordinateSpace: String
     let stacksNames: Bool
+    /// The portraits and the heart are on their way to Us (`UsArrival`), so only the names are left.
+    var isLeaving = false
+    var onHeartMove: (CGPoint) -> Void = { _ in }
     var metrics: Metrics = .celebration
     let onPartnerSlotChange: (CGRect) -> Void
 
@@ -130,6 +135,7 @@ struct PairingCelebrationProfilesView: View {
                         .scrollBounceBehavior(.basedOnSize)
                 }
                 .opacity(surroundingsOpacity)
+                .modifier(LeavingName(isLeaving: isLeaving))
             }
         }
         .frame(maxWidth: .infinity)
@@ -162,6 +168,11 @@ struct PairingCelebrationProfilesView: View {
 
             connector
                 .opacity(surroundingsOpacity)
+                .opacity(isLeaving ? 0 : 1)
+                .onGeometryChange(for: CGPoint.self) { proxy in
+                    let frame = proxy.frame(in: .global)
+                    return CGPoint(x: frame.midX, y: frame.midY)
+                } action: { onHeartMove($0) }
 
             column(name: partnerName, nameOpacity: surroundingsOpacity) {
                 partnerSlot
@@ -177,6 +188,7 @@ struct PairingCelebrationProfilesView: View {
     ) -> some View {
         VStack(spacing: metrics.avatarNameSpacing) {
             avatar()
+                .opacity(isLeaving ? 0 : 1)
 
             if !stacksNames {
                 Text(name)
@@ -185,6 +197,7 @@ struct PairingCelebrationProfilesView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(nameOpacity)
+                    .modifier(LeavingName(isLeaving: isLeaving))
             }
         }
         .frame(width: metrics.columnWidth)
@@ -232,7 +245,7 @@ struct PairingCelebrationProfilesView: View {
                 .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
 
             Circle()
-                .stroke(PaeoniaPalette.petalLight.paeoniaShade(.dense), lineWidth: 1.2)
+                .stroke(PaeoniaPalette.petalLight.paeoniaShade(.dense), lineWidth: metrics.connectorRingWidth)
                 .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
 
             beatingHeart
@@ -282,6 +295,14 @@ struct PairingCelebrationProfilesView: View {
             // Cancellation ends the current beat as well as the loop.
             return
         }
+    }
+}
+
+private struct LeavingName: ViewModifier {
+    let isLeaving: Bool
+
+    func body(content: Content) -> some View {
+        content.animation(PaeoniaMotion.buttonPress) { $0.opacity(isLeaving ? 0 : 1) }
     }
 }
 

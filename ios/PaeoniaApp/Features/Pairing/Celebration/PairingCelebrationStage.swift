@@ -65,6 +65,8 @@ struct PairingCelebrationStage<Content: View>: View {
     let identifier: String
     let action: () -> Void
     var isActionEnabled = true
+    /// The button's tap has been answered, and it fades out.
+    var isLeaving = false
     var signOut: (() -> Void)?
     var deleteAccount: (() -> Void)?
     @ViewBuilder let content: (PairingCelebrationParticleProjection) -> Content
@@ -102,9 +104,10 @@ struct PairingCelebrationStage<Content: View>: View {
             // The gift can finish loading after the button is up.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: String(localized: title))
             .opacity(showsAction ? 1 : 0)
-            .allowsHitTesting(showsAction)
+            .animation(PaeoniaMotion.stateChange) { $0.opacity(isLeaving ? 0 : 1) }
+            .allowsHitTesting(showsAction && !isLeaving)
             .disabled(!showsAction || !isActionEnabled)
-            .accessibilityHidden(true, isEnabled: !showsAction)
+            .accessibilityHidden(true, isEnabled: !showsAction || isLeaving)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .layoutPriority(1)
         }

@@ -115,13 +115,15 @@ extension RootView {
     /// to try, as the joiner's first day does. A reunion goes back to Us as it was.
     func dismissPairingCelebration() {
         let endsOnboarding = !viewModel.celebrationLeadsToFirstDay && !viewModel.isReunionCelebration
+        if celebrationOpensUs, usArrival.leave() {
+            leaveCelebrationForUs()
+            return
+        }
         withAnimation(pairedScreenAnimation) {
             viewModel.dismissPairingCelebration()
         }
         if endsOnboarding {
-            permissionPrimerCoordinator.spotlightFirstSteps(
-                afterCheckFor: mayPresentProtectedContent ? nil : viewModel.currentActiveCoupleID
-            )
+            spotlightFirstSteps()
         }
     }
 

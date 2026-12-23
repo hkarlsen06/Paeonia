@@ -228,6 +228,29 @@ extension RootView {
 
     private var pairedScaffold: some View {
         ZStack {
+            // Us is built behind the inviter's settled celebration (`UsArrival`).
+            if !viewModel.isPairingCelebrationPresented || usArrival.coversTabs, !viewModel.isFirstDayPresented {
+                // The reverse of the celebration's exit, so Us comes forward as it recedes.
+                // After onboarding a joiner's Us only fades in, with the things to try in place
+                // (`revealedAfterPassThrough`). A scale moves the tab bar and the cards.
+                mainTabs
+                    .transition(
+                        .asymmetric(
+                            insertion: reduceMotion || landsOnFirstSteps
+                                ? .opacity : .scale(scale: 0.98).combined(with: .opacity),
+                            removal: .opacity
+                        )
+                    )
+            }
+            if let link = usArrival.link, usArrival.isHolding {
+                UsArrivalCover(arrival: usArrival, link: link)
+                    .transition(.identity)
+            }
+            if !viewModel.isPairingCelebrationPresented, showsFirstDay {
+                postPairingSequence
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
             if viewModel.isPairingCelebrationPresented {
                 pairingCelebration
                     .transition(
@@ -236,25 +259,8 @@ extension RootView {
                             removal: reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity)
                         )
                     )
-            } else {
-                if !viewModel.isFirstDayPresented {
-                    // The reverse of the celebration's exit, so Us comes forward as it recedes.
-                    // After onboarding Us only fades in, with the things to try in place
-                    // (`revealedAfterPassThrough`). A scale moves the tab bar and the cards.
-                    mainTabs
-                        .transition(
-                            .asymmetric(
-                                insertion: reduceMotion || landsOnFirstSteps
-                                    ? .opacity : .scale(scale: 0.98).combined(with: .opacity),
-                                removal: .opacity
-                            )
-                        )
-                }
-                if showsFirstDay {
-                    postPairingSequence
-                        .transition(.opacity)
-                        .zIndex(1)
-                }
+                    // Whatever follows comes in over it.
+                    .zIndex(-1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -337,6 +343,9 @@ extension RootView {
         )
         .environment(\.firstStepsSpotlight, permissionPrimerCoordinator.firstStepsSpotlight)
         .environment(\.launchOverlayShowing, isLaunchExperienceActive)
+        // Behind the celebration the tabs wait as they do under the launch screen.
+        .environment(\.launchContentRevealed, launchContentRevealed && !usArrival.coversTabs)
+        .environment(\.launchIntroComplete, isLaunchIntroComplete && !usArrival.coversTabs)
     }
 
     private var mainTabIdentity: MainTabIdentity {
@@ -400,6 +409,7 @@ extension RootView {
             onIntroComplete: {
                 viewModel.consumePairingCelebration()
             },
+            onSettled: prepareUs,
             onDismiss: {
                 dismissPairingCelebration()
             }
@@ -421,7 +431,8 @@ extension RootView {
     }
 
     var pairedScreenAnimation: Animation? {
-        reduceMotion ? nil : PaeoniaMotion.pairedScreenTransition
+        // `UsArrival` has its own way in, over a celebration that has already emptied.
+        reduceMotion || usArrival.isActive ? nil : PaeoniaMotion.pairedScreenTransition
     }
 }
 
