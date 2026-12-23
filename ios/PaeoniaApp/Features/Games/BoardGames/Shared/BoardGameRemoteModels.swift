@@ -209,3 +209,11 @@ nonisolated struct RemoteBoardGameMark: Codable, Equatable, Sendable {
         case needsSharing = "needs_sharing"
     }
 }
+
+nonisolated extension RemoteBoardGame {
+    /// `userID`'s turn, or the ending. Its id is the one the server's push carries (`boardGameTurnToken`).
+    func turn(for userID: UUID) -> GameTurn? {
+        guard status == .finished || turnUserID == userID else { return nil }
+        return GameTurn(id: "\(gameNumber):\(moves.count)", startedAt: finishedAt ?? turnStartedAt)
+    }
+}

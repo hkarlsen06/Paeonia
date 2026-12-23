@@ -4,7 +4,15 @@ extension MainTabView {
     func followingTabBanners(on content: some View) -> some View {
         followingStories(on: content)
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { messageNoticeStartedAt = Date() }
+                switch phase {
+                case .active:
+                    messageNoticeStartedAt = Date()
+                    Task { PaeoniaNotificationRouter.shared.markTold(await DeliveredNotifications.partnerEvents()) }
+                case .background:
+                    PaeoniaNotificationRouter.shared.dropWaitingNotices()
+                default:
+                    break
+                }
             }
             .onChange(of: identity.currentUserID) { _, _ in
                 resetGameChatNavigation()
@@ -23,6 +31,15 @@ extension MainTabView {
                     storiesViewModel: storiesViewModel,
                     bannerCenter: bannerCenter,
                     announcePartnerMessage: announcePartnerMessage(previous:current:)
+                )
+                MainTabPartnerNewsObserver(
+                    dailyChallengeViewModel: dailyChallengeViewModel,
+                    mail: models.mail,
+                    storiesViewModel: storiesViewModel,
+                    partnerUserID: identity.partnerUserID,
+                    visibleChatSubject: visibleChatSubject,
+                    isActive: scenePhase == .active,
+                    startedAt: messageNoticeStartedAt
                 )
             }
     }
@@ -193,7 +210,8 @@ struct MainTabPresenceObserver: View {
     let hasLaunched: Bool
     let viewer: PresenceViewerPlace
     let visibleChatSubject: ThreadChatSubject?
-    let openGameKind: GameKind?
+    /// When this person last came to the app. A turn that began before is not news.
+    let startedAt: Date
     let presenceModel: PartnerPresenceModel
     let partnerStatus: PartnerStatusModel
     let chatSummaries: ThreadChatSummaries
@@ -202,7 +220,11 @@ struct MainTabPresenceObserver: View {
     let topicsViewModel: TopicsViewModel
     let onOpenPresenceRequest: () -> Void
     let showGameBanner: (GameKind, GameNeed) -> Void
+    let showSharingBanner: () -> Void
 
+    /// When this person last came to the app. The feeds catch up in the seconds after, and what they
+    /// bring then happened while the app was away.
+    @State private var cameAt = Date()
     @Environment(CallCenter.self) private var callCenter: CallCenter?
 
     private var presenceFront: PresenceFront.State {
@@ -227,6 +249,20 @@ struct MainTabPresenceObserver: View {
             .map(\.subject)
     }
 
+    /// Says in the avatar or a banner that `kind` needs this person. False when it no longer does, or its
+    /// own screen says it.
+    private func tellNeed(_ need: GameNeed, of kind: GameKind) -> Bool {
+        guard gamesViewModel.needs?[kind] == need, presenceModel.viewer.place.game != kind
+            || presenceModel.callCover == .fullScreen else { return false }
+        if presenceModel.gameNeedsYou(kind, need) { return true }
+        if hasLaunched { showGameBanner(kind, need) }
+        return hasLaunched
+    }
+
+    private var hasCaughtUp: Bool {
+        Date().timeIntervalSince(cameAt) > 5
+    }
+
     private var partnerLastInAppAt: Date? {
         guard let reading = partnerStatus.reading, !reading.partnerInApp else { return nil }
         return reading.partnerLastInAppAt
@@ -249,7 +285,10 @@ struct MainTabPresenceObserver: View {
                     presenceModel.yourTurnGames = kinds
                 }
             }
-            .onChange(of: isHere, initial: true) { _, isHere in presenceModel.isHere = isHere }
+            .onChange(of: isHere, initial: true) { _, isHere in
+                presenceModel.isHere = isHere
+                if isHere { cameAt = Date() }
+            }
             .onChange(of: hasLaunched, initial: true) { _, launched in presenceModel.hasLaunched = launched }
             .onChange(of: viewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
             .onChange(of: presenceFront, initial: true) { _, front in PresenceFront.shared.update(front) }
@@ -269,17 +308,20 @@ struct MainTabPresenceObserver: View {
             .onChange(of: presenceModel.openRequest) { _, request in
                 if request != nil { onOpenPresenceRequest() }
             }
-            .onChange(of: gamesViewModel.needs) { previous, current in
-                if let current { presenceModel.dropGameNotice(unlessIn: current) }
-                guard isHere, let news = GameNeed.newlyNeeded(
-                    previous: previous, current: current, openGame: openGameKind)
-                else { return }
-                if !presenceModel.gameNeedsYou(news.kind, news.need), hasLaunched {
-                    showGameBanner(news.kind, news.need)
+            .onChange(of: gamesViewModel.needs) { _, needs in
+                if let needs { presenceModel.dropGameNotice(unlessIn: needs) }
+            }
+            .onChange(of: gamesViewModel.waits) { previous, current in
+                guard isHere else { return }
+                for (kind, wait) in PartnerNews.games(from: previous, to: current, since: startedAt) {
+                    PaeoniaNotificationRouter.shared.tellOnce([.gameTurn(kind, id: wait.turn.id)]) {
+                        tellNeed(wait.need, of: kind)
+                    }
                 }
             }
             .onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
-                if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }
+                guard previous == false, shares == true, isHere, hasCaughtUp else { return }
+                if !presenceModel.receive(.startedSharingLocation), hasLaunched { showSharingBanner() }
             }
     }
 }

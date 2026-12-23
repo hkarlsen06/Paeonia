@@ -477,6 +477,16 @@ extension GamesViewModel {
         }
         return needs
     }
+
+    /// The needs whose turn the server has timed, which the open app tells about.
+    var waits: [GameKind: GameWait]? {
+        needs.map { needs in
+            games.reduce(into: [:]) { waits, game in
+                guard let need = needs[game.kind], let turn = game.turn else { return }
+                waits[game.kind] = GameWait(need: need, turn: turn)
+            }
+        }
+    }
 }
 
 extension GamesViewModel {

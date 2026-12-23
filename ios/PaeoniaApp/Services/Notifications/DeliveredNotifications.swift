@@ -106,6 +106,15 @@ nonisolated enum DeliveredNotifications {
         await AppBadgeLiveFeed.clear()
     }
 
+    /// What the alerts in Notification Center told. The dates of the live feeds already keep what
+    /// happened before the app opened quiet, unless this phone's clock is wrong.
+    static func partnerEvents() async -> Set<PartnerEvent> {
+        await UNUserNotificationCenter.current().deliveredNotifications().reduce(into: []) { events, alert in
+            let userInfo = alert.request.content.userInfo
+            events.formUnion(PartnerEvent.told(byPushOf: userInfo["type"] as? String ?? "", userInfo))
+        }
+    }
+
     private static func uuid(_ value: Any?) -> UUID? {
         (value as? String).flatMap(UUID.init(uuidString:))
     }

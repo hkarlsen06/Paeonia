@@ -159,7 +159,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         "partner_joined",
         // The open app shows the question to bring a relationship back, and the answer pairs it at once.
         "relationship_restore",
-        // The partner's avatar says it from the live location state (`MainTabView.announcingPartnerSharing`).
+        // The partner's avatar says it from the live location state (`MainTabPresenceObserver`).
         "location_sharing_started",
         // The call rang in the open app, which said it was missed, and Just us keeps its row.
         "missed_call",
@@ -206,9 +206,8 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     nonisolated static func foregroundNotice(for content: UNNotificationContent) -> PaeoniaForegroundNotice? {
         let userInfo = content.userInfo
         let type = pushType(of: content)
-        guard type != "badge_update", !isGameActivity(type, userInfo), !typesShownOnEveryScreen.contains(type) else {
-            return nil
-        }
+        guard type != "badge_update", !isToldByGamesFeed(type, userInfo), !typesShownOnEveryScreen.contains(type)
+        else { return nil }
         let title = content.title
         let body = content.body
         guard !title.isEmpty || !body.isEmpty else { return nil }
@@ -222,7 +221,8 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         return PaeoniaForegroundNotice(
             title: title.isEmpty ? nil : title, message: body, deepLink: deepLink,
             showsPartnerAvatar: showsPartnerAvatar,
-            isPartnersDoing: showsPartnerAvatar && !remindersAboutThePartner.contains(type)
+            isPartnersDoing: showsPartnerAvatar && !remindersAboutThePartner.contains(type),
+            events: PartnerEvent.told(byPushOf: type, userInfo)
         )
     }
 
@@ -233,6 +233,14 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
 
     nonisolated private static func isGameActivity(_ type: String, _ userInfo: [AnyHashable: Any]) -> Bool {
         type.hasPrefix("game_") || (type == "reaction_added" && userInfo["game_kind"] is String)
+    }
+
+    /// A turn or an ending, which `GamesViewModel.waits` tells. No feed says that the partner asked to
+    /// play, and Piccante's feed doesn't say when a turn began, so their pushes tell those.
+    nonisolated private static func isToldByGamesFeed(_ type: String, _ userInfo: [AnyHashable: Any]) -> Bool {
+        let isPiccantesTurn = userInfo["game_kind"] as? String == GameKind.piccante.rawValue
+            && (type == "game_turn_ready" || type == "game_result")
+        return isGameActivity(type, userInfo) && type != "game_invite" && !isPiccantesTurn
     }
 
     /// Tapping a notification routes through the typed SwiftUI deep-link relay.
@@ -249,6 +257,8 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     ) {
         let content = response.notification.request.content
         let userInfo = content.userInfo
+        let seen = PartnerEvent.told(byPushOf: Self.pushType(of: content), userInfo)
+        Task { @MainActor in PaeoniaNotificationRouter.shared.markTold(seen) }
 
         // A button under the notification (reply, heart) runs without opening the app. iOS keeps
         // the app awake until the completion handler runs, and that call must stay on the main thread.

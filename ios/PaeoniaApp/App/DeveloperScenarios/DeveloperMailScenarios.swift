@@ -158,6 +158,9 @@ struct DeveloperMailSeed {
         partnerTimeZoneID: "Asia/Tokyo", takesOpenWhen: true
     )
 
+    /// The letters as they become after a while, with the app open.
+    var later: DeveloperLaterLetters?
+
     static let none = DeveloperMailSeed(letters: [], presentation: nil)
 
     static func empty(showing presentation: MailPresentation) -> DeveloperMailSeed {
@@ -220,12 +223,11 @@ enum DeveloperMailFixture {
     }
 
     static func viewModel(_ seed: DeveloperMailSeed, cache: DeveloperMailCache? = nil) -> MailViewModel {
-        let gateway = DeveloperMailGateway(letters: seed.letters, deliveryOptions: seed.deliveryOptions)
+        let cache = cache ?? DeveloperMailCache(snapshot(of: seed.letters), draft: seed.draft)
+        if let later = seed.later { Task { await deliver(later, to: cache) } }
         let model = MailViewModel(
-            cache: cache ?? DeveloperMailCache(snapshot(of: seed.letters), draft: seed.draft),
-            gateway: gateway,
-            operationProvider: DeveloperScenarioOperationProvider(),
-            evictPhotos: { _ in }
+            cache: cache, gateway: DeveloperMailGateway(letters: seed.letters, deliveryOptions: seed.deliveryOptions),
+            operationProvider: DeveloperScenarioOperationProvider(), evictPhotos: { _ in }
         )
         model.presentation = seed.presentation
         return model

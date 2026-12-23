@@ -48,6 +48,7 @@
     func playPartnerBoardMove() async {
       guard var setup = boardGame, let move = setup.partnerMove() else { return }
       setup.moves.append(move)
+      setup.movedAt = .now
       await boardGamesCache.saveGame(setup.remoteGame(), ownerUserID: DeveloperGamesFixture.me)
       LocalStoreChanges.post(.games, ownerUserID: DeveloperGamesFixture.me)
     }

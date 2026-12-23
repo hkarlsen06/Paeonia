@@ -18,6 +18,8 @@ nonisolated enum ForegroundScreen: Equatable, Sendable {
     /// The photo screen, which shows the partner's new photo as it arrives.
     case widgetPhoto
     case chat(ThreadChatSubject)
+    /// One game, open on the Games tab.
+    case game(GameKind)
 
     /// True when this screen shows where `link` leads.
     func showsLive(_ link: PaeoniaDeepLink) -> Bool {
@@ -35,8 +37,18 @@ nonisolated enum ForegroundScreen: Equatable, Sendable {
             true
         case let (.chat(.game(chat)), .gameChat(kind)):
             chat.kind == kind
+        case let (.game(open), .game(kind)):
+            open == kind
         default:
             false
         }
     }
+}
+
+/// The parts of the Questions tab's list that show news as it happens.
+nonisolated enum QuestionsTabPart: Sendable {
+    /// Today's question, as its card or its row.
+    case today
+    /// The Topics card, or the topics under today's question.
+    case topics
 }

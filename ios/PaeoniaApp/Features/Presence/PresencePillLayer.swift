@@ -108,6 +108,7 @@ struct PresencePillLayer: View {
             overlay.avatarSpot = nil
             overlay.isDocked = false
             overlay.avatarNeedsTab = false
+            model.hasRoomForAvatar = true
             model.makeRoom(at: nil)
         }
         .onChange(of: model.mode.isExpanded) { _, expanded in

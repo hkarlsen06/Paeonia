@@ -45,6 +45,8 @@
 
     var game: DeveloperBoardGame
     var moves: [Int]
+    /// When the partner moved with the app open. Nil for a move from before.
+    var movedAt: Date?
     var iStart = true
     var gameNumber = 9
     var stake: String?
@@ -129,7 +131,7 @@
         previous: previousEnding(),
         startedAt: now.addingTimeInterval(-3_600),
         finishedAt: outcome == nil ? nil : now.addingTimeInterval(-120),
-        turnStartedAt: now.addingTimeInterval(-600),
+        turnStartedAt: movedAt ?? now.addingTimeInterval(-600),
         updatedAt: now.addingTimeInterval(-120)
       )
     }

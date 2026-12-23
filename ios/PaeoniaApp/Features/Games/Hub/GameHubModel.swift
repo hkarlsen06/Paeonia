@@ -10,6 +10,9 @@ protocol GameHubModel: AnyObject {
     var isYourTurn: Bool { get }
     /// What the game needs from this person, which the full call screen tells them about.
     var need: GameNeed? { get }
+    /// The turn or ending behind `need`, once the server has it. Nil for a game that can't tell when
+    /// its turn began.
+    var turn: GameTurn? { get }
     /// The game's list of finished games. The game's menu and its card's
     /// long-press menu open it. Nil for a game without one.
     var historyLink: GameHistoryLink? { get }
@@ -36,6 +39,8 @@ extension GameHubModel {
         isYourTurn ? .yourTurn : nil
     }
 
+    var turn: GameTurn? { nil }
+
     var hasBoardMark: Bool {
         false
     }
@@ -54,19 +59,27 @@ nonisolated enum GameNeed: Equatable, Sendable {
     case yourTurn
     /// A board game ended. Its ending waits for nobody on the server, so it is told separately.
     case ended(BoardGameWinner)
+}
 
-    /// The game that newly needs this person between two readings of `GamesViewModel.needs`: the
-    /// game on screen when it is one of them, or else the first in the hub's catalog order. Nil when
-    /// nothing new waits, or when either reading came before the games were first read.
-    static func newlyNeeded(
-        previous: [GameKind: GameNeed]?, current: [GameKind: GameNeed]?, openGame: GameKind?
-    ) -> (kind: GameKind, need: GameNeed)? {
-        guard let previous, let current else { return nil }
-        let changed = GameKind.allCases.filter { current[$0] != nil && current[$0] != previous[$0] }
-        let kind = changed.contains { $0 == openGame } ? openGame : changed.first
-        guard let kind, let need = current[kind] else { return nil }
-        return (kind, need)
+/// One turn or ending of a game. The server times each turn as it begins, and keys its pushes by it.
+nonisolated struct GameTurn: Equatable, Sendable {
+    let id: String
+    let startedAt: Date
+
+    init(id: String, startedAt: Date) {
+        self.id = id
+        self.startedAt = startedAt
     }
+
+    init(gameID: UUID, startedAt: Date) {
+        self.init(id: "\(gameID.uuidString):\(startedAt.timeIntervalSince1970)", startedAt: startedAt)
+    }
+}
+
+/// A need the open app can tell once.
+nonisolated struct GameWait: Equatable, Sendable {
+    let need: GameNeed
+    let turn: GameTurn
 }
 
 /// What the tab knows that a game's card shows.

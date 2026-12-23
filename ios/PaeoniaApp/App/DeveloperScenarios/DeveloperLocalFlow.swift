@@ -10,7 +10,7 @@
     @State private var environment: DeveloperLocalFlowEnvironment
     private let partnerWritesAfter: Duration?
     private let partnerMovesAfter: Duration?
-    private let partnerAnswersAfter: Duration?
+    private let partnerNews: DeveloperPartnerNews?
     private let presence: PartnerPresenceModel?
     private let invitationSample: String?
 
@@ -22,7 +22,7 @@
     /// puts the partner's avatar over the app (`DeveloperPresenceFixture`). That long after
     /// the avatar shows, `partnerWritesAfter`, the partner writes in the game's chat. That long after
     /// the games are first read, `partnerMovesAfter`, the partner moves in the scenario's board game.
-    /// That long after the app is paired, `partnerAnswersAfter`, the partner answers today's question.
+    /// `partnerNews` is what the partner does once the app is paired.
     /// `topics` is the topics with their questions, which the flow reads instead of the server's.
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming? = nil,
          gameConversation: DeveloperScenario? = nil, finishedGameRuns: Bool = false,
@@ -32,11 +32,11 @@
          mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil,
          partnerStatus: PartnerStatusReading = DeveloperPartnerStatusFixture.shared,
          partnerWritesAfter: Duration? = nil, partnerMovesAfter: Duration? = nil,
-         partnerAnswersAfter: Duration? = nil, topics: TopicsViewModel? = nil) {
+         partnerNews: DeveloperPartnerNews? = nil, topics: TopicsViewModel? = nil) {
       self.partnerWritesAfter = partnerWritesAfter
       invitationSample = PairingInvitationSample.scan(for: seed)
       self.partnerMovesAfter = partnerMovesAfter
-      self.partnerAnswersAfter = partnerAnswersAfter
+      self.partnerNews = partnerNews
       self.presence = presence
       // A link the app was launched with, such as a push tapped while the app was not running.
       let launch = ProcessInfo.processInfo.environment["PAEONIA_LAUNCH_LINK"] ?? launchLink
@@ -94,11 +94,11 @@
         await gameFlow.playPartnerBoardMove()
       }
       .task {
-        guard let partnerAnswersAfter else { return }
+        guard let partnerNews else { return }
         while environment.rootViewModel.state != .paired, !Task.isCancelled {
           try? await Task.sleep(for: .milliseconds(200))
         }
-        await environment.partnerAnswersToday(after: partnerAnswersAfter)
+        await environment.happen(partnerNews)
       }
       .overlay(alignment: .topTrailing) {
         if let gameFlow = environment.gameConversationFlow,
@@ -166,6 +166,7 @@
     private let homeLaunch: DeveloperHomeLaunchTiming?
     private let dailyService: DeveloperDailyChallengeService
     private let dailyViewModel: DailyChallengeViewModel
+    private let storiesCache: DeveloperAvatarStoriesCache?
     private let visibilityStore = InMemoryLocationVisibilityRepository()
     private let arrivals = DeveloperHomeLaunchArrivals()
     private let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
@@ -187,6 +188,7 @@
       let inviteStore = DeveloperScenarioInviteStore()
       let pendingOperationStore = InMemoryPendingSyncOperationRepository()
       let avatar = avatarStories.map { DeveloperAvatarFixture.storyDependencies($0) }
+      storiesCache = avatar?.cache
       mediaAlternativeEditingService = MediaAlternativeEditingService(
         pending: pendingOperationStore,
         cache: MediaAlternativeCacheUpdater(
@@ -396,18 +398,8 @@
   }
 
   extension DeveloperLocalFlowEnvironment {
-    /// The partner answers today's question `delay` after the app is paired. The answer reaches the
-    /// view model the way the live feed brings it, and the push about it arrives a moment later, as
-    /// the server sends it after a short wait.
-    func partnerAnswersToday(after delay: Duration) async {
-      do {
-        try await Task.sleep(for: delay)
-        let result = try await dailyService.partnerAnswersToday(currentUserID: DeveloperScenarioFixture.currentUserID)
-        dailyViewModel.apply(result)
-        try await Task.sleep(for: .seconds(2.5))
-        PaeoniaAppDelegate.presentInForeground(
-          DeveloperForegroundPush.partnerAnsweredToday(coupleDayID: result.snapshot.coupleDayID))
-      } catch { }
+    func happen(_ news: DeveloperPartnerNews) async {
+      await news.happen(daily: dailyService, viewModel: dailyViewModel, stories: storiesCache)
     }
 
     func prepareHomeLaunch() async {

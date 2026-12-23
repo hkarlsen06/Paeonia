@@ -22,6 +22,8 @@ extension MainTabView {
             return .widgetPhoto
         case .questions where !widgetDrawingPresented.wrappedValue:
             return questionsPath.isEmpty ? .questions : .topics
+        case .games:
+            return openGameKind.map(ForegroundScreen.game) ?? .elsewhere
         default:
             return .elsewhere
         }

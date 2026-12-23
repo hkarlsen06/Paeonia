@@ -11,6 +11,7 @@ final class DrawAndGuessHubModel: GameHubModel {
     /// "Our drawings".
     let history: DrawAndGuessHistoryViewModel
     private(set) var summary: DrawAndGuessHubSummary?
+    private(set) var turn: GameTurn?
 
     private let dependencies: GamesDependencies
     private var userID: UUID?
@@ -47,6 +48,7 @@ final class DrawAndGuessHubModel: GameHubModel {
             ownerUserID: userID
         ) ?? .none
         guard self.userID == userID else { return }
+        turn = document.state?.game.map { GameTurn(gameID: $0.id, startedAt: $0.turnStartedAt) }
         let newSummary = document.state.map { state in
             let resolution = DrawAndGuessResolver(userID: userID).resolve(
                 state: state,

@@ -11,6 +11,7 @@ final class ConsensioHubModel: GameHubModel {
     /// "What we know".
     let history: ConsensioHistoryViewModel
     private(set) var summary: ConsensioHubSummary?
+    private(set) var turn: GameTurn?
 
     private let dependencies: GamesDependencies
     private var userID: UUID?
@@ -47,6 +48,7 @@ final class ConsensioHubModel: GameHubModel {
         ) ?? .none
         guard self.userID == userID else { return }
         // No state means the first read has not finished, so there is no card yet.
+        turn = document.state?.game.map { GameTurn(gameID: $0.id, startedAt: $0.turnStartedAt) }
         let newSummary = document.state.map { state in
             let resolution = ConsensioResolver(userID: userID).resolve(
                 state: state,

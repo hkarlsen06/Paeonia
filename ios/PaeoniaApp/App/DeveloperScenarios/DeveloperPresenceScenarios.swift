@@ -45,21 +45,19 @@
 
     static let presenceTucked = DeveloperScenario(
       "presence-tucked", "Presence · tucked away",
-      "The picture thrown past the right edge, with a dot for Robin's message that came meanwhile", .presence
+      "The picture thrown past the right edge, with a dot for Robin's message, which a banner says", .presence
     ) { _ in
       DeveloperPresenceFlow(
-        partner: .at(.chat(.couple)), mode: .tucked(edge: .trailing, pending: nil),
-        notice: DeveloperPresenceFixture.message)
+        partner: .at(.chat(.couple)), mode: .tucked(edge: .trailing, pending: nil), partnerWrites: true)
     }
 
     static let presenceOverCover = DeveloperScenario(
       "presence-over-cover", "Presence · over the answer flow",
-      "Today's question is open, so Robin's picture waits as a tab at the edge, with a dot for Robin's message",
+      "Today's question is open, so Robin's picture is a tab with a dot for the message a banner says",
       .presence
     ) { _ in
       DeveloperPresenceFlow(
-        partner: .at(.chat(.couple)), notice: DeveloperPresenceFixture.message,
-        launchLink: "paeonia://daily/today")
+        partner: .at(.chat(.couple)), launchLink: "paeonia://daily/today", partnerWrites: true)
     }
 
     static let presenceInChat = DeveloperScenario(

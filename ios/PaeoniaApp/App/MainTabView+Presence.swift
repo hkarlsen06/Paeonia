@@ -47,7 +47,7 @@ extension MainTabView {
                     hasLaunched: tabsRevealed && launchLinkOpened,
                     viewer: presenceViewer,
                     visibleChatSubject: visibleChatSubject,
-                    openGameKind: openGameKind,
+                    startedAt: messageNoticeStartedAt,
                     presenceModel: presenceModel,
                     partnerStatus: models.partnerStatus,
                     chatSummaries: chatSummaries,
@@ -55,7 +55,8 @@ extension MainTabView {
                     locationViewModel: locationViewModel,
                     topicsViewModel: topicsViewModel,
                     onOpenPresenceRequest: openPresenceRequest,
-                    showGameBanner: showGameBanner
+                    showGameBanner: showGameBanner,
+                    showSharingBanner: showSharingBanner
                 )
             }
     }
@@ -130,6 +131,16 @@ extension MainTabView {
         bannerCenter.showNews(.info(
             title: callout.title, message: detail, gameKind: kind,
             action: { PaeoniaNotificationRouter.shared.route(.game(kind)) }
+        ))
+    }
+
+    /// The partner turned location sharing on, in the avatar's words, while the avatar can't say it.
+    private func showSharingBanner() {
+        bannerCenter.showNews(.info(
+            title: dailyChallengeParticipants.partnerName,
+            message: String(localized: .presenceStatusStartedSharingLocation),
+            imageData: PaeoniaAppGroup.partnerAvatarData(),
+            action: { PaeoniaNotificationRouter.shared.route(.us) }
         ))
     }
 

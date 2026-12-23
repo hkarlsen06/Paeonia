@@ -45141,6 +45141,186 @@
         }
       }
     },
+    "notifications.partnerNews.answeredToday.message" : {
+      "comment" : "Under \"Your partner answered today's question\". This person sees the partner's answer once they answer too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer it to see what they said."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar selv, så ser du svaret."
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.answeredToday.title" : {
+      "comment" : "Title of the notice in the open app when the partner answered today's question before this person. The app puts the partner's name in place of \"Your partner\" / \"Partneren din\", so keep those exact words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner answered today's question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din svarte på dagens spørsmål"
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.answeredToo.message" : {
+      "comment" : "Under \"Your partner answered too\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their answer is ready to see."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nå kan du se svaret."
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.answeredToo.title" : {
+      "comment" : "Title of the notice in the open app when the partner answered a question this person already answered. The app puts the partner's name in place of \"Your partner\" / \"Partneren din\", so keep those exact words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner answered too"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din svarte også"
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.letterArrived.message" : {
+      "comment" : "Under \"Your partner sent you a letter\". Us is the name of a tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open it in the Us tab."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne det i Oss-fanen."
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.letterArrived.title" : {
+      "comment" : "Title of the notice in the open app when a letter from the partner arrives. The app puts the partner's name in place of \"Your partner\" / \"Partneren din\", so keep those exact words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner sent you a letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din sendte deg et brev"
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.letterOpened.message" : {
+      "comment" : "Under \"Your partner opened your letter\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See it in the letters you sent."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se det blant brevene du har sendt."
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.letterOpened.title" : {
+      "comment" : "Title of the notice in the open app when the partner opened a letter this person sent. The app puts the partner's name in place of \"Your partner\" / \"Partneren din\", so keep those exact words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner opened your letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din åpnet brevet ditt"
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.story.message" : {
+      "comment" : "Under \"Your partner shared a story\". Us is the name of a tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's in the Us tab for 24 hours."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den ligger i Oss-fanen i 24 timer."
+          }
+        }
+      }
+    },
+    "notifications.partnerNews.story.title" : {
+      "comment" : "Title of the notice in the open app when the partner shared a story. The app puts the partner's name in place of \"Your partner\" / \"Partneren din\", so keep those exact words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner shared a story"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din delte en story"
+          }
+        }
+      }
+    },
     "notifications.permissionPrimer.enable" : {
       "comment" : "Primary action that continues from the primer to the iOS notification permission dialog",
       "extractionState" : "manual",

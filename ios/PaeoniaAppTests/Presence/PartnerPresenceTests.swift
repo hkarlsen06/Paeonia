@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import PaeoniaApp
 
@@ -269,6 +270,53 @@ struct PartnerPresenceModelTests {
         harness.model.viewer.place = .game(.ludo)
         #expect(harness.model.gameNeedsYou(.ludo, .yourTurn))
         #expect(harness.model.callCallout == .game(.ludo, .yourTurn))
+    }
+
+    /// At the edge, or on a screen without room for it, the avatar is only a tab.
+    @Test func newsIsLeftToABannerWhileTheAvatarIsOnlyATab() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(both)
+        try await harness.until { harness.model.isShown }
+        let message = PresenceNotice.message(PresenceMessageNotice(messageID: UUID(), chat: .couple, preview: "Hi"))
+        let update = PresenceNotice.update(PaeoniaForegroundNotice(
+            title: "Robin answered too", message: "", deepLink: nil, showsPartnerAvatar: true, isPartnersDoing: true))
+
+        harness.model.hasRoomForAvatar = false
+        for notice in [message, update, .startedSharingLocation] { #expect(!harness.model.receive(notice)) }
+        #expect(!harness.model.receiveNow(update))
+        #expect(!harness.model.gameNeedsYou(.ludo, .yourTurn))
+
+        harness.model.hasRoomForAvatar = true
+        harness.model.tuck(.trailing)
+        #expect(!harness.model.receive(message))
+        harness.model.untuck()
+        #expect(harness.model.mode.shownNotice == nil)
+        #expect(harness.model.receive(message))
+        #expect(harness.model.mode.shownNotice == message)
+
+        harness.model.clearNotice()
+        harness.model.expandStatusCard()
+        #expect(harness.model.receive(message))
+        harness.model.collapse()
+        #expect(harness.model.mode.shownNotice == message)
+    }
+
+    /// Partners often answer and leave at once.
+    @Test func aPartnerWhoLeavesDoesNotTakeTheirNewsAway() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(reading(PartnerPresence(place: .todaysQuestion)))
+        try await harness.until { harness.model.partner?.presence != nil }
+        let answer = PresenceNotice.update(PaeoniaForegroundNotice(
+            title: "Robin answered too", message: "", deepLink: nil, showsPartnerAvatar: true, isPartnersDoing: true))
+
+        #expect(harness.model.receiveNow(answer))
+        harness.readings.yield(both)
+        try await harness.until { harness.model.status?.isAway == true }
+        #expect(harness.model.mode.shownNotice == answer)
     }
 
     @Test func aTurnPlayedElsewhereTakesItsNoticeAway() async throws {

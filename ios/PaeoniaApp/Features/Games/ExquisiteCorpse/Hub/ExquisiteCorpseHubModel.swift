@@ -11,6 +11,7 @@ final class ExquisiteCorpseHubModel: GameHubModel {
     /// "Our creatures".
     let history: ExquisiteCorpseHistoryViewModel
     private(set) var summary: ExquisiteCorpseHubSummary?
+    private(set) var turn: GameTurn?
 
     @ObservationIgnored private let dependencies: GamesDependencies
     @ObservationIgnored private var userID: UUID?
@@ -56,6 +57,7 @@ final class ExquisiteCorpseHubModel: GameHubModel {
         if let work {
             pending = work
         }
+        turn = document.state?.game.map { GameTurn(gameID: $0.id, startedAt: $0.turnStartedAt) }
         let newSummary = document.state.map { state in
             let resolution = ExquisiteCorpseResolver(userID: userID).resolve(
                 state: state,

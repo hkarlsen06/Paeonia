@@ -178,6 +178,8 @@ nonisolated struct BoardGameHubSummary: Equatable, Sendable {
 
     let status: Status
     let score: BoardGameScore?
+    /// Nil while the turn comes from a live move the server doesn't have yet.
+    var turn: GameTurn?
 
     var isYourTurn: Bool {
         status == .yourTurn

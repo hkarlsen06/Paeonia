@@ -90,6 +90,9 @@ final class PartnerPresenceModel {
     /// it, or is already there. It has no time and lives apart from `callNotice`, so a message or a
     /// game's notice never replaces it.
     private(set) var callTogether: CallTogetherNotice?
+    /// The screen has room for the avatar. Without it only a tab shows, which can't say anything. The
+    /// avatar's layer keeps it current.
+    @ObservationIgnored var hasRoomForAvatar = true
     /// The chats with a message from the partner this person has not read, newest first, which the
     /// avatar counts once its notice has gone. `MainTabView` keeps it current.
     var unreadChats: [ThreadChatSubject] = []
@@ -481,9 +484,9 @@ final class PartnerPresenceModel {
 
     // MARK: - Notices
 
-    /// Shows a notice in the avatar for a few seconds, or keeps it until the toolbar closes or
-    /// the avatar comes back from the edge or the cover over the app closes. A notice that tells this
-    /// person nothing new is dropped.
+    /// Shows a notice in the avatar for a few seconds, or keeps it until the toolbar closes. A notice
+    /// that tells this person nothing new is dropped. That the partner left also waits for the avatar to
+    /// come back from the edge, and never takes the place of other news.
     /// While a call covers the avatar, the call says it instead (`PresenceCallCover`), apart from the
     /// partner leaving the app, which the call's place pill already says.
     /// False while neither the avatar nor the call takes it, so the caller shows a banner instead.
@@ -491,11 +494,8 @@ final class PartnerPresenceModel {
     func receive(_ notice: PresenceNotice) -> Bool {
         guard isShown else { return false }
         switch (callCover, notice) {
-        case (.none, .leftApp) where showsGameNotice:
-            // Partners often leave right after a move. The gray face still says they left.
-            break
         case (.none, _):
-            if notice.concerns(viewer) { choose(pill.chosen.receiving(notice)) }
+            return !notice.concerns(viewer) || receiveInAvatar(notice)
         case (.small, .message), (.small, .update):
             return false
         case (_, .leftApp):
@@ -506,11 +506,22 @@ final class PartnerPresenceModel {
         return true
     }
 
+    private func receiveInAvatar(_ notice: PresenceNotice) -> Bool {
+        if notice == .leftApp {
+            // Partners often leave right after a move or an answer. The gray face still says they left.
+            if hasNews { return true }
+        } else if !canSayNews {
+            return false
+        }
+        choose(pill.chosen.receiving(notice))
+        return true
+    }
+
     /// Shows a notice in the avatar only while it is out with its toolbar closed, or on the full call
     /// screen. A notification has nowhere else to wait, so otherwise the caller shows a banner.
     func receiveNow(_ notice: PresenceNotice) -> Bool {
         switch callCover {
-        case .none: guard case .avatar = mode else { return false }
+        case .none: guard case .avatar = mode, hasRoomForAvatar else { return false }
         case .small: return false
         case .fullScreen: break
         }
@@ -537,8 +548,17 @@ final class PartnerPresenceModel {
         })
     }
 
-    private var showsGameNotice: Bool {
-        if case .game = mode.shownNotice { true } else { false }
+    /// The avatar shows news, or keeps it for when it can.
+    private var hasNews: Bool {
+        switch pill.chosen {
+        case let .avatar(notice), let .expanded(notice), let .tucked(_, notice): notice != nil && notice != .leftApp
+        }
+    }
+
+    /// The avatar is out, or its card is open and shows the notice as it closes. At the edge it is only
+    /// a tab, with a dot at most.
+    private var canSayNews: Bool {
+        if case .tucked = mode { false } else { hasRoomForAvatar || mode.isExpanded }
     }
 
     func clearNotice() {

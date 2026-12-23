@@ -11,6 +11,7 @@ final class GuessMySpotHubModel: GameHubModel {
     /// "Our guesses".
     let history: GuessMySpotHistoryViewModel
     private(set) var summary: GuessMySpotHubSummary?
+    private(set) var turn: GameTurn?
 
     private let dependencies: GamesDependencies
     private var userID: UUID?
@@ -50,6 +51,7 @@ final class GuessMySpotHubModel: GameHubModel {
         ) ?? .none
         guard self.userID == userID else { return }
         // No state means the first read has not finished, so there is no card yet.
+        turn = document.state?.game.map { GameTurn(gameID: $0.id, startedAt: $0.turnStartedAt) }
         let newSummary = document.state.map { state in
             let resolution = GuessMySpotResolver(userID: userID).resolve(
                 state: state,

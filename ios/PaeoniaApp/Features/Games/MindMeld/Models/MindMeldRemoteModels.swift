@@ -292,3 +292,15 @@ nonisolated struct RemoteMindMeldStartResult: Decodable, Equatable, Sendable {
         case created
     }
 }
+
+nonisolated extension RemoteMindMeldState {
+    /// The partner's newest word or the newest reveal, which is what waits for this person.
+    var turn: GameTurn? {
+        let rounds = (previous?.rounds ?? []) + (current?.rounds ?? [])
+        let turns = rounds.compactMap { round in
+            [round.partnerLockedAt, round.revealedAt].compactMap { $0 }.max()
+                .map { GameTurn(gameID: round.id, startedAt: $0) }
+        }
+        return turns.max { $0.startedAt < $1.startedAt }
+    }
+}

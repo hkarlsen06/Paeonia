@@ -55,6 +55,10 @@ final class BoardGameHubModel<Board: BoardGameRules>: GameHubModel {
         }
     }
 
+    var turn: GameTurn? {
+        game.summary?.turn
+    }
+
     var historyLink: GameHistoryLink? {
         history == nil ? nil : .boardGame(kind)
     }

@@ -160,8 +160,11 @@ struct DailyChallengeScreen: View {
             coupleChatCard
             waitingSection(content)
             todaySlot
+                .reportsInView(.today)
             topicsEntry(isCalm: isCalm)
+                .reportsInView(.topics)
             topicsShelf(isCalm: isCalm)
+                .reportsInView(.topics)
             activeGameChats
             conversationSection(content)
             historyStatus
@@ -421,6 +424,19 @@ extension DailyChallengeScreen {
         if let topicsCard, topicsCard.isShown, isCalm {
             TopicsShelfSection(content: topicsCard)
                 .transition(.opacity)
+        }
+    }
+}
+
+private extension View {
+    /// Tells the notification router while enough of this shows that the person sees it change.
+    func reportsInView(_ part: QuestionsTabPart) -> some View {
+        onScrollVisibilityChange(threshold: 0.4) { isInView in
+            if isInView {
+                PaeoniaNotificationRouter.shared.questionsInView.insert(part)
+            } else {
+                PaeoniaNotificationRouter.shared.questionsInView.remove(part)
+            }
         }
     }
 }

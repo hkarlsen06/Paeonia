@@ -316,7 +316,8 @@ extension BoardGameViewModel {
         }
         summary = BoardGameHubSummary(
             status: status,
-            score: Self.score(snapshot, playStyle: overview?.settings?.playStyle ?? .against)
+            score: Self.score(snapshot, playStyle: overview?.settings?.playStyle ?? .against),
+            turn: document.state?.game(kind)?.turn(for: userID)
         )
     }
 

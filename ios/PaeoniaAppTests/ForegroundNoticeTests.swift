@@ -38,6 +38,17 @@ struct ForegroundNoticeTests {
         #expect(PaeoniaAppDelegate.foregroundNotice(for: Self.push(type, deeplink: "paeonia://chat")) == nil)
     }
 
+    /// The partner asked this person to play. The game's own turns come from the live feed.
+    @Test func anInvitationToPlayShowsOutsideThatGame() throws {
+        let link = "paeonia://games/connect-four"
+        let invite = try #require(PaeoniaAppDelegate.foregroundNotice(for: Self.push("game_invite", deeplink: link)))
+        #expect(invite.isPartnersDoing)
+        #expect(invite.deepLink == .game(.connectFour))
+        #expect(ForegroundScreen.game(.connectFour).showsLive(.game(.connectFour)))
+        #expect(!ForegroundScreen.game(.ludo).showsLive(.game(.connectFour)))
+        #expect(PaeoniaAppDelegate.foregroundNotice(for: Self.push("game_turn_ready", deeplink: link)) == nil)
+    }
+
     @Test func chatPushWithoutATypeMakesNoNotice() {
         let content = UNMutableNotificationContent()
         content.title = "Robin"

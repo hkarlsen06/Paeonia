@@ -73,6 +73,7 @@ final class StoryChainHubModel: GameHubModel {
     /// "Our stories".
     let history: StoryChainHistoryViewModel
     private(set) var summary: StoryChainHubSummary?
+    private(set) var turn: GameTurn?
 
     private let dependencies: GamesDependencies
     private var userID: UUID?
@@ -109,6 +110,7 @@ final class StoryChainHubModel: GameHubModel {
         guard self.userID == userID else { return }
         // A queue that could not be read keeps the card as it is.
         guard let work else { return }
+        turn = document.state?.game.map { GameTurn(gameID: $0.id, startedAt: $0.turnStartedAt) }
         let newSummary = document.state.map { state in
             let resolution = StoryChainResolver(userID: userID)
                 .resolve(state: state, settings: overview?.settings, pending: work)

@@ -360,6 +360,7 @@ extension CallOverlayModel {
         avatarSpot = result.spot
         isDocked = result.docked
         avatarNeedsTab = result.needsTab
+        presence.hasRoomForAvatar = !result.needsTab
     }
 
     func endVisit(_ visit: PartnerOverlayLayout.Visit) {
