@@ -10,6 +10,16 @@
     }
   },
   "versions": {
+    "1.0.2": {
+      "new": [
+        "Letters can now be for a certain moment, such as \"Open when you can't sleep\". The partner sees the envelope at once and opens the letter when the moment comes. Both partners need this version, so Alex can't receive one.",
+        "When a partner approves a new phone, the phone also gets letters from that partner that aren't opened yet.",
+        "You has a support code that people can copy when they write to support.",
+        "The move from getting started to Us is smoother, and short animations are back for sent drawings, stories, today's question, Things to try and the subscription screen.",
+        "Fixes to sending messages, photos, letters and drawings, to Ludo and Draw & Guess, to the photo widget on iPad, and to VoiceOver and large text."
+      ],
+      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. Notifications can say the partner's name. Writing a letter now starts with choosing an envelope, and some envelopes are for a certain moment. The move from getting started to Us looks different. The features and purchases in the video work the same way."
+    },
     "1.0.1": {
       "new": [
         "Your partner's picture sits at the top right, in the toolbar where there is room. A small symbol and a short label show what they are doing in the app.",
