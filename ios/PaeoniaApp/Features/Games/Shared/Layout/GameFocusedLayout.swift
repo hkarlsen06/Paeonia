@@ -33,6 +33,7 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
                     if scrollsBottom, Bottom.self != EmptyView.self { bar(in: proxy) }
                 }
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .partnerOverlayScrollContent(columnWidth: contentWidth)
             .scrollDismissesKeyboard(.interactively)

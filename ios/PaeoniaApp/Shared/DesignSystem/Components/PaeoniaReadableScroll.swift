@@ -16,6 +16,7 @@ struct PaeoniaReadableScroll<Content: View>: View {
                     .paeoniaReadableWidth(in: proxy, maxWidth: maxWidth, alignment: alignment)
                     .frame(minHeight: fillsHeight ? proxy.size.height : nil)
             }
+            .scrollIndicators(.hidden)
         }
     }
 }

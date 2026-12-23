@@ -22,6 +22,7 @@ struct PushPermissionPrimerView: View {
         ViewThatFits(in: .vertical) {
             offer
             ScrollView { offer }
+                .scrollIndicators(.hidden)
         }
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .contentMargins(for: .container, edges: .horizontal)

@@ -126,6 +126,7 @@ struct PairingCelebrationProfilesView: View {
                 ViewThatFits(in: .vertical) {
                     names.fixedSize(horizontal: false, vertical: true)
                     ScrollView { names }
+                        .scrollIndicators(.hidden)
                         .scrollBounceBehavior(.basedOnSize)
                 }
                 .opacity(surroundingsOpacity)

@@ -18,6 +18,7 @@ struct GuessMySpotSpotSheet: View {
                 }
                 .listRowBackground(Color.paeoniaSurfaceSecondary)
             }
+            .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .closesOnSwipeRight { dismiss() }

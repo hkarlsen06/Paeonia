@@ -79,6 +79,7 @@ struct MemoriesMapCarousel: View {
             ViewThatFits(in: .vertical) {
                 cardButton(entry).fixedSize(horizontal: false, vertical: true)
                 ScrollView { cardButton(entry) }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
                     .frame(height: maxCardHeight)
             }

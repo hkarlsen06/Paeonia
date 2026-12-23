@@ -106,6 +106,7 @@ struct StoryViewfinder: View {
                     }
                 }
             }
+            .scrollIndicators(.hidden)
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .padding(.top, Self.controlSize + PaeoniaSpacing.space24)

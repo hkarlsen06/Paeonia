@@ -127,6 +127,7 @@ struct MemoryDetailView: View {
                         .paeoniaReadableWidth(in: proxy, alignment: .leading)
                 }
             }
+            .scrollIndicators(.hidden)
             .partnerOverlayScrollContent()
             // The system's edge effect tints the photo plum, so photos get a plain blur instead.
             .scrollEdgeEffectHidden(hasMedia, for: .top)

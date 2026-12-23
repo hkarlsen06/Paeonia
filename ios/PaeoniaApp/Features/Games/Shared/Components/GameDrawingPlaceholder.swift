@@ -11,6 +11,7 @@ struct GameDrawingPlaceholder: View {
             ViewThatFits(in: .vertical) {
                 failure.fixedSize(horizontal: false, vertical: true)
                 ScrollView { failure }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
             }
         } else {

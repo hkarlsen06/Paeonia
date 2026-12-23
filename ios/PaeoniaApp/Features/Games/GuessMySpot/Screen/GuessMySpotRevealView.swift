@@ -260,6 +260,7 @@ extension GuessMySpotRevealView {
             ScrollView {
                 controlsContent
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.horizontal, sideMargin)

@@ -10,6 +10,7 @@ struct PaeoniaFittingScroll<Content: View>: View {
     var body: some View {
         FittingHeight(maxHeight: maxHeight) {
             ScrollView { content }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(bounce)
         }
     }

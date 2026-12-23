@@ -292,5 +292,7 @@ private struct PaeoniaInterfacePreferences: ViewModifier {
         content
             .tint(.paeoniaAccentPrimary)
             .symbolEffectsRemoved(reduceMotion)
+            // Sheets and covers don't inherit this, so a scroll view shown in one sets it too.
+            .scrollIndicators(.hidden)
     }
 }

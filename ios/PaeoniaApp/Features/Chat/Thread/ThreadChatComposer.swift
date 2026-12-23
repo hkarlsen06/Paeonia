@@ -74,7 +74,7 @@ struct ThreadChatComposer: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .defaultScrollAnchor(.bottom)
-        .scrollIndicators(scrolls ? .automatic : .hidden)
+        .scrollIndicators(.hidden)
         .scrollClipDisabled(!scrolls)
         .fixedSize(horizontal: false, vertical: !scrolls)
     }

@@ -24,6 +24,7 @@ struct PresenceStatusPanel: View {
                     ScrollView {
                         readings(summary, now: context.date)
                     }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
                 }
                 .padding(downward ? .bottom : .top, PaeoniaSpacing.space12)

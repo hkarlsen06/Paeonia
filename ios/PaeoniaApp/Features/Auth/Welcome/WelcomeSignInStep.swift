@@ -45,6 +45,7 @@ struct WelcomeSignInStep: View {
                         signInActions.paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                     }
                 }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             } else {
                 regularContent
@@ -79,6 +80,7 @@ struct WelcomeSignInStep: View {
             ScrollView {
                 content(fillsHeight: false)
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
     }

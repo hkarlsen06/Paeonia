@@ -93,6 +93,7 @@ struct TopicRoundScreen: View {
                         .environment(\.partnerOverlayContentScrolls, roundScrolls)
                         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: phase)
                 }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
                 .partnerOverlayRegion(.avoid, isActive: roundScrolls)
                 .scrollDismissesKeyboard(.interactively)

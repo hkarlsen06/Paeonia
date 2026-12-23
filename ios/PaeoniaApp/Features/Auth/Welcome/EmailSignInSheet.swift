@@ -66,6 +66,7 @@ struct EmailSignInSheet: View {
                     .padding(.top, PaeoniaSpacing.space32 + PaeoniaSpacing.space40)
                     .padding(.bottom, PaeoniaSpacing.space16)
                 }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
                 .keepsCodeCellsInView(scroller, visibleHeight: proxy.size.height, code: code)
             }

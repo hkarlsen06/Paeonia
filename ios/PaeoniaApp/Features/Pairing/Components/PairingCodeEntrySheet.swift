@@ -49,6 +49,7 @@ struct PairingCodeEntrySheet: View {
                     .padding(.bottom, PaeoniaSpacing.space16)
                     .frame(minHeight: proxy.size.height)
                 }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: proxy.size.height) { scrollToInput(scroller) }
                 .onChange(of: code.count) { scrollToInput(scroller) }

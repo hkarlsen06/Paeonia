@@ -28,6 +28,7 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 - Chats, Games and Memories use inline navigation titles. You centers the Paeonia mark in its toolbar. Us keeps the streak on the leading side and the distance in the middle of its map header.
 - The paywall lets its purchase controls scroll at accessibility text sizes, or when they would take more than half the height.
 - Sheets are for focused tasks. Do not nest sheets more than one level.
+- The app shows no scrollbars. The root hides them, but sheets and covers don't inherit that, so give a new `ScrollView` `.scrollIndicators(.hidden)`. `paeoniaGroupedList` already does it.
 - The root decides the shell: signed out, onboarding, unpaired, paired or paywalled. A feature screen never decides auth, pairing or paywall state.
 
 ## iPad and the Duo

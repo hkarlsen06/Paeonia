@@ -110,6 +110,7 @@ struct MemoriesMapEmptyPanel: View {
             ScrollView {
                 MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .onScrollNearEnd(showMore: $limit, of: records.count)
         }

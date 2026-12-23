@@ -163,6 +163,7 @@ struct ExquisiteCorpseRevealView: View {
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth(in: proxy)
         }
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
         // The figure stays put while it plays. It scrolls once the reveal has settled.
@@ -190,6 +191,7 @@ struct ExquisiteCorpseRevealView: View {
                 wideDetails
                     .frame(minHeight: height)
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .partnerOverlayScrollContent()
             .frame(width: column, height: height)

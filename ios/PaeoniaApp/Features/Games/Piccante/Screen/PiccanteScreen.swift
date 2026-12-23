@@ -18,6 +18,7 @@ struct PiccanteScreen: View {
                 content(availableHeight: max(0, proxy.size.height - PaeoniaSpacing.space20 * 2))
                     .paeoniaReadableWidth(in: proxy)
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
             .scrollDismissesKeyboard(.interactively)

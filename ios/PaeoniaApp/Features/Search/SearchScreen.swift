@@ -182,6 +182,7 @@ struct SearchScreen: View {
             ScrollView {
                 placeholder.padding(.vertical, PaeoniaSpacing.space16)
             }
+            .scrollIndicators(.hidden)
             .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)

@@ -203,6 +203,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
         }
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .partnerOverlayRegion(.playfield)

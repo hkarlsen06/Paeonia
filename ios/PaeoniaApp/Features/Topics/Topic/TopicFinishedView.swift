@@ -34,6 +34,7 @@ struct TopicFinishedView: View {
                 .padding(.vertical, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
+            .scrollIndicators(.hidden)
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
         }

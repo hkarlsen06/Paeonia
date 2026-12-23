@@ -24,6 +24,7 @@ struct PaeoniaMultilineTextField: View {
             TextField(text: $text, prompt: prompt, axis: .vertical) {
                 Text(label)
             }
+            .scrollIndicators(.hidden)
             .accessibilityLabel(Text(label))
             if fitsSmallerType {
                 sizingText.hidden().accessibilityHidden(true)

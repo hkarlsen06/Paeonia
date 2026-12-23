@@ -35,6 +35,7 @@ struct ThreadChatMenuView: View {
                             contentOrigin = $0
                         }
                 }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             }
             .ignoresSafeArea()

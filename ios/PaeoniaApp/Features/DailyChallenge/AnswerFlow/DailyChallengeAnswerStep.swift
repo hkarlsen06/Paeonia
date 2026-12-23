@@ -54,6 +54,7 @@ struct DailyChallengeAnswerStep: View {
     var body: some View {
         GeometryReader { viewport in
             ScrollView { answer(height: viewport.size.height) }
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
             .partnerOverlayScrollContent()
@@ -136,6 +137,7 @@ struct DailyChallengeAnswerStep: View {
         ScrollView {
             questionHeader(size: isKeyboardPresented ? compactQuestionSize : questionSize)
         }
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .partnerOverlayScrollContent()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

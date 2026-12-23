@@ -295,7 +295,7 @@ struct EncryptionStep<Content: View>: View {
             }
             // Short content sits where the eye lands first. Taller content scrolls from the top.
             .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
-            .scrollIndicators(scrollsActions ? .automatic : .hidden)
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaBar(edge: .top, spacing: 0) { pinnedProgress }

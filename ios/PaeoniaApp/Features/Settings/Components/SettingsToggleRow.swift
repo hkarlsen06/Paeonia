@@ -139,6 +139,7 @@ private struct SettingsDetailButton<Content: View>: View {
                 .padding(PaeoniaSpacing.space16)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .frame(idealWidth: PaeoniaSpacing.focusedContentWidth, idealHeight: contentHeight > 0 ? contentHeight : nil)
             .presentationCompactAdaptation(.popover)

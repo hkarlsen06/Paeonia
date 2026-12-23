@@ -114,6 +114,7 @@ struct GameTutorialSheet: View {
         ScrollView {
             pageContent(page, in: proxy)
         }
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
     }
 

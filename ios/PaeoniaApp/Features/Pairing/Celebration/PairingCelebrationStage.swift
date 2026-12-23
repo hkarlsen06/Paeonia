@@ -149,6 +149,7 @@ private struct PairingWaitOptions: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
         .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
         .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: signOut)

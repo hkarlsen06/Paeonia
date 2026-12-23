@@ -28,6 +28,7 @@ private struct PaeoniaGroupedListModifier: ViewModifier {
                 .contentMargins(.leading, leading, for: .scrollContent)
                 .contentMargins(.trailing, trailing, for: .scrollContent)
                 .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
         }
         .tint(.paeoniaAccentPrimary)
         .background {

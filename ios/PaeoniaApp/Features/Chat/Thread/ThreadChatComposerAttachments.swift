@@ -361,6 +361,7 @@ struct ThreadChatStagedAttachmentsRow: View {
             ScrollView {
                 describedAttachments
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .frame(maxHeight: Self.descriptionWindow)

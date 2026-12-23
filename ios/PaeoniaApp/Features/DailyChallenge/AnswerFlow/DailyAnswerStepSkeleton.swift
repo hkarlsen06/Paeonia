@@ -16,6 +16,7 @@ struct DailyAnswerStepSkeleton: View {
                         composer
                     }
                 }
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
             } else {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {

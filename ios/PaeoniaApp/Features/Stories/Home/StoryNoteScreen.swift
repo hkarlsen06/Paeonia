@@ -353,6 +353,7 @@ private extension StoryNoteScreen {
                 .padding(.bottom, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             // Keep the field at the top as the keyboard appears and leaves.
             // A note being read can use the center of the available space.

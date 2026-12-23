@@ -81,6 +81,7 @@ struct WidgetDrawingView: View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 ScrollView { canvasContent }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
                     .partnerOverlayScrollContent()
             } else if let sideColumnWidth {
@@ -296,6 +297,7 @@ private extension WidgetDrawingView {
             ViewThatFits(in: .vertical) {
                 sideColumn
                 ScrollView { sideColumn }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
             }
             .frame(width: columnWidth)

@@ -81,6 +81,7 @@ struct MailNoteEditor: View {
                 .focused($isFocused)
                 .font(.system(.title3, design: .serif))
                 .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
                 .frame(minHeight: 220)
                 .paeoniaTextFieldChrome(isFocused: isFocused) { isFocused = true }
                 .overlay(alignment: .topLeading) {

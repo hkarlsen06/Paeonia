@@ -203,7 +203,7 @@ private extension PaywallView {
             }
             .padding(.bottom, PaeoniaSpacing.space16)
         }
-        .scrollIndicatorsFlash(trigger: selectedPresentation.isLoading)
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
     }
 

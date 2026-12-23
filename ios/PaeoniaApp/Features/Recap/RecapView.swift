@@ -36,6 +36,7 @@ struct RecapView: View {
                                 .frame(minHeight: max(0, proxy.size.height - Self.pageIndicatorClearance))
                                 .paeoniaReadableWidth(in: proxy)
                         }
+                        .scrollIndicators(.hidden)
                         .scrollBounceBehavior(.basedOnSize)
                         // The page ends above the page dots, so no text ever sits under them.
                         .padding(.bottom, Self.pageIndicatorClearance)

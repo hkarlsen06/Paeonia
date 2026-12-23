@@ -90,6 +90,7 @@ struct PaeoniaVideoViewerPage: View {
             .padding(PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
         }
+        .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
     }
 

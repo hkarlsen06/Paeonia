@@ -72,6 +72,7 @@ struct StoryDescriptionSheet: View {
                 .contentMargins(for: .container, edges: .horizontal)
                 .paeoniaReadableWidth()
             }
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .paeoniaScreenBackground()
             .navigationTitle(Text(.storiesEditorDescription))

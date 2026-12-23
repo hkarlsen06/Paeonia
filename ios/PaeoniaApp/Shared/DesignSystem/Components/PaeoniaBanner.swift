@@ -15,6 +15,7 @@ struct PaeoniaBanner: View {
         HStack(alignment: scrolls || dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 0) {
             if scrolls {
                 ScrollView { mainContent }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
                     .onScrollPhaseChange { _, phase in onScroll(phase != .idle) }
             } else {

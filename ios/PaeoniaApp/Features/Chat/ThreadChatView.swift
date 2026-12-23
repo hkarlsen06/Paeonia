@@ -361,6 +361,7 @@ extension ThreadChatView {
             }
             .padding(.vertical, PaeoniaSpacing.space12)
         }
+        .scrollIndicators(.hidden)
         // Rows sit at the bottom, where the chat stacks them, so they stay put when the
         // partner's answer arrives and the page turns into the chat.
         .defaultScrollAnchor(.bottom)

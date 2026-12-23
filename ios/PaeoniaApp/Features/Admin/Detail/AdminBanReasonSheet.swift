@@ -19,6 +19,7 @@ struct AdminBanReasonSheet: View {
             ScrollView {
                 form
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .keyboardDoneBar(isFocused: isReasonFocused)

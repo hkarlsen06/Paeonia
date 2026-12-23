@@ -14,6 +14,7 @@ struct StoryChainPageScroll<Content: View>: View {
                 .frame(width: min(StoryChainPageStyle.measure, max(0, proxy.widthInsideMargins)))
                 .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
         }
     }
 }

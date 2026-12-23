@@ -120,6 +120,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
             narrowContent(side: side)
                 .paeoniaReadableWidth(in: proxy)
         }
+        .scrollIndicators(.hidden)
         .scrollPosition($scrollPosition)
         .scrollBounceBehavior(.basedOnSize)
         .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)

@@ -124,6 +124,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
                 .padding(.vertical, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth(in: proxy)
             }
+            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)

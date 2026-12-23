@@ -67,6 +67,7 @@ struct StoryEditorIdleControls: View {
             ViewThatFits(in: .vertical) {
                 note
                 ScrollView { note.frame(maxWidth: .infinity, alignment: .leading) }
+                    .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
             }
             .padding(.vertical, PaeoniaSpacing.space8)
