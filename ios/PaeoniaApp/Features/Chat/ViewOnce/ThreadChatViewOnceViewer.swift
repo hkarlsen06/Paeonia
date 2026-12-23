@@ -56,7 +56,6 @@ struct ThreadChatViewOnceViewer: View {
                 .padding(.bottom, isShowing ? PaeoniaSpacing.compactButtonHeight : 0)
                 .scaleEffect(1 - min(dragOffset / 1_000, 0.15))
                 .offset(y: dragOffset)
-                .ignoresSafeArea(edges: [.top, .horizontal])
             controls
                 .opacity(1 - min(dragOffset / Self.closingDistance, 1))
         }
