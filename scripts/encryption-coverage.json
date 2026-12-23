@@ -1197,7 +1197,8 @@
   "history": {
     "sources": [
       "dailyAnswers", "openedLetters:approver", "openedLetters:requester", "mediaFiles",
-      "mindMeldWords", "consensioSpots", "guessMySpots", "corpseIdeas", "piccanteResults"
+      "mindMeldWords", "consensioSpots", "guessMySpots", "corpseIdeas", "piccanteResults",
+      "unopenedLetters"
     ],
     "excludedMediaPurposes": ["profile_photo", "report_snapshot", "problem_report_screenshot"]
   },

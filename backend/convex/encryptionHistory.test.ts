@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { b64 } from "./encryption.testHelpers";
-import { approval, challenge, makeVault, paired, replacement, request, signedItem } from "./encryptionTrust.testing";
+import { b64, wrappingKey } from "./encryption.testHelpers";
+import {
+  activate, approval, challenge, makePeriod, makeVault, paired, replacement, request, signedItem,
+} from "./encryptionTrust.testing";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { op } from "./media.testing";
@@ -113,4 +115,71 @@ test("claiming keeps exactly the targeted pages and the expiry job removes aband
   expect(await one.read()).toEqual({ packet: first.packet });
   await expect(two.read()).rejects.toThrow(/42501/);
   expect(await two.t.run(ctx => ctx.db.query("encryption_history_pages").collect())).toHaveLength(0);
+});
+
+/** Opens a couple's copy with one item's wrapping key, the way a phone does with a key from a grant. */
+async function openWith(key: CryptoKey, envelope: string) {
+  const parts = envelope.split(".");
+  const header = parts.slice(0, 10).join(".");
+  const decrypt = async (value: string, using: CryptoKey, role: string) => {
+    const bytes = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+    return crypto.subtle.decrypt({
+      name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(`${header}.${role}`),
+    }, using, bytes.slice(12));
+  };
+  const content = await crypto.subtle.importKey("raw", await decrypt(parts[11]!, key, "shared"), "AES-GCM", false, ["decrypt"]);
+  return new TextDecoder().decode(await decrypt(parts[12]!, content, "body"));
+}
+
+test("a phone its partner approved opens a letter written before the approval, and only once it arrives", async () => {
+  const { t, alice, bob, next, r, grant_id, page, period, coupleId } = await example();
+  const id = newUuid();
+  const arrives = new Date(Date.now() + 86_400_000).toISOString();
+  const write = op();
+  const revision = write.p_client_operation_id;
+  const seal = (kind: string, object: string, value: string) => signedItem(bob, period, kind, object, revision, value, "g");
+  await bob.as.mutation(api.letters.send_letter, {
+    ...write, p_letter_id: id, p_delivery_kind: "at", p_deliver_at: arrives,
+    p_template_key: await seal("letter_template", id, "miss_you".padEnd(16)),
+    p_body: await seal("letter_body", id, "written before the new phone"),
+    p_delivery_proof: await seal("letter_delivery", [id, "send", "at", Date.parse(arrives), "-"].join(":"), "1"),
+  });
+
+  // Bob's phone grants one key per envelope the server lists. The keys, not the envelopes, go to Alice.
+  const granted = new Map<string, CryptoKey>();
+  let cursor: string | null = null;
+  do {
+    const listed: { envelopes: string[]; cursor: string | null } = await bob.as.query(
+      api.encryptionHistory.released_page, { id: r.id, ...(cursor ? { cursor } : {}) },
+    );
+    for (const envelope of listed.envelopes) {
+      const header = envelope.split(".").slice(0, 10).join(".");
+      granted.set(header, await wrappingKey(period.sharedKey, header));
+    }
+    cursor = listed.cursor;
+  } while (cursor);
+  await bob.as.mutation(api.encryptionHistory.store_page, await page());
+  await bob.as.mutation(api.encryption.approve_device, await approval(r, bob.phone, grant_id));
+  await alice.as.mutation(api.encryption.replace_vault, await replacement(alice, next, r));
+  const renewed = await makePeriod(next, bob, coupleId, period);
+  await activate(next, bob, renewed);
+
+  const reader = async (route: string) => {
+    const proof = ["read1", alice.userId, next.account.archive_id, next.phone.device.id, coupleId, renewed.epoch.id, route].join(".");
+    return `${proof}.${await next.phone.sign(proof)}`;
+  };
+  const inbox = async () => alice.as.query(api.letters.get_letters, { p_reader: await reader("letters:get_letters") });
+  const open = async () => alice.as.mutation(api.letters.open_letter, { p_letter_id: id, p_reader: await reader("letters:open_letter") });
+  expect(await inbox()).toMatchObject({ waiting: [], received: { letters: [] } });
+  await expect(open()).rejects.toThrow(/42501/);
+
+  vi.setSystemTime(new Date(arrives));
+  await t.mutation(internal.letters.deliver_letter, { letter_id: id });
+  expect((await inbox()).waiting).toMatchObject([{ id, state: "delivered", body: null, template_key: null }]);
+  // The phone Alice replaced is still signed in, but it can't open the letter.
+  await expect(alice.as.mutation(api.letters.open_letter, { p_letter_id: id })).rejects.toThrow(/42501/);
+  const letter = await open();
+  const key = granted.get(letter!.body!.split(".").slice(0, 10).join("."));
+  expect(key, "the approval holds the letter's key").toBeDefined();
+  expect(await openWith(key!, letter!.body!)).toBe("written before the new phone");
 });

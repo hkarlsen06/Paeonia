@@ -10,8 +10,11 @@ import { isUsableMediaAsset } from "./mediaAssetState";
 import { piccanteObject } from "./piccanteProtection";
 
 /**
- * Gated envelopes that both current partners can already read in their ordinary projections. A
- * partner-approved device receives these, and nothing personal, unreleased or support-related.
+ * Gated envelopes the approving phone may hand over keys for. The page goes to the approver's phone,
+ * which passes on only their wrapping keys. The page holds what both current partners can already read
+ * in their ordinary projections, plus the unopened letters the approver wrote. It holds nothing
+ * personal, support-related or otherwise unreleased. A letter's key opens nothing until the server
+ * has delivered the letter and its recipient opens it (`letters.ts`).
  * Each page reads one source through a couple-first index. The cursor only selects a position:
  * every row and envelope is authorized again, so a forged cursor can only skip or repeat rows.
  */
@@ -102,17 +105,42 @@ function openedLetters(recipient: "approver" | "requester"): Source {
       .paginate({ ...paged, cursor });
     const envelopes: string[] = [];
     for (const letter of page.page) {
-      if (letter.moderation_status !== "visible" || letter.author_user_id === recipientId ||
-          !pair.users.has(letter.author_user_id) || !letter.content_revision) continue;
-      const content = { author: letter.author_user_id, objects: [letter.id], revision: letter.content_revision };
-      for (const [kind, value] of [["letter_body", letter.body], ["letter_template", letter.sealed_template]] as const) {
-        const envelope = released(pair, value, { ...content, kind });
-        if (envelope) envelopes.push(envelope);
-      }
+      if (letter.author_user_id !== recipientId) envelopes.push(...letterEnvelopes(pair, letter));
     }
     return { envelopes, isDone: page.isDone, continueCursor: page.continueCursor };
   };
 }
+
+function letterEnvelopes(pair: Pair, letter: Doc<"letters">): string[] {
+  if (letter.moderation_status !== "visible" || !pair.users.has(letter.author_user_id) || !letter.content_revision) return [];
+  const content = { author: letter.author_user_id, objects: [letter.id], revision: letter.content_revision };
+  return ([["letter_body", letter.body], ["letter_template", letter.sealed_template]] as const).flatMap(([kind, value]) =>
+    released(pair, value, { ...content, kind }) ?? []);
+}
+
+/**
+ * The letters the approver wrote that the requester has not opened, with their images. The requester
+ * lost the key they were sealed with, so without this they stay locked when they arrive. Only the
+ * approver's own letters: one the requester wrote would reach the approver's phone before its time.
+ */
+const unopenedLetters: Source = async (ctx, pair, cursor) => {
+  const page = await ctx.db.query("letters")
+    .withIndex("by_couple_id_author_user_id_deleted_at_created_at_id", (q) => q
+      .eq("couple_id", pair.coupleId).eq("author_user_id", pair.approverId).eq("deleted_at", undefined))
+    .paginate({ ...paged, cursor });
+  const envelopes: string[] = [];
+  for (const letter of page.page) {
+    if (letter.state === "opened" || letter.recipient_user_id !== pair.requesterId) continue;
+    envelopes.push(...letterEnvelopes(pair, letter));
+    const asset = letter.media_asset_id ? await getByUuid(ctx, "media_assets", letter.media_asset_id) : null;
+    if (asset?.upload_purpose === "letter_image" && asset.reserved_parent_id === letter.id &&
+        asset.couple_id === pair.coupleId && asset.owner_user_id === pair.approverId &&
+        await canReadMediaAsset(ctx, pair.approverId, asset)) {
+      envelopes.push(...fileEnvelopes(pair, asset) ?? []);
+    }
+  }
+  return { envelopes, isDone: page.isDone, continueCursor: page.continueCursor };
+};
 
 /** Profile photos follow the account and support files have their own audience.
  * A story leaves the Home ring after a day but stays in the couple's archive. */
@@ -122,6 +150,33 @@ async function isViewOnce(ctx: ReaderCtx, asset: Doc<"media_assets">) {
   if (asset.reserved_parent_kind !== "thread_message_media") return false;
   const message = await getByUuid(ctx, "thread_messages", asset.reserved_parent_id);
   return !message || message.view_once !== undefined;
+}
+
+/** A file's gated descriptor and description, or null when its descriptor names another file. The
+ * caller decides that the file may be released. */
+function fileEnvelopes(pair: Pair, asset: Doc<"media_assets">): string[] | null {
+  if (!asset.encrypted_descriptor) return null;
+  // Check the parent and file binding even when only an accessibility
+  // description is gated. Ordinary story descriptors are already shared.
+  try {
+    requireOwnerDescriptor(asset, asset.encrypted_descriptor);
+  } catch {
+    return null;
+  }
+  const envelopes: string[] = [];
+  const descriptor = released(pair, asset.encrypted_descriptor, {
+    author: asset.owner_user_id, kind: `media_${asset.upload_purpose}`,
+    objects: [[asset.id, asset.reserved_parent_id, asset.media_type].join(":")],
+    revision: [asset.reserved_by_client_operation_id, asset.byte_size, asset.sha256].join(":"),
+  });
+  if (descriptor && asset.upload_purpose !== "story_photo") envelopes.push(descriptor);
+  if (asset.upload_purpose === "exquisite_corpse_strip") return envelopes;
+  const description = released(pair, asset.accessibility_text, {
+    author: asset.owner_user_id, kind: "media_description",
+    objects: asset.upload_purpose === "story_photo" ? [asset.reserved_parent_id] : [asset.id, asset.reserved_parent_id],
+  });
+  if (description) envelopes.push(description);
+  return envelopes;
 }
 
 /** A file both partners may open now. The descriptor carries its key, the description its alt text. */
@@ -137,25 +192,9 @@ const mediaFiles: Source = async (ctx, pair, cursor) => {
     let readable = true;
     for (const userId of pair.users) readable &&= await canReadMediaAsset(ctx, userId, asset);
     if (!readable) continue;
-    // Check the parent and file binding even when only an accessibility
-    // description is gated. Ordinary story descriptors are already shared.
-    try {
-      requireOwnerDescriptor(asset, asset.encrypted_descriptor);
-    } catch {
-      continue;
-    }
-    const descriptor = released(pair, asset.encrypted_descriptor, {
-      author: asset.owner_user_id, kind: `media_${asset.upload_purpose}`,
-      objects: [[asset.id, asset.reserved_parent_id, asset.media_type].join(":")],
-      revision: [asset.reserved_by_client_operation_id, asset.byte_size, asset.sha256].join(":"),
-    });
-    if (descriptor && asset.upload_purpose !== "story_photo") envelopes.push(descriptor);
-    if (asset.upload_purpose === "exquisite_corpse_strip") continue;
-    const description = released(pair, asset.accessibility_text, {
-      author: asset.owner_user_id, kind: "media_description",
-      objects: asset.upload_purpose === "story_photo" ? [asset.reserved_parent_id] : [asset.id, asset.reserved_parent_id],
-    });
-    if (description) envelopes.push(description);
+    const file = fileEnvelopes(pair, asset);
+    if (!file) continue;
+    envelopes.push(...file);
     if (asset.upload_purpose === "widget_drawing_payload") {
       const revision = await getByUuid(ctx, "widget_drawing_revisions", asset.reserved_parent_id);
       const bounds = revision?.bounds as { accessibilityText?: unknown } | undefined;
@@ -276,7 +315,7 @@ const piccanteResults: Source = async (ctx, pair, cursor) => {
 /** Append only. A source's position is part of every cursor a client may hold. */
 const sources: readonly Source[] = [
   dailyAnswers, openedLetters("approver"), openedLetters("requester"), mediaFiles,
-  mindMeldWords, consensioSpots, guessMySpots, corpseIdeas, piccanteResults,
+  mindMeldWords, consensioSpots, guessMySpots, corpseIdeas, piccanteResults, unopenedLetters,
 ];
 
 const cursorFormat = /^rh1\.(\d{1,2})\.([\s\S]{1,4096})$/;

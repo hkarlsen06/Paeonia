@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { attachProtectedFile, type EncryptedPair, type Member } from "./dailyEncryption.testHelpers";
 import { encryptedPair } from "./encryption.testHelpers";
 import { sha256Hex } from "./lib/crypto";
@@ -184,32 +184,66 @@ test("withholds a daily answer until both answered, then returns both and nothin
   expect((await history(pair)).envelopes).not.toContain(stray.text);
 });
 
-test("releases an opened letter and its image only after the recipient opens it, and never a deleted one", async () => {
+test("hands an unopened letter and its image only to its author, to both once opened, and never a deleted one", async () => {
   const pair = await encryptedPair();
   const { alice, bob } = pair;
   const id = newUuid();
+  const arrives = "2026-11-11T12:00:00.000Z";
   const media = await attachProtectedFile(pair, id, "letter_image");
   const operation = op();
   const revision = operation.p_client_operation_id;
   const args = {
-    ...operation, p_letter_id: id, p_delivery_kind: "now", p_media_asset_id: media.id,
+    ...operation, p_letter_id: id, p_delivery_kind: "at", p_deliver_at: arrives, p_media_asset_id: media.id,
     p_template_key: await alice.seal("letter_template", id, revision, "miss_you".padEnd(16), "g"),
     p_body: await alice.seal("letter_body", id, revision, "letter marker", "g"),
-    p_delivery_proof: await alice.seal("letter_delivery", [id, "send", "now", "-", media.id].join(":"), revision, "1", "g"),
+    p_delivery_proof: await alice.seal("letter_delivery", [id, "send", "at", Date.parse(arrives), media.id].join(":"), revision, "1", "g"),
   };
   await alice.as.mutation(api.letters.send_letter, args);
-  expect((await history(pair)).envelopes).toEqual([]);
-  // The order of the two partners doesn't widen what either sees.
-  expect((await history(pair, { approver: alice, requester: bob })).envelopes).toEqual([]);
+  // Bob reads the page when he approves Alice's phone, so her letter to him must not be on it yet.
+  const seenBy = async (approver: Member) =>
+    (await history(pair, { approver, requester: approver === alice ? bob : alice })).envelopes.sort();
+  const whole = [args.p_body, args.p_template_key, media.descriptor].sort();
+  expect(await seenBy(bob)).toEqual([]);
+  expect(await seenBy(alice)).toEqual(whole);
+  vi.setSystemTime(new Date(arrives));
+  await pair.t.mutation(internal.letters.deliver_letter, { letter_id: id });
+  expect(await seenBy(bob)).toEqual([]);
+  expect(await seenBy(alice)).toEqual(whole);
 
   await bob.as.mutation(api.letters.open_letter, { p_letter_id: id });
-  const opened = (await history(pair)).envelopes;
-  expect(new Set(opened)).toEqual(new Set([args.p_body, args.p_template_key, media.descriptor]));
-  expect(opened).not.toContain(args.p_delivery_proof);
-  expect((await history(pair, { approver: alice, requester: bob })).envelopes).toEqual(opened);
+  expect(await seenBy(bob)).toEqual(whole);
+  expect(await seenBy(alice)).toEqual(whole);
 
   await alice.as.mutation(api.letters.delete_letter, { ...op(), p_letter_id: id });
-  expect((await history(pair)).envelopes).toEqual([]);
+  expect(await seenBy(alice)).toEqual([]);
+});
+
+test("leaves out an unopened letter of another couple, a hidden one, and one someone else signed or bound", async () => {
+  const pair = await encryptedPair();
+  const { t, alice, bob, coupleId } = pair;
+  const seenByAuthor = async () => (await history(pair, { approver: alice, requester: bob })).envelopes;
+  const sealed = async (author: Member, id: string, revision: string, audience: "g" | "s" | "p" = "g") =>
+    author.seal("letter_body", id, revision, "marker", audience);
+  const id = newUuid();
+  const revision = newUuid();
+  const row = {
+    id, couple_id: coupleId, author_user_id: alice.userId, recipient_user_id: bob.userId, content_revision: revision,
+    body: await sealed(alice, id, revision), delivery_kind: "together" as const, waits_since: nowIso(),
+    state: "sealed" as const, moderation_status: "visible" as const, created_at: nowIso(),
+  };
+  const letter = await t.run((ctx) => ctx.db.insert("letters", row));
+  expect(await seenByAuthor()).toEqual([row.body]);
+  for (const change of [
+    { couple_id: newUuid() }, { recipient_user_id: newUuid() }, { author_user_id: newUuid() },
+    { moderation_status: "removed" as const }, { body: "plaintext" }, { body: await sealed(bob, id, revision) },
+    { body: await sealed(alice, newUuid(), revision) }, { body: await sealed(alice, id, newUuid()) },
+    { body: await sealed(alice, id, revision, "s") }, { body: await sealed(alice, id, revision, "p") },
+  ]) {
+    await t.run((ctx) => ctx.db.patch(letter, change));
+    expect(await seenByAuthor(), JSON.stringify(Object.keys(change))).toEqual([]);
+    await t.run((ctx) => ctx.db.patch(letter, row));
+  }
+  expect(await seenByAuthor()).toEqual([row.body]);
 });
 
 test("returns game choices only once revealed, and never openings, commitments or tags", async () => {
