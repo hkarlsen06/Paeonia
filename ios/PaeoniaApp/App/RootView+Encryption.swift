@@ -223,7 +223,7 @@ extension RootView {
             })
             // Only the signed-in person's still-open invitation may fade out.
             // A lock or a change of account removes protected content at once.
-            .animation(handoffAnimation(handoff), value: handoff.showsHeart || handoff.showsCelebration)
+            .animation(handoffAnimation(handoff), value: handoff.screen)
             .pairingHeartTravel(pairingHeart)
             .onChange(of: keepPairingHeart(handoff)) { _, keep in
                 if !keep { pairingHeart.cancel() }
@@ -286,12 +286,24 @@ extension RootView {
         return handoff.showsHeart || framedScreen == .join || viewModel.pendingPairingCelebration
     }
 
+    /// While the heart travels, every change under it dissolves, or the invitation would be cut
+    /// away and leave the heart sliding over an empty screen.
     private func handoffAnimation(_ handoff: RootPairingHandoff) -> Animation? {
-        guard handoff.showsHeart || (reduceMotion && pairingHandoff.showsHeart),
-              let user = encryptionUser, scenePhase == .active, !AppLockModel.shared.isCovering,
-              EncryptionAccess.shared.canOpen(user: user, couple: nil) else { return nil }
-        if !reduceMotion, pairingHeart.trip != nil { return PairingHeartTravel.dissolve }
+        let carriesHeart = !reduceMotion && pairingHeart.trip != nil
+        let returnsStill = reduceMotion && pairingHandoff.showsHeart && handoff.screen == .root
+        guard handoff.showsHeart || carriesHeart || returnsStill,
+              scenePhase == .active, !AppLockModel.shared.isCovering,
+              mayFade(to: handoff) else { return nil }
+        if carriesHeart { return PairingHeartTravel.dissolve }
         return reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange
+    }
+
+    private func mayFade(to handoff: RootPairingHandoff) -> Bool {
+        #if DEBUG
+        if localPartnerCheck != nil { return true }
+        #endif
+        guard let user = encryptionUser else { return false }
+        return EncryptionAccess.shared.canOpen(user: user, couple: nil) || handoff.continues(pairingHandoff)
     }
 
     private func retryPairing() async {

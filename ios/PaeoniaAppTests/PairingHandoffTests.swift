@@ -49,6 +49,24 @@ struct PairingHandoffTests {
         #expect(next(step, access, expecting: couple) == .idle)
     }
 
+    /// The keys can stop being ready before the phone hears back from its own join. The
+    /// invitation still fades then, and nothing fades for another account or a lock.
+    @Test func theInvitationMayFadeWhenTheKeysChangeBeforeTheReply() async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let phone = try await EncryptionAutomaticInviteTests.Invitation().phones.bob
+        let access = await openInvitation(on: phone)
+        let invitation = next(.idle, access)
+        await access.perform(.refresh)
+        #expect(!access.canOpen(user: phone.user, couple: nil))
+        let heart = next(invitation, access)
+        #expect(invitation.screen == .root && heart.screen == .heart)
+        #expect(heart.continues(invitation))
+        #expect(!heart.continues(.idle))
+        #expect(!heart.continues(.invitation(UUID())))
+        access.close()
+        #expect(!next(heart, access).continues(heart))
+    }
+
     @Test func aCompletedRetryReturnsToTheInvitationAfterThePartnerLeft() async throws {
         defer { try? FileManager.default.removeItem(at: files) }
         let phone = try await EncryptionAutomaticInviteTests.Invitation().phones.bob

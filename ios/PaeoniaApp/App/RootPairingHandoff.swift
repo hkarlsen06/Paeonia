@@ -25,6 +25,21 @@ enum RootPairingHandoff: Hashable {
         }
     }
 
+    /// What the root shows for this step.
+    enum Screen: Hashable { case root, heart, celebration }
+
+    var screen: Screen {
+        if showsHeart { return .heart }
+        return showsCelebration ? .celebration : .root
+    }
+
+    /// The step before showed the same signed-in person's open invitation or their pairing, so
+    /// what leaves the screen may fade. The keys are often no longer ready by then, because
+    /// the phone hears about the partner's keys before the reply to its own join.
+    func continues(_ previous: Self) -> Bool {
+        session != nil && session == previous.session
+    }
+
     var showsOptions: Bool {
         if case .waiting = self { return true }
         return false

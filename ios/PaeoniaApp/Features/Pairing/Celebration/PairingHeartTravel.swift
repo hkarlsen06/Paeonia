@@ -122,6 +122,9 @@ private struct TravelingHeart: View {
                 .scaleEffect((scale ?? startScale) / startScale)
                 .opacity(scale == nil ? 1 : 0)
             PairingCelebrationHeartCore()
+                // The blend below would otherwise add the glow to the fill it lies behind, and
+                // the heart would darken in one frame when it lands.
+                .compositingGroup()
                 .scaleEffect(scale ?? startScale)
                 .opacity(scale == nil ? 0 : 1)
                 // Add the complementary opacities inside the heart alone,

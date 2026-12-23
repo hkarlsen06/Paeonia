@@ -34,14 +34,14 @@ extension RootView {
                     PaeoniaScreenFrame(progress: onboardingProgress(framedScreen)) {
                         framedContent(framedScreen)
                             .id(framedScreen)
-                            .transition(routeTransition)
+                            .transition(.opacity)
                     }
                 }
                 .paywallArrivalStage(paywallArrival)
-                .transition(routeTransition)
+                .transition(.opacity)
             } else {
                 unframedContent
-                    .transition(routeTransition)
+                    .transition(.opacity)
             }
         }
         .animation(routeAnimation, value: framedScreen.map(Route.framed) ?? .unframed(viewModel.state))
@@ -83,16 +83,14 @@ extension RootView {
     }
 
     private var routeAnimation: Animation? {
+        // Under the launch overlay only the animation goes. A view keeps the transition it came in
+        // with, so an `.identity` here also cut the join screen away once the couple was paired.
         guard !isLaunchExperienceActive else { return nil }
         if !reduceMotion, pairingHeart.trip != nil, viewModel.isPairingCelebrationPresented,
            scenePhase == .active, !AppLockModel.shared.isCovering {
             return PairingHeartTravel.dissolve
         }
         return reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange
-    }
-
-    private var routeTransition: AnyTransition {
-        isLaunchExperienceActive ? .identity : .opacity
     }
 
     var framedScreen: RootFramedScreen? {
@@ -199,15 +197,15 @@ extension RootView {
         switch viewModel.state {
         case .unauthenticated:
             welcomeScreen
-                .transition(routeTransition)
+                .transition(.opacity)
         case .paired:
             pairedScaffold
-                .transition(routeTransition)
+                .transition(.opacity)
         default:
             // Only seen under the cold-launch overlay.
             Color.paeoniaBackgroundPrimary
                 .ignoresSafeArea()
-                .transition(routeTransition)
+                .transition(.opacity)
         }
     }
 
