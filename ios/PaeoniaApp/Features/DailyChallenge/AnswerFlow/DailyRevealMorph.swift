@@ -37,8 +37,8 @@ final class DailyRevealMorph {
         var fontSize: CGFloat?
     }
 
-    static let animation = PaeoniaMotion.stateChange
-    static let duration: Duration = .seconds(PaeoniaMotion.motionDefault)
+    static let animation = PaeoniaMotion.heroMorph
+    static let duration: Duration = .seconds(PaeoniaMotion.motionMorph)
 
     private(set) var phase = Phase.measuring
     /// Each part that is on both screens, with its place on each, fixed when it moves.
@@ -67,10 +67,10 @@ final class DailyRevealMorph {
     }
 
     /// The chat scrolls to the day as it first lays out, so its parts are read once
-    /// they report the same place twice, or after four frames.
+    /// they report the same place twice, or after half a second.
     private func waitForChatToSettle() async {
         var last: [Part: Placement] = [:]
-        for _ in 0..<4 {
+        for _ in 0..<30 {
             try? await Task.sleep(for: .milliseconds(16))
             let current = measured.compactMapValues { $0[.chat] }
             if !current.isEmpty, current == last { return }

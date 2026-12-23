@@ -34,12 +34,6 @@ extension MainTabView {
             .onChange(of: selection.wrappedValue) { _, tab in
                 guard tab != .us else { return }
                 firstStepsLanding?.isPending = false
-                if firstSteps?.isComplete == true { firstStepsModel.close() }
-            }
-            .onChange(of: firstSteps?.isComplete, initial: true) { _, complete in
-                guard complete == true else { return }
-                // Leave the finished rows in place until Us goes away.
-                firstStepsModel.finish(keepingVisible: selection.wrappedValue == .us)
             }
             .task(id: firstStepsLoadKey) {
                 guard firstStepsLoadKey.introComplete else { return }

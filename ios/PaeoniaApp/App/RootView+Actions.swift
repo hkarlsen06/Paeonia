@@ -115,7 +115,9 @@ extension RootView {
     /// to try, as the joiner's first day does. A reunion goes back to Us as it was.
     func dismissPairingCelebration() {
         let endsOnboarding = !viewModel.celebrationLeadsToFirstDay && !viewModel.isReunionCelebration
-        viewModel.dismissPairingCelebration()
+        withAnimation(pairedScreenAnimation) {
+            viewModel.dismissPairingCelebration()
+        }
         if endsOnboarding {
             permissionPrimerCoordinator.spotlightFirstSteps(
                 afterCheckFor: mayPresentProtectedContent ? nil : viewModel.currentActiveCoupleID
@@ -126,6 +128,7 @@ extension RootView {
     /// A written or deferred reply goes straight to the tabs, where today's
     /// question remains available. Otherwise the question closes the first day.
     func endFirstDaySequence() {
+        SwipeLessons[.justUs].holdPeeks(on: .now)
         let destination = postPairingFlow.destination
         deepLink = destination
         withAnimation(pairedScreenAnimation) {

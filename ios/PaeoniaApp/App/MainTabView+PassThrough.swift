@@ -108,7 +108,7 @@ extension View {
     /// in and cues its content's launch entrance (`launchEntrance(order:)`).
     func revealedAfterPassThrough(_ tabs: MainTabView) -> some View {
         let isWaiting = tabs.isWaitingForTabs
-        let fade = !tabs.reduceMotion && tabs.firstStepsLanding == nil && tabs.launchScreenHold == .done
+        let fades = !tabs.reduceMotion && tabs.launchScreenHold == .done
         // Home's entrance also waits for the tabs' copy of the launch screen to start fading.
         return environment(\.launchContentRevealed, tabs.tabsRevealed)
             // Hidden changes land in place, so nothing still moves once the tabs fade in.
@@ -117,7 +117,7 @@ extension View {
                 transaction.animation = nil
                 transaction.disablesAnimations = true
             }
-            .animation(fade ? PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault) : nil) {
+            .animation(fades ? PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault) : nil) {
                 $0.opacity(isWaiting ? 0 : 1)
             }
             .task(id: tabs.launchScreenCoversTabs) { await tabs.passThroughTab() }

@@ -6,8 +6,13 @@ import SwiftUI
 /// (`DailyChallengeAnswerFlow`) and the topic flow (`DailyPartnerAnswerFlow`) both end
 /// here, so closing returns the user to the screen that opened the flow.
 ///
-/// Open the conversation at once. If both answers are already available,
-/// their text can move into the chat while the conversation becomes interactive.
+/// When the partner has already answered, the answer screen stays up until the chat can
+/// open straight on the reveal: both answers in and their photos in memory. It then
+/// fades into the chat while the question and the user's answer move into their bubbles
+/// (`DailyRevealMorph`), so the page never shifts as the partner's answer lands. A slow
+/// upload still opens the waiting page, which shows the user's answer until the reply
+/// unlocks. After the couple's day ends, today's snapshot can drop the exchange, so the
+/// chat keeps its own copy of the question instead of going back to the unanswered one.
 struct DailyAnswerFlowChat<WaitingContent: View>: View {
     let chat: ThreadChatViewModel
     let viewModel: DailyChallengeViewModel
@@ -22,9 +27,17 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
     @ViewBuilder var waitingContent: () -> WaitingContent
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var enteredChat = false
+    @State private var didWaitForReveal = false
+    @State private var preloadedPhotos: [RevealedPhoto] = []
     @State private var morph = DailyRevealMorph()
     @State private var reportTarget: PrivacyReportTarget?
+
+    private enum Stage {
+        case answerScreen
+        /// Both screens are up while the answer screen's parts move into the chat.
+        case morphing
+        case chat
+    }
 
     /// The live copy of the chat's question, carrying the partner's reply once it unlocks.
     private var question: DailyChallengeQuestion? {
@@ -32,38 +45,96 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
     }
 
     var body: some View {
+        // The fade carries its own timing, so the chat's first layout doesn't animate.
         ZStack {
-            conversation
-                .environment(\.dailyRevealMorph, morphing || morph.hasLanded ? .init(morph: morph, side: .chat) : nil)
-                .animation(morph.phase == .moving ? DailyRevealMorph.animation : nil) { content in
-                    content.opacity(morphing && morph.phase < .moving ? 0 : 1)
-                }
-                .allowsHitTesting(!morphing || morph.phase >= .moving)
-            if morphing {
+            if stage != .answerScreen {
+                conversation
+                    .environment(\.dailyRevealMorph, isMorphRunning ? .init(morph: morph, side: .chat) : nil)
+                    .animation(morph.phase == .moving ? DailyRevealMorph.animation : nil) { content in
+                        content.opacity(stage == .morphing && morph.phase < .moving ? 0 : 1)
+                    }
+                    .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
+            }
+            if stage != .chat {
                 waitingContent()
                     .environment(\.dailyRevealMorph, .init(morph: morph, side: .answerScreen))
                     .animation(morph.phase == .moving ? DailyRevealMorph.animation : nil) { content in
                         content.opacity(morph.phase >= .moving ? 0 : 1)
                     }
-                    .allowsHitTesting(morph.phase < .moving)
+                    .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
             }
         }
-        .task(id: morphing) {
-            if morphing {
-                await morph.play()
-            } else {
-                enteredChat = true
-            }
+        .task(id: stage == .morphing) {
+            guard stage == .morphing, morph.phase == .measuring else { return }
+            await morph.play()
         }
         .onChange(of: question, initial: true) { _, question in
             if let question { chat.refreshQuestion(question) }
         }
+        .task(id: partnerHasAnswered) {
+            // Keep the filled composer briefly while a quick answer uploads and unlocks
+            // the partner's reply. On a slow connection, open the waiting conversation
+            // after 2 seconds instead of leaving the Send spinner frozen.
+            do {
+                try await Task.sleep(for: partnerHasAnswered ? .seconds(2) : .milliseconds(600))
+                didWaitForReveal = true
+            } catch { }
+        }
+        .task(id: revealedPhotos) {
+            let photos = revealedPhotos
+            await withTaskGroup(of: Void.self) { group in
+                for photo in photos {
+                    group.addTask { [id = photo.id, context = photo.context] in
+                        guard !Task.isCancelled else { return }
+                        await DailyAnswerImageView.preload(id, context: context)
+                    }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            preloadedPhotos = photos
+        }
     }
 
-    private var morphing: Bool {
-        guard !enteredChat, !morph.hasLanded, !reduceMotion else { return false }
-        if morph.phase > .measuring { return true }
-        return chat.revealsPartnerAnswer && chat.isChatAvailable && question?.mediaAnswerKind != .photo
+    private var stage: Stage {
+        if morph.hasLanded { return .chat }
+        // Once the parts are placed the morph runs to the end.
+        if morph.phase > .measuring { return .morphing }
+        if showsWaitingContent { return .answerScreen }
+        return chat.revealsPartnerAnswer && !didWaitForReveal && !reduceMotion ? .morphing : .chat
+    }
+
+    private var isMorphRunning: Bool {
+        stage == .morphing || morph.hasLanded
+    }
+
+    private var showsWaitingContent: Bool {
+        chat.revealsPartnerAnswer && !isReadyToReveal && !didWaitForReveal
+    }
+
+    private var partnerHasAnswered: Bool {
+        question?.hasPartnerAnswer == true
+    }
+
+    /// The chat can open on the reveal with nothing left to load in after it shows.
+    private var isReadyToReveal: Bool {
+        chat.isChatAvailable && preloadedPhotos == revealedPhotos
+    }
+
+    private nonisolated struct RevealedPhoto: Equatable, Sendable {
+        let id: UUID
+        let context: MediaReadContext
+    }
+
+    /// Both answers' photos in the round the chat opens on, once the partner's can be seen.
+    private var revealedPhotos: [RevealedPhoto] {
+        guard let round = chat.rounds.first(where: { $0.id == chat.question?.id }),
+              round.mediaAnswerKind == .photo,
+              let partnerAnswer = round.partnerAnswerDetail, partnerAnswer.canViewAnswer
+        else { return [] }
+        return [round.ownAnswerDetail, partnerAnswer].compactMap { answer in
+            guard let answer, answer.canViewAnswer, let id = answer.mediaAssetIDs.first else { return nil }
+            return RevealedPhoto(id: id, context: answer.photoContext)
+        }
     }
 
     private var conversation: some View {

@@ -68,7 +68,10 @@ extension MainTabView {
             }
     }
 
-    /// Offer the next step as the answer closes. No delayed sheet over a new task.
+    /// Runs once the cover is gone, so the notification ask can show. It waits for the Us
+    /// card's seal moment, and is dropped until the next answer if the person has moved on by
+    /// then. The first day's question, answered with both answers revealed, gets the first
+    /// day's ending instead, which always comes.
     private func offerNotificationsIfAnswered() {
         // An answer sent while this cover was up, not earlier in the app's run.
         let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
@@ -89,10 +92,15 @@ extension MainTabView {
         }
         let answeredTogether = closesFirstDay && !awaitsPartner
             && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
-        if answeredTogether {
-            actions.answeredFirstQuestionTogether()
-        } else {
-            actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
+        let interaction = AppInteraction.generation
+        Task {
+            // Only Us has the card whose seal breaks.
+            if selection.wrappedValue == .us { try? await Task.sleep(for: DailyPromptCard.momentLength) }
+            if answeredTogether {
+                actions.answeredFirstQuestionTogether()
+            } else if interaction == AppInteraction.generation {
+                actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
+            }
         }
     }
 

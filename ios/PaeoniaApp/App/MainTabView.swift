@@ -490,6 +490,18 @@ extension MainTabView {
         visibleChatSubject == nil && !gameChatReturn.isPending
     }
 
+    /// Home is in front with nothing over it, so the couple chat may peek in from the edge to
+    /// show its swipe. Games show their own chat's swipe.
+    var coupleChatPeekIsWelcome: Bool {
+        selection.wrappedValue == .us && !widgetDrawingPresented.wrappedValue && coupleChatPartnerPeekIsWelcome
+    }
+
+    /// Nothing is over the tabs, so the couple chat may peek in from the edge on any of them when the
+    /// partner opens it.
+    var coupleChatPartnerPeekIsWelcome: Bool {
+        !isModalOpen && launchIntroComplete && scenePhase == .active
+    }
+
     /// The game currently in front on the Games tab, if any.
     var openGameKind: GameKind? {
         selection.wrappedValue == .games ? gamesPath.last?.gameKind : nil
@@ -498,8 +510,7 @@ extension MainTabView {
     /// The Games tab is in front on a game with nothing over it, so that game's chat may peek up
     /// under it when the partner opens it.
     var gameChatPartnerPeekIsWelcome: Bool {
-        openGameKind != nil && !gameChatIsOpen && !isModalOpen
-            && launchIntroComplete && scenePhase == .active
+        openGameKind != nil && !gameChatIsOpen && coupleChatPartnerPeekIsWelcome
     }
 }
 

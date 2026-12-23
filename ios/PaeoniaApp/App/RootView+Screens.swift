@@ -238,8 +238,17 @@ extension RootView {
                     )
             } else {
                 if !viewModel.isFirstDayPresented {
+                    // The reverse of the celebration's exit, so Us comes forward as it recedes.
+                    // After onboarding Us only fades in, with the things to try in place
+                    // (`revealedAfterPassThrough`). A scale moves the tab bar and the cards.
                     mainTabs
-                        .transition(.opacity)
+                        .transition(
+                            .asymmetric(
+                                insertion: reduceMotion || landsOnFirstSteps
+                                    ? .opacity : .scale(scale: 0.98).combined(with: .opacity),
+                                removal: .opacity
+                            )
+                        )
                 }
                 if showsFirstDay {
                     postPairingSequence
@@ -250,10 +259,7 @@ extension RootView {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paeoniaBackgroundPrimary)
-        .animation(
-            permissionPrimerCoordinator.firstStepsSpotlight?.isPending == true ? nil : pairedScreenAnimation,
-            value: viewModel.isPairingCelebrationPresented
-        )
+        .animation(pairedScreenAnimation, value: viewModel.isPairingCelebrationPresented)
         .animation(pairedScreenAnimation, value: viewModel.isFirstDayPresented)
         .animation(pairedScreenAnimation, value: showsFirstDay)
         // Starts loading the first day steps while the celebration plays.
@@ -270,6 +276,10 @@ extension RootView {
         .onDisappear {
             postPairingFlow.reset()
         }
+    }
+
+    private var landsOnFirstSteps: Bool {
+        permissionPrimerCoordinator.firstStepsSpotlight?.isPending == true
     }
 
     /// The first day sequence is up. Once it ends it stays over the tabs until they have

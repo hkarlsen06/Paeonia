@@ -64,14 +64,6 @@ final class HomeFirstStepsModel {
         save(progress, coupleID: coupleID)
     }
 
-    func finish(keepingVisible: Bool) {
-        guard let coupleID, var progress else { return }
-        progress.doneSteps = Set(HomeFirstStep.allCases)
-        progress.isClosed = true
-        store.saveHomeFirstSteps(progress, forCoupleID: coupleID)
-        self.progress = keepingVisible ? HomeFirstStepsProgress(doneSteps: progress.doneSteps) : progress
-    }
-
     func close() {
         guard let coupleID, var progress else { return }
         progress.isClosed = true

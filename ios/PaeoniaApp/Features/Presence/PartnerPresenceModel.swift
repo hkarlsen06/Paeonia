@@ -98,6 +98,9 @@ final class PartnerPresenceModel {
     var yourTurnGames: Set<GameKind> = []
     /// Names a topic by key, or nil for a private one. `MainTabView` sets it.
     @ObservationIgnored var nameTopic: (String) -> String? = { _ in nil }
+    /// Grows each time the partner opens "Just us" while this person is here, so its edge can
+    /// peek in.
+    private(set) var partnerOpenedCoupleChat = 0
     /// Changes each time the partner opens a game's chat while this person is here, so that
     /// game's chat can peek up under it.
     private(set) var partnerOpenedGameChat: PartnerGameChatOpen?
@@ -680,11 +683,9 @@ private extension PartnerPresenceModel {
         }
         clearActivityPill()
         guard isNews, let place else { return }
-        if case let .chat(.game(game)) = place {
-            partnerOpenedGameChat = PartnerGameChatOpen(
-                kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
-            if viewer.gameChat == game { return } // The chat already peeks up over the board.
-        }
+        noteOpenedChat(place)
+        // The chat already peeks up over the board.
+        if case let .chat(.game(game)) = place, viewer.gameChat == game { return }
         // The first precise report can follow an online reading without a place.
         guard previous?.presence?.place != nil, isHere, hasLaunched, callCover == .none,
               case .avatar = mode, status?.callout == nil,
@@ -697,6 +698,19 @@ private extension PartnerPresenceModel {
             try? await sleep(.seconds(3))
             guard !Task.isCancelled else { return }
             self?.showsActivityPill = false
+        }
+    }
+
+    /// "Just us" or a game's chat that the partner just opened, so its edge can peek in.
+    func noteOpenedChat(_ place: AppPlace) {
+        switch place {
+        case .chat(.couple):
+            partnerOpenedCoupleChat += 1
+        case let .chat(.game(game)):
+            partnerOpenedGameChat = PartnerGameChatOpen(
+                kind: game.kind, count: (partnerOpenedGameChat?.count ?? 0) + 1)
+        default:
+            break
         }
     }
 

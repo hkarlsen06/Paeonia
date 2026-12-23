@@ -18,6 +18,7 @@ nonisolated struct SwipeLessons: Codable, Equatable {
     /// The tip shows when what the button opened next closes, on a screen the swipe works on.
     private(set) var tipIsDue = false
     private(set) var tipShown = false
+    /// Version 1.0.0 played a longer lesson, which counts as having seen the peeks.
     private(set) var lessonShown = false
 
     private enum CodingKeys: String, CodingKey {
@@ -33,6 +34,12 @@ nonisolated struct SwipeLessons: Codable, Equatable {
 
     mutating func peeked(at date: Date) {
         peekCount += 1
+        lastPeek = date
+    }
+
+    /// No peek on the day of `date`, as if one had shown, without using one up. The day
+    /// onboarding ends has its own moments on screen.
+    mutating func holdPeeks(on date: Date) {
         lastPeek = date
     }
 
@@ -65,11 +72,11 @@ extension SwipeLessons {
         /// In from the right edge of the screen, for Just us.
         case justUs = "paeonia.chats.justUsSwipeLessons.v1"
 
-        /// Only game chats demonstrate the swipe over the screen.
+        /// How many times the swipe's peek shows.
         var peekLimit: Int {
             switch self {
             case .gameChat: 3
-            case .justUs: 0
+            case .justUs: 1
             }
         }
     }
