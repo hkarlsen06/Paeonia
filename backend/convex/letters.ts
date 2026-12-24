@@ -667,7 +667,8 @@ export const edit_letter = readerMutation("letters:edit_letter", {
  * a letter arrives even when its scheduled `deliver_letter` was lost. A restore from a backup
  * carries no scheduled jobs, a renamed function leaves its old jobs pointing nowhere, and a failed
  * job is not retried. A letter waiting for a couple that ended stays in the range and writes
- * nothing until the relationship cleanup deletes it. Each run starts `sweep_letters_for_visits`.
+ * nothing until the relationship cleanup deletes it. A run starts `sweep_letters_for_visits` only
+ * when it has a visit to read, since most of the 288 runs a day have none.
  */
 export const deliver_due_letters = internalMutation({
   args: {
@@ -685,7 +686,8 @@ export const deliver_due_letters = internalMutation({
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.letters.deliver_due_letters, { p_now: now, cursor: page.continueCursor });
     }
-    if (args.cursor === undefined || args.cursor === null) {
+    const isFirstPage = args.cursor === undefined || args.cursor === null;
+    if (isFirstPage && await visitsToSweep(ctx, now).first()) {
       await ctx.scheduler.runAfter(0, internal.letters.sweep_letters_for_visits, { p_now: now });
     }
     return null;
@@ -693,9 +695,20 @@ export const deliver_due_letters = internalMutation({
 });
 
 /**
- * The visit half of the delivery sweep, every 5 minutes. Pages over the visits whose first day is
- * from `VISIT_SWEEP_DAYS` days before today in UTC to today, since an evening on a later first
- * day has not come in any zone, and delivers what each has brought on (`deliverVisitLetters`).
+ * The visits whose evening may have come at `now`: the first day is from `VISIT_SWEEP_DAYS` days
+ * before today in UTC to today, since an evening on a later first day has not come in any zone.
+ */
+function visitsToSweep(ctx: ReaderCtx, now: string) {
+  const today = now.slice(0, 10);
+  return ctx.db
+    .query("visits")
+    .withIndex("by_deleted_at_start_date", (q) =>
+      q.eq("deleted_at", undefined).gte("start_date", addDaysToDate(today, -VISIT_SWEEP_DAYS)).lte("start_date", today));
+}
+
+/**
+ * The visit half of the delivery sweep, every 5 minutes while `visitsToSweep` has any. Pages over
+ * them and delivers what each has brought on (`deliverVisitLetters`).
  * Nothing is scheduled per visit or letter, so a moved or deleted visit, a recipient in a new zone
  * or an ended couple needs nothing undone. A run that never happened is made up by the next for
  * at least two days after the evening.
@@ -707,11 +720,7 @@ export const sweep_letters_for_visits = internalMutation({
   },
   handler: async (ctx, args) => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
-    const today = now.slice(0, 10);
-    const page = await ctx.db
-      .query("visits")
-      .withIndex("by_deleted_at_start_date", (q) =>
-        q.eq("deleted_at", undefined).gte("start_date", addDaysToDate(today, -VISIT_SWEEP_DAYS)).lte("start_date", today))
+    const page = await visitsToSweep(ctx, now)
       .paginate({ numItems: DUE_LETTER_PAGE, cursor: args.cursor ?? null });
     for (const visit of page.page) await deliverVisitLetters(ctx, visit, now);
     if (!page.isDone) {
