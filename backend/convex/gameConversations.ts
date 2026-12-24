@@ -3,7 +3,7 @@ import type { RegisteredQuery } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { readBoardGameHistory } from "./boardGames";
-import { readConsensioHistory } from "./consensio";
+import { readConsensioRound } from "./consensio";
 import { readDrawAndGuessHistoryRound } from "./drawAndGuess";
 import { readExquisiteCorpseFigure } from "./exquisiteCorpse";
 import { readMindMeldHistory } from "./mindMeld";
@@ -60,9 +60,8 @@ export const get_game_conversation = readerQuery("gameConversations:get_game_con
         return { kind: game.kind, result, guesses: result.guesses };
       }
       case "consensio": {
-        const page = await readConsensioHistory(ctx, { p_before_round_number: game.row.round_number + 1, p_limit: 1 });
-        const result = page.rounds[0];
-        if (!result || result.id !== game.row.id) return fail("42501", "finished round is not available");
+        const result = await readConsensioRound(ctx, game.row);
+        if (!result) return fail("42501", "finished round is not available");
         return { kind: game.kind, result };
       }
       case "guess_my_spot": {

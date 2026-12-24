@@ -186,6 +186,17 @@ export async function readConsensioHistory(
   };
 }
 
+/**
+ * One guessed round as `get_consensio_history` shows it, or null when it is not in the caller's current
+ * couple. It reads no other round and not the game, so an open chat card does not rerun on every move.
+ */
+export async function readConsensioRound(ctx: ReaderCtx, round: ConsensioRound) {
+  const userId = await requireUserId(ctx);
+  const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+  if (round.couple_id !== coupleId || round.retired_at || !isGuessed(round)) return null;
+  return roundJson(round, userId);
+}
+
 // --- The game ---------------------------------------------------------------
 
 /** Makes the couple's game if there is none, with the caller placing first. Returns the game either way. */
