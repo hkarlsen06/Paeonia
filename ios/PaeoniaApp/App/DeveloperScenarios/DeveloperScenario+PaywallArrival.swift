@@ -4,18 +4,17 @@
   nonisolated extension DeveloperScenario {
     static let paywallArrival: [DeveloperScenario] = [
       paywallArrivalPlays,
-      paywallArrivalStill("paywall-arrival-still-lift-off", .liftOff),
-      paywallArrivalStill("paywall-arrival-still-one-half", .oneHalf),
-      paywallArrivalStill("paywall-arrival-still-other-half", .otherHalf),
-      paywallArrivalStill("paywall-arrival-still-coming-together", .comingTogether),
-      paywallArrivalStill("paywall-arrival-still-dock", .dock),
+      paywallArrivalStill("paywall-arrival-still-drift", .drift),
+      paywallArrivalStill("paywall-arrival-still-gather", .gather),
+      paywallArrivalStill("paywall-arrival-still-bloom", .bloom),
       paywallArrivalStill("paywall-arrival-still-breath", .breath),
+      paywallArrivalStill("paywall-arrival-still-fold", .fold),
       paywallArrivalStill("paywall-arrival-still-hand-off", .handOff),
     ]
 
     static let paywallArrivalPlays = DeveloperScenario(
       "paywall-arrival", "Paywall · arrival",
-      "Setup finishes a second in, then the mark comes together and lands on the header. Touch to skip", .paywall
+      "Setup finishes a second in, then a peony opens and folds into the mark. Touch to skip", .paywall
     ) { _ in DeveloperPaywallArrivalScenarioView(still: nil) }
 
     private static func paywallArrivalStill(_ id: String, _ beat: PaywallArrivalBeat) -> DeveloperScenario {
