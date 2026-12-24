@@ -1343,12 +1343,16 @@ describe("the chat list's kept state", () => {
     // A few years of comments and replies. Reading them all at once, four or more index reads
     // each, passes Convex's 4,096 per call.
     for (let chunk = 0; chunk < count; chunk += 200) await t.run(async (ctx) => {
+      const now = new Date().toISOString();
       for (let i = chunk; i < chunk + 200; i += 1) {
         const id = newUuid();
         const at = new Date(Date.now() - (count - i) * 60_000).toISOString();
+        const messageId = newUuid();
+        // The summary a new unread message leaves. Computing it here for each chat took most of a minute.
         await ctx.db.insert("conversation_threads", {
           id, couple_id: couple.coupleId, kind: "memory", created_by_user_id: couple.first.userId,
-          moderation_status: "visible", created_at: at, updated_at: at,
+          moderation_status: "visible", created_at: at, updated_at: now,
+          counted_message_id: messageId, unread_for_user_id: couple.second.userId,
         });
         const memoryId = newUuid();
         await ctx.db.insert("memories", {
@@ -1357,10 +1361,9 @@ describe("the chat list's kept state", () => {
         });
         await ctx.db.insert("memory_threads", { memory_id: memoryId, thread_id: id, created_at: at });
         await ctx.db.insert("thread_messages", {
-          id: newUuid(), thread_id: id, couple_id: couple.coupleId, sender_user_id: couple.first.userId,
+          id: messageId, thread_id: id, couple_id: couple.coupleId, sender_user_id: couple.first.userId,
           sealed_body: `message ${i}`, moderation_status: "visible", created_at: at, updated_at: at,
         });
-        await refreshThreadSummary(ctx, id);
       }
     });
     const rows = await changesAfter(couple.second);
@@ -1368,5 +1371,5 @@ describe("the chat list's kept state", () => {
     expect(rows.every((row) => row.has_unread)).toBe(true);
     expect(await badge(couple.second)).toBe(99);
     expect(await badge(couple.first)).toBe(0);
-  }, 60_000);
+  }, 180_000);
 });

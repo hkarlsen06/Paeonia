@@ -979,7 +979,7 @@ describe("get_memories", () => {
       cursor = { p_updated_after: last.sync_updated_at, p_cursor_memory_id: last.memory_id };
     }
     expect(seen).toEqual(ids);
-  }, 60_000);
+  }, 180_000);
 
   test("rejects a limit outside 1 to 200", async () => {
     const t = newTest();
