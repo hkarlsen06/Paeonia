@@ -1,41 +1,55 @@
 import SwiftUI
 import UIKit
 
-/// The month calendar of `UIDatePicker`, as tall as it needs to be at the width it gets.
+/// A month calendar where no day is picked until the person picks one, as tall as `UIDatePicker`'s
+/// calendar at the width it gets. Going to another month or year lets go of the day, so the
+/// picked day is always one the person can see.
 ///
-/// SwiftUI's graphical `DatePicker` takes the height the calendar reports before its
-/// first layout, which on some phones is for another width, and keeps it until a tap
-/// lays the calendar out again. The calendar then shrinks under the finger. This one
-/// measures the calendar at the width it is offered, every time.
+/// `UIDatePicker` and SwiftUI's `DatePicker` always have a day picked, so a screen that opens
+/// with one would save today for someone who only taps Continue. SwiftUI's graphical
+/// `DatePicker` also takes the height the calendar reports before its first layout, which on
+/// some phones is for another width, so the calendar shrinks under the first tap. This one
+/// measures at the width it is offered, every time.
 struct GraphicalDatePicker: UIViewRepresentable {
-    @Binding var selection: Date
+    @Binding var selection: Date?
     let latest: Date
     let label: LocalizedStringResource
     let tint: Color
 
-    func makeUIView(context: Context) -> UIDatePicker {
-        let picker = UIDatePicker()
-        picker.datePickerMode = .date
-        picker.preferredDatePickerStyle = .inline
-        picker.addTarget(context.coordinator, action: #selector(Coordinator.dateChanged(_:)), for: .valueChanged)
-        return picker
+    func makeUIView(context: Context) -> UICalendarView {
+        let view = UICalendarView()
+        view.calendar = context.coordinator.calendar
+        view.wantsDateDecorations = false
+        view.delegate = context.coordinator
+        view.selectionBehavior = UICalendarSelectionSingleDate(delegate: context.coordinator)
+        return view
     }
 
-    func updateUIView(_ picker: UIDatePicker, context: Context) {
-        context.coordinator.selection = $selection
-        picker.maximumDate = latest
-        picker.tintColor = UIColor(tint)
-        picker.accessibilityLabel = String(localized: label)
-        if picker.date != selection {
-            picker.setDate(selection, animated: context.transaction.animation != nil)
+    func updateUIView(_ view: UICalendarView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.selection = $selection
+        view.tintColor = UIColor(tint)
+        view.accessibilityLabel = String(localized: label)
+        let lastDay = coordinator.calendar.startOfDay(for: latest)
+        if view.availableDateRange.end != lastDay {
+            view.availableDateRange = DateInterval(start: .distantPast, end: lastDay)
+        }
+        guard let days = view.selectionBehavior as? UICalendarSelectionSingleDate else { return }
+        // A day after the last one shows as no day. The calendar crashes when it is asked for its month.
+        let picked = selection.map { coordinator.calendar.startOfDay(for: $0) }.flatMap { $0 <= lastDay ? $0 : nil }
+        if days.selectedDate.flatMap(coordinator.calendar.date(from:)) != picked {
+            let day = picked.map { coordinator.calendar.dateComponents([.era, .year, .month, .day], from: $0) }
+            days.setSelected(day, animated: false)
+            if let day { view.visibleDateComponents = day }
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView picker: UIDatePicker, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView _: UICalendarView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite else {
             return nil
         }
-        let fitting = picker.systemLayoutSizeFitting(
+        // `UICalendarView` asks for more height than it needs, and by a different amount on each phone.
+        let fitting = context.coordinator.ruler.systemLayoutSizeFitting(
             CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
             withHorizontalFittingPriority: .required,
             verticalFittingPriority: .fittingSizeLevel
@@ -47,15 +61,31 @@ struct GraphicalDatePicker: UIViewRepresentable {
         Coordinator(selection: $selection)
     }
 
-    final class Coordinator: NSObject {
-        var selection: Binding<Date>
+    final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
+        var selection: Binding<Date?>
+        let calendar = Calendar.current
+        /// Never on screen. It gives the height of the system's own calendar.
+        let ruler: UIDatePicker = {
+            let picker = UIDatePicker()
+            picker.datePickerMode = .date
+            picker.preferredDatePickerStyle = .inline
+            return picker
+        }()
 
-        init(selection: Binding<Date>) {
+        init(selection: Binding<Date?>) {
             self.selection = selection
         }
 
-        @objc func dateChanged(_ picker: UIDatePicker) {
-            selection.wrappedValue = picker.date
+        func dateSelection(_: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
+            selection.wrappedValue = dateComponents.flatMap(calendar.date(from:))
+        }
+
+        func calendarView(_ view: UICalendarView, didChangeVisibleDateComponentsFrom _: DateComponents) {
+            guard let picked = selection.wrappedValue,
+                  let shown = calendar.date(from: view.visibleDateComponents),
+                  !calendar.isDate(picked, equalTo: shown, toGranularity: .month)
+            else { return }
+            selection.wrappedValue = nil
         }
     }
 }

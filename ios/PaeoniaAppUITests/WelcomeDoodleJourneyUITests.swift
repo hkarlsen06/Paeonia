@@ -67,9 +67,7 @@ final class WelcomeDoodleJourneyUITests: XCTestCase {
         app.buttons["welcome.start"].tap()
 
         // Continue saves the date and plays the days count, which moves on by itself.
-        let continueDate = app.buttons["welcome.startDate.continue"]
-        XCTAssertTrue(continueDate.waitForExistence(timeout: 5))
-        continueDate.tap()
+        app.pickAStartDate().tap()
 
         let canvas = app.otherElements["widgetDrawing.canvas"].firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
@@ -101,8 +99,7 @@ final class WelcomeDoodleJourneyUITests: XCTestCase {
             let start = app.buttons["welcome.start"]
             scrollTo(start, in: app)
             start.tap()
-            let date = app.buttons["welcome.startDate.continue"]
-            XCTAssertTrue(date.waitForExistence(timeout: 5))
+            let date = app.pickAStartDate()
             scrollTo(date, in: app)
             date.tap()
             let compose = app.buttons["drawing.compose"]

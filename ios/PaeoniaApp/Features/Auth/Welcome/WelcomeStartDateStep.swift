@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The first step of starting a couple, before sign-in: when the couple got together.
 ///
+/// No day is picked at first, and Continue waits for one, so a quick tap never saves today.
 /// Continue saves the date on this phone, then counts up the days together right on this
 /// step and moves on once the count has landed. "Skip for now" moves on without a date.
 /// The Home milestone card asks couples without a date later.
@@ -14,7 +15,7 @@ struct WelcomeStartDateStep: View {
     /// The count is leaving.
     let onFinish: () -> Void
 
-    @State private var selectedDate: Date
+    @State private var selectedDate: Date?
     @State private var revealedStartedOn: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,7 +28,7 @@ struct WelcomeStartDateStep: View {
         onCountHeld: @escaping () -> Void = {},
         onFinish: @escaping () -> Void
     ) {
-        _selectedDate = State(initialValue: savedDate ?? Date())
+        _selectedDate = State(initialValue: savedDate)
         self.onBack = onBack
         self.onSave = onSave
         self.onSkip = onSkip
@@ -69,6 +70,8 @@ struct WelcomeStartDateStep: View {
                     Text(.authOnboardingCompleteButton)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .disabled(pickedDay == nil)
+                .accessibilityHint(Text(.onboardingStartDateContinueHint), isEnabled: pickedDay == nil)
                 .accessibilityIdentifier("welcome.startDate.continue")
 
                 Button(action: onSkip) {
@@ -128,8 +131,8 @@ struct WelcomeStartDateStep: View {
         .overlay {
             shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeHairline)
         }
-        .onChange(of: selectedDate) { _, _ in
-            PaeoniaHaptics.selection()
+        .onChange(of: selectedDate) { _, day in
+            if day != nil { PaeoniaHaptics.selection() }
         }
     }
 
@@ -146,13 +149,20 @@ struct WelcomeStartDateStep: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// The day the calendar shows as picked. A saved day can lie ahead when the phone's date has
+    /// moved back since, and the calendar then shows none.
+    private var pickedDay: Date? {
+        guard let selectedDate, Calendar.current.startOfDay(for: selectedDate) <= Date() else { return nil }
+        return selectedDate
+    }
+
     private func saveDate() {
-        guard revealedStartedOn == nil else {
+        guard revealedStartedOn == nil, let pickedDay else {
             return
         }
-        onSave(selectedDate)
+        onSave(pickedDay)
         PaeoniaHaptics.profileSetupSent()
-        revealedStartedOn = PairingStartDate(date: selectedDate).rawValue
+        revealedStartedOn = PairingStartDate(date: pickedDay).rawValue
     }
 }
 

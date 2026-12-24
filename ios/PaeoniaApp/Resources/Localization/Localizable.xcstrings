@@ -46361,6 +46361,24 @@
         }
       }
     },
+    "onboarding.startDate.continue.hint" : {
+      "comment" : "VoiceOver hint on Continue under the calendar for the day the couple got together, while no day is picked and the button is off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a day first"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg en dag først"
+          }
+        }
+      }
+    },
     "onboarding.startDate.skip.button" : {
       "comment" : "Profile setup, second page: quiet button that moves on without picking the date the couple got together",
       "extractionState" : "manual",

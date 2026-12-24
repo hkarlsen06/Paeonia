@@ -52,7 +52,8 @@ private final class SwipeRightToCloseDelegate: NSObject, UIGestureRecognizerDele
     /// field being typed in. None of those should close the page.
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         !touch.startsInView { view in
-            view is UISlider || view is UIDatePicker || (view is UITextInput && view.isFirstResponder)
+            view is UISlider || view is UIDatePicker || view is UICalendarView
+                || (view is UITextInput && view.isFirstResponder)
         }
     }
 

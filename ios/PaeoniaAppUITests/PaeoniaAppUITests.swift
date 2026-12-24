@@ -268,9 +268,7 @@ final class PaeoniaAppUITests: XCTestCase {
         startButton.tap()
 
         // Continue saves the date and plays the days count, which moves on by itself.
-        let continueDate = app.buttons["welcome.startDate.continue"]
-        XCTAssertTrue(continueDate.waitForExistence(timeout: 5))
-        continueDate.tap()
+        app.pickAStartDate().tap()
 
         drawAndSend(app)
     }
