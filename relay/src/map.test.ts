@@ -22,8 +22,26 @@ const tileList = {
   attribution: '<a href="https://openfreemap.org">OpenFreeMap</a>',
 };
 
+// OpenFreeMap builds its backup set at another time, so the two lists name different builds.
+const backupTileList = { ...tileList, tiles: [`${upstream}/backup_planet/20261114_090000_pt/{z}/{x}/{y}.pbf`] };
+
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", "Set-Cookie": "id=1" } });
+}
+
+/** OpenFreeMap's style and tile lists, and `file` for every other path. */
+function openFreeMap(file: (url: string) => Response): (url: string) => Response {
+  return (url) => {
+    if (url === `${upstream}/styles/dark`) return json(style);
+    if (url === `${upstream}/planet`) return json(tileList);
+    if (url === `${upstream}/backup_planet`) return json(backupTileList);
+    return file(url);
+  };
+}
+
+/** The headers that keep a browser from showing an answer as a page under the relay's name. */
+function ownHeaders(response: Response): (string | null)[] {
+  return ["Cache-Control", "Content-Type", "X-Content-Type-Options", "Content-Security-Policy"].map((name) => response.headers.get(name));
 }
 
 /** A proxy in front of a fake OpenFreeMap that answers every path with `answer`. */
@@ -86,26 +104,79 @@ test("a rewritten style follows the origin the phone asked", async () => {
   assert.equal((await local.json()).glyphs, "http://localhost:8787/map/fonts/{fontstack}/{range}.pbf");
 });
 
-test("tiles, glyphs and sprites come back as OpenFreeMap sent them", async () => {
+test("tiles, glyphs and sprites come back with OpenFreeMap's bytes and the proxy's own type", async () => {
   const bytes = new Uint8Array([0x1f, 0x8b, 0, 255, 7]);
+  const tile = "application/vnd.mapbox-vector-tile";
   const paths: Record<string, string> = {
-    "/planet/20261115_080022_pt/14/8712/4747.pbf": `${upstream}/planet/20261115_080022_pt/14/8712/4747.pbf`,
-    "/planet/20261115_080022_pt/0/0/0.pbf": `${upstream}/planet/20261115_080022_pt/0/0/0.pbf`,
-    "/planet/20261122_080511_pt/14/16383/16383.pbf": `${upstream}/planet/20261122_080511_pt/14/16383/16383.pbf`,
-    "/backup_planet/20261122_124456_pt/14/8712/4747.pbf": `${upstream}/backup_planet/20261122_124456_pt/14/8712/4747.pbf`,
-    "/fonts/Noto%20Sans%20Regular/65280-65535.pbf": `${upstream}/fonts/Noto%20Sans%20Regular/65280-65535.pbf`,
-    "/fonts/Noto%20Sans%20Regular/0-255.pbf": `${upstream}/fonts/Noto%20Sans%20Regular/0-255.pbf`,
-    "/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf": `${upstream}/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf`,
-    "/sprites/ofm_f384/ofm.json": `${upstream}/sprites/ofm_f384/ofm.json`,
-    "/sprites/ofm_f384/ofm@2x.png": `${upstream}/sprites/ofm_f384/ofm@2x.png`,
+    "/planet/20261115_080022_pt/14/8712/4747.pbf": tile,
+    "/planet/20261115_080022_pt/0/0/0.pbf": tile,
+    "/planet/20261115_080022_pt/14/16383/16383.pbf": tile,
+    "/backup_planet/20261114_090000_pt/14/8712/4747.pbf": tile,
+    "/fonts/Noto%20Sans%20Regular/65280-65535.pbf": "application/x-protobuf",
+    "/fonts/Noto%20Sans%20Regular/0-255.pbf": "application/x-protobuf",
+    "/fonts/Noto%20Sans%20Regular,Noto%20Sans%20Bold/65280-65535.pbf": "application/x-protobuf",
+    "/sprites/ofm_f384/ofm.json": "application/json",
+    "/sprites/ofm_f384/ofm@2x.png": "image/png",
   };
-  for (const [path, upstreamURL] of Object.entries(paths)) {
-    const map = setUp(() => new Response(bytes, { headers: { "Content-Type": "application/x-protobuf" } }));
+  for (const [path, type] of Object.entries(paths)) {
+    // Whatever type OpenFreeMap names, a page included, the answer has the type of its kind.
+    const map = setUp(openFreeMap(() => new Response(bytes, { headers: { "Content-Type": "text/html" } })));
     const response = await map.get(path);
     assert.equal(response.status, 200, path);
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), bytes, path);
-    assert.equal(response.headers.get("Content-Type"), "application/x-protobuf", path);
-    assert.equal(map.upstreamRequests[0].url, upstreamURL, path);
+    assert.equal(response.headers.get("Content-Type"), type, path);
+    assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff", path);
+    assert.equal(map.upstreamRequests.at(-1)!.url, upstream + path, path);
+  }
+});
+
+test("OpenFreeMap is asked only for the build its tile list names and the sprite its style names", async () => {
+  const tiles = setUp(openFreeMap((url) => new Response(url)));
+  // Last week's build on a phone with an old tile list, and an invented build.
+  for (const build of ["20261108_080022_pt", "20990101_000000_pt"]) {
+    const response = await tiles.get(`/planet/${build}/3/4/5.pbf`);
+    assert.equal(response.status, 200, build);
+    assert.equal(await response.text(), `${upstream}/planet/20261115_080022_pt/3/4/5.pbf`, build);
+    assert.equal(response.headers.get("Content-Type"), "application/vnd.mapbox-vector-tile", build);
+    // The phone asked under a name that may be newer than the proxy's tile list, so it keeps the answer for a short time.
+    assert.equal(response.headers.get("Cache-Control"), "public, max-age=600", build);
+  }
+  assert.equal((await tiles.get("/planet/20261115_080022_pt/3/4/5.pbf")).headers.get("Cache-Control"), "public, max-age=2592000");
+  // Each tile set has its own list, and the planet's build is not a build of the backup set.
+  assert.equal(await (await tiles.get("/backup_planet/20261115_080022_pt/3/4/5.pbf")).text(), `${upstream}/backup_planet/20261114_090000_pt/3/4/5.pbf`);
+  const current = [`/planet`, `/planet/20261115_080022_pt/3/4/5.pbf`, `/backup_planet`, `/backup_planet/20261114_090000_pt/3/4/5.pbf`];
+  assert.deepEqual(tiles.upstreamRequests.map((request) => request.url), current.map((path) => upstream + path));
+  assert.deepEqual([...tiles.cached.keys()], current.map((path) => proxy + path));
+
+  // A phone with an older style asks for the sprite that style named, and gets the same file of the current one.
+  const sprites = setUp(openFreeMap((url) => new Response(url)));
+  const asked = { "/sprites/ofm_a001/ofm.json": "/sprites/ofm_f384/ofm.json", "/sprites/made_up/other@2x.png": "/sprites/ofm_f384/ofm@2x.png", "/sprites/ofm_f384x/ofm@2x.png": "/sprites/ofm_f384/ofm@2x.png" };
+  for (const [path, named] of Object.entries(asked)) {
+    const response = await sprites.get(path);
+    assert.equal(await response.text(), upstream + named, path);
+    assert.equal(response.headers.get("Cache-Control"), "public, max-age=600", path);
+  }
+  const files = ["/styles/dark", "/sprites/ofm_f384/ofm.json", "/sprites/ofm_f384/ofm@2x.png"];
+  assert.deepEqual(sprites.upstreamRequests.map((request) => request.url), files.map((path) => upstream + path));
+  assert.deepEqual([...sprites.cached.keys()], files.map((path) => proxy + path));
+});
+
+test("a tile or a sprite still loads while the file that names it can't be read", async () => {
+  const unreadable = [
+    new Response("down", { status: 503 }),
+    new Response("gone", { status: 404 }),
+    new Response("<html>"),
+    json({ tiles: [] }),
+    json({}),
+    // Names that are not a tile or a sprite, which the proxy does not ask OpenFreeMap for.
+    json({ ...style, sprite: `${upstream}/styles/liberty?`, tiles: [`${upstream}/planet/latest/{z}/{x}/{y}.pbf`] }),
+  ];
+  for (const naming of unreadable) {
+    const map = setUp((url) => (/\.(pbf|png)$/.test(url) ? new Response("file") : naming.clone()));
+    for (const path of ["/planet/20261108_080022_pt/3/4/5.pbf", "/sprites/any_name/ofm.png"]) {
+      assert.equal((await map.get(path)).status, 200, path);
+      assert.equal(map.upstreamRequests.at(-1)!.url, upstream + path, path);
+    }
   }
 });
 
@@ -135,7 +206,7 @@ test("OpenFreeMap's own headers stay behind", async () => {
   const response = await map.get("/styles/dark");
   assert.deepEqual(
     [...response.headers.keys()].sort(),
-    ["cache-control", "content-type", "x-content-type-options"],
+    ["cache-control", "content-security-policy", "content-type", "x-content-type-options"],
   );
 });
 
@@ -149,11 +220,12 @@ test("an answer is cached for as long as its kind allows", async () => {
     "/fonts/Noto%20Sans%20Regular/0-255.pbf": [new Response("glyphs"), "public, max-age=604800"],
   };
   for (const [path, [answer, cacheControl]] of Object.entries(lifetimes)) {
-    const map = setUp(() => answer.clone());
+    const map = setUp(openFreeMap(() => answer.clone()));
     const first = await map.get(path);
     assert.equal(first.headers.get("Cache-Control"), cacheControl, path);
+    const asked = map.upstreamRequests.length;
     const second = await map.get(`${path}?cache-buster=1`);
-    assert.equal(map.upstreamRequests.length, 1, path);
+    assert.equal(map.upstreamRequests.length, asked, path);
     assert.equal(await second.text(), await first.text(), path);
   }
 });
@@ -176,12 +248,20 @@ test("refuses every path that is not on the allowlist, without asking OpenFreeMa
     "/fonts/%E0%A4%A/0-255.pbf",
     "/sprites/ofm_f384/ofm.js",
     "/sprites/ofm_f384/ofm@3x.png",
+    `/sprites/ofm_f384/${"x".repeat(65)}.png`,
+    `/sprites/${"x".repeat(65)}/ofm.png`,
     // Deeper than OpenFreeMap's tiles, or outside the world at that zoom.
     "/planet/20261115_080022_pt/15/0/0.pbf",
     "/planet/20261115_080022_pt/99/0/0.pbf",
     "/planet/20261115_080022_pt/0/1/0.pbf",
     "/planet/20261115_080022_pt/14/16384/0.pbf",
     "/planet/20261115_080022_pt/2/0/4.pbf",
+    // A number written another way would be a second name for the same file.
+    "/planet/20261115_080022_pt/03/4/5.pbf",
+    "/planet/20261115_080022_pt/3/04/5.pbf",
+    "/planet/20261115_080022_pt/3/4/00005.pbf",
+    "/fonts/Noto%20Sans%20Regular/00000-00255.pbf",
+    "/fonts/Noto%20Sans%20Regular/0-0255.pbf",
     // Not a build name.
     "/planet/latest/0/0/0.pbf",
     "/planet/20261115/0/0/0.pbf",
@@ -199,7 +279,9 @@ test("refuses every path that is not on the allowlist, without asking OpenFreeMa
     "/b2/files",
   ];
   for (const path of refused) {
-    assert.equal((await map.get(path)).status, 404, path);
+    const response = await map.get(path);
+    assert.equal(response.status, 404, path);
+    assert.deepEqual(ownHeaders(response), ["no-store", "text/plain; charset=utf-8", "nosniff", "sandbox; default-src 'none'"], path);
   }
   assert.deepEqual(map.upstreamRequests, []);
   assert.equal(map.cached.size, 0);
@@ -210,6 +292,7 @@ test("a caller over the rate limit gets 429, without asking OpenFreeMap", async 
   const response = await map.get("/styles/dark");
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("Retry-After"), "60");
+  assert.deepEqual(ownHeaders(response), ["no-store", "text/plain; charset=utf-8", "nosniff", "sandbox; default-src 'none'"]);
   assert.deepEqual(map.upstreamRequests, []);
   assert.equal(map.cached.size, 0);
 });
@@ -217,20 +300,24 @@ test("a caller over the rate limit gets 429, without asking OpenFreeMap", async 
 test("refuses every method but GET", async () => {
   const map = setUp(() => json(style));
   for (const method of ["POST", "PUT", "DELETE", "HEAD", "OPTIONS"]) {
-    assert.equal((await map.get("/styles/dark", { method })).status, 405, method);
+    const response = await map.get("/styles/dark", { method });
+    assert.equal(response.status, 405, method);
+    assert.deepEqual(ownHeaders(response), ["no-store", "text/plain; charset=utf-8", "nosniff", "sandbox; default-src 'none'"], method);
   }
   assert.deepEqual(map.upstreamRequests, []);
 });
 
-test("a 404 from OpenFreeMap comes back as it is and is kept for five minutes", async () => {
-  const map = setUp(() => new Response("not here", { status: 404, headers: { "Content-Type": "text/plain" } }));
+test("a 404 from OpenFreeMap comes back in the proxy's own words and is kept for five minutes", async () => {
+  const map = setUp(() => new Response("<html>not here</html>", { status: 404, headers: { "Content-Type": "text/html" } }));
   const response = await map.get("/planet/20261108_080022_pt/0/0/0.pbf");
   assert.equal(response.status, 404);
-  assert.equal(await response.text(), "not here");
+  assert.equal(await response.text(), "Not found");
+  assert.equal(response.headers.get("Content-Type"), "text/plain; charset=utf-8");
   assert.equal(response.headers.get("Cache-Control"), "public, max-age=300");
+  const asked = map.upstreamRequests.length;
   const again = await map.get("/planet/20261108_080022_pt/0/0/0.pbf");
   assert.equal(again.status, 404);
-  assert.equal(map.upstreamRequests.length, 1);
+  assert.equal(map.upstreamRequests.length, asked);
 });
 
 test("the rate limit counts an IPv6 caller by its /64 network", () => {
@@ -245,17 +332,21 @@ test("the rate limit counts an IPv6 caller by its /64 network", () => {
   assert.equal(limiterKey(null), "unknown");
 });
 
-test("any other OpenFreeMap error comes back as it is and is not cached", async () => {
+test("any other OpenFreeMap error comes back with its status, in the proxy's own words, and is not cached", async () => {
   for (const status of [403, 429, 500, 503]) {
-    const map = setUp(() => new Response(`upstream said ${status}`, { status, headers: { "Content-Type": "text/html" } }));
-    const response = await map.get("/planet/20261115_080022_pt/0/0/0.pbf");
-    assert.equal(response.status, status);
-    assert.equal(await response.text(), `upstream said ${status}`);
-    assert.equal(response.headers.get("Content-Type"), "text/html");
-    assert.equal(response.headers.get("Cache-Control"), "no-store");
-    assert.equal(map.cached.size, 0);
-    await map.get("/planet/20261115_080022_pt/0/0/0.pbf");
-    assert.equal(map.upstreamRequests.length, 2);
+    // A tile under another build's name takes the other way through the proxy.
+    for (const path of ["/fonts/Noto%20Sans%20Regular/0-255.pbf", "/planet/20261115_080022_pt/0/0/0.pbf", "/planet/20261108_080022_pt/0/0/0.pbf"]) {
+      const failing = (url: string) => new Response(`<html>upstream said ${status}</html>`, { status, headers: { "Content-Type": "text/html" } });
+      const map = setUp(openFreeMap(failing));
+      const response = await map.get(path);
+      assert.equal(response.status, status, path);
+      assert.equal(await response.text(), "The map server answered with an error", path);
+      assert.deepEqual(ownHeaders(response), ["no-store", "text/plain; charset=utf-8", "nosniff", "sandbox; default-src 'none'"], path);
+      const asked = map.upstreamRequests.length;
+      assert.equal((await map.get(path)).status, status, path);
+      assert.equal(map.upstreamRequests.length, asked + 1, path);
+      assert.deepEqual([...map.cached.keys()].filter((key) => key.endsWith(".pbf")), [], path);
+    }
   }
 });
 
