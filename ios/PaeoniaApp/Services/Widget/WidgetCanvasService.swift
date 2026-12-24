@@ -20,9 +20,8 @@ nonisolated protocol WidgetTimelineReloading: Sendable {
 nonisolated struct WidgetCenterReloader: WidgetTimelineReloading {
     func reloadWidget() async {
         await MainActor.run {
-            // A purge deleted the snapshot cache and the partner's photo too. Rebuild so those
-            // widgets show the neutral state.
-            WidgetTimelineReloads.reload([PaeoniaAppGroup.widgetKind, WidgetPhotoFiles.kind] + SnapshotWidgetKind.all)
+            // A purge deleted the snapshot cache too. Rebuild so those widgets show the neutral state.
+            WidgetTimelineReloads.reload([PaeoniaAppGroup.widgetKind] + SnapshotWidgetKind.all)
         }
     }
 }

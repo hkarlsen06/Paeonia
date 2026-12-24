@@ -154,7 +154,7 @@ class Phone {
         ].map((path) => this.watch(path, path === "reactions:get_reactions" ? { p_after: null } : {}));
       default:
         return [
-          ...["hearts:get_hearts", "visits:get_visits", "widgetPhotos:get_widget_photos",
+          ...["hearts:get_hearts", "visits:get_visits",
             "countdowns:get_countdowns", "callPlans:get_call_plans"].map((path) => this.watch(path, {})),
           this.watch("reactions:get_reactions", { p_after: null }),
           this.pager("memories:get_memories", (rows) => rows ?? [],

@@ -259,7 +259,7 @@ struct Wave6RemainingHotspotsBenchmarks {
             }
         }
 
-        let status = WidgetProjectionApproval.Status(status: .current, partnerPhoto: nil, activeRevision: nil)
+        let status = WidgetProjectionApproval.Status(status: .current, activeRevision: nil)
         try await PerfBench.measureMainActorAsync(
             "B6.6b_WidgetProjectionApproval_5Refreshes",
             warmup: 1,

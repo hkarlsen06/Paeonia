@@ -109,7 +109,7 @@ nonisolated enum WidgetMediaProtection {
 
     static func handles(_ path: String) -> Bool {
         [
-            "widget:get_widget_canvas", "widget:get_widget_drawing_revisions", "widgetPhotos:get_widget_photos",
+            "widget:get_widget_canvas", "widget:get_widget_drawing_revisions",
             "firstDay:start_first_day_draft", "firstDay:get_first_day_draft",
             "favorites:get_favorite_summaries", "lookBack:get_look_back", "recap:get_recap_moments"
         ].contains(path)
@@ -121,8 +121,6 @@ nonisolated enum WidgetMediaProtection {
             guard let rows = value as? [Row] else { throw ContentProtectionError.malformed }
             let active = path == "widget:get_widget_canvas"
             value = try rows.map { try canvas($0, active: active, encryption: encryption) }
-        case "widgetPhotos:get_widget_photos":
-            value = try photos(value, encryption: encryption)
         case "firstDay:start_first_day_draft", "firstDay:get_first_day_draft":
             value = try draft(value, encryption: encryption)
         case "favorites:get_favorite_summaries":
@@ -224,38 +222,6 @@ nonisolated enum WidgetMediaProtection {
             draft["drawing_unreadable"] = true
         }
         return draft
-    }
-
-    private static func photos(_ value: Any, encryption: PaeoniaEncryption) throws -> Row {
-        guard var state = value as? Row else { throw ContentProtectionError.malformed }
-        for key in ["from_me", "from_partner"] {
-            guard let photo = try optionalRow(state[key]) else { continue }
-            state[key] = try widgetPhoto(photo, own: key == "from_me", encryption: encryption)
-        }
-        return state
-    }
-
-    private static func widgetPhoto(_ row: Row, own: Bool, encryption: PaeoniaEncryption) throws -> Any {
-        guard let values = row["encrypted_media"] as? Row else { throw ContentProtectionError.malformed }
-        let reference = try JSONDecoder().decode(
-            EncryptedMediaReference.self, from: JSONSerialization.data(withJSONObject: values)
-        )
-        let requester = try encryption.requireIdentity()
-        guard try id(row["media_asset_id"]) == reference.item.id,
-              try id(row["sender_user_id"]) == reference.item.ownerUserID,
-              reference.item.ownerUserID == (own ? requester.userID : requester.partnerID),
-              MediaReadContext(.widgetPhoto).accepts(reference.item) else { throw ContentProtectionError.wrongContext }
-        let metadata: EncryptedMediaMetadata
-        do {
-            metadata = try EncryptedMedia.metadata(reference: reference, encryption: encryption)
-        } catch ContentProtectionError.missingKey {
-            return NSNull()
-        }
-        var result = row
-        result["encrypted_media"] = nil
-        result["width"] = metadata.width
-        result["height"] = metadata.height
-        return result
     }
 
     private static func favorites(_ value: Any, encryption: PaeoniaEncryption) throws -> [Row] {

@@ -270,3 +270,13 @@ final class MediaStubURLProtocol: URLProtocol, @unchecked Sendable {
         return data
     }
 }
+
+extension MediaUpload {
+    /// An ordinary shared photo, for tests of uploads in general.
+    static func memoryPhoto(parentID: UUID, coupleID: UUID, width: Int, height: Int) -> MediaUpload {
+        MediaUpload(
+            parentKind: "memory_media", parentID: parentID, purpose: "memory_photo", mediaType: "image",
+            mimeType: "image/jpeg", fileExtension: "jpg", coupleID: coupleID, width: width, height: height
+        )
+    }
+}

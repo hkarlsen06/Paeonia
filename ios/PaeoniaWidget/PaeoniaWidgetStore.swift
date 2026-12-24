@@ -31,7 +31,7 @@ enum PaeoniaWidgetStore {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
         ), WidgetProjectionApproval.permitsPreview(
-            in: containerURL, defaults: UserDefaults(suiteName: appGroupIdentifier), drawing: true
+            in: containerURL, defaults: UserDefaults(suiteName: appGroupIdentifier)
         ) else {
             return .placeholder
         }

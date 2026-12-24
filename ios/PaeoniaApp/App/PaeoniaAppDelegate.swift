@@ -121,10 +121,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             await DeliveredNotifications.reconcile()
             return .newData
         }
-        // Only the signed-in app can decrypt a new widget photo.
-        if (userInfo["type"] as? String) == "widget_photo_updated" {
-            await WidgetPhotoPublisher.shared.refresh(ownerUserID: identityStore.load().currentUserID)
-            return .newData
+        // A partner on 1.0.2 or earlier can still send a photo for the widget this version doesn't have.
+        if type == "widget_photo_updated" {
+            return .noData
         }
         // The partner's celebration waits for this phone's check and shares, and the
         // widget can show their drawing only once the keys open.
@@ -206,7 +205,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     nonisolated static func foregroundNotice(for content: UNNotificationContent) -> PaeoniaForegroundNotice? {
         let userInfo = content.userInfo
         let type = pushType(of: content)
-        guard type != "badge_update", !isToldByGamesFeed(type, userInfo), !typesShownOnEveryScreen.contains(type)
+        // Partners on 1.0.2 or earlier can send a photo to a widget this version doesn't have.
+        guard type != "badge_update", type != "widget_photo_updated",
+              !isToldByGamesFeed(type, userInfo), !typesShownOnEveryScreen.contains(type)
         else { return nil }
         let title = content.title
         let body = content.body

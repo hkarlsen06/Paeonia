@@ -165,9 +165,6 @@ extension MainTabView {
                 .navigationDestination(isPresented: widgetDrawingPresented) {
                     widgetDrawingScreen
                 }
-                .navigationDestination(isPresented: $isWidgetPhotoPresented) {
-                    widgetPhotoScreen
-                }
                 .lookBackDrawingHistory(
                     isPresented: $isLookBackDrawingHistoryPresented,
                     revisionID: lookBackDrawingRevisionID, dependencies: dependencies
@@ -204,19 +201,6 @@ extension MainTabView {
             }
         )
         .analyticsScreen("widget_drawing")
-    }
-
-    private var widgetPhotoScreen: some View {
-        WidgetPhotoView(
-            viewModel: WidgetPhotoViewModel(
-                ownerUserID: identity.currentUserID,
-                coupleID: identity.coupleID
-            ),
-            partnerName: dailyChallengeParticipants.partnerName,
-            partnerUserID: identity.partnerUserID,
-            onReportedAndLeft: actions.leftRelationship,
-            offersHidingHomeButton: true
-        )
     }
 
     private var pairedHome: some View {
@@ -272,7 +256,6 @@ extension MainTabView {
             onCloseFirstSteps: closeFirstSteps,
             onNamePartnerInNotifications: namePartnerInNotifications,
             onOpenWidgetDrawing: actions.openWidgetDrawing,
-            onOpenWidgetPhoto: { isWidgetPhotoPresented = true },
             lookBack: lookBackViewModel,
             onOpenLookBack: openLookBack,
             stories: storiesViewModel,
@@ -389,7 +372,6 @@ extension MainTabView {
             partnerUserID: identity.partnerUserID,
             partner: identity.partnerName,
             partnerProfilePhotoAssetID: identity.partnerProfilePhotoAssetID,
-            coupleID: identity.coupleID,
             relationshipStartedOn: milestoneViewModel.startedOn,
             milestoneIsSaving: milestoneViewModel.isSaving,
             onSaveRelationshipStartedOn: { date in

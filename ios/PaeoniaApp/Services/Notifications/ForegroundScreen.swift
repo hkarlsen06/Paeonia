@@ -15,8 +15,6 @@ nonisolated enum ForegroundScreen: Equatable, Sendable {
     case topics
     /// The shared drawing, which shows the partner's drawing as it arrives.
     case widgetDrawing
-    /// The photo screen, which shows the partner's new photo as it arrives.
-    case widgetPhoto
     case chat(ThreadChatSubject)
     /// One game, open on the Games tab.
     case game(GameKind)
@@ -25,7 +23,7 @@ nonisolated enum ForegroundScreen: Equatable, Sendable {
     func showsLive(_ link: PaeoniaDeepLink) -> Bool {
         switch (self, link) {
         case (.questions, .dailyToday), (.questions, .dailyReveal), (.questions, .topics), (.topics, .topics),
-             (.widgetDrawing, .widgetDrawing), (.widgetPhoto, .widgetPhoto):
+             (.widgetDrawing, .widgetDrawing):
             true
         case let (.answering(_, coupleDayID), .dailyToday(linkDayID)):
             coupleDayID != nil && (linkDayID == nil || linkDayID == coupleDayID)

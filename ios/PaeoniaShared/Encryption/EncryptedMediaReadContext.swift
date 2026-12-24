@@ -13,7 +13,6 @@ nonisolated struct MediaReadContext: Codable, Hashable, Sendable {
         case daily = "daily_answer_media"
         case chat = "thread_media"
         case voice = "voice_note"
-        case widgetPhoto = "widget_photo"
         case profile = "profile_photo"
         // A board exposes the ID of a photo selected from one of these three sources.
         case boardSelection

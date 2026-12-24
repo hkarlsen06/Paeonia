@@ -158,31 +158,6 @@ struct WidgetMediaRecoveryTests {
             try history.reveal(lookBackPath, draft.lookBack, as: Row.self)
         }
     }
-
-    @Test func aMissingPhotoClearsOnlyItsOwnSideAndStillVerifiesTheOtherSide() throws {
-        let history = History()
-        let old = try photo(history.partner)
-        let current = try photo(history.current)
-        let result = try history.photos(own: current, other: old)
-        #expect(result["from_partner"] is NSNull)
-        let mine = try #require(result["from_me"] as? Row)
-        #expect(mine["width"] as? Int == 20 && mine["height"] as? Int == 10)
-        #expect(mine["encrypted_media"] == nil)
-        let prior = try photo(history.previous)
-        let empty = try history.photos(own: prior, other: old)
-        #expect(empty["from_me"] is NSNull && empty["from_partner"] is NSNull)
-        #expect(throws: ContentProtectionError.malformed) { try history.photos(own: prior, other: "bad row") }
-        #expect(throws: ContentProtectionError.wrongContext) { try history.photos(own: prior, other: current) }
-        var mismatched = old
-        mismatched["media_asset_id"] = UUID().encryptionID
-        #expect(throws: ContentProtectionError.wrongContext) { try history.photos(own: prior, other: mismatched) }
-        history.current.install(history.session(trustPartner: false))
-        #expect(throws: ContentProtectionError.unverified) { try history.photos(own: prior, other: old) }
-        history.current.install(history.pair.session(for: history.pair.bob))
-        let restored = try history.photos(own: prior, other: old)
-        #expect((restored["from_partner"] as? Row)?["width"] as? Int == 20)
-        #expect((restored["from_me"] as? Row)?["height"] as? Int == 10)
-    }
 }
 
 private extension WidgetMediaRecoveryTests {
@@ -227,10 +202,6 @@ private extension WidgetMediaRecoveryTests {
 
         func revisions(_ rows: [Row]) throws -> [Row] {
             try reveal("widget:get_widget_drawing_revisions", rows, as: [Row].self)
-        }
-
-        func photos(own: Any, other: Any) throws -> Row {
-            try reveal("widgetPhotos:get_widget_photos", ["from_me": own, "from_partner": other], as: Row.self)
         }
     }
 
@@ -277,21 +248,5 @@ private extension WidgetMediaRecoveryTests {
             drawing["author_user_id"] = author.encryptionID
             return ["ends_at": "tomorrow", "item": ["kind": "drawing", "drawing": drawing] as Row]
         }
-    }
-
-    func photo(_ service: PaeoniaEncryption) throws -> Row {
-        let item = MediaFileIdentity(
-            id: UUID(), ownerUserID: try service.requireIdentity().userID, parentID: UUID(),
-            reserveOperationID: UUID(), purpose: "widget_photo", mediaType: "image"
-        )
-        let upload = try EncryptedMedia.seal(
-            EncryptedMediaTests.photo(), metadata: EncryptedMediaTests.jpeg,
-            item: item, audience: .shared, encryption: service
-        )
-        let descriptor = try JSONSerialization.jsonObject(with: JSONEncoder().encode(upload.reference))
-        return [
-            "id": UUID().encryptionID, "media_asset_id": item.id.encryptionID,
-            "sender_user_id": item.ownerUserID.encryptionID, "encrypted_media": descriptor
-        ]
     }
 }

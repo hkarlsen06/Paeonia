@@ -181,7 +181,7 @@ struct HomeWidgetCard: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home.widgetDrawing")
         // Beside the card's button, not inside it, so a tap on the reaction does not open the drawing.
-        // On the drawing's top leading corner, across from the photo button Home puts on the other one.
+        // On the drawing's top leading corner.
         .overlay(alignment: .topLeading) {
             WidgetDrawingReactionControl(shownRevisionID: model.content.revisionID, badgeStyle: .tileCorner)
         }

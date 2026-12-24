@@ -247,15 +247,14 @@ nonisolated enum ReportEvidenceReader {
         for file: ReportEvidenceSourceRow.File, target: PrivacyReportTarget, author: UUID
     ) -> (use: MediaDownloadUse, kind: ReportEvidenceItem.FileKind)? {
         guard let purpose = MediaReadContext.Purpose(rawValue: file.uploadPurpose),
-              let context = context(for: target, purpose: purpose, asset: file.mediaAssetID, author: author)
+              let context = context(for: target, purpose: purpose, author: author)
         else { return nil }
         switch (purpose, file.mediaType) {
-        case (.chat, "image"), (.daily, "image"), (.widgetPhoto, "image"),
-             (.memory, "image"), (.story, "image"), (.letter, "image"):
+        case (.chat, "image"), (.daily, "image"), (.letter, "image"):
             return (.attachment(context), .photo)
         case (.voice, "voice"):
             return (.attachment(context), .voice)
-        case (.chat, "video"), (.memory, "video"), (.story, "video"):
+        case (.chat, "video"):
             return (.attachment(context.video), .video)
         default:
             return nil
@@ -263,14 +262,12 @@ nonisolated enum ReportEvidenceReader {
     }
 
     private static func context(
-        for target: PrivacyReportTarget, purpose: MediaReadContext.Purpose, asset: UUID, author: UUID
+        for target: PrivacyReportTarget, purpose: MediaReadContext.Purpose, author: UUID
     ) -> MediaReadContext? {
         switch (target, purpose) {
         case (.threadMessage, .chat), (.threadMessage, .voice),
              (.dailyAnswer, .daily), (.dailyAnswer, .voice), (.letter, .letter):
             MediaReadContext(purpose, parentID: target.id, authorID: author)
-        case (.mediaAsset, _) where target.id == asset:
-            MediaReadContext(purpose, authorID: author)
         default:
             nil
         }

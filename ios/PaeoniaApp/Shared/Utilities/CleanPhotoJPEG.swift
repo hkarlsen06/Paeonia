@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// A photo ready to upload: upright, at most `maxPixelSize` on its long side, and a fresh JPEG
 /// made from the pixels only, so the camera, the time and the location never leave the phone.
-/// Guess my spot and the photo widget both send photos this way.
+/// Guess my spot and problem reports both send photos this way.
 nonisolated struct CleanPhoto: Equatable, Sendable {
     let jpeg: Data
     let width: Int

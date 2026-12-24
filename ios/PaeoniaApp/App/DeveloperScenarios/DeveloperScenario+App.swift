@@ -262,11 +262,11 @@
     )
     static let homeDrawingReacted = pairedApp(
       "home-drawing-reacted", "Home · Robin reacted to your drawing",
-      "Robin's reaction on the drawing tile, across from the photo button", .widget
+      "Robin's reaction on the drawing tile", .widget
     )
     static let homeDrawingToReactTo = pairedApp(
       "home-drawing-to-react-to", "Home · react to Robin's drawing",
-      "The reaction button on the drawing tile, across from the photo button", .widget
+      "The reaction button on the drawing tile", .widget
     )
     static let pairedHomeTodayOpens = pairedApp(
       "paired-home-today-opens", "Paired home · today's question opens",

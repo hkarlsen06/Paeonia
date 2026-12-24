@@ -231,7 +231,9 @@ compare("Public operation", Object.keys(inventory.operations), operations);
 const swift = new URL("../ios/PaeoniaShared/Encryption/PaeoniaEncryption.swift", import.meta.url);
 const readerBlock = readFileSync(swift, "utf8").match(/static let readerRoutes: Set<String> = \[([\s\S]*?)\n    \]/)?.[1] ?? "";
 const signedReads = [...readerBlock.matchAll(/"([A-Za-z]+:[a-z_]+)"/g)].map((m) => m[1]);
-compare("Device reader routes", signedReads, deviceReaders);
+// Only released apps read these, so the current app no longer signs for them.
+const releasedReads = ["widgetPhotos:get_widget_photos"];
+compare("Device reader routes", [...signedReads, ...releasedReads], deviceReaders);
 // Nested keys of v.any() are a manual inventory of accepted input on
 // protected accounts. Convex only publishes the outer validators.
 compare("Public v.any() input", Object.keys(inventory.freeform), freeform);

@@ -288,7 +288,6 @@ extension LiveLocalPrivateContentPurger {
         await coupleDatesCache.clearAll()
         await visitsCache.clearAll()
         await favoritesCache.clearAll()
-        await FileWidgetPhotoCache.shared.clearAll()
         await mailCache.clearAll()
         await topicsCache.clearAll()
         await exquisiteCorpseCache.clearAll()

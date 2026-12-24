@@ -18,12 +18,10 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
             case approvalPending = "approval_pending"
         }
         let status: State
-        let partnerPhoto: UUID?
         let activeRevision: UUID?
 
         enum CodingKeys: String, CodingKey {
             case status
-            case partnerPhoto = "partner_photo_asset_id"
             case activeRevision = "active_revision_id"
         }
     }
@@ -208,20 +206,18 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
     }
     #endif
 
-    static func permitsPreview(in container: URL, defaults: UserDefaults?, drawing: Bool) -> Bool {
+    static func permitsPreview(in container: URL, defaults: UserDefaults?) -> Bool {
         guard let owner = defaults?.string(forKey: ownerKey),
               let approval = try? read(in: container) else { return false }
-        return approval.owner == owner.lowercased() && (drawing || !approval.personal)
+        return approval.owner == owner.lowercased()
     }
 
     private struct Published: Sendable {
         let approval: WidgetProjectionApproval
-        let photo: String?
         let drawing: WidgetSharePayload?
 
         init(in container: URL) throws {
             approval = try read(in: container)
-            photo = WidgetPhotoPayload.load(in: container)?.mediaAssetID
             let data = try? WidgetProjection.read(container.appending(path: drawingPath), in: container)
             drawing = data.flatMap { try? WidgetSharePayload.decoder().decode(WidgetSharePayload.self, from: $0) }
         }
@@ -284,10 +280,6 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
         _ visible: Published, comparedWith published: Published, status: Status,
         in container: URL, canPublishRemoteDrawing: Bool
     ) throws {
-        if let photo = visible.photo, photo == published.photo,
-           status.partnerPhoto?.encryptionID != photo.lowercased() {
-            WidgetPhotoProjection.remove(in: container)
-        }
         guard let drawing = visible.drawing, drawing == published.drawing,
               status.activeRevision?.encryptionID != drawing.revisionID.lowercased(),
               canPublishRemoteDrawing else { return }
@@ -319,7 +311,6 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
             Task { await WidgetCenterReloader().reloadWidget() }
         }
         #endif
-        WidgetPhotoProjection.remove(in: container)
         try remove(drawingPath, in: container)
         try remove(previewDirectory, in: container)
         try remove(path, in: container)

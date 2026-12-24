@@ -2,8 +2,6 @@ import Foundation
 
 nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case widgetDrawing
-    /// `paeonia://widget/photo`: the photo on each partner's widget. Opens the photo screen over the Us tab.
-    case widgetPhoto
     case dailyReveal(instanceID: UUID, coupleDayID: UUID?)
     /// A question's chat. A couple has one chat per question.
     case dailyChat(questionID: UUID)
@@ -80,8 +78,6 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
             switch widgetDeepLink {
             case .drawing:
                 self = .widgetDrawing
-            case .photo:
-                self = .widgetPhoto
             }
             return
         }

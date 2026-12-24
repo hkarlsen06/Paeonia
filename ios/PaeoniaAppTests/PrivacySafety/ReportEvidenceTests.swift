@@ -11,7 +11,6 @@ struct ReportEvidenceTests {
         let chat = PrivacyReportTarget.threadMessage(messageID: UUID(), sentAt: .now, hasMedia: true)
         let daily = PrivacyReportTarget.dailyAnswer(answerID: UUID(), sentAt: .now, hasMedia: true)
         let letter = PrivacyReportTarget.letter(letterID: UUID(), sentAt: .now, hasMedia: true)
-        let direct = PrivacyReportTarget.mediaAsset(assetID: asset, sentAt: .now)
         func context(
             _ target: PrivacyReportTarget, _ purpose: MediaReadContext.Purpose, _ media: String = "image"
         ) -> MediaReadContext? {
@@ -28,8 +27,6 @@ struct ReportEvidenceTests {
         #expect(context(daily, .voice, "voice") == .init(.voice, parentID: daily.id, authorID: author))
         #expect(context(daily, .daily) == .init(.daily, parentID: daily.id, authorID: author))
         #expect(context(letter, .letter) == .init(.letter, parentID: letter.id, authorID: author))
-        #expect(context(direct, .widgetPhoto) == .init(.widgetPhoto, authorID: author))
-        #expect(context(.mediaAsset(assetID: UUID(), sentAt: .now), .widgetPhoto) == nil)
         #expect(context(.conduct(userID: author), .chat) == nil)
         #expect(context(chat, .story) == nil)
         #expect(context(chat, .daily) == nil)

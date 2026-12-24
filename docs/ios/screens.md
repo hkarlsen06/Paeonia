@@ -19,7 +19,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 ## Us
 
 - Today's question card: `Features/DailyPrompt/`. Answering opens `Features/DailyChallenge/AnswerFlow/`.
-- Drawing tile and the drawing screen: `Features/WidgetDrawing/`. Widget photo (Widgetbilde): `Features/WidgetPhoto/`.
+- Drawing tile and the drawing screen: `Features/WidgetDrawing/`.
 - Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
 - Stories row, viewer, camera and archive: `Features/Stories/`.
 - Mail (Post) card and letters: `Features/Mail/`.

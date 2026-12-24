@@ -21,7 +21,7 @@
       + app + appGate + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + inviter + dailyCard
       + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
-      + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + widgetPhotos + viewOnce
+      + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + viewOnce
       + questionReveal + problemReports + chatHistory + encryption + openWhen
 
     nonisolated enum Category: String, CaseIterable, Identifiable, Sendable {

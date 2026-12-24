@@ -405,6 +405,5 @@ extension PaeoniaEncryption {
         "widget:create_widget_live_ticket",
         "widget:get_widget_canvas",
         "widget:get_widget_drawing_revisions",
-        "widgetPhotos:get_widget_photos",
     ]
 }

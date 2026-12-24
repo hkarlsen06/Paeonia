@@ -3457,6 +3457,24 @@
         }
       }
     },
+    "auth.onboarding.profilePhoto.chooseFromLibrary" : {
+      "comment" : "Option that opens the photo library to pick a profile photo during profile setup.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from photos"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg fra bilder"
+          }
+        }
+      }
+    },
     "auth.onboarding.profilePhoto.explanation" : {
       "comment" : "Shown before picking a photo. Your partner can see your profile photo.",
       "extractionState" : "manual",
@@ -3489,6 +3507,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg til et bilde for å fortsette."
+          }
+        }
+      }
+    },
+    "auth.onboarding.profilePhoto.takePhoto" : {
+      "comment" : "Option that opens the camera to take a profile photo during profile setup.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take a photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta et bilde"
           }
         }
       }
@@ -56405,24 +56441,6 @@
         }
       }
     },
-    "reportTarget.photo" : {
-      "comment" : "Type of reported item. Followed by the date and time it was sent.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widget photo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widgetbilde"
-          }
-        }
-      }
-    },
     "root.joinLink.alreadyPaired.message" : {
       "comment" : "Banner message shown when someone opens a partner invite link while already paired",
       "extractionState" : "manual",
@@ -58212,13 +58230,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drawings and widget photos"
+            "value" : "Drawings"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tegninger og widgetbilder"
+            "value" : "Tegninger"
           }
         }
       }
@@ -70173,492 +70191,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopp direktedeling"
-          }
-        }
-      }
-    },
-    "widgetPhoto.addWidget.detail" : {
-      "comment" : "Tip below See it on your Home Screen. Partner’s photo is the widget’s name in the widget gallery.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add the “Partner’s photo” widget from Paeonia."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg til widgeten Partnerens bilde fra Paeonia."
-          }
-        }
-      }
-    },
-    "widgetPhoto.addWidget.title" : {
-      "comment" : "Tip title at the bottom of the widget photo screen, about adding the widget that shows the partner's photo.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See it on your Home Screen"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se det på Hjem-skjermen"
-          }
-        }
-      }
-    },
-    "widgetPhoto.change" : {
-      "comment" : "Button that opens a menu to replace the photo on the partner's widget.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Change"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bytt"
-          }
-        }
-      }
-    },
-    "widgetPhoto.choose" : {
-      "comment" : "Button that opens a menu to pick or take a photo for the partner's widget.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a photo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Velg et bilde"
-          }
-        }
-      }
-    },
-    "widgetPhoto.chooseFromLibrary" : {
-      "comment" : "Menu item that opens the photo library.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose from photos"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Velg fra bilder"
-          }
-        }
-      }
-    },
-    "widgetPhoto.hideHomeButton" : {
-      "comment" : "The menu action that removes the photo button from the drawing tile on the Us tab and closes the screen. Us is the name of the first tab.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove the button from Us"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fjern knappen fra Oss"
-          }
-        }
-      }
-    },
-    "widgetPhoto.home.hint" : {
-      "comment" : "VoiceOver hint of the round photo button on the Us tab's drawing tile.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Put a photo on your partner's widget."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg et bilde på widgeten til partneren din."
-          }
-        }
-      }
-    },
-    "widgetPhoto.homeButtonHidden" : {
-      "comment" : "Banner after the person removed the photo button from the Us tab. You is the name of the last tab, and Widget photo is the row's name there.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You'll find Widget photo in the You tab."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du finner Widgetbilde i Deg-fanen."
-          }
-        }
-      }
-    },
-    "widgetPhoto.load.offline" : {
-      "comment" : "Shown when the photo screen could not load because the phone is offline.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect to the internet to see your widget photos."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Koble til internett for å se widgetbildene."
-          }
-        }
-      }
-    },
-    "widgetPhoto.mine.accessibility" : {
-      "comment" : "VoiceOver label for the photo this person put on the partner's widget. %@ is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your photo on %@'s widget"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bildet ditt på widgeten til %@"
-          }
-        }
-      }
-    },
-    "widgetPhoto.mine.empty" : {
-      "comment" : "Shown when this person has put no photo on the partner's widget. %@ is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Put a photo on %@'s Home Screen. A new photo takes the place of the old one."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg et bilde på Hjem-skjermen til %@. Et nytt bilde tar plassen til det gamle."
-          }
-        }
-      }
-    },
-    "widgetPhoto.mine.header" : {
-      "comment" : "Section title for the photo this person put on the partner's widget. %@ is what they call the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On %@'s widget"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "På widgeten til %@"
-          }
-        }
-      }
-    },
-    "widgetPhoto.remove" : {
-      "comment" : "Button that takes this person's photo off the partner's widget.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Take off"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta av"
-          }
-        }
-      }
-    },
-    "widgetPhoto.remove.confirmTitle" : {
-      "comment" : "Confirmation before the photo is taken off the partner's widget. %@ is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Take the photo off %@'s widget?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta bildet av widgeten til %@?"
-          }
-        }
-      }
-    },
-    "widgetPhoto.remove.failed" : {
-      "comment" : "Shown when taking the photo off failed on a working connection.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Something went wrong, and the photo is still on their widget. Try again in a moment."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noe gikk galt, og bildet ligger fortsatt på widgeten. Prøv igjen om litt."
-          }
-        }
-      }
-    },
-    "widgetPhoto.remove.failedOffline" : {
-      "comment" : "Shown when taking the photo off failed because the phone has no internet.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're offline, so the photo is still on their widget. Try again when you're back online."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du er frakoblet, så bildet ligger fortsatt på widgeten. Prøv igjen når du er på nett."
-          }
-        }
-      }
-    },
-    "widgetPhoto.report" : {
-      "comment" : "Button that reports the photo the partner sent.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Report"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rapporter"
-          }
-        }
-      }
-    },
-    "widgetPhoto.save" : {
-      "comment" : "Button that opens the share sheet to save the partner's photo.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lagre"
-          }
-        }
-      }
-    },
-    "widgetPhoto.send" : {
-      "comment" : "Button that sends the chosen photo to the partner's widget.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send"
-          }
-        }
-      }
-    },
-    "widgetPhoto.send.failed" : {
-      "comment" : "Shown when sending the photo failed on a working connection.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Something went wrong, and the photo wasn't sent. Try again in a moment."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noe gikk galt, og bildet ble ikke sendt. Prøv igjen om litt."
-          }
-        }
-      }
-    },
-    "widgetPhoto.send.failedOffline" : {
-      "comment" : "Shown when sending the photo failed because the phone has no internet.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're offline, so the photo wasn't sent. It's still here, so you can send it when you're back online."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du er frakoblet, så bildet ble ikke sendt. Det ligger her fortsatt, så du kan sende det når du er på nett igjen."
-          }
-        }
-      }
-    },
-    "widgetPhoto.takePhoto" : {
-      "comment" : "Menu item that opens the camera.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Take a photo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta et bilde"
-          }
-        }
-      }
-    },
-    "widgetPhoto.theirs.accessibility" : {
-      "comment" : "VoiceOver label for the photo the partner put on this person's widget. %@ is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo from %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilde fra %@"
-          }
-        }
-      }
-    },
-    "widgetPhoto.theirs.empty" : {
-      "comment" : "Shown when the partner has put no photo on this person's widget. %@ is the partner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When %@ puts a photo on your widget, it shows here too."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Når %@ legger et bilde på widgeten din, vises det her også."
-          }
-        }
-      }
-    },
-    "widgetPhoto.theirs.header" : {
-      "comment" : "Section title for the photo the partner put on this person's widget.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On your widget"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "På widgeten din"
-          }
-        }
-      }
-    },
-    "widgetPhoto.title" : {
-      "comment" : "Title of the screen where a person puts a photo on their partner's Home Screen widget. Also the VoiceOver label of the button that opens it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widget photo"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widgetbilde"
-          }
-        }
-      }
-    },
-    "widgetPhoto.unreadable" : {
-      "comment" : "Shown when the picked file can't be used as a photo.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We couldn't open that photo. Try another one."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vi fikk ikke åpnet det bildet. Prøv et annet."
           }
         }
       }

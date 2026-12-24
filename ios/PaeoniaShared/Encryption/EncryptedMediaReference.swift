@@ -41,6 +41,7 @@ nonisolated struct MediaFileIdentity: Codable, Equatable, Sendable {
         switch purpose {
         case "profile_photo", "widget_drawing_payload":
             return personal ? .personal : .shared
+        // The data export still opens "widget_photo" files that 1.0.2 and earlier sent.
         case "memory_photo", "story_photo", "game_drawing_payload", "widget_photo":
             guard !personal else { throw ContentProtectionError.wrongContext }
             return .shared

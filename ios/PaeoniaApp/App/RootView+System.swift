@@ -122,7 +122,7 @@ extension RootView {
             selectTabForDeepLink(viewModel.selectedMainTab)
         case .game, .gamesHub:
             selectTabForDeepLink(.games)
-        case .streak, .stories, .story, .us, .dates, .firstDayAnswer, .mail, .recap, .widgetPhoto:
+        case .streak, .stories, .story, .us, .dates, .firstDayAnswer, .mail, .recap:
             selectTabForDeepLink(.us)
         case .subscription, .dataExport, .problemReports:
             openAccountLink(deepLink)
@@ -218,9 +218,8 @@ extension RootView {
         WidgetSyncIdentityStore.shared.save(identity)
         if syncsCanvas {
             async let details: Void = WidgetDetailsPublisher.shared.refresh()
-            async let photo: Void = WidgetPhotoPublisher.shared.refresh(ownerUserID: identity.currentUserID)
             await widgetCanvasSync.sync(identity: identity)
-            _ = await (photo, details)
+            await details
         }
         guard mayPresentProtectedContent, viewModel.state == .paired, viewModel.inFlightAccessPrivacyPurge == nil else {
             return

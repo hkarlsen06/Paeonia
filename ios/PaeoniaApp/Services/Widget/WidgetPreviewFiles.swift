@@ -4,7 +4,7 @@ import Foundation
 nonisolated enum WidgetPreviewFiles {
     static let privatePaths = [
         PaeoniaAppGroup.widgetPayloadPath, PaeoniaAppGroup.widgetPreviewsDirectory,
-        WidgetPhotoFiles.payloadPath, WidgetPhotoFiles.directory, LockScreenCache.relativePath,
+        LockScreenCache.relativePath,
         PaeoniaAppGroup.communicationPartnerAvatarPath, WidgetPrivateDetails.path, WidgetProjectionApproval.path,
     ]
 

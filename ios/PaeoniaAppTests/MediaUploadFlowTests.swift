@@ -155,7 +155,7 @@ struct MediaUploadFlowTests {
             try await partner.authorizedMedia(for: UUID(), use: .attachment(expected))
         }
         await #expect(throws: (any Error).self) {
-            try await partner.authorizedMedia(for: result.mediaAssetID, use: .attachment(.init(.widgetPhoto)))
+            try await partner.authorizedMedia(for: result.mediaAssetID, use: .attachment(.init(.memory)))
         }
     }
 

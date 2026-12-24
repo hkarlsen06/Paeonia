@@ -19,7 +19,6 @@ nonisolated enum LocalStoreDomain: String, CaseIterable, Sendable {
     case reactions
     case topics
     case favorites
-    case widgetPhoto
 }
 
 /// One committed write to a `LocalStoreDomain`.

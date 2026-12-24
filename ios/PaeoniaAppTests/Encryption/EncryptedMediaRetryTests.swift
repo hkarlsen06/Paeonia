@@ -10,7 +10,7 @@ struct EncryptedMediaRetryTests {
         let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
         let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
         let photo = try EncryptedMediaTests.photo()
-        let upload = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
+        let upload = MediaUpload.memoryPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
         stub.failsUploads = true
         await #expect(throws: (any Error).self) {
             try await uploader.upload(photo, as: upload, reserveOperation: reserve, finalizeOperation: finalize)
@@ -36,7 +36,7 @@ struct EncryptedMediaRetryTests {
         let stub = try MediaUploadStub()
         let uploader = MediaUploader(client: try stub.makeClient())
         let photo = try EncryptedMediaTests.photo()
-        let upload = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
+        let upload = MediaUpload.memoryPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
         let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
         let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
         stub.loseNextFinalReply()
@@ -56,7 +56,7 @@ struct EncryptedMediaRetryTests {
         let stub = try MediaUploadStub(alice: phone, bob: .inMemory())
         let uploader = MediaUploader(client: try stub.makeClient())
         let photo = try EncryptedMediaTests.photo()
-        let upload = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
+        let upload = MediaUpload.memoryPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
         let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
         let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
         stub.loseNextFinalReply {
@@ -149,11 +149,11 @@ struct EncryptedMediaRetryTests {
         let receiver = try stub.makeClient(as: stub.bob)
         let original = try EncryptedMediaTests.photo()
         let id = try await MediaUploader(client: sender).upload(
-            original, as: .widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10),
+            original, as: .memoryPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10),
             reserveOperation: .init(clientID: UUID(), clientSequence: 1),
             finalizeOperation: .init(clientID: UUID(), clientSequence: 2)
         )
-        let link = try #require(try await receiver.authorizedMedia(for: id, use: .attachment(.init(.widgetPhoto))))
+        let link = try #require(try await receiver.authorizedMedia(for: id, use: .attachment(.init(.memory))))
         let ciphertext = try #require(stub.uploadedBody)
         #expect(try link.open(ciphertext) == original)
         stub.bob.lock()
@@ -162,7 +162,7 @@ struct EncryptedMediaRetryTests {
         let count = stub.requestLabels.count
         await #expect(throws: ContentProtectionError.locked) {
             try await MediaUploader(client: sender).upload(
-                original, as: .widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10),
+                original, as: .memoryPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10),
                 reserveOperation: .init(clientID: UUID(), clientSequence: 3),
                 finalizeOperation: .init(clientID: UUID(), clientSequence: 4)
             )
@@ -205,7 +205,7 @@ struct EncryptedMediaRetryTests {
         }
         await #expect(throws: ContentProtectionError.wrongContext) {
             try await uploader.uploadDisclosedScreenshot(
-                original, as: .widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10),
+                original, as: .memoryPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10),
                 reserveOperation: reserve, finalizeOperation: finalize
             )
         }

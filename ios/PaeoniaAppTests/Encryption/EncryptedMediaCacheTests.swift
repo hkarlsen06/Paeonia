@@ -18,7 +18,7 @@ struct EncryptedMediaCacheTests {
         #expect(await service.imageData(for: asset, context: context) == bytes)
         #expect(stub.requestLabels == requests)
         let wrong: [MediaReadContext] = [
-            .init(.memory), .init(.letter), .init(.widgetPhoto),
+            .init(.memory), .init(.letter),
             .init(.story, parentID: UUID(), authorID: stub.ownerUserID),
             .init(.story, parentID: context.parentID, authorID: try stub.bob.requireIdentity().userID)
         ]

@@ -62,7 +62,6 @@
             currentDisplayName: "Alex",
             partnerUserID: DeveloperScenarioFixture.partnerUserID,
             partner: PartnerName(accountName: "Robin", nickname: nil),
-            coupleID: DeveloperScenarioFixture.coupleID,
             relationshipStartedOn: "2025-09-14",
             locationViewModel: locationViewModel,
             partnerName: "Robin",

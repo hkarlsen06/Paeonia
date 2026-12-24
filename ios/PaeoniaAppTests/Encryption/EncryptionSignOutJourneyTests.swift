@@ -140,7 +140,7 @@ struct EncryptionSignOutJourneyTests {
         let client = try stub.makeClient(as: phone)
         let upload = Task {
             try await MediaUploader(client: client, store: uploads).upload(
-                photo, as: .widgetPhoto(parentID: UUID(), coupleID: couple, width: 20, height: 10),
+                photo, as: .memoryPhoto(parentID: UUID(), coupleID: couple, width: 20, height: 10),
                 reserveOperation: .init(clientID: UUID(), clientSequence: 3),
                 finalizeOperation: .init(clientID: UUID(), clientSequence: 4)
             )

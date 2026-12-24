@@ -69,7 +69,7 @@ struct AuthOnboardingPhotoField: View {
         }
         .frame(maxWidth: .infinity)
         .confirmationDialog(Text(.authOnboardingProfilePhotoAdd), isPresented: $showsSourceMenu) {
-            Button { showsLibrary = true } label: { Text(.widgetPhotoChooseFromLibrary) }
+            Button { showsLibrary = true } label: { Text(.authOnboardingProfilePhotoChooseFromLibrary) }
                 .accessibilityIdentifier("auth.onboarding.photoLibrary")
             Button {
                 Task {
@@ -79,7 +79,7 @@ struct AuthOnboardingPhotoField: View {
                         showsCameraDenied = true
                     }
                 }
-            } label: { Text(.widgetPhotoTakePhoto) }
+            } label: { Text(.authOnboardingProfilePhotoTakePhoto) }
         }
         .photosPicker(isPresented: $showsLibrary, selection: $selection, matching: .images)
         .fullScreenCover(isPresented: $showsCamera, onDismiss: cameraClosed) {
@@ -89,7 +89,7 @@ struct AuthOnboardingPhotoField: View {
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             } label: { Text(.commonOpenSettings) }
-            Button { showsLibrary = true } label: { Text(.widgetPhotoChooseFromLibrary) }
+            Button { showsLibrary = true } label: { Text(.authOnboardingProfilePhotoChooseFromLibrary) }
                 .accessibilityIdentifier("auth.onboarding.photoLibrary")
             Button(role: .cancel) {} label: { Text(.commonCancel) }
         }

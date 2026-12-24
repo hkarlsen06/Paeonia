@@ -122,7 +122,7 @@ struct MediaUploadRotationTests {
         let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
         let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
         let data = try EncryptedMediaTests.photo()
-        var info = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: pair.couple, width: 20, height: 10)
+        var info = MediaUpload.memoryPhoto(parentID: UUID(), coupleID: pair.couple, width: 20, height: 10)
         info.accessibilityText = "synthetic drawing"
         let upload = info
         @Sendable func send() async throws -> UUID {
@@ -163,7 +163,7 @@ struct MediaUploadRotationTests {
             let signature = try service.inspect(proof)
             #expect(signature.epoch == current.epochID)
             #expect(signature.binding.revision == "\(reserve.id.encryptionID):\(pair.epoch.encryptionID)")
-            #expect(signature.binding.kind == "media_rotate_widget_photo")
+            #expect(signature.binding.kind == "media_rotate_memory_photo")
             #expect(try service.open(proof, for: signature.binding, author: pair.alice.id) == Data([1]))
             let after = try #require(stub.uploadedBody)
             #expect(after != before)
@@ -185,7 +185,7 @@ struct MediaUploadRotationTests {
         let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
         let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
         let data = try EncryptedMediaTests.photo()
-        let upload = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: pair.couple, width: 20, height: 10)
+        let upload = MediaUpload.memoryPhoto(parentID: UUID(), coupleID: pair.couple, width: 20, height: 10)
         @Sendable func send() async throws -> UUID {
             try await uploader.upload(data, as: upload, reserveOperation: reserve, finalizeOperation: finalize)
         }

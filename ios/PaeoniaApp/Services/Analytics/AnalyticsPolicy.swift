@@ -79,7 +79,7 @@ nonisolated enum AnalyticsPolicy {
         "story_chain_history", "story_chain_history_detail", "story_composer", "story_note",
         "story_replies", "story_viewer", "streak_detail", "streak_milestone", "streak_restore", "topic",
         "topic_answer", "topic_round", "topic_round_picker", "topics", "ultimate_tic_tac_toe_history",
-        "ultimate_tic_tac_toe_replay", "us", "visit_detail", "widget_drawing", "widget_photo",
+        "ultimate_tic_tac_toe_replay", "us", "visit_detail", "widget_drawing",
     ]
 
     /// Only touch the SDK's project folder. Do not enable uploads if it could

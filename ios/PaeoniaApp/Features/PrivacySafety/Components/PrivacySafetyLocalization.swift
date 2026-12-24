@@ -86,9 +86,6 @@ extension PrivacyReportTarget {
         case let .letter(_, date, _):
             title = .reportTargetLetter
             sentAt = date
-        case let .mediaAsset(_, date):
-            title = .reportTargetPhoto
-            sentAt = date
         }
         let name = String(localized: title)
         guard let sentAt else { return name }

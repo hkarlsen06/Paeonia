@@ -38,6 +38,25 @@
     }
   }
 
+  enum DeveloperPhotoFixture {
+    /// A generated picture in two tones, so the scenarios need no bundled image.
+    static func photoData(top: UIColor, bottom: UIColor) -> Data {
+      let side: CGFloat = 900
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.opaque = true
+      let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+        top.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        bottom.setFill()
+        context.fill(CGRect(x: 0, y: side * 0.6, width: side, height: side * 0.4))
+        UIColor.white.withAlphaComponent(0.85).setFill()
+        context.cgContext.fillEllipse(in: CGRect(x: side * 0.62, y: side * 0.14, width: side * 0.2, height: side * 0.2))
+      }
+      return image.jpegData(compressionQuality: 0.85) ?? Data()
+    }
+  }
+
   struct DeveloperProblemReportScreen: View {
     let fixture: DeveloperProblemReportFixture
     @State private var viewModel: ProblemReportViewModel?
@@ -58,8 +77,8 @@
         if fixture == .history {
           model.draft = "The streak flame stays grey after we both answered."
           await model.addScreenshots([
-            DeveloperWidgetPhotoFixture.photoData(top: .systemIndigo, bottom: .systemPink),
-            DeveloperWidgetPhotoFixture.photoData(top: .systemTeal, bottom: .systemOrange),
+            DeveloperPhotoFixture.photoData(top: .systemIndigo, bottom: .systemPink),
+            DeveloperPhotoFixture.photoData(top: .systemTeal, bottom: .systemOrange),
           ])
         }
         viewModel = model

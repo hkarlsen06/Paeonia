@@ -42,7 +42,6 @@ nonisolated enum LiveFeedRegistry {
             ReactionsLiveFeed(cache: FileReactionsCache.shared),
             TopicsLiveFeed(cache: FileTopicsCache.shared),
             FavoritesLiveFeed(cache: FileFavoritesCache.shared),
-            WidgetPhotoLiveFeed(cache: FileWidgetPhotoCache.shared),
             AppBadgeLiveFeed(),
             DeliveredNotificationsLiveFeed(),
         ]

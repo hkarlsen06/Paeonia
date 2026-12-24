@@ -29,7 +29,7 @@ nonisolated enum WidgetProjection {
     }
 
     /// Use the validated path the reader requested as the associated data.
-    /// Moving one file over another must never display a different photo.
+    /// Moving one file over another must never display a different drawing.
     private static func context(for url: URL, in container: URL, writing: Bool) throws -> Data {
         let root = container.pathComponents
         let parts = url.pathComponents
@@ -38,11 +38,11 @@ nonisolated enum WidgetProjection {
         }
         let suffix = parts.dropFirst(root.count)
         let relative = suffix.joined(separator: "/")
-        guard relative == "Widget/current.json" || relative == "Widget/photo.json"
+        guard relative == "Widget/current.json"
             || relative == WidgetProjectionApproval.path || relative == "Widget/private-details"
             || relative == "Widget/lock-screen.json"
             || relative == "Notifications/partner-avatar"
-            || relative.wholeMatch(of: /Widget\/(previews|photo)\/[a-zA-Z0-9._-]+\.(png|jpg)/) != nil
+            || relative.wholeMatch(of: /Widget\/previews\/[a-zA-Z0-9._-]+\.png/) != nil
         else { throw CocoaError(.fileReadNoPermission) }
         // On iOS a missing destination can keep the /var alias even when
         // the container resolves to /private/var. Check each entry beneath

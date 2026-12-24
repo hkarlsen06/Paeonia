@@ -46,8 +46,6 @@ struct PairedHomeView: View {
     /// Turns on the partner's name in notifications. Nil hides the card that offers it.
     var onNamePartnerInNotifications: (() async -> Void)?
     var onOpenWidgetDrawing: () -> Void = {}
-    /// Opens the photo screen from the button on the drawing tile.
-    var onOpenWidgetPhoto: () -> Void = {}
     /// The old question, drawing or memory shown under the daily card. Hidden when there is none.
     var lookBack: LookBackViewModel?
     var onOpenLookBack: (LookBackItem) -> Void = { _ in }
@@ -99,6 +97,8 @@ struct PairedHomeView: View {
     private static let alertTypesSeenOnHome: Set<String> = [
         "widget_updated", "streak_reminder", "streak_save", "story_posted", "date_reminder", "partner_joined",
         "letter_arrived", "relationship_restore",
+        // From a partner on 1.0.2 or earlier. No screen shows the photo, so Home clears its alert.
+        "widget_photo_updated",
     ]
 
     var body: some View {
