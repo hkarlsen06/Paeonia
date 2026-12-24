@@ -633,6 +633,31 @@ describe("pausing location sharing", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("a pause ends on time through its scheduled job and wakes the phone, without the cron", async () => {
+    const { t, p, couple } = await setup();
+    await addDevice(t, couple.first.userId);
+    const preference = await storedPreference(t, couple.coupleId, couple.first.userId);
+    await t.run((ctx) => ctx.db.patch(preference!._id, { updates_while_closed: true }));
+    await choose(p, couple.first, { pause: "2026-06-28T13:00:00.000Z" });
+    await choose(p, couple.first, { pause: PAUSE_END });
+    const runUntil = async (time: string) => {
+      await vi.advanceTimersByTimeAsync(Date.parse(time) - Date.now());
+      await t.finishInProgressScheduledFunctions();
+    };
+
+    // The job of the first, shorter pause leaves the longer one alone.
+    await runUntil("2026-06-28T13:29:59.999Z");
+    expect((await storedPreference(t, couple.coupleId, couple.first.userId))?.paused_until).toBe(PAUSE_END);
+
+    await runUntil(PAUSE_END);
+    expect((await storedPreference(t, couple.coupleId, couple.first.userId))?.paused_until).toBeUndefined();
+    const wake = (await t.run((ctx) => ctx.db.query("notification_outbox").collect())).filter(
+      (outbox) => outbox.kind === "location_pause_ended",
+    );
+    expect(wake).toMatchObject([{ recipient_user_id: couple.first.userId, apns_push_type: "background" }]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("the cron does not wake a phone that only sends while the app is open", async () => {
     const { t, p, couple } = await setup();
     await addDevice(t, couple.first.userId);

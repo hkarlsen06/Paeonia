@@ -129,6 +129,6 @@ crons.interval("expire-data-exports", { hours: 1 }, internal.dataExport.expire_d
 
 export default crons;
 
-// New in Convex: ends a location sharing pause when its time passes, so subscribed queries update, and
-// wakes a phone that sends moves while Paeonia is closed so it shares where it is now. See location.ts.
-crons.interval("resume-paused-location-sharing", { minutes: 1 }, internal.location.resume_paused_location_sharing, {});
+// New in Convex: a safety net. Saving a location sharing pause schedules its end. This ends a pause that
+// has no job, such as one from a restored backup or saved before the jobs existed. See location.ts.
+crons.interval("resume-paused-location-sharing", { minutes: 5 }, internal.location.resume_paused_location_sharing, {});

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import type { Doc } from "./_generated/dataModel";
@@ -78,8 +79,8 @@ async function deleteLatestLocationForUser(ctx: WriterCtx, coupleId: string, use
 
 /**
  * Ends a pause: clears `paused_until` and refreshes the person's own Lock Screen, because the
- * distance comes back there. The partner's Lock Screen kept the last distance all along. The cron
- * and the first location update after the pause's time both call it.
+ * distance comes back there. The partner's Lock Screen kept the last distance all along. The job at
+ * the pause's time and the first location update after it both call it.
  */
 async function endLocationPause(ctx: WriterCtx, preference: Doc<"location_sharing_preferences">): Promise<void> {
   await ctx.db.patch(preference._id, withUpdatedAt({ paused_until: undefined }));
@@ -364,6 +365,10 @@ export const update_location_sharing_preference = mutation({
           });
           row = (await ctx.db.get(id))!;
         }
+        // Ends the pause on time. A save that keeps the same end already has its job.
+        if (pausedUntil !== undefined && pausedUntil !== existing?.paused_until) {
+          await ctx.scheduler.runAt(Date.parse(pausedUntil), internal.location.resume_paused_location_sharing, {});
+        }
         // Turning sharing off removes the position. A pause keeps it, so the partner goes on seeing
         // where the person last was and when, and nothing tells them about the pause.
         if (!isEnabled) {
@@ -434,10 +439,11 @@ export const get_own_location_sharing = query({
 });
 
 /**
- * Cron: ends every pause whose time has passed and, for a phone that sends moves while Paeonia is
+ * Ends every pause whose time has passed and, for a phone that sends moves while Paeonia is
  * closed, wakes it with a silent push so it sends where it is now. Without the push, the partner
- * would see no position until the person next moved a long way. A pause is also ended by the first
- * location update after its time, so a phone that is awake never waits for this run.
+ * would see no position until the person next moved a long way. Saving a pause schedules this for
+ * the pause's end, and a cron catches a pause without a job. It only takes pauses that are over, so
+ * a job left from a changed pause does nothing. The first location update after a pause also ends it.
  */
 export const resume_paused_location_sharing = internalMutation({
   args: {},
