@@ -2,8 +2,11 @@ import SwiftUI
 
 extension View {
     /// The centered alert that asks before deleting the account. Nothing is deleted
-    /// until the person picks the destructive action.
-    func deleteAccountConfirmation(isPresented: Binding<Bool>, onDeleteAccount: @escaping () -> Void) -> some View {
+    /// until the person picks the destructive action. `asksToSaveFirst` is for the You tab, the only
+    /// place where the person can still open what they may want to keep.
+    func deleteAccountConfirmation(
+        isPresented: Binding<Bool>, asksToSaveFirst: Bool = false, onDeleteAccount: @escaping () -> Void
+    ) -> some View {
         alert(Text(.authDeleteAccountConfirmTitle), isPresented: isPresented) {
             Button(role: .destructive, action: onDeleteAccount) {
                 Text(.authDeleteAccountConfirmAction)
@@ -13,7 +16,7 @@ extension View {
                 Text(.authDeleteAccountConfirmCancel)
             }
         } message: {
-            Text(.authDeleteAccountConfirmMessage)
+            Text(asksToSaveFirst ? .authDeleteAccountConfirmMessage : .authDeleteAccountConfirmMessageLocked)
         }
     }
 }
