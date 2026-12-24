@@ -26,7 +26,8 @@ export type ChainName =
   | "pending_upload_expiry"
   | "orphan_asset_sweep"
   | "orphan_blob_sweep"
-  | "view_once_expiry";
+  | "view_once_expiry"
+  | "call_sweep";
 
 /** True while the run that `name` last scheduled has a page waiting or running. */
 export async function chainIsRunning(ctx: WriterCtx, name: ChainName): Promise<boolean> {

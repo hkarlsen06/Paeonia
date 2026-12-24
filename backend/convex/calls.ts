@@ -22,6 +22,7 @@ import { authorizeThreadSend } from "./lib/chatEncryption";
 import { toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
+import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import { fail } from "./lib/errors";
@@ -132,6 +133,7 @@ export const start_call = mutation({
     });
     await ctx.scheduler.runAt(Date.parse(ringExpiresAt), internal.calls.ring_timed_out, { call_id: callId });
     await ctx.scheduler.runAfter(0, internal.push.send_call_ring, { call_id: callId });
+    if (!(await chainIsRunning(ctx, "call_sweep"))) await scheduleCallSweep(ctx);
     return { call_id: callId, outcome: "ringing", devices_version: 1 };
   },
 });
@@ -751,14 +753,28 @@ export const record_call_streak_day = internalMutation({
   },
 });
 
+/** How often `sweep_calls` runs while there is a call. */
+const CALL_SWEEP_MS = 15_000;
+
+/** Schedules the next sweep of the calls. */
+async function scheduleCallSweep(ctx: WriterCtx): Promise<void> {
+  const next = await ctx.scheduler.runAfter(CALL_SWEEP_MS, internal.calls.sweep_calls, { continued: true });
+  await recordChainPage(ctx, "call_sweep", next);
+}
+
 /**
- * The `sweep-calls` cron. Ends a running call that one member sent no heartbeat to for
- * `HEARTBEAT_TIMEOUT_MS` as completed, and one that has run for `MAX_CALL_MS`. Also ends a ringing
- * call past its deadline, in case its scheduled timeout was lost.
+ * Ends a running call that one member sent no heartbeat to for `HEARTBEAT_TIMEOUT_MS` as completed,
+ * and one that has run for `MAX_CALL_MS`. Also ends a ringing call past its deadline, in case its
+ * scheduled timeout was lost.
+ *
+ * `start_call` starts it, and it schedules itself (`continued`) until no call is left. The
+ * `sweep-calls` cron also sweeps, and starts it again when it stopped with a call still there. A
+ * call that starts while the last run finishes is not missed: this run reads the `calls` rows that
+ * `start_call` inserts into, and `start_call` reads this run's job, so one of the two runs again.
  */
 export const sweep_calls = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { continued: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
     const now = nowIso();
     const staleBefore = addMs(now, -HEARTBEAT_TIMEOUT_MS);
     const answeredBefore = addMs(now, -MAX_CALL_MS);
@@ -773,6 +789,9 @@ export const sweep_calls = internalMutation({
     for (const call of await ctx.db.query("calls").withIndex("by_state", (q) => q.eq("state", "ringing")).collect()) {
       if (call.ring_expires_at <= now) await endCall(ctx, call, "timed_out");
     }
+    if ((await ctx.db.query("calls").first()) === null) return null;
+    // A continued run is itself the job that `chainIsRunning` looks up, so it must not ask.
+    if (args.continued || !(await chainIsRunning(ctx, "call_sweep"))) await scheduleCallSweep(ctx);
     return null;
   },
 });

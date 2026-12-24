@@ -19,9 +19,10 @@ crons.interval("send-due-game-turn-reminders", { minutes: 15 }, internal.gameHoo
 // dropped the scheduled one. See liveActivities.ts.
 crons.interval("check-game-activities", { minutes: 5 }, internal.liveActivities.check_game_activities, {});
 
-// New in Convex: ends a running call that lost one member's heartbeat for 60 seconds, and a ringing
-// call whose scheduled timeout was lost. See calls.ts.
-crons.interval("sweep-calls", { seconds: 15 }, internal.calls.sweep_calls, {});
+// New in Convex: ends a running call that lost one member's heartbeat for 90 seconds, and a ringing
+// call whose scheduled timeout was lost. A started call schedules the sweep every 15 seconds until no
+// call is left, so this only starts it again after a restore, a deploy or a failed run. See calls.ts.
+crons.interval("sweep-calls", { minutes: 5 }, internal.calls.sweep_calls, {});
 
 // pg_cron 'paeonia-push-notification-drain'. Queuing a push schedules the drain itself
 // (lib/pushDrain.ts), so this only starts one again after a drain died. See push.ts.

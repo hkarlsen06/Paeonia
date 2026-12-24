@@ -857,6 +857,52 @@ describe("call states", () => {
     expect(row.call?.duration_seconds).toBeGreaterThanOrEqual(136);
   });
 
+  test("started calls share one chain of sweeps, which ends them when their heartbeats stop and then stops itself", async () => {
+    const { t, couple } = await setup();
+    const other = await createCouple(t);
+    const waitingSweeps = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+          (job) => job.name.includes("sweep_calls") && job.state.kind === "pending",
+        ),
+      );
+    const pass = async (seconds: number) => {
+      for (let passed = 0; passed < seconds; passed += 5) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        await t.finishInProgressScheduledFunctions();
+      }
+    };
+    const answer = (user: TestCouple["second"], callId: string) =>
+      user.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
+    const first = await call(couple);
+    const [sweep, ...others] = await waitingSweeps();
+    expect(others).toEqual([]);
+    expect(sweep.scheduledTime).toBeGreaterThanOrEqual(START + 15_000);
+    await couple.second.as.mutation(api.calls.ring_reached, { p_call_id: first, p_device_id: newUuid() });
+    await pass(5);
+    await answer(couple.second, first);
+    const second = await call(other);
+    await other.second.as.mutation(api.calls.ring_reached, { p_call_id: second, p_device_id: newUuid() });
+    expect(await waitingSweeps()).toHaveLength(1);
+    await pass(15);
+    await answer(other.second, second);
+
+    // Nobody beats. The first call goes stale at 95 seconds and the second at 110, and sweeps run at 105 and 120.
+    await pass(80);
+    expect(await liveCalls(t)).toHaveLength(2);
+    await pass(10);
+    expect(await liveCalls(t)).toMatchObject([{ id: second }]);
+    expect(await waitingSweeps()).toHaveLength(1);
+    await pass(15);
+    expect(await liveCalls(t)).toEqual([]);
+    expect((await callRows(t)).map((row) => row.call?.outcome)).toEqual(["completed", "completed"]);
+    expect(await waitingSweeps()).toEqual([]);
+
+    // The next call starts a new chain.
+    await call(couple);
+    expect(await waitingSweeps()).toHaveLength(1);
+  });
+
   test("the sweep ends a call 12 hours after the answer as completed, though both phones still beat", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);
@@ -1321,6 +1367,8 @@ describe("call streak", () => {
     });
 
     // Keep heartbeats fresh across midnight (22:00:00Z) until 22:01:00Z (00:01 Oslo on 2026-10-11).
+    await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+    await couple.second.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
     for (let step = 0; step < 5; step += 1) {
       await vi.advanceTimersByTimeAsync(60_000);
       await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
@@ -1353,7 +1401,8 @@ describe("call streak", () => {
     const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
     await addDevice(t, couple.first.userId, { timeZone: "UTC" });
     await addDevice(t, couple.second.userId, { timeZone: "UTC" });
-    vi.setSystemTime(new Date("2026-10-10T23:55:00.000Z"));
+    // The sweep then runs at 00:00:52Z and 00:01:07Z, on either side of the next day's job at 00:01Z.
+    vi.setSystemTime(new Date("2026-10-10T23:55:52.000Z"));
 
     const callId = await call(couple);
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
@@ -1361,9 +1410,16 @@ describe("call streak", () => {
     await t.finishInProgressScheduledFunctions();
     expect(await callEvents(t)).toHaveLength(2);
 
-    // No more heartbeats: by 00:01Z the heartbeats are stale.
-    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    // The last heartbeats come at 23:59:25Z, so they go stale at 00:00:55Z, between that sweep and the job.
+    for (const seconds of [0, 60, 60, 33]) {
+      await vi.advanceTimersByTimeAsync(seconds * 1000);
+      await t.finishInProgressScheduledFunctions();
+      await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+      await couple.second.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
+    }
+    await vi.advanceTimersByTimeAsync(97_000);
     await t.finishInProgressScheduledFunctions();
+    expect(await liveCalls(t)).toHaveLength(1);
     expect(await callEvents(t)).toHaveLength(2);
     expect((await couple.first.as.query(api.streaks.get_couple_streak, {}))[0].current_count).toBe(1);
   });
