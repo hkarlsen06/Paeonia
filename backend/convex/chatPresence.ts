@@ -83,8 +83,11 @@ export const set_chat_open = mutation({
   },
 });
 
-/** How many messages `mark_thread_read` checks before it writes the mark anyway. */
-const OWN_MESSAGE_LOOKBACK = 20;
+/**
+ * How many messages `mark_thread_read` checks before it writes the mark anyway. Every message in a
+ * run of the caller's own reads the ones since the mark again, so a long run moves the mark along.
+ */
+const OWN_MESSAGE_LOOKBACK = 6;
 
 /**
  * Records that the caller has read the thread up to `p_message_id`. The mark only moves
