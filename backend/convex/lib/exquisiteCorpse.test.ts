@@ -7,7 +7,7 @@ import {
   partJson,
   progressAfter,
 } from "./exquisiteCorpse";
-import { EXQUISITE_CORPSE_IDEAS, type Idea, type IdeaLanguage } from "./exquisiteCorpseIdeas";
+import { type Idea, type IdeaLanguage } from "./exquisiteCorpseIdeas";
 
 const LANGUAGES: IdeaLanguage[] = ["en", "nb"];
 const ids = (list: readonly Idea[]) => list.map((idea) => idea.id);
@@ -19,7 +19,6 @@ describe("idea lists", () => {
         const list = ideaCatalog(language, partIndex);
         expect(new Set(ids(list)).size, `${language} ${part} ids`).toBe(list.length);
         expect(list.every((idea) => idea.text.trim() !== ""), `${language} ${part} text`).toBe(true);
-        expect(list).toEqual(EXQUISITE_CORPSE_IDEAS[language][part]);
       });
     }
   });

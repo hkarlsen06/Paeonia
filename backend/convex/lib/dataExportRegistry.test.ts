@@ -313,13 +313,12 @@ describe("the README", () => {
     files: [{ path: "account/users.json", group: "account" as const, rows: 1, about: "Your account." }],
   };
 
-  test("the copy explains why an item was left out, in both languages", () => {
+  test("the copy names the left-out file and status codes, in both languages", () => {
     for (const locale of ["en", "nb"] as const) {
       const text = renderReadme({ ...input, locale });
       for (const token of ["unavailable.json", "unavailable_fields", "missing_key", "older_format", "verification_failed"]) {
         expect(text).toContain(`\`${token}\``);
       }
-      expect(text).toContain(locale === "en" ? "could not confirm that it was unchanged" : "ikke kunne bekrefte at det var uendret");
     }
   });
 

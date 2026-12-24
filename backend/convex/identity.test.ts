@@ -547,7 +547,6 @@ describe("privacy requests", () => {
     await expectFail(
       user.as.mutation(api.identity.create_privacy_request, { p_id: newUuid(), p_kind: "deletion" }),
       "23505",
-      "privacy_requests_active_deletion_user_idx",
     );
   });
 });

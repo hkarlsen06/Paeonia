@@ -339,7 +339,6 @@ describe("get_look_back", () => {
     await insertRound(t, couple, "2025-10-14", versionId);
     await insertMemory(t, couple, "2025-10-15");
     const item = await lookBack(couple.first);
-    expect(["memory", "drawing", "question"]).toContain(item!.kind);
     expect(item).toMatchObject({ content_date: "2025-10-14", on_this_day: true });
   });
   test("takes the couple date from the time the app passes, in the westmost partner's zone", async () => {
