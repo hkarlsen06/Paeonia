@@ -433,13 +433,6 @@ nonisolated private struct UpdateProviderProfilePhotoRequest: Encodable {
     }
 }
 
-extension String {
-    nonisolated var trimmedNonEmpty: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-}
-
 nonisolated struct MarkMediaForDeletionRequest: Encodable {
     let mediaAssetID: UUID
 

@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Runs pure-logic test suites on the Mac, with no app build and no simulator.
+
+  scripts/logic-test <Suite>...    those suites, such as LudoRulesTests
+  scripts/logic-test               every suite whose source changed from main, or whose app files did
+  scripts/logic-test --all         every suite that can run on the Mac
+  scripts/logic-test --list        name them, without running anything
+
+A suite can run here when its file, and every app file it reaches, imports only
+frameworks the Mac has and nothing from UIKit or a package. The script works that
+out from the sources on each run, so there is no list to keep up to date: it
+follows each type a file names to the file that declares it. It then compiles
+only those files, where they are, as a module named PaeoniaApp, so a test keeps
+its `@testable import PaeoniaApp` and also runs in the app through
+scripts/xcode-test-agent.sh.
+
+A Mac has no file protection and another keychain, so a suite about those proves
+nothing here. Run it with scripts/xcode-test-agent.sh, and the suites you changed
+once more there before a release.
+
+Exits 0 when every test passed, 1 when one failed or did not compile, 2 when a
+named suite needs the app.
+"""
+
+import collections
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
+IOS = ROOT / "ios"
+APP = ("PaeoniaApp", "PaeoniaShared", "PaeoniaNotificationShared", "PaeoniaSiriShared", "PaeoniaWidget")
+TESTS = "PaeoniaAppTests"
+MODULE = "PaeoniaApp"
+PAIRING = IOS / "PairingCrypto"
+CATALOG = IOS / "PaeoniaApp/Resources/Localization/Localizable.xcstrings"
+# The generated package holds links to the sources and the build products, one per worktree.
+PACKAGE = Path.home() / "Library/Caches/paeonia-logic-tests" / hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
+ON_THE_MAC = {
+    "Accelerate", "AVFoundation", "AuthenticationServices", "Combine", "CommonCrypto", "Compression", "CoreGraphics",
+    "CoreImage", "CoreLocation", "CoreMedia", "CoreText", "CoreVideo", "CryptoKit", "Darwin", "Foundation", "ImageIO",
+    "LocalAuthentication", "NaturalLanguage", "Network", "OSLog", "Observation", "SQLite3", "Security", "StoreKit",
+    "SwiftData", "Synchronization", "Testing", "UniformTypeIdentifiers", "UserNotifications", "XCTest", "os", "simd", "zlib",
+    "PaeoniaCPace",  # the repo holds a Mac build of it
+}
+# Single tests that read a file from the app's bundle, which no run here has.
+NEEDS_BUNDLE = ["DrawGuessProtectionTests/theDrawersOfferComesFromTheBundledCatalogAndTheirSealedHistory"]
+# A member of one of Apple's types is looked for by name alone when at most this many files offer it.
+RARE = 3
+# How often to add what the compiler could not find and compile again.
+ROUNDS = 5
+IMPORT = re.compile(r"^\s*(?:@\w+ )?(?:public |internal |private )?import (?:struct |class |enum |func )?(\w+)", re.M)
+DECLARATION = re.compile(
+    r"^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:public|internal|nonisolated|final|indirect|package)\s+)*"
+    r"(?:struct|class|enum|actor|protocol|typealias)\s+(\w+)", re.M)
+EXTENSION = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:public|internal|nonisolated)\s+)*extension\s+(\w+)", re.M)
+# An extension that other files can use, up to the brace that closes it, and the members directly inside.
+APPLE_EXTENSION = re.compile(r"^(?:(?:public|internal|nonisolated)\s+)*extension\s+(\w+)[^\n]*\{\n(.*?)^\}", re.M | re.S)
+ADDED = re.compile(r"^    (?:@\w+\s+)*(?:(?:public|internal|nonisolated|static|mutating)\s+)*(?:func|var|let)\s+(\w+)", re.M)
+MEMBER = re.compile(r"\b(?:func|var|let|case|typealias|struct|enum|class|protocol)\s+`?(\w+)|\b(init)\b")
+GLOBAL = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:public|internal|nonisolated)\s+)*(?:func|var|let)\s+(\w+)", re.M)
+SUITE = re.compile(r"^(?:@\w+(?:\([^\n]*\))?\s+)*(?:(?:final|nonisolated)\s+)*(?:struct|class|enum|actor)\s+(\w+)", re.M)
+
+
+class Sources:
+    """The app's and the tests' Swift files, and which file needs which."""
+
+    def __init__(self):
+        self.text = {}
+        project = (IOS / "Paeonia.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+        # The project lists the few widget files that the app leaves out.
+        left_out = re.search(r'folder in "PaeoniaApp" target \*/ = \{[^}]*?membershipExceptions = \(([^)]*)\);\s*target = [^;]*;\s*\};',
+                             project[project.index('Exceptions for "PaeoniaWidget" folder in "PaeoniaApp" target */ = {'):])
+        left_out = {IOS / "PaeoniaWidget" / name for name in re.findall(r'[\w/.+-]+\.swift', left_out[1])}
+        for folder in (*APP, TESTS):
+            for path in set((IOS / folder).rglob("*.swift")) - left_out:
+                self.text[path] = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        self.declared = collections.defaultdict(set)
+        # Which files extend which types, and every member an extension or a global declaration adds.
+        self.extends = collections.defaultdict(set)
+        self.offers = collections.defaultdict(set)
+        # The members it adds to a type of Apple's, which nothing but that file explains.
+        self.adds = collections.defaultdict(set)
+        for path, text in self.text.items():
+            for name in DECLARATION.findall(text):
+                # The app's own struct shares its name with the module.
+                if name != MODULE:
+                    self.declared[name].add(path)
+            self.extends[path] = set(EXTENSION.findall(text))
+            members = {name or other for name, other in MEMBER.findall(text)} if self.extends[path] else set()
+            for name in members | set(GLOBAL.findall(text)):
+                self.offers[name].add(path)
+        for path, text in self.text.items():
+            for kind, body in APPLE_EXTENSION.findall(text):
+                if kind not in self.declared:
+                    for name in ADDED.findall(body):
+                        self.adds[name].add(path)
+        self.portable = {path for path, text in self.text.items() if set(IMPORT.findall(text)) - {MODULE} <= ON_THE_MAC}
+        self.needs = {}
+        self.closures = {}
+        self.joins = {}
+        self.lacks = {}
+        self.words = {}
+
+    def is_test(self, path):
+        return path.is_relative_to(IOS / TESTS)
+
+    def needed_by(self, path):
+        if path not in self.needs:
+            names = set(re.findall(r"(?<![.\w])[A-Z]\w+", self.text[path])) & self.declared.keys()
+            found = set().union(*(self.declared[name] for name in names)) if names else set()
+            # App code never reaches a test, so a name a test also declares is not the test's.
+            self.needs[path] = {other for other in found if self.is_test(path) or not self.is_test(other)} - {path}
+        return self.needs[path]
+
+    def closure(self, path):
+        """The files that declare every type this one names, and theirs. The second value is the first of them
+        that the Mac cannot compile, if there is one."""
+        if path not in self.closures:
+            seen, line, blocker = {path}, [path], None
+            while line and not blocker:
+                current = line.pop()
+                if current not in self.portable:
+                    blocker = current
+                    break
+                fresh = self.needed_by(current) - seen
+                seen |= fresh
+                line += fresh
+            self.closures[path] = seen, blocker
+        return self.closures[path]
+
+    def names(self, path):
+        if path not in self.words:
+            self.words[path] = set(re.findall(r"\b[a-zA-Z]\w+", self.text[path]))
+        return self.words[path]
+
+    def reached(self, path):
+        """Every file that compiling this one takes, and the first one the Mac cannot compile.
+
+        A type name leads to one file, so all of those are needed. A member such as `title` can come from many
+        extensions, so an extension joins when a file here uses its member and names the type it extends."""
+        files, blocker = self.closure(path)
+        if blocker:
+            return files, blocker
+        files, line = set(files), list(files)
+        while line:
+            current = line.pop()
+            if blocker := self.out_of_reach(current):
+                return files, blocker
+            fresh = self.joined_by(current) - files
+            files |= fresh
+            line += fresh
+        return files, None
+
+    def out_of_reach(self, current):
+        """The file that adds a member this one uses to one of Apple's types, when the Mac cannot compile it."""
+        if current not in self.lacks:
+            self.lacks[current] = None
+            for name in set(re.findall(r"(?<=\.)[a-z]\w+", self.text[current])) & self.adds.keys():
+                offers = {other for other in self.adds[name] if self.is_test(current) or not self.is_test(other)}
+                if 0 < len(offers) == len(self.offers[name]) and all(self.closure(other)[1] for other in offers):
+                    self.lacks[current] = min(offers)
+        return self.lacks[current]
+
+    def joined_by(self, current):
+        """The files that extend or add what this one uses, each with every file it needs."""
+        if current not in self.joins:
+            names, found = self.names(current), set()
+            for name in names & self.offers.keys():
+                for other in self.offers[name] - found:
+                    kinds = self.extends[other]
+                    apples = kinds and not kinds & self.declared.keys()
+                    if (not kinds or kinds & names or (apples and len(self.offers[name]) <= RARE)) and self.may_join(other, current):
+                        found |= self.closure(other)[0]
+            self.joins[current] = found
+        return self.joins[current]
+
+    def may_join(self, other, current):
+        return (self.is_test(current) or not self.is_test(other)) and self.closure(other)[1] is None
+
+    def missing(self, log, files):
+        """The files that add the members and names the compiler did not find."""
+        found = set()
+        for kind, name in re.findall(r"(?:type '([^']+)'(?: \(aka '[^']+'\))? has no member|cannot find(?: type)?) '(\w+)'", log):
+            offers = (self.offers[name] | self.declared.get(name, set())) - files
+            kind = re.sub(r"<.*|\.Type$", "", kind).split(".")[-1]
+            for other in {other for other in offers if kind in self.extends[other]} or offers:
+                if not self.is_test(other) and self.closure(other)[1] is None:
+                    found |= self.closure(other)[0]
+        return found - files
+
+    def suites(self):
+        for path, text in self.text.items():
+            if self.is_test(path) and re.search(r"@Test\b|\bfunc test\w*\(", text):
+                # A file can also hold helpers, so only a type with a test in its own body is a suite.
+                starts = sorted([match for pattern in (SUITE, EXTENSION) for match in pattern.finditer(text)],
+                                key=lambda match: match.start())
+                for match, following in zip(starts, [*(match.start() for match in starts[1:]), len(text)]):
+                    if re.search(r"@Test\b|\bfunc test\w*\(", text[match.start():following]):
+                        yield match[1], path
+
+
+def changed():
+    def git(*arguments):
+        return subprocess.run(["git", "-C", str(ROOT), "-c", "core.quotepath=off", *arguments],
+                              capture_output=True, text=True).stdout.splitlines()
+
+    base = (git("merge-base", "HEAD", "main") or ["HEAD"])[0]
+    names = git("diff", "--name-only", base, "--", "ios") + git("ls-files", "--others", "--exclude-standard", "--", "ios")
+    return {ROOT / name for name in names if name.endswith(".swift")}
+
+
+def link(folder, files):
+    """Makes the folder hold one link per file, and leaves the links that are right alone."""
+    folder.mkdir(parents=True, exist_ok=True)
+    wanted = {str(path.relative_to(IOS)).replace("/", "__") if path.is_relative_to(IOS) else path.name: path for path in files}
+    for entry in folder.iterdir():
+        if entry.name not in wanted or not entry.is_symlink() or entry.readlink() != wanted[entry.name]:
+            entry.unlink()
+    for name, path in wanted.items():
+        if not (folder / name).is_symlink():
+            (folder / name).symlink_to(path)
+
+
+MANIFEST = """// swift-tools-version: 6.2
+import PackageDescription
+let shared: [SwiftSetting] = [
+    .enableUpcomingFeature("MemberImportVisibility"),
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    .enableUpcomingFeature("InferIsolatedConformances"),
+    .enableUpcomingFeature("GlobalActorIsolatedTypesUsability"),
+    .enableUpcomingFeature("InferSendableFromCaptures"),
+    .enableUpcomingFeature("DisableOutwardActorInference"),
+]
+let package = Package(
+    name: "LogicTests",
+    platforms: [.macOS("27.0")],
+    targets: [
+        .target(name: "PaeoniaApp", swiftSettings: shared + [.defaultIsolation(MainActor.self)]),
+        .testTarget(name: "PaeoniaAppTests", dependencies: ["PaeoniaApp"], swiftSettings: shared),
+    ]
+)
+"""
+
+
+def string_symbols():
+    """The String Catalog symbols, such as `.ludoName`, that Xcode generates in an app build. Without the app's
+    bundle a symbol reads as its key, so a suite about the words themselves needs the app."""
+    symbols = PACKAGE / "Symbols/GeneratedStringSymbols_Localizable.swift"
+    if not symbols.exists() or symbols.stat().st_mtime < CATALOG.stat().st_mtime:
+        symbols.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["/usr/bin/xcrun", "xcstringstool", "generate-symbols", "--language", "swift",
+                        "--output-directory", str(symbols.parent), str(CATALOG)], check=True, stdout=subprocess.DEVNULL)
+        # A package would look for the catalog among its own resources, and this one has none.
+        symbols.write_text(symbols.read_text(encoding="utf-8").replace("#if SWIFT_PACKAGE", "#if false"), encoding="utf-8")
+    return symbols
+
+
+def swift():
+    """The compile holds few, plain files and no package, so it takes one of the slots for heavy work instead of
+    waiting in line with the app builds, which the `swift` on PATH would do."""
+    toolchain = subprocess.run(["/usr/bin/xcrun", "--find", "swift"], capture_output=True, text=True, check=True).stdout.strip()
+    queue = ["ios-agent", "heavy", "logic-test", "--"] if shutil.which("ios-agent") else []
+    return [*queue, toolchain]
+
+
+def write_package(files):
+    app = {path for path in files if not path.is_relative_to(IOS / TESTS)}
+    if any("LocalizedStringResource" in path.read_text(encoding="utf-8") for path in app):
+        app.add(string_symbols())
+    link(PACKAGE / "Sources" / MODULE, app)
+    link(PACKAGE / "Tests" / TESTS, {path for path in files if path.is_relative_to(IOS / TESTS)})
+    manifest = PACKAGE / "Package.swift"
+    if not manifest.exists() or manifest.read_text() != MANIFEST:
+        manifest.write_text(MANIFEST)
+
+
+def run(sources, files, names):
+    common = ["--package-path", str(PACKAGE), "--jobs", "4", "-Xswiftc", f"-I{PAIRING}/include", "-Xlinker", f"-L{PAIRING}/macosx"]
+    for _ in range(ROUNDS):
+        write_package(files)
+        built = subprocess.run([*swift(), "build", *common, "--build-tests"], cwd=PACKAGE, capture_output=True, text=True)
+        log = re.sub(r"\x1b\[[\d;]*m", "", built.stdout + built.stderr)
+        more = sources.missing(log, files) if built.returncode else set()
+        if not more:
+            break
+        files = files | more
+    if built.returncode:
+        errors = list(dict.fromkeys(line for line in log.splitlines() if re.match(r"\S.*error:", line)))
+        print("\n".join(errors[:40]) or log[-4000:])
+        print("logic-test: did not compile on the Mac. If the error is not yours, a suite here needs the app: "
+              "run it with scripts/xcode-test-agent.sh")
+        return 1
+    command = [*swift(), "test", *common, "--skip-build", "--quiet"]
+    for name in names:
+        command += ["--filter", rf"^{TESTS}\.{name}(/|$)"]
+    for test in NEEDS_BUNDLE:
+        if test.split("/")[0] in names:
+            print(f"logic-test: skipping {test}, which needs the app's bundle", flush=True)
+            command += ["--skip", rf"^{TESTS}\.{test}(\(|$)"]
+    return subprocess.run(command, cwd=PACKAGE).returncode
+
+
+def main():
+    arguments = sys.argv[1:]
+    if {"-h", "--help"} & set(arguments):
+        print(__doc__.strip())
+        return 0
+    everything = bool({"--all", "--list"} & set(arguments))
+    wanted = [argument for argument in arguments if not argument.startswith("-")]
+    sources = Sources()
+    suites = collections.defaultdict(set)
+    for name, path in sources.suites():
+        suites[name].add(path)
+    reach = {}
+
+    def suite_files(name):
+        if name not in reach:
+            files, blocker = set(), None
+            for path in suites[name]:
+                found, blocker = sources.reached(path)
+                if blocker:
+                    break
+                files |= found
+            reach[name] = (files, blocker)
+        return reach[name]
+
+    if everything:
+        wanted = sorted(name for name in suites if suite_files(name)[1] is None)
+        if "--list" in arguments:
+            print("\n".join(wanted))
+            return 0
+    elif not wanted:
+        edited = changed()
+        wanted = sorted(name for name in suites if suite_files(name)[1] is None and suite_files(name)[0] & edited)
+        if not wanted:
+            print("logic-test: no suite that runs on the Mac covers the files this worktree changed")
+            return 0
+    blocked = False
+    for name in wanted:
+        if name not in suites:
+            print(f"logic-test: no test suite is named {name}", file=sys.stderr)
+            blocked = True
+        elif suite_files(name)[1]:
+            print(f"logic-test: {name} needs the app, because it reaches {suite_files(name)[1].relative_to(ROOT)}. "
+                  f"Run scripts/xcode-test-agent.sh -only-testing:{TESTS}/{name}", file=sys.stderr)
+            blocked = True
+    if blocked:
+        return 2
+    files = set().union(*(suite_files(name)[0] for name in wanted))
+    print(f"logic-test: {len(wanted)} suites, {len(files)} files", flush=True)
+    return 1 if run(sources, files, wanted) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
