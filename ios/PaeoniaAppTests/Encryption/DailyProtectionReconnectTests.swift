@@ -3,8 +3,44 @@ import Synchronization
 import Testing
 @testable import PaeoniaApp
 
+// One transport serves both tests.
+@Suite(.serialized)
 nonisolated struct DailyProtectionReconnectTests {
     typealias Row = [String: Any]
+
+    @Test func anAnswerThisPhoneSavedOverIsNeverShared() async throws {
+        let (owner, _) = try EncryptionFixture.makePair()
+        let expected = try owner.requireIdentity()
+        let version = UUID()
+        let replaced = UUID()
+        let personal = try owner.sealText("The first wording", for: ContentBinding(
+            "first_day_answer", object: version.encryptionID, revision: replaced.encryptionID, audience: .personal
+        ))
+        let gift: Row = [
+            "couple_id": try #require(expected.coupleID).uuidString,
+            "partner_user_id": try #require(expected.partnerID).uuidString,
+            "question_version_id": version.uuidString, "answer_revision": replaced.uuidString,
+            "answer_id": UUID().uuidString, "instance_id": UUID().uuidString, "answer_text": personal,
+        ]
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [GiftTransport.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let client = PaeoniaConvexClient(
+            deploymentURL: try #require(URL(string: "https://gift.test")), session: session, encryption: owner,
+            tokenProvider: { "test" }
+        )
+        GiftTransport.reset(pending: try JSONSerialization.data(withJSONObject: ["status": "success", "value": gift]))
+        defer { GiftTransport.reset(pending: nil) }
+
+        // The envelope is this person's own and opens. Only this phone knows a later save replaced it.
+        await #expect(throws: ContentProtectionError.wrongContext) {
+            try await client.grantFirstDayAnswer(replaced: { owner in owner == expected.userID ? [replaced] : [] })
+        }
+        #expect(try GiftTransport.messages().compactMap { $0["path"] as? String } == [
+            "firstDay:get_pending_first_day_answer",
+        ])
+    }
 
     @Test func aReconnectPublishesOnlyThePersonalAnswerRewrappedForTheVerifiedPair() async throws {
         let (owner, partner) = try EncryptionFixture.makePair()

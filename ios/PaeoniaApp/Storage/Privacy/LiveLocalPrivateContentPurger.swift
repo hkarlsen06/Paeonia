@@ -193,6 +193,7 @@ extension LiveLocalPrivateContentPurger {
             AppLockModel.shared.reset()
             // First day text belongs to no couple, so only sign-out clears it.
             UserDefaultsFirstDayAnswerDraftStore.shared.clearAll(for: ownerUserID)
+            UserDefaultsFirstDayAnswerDraftStore.shared.forgetSaved(for: ownerUserID)
         }
     }
 

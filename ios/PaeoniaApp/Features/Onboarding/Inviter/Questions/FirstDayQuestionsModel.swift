@@ -97,17 +97,19 @@ final class FirstDayQuestionsModel: Identifiable {
             isSaving = true
             saveFailure = nil
             defer { isSaving = false }
+            let operation = operationProvider.makeOperation()
             do {
                 try await gateway.saveAnswer(
                     ownerID: ownerUserID,
                     questionVersionID: question.questionVersionID,
                     text: answer,
-                    operation: operationProvider.makeOperation()
+                    operation: operation
                 )
             } catch {
                 saveFailure = PaeoniaFailure(error)
                 return false
             }
+            draftStore.noteSaved(revision: operation.id, userID: ownerUserID)
             question.answerText = answer
             draftStore.clearText(for: question.questionVersionID, userID: ownerUserID)
         }

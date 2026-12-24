@@ -58,6 +58,45 @@ final class UserDefaultsFirstDayAnswerDraftStore {
         try? defaults.setPrivateData(JSONEncoder().encode(values), forKey: key(for: userID))
     }
 
+    // MARK: Saved answers this phone has replaced
+
+    private struct Saved: Codable {
+        var latest: UUID
+        var replaced: Set<UUID> = []
+    }
+
+    private func savedKey(for userID: UUID) -> String {
+        "paeonia.firstDay.savedRevisions.\(userID.uuidString)"
+    }
+
+    private func saved(for userID: UUID) -> Saved? {
+        guard let data = try? defaults.privateData(forKey: savedKey(for: userID)) else { return nil }
+        return try? JSONDecoder().decode(Saved.self, from: data)
+    }
+
+    /// Call once the server has taken a save. The save before it on this phone counts as
+    /// replaced from then on, so the service cannot hand that one to the partner instead.
+    func noteSaved(revision: UUID, userID: UUID) {
+        var record = saved(for: userID) ?? Saved(latest: revision)
+        if record.latest != revision {
+            record.replaced.insert(record.latest)
+            record.latest = revision
+        }
+        record.replaced.remove(revision)
+        try? defaults.setPrivateData(JSONEncoder().encode(record), forKey: savedKey(for: userID))
+    }
+
+    /// Saves this phone knows it replaced. A save from another phone is not in it.
+    func replacedRevisions(for userID: UUID) -> Set<UUID> {
+        saved(for: userID)?.replaced ?? []
+    }
+
+    /// Sign-out only. `clearAll` runs when a daily screen adopts the typed text, which can be
+    /// before the saved answer has reached the partner.
+    func forgetSaved(for userID: UUID) {
+        defaults.removeObject(forKey: savedKey(for: userID))
+    }
+
     /// Returns the text and removes it, so it is used once.
     func takeText(for questionVersionID: UUID, userID: UUID) -> String? {
         guard let text = texts(for: userID)[questionVersionID] else {

@@ -98,6 +98,35 @@ struct FirstDayQuestionsModelTests {
         #expect(model.question.answerText == nil)
     }
 
+    @Test func aSaveMarksOnlyTheSaveItReplaced() async throws {
+        let store = UserDefaultsFirstDayAnswerDraftStore(defaults: try firstDayTestDefaults())
+        let operations = NumberedOperationProvider()
+        func save(_ text: String, through gateway: FirstDayGatewaySpy = FirstDayGatewaySpy()) async -> Bool {
+            let model = FirstDayQuestionsModel(
+                question: firstDayQuestion(),
+                ownerUserID: firstDayUUID(100),
+                gateway: gateway,
+                operationProvider: operations,
+                draftStore: store,
+                preferences: nil
+            )
+            model.text = text
+            return await model.continueFromQuestion()
+        }
+
+        #expect(await save("First"))
+        #expect(store.replacedRevisions(for: firstDayUUID(100)).isEmpty)
+        #expect(await save("Second"))
+        let offline = FirstDayGatewaySpy()
+        await offline.fail("answer")
+        #expect(await save("Third", through: offline) == false)
+
+        // The third save never arrived, so the second is still the answer to share.
+        #expect(store.replacedRevisions(for: firstDayUUID(100)) == [firstDayUUID(201)])
+        store.forgetSaved(for: firstDayUUID(100))
+        #expect(store.replacedRevisions(for: firstDayUUID(100)).isEmpty)
+    }
+
     @Test func typedTextSurvivesReopening() throws {
         let defaults = try firstDayTestDefaults()
         let store = UserDefaultsFirstDayAnswerDraftStore(defaults: defaults)
@@ -244,5 +273,15 @@ struct FirstDayStartedOnTests {
         await #expect(throws: URLError.self) {
             _ = try await handler.send(try snapshot(startedOn: "2024-02-29"), context: context)
         }
+    }
+}
+
+/// Hands out operations 201, 202, 203 and so on.
+private final class NumberedOperationProvider: SyncClientOperationProviding {
+    private var next = 201
+
+    func makeOperation() -> SyncClientOperation {
+        defer { next += 1 }
+        return SyncClientOperation(id: firstDayUUID(next), clientID: firstDayUUID(200), clientSequence: Int64(next))
     }
 }

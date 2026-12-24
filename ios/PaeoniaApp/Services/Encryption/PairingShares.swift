@@ -11,7 +11,11 @@ enum PairingShares {
         let steps: [() async throws -> Void] = [
             { try await client.shareProfileNameIfNeeded() },
             { try await client.rewrapPrePairMedia() },
-            { try await client.grantFirstDayAnswer() },
+            {
+                try await client.grantFirstDayAnswer(
+                    replaced: { UserDefaultsFirstDayAnswerDraftStore.shared.replacedRevisions(for: $0) }
+                )
+            },
             { _ = try await LiveBoardGamesGateway(client: client).shareMarkDrawnBeforePairing() },
         ]
         var failed = false
