@@ -25,8 +25,9 @@ crons.interval("check-game-activities", { minutes: 5 }, internal.liveActivities.
 crons.interval("sweep-calls", { minutes: 5 }, internal.calls.sweep_calls, {});
 
 // pg_cron 'paeonia-push-notification-drain'. Queuing a push schedules the drain itself
-// (lib/pushDrain.ts), so this only starts one again after a drain died. See push.ts.
-crons.interval("revive-push-drain", { minutes: 1 }, internal.pushQueue.revive_push_drain, {});
+// (lib/pushDrain.ts), so this only starts one again after a drain died. When nobody queues another
+// push first, the pushes left behind wait up to five minutes for it. See push.ts.
+crons.interval("revive-push-drain", { minutes: 5 }, internal.pushQueue.revive_push_drain, {});
 
 // New in Convex: replaces operator runs of claim_report_snapshot_storage_deletes
 // and purge_deleted_report_snapshots. Snapshots expire 180 days after the first moderation action.
