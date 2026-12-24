@@ -19,6 +19,7 @@ struct WaitingLetterWritingView: View {
     @ScaledMetric(relativeTo: .body) private var envelopeWidth: CGFloat = 190
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     nonisolated private static let page = "waitingLetter.page"
     private static let envelopeID = "waitingLetter.envelope"
@@ -26,35 +27,26 @@ struct WaitingLetterWritingView: View {
     /// The slips in the envelope. One on its way there is not in it yet.
     private var slips: Int { letter.sentenceCount - (flight == nil ? 0 : 1) }
     private var showsFull: Bool { letter.isFull && flight == nil }
+    /// A pinned button at the largest text sizes would cover the words.
+    private var scrollsButton: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
 
     var body: some View {
         ScrollViewReader { scroll in
             PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth, fillsHeight: true) {
-                VStack(spacing: PaeoniaSpacing.space20) {
-                    closeButton
-                    header
-                    if !showsFull {
-                        writing
+                page { putInEnvelope(scroll) }
+                    .coordinateSpace(.named(Self.page))
+                    .overlay(alignment: .topLeading) {
+                        if let flight {
+                            WaitingLetterFlyingPaper(flight: flight, fold: fold, travel: travel)
+                                // The slip that falls from here takes its place in the same frame.
+                                .transition(.identity)
+                        }
                     }
-                    Spacer(minLength: PaeoniaSpacing.space4)
-                    envelope
-                }
-                .padding(.vertical, PaeoniaSpacing.space8)
-                .coordinateSpace(.named(Self.page))
-                .overlay(alignment: .topLeading) {
-                    if let flight {
-                        WaitingLetterFlyingPaper(flight: flight, fold: fold, travel: travel)
-                            // The slip that falls from here takes its place in the same frame.
-                            .transition(.identity)
-                    }
-                }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            // Rides above the keyboard, so the envelope is in reach while typing.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                primaryButton { putInEnvelope(scroll) }
-                    .paeoniaBannerBottomEdge()
+                if !scrollsButton { pinnedButton { putInEnvelope(scroll) } }
             }
         }
         .background { PaeoniaGlowBackground() }
@@ -73,6 +65,24 @@ struct WaitingLetterWritingView: View {
     }
 
     // MARK: Parts
+
+    private func page(_ putIn: @escaping () -> Void) -> some View {
+        VStack(spacing: PaeoniaSpacing.space20) {
+            closeButton
+            if showsFull {
+                Spacer(minLength: 0)
+            }
+            header
+            if !showsFull {
+                writing
+                if scrollsButton { primaryButton(putIn) }
+            }
+            Spacer(minLength: PaeoniaSpacing.space4)
+            envelope
+            if showsFull, scrollsButton { primaryButton(putIn) }
+        }
+        .padding(.vertical, PaeoniaSpacing.space8)
+    }
 
     private var closeButton: some View {
         Button(action: close) {
@@ -233,16 +243,23 @@ struct WaitingLetterWritingView: View {
         return .waitingLetterWriteKeptUntil(date.formatted(.dateTime.day().month(.wide)))
     }
 
+    /// Stays above the keyboard, so the envelope is in reach while typing.
+    private func pinnedButton(_ putIn: @escaping () -> Void) -> some View {
+        primaryButton(putIn)
+            .padding(.top, PaeoniaSpacing.space12)
+            .padding(.bottom, PaeoniaSpacing.space8)
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+            .contentMargins(for: .container, edges: .horizontal)
+            .onboardingBottomBarFade()
+            .paeoniaBannerBottomEdge()
+    }
+
     private func primaryButton(_ putIn: @escaping () -> Void) -> some View {
         Button(action: showsFull ? close : putIn) {
             Text(showsFull ? (returnsToInvite ? .waitingLetterWriteBack : .commonDone) : .waitingLetterWritePutIn)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle())
         .disabled(!showsFull && (!letter.unfinished.isStarted || flight != nil))
-        .padding(.top, PaeoniaSpacing.space12)
-        .padding(.bottom, PaeoniaSpacing.space8)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .contentMargins(for: .container, edges: .horizontal)
         .accessibilityIdentifier("waitingLetter.putIn")
     }
 }
@@ -276,7 +293,8 @@ private extension WaitingLetterWritingView {
         fold = 0
         travel = 0
         flight = WaitingLetterFlight(
-            beginning: leaving.beginning, words: leaving.words, paper: paperFrame, envelope: envelopeFrame
+            beginning: leaving.beginning, words: leaving.words, paper: paperFrame, envelope: envelopeFrame,
+            slip: letter.sentenceCount - 1
         )
         Task { await fly(leaving, afterKeyboard: keyboardWasUp, scroll) }
     }
@@ -291,7 +309,9 @@ private extension WaitingLetterWritingView {
         try? await Task.sleep(for: .seconds(0.3))
         // The page may have moved when the keyboard went.
         flight = flight.map {
-            WaitingLetterFlight(beginning: $0.beginning, words: $0.words, paper: $0.paper, envelope: envelopeFrame)
+            WaitingLetterFlight(
+                beginning: $0.beginning, words: $0.words, paper: $0.paper, envelope: envelopeFrame, slip: $0.slip
+            )
         }
         withAnimation(.spring(duration: 0.42, bounce: 0)) { travel = 1 }
         try? await Task.sleep(for: .seconds(0.4))

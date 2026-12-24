@@ -6,7 +6,9 @@ struct WaitingLetterEnvelope: View {
     /// Where the envelope is on its way from open to sealed.
     enum Pose {
         case open
-        /// The slips are down in the pocket, and the flap folds over them.
+        /// The slips are down in the pocket, still under an open flap.
+        case filled
+        /// The flap folds over the slips.
         case closing
         case closed
         case sealed
@@ -23,16 +25,18 @@ struct WaitingLetterEnvelope: View {
     private static let tilts: [Double] = [-3, 4, -5, 2.5, -1.5, 5, -4, 3, -2, 1]
 
     private var height: CGFloat { width / PaeoniaEnvelopeLayer.aspect }
+    private var isOpen: Bool { pose == .open || pose == .filled }
 
     var body: some View {
         PaeoniaEnvelope(
-            width: width, isOpen: pose == .open, isFlapBehind: pose == .open, isLetterInPocket: true
+            width: width, isOpen: isOpen, isFlapBehind: isOpen, isLetterInPocket: true
         ) {
             ZStack {
                 ForEach(0..<slips, id: \.self) { index in
                     WaitingLetterSlip(size: Self.slipSize(in: width))
-                        .rotationEffect(.degrees(Self.tilts[index % Self.tilts.count]))
-                        .offset(x: width * 0.012 * Self.tilts[(index + 3) % Self.tilts.count], y: rest(index))
+                        // Straight in the pocket, so no corner shows outside the envelope.
+                        .rotationEffect(.degrees(pose == .open ? Self.tilt(ofSlip: index) : 0))
+                        .offset(x: Self.shift(ofSlip: index, in: width), y: rest(index))
                         .transition(
                             reduceMotion ? .opacity : .asymmetric(
                                 insertion: .offset(y: -Self.drop(in: width)), removal: .opacity
@@ -55,9 +59,15 @@ struct WaitingLetterEnvelope: View {
     }
 
     private func rest(_ index: Int) -> CGFloat {
-        guard pose == .open else { return height * 0.03 }
+        guard pose == .open else { return 0 }
         let behind = min(slips - 1 - index, Self.mostRises)
         return Self.front(in: width) - CGFloat(behind) * height * 0.055
+    }
+
+    static func tilt(ofSlip index: Int) -> Double { tilts[max(0, index) % tilts.count] }
+
+    private static func shift(ofSlip index: Int, in width: CGFloat) -> CGFloat {
+        width * 0.012 * tilts[(max(0, index) + 3) % tilts.count]
     }
 
     /// Room for the open flap and the slips above the envelope's own frame.
@@ -74,8 +84,11 @@ struct WaitingLetterEnvelope: View {
     private static func drop(in width: CGFloat) -> CGFloat { width / PaeoniaEnvelopeLayer.aspect * 0.8 }
 
     /// Where a slip starts to fall, for one that flies here first.
-    static func dropPoint(over envelope: CGRect) -> CGPoint {
-        CGPoint(x: envelope.midX, y: envelope.midY + front(in: envelope.width) - drop(in: envelope.width))
+    static func dropPoint(ofSlip index: Int, over envelope: CGRect) -> CGPoint {
+        CGPoint(
+            x: envelope.midX + shift(ofSlip: index, in: envelope.width),
+            y: envelope.midY + front(in: envelope.width) - drop(in: envelope.width)
+        )
     }
 }
 

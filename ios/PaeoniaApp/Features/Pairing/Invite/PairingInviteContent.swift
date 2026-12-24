@@ -141,11 +141,14 @@ struct PairingInviteContent: View {
                             .accessibilityHidden(true)
                             .allowsHitTesting(false)
                     }
-                    inviteDetails(invite)
+                    inviteDetails(invite, showsLetter: !actionsScroll)
                 }
 
                 if actionsScroll {
                     actionCluster(invite)
+                        .padding(.top, PaeoniaSpacing.space24)
+                    // Nothing new comes between the code and Share here.
+                    letterRow(invite)
                         .padding(.top, PaeoniaSpacing.space24)
                 }
 
@@ -180,7 +183,7 @@ struct PairingInviteContent: View {
         )
     }
 
-    private func inviteDetails(_ invite: PairingInvite) -> some View {
+    private func inviteDetails(_ invite: PairingInvite, showsLetter: Bool) -> some View {
         VStack(spacing: PaeoniaSpacing.space20) {
             header
 
@@ -204,14 +207,21 @@ struct PairingInviteContent: View {
                 InviterQuestionsRow(model: firstDay)
             }
 
-            if let waitingLetter, waitingLetter.isReady {
-                WaitingLetterRow(letter: waitingLetter)
-                    .onChange(of: invite.expiresAt, initial: true) { _, end in
-                        waitingLetter.invitationRunsOut(at: end)
-                    }
+            if showsLetter {
+                letterRow(invite)
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func letterRow(_ invite: PairingInvite) -> some View {
+        if let waitingLetter, waitingLetter.isReady {
+            WaitingLetterRow(letter: waitingLetter)
+                .onChange(of: invite.expiresAt, initial: true) { _, end in
+                    waitingLetter.invitationRunsOut(at: end)
+                }
+        }
     }
 
     private var header: some View {

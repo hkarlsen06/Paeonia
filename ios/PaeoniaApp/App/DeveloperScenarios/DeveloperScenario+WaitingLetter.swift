@@ -17,7 +17,7 @@ nonisolated extension DeveloperScenario {
     static let waitingLetterWriting = DeveloperScenario(
         "waiting-letter-writing", "Letter while waiting · writing",
         "Two sentences in the envelope and one on the paper", .pairing
-    ) { _ in DeveloperWaitingLetterView(seed: .sentences(2, unfinished: "the time we got lost")) { .writing($0) } }
+    ) { _ in DeveloperWaitingLetterView(seed: .sentences(2, isWriting: true)) { .writing($0) } }
     static let waitingLetterFull = DeveloperScenario(
         "waiting-letter-full", "Letter while waiting · full",
         "All ten sentences are in the envelope", .pairing
@@ -25,7 +25,7 @@ nonisolated extension DeveloperScenario {
     static let waitingLetterReading = DeveloperScenario(
         "waiting-letter-reading", "Letter while waiting · reading",
         "Three sentences to change or delete, and one that isn't in the letter yet", .pairing
-    ) { _ in DeveloperWaitingLetterView(seed: .sentences(3, unfinished: "the smell of your")) { .reading($0) } }
+    ) { _ in DeveloperWaitingLetterView(seed: .sentences(3, isWriting: true)) { .reading($0) } }
     static let waitingLetterGive = DeveloperScenario(
         "waiting-letter-give", "Letter while waiting · give",
         "Who joined, and the button that gives the letter", .pairing
@@ -33,7 +33,7 @@ nonisolated extension DeveloperScenario {
     static let waitingLetterGiveUnfinished = DeveloperScenario(
         "waiting-letter-give-unfinished", "Letter while waiting · nothing finished",
         "The partner joined before the first sentence was finished", .pairing
-    ) { _ in DeveloperWaitingLetterView(seed: .sentences(0, unfinished: "the smell of", joined: true)) { .giving($0) } }
+    ) { _ in DeveloperWaitingLetterView(seed: .sentences(0, isWriting: true, joined: true)) { .giving($0) } }
     static let waitingLetterUs = DeveloperScenario(
         "waiting-letter-us", "Letter while waiting · Us",
         "The card on Us after Later", .pairing
@@ -70,30 +70,55 @@ struct DeveloperWaitingLetterSeed {
         return seed
     }
 
-    static func sentences(_ count: Int, unfinished: String = "", joined: Bool = false) -> DeveloperWaitingLetterSeed {
+    static func sentences(
+        _ count: Int, isWriting: Bool = false, joined: Bool = false
+    ) -> DeveloperWaitingLetterSeed {
         var letter = WaitingLetter(startedAt: DeveloperScenarioFixture.now)
         letter.sentences = zip(WaitingLetterStart.allCases, endings).prefix(count).map { start, ending in
             WaitingLetter.Sentence(
                 id: UUID(), start: start, text: String(localized: start.phrase) + " " + ending
             )
         }
-        letter.unfinished = .init(start: letter.nextStart, text: unfinished)
+        letter.unfinished = .init(
+            start: letter.nextStart, text: isWriting ? unfinished(after: count) : ""
+        )
         if joined { letter.stage = .offered(couple: DeveloperScenarioFixture.coupleID) }
         return DeveloperWaitingLetterSeed(letter: letter)
     }
 
-    private static let endings = [
-        "the night we missed the last bus and walked home in the rain.",
-        "you saved me the window seat without saying anything.",
-        "warm bread and that yellow kitchen.",
-        "you hum when you think nobody hears it.",
-        "how you say hello to every dog.",
-        "we drive somewhere and don't talk at all.",
-        "I kept the ticket from our first film.",
-        "calling me every evening that week in March.",
-        "you told them no and meant it.",
-        "the one with the pancakes and the power cut.",
-    ]
+    /// The app's own beginnings follow the phone's language, so the rest of each sentence does too.
+    private static var isNorwegian: Bool { Locale.current.language.languageCode == .norwegianBokmål }
+
+    private static var endings: [String] {
+        isNorwegian ? [
+            "natta vi mistet siste buss og gikk hjem i regnet.",
+            "du holdt av vindusplassen til meg uten å si noe.",
+            "varmt brød og det gule kjøkkenet.",
+            "måten du nynner på når du tror at ingen hører det.",
+            "at du hilste på alle hundene vi møtte.",
+            "vi kjører et sted og ikke sier noe på en stund.",
+            "jeg har spart på billetten fra den første filmen vår.",
+            "at du ringte hver kveld den uka i mars.",
+            "du sa nei til dem og mente det.",
+            "den med pannekakene og strømbruddet.",
+        ] : [
+            "the night we missed the last bus and walked home in the rain.",
+            "you saved me the window seat without saying anything.",
+            "warm bread and that yellow kitchen.",
+            "the way you hum when you think nobody hears it.",
+            "how you said hello to every dog we met.",
+            "we drive somewhere and don't talk for a while.",
+            "I kept the ticket from our first film.",
+            "calling me every evening that week in March.",
+            "you told them no and meant it.",
+            "the one with the pancakes and the power cut.",
+        ]
+    }
+
+    /// Words still on the paper, after the beginning that follows `count` finished sentences.
+    static func unfinished(after count: Int) -> String {
+        endings[count].split(separator: " ").prefix(4).joined(separator: " ")
+    }
 
     @MainActor
     func model(
@@ -170,7 +195,7 @@ private struct DeveloperWaitingLetterView: View {
                     letter: model,
                     partner: .init(
                         name: DeveloperLocalFlowStore.partnerName ?? "Robin",
-                        photoAssetID: DeveloperScenarioFixture.partnerUserID
+                        photoAssetID: DeveloperAvatarFixture.partnerPhoto
                     ),
                     onLeft: {}, onClose: {}
                 )
@@ -179,6 +204,10 @@ private struct DeveloperWaitingLetterView: View {
         .environment(bannerCenter)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
         .paeoniaBanner(bannerCenter)
+        // `-paeonia-scenario-reduce-motion YES` shows these screens as Reduce Motion does.
+        .transformEnvironment(\._accessibilityReduceMotion) {
+            $0 = $0 || UserDefaults.standard.bool(forKey: "paeonia-scenario-reduce-motion")
+        }
     }
 }
 #endif

@@ -68986,6 +68986,24 @@
         }
       }
     },
+    "waitingLetter.give.given" : {
+      "comment" : "VoiceOver announcement right after the person gave the letter. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter is on its way to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt er på vei til %@"
+          }
+        }
+      }
+    },
     "waitingLetter.give.later" : {
       "comment" : "Button that closes the screen. The letter waits on the Us tab.",
       "extractionState" : "manual",
@@ -69479,13 +69497,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ …"
+            "value" : "%@ …"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ …"
+            "value" : "%@ …"
           }
         }
       }

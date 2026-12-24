@@ -180,6 +180,7 @@ private extension WaitingLetterGivingView {
             return
         }
         given = slips
+        AccessibilityNotification.Announcement(String(localized: .waitingLetterGiveGiven(partner.name))).post()
         Task {
             await sealAndSend()
             onClose()
@@ -193,6 +194,8 @@ private extension WaitingLetterGivingView {
             try? await Task.sleep(for: .seconds(0.9))
             return
         }
+        withAnimation(.easeInOut(duration: 0.24)) { pose = .filled }
+        try? await Task.sleep(for: .seconds(0.24))
         GameSound.fold.play(in: .app)
         withAnimation(PaeoniaMotion.envelopeClose) { pose = .closing }
         try? await Task.sleep(for: .seconds(0.55))

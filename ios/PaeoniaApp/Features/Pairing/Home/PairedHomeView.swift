@@ -308,8 +308,8 @@ extension PairedHomeView {
                 callPlanRow
                 anniversaryRecapCard
                 waitingMailCard
-                firstStepsCard(inMapColumn: false)
                 waitingLetterCard
+                firstStepsCard(inMapColumn: false)
                 partnerNameCard
                 visitCard
                 waitingVisitMemoryCard

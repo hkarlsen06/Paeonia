@@ -10,8 +10,8 @@ enum HomePopUpCard: CaseIterable, Hashable {
     case unreadChats
     case anniversaryRecap
     case waitingMail
-    case firstSteps
     case waitingLetter
+    case firstSteps
     case partnerName
     case visit
     case waitingVisitMemory
@@ -63,10 +63,10 @@ extension PairedHomeView {
             recap.flatMap { recap in recap.homeRecap.map(recap.isAnniversaryToday) } ?? false
         case .waitingMail:
             !(mail?.waiting.isEmpty ?? true)
-        case .firstSteps:
-            firstSteps != nil
         case .waitingLetter:
             showsWaitingLetter
+        case .firstSteps:
+            firstSteps != nil
         case .partnerName:
             offersPartnerName
         case .visit:
@@ -121,8 +121,8 @@ extension PairedHomeView {
         case .unreadChats: unreadChatsCard
         case .anniversaryRecap: anniversaryRecapCard
         case .waitingMail: waitingMailCard
-        case .firstSteps: firstStepsCard(inMapColumn: mapCardsColumnWidth != nil)
         case .waitingLetter: waitingLetterCard
+        case .firstSteps: firstStepsCard(inMapColumn: mapCardsColumnWidth != nil)
         case .partnerName: partnerNameCard
         case .visit: visitCard
         case .waitingVisitMemory: waitingVisitMemoryCard
