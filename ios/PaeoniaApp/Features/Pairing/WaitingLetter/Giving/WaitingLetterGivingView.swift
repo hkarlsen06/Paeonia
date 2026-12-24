@@ -26,6 +26,9 @@ struct WaitingLetterGivingView: View {
     @State private var followsCelebration: Bool
     /// The first time the person sees who joined, so the title says that they are here.
     @State private var isMeeting: Bool
+    /// The partner's name once the person has had time to see it. Give takes no tap before that. The
+    /// name can come while the screen is open and put the button under a finger on its way to Later.
+    @State private var seenName: String?
     @State private var pose = WaitingLetterEnvelope.Pose.open
     /// How many slips the envelope closed over. Set once the letter is given.
     @State private var given: Int?
@@ -63,6 +66,7 @@ struct WaitingLetterGivingView: View {
         self.onClose = onClose
         _followsCelebration = State(initialValue: followsCelebration)
         _isMeeting = State(initialValue: followsCelebration || letter.greetsPartner)
+        _seenName = State(initialValue: partner.name)
     }
 
     private var slips: Int { given ?? letter.sentenceCount }
@@ -112,9 +116,11 @@ struct WaitingLetterGivingView: View {
             if isEmptied { goToUs(after: PaeoniaMotion.stateChangeSettled) }
         }
         .paeoniaBanner(bannerCenter)
-        .task(id: canSeeWhoJoined) {
-            // The card on Us changes with it, and this screen covers that by then.
-            guard canSeeWhoJoined, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+        .task(id: partner.name) {
+            if seenName != partner.name { seenName = nil }
+            guard let name = partner.name, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            seenName = name
+            // The card on Us changes with it, and this screen covers that by now.
             letter.meetPartner()
         }
     }
@@ -294,7 +300,7 @@ private extension WaitingLetterGivingView {
     /// then, whatever the animation does.
     func give(_ scroll: ScrollViewProxy) {
         let slips = letter.sentenceCount
-        guard given == nil, canSeeWhoJoined else { return }
+        guard given == nil, let name = partner.name, name == seenName else { return }
         guard letter.give() else {
             bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .waitingLetter)
             return
