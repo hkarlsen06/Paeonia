@@ -17,7 +17,8 @@ extension RootView {
             .task(id: waitingLetterDelivery) {
                 if waitingLetterDelivery != nil { await waitingLetter?.deliver() }
             }
-            // Locked keys, a sign-out or an ended relationship take the give screen away.
+            // Whatever takes Us away takes the give screen too: locked keys, a sign-out or an ended
+            // relationship.
             .onChange(of: waitingLetter?.isGiving == true && !mayOpenWaitingLetter) { _, mustClose in
                 if mustClose { waitingLetter?.isGiving = false }
             }
@@ -83,9 +84,8 @@ extension RootView {
         )
     }
 
-    /// The phones are verified with each other. The screen itself waits for the name before it gives.
     private var mayOpenWaitingLetter: Bool {
-        viewModel.state == .paired && mayPresentProtectedContent
+        viewModel.mayOpenWaitingLetter(keysAreOpen: mayPresentProtectedContent, access: .shared)
     }
 
     private struct Delivery: Hashable {
@@ -97,5 +97,14 @@ extension RootView {
         guard let waitingLetter, let given = waitingLetter.given, given.couple == viewModel.keyedCoupleID,
               viewModel.state == .paired, mayPresentProtectedContent, scenePhase != .background else { return nil }
         return Delivery(send: given.send.id, request: waitingLetter.sendRequests)
+    }
+}
+
+extension RootViewModel {
+    /// The phones are verified with each other, so the letter opens wherever Us does. Without a
+    /// connection that is what this phone has saved, and a letter given there waits for open keys
+    /// before it is sent. The screen itself waits for the partner's name before it gives.
+    func mayOpenWaitingLetter(keysAreOpen: Bool, access: EncryptionAccess) -> Bool {
+        state == .paired && (keysAreOpen || access.canReadOffline(offlineMembership))
     }
 }

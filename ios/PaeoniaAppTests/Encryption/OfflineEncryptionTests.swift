@@ -193,6 +193,43 @@ extension OfflineEncryptionTests {
         #expect(fresh.state.phase == .unavailable)
     }
 
+    /// The letter somebody wrote while they waited has a card on Us, and Us opens without a connection.
+    @Test func theWaitingLetterOpensOnUsWithoutAConnectionUntilTheKeysAreGone() async throws {
+        let saved = try await Saved()
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineApprovalStore(in: root)
+        try await store.save(saved.approved, checkedAt: saved.when, ifCurrent: store.generation)
+        let member = saved.member
+        let paired = AccessRouteResolution.pairedForFlowTest(
+            ownerUserID: member.owner, coupleID: member.couple, partnerUserID: member.partner
+        )
+        let home = RootViewModel(
+            syncService: TestPaeoniaSyncService(),
+            authService: ClerkAuthService(gateway: FakeAuthGateway(
+                remoteSession: .test(provider: .apple),
+                profile: .test(userID: member.owner.uuidString, onboardingCompletedAt: .now)
+            )),
+            accessRouteService: ScriptedAccessRouteService([paired]),
+            accessSnapshotStore: InMemoryAccessSyncSnapshotRepository(), inviteStore: TestPairingInviteStore(),
+            pairingCelebrationStore: TestPairingCelebrationStore(), systemSideEffects: NoOpRootSystemSideEffects(),
+            deviceOwnerStore: InMemoryRootDeviceOwnerStore(ownerUserID: member.owner.uuidString),
+            authProviderSessionIsActive: { true }
+        )
+        home.applyAccessResolution(paired, for: .test(id: member.owner.uuidString, profileStatus: .complete))
+        try #require(home.offlineMembership == member)
+        let access = try disconnected(saved, store: store)
+        #expect(!home.mayOpenWaitingLetter(keysAreOpen: false, access: access))
+
+        await access.open(user: member.owner) { member }
+        #expect(home.mayOpenWaitingLetter(keysAreOpen: false, access: access))
+        // Nothing is sent until these open.
+        #expect(!home.keysOpen(access, for: member.owner))
+
+        access.close()
+        #expect(!home.mayOpenWaitingLetter(keysAreOpen: false, access: access))
+    }
+
     @Test func aPurgeDuringTheReadWinsOverBothTheReadAndAnEarlierSave() async throws {
         let saved = try await Saved()
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
