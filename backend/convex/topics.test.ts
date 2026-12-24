@@ -157,6 +157,28 @@ describe("overview", () => {
     expect(await a.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
   });
 
+  test("an unseen partner answer stops counting when its question or its topic leaves the catalog", async () => {
+    const { t, a, b } = await setup();
+    const travel = await seedTopic(t, "travel", { count: 2 });
+    const later = await seedTopic(t, "later", { sortOrder: 2, count: 1 });
+    for (const questionId of [...travel.questionIds, ...later.questionIds]) await answer(b, questionId);
+    expect(await a.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 3 });
+
+    await t.run(async (ctx) => {
+      const question = (await ctx.db.query("questions").collect()).find((row) => row.id === travel.questionIds[0])!;
+      await ctx.db.patch(question._id, { status: "retired" });
+      await rebuildTopicCatalogs(ctx, [travel.collectionId]);
+    });
+    expect(await a.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 2 });
+
+    await t.run(async (ctx) => {
+      const topic = (await ctx.db.query("question_collections").collect()).find((row) => row.id === later.collectionId)!;
+      await ctx.db.patch(topic._id, { status: "retired" });
+      await rebuildTopicCatalogs(ctx, [later.collectionId]);
+    });
+    expect(await a.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
+  });
+
   test("lists topics in shelf order with the couple's counts", async () => {
     const { t, a, b } = await setup();
     const later = await seedTopic(t, "later", { sortOrder: 2, count: 2 });

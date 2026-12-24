@@ -229,27 +229,52 @@ export async function hasPrivateTopicsConsent(ctx: ReaderCtx, userId: string): P
  * about it would stay until they agreed.
  */
 export async function topicsWaitingQuestionIds(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Set<string>> {
-  const [skipped, consented, topics] = await Promise.all([
+  // The catalog rows are large, so they are read last and only for topics where something may wait.
+  const [skipped, rows] = await Promise.all([
     skippedQuestionIds(ctx, coupleId),
-    hasPrivateTopicsConsent(ctx, userId),
-    activeTopics(ctx),
+    ctx.db.query("daily_question_instances")
+      .withIndex("by_couple_id_topic_collection_id", q => q.eq("couple_id", coupleId).gt("topic_collection_id", ""))
+      .collect(),
   ]);
-  const eligibleTopics = topics.filter((topic) => !topic.private || consented);
-  const eligible = await Promise.all(eligibleTopics.map(topic => eligibleTopicInstances(ctx, topic, coupleId, skipped)));
+  const byCollection = new Map<string, Map<string, Doc<"daily_question_instances">>>();
+  for (const row of rows) {
+    if (row.topic_collection_id === undefined || !isLive(row) || skipped.has(row.question_id)) continue;
+    const instances = byCollection.get(row.topic_collection_id) ?? new Map<string, Doc<"daily_question_instances">>();
+    byCollection.set(row.topic_collection_id, instances.set(row.question_id, row));
+  }
+  const candidates = (await Promise.all([...byCollection].map(async ([collectionId, instances]) => {
+    const waits = await Promise.all([...instances.values()].map(instance => partnerAnswerWaits(ctx, instance.id, userId)));
+    return { collectionId, questionIds: [...instances.keys()].filter((_, index) => waits[index]) };
+  }))).filter(({ questionIds }) => questionIds.length > 0);
+  if (candidates.length === 0) return new Set();
+
+  const [consented, topics] = await Promise.all([
+    hasPrivateTopicsConsent(ctx, userId),
+    Promise.all(candidates.map(({ collectionId }) => ctx.db.query("topic_catalog")
+      .withIndex("by_collection_id", q => q.eq("collection_id", collectionId)).first())),
+  ]);
   const waiting = new Set<string>();
-  await Promise.all(eligible.flat().map(async ([questionId, instance]) => {
-    const seen = await ctx.db.query("daily_answer_seen_states")
-      .withIndex("by_instance_id_user_id", q => q.eq("instance_id", instance.id).eq("user_id", userId)).unique();
-    if (seen) {
-      // Once opened, the partner's answer cannot count while ours is visible.
-      // Moderation can hide ours without removing the seen mark.
-      const own = await ctx.db.query("daily_question_answers")
-        .withIndex("by_instance_id_user_id", q => q.eq("instance_id", instance.id).eq("user_id", userId)).unique();
-      if (isVisibleAnswer(own)) return;
-    }
-    if ((await visibleAnswersOf(ctx, instance.id)).some(answer => answer.user_id !== userId)) waiting.add(questionId);
-  }));
+  candidates.forEach(({ questionIds }, index) => {
+    const topic = topics[index];
+    if (!topic || (topic.private && !consented)) return;
+    const inTopic = new Set(topic.questions.map(question => question.question_id));
+    for (const questionId of questionIds) if (inTopic.has(questionId)) waiting.add(questionId);
+  });
   return waiting;
+}
+
+/** Whether the partner has a visible answer on the instance that the viewer has not opened since answering. */
+async function partnerAnswerWaits(ctx: ReaderCtx, instanceId: string, userId: string): Promise<boolean> {
+  const seen = await ctx.db.query("daily_answer_seen_states")
+    .withIndex("by_instance_id_user_id", q => q.eq("instance_id", instanceId).eq("user_id", userId)).unique();
+  if (seen) {
+    // Once opened, the partner's answer cannot count while ours is visible.
+    // Moderation can hide ours without removing the seen mark.
+    const own = await ctx.db.query("daily_question_answers")
+      .withIndex("by_instance_id_user_id", q => q.eq("instance_id", instanceId).eq("user_id", userId)).unique();
+    if (isVisibleAnswer(own)) return false;
+  }
+  return (await visibleAnswersOf(ctx, instanceId)).some(answer => answer.user_id !== userId);
 }
 
 /** A single recipient's topic reads within one query or push claim, shared across devices and the icon. */
