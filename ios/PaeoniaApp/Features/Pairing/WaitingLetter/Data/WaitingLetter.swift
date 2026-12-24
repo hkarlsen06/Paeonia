@@ -95,6 +95,7 @@ nonisolated extension WaitingLetter {
 
     /// The letter as it stands now that this person is in `couple`, or in none. `lastEnded` is
     /// when their last relationship ended. Nil deletes it.
+    // swiftlint:disable:next cyclomatic_complexity
     func settled(couple: UUID?, lastEnded: Date?, now: Date) -> WaitingLetter? {
         var settled = self
         switch (stage, couple) {

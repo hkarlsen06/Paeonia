@@ -94,9 +94,14 @@ struct WaitingLetterGivingView: View {
             Button {
                 isReading = true
             } label: {
-                WaitingLetterEnvelope(width: width, slips: slips, pose: pose)
-                    .padding(.top, WaitingLetterEnvelope.rise(in: width))
-                    .contentShape(Rectangle())
+                ZStack {
+                    WaitingLetterEnvelope(width: width, slips: slips, pose: pose)
+                        // With Reduce Motion the sealed envelope fades in, and no flap turns.
+                        .id(reduceMotion && pose == .sealed)
+                        .transition(.opacity)
+                }
+                .padding(.top, WaitingLetterEnvelope.rise(in: width))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.paeoniaPressableCard)
             .allowsHitTesting(given == nil && hasSentences)
