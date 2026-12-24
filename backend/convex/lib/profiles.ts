@@ -8,7 +8,6 @@ import { refreshStreakAfterProfileTimeZoneChange } from "./streaks";
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { requireMediaProtection } from "./mediaEncryption";
 import { ownSealedName } from "./profileNames";
-import schema from "../schema";
 
 type ProfileColumns = Omit<Doc<"profiles">, "_id" | "_creationTime" | "user_id" | "revision" | "created_at" | "updated_at">;
 
@@ -22,24 +21,40 @@ const PHOTO_COLUMNS = [
   "deleted_at",
 ] as const;
 
-const KEPT_WHILE_ACCOUNT_DELETES: readonly (keyof Doc<"profiles">)[] = [
-  "user_id",
-  "revision",
-  "created_at",
-  "updated_at",
-  "deleted_at",
-  "moderation_status",
-  "moderated_at",
-  "moderated_by",
-  "moderation_report_id",
-];
+/**
+ * Every column account deletion clears. It writes the moderation columns and `deleted_at` itself. A new
+ * column fails the typecheck until it is listed here or kept below. Reading the columns from `schema.ts`
+ * instead would load the whole schema on every call of each function that uses a profile.
+ */
+const CLEARED_BY_ACCOUNT_DELETION: Record<
+  Exclude<
+    keyof ProfileColumns,
+    "deleted_at" | "moderation_status" | "moderated_at" | "moderated_by" | "moderation_report_id"
+  >,
+  undefined
+> = {
+  sealed_display_name: undefined,
+  battery_choice_at: undefined,
+  name_revision: undefined,
+  shared_display_name: undefined,
+  avatar_decoration: undefined,
+  profile_photo_asset_id: undefined,
+  time_zone_id: undefined,
+  time_zone_updated_at: undefined,
+  onboarding_completed_at: undefined,
+  provider_profile_photo_asset_id: undefined,
+  provider_profile_photo_source: undefined,
+  shares_usage: undefined,
+  shares_usage_decided_at: undefined,
+  shares_usage_notice: undefined,
+  shows_presence: undefined,
+  shares_battery: undefined,
+  private_topics_consent_at: undefined,
+  private_topics_consent_notice: undefined,
+};
 
 export function clearedForAccountDeletion(): ProfilePatch {
-  return Object.fromEntries(
-    Object.keys(schema.tables.profiles.validator.fields)
-      .filter((column) => !KEPT_WHILE_ACCOUNT_DELETES.includes(column as keyof Doc<"profiles">))
-      .map((column) => [column, undefined]),
-  );
+  return { ...CLEARED_BY_ACCOUNT_DELETION };
 }
 
 function profileRow(profile: Doc<"profiles">) {
