@@ -187,19 +187,12 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         try remove(TypedInvitationStore.inboxKey(for: id))
     }
 
-    /// A manual proposal hides a failed private route. The local observation
-    /// still ties its credentials to the couple who just completed a check.
-    func discardCompleted(for couple: UUID, route: PrivateInvitationRoute?) {
-        guard let names = try? storage.names(synchronized: false),
-              names.contains(where: Self.isBearer) else { return }
-        if let route { try? discard(route.id) }
-        for key in names where key.hasPrefix(Self.seen) {
-            guard let data = try? storage.read(key, synchronized: false),
-                  let record = try? JSONDecoder().decode(Observation.self, from: data),
-                  key == Self.seen + record.id.encryptionID, record.couple == couple,
-                  record.id != route?.id else { continue }
-            try? discard(record.id)
-        }
+    /// A verified relationship ends every invitation this account still holds. One the
+    /// service never routed has no observation to find it by, and could otherwise
+    /// vouch for whoever holds a leaked copy until it expires.
+    func discardCompleted() {
+        guard let names = try? storage.names(synchronized: false) else { return }
+        for key in names where Self.isBearer(key) { try? remove(key) }
     }
 
     func sweep(all: Bool = false) throws {

@@ -69,9 +69,7 @@ extension EncryptionCoordinator {
             try waiting.showHistory(
                 session, directory: directory, pair: pair, previous: prior, method: vault.checkLabel(for: high)
             )
-            EncryptionInvitationStore(vault.storage).discardCompleted(
-                for: pair.coupleID, route: directory.privateInvite
-            )
+            EncryptionInvitationStore(vault.storage).discardCompleted()
             return EncryptionResolution(waiting, session: session, verifiedDirectory: directory)
         }
         waiting.phase = .awaitingConfirmation(code: try pair.code(from: vault.user))

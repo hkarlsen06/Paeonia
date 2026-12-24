@@ -43,6 +43,31 @@ struct EncryptionInvitationLifecycleTests {
         #expect(try vault.pins() == pins)
     }
 
+    @Test func aVerifiedRelationshipLeavesNoInvitationTheServiceNeverRouted() async throws {
+        let invitation = try await Invitation()
+        let phones = invitation.phones
+        _ = try await phones.bob.resolve()
+        #expect(try await phones.alice.resolve().state.phase == .ready)
+        let pair = try await phones.alice.directory().activePair()
+        // Two more links she shared and nobody opened. The service names neither, so nothing local points at them.
+        for _ in 0 ..< 2 {
+            _ = try invitation.shared.share(
+                id: UUID(), code: "0ABCDE", expiresAt: Date(timeIntervalSinceNow: 300),
+                accountHash: pair.own.transcript.transcriptHash
+            )
+        }
+        let storage = phones.alice.storage
+        let before = Set(try storage.names(synchronized: false).filter(EncryptionInvitationStore.isCredential))
+        let bearers = before.filter(EncryptionInvitationStore.isBearer)
+        try #require(bearers.count >= 2)
+
+        #expect(try await phones.alice.resolve().state.phase == .ready)
+
+        // The receipts stay as replay evidence until they expire.
+        let after = Set(try storage.names(synchronized: false).filter(EncryptionInvitationStore.isCredential))
+        #expect(after == before.subtracting(bearers))
+    }
+
     @Test func aFailedDeletionLeavesOnlyThatInvitationForTheSignOutRetry() async throws {
         let invitation = try await Invitation()
         let phone = invitation.phones.bob
