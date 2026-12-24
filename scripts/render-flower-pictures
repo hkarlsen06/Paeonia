@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Draws the pictures of the couple's flower that the Home Screen flower widget shows, with the
+# app's own flower code and this Mac's graphics chip. Run it after a change to the flower's shape,
+# colors or opening (ios/PaeoniaApp/Features/Flower/), and commit the pictures it writes.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+app=$root/ios/PaeoniaApp
+arrival=$app/Features/Paywall/Arrival
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp "$root/scripts/lib/render-flower-pictures.swift" "$work/main.swift"
+xcrun metal -std=metal3.2 -mmacosx-version-min=26.0 -o "$work/flower.metallib" "$arrival/PaywallArrivalBloom.metal"
+# PeonyView.swift is UIKit, so only its attachments are used here.
+{ echo "import Metal"; sed -n '/^nonisolated struct PeonyAttachments/,/^}/p' "$app/Features/Flower/PeonyView.swift"; } \
+  >"$work/PeonyAttachments.swift"
+swiftc -Onone -wmo -swift-version 6 -default-isolation MainActor -suppress-warnings -o "$work/render" \
+  "$work/main.swift" "$work/PeonyAttachments.swift" \
+  "$arrival"/PaywallArrival{Bloom,BloomRenderer,MarkGrid,Score,Timeline}.swift \
+  "$app"/Shared/DesignSystem/Components/PaeoniaMark{Drawing,Paths}.swift \
+  "$app"/Shared/DesignSystem/{PaeoniaHapticCue,PaeoniaSpacing}.swift \
+  "$app"/Features/Flower/PeonyFlower{,+Growth}.swift \
+  "$root/ios/PaeoniaShared/LockScreen/FlowerPicture.swift"
+"$work/render" "$work/flower.metallib" "$root/ios/PaeoniaWidget/Assets.xcassets"

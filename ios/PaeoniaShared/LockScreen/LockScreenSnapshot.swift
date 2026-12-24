@@ -277,11 +277,12 @@ nonisolated enum LockScreenWidgetKind {
 nonisolated enum HomeScreenWidgetKind {
     static let daysTogether = "PaeoniaHomeDaysTogetherWidget"
     static let countdown = "PaeoniaHomeCountdownWidget"
+    static let flower = "PaeoniaHomeFlowerWidget"
     static let streak = "PaeoniaHomeStreakWidget"
     static let dailyQuestion = "PaeoniaHomeDailyQuestionWidget"
     static let rightNow = "PaeoniaHomeRightNowWidget"
 
-    static let all = [daysTogether, countdown, streak, dailyQuestion, rightNow]
+    static let all = [daysTogether, countdown, flower, streak, dailyQuestion, rightNow]
 }
 
 /// Every widget that reads the snapshot, on either screen. A reload, a push

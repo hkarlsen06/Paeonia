@@ -7,6 +7,7 @@ struct PaeoniaWidgetBundle: WidgetBundle {
         PaeoniaWidget()
         DaysTogetherHomeWidget()
         CountdownHomeWidget()
+        FlowerHomeWidget()
         StreakHomeWidget()
         DailyQuestionHomeWidget()
         RightNowHomeWidget()

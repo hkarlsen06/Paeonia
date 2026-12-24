@@ -4,7 +4,7 @@ import Foundation
 package nonisolated struct LockScreenDaysTogether: Equatable, Sendable {
     /// Milestones before the first year ends and between the early years.
     /// After 1000 days only whole years count.
-    static let fixedMilestones = [100, 200, 500, 1_000]
+    package static let fixedMilestones = [100, 200, 500, 1_000]
     // ponytail: a year is 365 days, so anniversaries drift by a day per leap year.
     // Use real anniversary dates if that ever shows.
     static let daysPerYear = 365

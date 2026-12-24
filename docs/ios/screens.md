@@ -80,5 +80,5 @@ Profile, partner nickname, notifications, location, sounds, accessibility, subsc
 
 ## Outside the app
 
-- Lock Screen and Home Screen widgets: `ios/PaeoniaWidget/`, sharing models with the app through `ios/PaeoniaShared/`.
+- Lock Screen and Home Screen widgets: `ios/PaeoniaWidget/`, sharing models with the app through `ios/PaeoniaShared/`. The flower widget shows pictures that `scripts/render-flower-pictures` draws from the app's flower.
 - Siri, Shortcuts and Spotlight: `Features/Siri/`. "Call my partner" through Siri: `ios/PaeoniaSiriCalls/`.

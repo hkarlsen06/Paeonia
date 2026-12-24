@@ -796,6 +796,108 @@
         }
       }
     },
+    "widget.home.flower.days" : {
+      "comment" : "Flower widget: the round number of days together it counts down to, such as 100.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld days together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld dager sammen"
+          }
+        }
+      }
+    },
+    "widget.home.flower.description" : {
+      "comment" : "Gallery description of the Home Screen flower widget.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It opens a little each day until the day you're counting down to."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den åpner seg litt hver dag, helt til dagen dere teller ned til."
+          }
+        }
+      }
+    },
+    "widget.home.flower.name" : {
+      "comment" : "Gallery name of the Home Screen flower widget and its heading when it has nothing to show. The flower belongs to the couple.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your flower"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blomsten deres"
+          }
+        }
+      }
+    },
+    "widget.home.flower.together" : {
+      "comment" : "Flower widget, in place of a number, while the partners are together on a visit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammen"
+          }
+        }
+      }
+    },
+    "widget.home.flower.years" : {
+      "comment" : "Flower widget: the anniversary it counts down to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld year together"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld years together"
+                }
+              }
+            }
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld år sammen"
+          }
+        }
+      }
+    },
     "widget.home.question.answer" : {
       "comment" : "Button-shaped hint in the question widget when the viewer has not answered.",
       "extractionState" : "manual",

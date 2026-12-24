@@ -2,10 +2,10 @@
 import SwiftUI
 import WidgetKit
 
-// Five Home Screen widgets that read the snapshot the Lock Screen widgets use
+// Five of the Home Screen widgets that read the snapshot the Lock Screen widgets use
 // (`LockScreenStateService`), so they refresh with the same widget pushes, the
 // same reloads from the app, and the same midnight entries. The drawing widget
-// (`PaeoniaWidget`) has its own files.
+// (`PaeoniaWidget`) has its own files, and so does the flower (`FlowerHomeWidget`).
 
 struct DaysTogetherHomeWidget: Widget {
     var body: some WidgetConfiguration {
