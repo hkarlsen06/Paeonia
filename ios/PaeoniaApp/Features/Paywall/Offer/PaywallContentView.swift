@@ -13,6 +13,8 @@ struct PaywallContentView: View {
     let hidesHeaderArt: Bool
     let plans: [PaywallPlanOption]
     let isLoadingPlans: Bool
+    /// For someone not paired yet: joining a partner instead of choosing a plan.
+    let invite: PaywallInviteEntry?
     let isEntranceReady: Bool
     @Binding var billingPeriod: PaeoniaBillingPeriod
 
@@ -41,9 +43,18 @@ struct PaywallContentView: View {
     }
 
     private var plansSection: some View {
-        PaywallPlanPicker(plans: plans, isLoading: isLoadingPlans, selection: $billingPeriod)
-            // Prices that come in after the drop grow the cards instead of jumping.
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isLoadingPlans)
+        VStack(spacing: PaeoniaSpacing.space4) {
+            PaywallPlanPicker(plans: plans, isLoading: isLoadingPlans, selection: $billingPeriod)
+                // Prices that come in after the drop grow the cards instead of jumping.
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isLoadingPlans)
+            if let invite {
+                InviteLinkPasteChoice(
+                    placement: .paywall,
+                    onJoinLink: invite.joinWithLinkCode,
+                    openCodeSheet: invite.openCodeSheet
+                )
+            }
+        }
     }
 }
 
@@ -77,12 +88,12 @@ private struct PaywallFeatureList: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space12)
+        // The list is centered as one block, so its icons share a column.
+        .frame(maxWidth: .infinity)
     }
 }
 
-/// Feature titles and plan names start on the same edge, including at larger sizes.
+/// The feature icons and the plans' selection marks grow together at larger text sizes.
 struct PaywallRowMetrics: DynamicProperty {
     @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 24
 

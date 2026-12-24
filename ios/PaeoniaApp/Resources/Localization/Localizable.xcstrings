@@ -49422,7 +49422,7 @@
       }
     },
     "paywall.trial.reminder" : {
-      "comment" : "Under the price below the button that starts the free trial, when notifications are allowed. Paeonia sends a push two days before the trial ends.",
+      "comment" : "Between the price and the button that starts the free trial, when notifications are allowed. Paeonia sends a push two days before the trial ends.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -49440,7 +49440,7 @@
       }
     },
     "paywall.trial.reminder.needsAlerts" : {
-      "comment" : "Under the price below the button that starts the free trial, when notifications are off or iOS has not asked yet. Paeonia sends a push two days before the trial ends.",
+      "comment" : "Between the price and the button that starts the free trial, when notifications are off or iOS has not asked yet. Paeonia sends a push two days before the trial ends.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

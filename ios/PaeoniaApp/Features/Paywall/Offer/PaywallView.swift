@@ -102,10 +102,6 @@ struct PaywallView: View {
         self.onDeleteAccount = onDeleteAccount
     }
 
-    private var allowsInviteEntry: Bool {
-        audience.allowsInviteEntry
-    }
-
     var body: some View {
         GeometryReader { proxy in
             let scrollsActions = dynamicTypeSize.isAccessibilitySize || bottomBarHeight > proxy.size.height / 2
@@ -197,6 +193,11 @@ private extension PaywallView {
         .paeoniaBottomBar(spacing: 0) {
             if !scrollsActions {
                 measuredBottomBar
+                    // The screen frame's own gap leaves the button floating in the tray.
+                    .padding(.bottom, -PaeoniaSpacing.space8)
+                    .paywallTray()
+                    .overlay(alignment: .top) { moreButton.alignmentGuide(.top) { $0[VerticalAlignment.center] } }
+                    .paywallArrivalHold(!arrival.releasesEntrance)
             }
         }
     }
@@ -208,17 +209,14 @@ private extension PaywallView {
                     VStack(spacing: 0) {
                         offerMargin
                         offerContent
-                        if scrollsActions {
-                            offerMargin
-                        } else {
-                            moreButton
-                        }
+                        offerMargin
                     }
                 }
                 .paeoniaOpticallyCentered(in: scrollsActions ? 0 : visibleHeight)
 
                 if scrollsActions {
                     measuredBottomBar
+                        .paywallArrivalHold(!arrival.releasesEntrance)
                 }
 
                 footerActions
@@ -246,7 +244,6 @@ private extension PaywallView {
                 scrollPosition.scrollTo(edge: .bottom)
             }
         }
-        .paywallArrivalHold(!isEntranceReady || arrival != .none)
     }
 
     var offerContent: some View {
@@ -257,6 +254,7 @@ private extension PaywallView {
             hidesHeaderArt: arrival.hidesHeaderArt,
             plans: plans,
             isLoadingPlans: selectedPresentation.isLoading,
+            invite: invite,
             isEntranceReady: isVisible,
             billingPeriod: $viewModel.billingPeriod
         )
@@ -274,8 +272,15 @@ private extension PaywallView {
         bottomBar
             .disabled(actionInProgress)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, PaeoniaSpacing.space24)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
-            .paywallArrivalHold(!arrival.releasesEntrance)
+    }
+
+    var invite: PaywallInviteEntry? {
+        guard audience.allowsInviteEntry else { return nil }
+        return PaywallInviteEntry(
+            openCodeSheet: { isEnteringInviteCode = true }, joinWithLinkCode: joinWithLinkCode
+        )
     }
 
     var headerDrawing: PaywallHeader.Drawing {
@@ -327,9 +332,6 @@ private extension PaywallView {
         let title: LocalizedStringResource = canRetry ? .paywallProductsRetry : selected.primaryButtonTitle
         let isEnabled: Bool = presentationOverride?.purchaseIsEnabled
             ?? (hasOffer ? selected.primaryButtonIsEnabled : canRetry)
-        let invite = allowsInviteEntry
-            ? PaywallInviteEntry(openCodeSheet: { isEnteringInviteCode = true }, joinWithLinkCode: joinWithLinkCode)
-            : nil
 
         return PaywallBottomCTAView(
             title: title,
@@ -345,8 +347,7 @@ private extension PaywallView {
                 } else {
                     retryProducts()
                 }
-            },
-            invite: invite
+            }
         )
     }
 
@@ -362,8 +363,7 @@ private extension PaywallView {
             isPurchasing: false,
             isLoadingPrices: false,
             isDone: isOpening,
-            onPrimaryAction: { isManagingSubscription = true },
-            invite: nil
+            onPrimaryAction: { isManagingSubscription = true }
         )
     }
 

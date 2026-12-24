@@ -77,7 +77,7 @@ struct PaywallPresentation {
         return .paywallCtaSubscribe
     }
 
-    /// Trial, price and period, right under the purchase button, as App Store review expects.
+    /// Trial, price and period, right above the purchase button, as App Store review expects.
     /// That the plan renews stands below the first screen, in `PaywallFooterActionsView`.
     var billingDisclosure: String? {
         guard let renewalPrice else {

@@ -8,11 +8,11 @@ struct PaywallInviteEntry {
     let joinWithLinkCode: (PendingJoinInvite) -> Void
 }
 
-/// The paywall's purchase controls: the button that buys, the billing terms right
-/// under it, and, for someone not paired yet, a way to join a partner instead.
+/// The paywall's purchase controls: the billing terms, and right under them the button that buys.
+/// The button stands last, so nothing small hangs below the heaviest thing on the screen.
 struct PaywallBottomCTAView: View {
     let title: LocalizedStringResource
-    /// Billing terms (price, period, trial) shown right under the button that buys.
+    /// Billing terms (price, period, trial) shown right above the button that buys.
     let caption: String?
     /// That Paeonia says when the trial is about to end. Nil without a trial.
     let trialReminder: LocalizedStringResource?
@@ -23,23 +23,18 @@ struct PaywallBottomCTAView: View {
     /// The button says so and stays put instead of offering to buy again.
     let isDone: Bool
     let onPrimaryAction: () -> Void
-    let invite: PaywallInviteEntry?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isBusy: Bool { isPurchasing || isLoadingPrices }
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            primaryCTA
+        VStack(spacing: PaeoniaSpacing.space16) {
             VStack(spacing: PaeoniaSpacing.space4) {
                 captionLine
                 trialReminderLine
             }
-            inviteButton
+            primaryCTA
         }
-        .padding(.top, PaeoniaSpacing.space16)
-        .padding(.bottom, invite == nil ? PaeoniaSpacing.space8 : 0)
-        .onboardingBottomBarFade()
     }
 
     private var primaryCTA: some View {
@@ -78,9 +73,9 @@ struct PaywallBottomCTAView: View {
     private var captionLine: some View {
         if let caption = caption ?? (isBusy ? Self.placeholderCaption : nil) {
             Text(caption)
-                .font(PaeoniaTypography.caption)
+                .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(.paeoniaTextSecondary)
+                .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -105,16 +100,5 @@ struct PaywallBottomCTAView: View {
 
     private static var placeholderCaption: String {
         "000 kr \(String(localized: .paywallPeriodMonthly))"
-    }
-
-    @ViewBuilder
-    private var inviteButton: some View {
-        if let invite {
-            InviteLinkPasteChoice(
-                placement: .paywall,
-                onJoinLink: invite.joinWithLinkCode,
-                openCodeSheet: invite.openCodeSheet
-            )
-        }
     }
 }
