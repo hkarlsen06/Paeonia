@@ -35,7 +35,7 @@ interface MapResource {
   accepts?: (parts: string[]) => boolean;
   /** How long the edge cache and the phone keep the file, in seconds. */
   maxAge: number;
-  /** The `Content-Type` of the answer. OpenFreeMap sends the same ones, and its header is not passed on. */
+  /** The `Content-Type` of the answer. OpenFreeMap's own header is not passed on. */
   type: string;
   /** Points the URLs inside a JSON file back at the proxy. */
   rewrite?: (document: Json, throughProxy: ThroughProxy) => Json;
@@ -105,7 +105,9 @@ const RESOURCES: MapResource[] = [
     path: new RegExp(String.raw`^/((?:backup_)?planet)/(\d{8}_\d{6}_pt)/${NUMBER}/${NUMBER}/${NUMBER}\.pbf$`),
     accepts: isTile,
     maxAge: 30 * DAY,
-    type: "application/vnd.mapbox-vector-tile",
+    // OpenFreeMap says `application/vnd.mapbox-vector-tile`, which Cloudflare sends uncompressed. A tile
+    // is protobuf, and Cloudflare compresses this type. MapLibre reads a tile without looking at its type.
+    type: "application/x-protobuf",
     namedBy: { resource: TILE_LIST, path: ([tileSet]) => `/${tileSet}`, published: tileOfCurrentBuild },
   },
   { path: /^\/sprites\/[\w-]{1,64}\/[\w-]{1,64}((?:@2x)?\.json)$/, maxAge: 30 * DAY, type: JSON_TYPE, namedBy: SPRITE_NAMED_BY_STYLE },

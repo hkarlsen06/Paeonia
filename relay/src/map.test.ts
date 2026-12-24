@@ -106,7 +106,7 @@ test("a rewritten style follows the origin the phone asked", async () => {
 
 test("tiles, glyphs and sprites come back with OpenFreeMap's bytes and the proxy's own type", async () => {
   const bytes = new Uint8Array([0x1f, 0x8b, 0, 255, 7]);
-  const tile = "application/vnd.mapbox-vector-tile";
+  const tile = "application/x-protobuf";
   const paths: Record<string, string> = {
     "/planet/20261115_080022_pt/14/8712/4747.pbf": tile,
     "/planet/20261115_080022_pt/0/0/0.pbf": tile,
@@ -137,7 +137,7 @@ test("OpenFreeMap is asked only for the build its tile list names and the sprite
     const response = await tiles.get(`/planet/${build}/3/4/5.pbf`);
     assert.equal(response.status, 200, build);
     assert.equal(await response.text(), `${upstream}/planet/20261115_080022_pt/3/4/5.pbf`, build);
-    assert.equal(response.headers.get("Content-Type"), "application/vnd.mapbox-vector-tile", build);
+    assert.equal(response.headers.get("Content-Type"), "application/x-protobuf", build);
     // The phone asked under a name that may be newer than the proxy's tile list, so it keeps the answer for a short time.
     assert.equal(response.headers.get("Cache-Control"), "public, max-age=600", build);
   }
