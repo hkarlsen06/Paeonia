@@ -87,7 +87,6 @@ struct WaitingLetterField: UIViewRepresentable {
             // Deleting a whole word can reach the space before it, which belongs to the beginning.
             for range in ranges.map(\.rangeValue) where range.upperBound > view.locked {
                 view.replaceWords(NSRange(location: view.locked, length: range.upperBound - view.locked), with: text)
-                textViewDidChange(view)
             }
             return false
         }
@@ -203,9 +202,12 @@ final class WaitingLetterTextView: UITextView {
         setNeedsLayout()
     }
 
+    /// Through the text view and not its storage, so an undo brings the words back.
     fileprivate func replaceWords(_ range: NSRange, with text: String) {
-        textStorage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: style))
-        selectedRange = NSRange(location: range.location + text.utf16.count, length: 0)
+        guard let start = position(from: beginningOfDocument, offset: range.location),
+              let end = position(from: start, offset: range.length),
+              let words = textRange(from: start, to: end) else { return }
+        replace(words, withText: text)
     }
 
     override func layoutSubviews() {

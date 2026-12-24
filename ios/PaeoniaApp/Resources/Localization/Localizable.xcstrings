@@ -69185,19 +69185,19 @@
       }
     },
     "waitingLetter.give.wrongMessage" : {
-      "comment" : "Message of that confirmation. %@ is the name of the person who joined. The first drawing and the first answer are shared by themselves when someone joins, so they can't be taken back.",
+      "comment" : "Message of that confirmation. %@ is the name of the person who joined. It is shown the day they joined and the day after. The first drawing and the first answer are shared by themselves when someone joins, so they can't be taken back.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified, and you get a new invite. Your letter stays on this phone. They may already have seen your first drawing and your first answer."
+            "value" : "%@ will be notified, and you'll both lose access to what you've shared. They may already have seen it. You get a new invite, and your letter stays on this phone."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed, og du får en ny invitasjon. Brevet blir på denne telefonen. Vedkommende kan ha sett den første tegningen din og det første svaret ditt."
+            "value" : "%1$@ får beskjed, og dere mister begge tilgangen til det dere har delt. %1$@ kan ha sett det allerede. Du får en ny invitasjon, og brevet blir på denne telefonen."
           }
         }
       }
@@ -69378,6 +69378,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slette hele brevet?"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteGivenMessage" : {
+      "comment" : "Message of that confirmation once the letter has been given but the phone doesn't know yet that it arrived.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's deleted from this phone, and you can't get it back. If it was already on its way, your partner may still get it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det slettes fra denne telefonen, og du kan ikke få det tilbake. Var det allerede på vei, kan partneren din få det likevel."
           }
         }
       }

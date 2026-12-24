@@ -132,7 +132,7 @@ struct WaitingLetterReadingView: View {
             }
             Button(role: .cancel) {} label: { Text(.commonCancel) }
         } message: {
-            Text(.waitingLetterReadDeleteAllMessage)
+            Text(letter.given == nil ? .waitingLetterReadDeleteAllMessage : .waitingLetterReadDeleteGivenMessage)
         }
     }
 }
