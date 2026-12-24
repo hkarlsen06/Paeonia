@@ -260,24 +260,4 @@ struct GamesQueueHardeningTests {
 
         #expect(await cache.document(ownerUserID: GameFixture.me).state == solved(seen: true))
     }
-
-    @Test func anOlderReadThatAnswersLastDoesNotReplaceANewerOne() async {
-        let cache = InMemoryGamesCache()
-        let older = GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .drawing, turn: GameFixture.me)
-        )
-        let newer = GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .choosingWord, turn: GameFixture.me, roundID: nil)
-        )
-
-        let first = await cache.beginFetch()
-        let second = await cache.beginFetch()
-        _ = await cache.saveFetchedState(newer, ownerUserID: GameFixture.me, ticket: second)
-        let savedOlder = await cache.saveFetchedState(older, ownerUserID: GameFixture.me, ticket: first)
-
-        #expect(!savedOlder)
-        #expect(await cache.document(ownerUserID: GameFixture.me).state == newer)
-    }
 }

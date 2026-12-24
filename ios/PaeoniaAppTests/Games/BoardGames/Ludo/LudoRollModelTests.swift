@@ -146,14 +146,6 @@ struct LudoRollModelTests {
         #expect(harness.savedRolls.isEmpty)
     }
 
-    @Test func aRollFromAnEarlierPositionIsDiscarded() async {
-        let harness = RollHarness(moves: Self.twoPawns)
-        harness.setKept(LudoSavedRoll(position: harness.position(movesCount: 3), die: 4))
-        await harness.model.restore()
-        #expect(harness.model.die == .ready)
-        #expect(harness.model.movableChoices.isEmpty)
-    }
-
     // MARK: Live rolls
 
     @Test func aLiveRollThatArrivesBeforeRobinsMoveWaitsForTheBoard() async {

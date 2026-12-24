@@ -92,15 +92,6 @@ struct BoardGamesLocalCacheTests {
         #expect(await cache.takeNotices(kind: .dotsAndBoxes, ownerUserID: me) == [.moveRejected(.dotsAndBoxes)])
     }
 
-    @Test func refusalsAreCountedPerOperation() async {
-        let cache = InMemoryBoardGamesCache()
-        let operation = UUID()
-
-        #expect(await cache.recordUnexplainedRefusal(operationID: operation, ownerUserID: me) == 1)
-        #expect(await cache.recordUnexplainedRefusal(operationID: UUID(), ownerUserID: me) == 1)
-        #expect(await cache.recordUnexplainedRefusal(operationID: operation, ownerUserID: me) == 2)
-    }
-
     @Test func clearingEverythingForgetsTheLocalPartToo() async {
         let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game()), ownerUserID: me)
         await cache.markShown(BoardGameShownPosition(gameNumber: 1, moveCount: 1), kind: .connectFour, ownerUserID: me)

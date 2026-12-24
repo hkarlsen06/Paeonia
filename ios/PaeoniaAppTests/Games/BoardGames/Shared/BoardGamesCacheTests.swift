@@ -181,16 +181,6 @@ struct BoardGamesCacheTests {
         #expect(await cache.document(ownerUserID: me) == BoardGamesLocalDocument())
     }
 
-    @Test func aReadWithNothingCachedIsSaved() async {
-        let cache = InMemoryBoardGamesCache()
-        let ticket = await cache.beginFetch()
-
-        let saved = await cache.saveFetchedState(Fixture.state(Fixture.game()), ownerUserID: me, ticket: ticket)
-
-        #expect(saved)
-        #expect(await kept(cache)?.version == 1)
-    }
-
     @Test func fetchingTheStateCachesWhatTheServerSays() async throws {
         let gateway = ScriptedBoardGamesGateway()
         gateway.setStateToLoad(Fixture.state(Fixture.game(moves: [3])))

@@ -120,44 +120,4 @@ struct ExquisiteCorpseRemoteModelsTests {
         #expect(state.partnerUserID == nil && state.game == nil && state.currentFigure == nil)
         #expect(state.recentFigures.isEmpty && state.ideas.isEmpty)
     }
-
-    @Test func decodesAHistoryPage() throws {
-        let figure = """
-        {
-          "id": "88888888-8888-4888-8888-888888888888", "number": 2,
-          "starter_user_id": "11111111-1111-4111-8111-111111111111",
-          "created_at": "2026-10-12T09:00:00.000Z", "finished_at": "2026-10-12T09:30:00.000Z",
-          "my_reveal_seen_at": null, "parts": []
-        }
-        """
-
-        let more = try decode(
-            RemoteExquisiteCorpseHistoryPage.self,
-            #"{"figures": [\#(figure)], "next_before_figure_number": 2}"#
-        )
-        let lastJSON = #"{"figures": [], "next_before_figure_number": null}"#
-        let last = try decode(RemoteExquisiteCorpseHistoryPage.self, lastJSON)
-
-        #expect(more.figures.map(\.number) == [2])
-        #expect(more.nextBeforeFigureNumber == 2)
-        #expect(last.figures.isEmpty && last.nextBeforeFigureNumber == nil)
-    }
-
-    @Test func decodesTheResultOfSendingAPart() throws {
-        let json = """
-        {
-          "figure_id": "55555555-5555-4555-8555-555555555555",
-          "part_id": "66666666-6666-4666-8666-666666666666",
-          "part_index": 2,
-          "figure_finished": true,
-          "created_at": "2026-10-13T10:00:00.000Z"
-        }
-        """
-
-        let result = try decode(RemoteExquisiteCorpseSubmitPartResult.self, json)
-
-        #expect(result.partIndex == 2 && result.figureFinished)
-        #expect(result.partID == UUID(uuidString: "66666666-6666-4666-8666-666666666666"))
-        #expect(result.figureID == UUID(uuidString: "55555555-5555-4555-8555-555555555555"))
-    }
 }

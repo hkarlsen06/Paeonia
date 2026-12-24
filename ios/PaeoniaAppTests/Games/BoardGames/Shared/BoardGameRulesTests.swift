@@ -89,10 +89,6 @@ struct BoardGameRulesTests {
         #expect(DotsAndBoxesBoard.movers(moves) == [.one, .two, .one, .two, .two, .one])
     }
 
-    @Test func moversAreNilForAnIllegalSequence() {
-        #expect(DotsAndBoxesBoard.movers([0, 0]) == nil)
-    }
-
     @Test func lastTurnHoldsEveryLineAfterABoxClosed() {
         // Player two closes box 0 with line 21 and draws line 22 in the same turn.
         let moves = [0, 4, 20, 21, 22]

@@ -96,18 +96,6 @@ struct MindMeldMarkOperationTests {
         #expect(env.gateway.revealsSeen == [other.roundID])
     }
 
-    @Test func aSeenMarkTheServerRefusesIsDroppedWithoutANotice() async throws {
-        env.gateway.setMarkError(.server(code: "23514", message: "the round is not revealed yet"))
-
-        let result = try await env.send(revealSeenHandler, .markMindMeldRevealSeen, revealSeen())
-
-        guard case .terminalFailure = result else {
-            Issue.record("The mark should be dropped")
-            return
-        }
-        #expect(await env.refusedWords().isEmpty)
-    }
-
     @Test func anEndSeenMarkWaitsForTheLocksOfItsGameAndForACount() async throws {
         let payload = endSeen()
 

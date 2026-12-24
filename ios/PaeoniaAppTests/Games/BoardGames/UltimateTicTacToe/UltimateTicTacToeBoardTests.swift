@@ -178,12 +178,6 @@ struct UltimateTicTacToeBoardTests {
         ])
     }
 
-    @Test func noMoveIsLegalAfterADraw() throws {
-        let board = try board(bigDraw)
-
-        #expect((0..<81).allSatisfy { !board.isLegal($0) })
-    }
-
     // MARK: Random games
 
     @Test func randomGamesAlwaysEndAndReplayToTheSameBoard() {

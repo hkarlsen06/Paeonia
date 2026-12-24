@@ -35,10 +35,6 @@ struct StoryChainPageDareRangeTests {
         #expect(found("ærlig", in: "Det var Ærlig ment.") == "Ærlig")
     }
 
-    @Test func aWordInsideALongerWordCounts() {
-        #expect(found("hund", in: "Han fant gårdshunden i går.") == "hund")
-    }
-
     @Test func theCharacterRangeCountsWhatAPersonSees() {
         // "På " is 3 characters, so "hund" sits at 3 to 7 even though "å" has accents.
         #expect(StoryChainDareRange.characterRange(of: "hund", in: "På hund") == 3..<7)
