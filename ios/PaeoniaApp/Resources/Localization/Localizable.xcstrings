@@ -25808,19 +25808,19 @@
       }
     },
     "flower.first.message" : {
-      "comment" : "Message under 'This is your flower', once both partners have answered the same question for the first time.",
+      "comment" : "Message under 'This is your flower', once both partners have answered the same question for the first time. The flower is fully open here. After this it shows on the screen that counts down to their next visit.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It has petals from both of you, and it opened with your first answers."
+            "value" : "It has petals from both of you. When you plan a visit, it comes back and opens a little more each day until you meet."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den har kronblader fra dere begge, og den åpnet seg med de første svarene deres."
+            "value" : "Den har kronblader fra dere begge. Når dere planlegger et besøk, kommer den tilbake og åpner seg litt mer hver dag til dere ses."
           }
         }
       }
