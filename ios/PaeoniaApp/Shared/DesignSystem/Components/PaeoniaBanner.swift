@@ -129,7 +129,7 @@ private struct PaeoniaBannerModifier: ViewModifier {
     @State private var hostID = UUID()
 
     private var banner: PaeoniaBannerContent? {
-        center.isActiveHost(hostID) ? center.content : nil
+        center.isActiveHost(hostID) ? center.visibleContent : nil
     }
 
     func body(content: Content) -> some View {
@@ -241,7 +241,25 @@ private struct PaeoniaBannerPresentation: View {
     }
 }
 
+private struct PaeoniaBannerHold: ViewModifier {
+    /// Missing in previews.
+    @Environment(PaeoniaBannerCenter.self) private var center: PaeoniaBannerCenter?
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { center?.hold(id) }
+            .onDisappear { center?.release(id) }
+    }
+}
+
 extension View {
+    /// No banner shows anywhere in the app while this view is on screen. What still matters shows
+    /// when it goes away.
+    func holdsPaeoniaBanners() -> some View {
+        modifier(PaeoniaBannerHold())
+    }
+
     /// The frontmost screen or sheet draws the shared banner above its bottom safe area.
     func paeoniaBanner(
         _ center: PaeoniaBannerCenter,

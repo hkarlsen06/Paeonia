@@ -157,7 +157,12 @@ final class PaeoniaBannerCenter {
     }
 
     private var presentation: Presentation?
+    /// The current banner. During a hold it waits here and isn't drawn.
     var content: PaeoniaBannerContent? { presentation?.content }
+    /// What the front host draws.
+    var visibleContent: PaeoniaBannerContent? { holds.isEmpty ? content : nil }
+    /// The screens that no banner may cover right now.
+    private var holds: Set<UUID> = []
     /// Every place that can draw the banner, with the app root first. Only the newest
     /// draws it: a sheet or cover that mounts `.paeoniaBanner` takes over
     /// from the screen under it, and hands back when it goes away. Nested
@@ -204,6 +209,28 @@ final class PaeoniaBannerCenter {
         hosts.last == id
     }
 
+    /// Takes the banner away and keeps new ones back until `release`, for a moment that nothing
+    /// may cover. Everything that removes or replaces a banner still works, so only what still
+    /// matters shows afterwards. Calls don't show here, so they are never held.
+    func hold(_ id: UUID) {
+        holds.insert(id)
+        guard let presentation else { return }
+        if case .chatLoad = presentation.source {
+            // The chat has closed, and it loads again when it opens.
+            dismiss()
+        } else if lifetime(of: presentation.content) != nil {
+            // It has been on screen, and it was about to go by itself.
+            dismiss()
+        }
+    }
+
+    func release(_ id: UUID) {
+        guard holds.remove(id) != nil, holds.isEmpty, let content else { return }
+        tell(of: content)
+        // A connection warning has been watching for the network all along.
+        if !content.timing.waitsForConnection { scheduleDismiss(of: content) }
+    }
+
     deinit { dismissTask?.cancel() }
 
     /// Repeating the same notice restarts its timer without a second haptic or animation.
@@ -215,16 +242,19 @@ final class PaeoniaBannerCenter {
 
         pausedBannerID = nil
         presentation = Presentation(content: content, source: source)
+        tell(of: content)
+        scheduleDismiss(of: content)
+    }
 
-        switch content.style {
+    private func tell(of banner: PaeoniaBannerContent) {
+        guard holds.isEmpty else { return }
+        switch banner.style {
         case .error:
             PaeoniaHaptics.validationError()
         case .info:
             PaeoniaHaptics.bannerReceived()
         }
-
-        announce(content)
-        scheduleDismiss(of: content)
+        announce(banner)
     }
 
     /// Shows news that arrived by itself, such as the partner's message or a notification.
@@ -354,18 +384,7 @@ final class PaeoniaBannerCenter {
             watchForReconnect(id: banner.id)
             return
         }
-        guard pausedBannerID != banner.id, banner.style != .error, !banner.isTappable,
-              !isVoiceOverRunning() else { return }
-
-        let duration: Duration
-        switch banner.timing {
-        case .standard:
-            duration = infoDuration
-        case let .fixed(fixed):
-            duration = fixed
-        case .untilDismissed, .untilOnline, .offlineThen:
-            return
-        }
+        guard holds.isEmpty, pausedBannerID != banner.id, let duration = lifetime(of: banner) else { return }
         let id = banner.id
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
@@ -374,6 +393,16 @@ final class PaeoniaBannerCenter {
             }
 
             if self?.content?.id == id { self?.dismiss() }
+        }
+    }
+
+    /// Nil for a banner that stays until a person or an event removes it.
+    private func lifetime(of banner: PaeoniaBannerContent) -> Duration? {
+        guard banner.style != .error, !banner.isTappable, !isVoiceOverRunning() else { return nil }
+        return switch banner.timing {
+        case .standard: infoDuration
+        case let .fixed(duration): duration
+        case .untilDismissed, .untilOnline, .offlineThen: nil
         }
     }
 
@@ -389,6 +418,7 @@ final class PaeoniaBannerCenter {
     }
 
     private func announce(_ banner: PaeoniaBannerContent) {
+        guard holds.isEmpty else { return }
         let text = [banner.title?.nilIfBlank, banner.message.nilIfBlank]
             .compactMap { $0 }
             .joined(separator: ". ")

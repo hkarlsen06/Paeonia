@@ -68,6 +68,7 @@ struct FirstFlowerView: View {
             wordsAreIn = true
         }
         .onDisappear { haptics?.stop() }
+        .holdsPaeoniaBanners()
     }
 
     /// An open flower is 2.4 units across. It gives up room to large text.

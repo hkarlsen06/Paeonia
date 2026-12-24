@@ -175,4 +175,67 @@ struct PaeoniaBannerAccessibilityTests {
         try await Task.sleep(for: .milliseconds(40))
         #expect(center.content == nil)
     }
+
+    @Test func aHoldTakesTheBannerAwayAndKeepsNewOnesBack() {
+        let center = PaeoniaBannerCenter()
+        let flower = UUID()
+        let refused = PaeoniaBannerContent.error(message: "Could not post")
+        center.show(refused, for: .storyPost)
+        center.hold(flower)
+        #expect(center.visibleContent == nil)
+        let reply = PaeoniaBannerContent.info(message: "Reply", action: {})
+        center.showNews(reply)
+        #expect(center.visibleContent == nil)
+        center.release(flower)
+        #expect(center.visibleContent == refused)
+        center.dismiss()
+        #expect(center.visibleContent == reply)
+    }
+
+    @Test func whatIsSettledDuringAHoldStaysAway() {
+        let center = PaeoniaBannerCenter(isVoiceOverRunning: { false })
+        let flower = UUID()
+        func shownAfterwards(
+            _ banner: PaeoniaBannerContent, for source: PaeoniaBannerSource? = nil, settle: () -> Void = {}
+        ) -> PaeoniaBannerContent? {
+            center.show(banner, for: source)
+            center.hold(flower)
+            settle()
+            center.release(flower)
+            return center.visibleContent
+        }
+
+        #expect(shownAfterwards(EncryptionAccessIssue.offline.banner, settle: center.networkRestored) == nil)
+        #expect(shownAfterwards(.error(message: "Could not post"), for: .storyPost) {
+            center.dismiss(for: .storyPost)
+        } == nil)
+        // The chat is closed, and the notice had its time.
+        #expect(shownAfterwards(.error(message: "Could not load"), for: .chatLoad(.couple)) == nil)
+        #expect(shownAfterwards(.info(message: "Saved")) == nil)
+    }
+
+    @Test func aNoticeFromDuringAHoldGetsItsTimeAfterwards() async throws {
+        let center = PaeoniaBannerCenter(infoDuration: .milliseconds(1), isVoiceOverRunning: { false })
+        let flower = UUID()
+        let notice = PaeoniaBannerContent.info(message: "Saved")
+        center.hold(flower)
+        center.show(notice)
+        try await Task.sleep(for: .milliseconds(40))
+        center.release(flower)
+        #expect(center.visibleContent == notice)
+        let dismissed = await waitUntil { center.content == nil }
+        #expect(dismissed)
+    }
+
+    @Test func aScreenThatLeavesLateDoesNotEndTheNextOnesHold() {
+        let center = PaeoniaBannerCenter()
+        let (old, new) = (UUID(), UUID())
+        center.hold(old)
+        center.hold(new)
+        center.show(.error(message: "Could not save"))
+        center.release(old)
+        #expect(center.visibleContent == nil)
+        center.release(new)
+        #expect(center.visibleContent != nil)
+    }
 }
