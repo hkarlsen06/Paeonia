@@ -182,7 +182,8 @@ nonisolated extension PeonyFlower {
         let both = both
         let azimuth = (Double(index) / Double(PeonyShape.sepalCount) + roll(1) * 0.06) * 2 * .pi
         let open = min(1, both.opening * 1.3)
-        let length = mix(0.62, 0.86, roll(2)) * both.size
+        // Longer on an open flower, so their tips still show round it.
+        let length = mix(0.62, 0.86, roll(2)) * both.size * mix(1, 1.35, both.opening)
         let base = SIMD3(cos(azimuth) * 0.03, sin(azimuth) * 0.03, -0.37) * both.size
         return PaywallArrivalBloom.Petal(
             position: SIMD4(SIMD3<Float>(turned.act(base)), 1),
@@ -196,15 +197,25 @@ nonisolated extension PeonyFlower {
 
     private func stem(turned: simd_quatd) -> PaywallArrivalBloom.Petal {
         let both = both
-        // Down along the flower's axis, bending toward the ground.
         let down = turned * simd_quatd(angle: .pi, axis: [1, 0, 0])
+        // It bends toward the ground, and more under a flower that faces the viewer, or the flower
+        // would hide it.
+        let lean = stance.lean * .pi / 180
+        let bend = mix(60, 28, min(stance.lean / 66, 1)) * .pi / 180
+        // It is thin where it starts, so it starts inside the bud.
+        let start = mix(0.25, -0.30, both.opening) * both.size
+        // How far down and away one unit of it reaches.
+        let fall = (sin(bend) * sin(lean) + (1 - cos(bend)) * cos(lean)) / bend
+        let away = (sin(bend) * cos(lean) - (1 - cos(bend)) * sin(lean)) / bend
+        // It grows softer along its length and ends just above the bottom of `CountdownFlower`.
+        let drop = 1.46 + start * sin(lean)
+        let length = drop / (fall - drop * away / PaywallArrivalScore.cameraDistance)
         return PaywallArrivalBloom.Petal(
-            // It is thin where it starts, so it starts inside the bud.
-            position: SIMD4(SIMD3<Float>(turned.act([0, 0, mix(0.25, -0.30, both.opening) * both.size])), 1),
+            position: SIMD4(SIMD3<Float>(turned.act([0, 0, start])), 1),
             rotation: SIMD4<Float>(down.vector),
-            shape: PeonyShape.angles(tilt: 0, curl: 30, cup: 1.4, ruffle: 0),
-            size: SIMD4(3.6, 0.042, 0.5, 0),
-            look: SIMD4(0.42, 0, 1, 0),
+            shape: PeonyShape.angles(tilt: 0, curl: bend * 180 / .pi, cup: 1.4, ruffle: 0),
+            size: SIMD4(Float(length), 0.05, 0.5, 0),
+            look: SIMD4(0.36, 0.3, 1, 0),
             fold: SIMD4(0, 0, 0, 1),
             tint: SIMD4(0, 1, Float(both.dimming), Float(both.gray)))
     }

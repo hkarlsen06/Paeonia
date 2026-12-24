@@ -5,17 +5,18 @@ nonisolated extension PeonyFlower {
     static let bud = grown(opening: 0, heart: 0)
     static let open = grown(opening: 1, heart: 1)
 
-    /// It turns to face the viewer as it opens. `heart` is the middle, which opens on the day itself.
+    /// It turns to face the viewer early on, before the petals open far enough to be seen edge-on.
+    /// `heart` is the middle, which opens on the day itself.
     static func grown(opening: Double, heart: Double) -> PeonyFlower {
         let half = PeonyHalf(
-            opening: opening, heart: heart, size: mix(mix(1.30, 0.97, opening), 1.03, heart))
+            opening: opening, heart: heart, size: mix(mix(1.30, 0.97, opening), 0.985, heart))
         var partners = half
         // Not all the way to lavender, so the two colors still belong to one flower.
         partners.lavender = 0.72
         return PeonyFlower(
             first: half, second: partners,
             stance: Stance(
-                lean: mix(mix(66, 24, pow(opening, 0.8)), 15, heart),
+                lean: mix(mix(66, 24, smooth((opening - 0.17) / 0.25)), 15, heart),
                 spin: mix(mix(-70, -14, opening), -6, heart),
                 sway: mix(9, 0, opening)),
             hasStem: true)
@@ -27,13 +28,14 @@ nonisolated extension PeonyFlower {
         1 / (1 + Double(max(days, 0)) / 13)
     }
 
-    /// Where a view that holds the flower fades the stem out, from its top. An open flower reaches
-    /// further down than a bud.
-    var stemFadesAt: Double { 0.8 + 0.14 * first.opening }
-
     init(daysLeft days: Int) {
         self = .grown(opening: Self.opening(daysLeft: days), heart: days <= 0 ? 1 : 0)
     }
 }
 
 private nonisolated func mix(_ from: Double, _ to: Double, _ share: Double) -> Double { from + (to - from) * share }
+
+private nonisolated func smooth(_ x: Double) -> Double {
+    let clamped = min(max(x, 0), 1)
+    return clamped * clamped * (3 - 2 * clamped)
+}

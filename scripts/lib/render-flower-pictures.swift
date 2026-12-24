@@ -28,12 +28,6 @@ func picture(of flower: PeonyFlower) -> CGImage {
     buffer.waitUntilCompleted()
     var bytes = [UInt8](repeating: 0, count: side * side * 4)
     drawn.getBytes(&bytes, bytesPerRow: side * 4, from: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0)
-    // The stem has no end, so it fades out, as on the visit screen (`CountdownFlower`).
-    let fade = Int(Double(side) * flower.stemFadesAt)
-    for row in fade..<side {
-        let share = Double(side - row) / Double(side - fade)
-        for index in row * side * 4..<(row + 1) * side * 4 { bytes[index] = UInt8(Double(bytes[index]) * share) }
-    }
     let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
     return CGContext(
         data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,

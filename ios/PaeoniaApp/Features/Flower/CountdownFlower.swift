@@ -29,12 +29,6 @@ struct CountdownFlower: View {
             }
         }
         .frame(height: height)
-        // The stem has no end, so it fades out.
-        .mask {
-            LinearGradient(
-                stops: [.init(color: .black, location: flower.stemFadesAt), .init(color: .clear, location: 1)],
-                startPoint: .top, endPoint: .bottom)
-        }
         .background { glow(flower, height: height) }
         .opacity(play == .waiting ? 0 : 1)
         .animation(.easeOut(duration: PaeoniaMotion.motionDefault), value: play == .waiting)
