@@ -94,7 +94,11 @@ extension RootView {
             onSignOut: signOut,
             onDeleteAccount: deleteAccount
         )
-        .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { inviterTask = $0 })
+        .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { task in
+            // A question can finish loading once the partner has joined, or behind the join screen.
+            // By then there is no invite screen for it to open over.
+            if task == nil || (framedScreen == .pairing && viewModel.state != .paired) { inviterTask = task }
+        })
         .environment(
             \.inviterTaskJoiner,
             viewModel.state == .paired && inviterTask != nil && mayPresentProtectedContent ? partnerNameForCopy : nil
@@ -102,6 +106,12 @@ extension RootView {
         // The celebration waits until the letter or the question has closed over this screen. Their
         // partner is here, so it must not ask them to invite anyone in that second.
         .opacity(viewModel.state == .paired ? 0 : 1)
+        // With nothing open over it this screen is empty, so the celebration stops waiting.
+        .task(id: viewModel.state == .paired) {
+            while viewModel.state == .paired, inviterTask != nil, (try? await Task.sleep(for: .seconds(1))) != nil {
+                if !PaeoniaAppWindow.isCovered { inviterTask = nil }
+            }
+        }
     }
 
     /// Someone with a partner's code from a link, the welcome screen, the paywall

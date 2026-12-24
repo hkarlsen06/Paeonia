@@ -48,6 +48,10 @@ extension RootView {
         .onChange(of: paywallArrivalInput, initial: true) { _, input in
             paywallArrival.observe(input)
         }
+        // A join link or a restore request takes the invite screen away with what was open over it.
+        .onChange(of: framedScreen) { _, screen in
+            if screen != .pairing { inviterTask = nil }
+        }
         .sheet(isPresented: $isRecoveringInvite) {
             PairingCodeEntrySheet(
                 title: .pairingCodeEntryTitle,

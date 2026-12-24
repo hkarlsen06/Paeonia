@@ -20,6 +20,10 @@ Someone who has sent an invitation can write their partner a letter, one unfinis
 
 The paper stays open, and "Robin is here" comes beside its close button (`WaitingLetterNews`). It stays there until the paper is put away. Its tap calls the same `close()` as the close button: the keyboard's last correction goes into the sentence, the paper closes, and the celebration plays. Every keystroke is saved already, and a sentence that isn't finished waits in the letter. The root says who joined through `inviterTaskJoiner`, and shows its banner only over the first question.
 
+A real couple probably sees this only when the keys are ready before the account says that they are paired. The inviter's phone waits for the joiner's phone to propose the couple's keys. Until they are accepted, `mayPresentProtectedContent` is false, so `RootView+Encryption` sets `inviterTask` to nil and takes the invite screen away with the paper. The words are saved, and the give screen comes after the celebration. The sample data has no keys and skips this. The first question works the same way.
+
+While the couple is paired, `inviterTask` keeps the invite screen up without showing it, and the celebration waits. So a task counts only if it opens over the invite screen before the partner has joined, and it ends when another screen, such as a join link's, takes that place. If nothing is open over the hidden screen after all, the root ends the task within a second.
+
 ## From the celebration to Us
 
 Continue on the celebration opens the give screen once. After Give or Later, `openUsFromCelebration` takes the celebration down while the give screen still covers it, `UsArrival` puts Us in place, and the give screen fades. If the give screen closes for another reason, such as locked keys, the celebration is still there and goes on by itself. Links and the questions about notifications and location wait while the give screen is up.
