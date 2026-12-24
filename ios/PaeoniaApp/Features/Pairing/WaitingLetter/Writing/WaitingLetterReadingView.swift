@@ -29,6 +29,7 @@ struct WaitingLetterReadingView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     PaeoniaToolbarClose { dismiss() }
+                        .accessibilityIdentifier("waitingLetter.read.close")
                 }
             }
         }
@@ -130,6 +131,7 @@ struct WaitingLetterReadingView: View {
             } label: {
                 Text(.waitingLetterReadDeleteAction)
             }
+            .accessibilityIdentifier("waitingLetter.deleteAll.confirm")
             Button(role: .cancel) {} label: { Text(.commonCancel) }
         } message: {
             Text(letter.given == nil ? .waitingLetterReadDeleteAllMessage : .waitingLetterReadDeleteGivenMessage)

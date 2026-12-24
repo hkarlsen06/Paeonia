@@ -18,14 +18,17 @@ extension RootView {
                 if waitingLetterDelivery != nil { await waitingLetter?.deliver() }
             }
             // Locked keys, a sign-out or an ended relationship take the give screen away.
-            .onChange(of: mayGiveWaitingLetter) { _, mayGive in
-                if !mayGive { waitingLetter?.isGiving = false }
+            .onChange(of: waitingLetter?.isGiving == true && !mayOpenWaitingLetter) { _, mustClose in
+                if mustClose { waitingLetter?.isGiving = false }
             }
             .fullScreenCover(isPresented: givingWaitingLetter, onDismiss: goOnToUs) {
-                if let waitingLetter, let name = viewModel.currentPartnerDisplayName {
+                if let waitingLetter {
                     WaitingLetterGivingView(
                         letter: waitingLetter,
-                        partner: .init(name: name, photoAssetID: viewModel.currentPartnerProfilePhotoAssetID),
+                        partner: .init(
+                            name: viewModel.currentPartnerDisplayName?.trimmedNonEmpty,
+                            photoAssetID: viewModel.currentPartnerProfilePhotoAssetID
+                        ),
                         followsCelebration: celebrationOpensUs,
                         onLeft: { await viewModel.refreshAfterPairingChange() },
                         onGoingToUs: bringUsBehindGiveScreen,
@@ -39,9 +42,11 @@ extension RootView {
     }
 
     /// The person who started the couple sees who joined before their letter goes anywhere. It
-    /// comes between the celebration and Us, once. Later the card on Us opens the same screen.
+    /// comes between the celebration and Us, once, if the partner's name is here by then. Later the
+    /// card on Us opens the same screen, with or without a name.
     func asksAboutWaitingLetter() -> Bool {
-        celebrationOpensUs && mayGiveWaitingLetter && waitingLetter?.askAfterCelebration() == true
+        celebrationOpensUs && mayOpenWaitingLetter && viewModel.currentPartnerDisplayName?.trimmedNonEmpty != nil
+            && waitingLetter?.askAfterCelebration() == true
     }
 
     private var givingWaitingLetter: Binding<Bool> {
@@ -74,10 +79,9 @@ extension RootView {
         )
     }
 
-    /// The phones are verified with each other, and this person can see who the partner is.
-    private var mayGiveWaitingLetter: Bool {
+    /// The phones are verified with each other. The screen itself waits for the name before it gives.
+    private var mayOpenWaitingLetter: Bool {
         viewModel.state == .paired && mayPresentProtectedContent
-            && viewModel.currentPartnerDisplayName?.trimmedNonEmpty != nil
     }
 
     private struct Delivery: Hashable {

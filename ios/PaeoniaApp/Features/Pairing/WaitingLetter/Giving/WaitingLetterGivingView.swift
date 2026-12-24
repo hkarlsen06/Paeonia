@@ -1,11 +1,15 @@
 import SwiftUI
 
 /// Who joined, and whether they get the letter. Nothing has been sealed or sent when this shows,
-/// and only the button that names them gives it.
+/// and only the button that names them gives it. Without a name there is no such button. The letter
+/// can still be read, changed and deleted.
 struct WaitingLetterGivingView: View {
     struct Partner: Equatable {
-        let name: String
+        /// Nil until the partner's phone has shared it (`PairingShares`), which takes their open app.
+        let name: String?
         let photoAssetID: UUID?
+
+        var shownName: String { name ?? String(localized: .pairingCelebrationPartnerName) }
     }
 
     let letter: WaitingLetterModel
@@ -58,6 +62,7 @@ struct WaitingLetterGivingView: View {
     private var slips: Int { given ?? letter.sentenceCount }
     /// Without a finished sentence there is nothing to give yet.
     private var hasSentences: Bool { slips > 0 }
+    private var canSeeWhoJoined: Bool { partner.name != nil }
     /// The buttons scroll with the page (`OnboardingPage`), so the last of them can be out of sight.
     private var scrollsActions: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
     /// The person deleted the letter from here.
@@ -84,6 +89,7 @@ struct WaitingLetterGivingView: View {
             }
         }
         .animation(PaeoniaMotion.stateChange, value: given)
+        .animation(PaeoniaMotion.stateChange, value: canSeeWhoJoined)
         .opacity(hasFaded ? 0 : 1)
         // Us is in place behind this screen when it fades.
         .presentationBackground(.clear)
@@ -103,7 +109,7 @@ struct WaitingLetterGivingView: View {
 
     private var who: some View {
         PaeoniaCoupleAvatar(
-            mediaAssetID: partner.photoAssetID, name: partner.name, tint: .paeoniaPartner,
+            mediaAssetID: partner.photoAssetID, name: partner.shownName, tint: .paeoniaPartner,
             size: min(portrait, 120), isCurrentUser: false
         )
         .background { WaitingLetterRing(plays: hasArrived && !reduceMotion) }
@@ -130,12 +136,14 @@ struct WaitingLetterGivingView: View {
     }
 
     private var title: LocalizedStringResource {
-        followsCelebration ? .waitingLetterGiveJoinedTitle(partner.name) : .waitingLetterGiveTitle(partner.name)
+        guard let name = partner.name else { return .waitingLetterReadTitle }
+        return followsCelebration ? .waitingLetterGiveJoinedTitle(name) : .waitingLetterGiveTitle(name)
     }
 
     private var message: LocalizedStringResource {
         switch slips {
         case 0: .waitingLetterGiveMessageUnfinished
+        case _ where !canSeeWhoJoined: .waitingLetterGiveMessageNoName
         case _ where followsCelebration: .waitingLetterGiveJoinedMessage
         case 1: .waitingLetterGiveMessageOne
         default: .waitingLetterGiveMessageMany(slips)
@@ -143,7 +151,7 @@ struct WaitingLetterGivingView: View {
     }
 
     private var onItsWay: some View {
-        Text(.waitingLetterGiveGiven(partner.name))
+        Text(.waitingLetterGiveGiven(partner.shownName))
             .font(PaeoniaTypography.collectionHeroTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)
@@ -190,7 +198,7 @@ struct WaitingLetterGivingView: View {
             Button {
                 isReading = true
             } label: {
-                Text(.waitingLetterGiveRead)
+                Text(canSeeWhoJoined ? .waitingLetterGiveRead : .waitingLetterWriteRead)
             }
             .buttonStyle(PaeoniaQuietButtonStyle())
             .accessibilityIdentifier("waitingLetter.give.read")
@@ -216,13 +224,15 @@ private extension WaitingLetterGivingView {
         VStack(spacing: PaeoniaSpacing.space4) {
             if scrollsActions { wrongButton }
 
-            Button(action: hasSentences ? give : { isFinishing = true }) {
-                Text(hasSentences ? .waitingLetterGiveButton(partner.name) : .waitingLetterGiveFinish)
+            if canSeeWhoJoined || !hasSentences {
+                Button(action: hasSentences ? give : { isFinishing = true }) {
+                    Text(hasSentences ? .waitingLetterGiveButton(partner.shownName) : .waitingLetterGiveFinish)
+                }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .padding(.bottom, PaeoniaSpacing.space8)
+                .accessibilitySortPriority(2)
+                .accessibilityIdentifier(hasSentences ? "waitingLetter.give" : "waitingLetter.give.finish")
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .padding(.bottom, PaeoniaSpacing.space8)
-            .accessibilitySortPriority(2)
-            .accessibilityIdentifier(hasSentences ? "waitingLetter.give" : "waitingLetter.give.finish")
 
             Button { goToUs() } label: {
                 Text(.waitingLetterGiveLater)
@@ -254,7 +264,7 @@ private extension WaitingLetterGivingView {
             .buttonStyle(PaeoniaQuietButtonStyle(isLoading: letter.isLeaving))
             .accessibilitySortPriority(3)
             .accessibilityIdentifier("waitingLetter.give.wrong")
-            .alert(Text(.pairingUnpairConfirmTitle(partner.name)), isPresented: $isConfirmingLeave) {
+            .alert(Text(.pairingUnpairConfirmTitle(partner.shownName)), isPresented: $isConfirmingLeave) {
                 Button(role: .destructive, action: leave) {
                     Text(.pairingUnpairConfirmAction)
                 }
@@ -262,7 +272,7 @@ private extension WaitingLetterGivingView {
                     Text(.pairingUnpairConfirmCancel)
                 }
             } message: {
-                Text(.waitingLetterGiveWrongMessage(partner.name))
+                Text(.waitingLetterGiveWrongMessage(partner.shownName))
             }
         }
     }
@@ -271,7 +281,7 @@ private extension WaitingLetterGivingView {
     /// then, whatever the animation does.
     func give(_ scroll: ScrollViewProxy) {
         let slips = letter.sentenceCount
-        guard given == nil else { return }
+        guard given == nil, canSeeWhoJoined else { return }
         guard letter.give() else {
             bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .waitingLetter)
             return
@@ -318,7 +328,7 @@ private extension WaitingLetterGivingView {
     /// Long enough to read, and for VoiceOver to say.
     private func sayItIsOnItsWay() async {
         withAnimation(PaeoniaMotion.meaningfulMoment) { showsGiven = true }
-        var announcement = AttributedString(String(localized: .waitingLetterGiveGiven(partner.name)))
+        var announcement = AttributedString(String(localized: .waitingLetterGiveGiven(partner.shownName)))
         announcement.accessibilitySpeechAnnouncementPriority = .high
         AccessibilityNotification.Announcement(announcement).post()
         try? await Task.sleep(for: .seconds(usesVoiceOver ? 2.6 : 1.3))

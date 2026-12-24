@@ -69076,6 +69076,24 @@
         }
       }
     },
+    "waitingLetter.give.messageNoName" : {
+      "comment" : "On the screen with the letter somebody wrote while they waited, while the app doesn't know the partner's name yet. The partner's phone sends it when Paeonia is open there. The button that gives the letter comes with the name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner's name shows here once they open Paeonia again. Then you can give them the letter."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når partneren din åpner Paeonia igjen, kommer navnet her. Da kan du gi brevet."
+          }
+        }
+      }
+    },
     "waitingLetter.give.messageOne" : {
       "comment" : "Under that title, for a letter with one sentence.",
       "extractionState" : "manual",
