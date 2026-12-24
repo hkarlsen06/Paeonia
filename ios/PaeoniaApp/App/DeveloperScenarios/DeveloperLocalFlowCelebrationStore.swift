@@ -19,7 +19,8 @@
 
     /// With `firstSteps`, the couple starts in the tabs, past the celebration and the first
     /// day, with that saved "Things to try together" card. The local flow has no games or
-    /// topics to read, so the card shows only when `firstSteps` has those rows ticked.
+    /// topics to read, so those two rows fail to load and show as not done unless `firstSteps`
+    /// has them ticked.
     init(firstSteps: HomeFirstStepsProgress? = nil) {
       guard let firstSteps, !Self.needsPartnerCheck else { return }
       // Exercise the inviter's Continue with the same locally available checklist rows.

@@ -14,7 +14,9 @@ private struct FirstStepsLoadKey: Hashable {
 extension MainTabView {
     /// The card Home shows, or nil to hide it.
     var firstSteps: HomeFirstSteps? {
-        HomeFirstSteps.card(progress: firstStepsModel.progress, observed: observedFirstSteps)
+        HomeFirstSteps.card(
+            progress: firstStepsModel.progress, observed: observedFirstSteps, failed: failedFirstSteps
+        )
     }
 
     /// Loads the couple's saved card and ticks each row for good the first time it is seen done.
@@ -146,6 +148,16 @@ extension MainTabView {
     private var observedDoneFirstSteps: Set<HomeFirstStep> {
         guard firstStepsModel.progress != nil else { return [] }
         return Set(observedFirstSteps.filter(\.value).keys)
+    }
+
+    /// The rows that failed to load with nothing saved to show. Countdowns and stories come from
+    /// this phone's own store, which always answers.
+    private var failedFirstSteps: Set<HomeFirstStep> {
+        var failed: Set<HomeFirstStep> = []
+        if case .unavailable = gamesViewModel.screen { failed.insert(.game) }
+        if firstStepsModel.ownMemoryReadFailed { failed.insert(.memory) }
+        if topicsViewModel.overviewFailure != nil { failed.insert(.topic) }
+        return failed
     }
 
     /// Each row whose view model has loaded, true when it is done. A row still loading is

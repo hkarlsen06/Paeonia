@@ -13,6 +13,8 @@ final class HomeFirstStepsModel {
     private(set) var progress: HomeFirstStepsProgress?
     /// This person saved a memory that is on this phone. Nil until read.
     private(set) var hasOwnMemory: Bool?
+    /// The memories on this phone could not be read.
+    private(set) var ownMemoryReadFailed = false
     private(set) var deferredGiftRevisionID: UUID?
 
     @ObservationIgnored private let store: any PairingCelebrationStoring
@@ -31,6 +33,7 @@ final class HomeFirstStepsModel {
         self.coupleID = coupleID
         progress = nil
         hasOwnMemory = nil
+        ownMemoryReadFailed = false
         deferredGiftRevisionID = nil
         guard let coupleID else { return }
         let day = store.postPairingProgress(forCoupleID: coupleID)
@@ -86,7 +89,9 @@ final class HomeFirstStepsModel {
 
     private func readOwnMemory(ownerUserID: UUID) async {
         let records = (try? await memoryService.loadCachedMemories(ownerUserID: ownerUserID, includeHidden: false))
-        guard !Task.isCancelled, let records else { return }
+        guard !Task.isCancelled else { return }
+        ownMemoryReadFailed = records == nil
+        guard let records else { return }
         hasOwnMemory = records.contains { $0.snapshot.createdByUserID == ownerUserID }
     }
 }
