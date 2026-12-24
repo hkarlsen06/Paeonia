@@ -69994,6 +69994,24 @@
         }
       }
     },
+    "waitingLetter.write.joinedHint" : {
+      "comment" : "VoiceOver hint of the button 'Robin is here', which shows while the person is writing and their partner has joined. The tap closes the letter, and the pairing celebration plays.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves your letter and takes you to your partner."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagrer brevet og tar deg til partneren din."
+          }
+        }
+      }
+    },
     "waitingLetter.write.kept" : {
       "comment" : "Small print under the envelope. The letter is not on a server and is lost with the phone.",
       "extractionState" : "manual",

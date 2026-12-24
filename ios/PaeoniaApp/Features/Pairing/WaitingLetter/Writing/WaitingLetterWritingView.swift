@@ -6,6 +6,8 @@ struct WaitingLetterWritingView: View {
     let letter: WaitingLetterModel
     /// Opened from the invite screen, which the last sentence leads back to.
     var returnsToInvite = true
+    /// The partner who joined since the paper was opened, by name.
+    var joiner: String?
     let onClose: () -> Void
 
     @State private var pen = WaitingLetterPen()
@@ -85,13 +87,14 @@ struct WaitingLetterWritingView: View {
         }
         .animation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal, value: showsFull)
         .animation(PaeoniaMotion.keyboard, value: isWriting)
+        .animation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal, value: joiner)
     }
 
     // MARK: Parts
 
     private func page(_ putIn: @escaping () -> Void) -> some View {
         VStack(spacing: PaeoniaSpacing.space20) {
-            closeButton
+            WaitingLetterPaperTop(joiner: joiner, onClose: close)
             if showsFull {
                 Spacer(minLength: 0)
             }
@@ -105,21 +108,6 @@ struct WaitingLetterWritingView: View {
             if showsFull, scrollsButton { primaryButton(putIn) }
         }
         .padding(.vertical, PaeoniaSpacing.space8)
-    }
-
-    private var closeButton: some View {
-        Button(action: close) {
-            Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                .background(.paeoniaSurfaceSecondary, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.paeoniaPressableCard)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityLabel(Text(.commonClose))
-        .accessibilityIdentifier("waitingLetter.close")
     }
 
     private var header: some View {

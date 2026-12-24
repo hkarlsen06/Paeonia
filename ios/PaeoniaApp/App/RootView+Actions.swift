@@ -186,13 +186,13 @@ extension RootView {
             postPairingFlow.reset()
         }
         switch state {
-        case .paired where inviterTaskIsOpen && mayPresentProtectedContent:
+        case .paired where inviterTask == .question && mayPresentProtectedContent:
             showPartnerJoinedDuringTask()
         case .paired, .unpaired, .invitePending:
             break
         default:
             // The invite screen is gone, so no task of its own is open any more.
-            inviterTaskIsOpen = false
+            inviterTask = nil
         }
         // A paired couple cannot join anyone. Drop a code left over from an
         // invite accepted just before the app closed, or saved on an old link.

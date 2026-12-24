@@ -73,7 +73,7 @@ extension RootView {
     }
 
     private var committedHandoff: RootPairingHandoff {
-        guard !viewModel.isReunionCelebration, !inviterTaskIsOpen || !mayPresentProtectedContent else { return .idle }
+        guard !viewModel.isReunionCelebration, inviterTask == nil || !mayPresentProtectedContent else { return .idle }
         #if DEBUG
         if let fixture = localPartnerCheck, let couple = celebratingCouple {
             return pairingHandoff.beforeFirstCheck(
@@ -187,7 +187,7 @@ extension RootView {
             if allowed {
                 permissionPrimerCoordinator.resumeFirstSteps(for: viewModel.currentActiveCoupleID)
             } else {
-                inviterTaskIsOpen = false
+                inviterTask = nil
                 bannerCenter.clearPartnerBanners()
             }
         }

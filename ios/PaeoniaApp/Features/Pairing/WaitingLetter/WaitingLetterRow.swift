@@ -46,7 +46,7 @@ struct WaitingLetterRow: View {
             completion: invitation.completion
         ) {
             invitation.open(letter)
-            taskOpenChanged(true)
+            taskOpenChanged(.letter)
         } leading: {
             WaitingLetterRowIcon(slips: letter.sentenceCount)
         } trailing: {
@@ -88,11 +88,12 @@ private struct WaitingLetterPaperCover: ViewModifier {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.inviterTaskOpenChanged) private var taskOpenChanged
+    @Environment(\.inviterTaskJoiner) private var joiner
 
     func body(content: Content) -> some View {
         content.fullScreenCover(isPresented: $invitation.isWriting, onDismiss: closed) {
             if let letter {
-                WaitingLetterWritingView(letter: letter) { invitation.isWriting = false }
+                WaitingLetterWritingView(letter: letter, joiner: joiner) { invitation.isWriting = false }
                     .zoomTransition(WaitingLetterRow.zoomID, in: zoom, enabled: !reduceMotion)
                     .environment(bannerCenter)
                     .paeoniaBanner(bannerCenter)
@@ -101,7 +102,7 @@ private struct WaitingLetterPaperCover: ViewModifier {
     }
 
     private func closed() {
-        taskOpenChanged(false)
+        taskOpenChanged(nil)
         if let letter { invitation.closed(letter) }
     }
 }

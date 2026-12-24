@@ -96,7 +96,7 @@ extension RootView {
     var framedScreen: RootFramedScreen? {
         // The partner joined while the inviter was answering. The invite screen stays
         // until the answers close, so they aren't cut off.
-        if viewModel.state == .paired, inviterTaskIsOpen {
+        if viewModel.state == .paired, inviterTask != nil {
             return .pairing
         }
 

@@ -83,13 +83,13 @@ struct InviterQuestionsRow: View {
             isOpeningQuestions = false
             if questionsModel != nil {
                 bannerCenter.dismiss(for: .firstQuestionLoad)
-                taskOpenChanged(true)
+                taskOpenChanged(.question)
             }
         }
     }
 
     private func questionsClosed() {
-        taskOpenChanged(false)
+        taskOpenChanged(nil)
         guard let closedQuestion else {
             return
         }

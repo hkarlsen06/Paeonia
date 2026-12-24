@@ -94,9 +94,11 @@ extension RootView {
             onSignOut: signOut,
             onDeleteAccount: deleteAccount
         )
-        .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { isOpen in
-            inviterTaskIsOpen = isOpen
-        })
+        .environment(\.inviterTaskOpenChanged, InviterTaskOpenAction { inviterTask = $0 })
+        .environment(
+            \.inviterTaskJoiner,
+            viewModel.state == .paired && inviterTask != nil && mayPresentProtectedContent ? partnerNameForCopy : nil
+        )
     }
 
     /// Someone with a partner's code from a link, the welcome screen, the paywall

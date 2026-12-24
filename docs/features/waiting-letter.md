@@ -16,6 +16,10 @@ Someone who has sent an invitation can write their partner a letter, one unfinis
 - **No sexual or romantic prompts that need the partner's yes.** Private topics need both partners' consent, and there is no partner yet (`WaitingLetterStart`).
 - **At most ten sentences of 190 characters.** That fits in one letter's note.
 
+## When the partner joins in the middle of a sentence
+
+The paper stays open, and "Robin is here" comes beside its close button (`WaitingLetterNews`). It stays there until the paper is put away. Its tap calls the same `close()` as the close button: the keyboard's last correction goes into the sentence, the paper closes, and the celebration plays. Every keystroke is saved already, and a sentence that isn't finished waits in the letter. The root says who joined through `inviterTaskJoiner`, and shows its banner only over the first question.
+
 ## From the celebration to Us
 
 Continue on the celebration opens the give screen once. After Give or Later, `openUsFromCelebration` takes the celebration down while the give screen still covers it, `UsArrival` puts Us in place, and the give screen fades. If the give screen closes for another reason, such as locked keys, the celebration is still there and goes on by itself. Links and the questions about notifications and location wait while the give screen is up.
