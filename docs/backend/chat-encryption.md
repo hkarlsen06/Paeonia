@@ -1,6 +1,6 @@
 # Chat encryption and future device-only history
 
-## What ships in this candidate
+## What ships today
 
 Chat uses the same recoverable format as other protected content. It **does not provide forward secrecy**. A later compromise of a personal archive can expose that author's retained messages. An old relationship key can unlock messages from its period. A fresh content key per revision, signatures, and key rotation on device removal do not eliminate those paths. A removed device's signature still verifies on a stored message, so the backend's refusal of that device is what keeps it from adding new ones (see [the main limits](encryption.md#scope-and-status)).
 
@@ -16,7 +16,7 @@ The current server validators, retry store, author exports and repeated decrypti
 
 ## If the couple opts in later
 
-Use a reviewed asynchronous device-to-device protocol and maintained implementation. Evaluate the [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) and its [multi-device session model](https://signal.org/docs/specifications/sesame/) with an independent cryptographer. There is no second mode, new negotiation API or ratchet implementation in this candidate.
+Use a reviewed asynchronous device-to-device protocol and maintained implementation. Evaluate the [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) and its [multi-device session model](https://signal.org/docs/specifications/sesame/) with an independent cryptographer. The app today has no second mode, new negotiation API or ratchet implementation.
 
 1. Authenticate an explicit change of conversation policy on both sides. Bind the policy version, first message boundary, participant devices and capabilities to the authenticated conversation. Refuse a downgrade or an unsupported device. Reverify changed devices. A newly joined device starts with future messages only unless the users explicitly transfer history between approved devices.
 2. Keep stable message IDs, chronology, tombstones and the app's cache interface. Replace delivery at the chat boundary with per-device encrypted packets, including the sender's other approved devices. Persist ratchet state and outbound bytes together before sending. Retry the exact packets. Atomically commit received messages, replay state and a bounded set of skipped keys before acknowledging. Reopening a page and building the Chats preview must read local history without advancing a ratchet. Decide explicitly whether each related conversation and reaction stream follows the change.
