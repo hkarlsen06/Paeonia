@@ -1,14 +1,18 @@
 /**
  * Tickets come from `widget:create_widget_live_ticket`, `games:create_game_live_ticket`,
  * `calls:create_call_live_ticket` and `appPresence:create_presence_live_ticket` in Convex:
- * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel, ep: epochId}).hex(hmacSha256(payload))`.
+ * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel, ep: epochId, n: nonce}).hex(hmacSha256(payload))`.
  * Convex already checked that the user may draw with this couple.
  * Without `ch` the socket joins the couple's widget canvas room. With `ch` it joins the
  * couple's room for that channel, so a game or a call does not share the canvas room's socket cap.
  * The socket may send only frames sealed for the epoch `ep` names (`admitsFrame` in sealed.ts). A
  * ticket without `ep` is refused, so no room carries readable frames.
+ *
+ * `id` names the ticket to its room, which opens one socket per ticket (`admitConnect` in room.ts).
+ * It is the first half of the signature, so two tickets share one only when Convex signed the same
+ * claims twice, and the `n` Convex adds to each ticket keeps those apart.
  */
-export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string; epochId: string };
+export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string; epochId: string; id: string };
 
 /**
  * The channels a ticket may name: every game kind, `call` and `presence`. A game's channel is its
@@ -106,7 +110,7 @@ async function verifySigned(raw: string, secret: string): Promise<Record<string,
 export async function verifyTicket(raw: string, secret: string, now: number): Promise<Ticket | null> {
   const claims = await verifySigned(raw, secret);
   if (!claims || claims.rv !== undefined) return null;
-  if (typeof claims.c !== "string" || typeof claims.u !== "string" || typeof claims.e !== "number") return null;
+  if (!isId(claims.c) || !isId(claims.u) || typeof claims.e !== "number") return null;
   if (claims.e <= now) return null;
   if (typeof claims.ep !== "string" || !epochPattern.test(claims.ep)) return null;
   if (claims.ch !== undefined && !isAllowedChannel(claims.ch)) return null;
@@ -116,10 +120,22 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
     expiresAt: claims.e,
     ...(claims.ch !== undefined && { channel: claims.ch }),
     epochId: claims.ep,
+    id: raw.slice(raw.indexOf(".") + 1, raw.indexOf(".") + 1 + TICKET_ID_CHARS),
   };
 }
 
 const epochPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+/** 128 bits of the signature's 256, in hex. */
+const TICKET_ID_CHARS = 32;
+const idPattern = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
+
+/**
+ * A couple or user id is a UUID. A room is named `<couple>` or `<couple>:<channel>`, so a couple id
+ * with a colon in it could name another couple's room, and the phones seal frames for UUIDs only.
+ */
+function isId(value: unknown): value is string {
+  return typeof value === "string" && idPattern.test(value);
+}
 
 function isAllowedChannel(channel: unknown): channel is string {
   return typeof channel === "string" && allowedChannelSet.has(channel);
@@ -135,7 +151,7 @@ export type Revocation = { coupleId: string; revokedAt: number; channel?: string
 
 export async function verifyRevocation(raw: string, secret: string, now: number): Promise<Revocation | null> {
   const claims = await verifySigned(raw, secret);
-  if (!claims || claims.rv !== true || typeof claims.c !== "string") return null;
+  if (!claims || claims.rv !== true || !isId(claims.c)) return null;
   if (typeof claims.at !== "number" || typeof claims.e !== "number" || claims.e <= now) return null;
   if (claims.ch === undefined) return { coupleId: claims.c, revokedAt: claims.at };
   if (!isAllowedChannel(claims.ch)) return null;

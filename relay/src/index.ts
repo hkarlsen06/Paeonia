@@ -1,7 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  admitConnect,
   budgetAfterLeaving,
   BYTE_BURST,
+  CONNECT_REFILL_MS,
+  connectsSettleAt,
   deliveryFor,
   isExpired,
   lastSignOfLife,
@@ -21,6 +24,7 @@ import {
   userBudget,
   type Attachment,
   type Budget,
+  type Connects,
   type LeaveReason,
   type RoomClose,
 } from "./room.ts";
@@ -49,6 +53,13 @@ import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevoc
  * (`userBudget`). When their last socket closes before the budget has refilled, the room keeps it in
  * storage under `budget:<user id>`, hands it to their next socket, and the alarm deletes it once it
  * would have refilled.
+ *
+ * A ticket opens one socket. The room remembers each person's used tickets and how often they
+ * connect under `connects:<user id>` (`admitConnect` in room.ts), refuses a ticket it has seen with
+ * 401 and a person who connects too often with 429, and the alarm deletes the record once it is no
+ * longer needed. So a ticket someone else got hold of is worth nothing once its owner has connected,
+ * and one person can make the partner's phone answer `CONNECT_BURST` new sockets in a row and one
+ * every three seconds after that, and no more.
  *
  * When a relationship ends, Convex posts to `/revoke`. Every room of the couple then closes its
  * sockets with 4004 and refuses the tickets Convex may have signed before (`signedBeforeRevocation`),
@@ -108,6 +119,7 @@ export default {
     headers.set("X-Paeonia-Channel", ticket.channel ?? "");
     headers.set("X-Paeonia-Couple", ticket.coupleId);
     headers.set("X-Paeonia-Epoch", ticket.epochId);
+    headers.set("X-Paeonia-Ticket-Id", ticket.id);
     // Rooms run in the EU only, so what the partners draw and say never leaves it on the way.
     return env.ROOMS.jurisdiction("eu").getByName(roomName(ticket)).fetch(new Request(request, { headers }));
   },
@@ -159,29 +171,42 @@ export class CanvasRoom extends DurableObject<Env> {
     const channel = request.headers.get("X-Paeonia-Channel") || undefined;
     const checksLiveness = channel === "presence";
     const epochId = request.headers.get("X-Paeonia-Epoch");
-    if (!epochId) return new Response("Unauthorized", { status: 401 });
+    const ticketId = request.headers.get("X-Paeonia-Ticket-Id");
+    if (!epochId || !ticketId) return new Response("Unauthorized", { status: 401 });
     const coupleId = request.headers.get("X-Paeonia-Couple") ?? "";
     const key = budgetKey(userId);
+    const connectsAt = connectsKey(userId);
     let revocation: KeptRevocation | undefined;
     let prefetchedKept: Budget | undefined;
     let usedPrefetchedKept = false;
+    let keptConnects: Connects | undefined;
 
     if (!this.revocationLoaded) {
-      // Cold DO wake: batch revocation + kept budget in one storage read.
-      const batch = await this.ctx.storage.get<KeptRevocation | Budget>([REVOCATION_KEY, key]);
+      // Cold DO wake: batch revocation, kept budget and connections in one storage read.
+      const batch = await this.ctx.storage.get<KeptRevocation | Budget | Connects>([REVOCATION_KEY, key, connectsAt]);
       revocation = batch.get(REVOCATION_KEY) as KeptRevocation | undefined;
       this.cachedRevocation = revocation;
       this.revocationLoaded = true;
       prefetchedKept = batch.get(key) as Budget | undefined;
       usedPrefetchedKept = true;
+      keptConnects = batch.get(connectsAt) as Connects | undefined;
     } else {
       revocation = this.cachedRevocation;
+      keptConnects = await this.ctx.storage.get<Connects>(connectsAt);
     }
     if (signedBeforeRevocation(ticketExpiresAt, revocation?.at)) {
       return new Response("Access revoked", { status: 403 });
     }
 
     const now = Date.now();
+    // The record is read here and written once the socket is accepted. Only storage is awaited in
+    // between, and the room takes no other request while it waits for storage, so two requests
+    // with one ticket cannot both pass.
+    const connects = admitConnect(keptConnects, ticketId, ticketExpiresAt, now);
+    if (connects === "reused") return new Response("Ticket already used", { status: 401 });
+    if (connects === "too_many") {
+      return new Response("Too many connections", { status: 429, headers: { "Retry-After": String(CONNECT_REFILL_MS / 1000) } });
+    }
     const closedAnyBefore = this.expireSockets(now);
     const nextLivenessCheck = this.checkLiveness(now);
     let sockets = this.ctx.getWebSockets().filter((socket) => !this.getAttachment(socket).hasLeft);
@@ -227,8 +252,8 @@ export class CanvasRoom extends DurableObject<Env> {
     const nextPresenceCheck = checksLiveness
       ? earliest(nextLivenessCheck, now + 16_000)
       : nextLivenessCheck;
-    const alarmAt = earliest(nextAlarm(allAttachments, []), nextPresenceCheck);
-    const writes: Promise<unknown>[] = [this.scheduleAlarm(alarmAt)];
+    const alarmAt = earliest(nextAlarm(allAttachments, [], [connects]), nextPresenceCheck);
+    const writes: Promise<unknown>[] = [this.ctx.storage.put(connectsAt, connects), this.scheduleAlarm(alarmAt)];
     if (kept !== undefined) writes.push(this.ctx.storage.delete(key));
     await Promise.all(writes);
     return new Response(null, { status: 101, webSocket: client });
@@ -255,22 +280,28 @@ export class CanvasRoom extends DurableObject<Env> {
 
   /**
    * Closes the sockets whose session ended while nobody sent anything and the presence sockets that
-   * went quiet, drops kept budgets that refilled, and forgets a revocation once every ticket signed
-   * before it has expired.
+   * went quiet, drops kept budgets that refilled and records of connections the room no longer needs,
+   * and forgets a revocation once every ticket signed before it has expired.
    */
   async alarm(): Promise<void> {
     const now = Date.now();
     this.expireSockets(now);
     const nextLivenessCheck = this.checkLiveness(now);
-    const [budgetEntries, revocation] = await Promise.all([
+    const [budgetEntries, connectEntries, revocation] = await Promise.all([
       this.ctx.storage.list<Budget>({ prefix: BUDGET_PREFIX }),
+      this.ctx.storage.list<Connects>({ prefix: CONNECTS_PREFIX }),
       this.getRevocation(),
     ]);
     const waiting: Budget[] = [];
+    const remembered: Connects[] = [];
     const keysToDelete: string[] = [];
     for (const [key, budget] of budgetEntries) {
       if (refillsAt(budget) <= now) keysToDelete.push(key);
       else waiting.push(budget);
+    }
+    for (const [key, connects] of connectEntries) {
+      if (connectsSettleAt(connects) <= now) keysToDelete.push(key);
+      else remembered.push(connects);
     }
     let forgetRevocationAt: number | null = null;
     if (revocation !== undefined && revocation.forgetAt <= now) {
@@ -280,7 +311,7 @@ export class CanvasRoom extends DurableObject<Env> {
       forgetRevocationAt = revocation.forgetAt;
     }
     const alarmAt = earliest(
-      nextAlarm(this.ctx.getWebSockets().map((socket) => this.getAttachment(socket)), waiting),
+      nextAlarm(this.ctx.getWebSockets().map((socket) => this.getAttachment(socket)), waiting, remembered),
       forgetRevocationAt,
       nextLivenessCheck,
     );
@@ -453,6 +484,7 @@ export class CanvasRoom extends DurableObject<Env> {
 }
 
 const BUDGET_PREFIX = "budget:";
+const CONNECTS_PREFIX = "connects:";
 /**
  * The couple's last revocation: `at`, when the relationship ended by Convex's clock, and `forgetAt`,
  * when the room drops it by its own. Tickets Convex signed before `at` are refused until then.
@@ -465,6 +497,7 @@ const REVOCATION_KEY = "revocation";
  */
 const REVOCATION_KEPT_MS = TICKET_TTL_MS + 4 * 60_000;
 const budgetKey = (userId: string) => `${BUDGET_PREFIX}${userId}`;
+const connectsKey = (userId: string) => `${CONNECTS_PREFIX}${userId}`;
 
 /** The earliest of the times, or null when there is none. */
 function earliest(...times: (number | null)[]): number | null {

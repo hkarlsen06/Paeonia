@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  admitConnect,
   budgetAfterLeaving,
   BYTE_BURST,
   BYTES_PER_SECOND,
+  CONNECT_BURST,
+  CONNECT_REFILL_MS,
+  connectsSettleAt,
   deliveryFor,
   fullBudget,
   isExpired,
@@ -23,6 +27,9 @@ import {
   userBudget,
   type Attachment,
   type Budget,
+  type Connects,
+  USED_TICKET_KEPT_MS,
+  USED_TICKET_MARGIN_MS,
 } from "./room.ts";
 
 const now = Date.parse("2026-10-10T12:00:00.000Z");
@@ -265,4 +272,42 @@ test("a socket that pings is kept, and one that stops is closed 12 to 16 seconds
     assert.equal(closed.heard, now + lastPing);
     assert.ok(closed.at - closed.heard > QUIET_MS && closed.at - closed.heard <= QUIET_MS + PING_INTERVAL_MS, String(lastPing));
   }
+});
+
+test("a ticket is admitted once, and stays refused until a minute after it expires", () => {
+  const expiresAt = now + 60_000;
+  const first = admitConnect(undefined, "ticket-1", expiresAt, now) as Connects;
+  assert.deepEqual(first, { used: { "ticket-1": expiresAt + USED_TICKET_MARGIN_MS }, tokens: CONNECT_BURST - 1, at: now });
+  assert.equal(admitConnect(first, "ticket-1", expiresAt, now + 1), "reused");
+  assert.equal(admitConnect(first, "ticket-1", expiresAt, expiresAt + USED_TICKET_MARGIN_MS - 1), "reused");
+  // The Worker refuses an expired ticket, so by now the room needs no memory of it.
+  assert.notEqual(admitConnect(first, "ticket-1", expiresAt, expiresAt + USED_TICKET_MARGIN_MS), "reused");
+  // A ticket that names a far expiry is not kept for all of it.
+  const far = admitConnect(undefined, "ticket-2", now + 86_400_000, now) as Connects;
+  assert.equal(far.used["ticket-2"], now + USED_TICKET_KEPT_MS);
+});
+
+test("a person out of connect budget is refused, a used ticket costs them nothing, and the budget refills", () => {
+  let connects: Connects | undefined;
+  for (let i = 0; i < CONNECT_BURST; i += 1) connects = admitConnect(connects, `ticket-${i}`, now + 60_000, now) as Connects;
+  assert.equal(connects!.tokens, 0);
+  assert.equal(admitConnect(connects, "one-more", now + 60_000, now), "too_many");
+  assert.equal(admitConnect(connects, "one-more", now + 60_000, now + CONNECT_REFILL_MS - 1), "too_many");
+  // Someone replaying a used ticket is told so, with or without budget, and the record is not written.
+  assert.equal(admitConnect(connects, "ticket-0", now + 60_000, now), "reused");
+  const refilled = admitConnect(connects, "one-more", now + 60_000, now + CONNECT_REFILL_MS) as Connects;
+  assert.equal(refilled.tokens, 0);
+  // Left alone, the budget is never more than a full one.
+  const later = admitConnect(connects, "much-later", now + 86_460_000, now + 86_400_000) as Connects;
+  assert.equal(later.tokens, CONNECT_BURST - 1);
+  assert.deepEqual(Object.keys(later.used), ["much-later"]);
+});
+
+test("the room keeps a record of connections until its tickets are forgotten and its budget is full", () => {
+  const one = admitConnect(undefined, "ticket-1", now + 60_000, now) as Connects;
+  assert.equal(connectsSettleAt(one), now + 60_000 + USED_TICKET_MARGIN_MS);
+  let spent: Connects | undefined;
+  for (let i = 0; i < CONNECT_BURST; i += 1) spent = admitConnect(spent, `ticket-${i}`, now - 59_000, now) as Connects;
+  assert.equal(connectsSettleAt(spent!), now + CONNECT_BURST * CONNECT_REFILL_MS);
+  assert.equal(nextAlarm([], [], [one, spent!]), now + CONNECT_BURST * CONNECT_REFILL_MS);
 });

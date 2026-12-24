@@ -61,7 +61,7 @@ export const MAX_MESSAGE_BYTES = 4 * 1_048_576 + 65_536;
 /**
  * What a person may send in a room, as two token buckets that refill every second. All of the
  * person's sockets share it, and a new socket starts where the last one stopped, so reconnecting
- * with the same ticket gives nothing back. The app's busiest sender is a live stroke, at most 30
+ * gives nothing back. The app's busiest sender is a live stroke, at most 30
  * messages a second plus a few at its start and end, and a game's live draft at 20 a second, a few
  * KiB a second in all. A partner who joins gets the whole canvas once per socket, so the burst
  * allows four of the largest at once. The partner's phone downloads all of it, so the bytes refill
@@ -131,6 +131,54 @@ export function budgetAfterLeaving(
   return refillsAt(leaving.budget) > now ? { keep: leaving.budget } : null;
 }
 
+/**
+ * How often a person may open a socket in a room, as a token bucket. Every new socket makes the
+ * partner's phone answer it: a call sends its state and an offer, and a drawing the whole canvas. A
+ * ticket opens one socket, so Convex's ticket limit already bounds a person (`liveTicket` in
+ * backend/convex/lib/rateLimits.ts: 120 saved up, then 10 a minute, across all rooms). The room takes
+ * 20 at once and then one every 3 seconds, which is more than Convex gives over time, so it only stops
+ * someone spending their saved-up tickets on one room at once. The app waits 1 second before it
+ * reconnects and doubles that up to 30, so a phone on a bad network stays far below this.
+ */
+export const CONNECT_BURST = 20;
+export const CONNECT_REFILL_MS = 3_000;
+/** A used ticket is remembered until this long after it expires, for a Worker whose clock is behind the room's. */
+export const USED_TICKET_MARGIN_MS = 60_000;
+/** And never longer than this, so the list stays short whatever expiry a ticket names. */
+export const USED_TICKET_KEPT_MS = 5 * 60_000;
+
+/**
+ * What a room remembers of a person's connections: the tickets that opened a socket, each with the
+ * time the room forgets it, and what is left of their connect budget as of `at`.
+ */
+export type Connects = { used: Record<string, number>; tokens: number; at: number };
+
+/**
+ * Whether the ticket `ticketId` may open a socket at `now`, given what the room remembers of its
+ * user: the record to store when it may, `reused` when the ticket already opened one, and `too_many`
+ * when the user has no connect budget left. A reused ticket is refused before the budget is read, so
+ * replaying a person's ticket costs them nothing.
+ */
+export function admitConnect(
+  kept: Connects | undefined,
+  ticketId: string,
+  ticketExpiresAt: number,
+  now: number,
+): Connects | "reused" | "too_many" {
+  const used = new Map(Object.entries(kept?.used ?? {}).filter(([, forgetAt]) => forgetAt > now));
+  if (used.has(ticketId)) return "reused";
+  const tokens = kept === undefined ? CONNECT_BURST : Math.min(CONNECT_BURST, kept.tokens + Math.max(0, now - kept.at) / CONNECT_REFILL_MS);
+  if (tokens < 1) return "too_many";
+  used.set(ticketId, Math.min(ticketExpiresAt + USED_TICKET_MARGIN_MS, now + USED_TICKET_KEPT_MS));
+  return { used: Object.fromEntries(used), tokens: tokens - 1, at: now };
+}
+
+/** When the room no longer needs the record: every used ticket is forgotten and the budget is full again. */
+export function connectsSettleAt(connects: Connects): number {
+  const refilledAt = connects.at + Math.ceil((CONNECT_BURST - connects.tokens) * CONNECT_REFILL_MS);
+  return Math.max(refilledAt, ...Object.values(connects.used));
+}
+
 const utf8Encoder = new TextEncoder();
 const nonAscii = /[^\x00-\x7f]/;
 
@@ -168,7 +216,10 @@ export function socketToReplace(attachments: Attachment[], userId: string, now: 
   return oldest !== null && now - oldest.openedAt >= MIN_REPLACE_AGE_MS ? oldest.socketId : null;
 }
 
-/** A socket past its session neither sends nor receives anything more. */
+/**
+ * A socket past its session hears nothing more. The room still forwards the one message that shows
+ * it the session ended, then closes the socket, because that message may be an erase or a clear.
+ */
 export function isExpired(attachment: Attachment, now: number): boolean {
   return now > attachment.closesAt;
 }
@@ -190,13 +241,14 @@ export function deliveryFor(
 }
 
 /**
- * When the room's alarm should next close an expired socket or drop a kept budget that has refilled,
- * or null when it has neither.
+ * When the room's alarm should next close an expired socket, drop a kept budget that has refilled or
+ * drop a record of connections it no longer needs, or null when it has none of them.
  */
-export function nextAlarm(attachments: Attachment[], kept: Budget[]): number | null {
+export function nextAlarm(attachments: Attachment[], kept: Budget[], connects: Connects[] = []): number | null {
   const times = [
     ...attachments.filter((attachment) => !attachment.hasLeft).map((attachment) => attachment.closesAt + 1),
     ...kept.map(refillsAt),
+    ...connects.map(connectsSettleAt),
   ];
   return times.length === 0 ? null : Math.min(...times);
 }

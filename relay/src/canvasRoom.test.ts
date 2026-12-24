@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { test } from "node:test";
-import { MAX_MESSAGE_BYTES } from "./room.ts";
+import { CONNECT_BURST, CONNECT_REFILL_MS, MAX_MESSAGE_BYTES, USED_TICKET_KEPT_MS, USED_TICKET_MARGIN_MS } from "./room.ts";
 import { TICKET_TTL_MS } from "./ticket.ts";
 
 /**
@@ -77,6 +77,10 @@ class FakeStorage {
   async setAlarm(at: number) {
     this.alarm = at;
   }
+  /** The runtime clears a due alarm before it runs the room's handler. */
+  alarmIsDue() {
+    this.alarm = null;
+  }
 }
 
 /** The runtime keeps a socket the room closed until its close completes, so this one keeps them all. */
@@ -96,23 +100,28 @@ class FakeState {
   waitUntil() {}
 }
 
-const { CanvasRoom } = await import("./index.ts");
+const { CanvasRoom, default: worker } = await import("./index.ts");
 const swift = JSON.parse(readFileSync(new URL("./swift-frames.json", import.meta.url), "utf8")) as Record<string, string>;
 
-type Ticket = { user: string; epoch: string; channel?: string; expiresAt?: number };
+type Ticket = { user: string; epoch: string; channel?: string; expiresAt?: number; id?: string };
 
-function makeRoom() {
-  const state = new FakeState();
+/** A room over `state`. A second room over the same state is the first after the runtime dropped its memory. */
+function makeRoom(state = new FakeState()) {
   const room = new CanvasRoom(state as unknown as DurableObjectState, {} as never);
-  async function connect(ticket: Ticket) {
+  /** The request the Worker hands the room for a ticket it verified. Every ticket is a new one unless it names its `id`. */
+  function open(ticket: Ticket) {
     const headers = new Headers({
       "X-Paeonia-User": ticket.user,
       "X-Paeonia-Ticket-Expires": String(ticket.expiresAt ?? Date.now() + TICKET_TTL_MS),
       "X-Paeonia-Channel": ticket.channel ?? "",
       "X-Paeonia-Couple": swift.couple,
       "X-Paeonia-Epoch": ticket.epoch,
+      "X-Paeonia-Ticket-Id": ticket.id ?? randomBytes(16).toString("hex"),
     });
-    const response = await room.fetch(new Request("https://relay.test/canvas", { headers }));
+    return room.fetch(new Request("https://relay.test/canvas", { headers }));
+  }
+  async function connect(ticket: Ticket) {
+    const response = await open(ticket);
     assert.equal(response.status, 101);
     const socket = state.sockets.at(-1)!;
     const welcome = JSON.parse(socket.sent.shift() as string);
@@ -120,7 +129,7 @@ function makeRoom() {
   }
   /** What `socket` heard after its welcome, without the room's `joined` news. */
   const heard = (socket: FakeSocket) => socket.sent.filter((m) => typeof m !== "string" || !m.startsWith('{"type":"joined"'));
-  return { room, state, connect, heard };
+  return { room, state, open, connect, heard };
 }
 
 const epoch = () => swift.epoch.toLowerCase();
@@ -146,13 +155,125 @@ test("a frame Swift sealed reaches the partner's sockets of the same epoch, and 
 });
 
 test("a socket that names no epoch is refused before it joins", async () => {
-  const { room, state } = makeRoom();
-  const headers = new Headers({
-    "X-Paeonia-User": swift.user, "X-Paeonia-Ticket-Expires": String(Date.now() + TICKET_TTL_MS),
-    "X-Paeonia-Channel": "", "X-Paeonia-Couple": swift.couple, "X-Paeonia-Epoch": "",
-  });
-  assert.equal((await room.fetch(new Request("https://relay.test/canvas", { headers }))).status, 401);
+  const { open, state } = makeRoom();
+  assert.equal((await open({ user: swift.user, epoch: "" })).status, 401);
   assert.equal(state.sockets.length, 0);
+});
+
+test("a ticket opens one socket, and a person who connects too often is refused until the budget refills", async () => {
+  const { room, open, connect, state } = makeRoom();
+  const start = Date.now();
+  const realNow = Date.now;
+  let clock = start;
+  Date.now = () => clock;
+  try {
+    const bob = await connect({ user: swift.partner, epoch: swift.epoch });
+    // The alarm that drops the record is due once the ticket is forgotten, long before the session ends.
+    const recordSettles = () => clock + TICKET_TTL_MS + USED_TICKET_MARGIN_MS;
+    assert.equal(await state.storage.getAlarm(), recordSettles());
+    const joins = () => bob.socket.sent.filter((m) => (m as string).startsWith('{"type":"joined"')).length;
+    const ticket: Ticket = { user: swift.user, epoch: swift.epoch, id: "a".repeat(32), expiresAt: start + TICKET_TTL_MS };
+    const alice = await connect(ticket);
+    // The same ticket again, while its socket is open and after it closed.
+    assert.equal((await open(ticket)).status, 401);
+    await room.webSocketClose(alice.socket);
+    assert.equal((await open(ticket)).status, 401);
+    assert.equal(joins(), 1);
+
+    // New tickets one after another, each socket closed at once, as fast as the room answers.
+    const statuses: number[] = [];
+    for (let i = 1; i < CONNECT_BURST + 3; i += 1) {
+      const response = await open({ user: swift.user, epoch: swift.epoch });
+      statuses.push(response.status);
+      if (response.status === 101) await room.webSocketClose(state.sockets.at(-1) as unknown as WebSocket);
+    }
+    assert.deepEqual(statuses, [...Array(CONNECT_BURST - 1).fill(101), 429, 429, 429]);
+    assert.equal(joins(), CONNECT_BURST);
+    // Replaying the first ticket is still refused as used, and the partner connects as before.
+    assert.equal((await open(ticket)).status, 401);
+    await connect({ user: swift.partner, epoch: swift.epoch });
+    clock += CONNECT_REFILL_MS;
+    assert.equal((await open({ user: swift.user, epoch: swift.epoch })).status, 101);
+    assert.equal((await open({ user: swift.user, epoch: swift.epoch })).status, 429);
+
+    // An alarm that runs before then keeps the records and comes back for them.
+    assert.equal((await state.storage.list({ prefix: "connects:" })).size, 2);
+    state.storage.alarmIsDue();
+    await room.alarm();
+    assert.equal((await state.storage.list({ prefix: "connects:" })).size, 2);
+    const next = await state.storage.getAlarm();
+    assert.ok(next !== null && next > clock && next <= recordSettles(), String(next));
+    // Once the tickets are forgotten and the budget is full, the alarm drops what the room kept.
+    clock += USED_TICKET_KEPT_MS;
+    await room.alarm();
+    assert.equal((await state.storage.list({ prefix: "connects:" })).size, 0);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("a room that woke from sleep still refuses a used ticket and counts the connections from before", async () => {
+  const awake = makeRoom();
+  const ticket: Ticket = { user: swift.user, epoch: swift.epoch, id: "b".repeat(32) };
+  await awake.connect(ticket);
+  for (let i = 1; i < CONNECT_BURST; i += 1) {
+    assert.equal((await awake.open({ user: swift.user, epoch: swift.epoch })).status, 101);
+    await awake.room.webSocketClose(awake.state.sockets.at(-1) as unknown as WebSocket);
+  }
+  // The runtime drops a quiet room's memory and keeps its sockets and storage.
+  const woken = makeRoom(awake.state);
+  assert.equal((await woken.open(ticket)).status, 401);
+  assert.equal((await woken.open({ user: swift.user, epoch: swift.epoch })).status, 429);
+  assert.equal((await woken.open({ user: swift.partner, epoch: swift.epoch })).status, 101);
+});
+
+test("the Worker hands the room what the ticket says, whatever headers the caller sent", async () => {
+  const secret = "test-relay-secret";
+  const claims = { c: swift.couple.toLowerCase(), u: swift.user.toLowerCase(), e: Date.now() + TICKET_TTL_MS, ch: "call", ep: epoch(), n: randomUUID() };
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const signature = createHmac("sha256", secret).update(payload).digest("hex");
+  const handed: { jurisdiction: string; name: string; request: Request }[] = [];
+  const env = {
+    RELAY_TICKET_SECRET: secret,
+    ROOMS: {
+      jurisdiction: (jurisdiction: string) => ({
+        getByName: (name: string) => ({
+          fetch: async (request: Request) => {
+            handed.push({ jurisdiction, name, request });
+            return new Response("joined");
+          },
+        }),
+      }),
+    },
+  };
+  const ask = (bearer: string) =>
+    worker.fetch(
+      new Request("https://relay.test/canvas", {
+        headers: {
+          Upgrade: "websocket",
+          Authorization: `Bearer ${bearer}`,
+          // What a caller would send to pass as someone else, in another room, with a ticket the room has not seen.
+          "X-Paeonia-User": swift.partner,
+          "X-Paeonia-Couple": randomUUID(),
+          "X-Paeonia-Epoch": randomUUID(),
+          "X-Paeonia-Channel": "presence",
+          "X-Paeonia-Ticket-Expires": String(Date.now() + 86_400_000),
+          "X-Paeonia-Ticket-Id": "0".repeat(32),
+        },
+      }),
+      env as never,
+      {} as never,
+    );
+  assert.equal((await ask(`${payload}.${signature.replace(/.$/, (last) => (last === "0" ? "1" : "0"))}`)).status, 401);
+  assert.deepEqual(handed, []);
+  assert.equal(await (await ask(`${payload}.${signature}`)).text(), "joined");
+  assert.equal(handed.length, 1);
+  assert.deepEqual([handed[0].jurisdiction, handed[0].name], ["eu", `${claims.c}:call`]);
+  const names = ["User", "Couple", "Epoch", "Channel", "Ticket-Expires", "Ticket-Id"];
+  assert.deepEqual(
+    names.map((name) => handed[0].request.headers.get(`X-Paeonia-${name}`)),
+    [claims.u, claims.c, claims.ep, "call", String(claims.e), signature.slice(0, 32)],
+  );
 });
 
 test("a call frame Swift sealed passes in its call's room as it is", async () => {
@@ -206,7 +327,7 @@ test("a whole canvas passes, and a frame over the limit is dropped unread withou
 });
 
 test("after a revocation the couple's sockets close with 4004, hear nothing more, and their tickets are refused", async () => {
-  const { room, connect, heard, state } = makeRoom();
+  const { room, open, connect, heard, state } = makeRoom();
   const expiresAt = Date.now() + TICKET_TTL_MS;
   const alice = await connect({ user: swift.user, epoch: swift.epoch, expiresAt });
   const bob = await connect({ user: swift.partner, epoch: swift.epoch, expiresAt });
@@ -217,9 +338,5 @@ test("after a revocation the couple's sockets close with 4004, hear nothing more
   await room.webSocketMessage(alice.socket, swift.canvas);
   assert.deepEqual(state.sockets.map((socket) => socket.sent.length), before);
   assert.deepEqual(heard(bob.socket).filter((m) => !(m as string).includes('"left"')), []);
-  const headers = new Headers({
-    "X-Paeonia-User": swift.user, "X-Paeonia-Ticket-Expires": String(expiresAt), "X-Paeonia-Channel": "",
-    "X-Paeonia-Couple": swift.couple, "X-Paeonia-Epoch": swift.epoch,
-  });
-  assert.equal((await room.fetch(new Request("https://relay.test/canvas", { headers }))).status, 403);
+  assert.equal((await open({ user: swift.user, epoch: swift.epoch, expiresAt })).status, 403);
 });
