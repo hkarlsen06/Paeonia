@@ -25735,6 +25735,60 @@
         }
       }
     },
+    "flower.countdown.bud" : {
+      "comment" : "VoiceOver label for the couple's flower when they have no visit planned.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A peony bud"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En peonknopp"
+          }
+        }
+      }
+    },
+    "flower.countdown.open" : {
+      "comment" : "VoiceOver label for the couple's flower on the day they counted down to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A peony in full bloom"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En peon i full blomst"
+          }
+        }
+      }
+    },
+    "flower.countdown.opening" : {
+      "comment" : "VoiceOver label for the couple's flower on a screen that counts down to a date. It opens as the day comes closer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A peony that opens a little more each day"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En peon som åpner seg litt mer hver dag"
+          }
+        }
+      }
+    },
     "flower.first.continue" : {
       "comment" : "Button that closes the screen where the couple's flower opened for the first time.",
       "extractionState" : "manual",

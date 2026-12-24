@@ -140,6 +140,11 @@ struct RelationshipTimelineView: View {
                 .id(Self.heroID)
                 .modifier(veil(distance: 0))
 
+            if let next = upcoming.first {
+                CountdownFlower(
+                    daysLeft: next.daysRemaining, opensToday: next.date >= Calendar.current.startOfDay(for: now))
+            }
+
             ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, event in
                 // The next event is in focus with the hero, so what's coming is readable on open.
                 eventRow(for: event, isPast: false)

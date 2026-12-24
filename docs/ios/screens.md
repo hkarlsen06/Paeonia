@@ -23,7 +23,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 - Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
 - Stories row, viewer, camera and archive: `Features/Stories/`.
 - Mail (Post) card and letters: `Features/Mail/`.
-- Countdown tile and the Milestones sheet: `Features/Countdown/`, with visits in `Visits/` and countdowns and birthdays in `CoupleDates/`.
+- Countdown tile and the Milestones sheet: `Features/Countdown/`, with visits in `Visits/` and countdowns and birthdays in `CoupleDates/`. The flower that opens toward the date: `Features/Flower/CountdownFlower.swift`.
 - Look-back card: `Features/LookBack/`. Anniversary recap: `Features/Recap/`.
 - Things to try (Ting å prøve): `Features/Pairing/Home/FirstSteps/`.
 - Streak badge, milestone and restore: `Features/StreakRestore/`.

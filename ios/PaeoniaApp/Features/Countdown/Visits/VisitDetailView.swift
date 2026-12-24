@@ -19,6 +19,8 @@ struct VisitDetailView: View {
     @FocusState private var isAddFieldFocused: Bool
     /// Refreshed at midnight so the count moves on while the screen stays open.
     @State private var now = Date()
+    /// Planning a visit opens the flower and cancelling it closes the flower, in two different rows.
+    @State private var flowerMemory = CountdownFlowerMemory()
 
     init(visits: VisitsViewModel, isTogetherToday: Bool = false) {
         _visits = Bindable(visits)
@@ -117,7 +119,11 @@ struct VisitDetailView: View {
     private func visitHeader(_ visit: Visit, today: LockScreenCalendarDate) -> some View {
         let phase = visit.phase(on: today)
         let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
-        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        return VStack(spacing: PaeoniaSpacing.space8) {
+            CountdownFlower(
+                daysLeft: daysToGo ?? 0,
+                opensToday: phase != .ongoing || LockScreenCalendarDate(visit.startDate) == today,
+                memory: flowerMemory)
             if let headline = phase.headline {
                 Text(headline)
                     .font(PaeoniaTypography.display)
@@ -132,9 +138,13 @@ struct VisitDetailView: View {
                 .foregroundStyle(.paeoniaTextSecondary)
             placeDetails(visit)
         }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, PaeoniaSpacing.space8)
+        .padding(.bottom, PaeoniaSpacing.space8)
         .accessibilityElement(children: .combine)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 
     @ViewBuilder
@@ -165,6 +175,8 @@ struct VisitDetailView: View {
     /// Only the person planning the visit chooses the place.
     private var planningHeader: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+            CountdownFlower(
+                daysLeft: isTogetherToday ? 0 : nil, opensToday: false, height: 170, memory: flowerMemory)
             Text(isTogetherToday ? .visitDetailTogetherQuestion : .homeVisitPromptTitle)
                 .font(PaeoniaTypography.title)
                 .foregroundStyle(.paeoniaTextPrimary)
