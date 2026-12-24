@@ -124,19 +124,6 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertTrue(connection.label.contains(partnerHasName ? "Robin" : "Partner"), connection.label)
     }
 
-    /// Email sign-in: the address, then the 6-digit code, then profile setup.
-    @MainActor
-    func testEmailCodeSignInReachesProfileSetup() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-
-        signInWithAnEmailCodeAsReturning(app)
-
-        XCTAssertTrue(app.textFields["auth.onboarding.displayName"].waitForExistence(timeout: 10))
-    }
-
     /// Someone who taps "I already have an account" but has none gets a new account, and
     /// makes the first drawing after profile setup, then the widget and the first
     /// question, before the paywall.

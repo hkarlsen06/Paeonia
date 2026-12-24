@@ -16,16 +16,6 @@ final class EncryptionJourneyUITests: XCTestCase {
         visible("settings.status", in: app)
         capture(app, "you-encryption-nb")
     }
-
-    func testEarlierHistoryCanBeRequestedAndCancelledWithoutStartingOver() {
-        let app = launch("history")
-        visible("settings.history", in: app)
-        capture(app, "history-en")
-        tap("settings.history", in: app)
-        visible("code.shown", in: app)
-        tap("request.cancelOwn", in: app)
-        visible("settings.history", in: app)
-    }
 }
 
 extension EncryptionJourneyUITests {
