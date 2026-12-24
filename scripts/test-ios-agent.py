@@ -240,7 +240,8 @@ def slowness():
     """How many times slower than an idle Mac a Python process starts now, from 1 to 12.
 
     The queue tests race real processes. Other agents' builds can make a start take seconds, so
-    every sleep, limit and deadline below grows by this and the order the tests check stays the same.
+    every sleep, limit and deadline below grows by this. Deadlines get three times more on top, because
+    the load can jump during a test. The tests check order from the event log, not from deadlines.
     """
     started = time.monotonic()
     for unused in range(3):
@@ -304,11 +305,11 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
                     child.wait()
         self.addCleanup(stop)
         wait = child.wait
-        child.wait = lambda timeout=None: wait(timeout and timeout * self.scale)
+        child.wait = lambda timeout=None: wait(timeout and timeout * 3 * self.scale)
         return child
 
     def wait_for(self, condition, message):
-        deadline = time.monotonic() + 20 * self.scale
+        deadline = time.monotonic() + 60 * self.scale
         while not condition():
             self.assertLess(time.monotonic(), deadline, message)
             time.sleep(0.02)
