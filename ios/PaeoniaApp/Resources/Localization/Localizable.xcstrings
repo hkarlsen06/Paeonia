@@ -46415,6 +46415,24 @@
         }
       }
     },
+    "onboarding.startDate.partnerDevice" : {
+      "comment" : "Small text under the calendar when someone starts a couple. This person's phone already runs Paeonia, so it is about the partner's. %@ is the oldest iOS version Paeonia runs on, for example '27.1'. One line on an iPhone with a 390-point screen, so at most about 60 characters. The spaces inside 'iOS 27.1' and 'or later' don't break.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner needs an iPhone or iPad with iOS %@ or later."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din trenger iPhone eller iPad med minst iOS %@."
+          }
+        }
+      }
+    },
     "onboarding.startDate.skip.button" : {
       "comment" : "Profile setup, second page: quiet button that moves on without picking the date the couple got together",
       "extractionState" : "manual",

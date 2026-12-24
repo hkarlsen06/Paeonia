@@ -6,6 +6,9 @@ import SwiftUI
 /// Continue saves the date on this phone, then counts up the days together right on this
 /// step and moves on once the count has landed. "Skip for now" moves on without a date.
 /// The Home milestone card asks couples without a date later.
+///
+/// This is also the first step that only someone starting a couple sees, so it says what the
+/// partner's phone needs.
 struct WelcomeStartDateStep: View {
     let onBack: () -> Void
     let onSave: (Date) -> Void
@@ -53,6 +56,7 @@ struct WelcomeStartDateStep: View {
 
     private var pickingPage: some View {
         // The question and the calendar sit in the middle of the height under Back.
+        // On a small iPhone the gaps between them shrink first.
         // When they do not fit, such as at large text sizes, the same content scrolls
         // and the spacers shrink to their minimum.
         ViewThatFits(in: .vertical) {
@@ -83,7 +87,11 @@ struct WelcomeStartDateStep: View {
             }
             .padding(.top, PaeoniaSpacing.space12)
             .launchEntrance(order: 3)
+            // The fade reaches below the bar without moving it. At the largest text size the bar
+            // can end a little above the page's edge, and scrolled text showed in between.
+            .padding(.bottom, PaeoniaSpacing.space16)
             .onboardingBottomBarFade()
+            .padding(.bottom, -PaeoniaSpacing.space16)
         }
         .screenEntranceGroup()
         .closesOnSwipeRight(perform: onBack)
@@ -97,7 +105,7 @@ struct WelcomeStartDateStep: View {
 
             Spacer(minLength: PaeoniaSpacing.space24)
 
-            VStack(spacing: PaeoniaSpacing.space32) {
+            VStack(spacing: 0) {
                 Text(.homeMilestoneEditorSetupTitle)
                     .font(PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -106,14 +114,43 @@ struct WelcomeStartDateStep: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .launchEntrance(order: 1)
 
+                gap
                 datePicker
                     .launchEntrance(order: 2)
+
+                gap
+                partnerDeviceNote
+                    .launchEntrance(order: 2)
             }
+            // Before the spacers around it, which would take the room and keep the gaps small.
+            .layoutPriority(1)
 
             Spacer(minLength: PaeoniaSpacing.space24)
         }
         .frame(maxWidth: .infinity)
     }
+
+    private var gap: some View {
+        Color.clear.frame(
+            minHeight: PaeoniaSpacing.space20, idealHeight: PaeoniaSpacing.space20, maxHeight: PaeoniaSpacing.space32
+        )
+    }
+
+    @ViewBuilder
+    private var partnerDeviceNote: some View {
+        if let version = Self.minimumSystemVersion {
+            Text(.onboardingStartDatePartnerDevice(version))
+                .font(.footnote)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The version this app was built for, which Xcode writes from the project's deployment target.
+    private static let minimumSystemVersion =
+        Bundle.main.object(forInfoDictionaryKey: "MinimumOSVersion") as? String
 
     private var datePicker: some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
