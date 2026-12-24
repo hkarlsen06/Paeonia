@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
-import { isSharingUnpaused, locationPreference, sharesLocationAsPartnerSees } from "./locationPause";
+import { isPaused, isSharingUnpaused, locationPreference, sharesLocationAsPartnerSees } from "./locationPause";
 import { latestPosition, protectedPosition } from "./locationProtection";
 
 // The battery and weather each person shares with their partner (`memberStatus.ts`), and when they
@@ -41,8 +41,9 @@ export function isOlderThan(reportedAt: string | undefined, now: string, ageMs: 
 /**
  * The position to look up `userId`'s weather at, or null when nobody may see weather from it: the
  * couple is not active, either person does not share their location, the viewer paused it, or the
- * position is too old to say where the person is. A pause of `userId`'s own changes nothing, so the
- * weather at their last position gets old as it does when a phone has no signal.
+ * position is too old to say where the person is. A pause of `userId`'s own keeps the position here,
+ * so the partner's phone keeps the weather it has, and `weather_position` refuses a new lookup. A
+ * pause older than `paused_time_zone_id` hides the weather with the clock until it ends.
  */
 async function allowedWeatherPosition(ctx: ReaderCtx, coupleId: string, userId: string, now?: string) {
   const members = await listActiveMembers(ctx, coupleId);
@@ -52,6 +53,7 @@ async function allowedWeatherPosition(ctx: ReaderCtx, coupleId: string, userId: 
   if (!own || !sharesLocationAsPartnerSees(own) || !isSharingUnpaused(await locationPreference(ctx, coupleId, partnerId))) {
     return null;
   }
+  if (isPaused(own) && own.paused_time_zone_id === undefined) return null;
   const position = await latestPosition(ctx, coupleId, userId);
   const maxAge = own.updates_while_closed ? POSITION_MAX_AGE_WHILE_CLOSED_MS : POSITION_MAX_AGE_MS;
   return position && (now === undefined || !isOlderThan(position.captured_at, now, maxAge)) ? position : null;

@@ -9,7 +9,7 @@ import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import { choiceVersion, nextChoice, requireApproval } from "./lib/locationConsent";
-import { shownPartnerTimeZone } from "./lib/locationPause";
+import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locationPause";
 import { requireSignedFix } from "./lib/locationProtection";
 import { appRoom, lastInApp, onlineUserIds, showsPresence } from "./lib/presence";
 import { MAX_BUSY_MS } from "./lib/talkStatus";
@@ -30,7 +30,7 @@ import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { addMs, nowIso } from "./lib/time";
 
 // Phones seal their own battery and talk status. The viewer's phone uses WeatherKit
-// only while both people share their location and the viewer has not paused it.
+// only while both people share their location without a pause.
 
 /** A battery wake still worth delivering this long after it was asked for. */
 const BATTERY_WAKE_TTL_MS = 10 * 60_000;
@@ -159,6 +159,9 @@ export const weather_position = mutation({
     if (!fix || fix.client_operation_id !== uuidArg(args.p_fix_id)) return null;
     // A device may have been revoked or the couple may have rotated keys after the last upload.
     await requireSignedFix(ctx, fix);
+    // Apple gets no lookup for someone who paused. Null would take the weather off the partner's
+    // screen at once and show the pause. A refusal leaves what their phone has until it is 3 hours old.
+    if (isPaused(await locationPreference(ctx, coupleId, partnerId))) fail("53300", "too many requests: weather");
     return fix;
   },
 });

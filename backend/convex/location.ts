@@ -365,8 +365,8 @@ export const update_location_sharing_preference = mutation({
           await ctx.scheduler.runAt(Date.parse(pausedUntil), internal.location.resume_paused_location_sharing, {});
         }
         // Turning sharing off removes the position. A pause keeps it, so the partner goes on seeing
-        // where the person last was and when, with the weather and the local time there, as when a
-        // phone has no signal.
+        // where the person last was and when, with the local time there and the last weather their
+        // phone has.
         if (!isEnabled) {
           await deleteLatestLocationForUser(ctx, coupleId, userId);
         }

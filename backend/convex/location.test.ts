@@ -526,9 +526,11 @@ describe("pausing location sharing", () => {
     expect(JSON.stringify(seenByPartner)).not.toContain(PAUSE_END);
   });
 
-  test("in every reading a released app makes, a pause looks like a phone without signal", async () => {
+  test("the map, status, clocks and morning letters read the same for a pause as for a phone without signal", async () => {
     // Two couples alike. In one, the phone loses its signal after the last position. In the other, the
-    // person pauses, travels, and saves a planned call there. The partner's phone then asks for the same.
+    // person pauses and travels. The partner's phone then asks for the same. Three things differ and are
+    // not here: a pause refuses the weather lookup, and the streak and a letter for the next meeting
+    // follow the person's own clock.
     const partnerReads = async (pauses: boolean) => {
       vi.setSystemTime(new Date("2026-06-28T12:30:00.000Z"));
       const { t, p, couple } = await setup();
@@ -541,7 +543,6 @@ describe("pausing location sharing", () => {
       const reads = async () => ({
         map: await readVisibility(partner, couple.coupleId),
         status: await partner.as.query(api.memberStatus.get_partner_status, {}),
-        weather: await partner.as.mutation(api.memberStatus.weather_position, { p_fix_id: fix.p_client_operation_id }),
         call: await partner.as.query(api.calls.get_call_context, {}),
         plans: (await partner.as.query(api.callPlans.get_call_plans, {})).partner_time_zone_id,
         letter: await partner.as.query(api.letters.get_letter_delivery_options, { p_now: "2026-06-28T12:30:00.000Z" }),
@@ -572,8 +573,6 @@ describe("pausing location sharing", () => {
       map: [{ visibility_state: "visible" }], call: { partner_time_zone_id: "Europe/Oslo" }, plans: "Europe/Oslo",
       status: { partner: { time_zone_id: "Europe/Oslo" } }, letter: { partner_time_zone_id: "Europe/Oslo" },
     });
-    expect(noSignal.atOnce.weather).not.toBeNull();
-    expect(noSignal.hoursLater.weather).toBeNull();
     expect(comparable(await partnerReads(true))).toEqual(noSignal);
   });
 

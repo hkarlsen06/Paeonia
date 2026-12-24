@@ -8,14 +8,24 @@ struct PartnerWeatherTests {
         var requested: [UUID] = []
         var returned: [UUID] = []
         private var callbacks: [UUID: CheckedContinuation<Void, Never>] = [:]
+        private var refuses = false
+        private var age: TimeInterval = 0
 
-        func load(_ id: UUID) async -> LockScreenSnapshot.Weather {
+        /// Hands out weather this old from now on, or refuses as the server does while the partner has paused.
+        func answer(age: TimeInterval = 0, refuses: Bool = false) {
+            self.age = age
+            self.refuses = refuses
+        }
+
+        func load(_ id: UUID) async throws -> LockScreenSnapshot.Weather {
             requested.append(id)
+            if refuses { throw PaeoniaConvexError.server(code: "53300", message: "too many requests: weather") }
             // Simulate a service which still returns a value after cancellation.
             await withCheckedContinuation { callbacks[id] = $0 }
             returned.append(id)
             return .init(
-                temperatureC: 11, condition: "cloudy", symbol: "cloud", isDaylight: true, reportedAt: .now
+                temperatureC: 11, condition: "cloudy", symbol: "cloud", isDaylight: true,
+                reportedAt: .now.addingTimeInterval(-age)
             )
         }
 
@@ -29,7 +39,7 @@ struct PartnerWeatherTests {
         let lookup = Lookup()
 
         func readings() -> AsyncStream<PartnerStatusReading?> { events.stream }
-        func weather(for fixID: UUID) async -> LockScreenSnapshot.Weather? { await lookup.load(fixID) }
+        func weather(for fixID: UUID) async throws -> LockScreenSnapshot.Weather? { try await lookup.load(fixID) }
         func reportBattery(_: OwnBatteryReport) -> Bool { true }
         func refreshPartnerStatus() {}
         func setSharesBattery(_ shares: Bool) -> Bool { shares }
@@ -80,6 +90,40 @@ struct PartnerWeatherTests {
         gateway.events.continuation.finish()
         await task.value
         #expect(model.reading?.weather == nil)
+    }
+
+    /// The server refuses the lookup while the partner has paused their location. The weather then stays
+    /// until it is too old, as it does when a phone has no signal, instead of showing the pause.
+    @Test func aRefusedLookupKeepsTheLastWeather() async throws {
+        let gateway = Gateway()
+        let model = PartnerStatusModel(
+            gateway: gateway, sendBattery: { _ in }, followBatteryClosely: { _ in },
+            saveWeatherMark: false, outbox: TalkStatusOutbox(defaults: nil), accountID: { nil }
+        )
+        let task = Task { await model.run(coupleID: UUID()) }
+        defer { task.cancel() }
+        let id = UUID()
+        // Old enough for the model to ask again.
+        await gateway.lookup.answer(age: 40 * 60)
+        gateway.emit(id)
+        try await wait { await gateway.lookup.requested == [id] }
+        await gateway.lookup.finish(id)
+        try await wait { model.reading?.weather != nil }
+        let last = model.reading?.weather
+
+        await gateway.lookup.answer(refuses: true)
+        // A third request means that the second one has failed and been handled.
+        var later = Date.now
+        try await wait {
+            later.addTimeInterval(PartnerStatusModel.freshStatusRequestSpacing + 1)
+            await model.askForFreshStatus(now: later)
+            return await gateway.lookup.requested.count >= 3
+        }
+        #expect(model.reading?.weather == last)
+        gateway.emit(id)
+        gateway.events.continuation.finish()
+        await task.value
+        #expect(model.reading?.weather == last)
     }
 
     @Test func aFocusChangeCannotOverrideAnActiveManualChoiceOrANewerStatus() {

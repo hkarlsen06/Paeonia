@@ -325,21 +325,38 @@ describe("weather", () => {
     expect(await lookup()).toMatchObject({ sealed_fix: p.aliceFix.p_sealed_fix });
   });
 
-  test("a pause keeps the position until it is too old, turning sharing off withdraws it, and the battery stays", async () => {
+  test("a pause refuses a new lookup until the position is too old, turning sharing off withdraws it, and the battery stays", async () => {
     const p = await sharingPair();
     await setSharesBattery(p.t, p.alice.userId, true);
     await battery(p.alice);
+    await addDevice(p.t, p.alice.userId, { timeZone: "Europe/Oslo" });
     const lookup = () => p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id });
 
     await share(p, p.alice, "paused");
+    // The phone keeps the weather it has while the position is named and the lookup fails.
     expect(await fixId(p, p.bob)).toBe(p.aliceFix.p_client_operation_id);
-    expect(await lookup()).not.toBeNull();
+    await expect(lookup()).rejects.toThrow(/53300.*too many requests/);
     expect((await statusOf(p.bob)).partner?.sealed_battery).not.toBeNull();
     vi.setSystemTime(new Date("2026-11-21T15:00:00.000Z"));
     expect(await lookup()).toBeNull();
     await share(p, p.alice, "off");
     expect(await fixId(p, p.bob)).toBeNull();
     expect(await lookup()).toBeNull();
+  });
+
+  test("a pause from before the server kept the time zone hides the weather until it ends", async () => {
+    const p = await sharingPair();
+    await addDevice(p.t, p.alice.userId, { timeZone: "Europe/Oslo" });
+    await share(p, p.alice, "paused");
+    await p.t.run(async (ctx) => {
+      const preference = await ctx.db
+        .query("location_sharing_preferences")
+        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", p.coupleId).eq("user_id", p.alice.userId))
+        .unique();
+      await ctx.db.patch(preference!._id, { paused_time_zone_id: undefined });
+    });
+    expect((await statusOf(p.bob)).partner).toMatchObject({ weather_fix_id: null, time_zone_id: null });
+    expect(await p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id })).toBeNull();
   });
 
   test("a viewer on pause is offered no position of the partner", async () => {
