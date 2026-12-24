@@ -76,6 +76,7 @@ Profile, partner nickname, notifications, location, sounds, accessibility, subsc
 - The steps before the paywall: `Features/Onboarding/Inviter/Setup/`. Paywall: `Features/Paywall/`.
 - The mark's arrival over the paywall right after those steps: `Features/Paywall/Arrival/`, timed in `PaywallArrivalScore.swift`.
 - Invite screen: `Features/Pairing/Invite/`. Join screen: `Features/Pairing/Join/`.
+- The letter written while the invitation is out, with the screen that gives it and its card on Us: `Features/Pairing/WaitingLetter/` ([decisions](../features/waiting-letter.md)).
 - Pairing celebration: `Features/Pairing/Celebration/`. The joiner's first day: `Features/Onboarding/PostPairing/`. The flower both get after their first shared answer: `FirstDayEndingView` there, and `Features/Flower/FirstFlowerView.swift`.
 
 ## Outside the app
