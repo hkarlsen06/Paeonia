@@ -5,12 +5,16 @@
   /// it opening for the first time, and `visit-detail` 12 days before a visit.
   nonisolated extension DeveloperScenario {
     static let flower: [DeveloperScenario] = [
-      flowerVisitFar, flowerVisitToday, flowerVisitChanges, flowerMilestone, flowerHalves,
+      flowerVisitFar, flowerVisitSoon, flowerVisitToday, flowerVisitChanges, flowerMilestone, flowerHalves,
     ]
 
     static let flowerVisitFar = DeveloperScenario(
       "flower-visit-far", "Flower · visit in 60 days", "The visit screen while the flower is a bud", .relationship
     ) { _ in DeveloperVisitScreen(content: .detail, visits: DeveloperVisitsFixture.planned(from: 60, through: 64)) }
+    static let flowerVisitSoon = DeveloperScenario(
+      "flower-visit-soon", "Flower · visit in 3 days", "The visit screen while the flower is almost open",
+      .relationship
+    ) { _ in DeveloperVisitScreen(content: .detail, visits: DeveloperVisitsFixture.planned(from: 3, through: 7)) }
     static let flowerVisitToday = DeveloperScenario(
       "flower-visit-today", "Flower · you meet today", "The flower opens all the way on the day", .relationship
     ) { _ in DeveloperVisitScreen(content: .detail, visits: DeveloperVisitsFixture.planned(from: 0, through: 3)) }

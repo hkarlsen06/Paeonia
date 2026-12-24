@@ -127,8 +127,8 @@
       )
     }
 
-    /// A visit in Bergen, by default 12 to 16 days from today, and three things to do, the second
-    /// one ticked.
+    /// A visit in Bergen, by default 12 to 16 days from today, and three things to do there. They are
+    /// the couple's own words, so they are in the app's language.
     static func planned(
       from startOffset: Int = 12, through endOffset: Int = 16, id: UUID = UUID(), now: Date = Date(),
       calendar: Calendar = .current
@@ -136,24 +136,25 @@
       let bergen = MemoryPlace(
         name: "Bryggen", latitude: 60.397, longitude: 5.324, city: "Bergen", countryCode: "NO"
       )
+      let isNorwegian = Bundle.main.preferredLocalizations.first == "nb"
+      let ideas = isNorwegian
+        ? ["Se solnedgangen fra Fløyen", "Lage ramen sammen", "Spise skillingsboller på Bryggen"]
+        : ["Watch the sunset from Fløyen", "Cook ramen together", "Eat cinnamon buns at Bryggen"]
       return CoupleVisits(
         visits: [visit(from: startOffset, to: endOffset, place: bergen, id: id, now: now, calendar: calendar)],
-        items: [
-          TogetherListItem(id: UUID(), title: "Ice skating at Frogner", isDone: false),
-          TogetherListItem(id: UUID(), title: "Cook ramen together", isDone: true),
-          TogetherListItem(id: UUID(), title: "Fløyen at sunset", isDone: false),
-        ]
+        items: ideas.map { TogetherListItem(id: UUID(), title: $0, isDone: false) }
       )
     }
 
-    /// The Bergen visit and 19 more ahead, the most a couple can plan, and a list of 100 things.
+    /// The Bergen visit and 19 more ahead, the most a couple can plan, and a list of 100 things, every
+    /// other one ticked.
     static func full(now: Date = Date(), calendar: Calendar = .current) -> CoupleVisits {
       var visits = planned(now: now, calendar: calendar)
       visits.visits += (1..<Visit.maxOpenCount).map { week in
         visit(from: 30 + week * 7, to: 32 + week * 7, place: nil, now: now, calendar: calendar)
       }
       visits.items += (visits.items.count..<TogetherListItem.maxCount).map { index in
-        TogetherListItem(id: UUID(), title: "Idea \(index + 1)", isDone: false)
+        TogetherListItem(id: UUID(), title: "Idea \(index + 1)", isDone: index.isMultiple(of: 2))
       }
       return visits
     }
@@ -202,12 +203,17 @@
     }
 
     var body: some View {
-      Group {
-        switch content {
-        case .detail:
-          VisitDetailView(visits: visits, isTogetherToday: isTogetherToday)
-        case .editor:
-          VisitEditorView(visit: nil, visits: visits)
+      ZStack {
+        Color.paeoniaBackgroundPrimary
+          .ignoresSafeArea()
+        // In the app the way here opens once the saved visits have been read.
+        if visits.hasLoaded {
+          switch content {
+          case .detail:
+            VisitDetailView(visits: visits, isTogetherToday: isTogetherToday)
+          case .editor:
+            VisitEditorView(visit: nil, visits: visits)
+          }
         }
       }
       .visitsLifecycle(visits, ownerUserID: DeveloperVisitsFixture.ownerUserID) {}
