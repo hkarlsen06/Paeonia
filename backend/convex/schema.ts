@@ -960,7 +960,7 @@ export default defineSchema({
 
   // A call the partners planned (`callPlans.ts`): a local time on a weekday every week, or on one
   // date. The time is on the clock of `saved_by_user_id`, whose zone `time_zone_id` holds, so the
-  // partner reads only `next_at` while that zone is hidden (`shownPartnerTimeZone`). Every save,
+  // partner reads only `next_at` unless it is the zone they see for that person (`shownPartnerTimeZone`). Every save,
   // skip and answered ask raises `revision`, and the reminder job carries it, so a changed plan's old
   // job does nothing. `next_at` is the next time not skipped, and `last_occurrence_at` the one the
   // last reminder was for. `talked_*` is the call made near a time. A one-off plan made from an
@@ -1246,6 +1246,9 @@ export default defineSchema({
     // `resume_paused_location_sharing` clears it when the time passes. Never shown to the
     // partner, who keeps seeing the last stored position.
     paused_until: optTs,
+    // The time zone the partner saw when the pause began, which they go on seeing until it ends
+    // (`shownPartnerTimeZone`). Set and cleared with `paused_until`.
+    paused_time_zone_id: optString,
     // What the phone last reported, and the phone's time of that report. Never shown to the partner.
     location_permission: v.optional(locationPermission),
     device_state_reported_at: optTs,

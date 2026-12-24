@@ -21,6 +21,7 @@ export async function resumeLocation(ctx: WriterCtx, couple: string, lost: Set<s
       const off = {
         ...choiceMetadata(choice, false, undefined, now, fix?.captured_at),
         is_enabled: false, enabled_at: undefined, disabled_at: now, paused_until: undefined,
+        paused_time_zone_id: undefined,
         updates_while_closed: false, consent_version: undefined,
         location_permission: undefined, device_state_reported_at: undefined, updated_at: now,
       };

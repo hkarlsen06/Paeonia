@@ -26,7 +26,7 @@ nonisolated struct PartnerStatusReading: Equatable, Sendable {
     var partnerInApp = false
     /// When the partner last left Paeonia, nil while they have it open, hide it, or never left it.
     var partnerLastInAppAt: Date?
-    /// Present only while both share unpaused. Coordinates stay out of the status model.
+    /// Present only while both share and this person has not paused. Coordinates stay out of the status model.
     var weatherFixID: UUID?
 }
 

@@ -13,7 +13,7 @@ import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
-import { locationPreference, sharesLocationAsPartnerSees } from "./lib/locationPause";
+import { locationPreference, morningLetterTimeZone, sharesLocationAsPartnerSees } from "./lib/locationPause";
 import {
   deliverAtFor,
   DUE_LETTER_PAGE,
@@ -288,8 +288,8 @@ async function assertTakesOneForLater(ctx: ReaderCtx, coupleId: string, recipien
  * What the composer's delivery step needs at `p_now`, the phone's time, read once when it opens.
  * `partner_time_zone_id` is the zone the partner's morning letters follow, null without a
  * partner and while the partner does not share their location, since a time zone says roughly
- * where they are. A pause keeps it, because the author must not learn of the pause
- * (`sharesLocationAsPartnerSees`). `send_letter` works the time out again when the letter goes. `partner_birthday`
+ * where they are. A pause keeps the zone from before it, because the author must not learn of the
+ * pause (`morningLetterTimeZone`). `send_letter` works the time out again when the letter goes. `partner_birthday`
  * (`YYYY-MM-DD`) is the partner's birthday from Settings, which a birthday card is set to arrive
  * on, null when nobody saved it. `together_now`,
  * `next_visit_start_date`, `next_visit_too_soon` and `both_share_location` say whether a letter
@@ -313,7 +313,7 @@ export const get_letter_delivery_options = query({
             .unique();
     return {
       partner_time_zone_id:
-        partner !== undefined && sharesLocationAsPartnerSees(partnerSharing) ? await resolveMemberStreakTimeZone(ctx, partner.user_id) : null,
+        partner !== undefined && sharesLocationAsPartnerSees(partnerSharing) ? await morningLetterTimeZone(ctx, coupleId, partner.user_id) : null,
       partner_birthday: partner?.birthday ?? null,
       takes_open_when: partner !== undefined && (await takesOpenWhen(ctx, partner.user_id)),
       ...(await meetingOptions(ctx, coupleId, partner?.user_id ?? null, now)),
@@ -525,7 +525,7 @@ export const send_letter = readerMutation("letters:send_letter", {
 
       if (assetId !== undefined) await assertLetterImage(ctx, assetId, userId, coupleId, letterId);
 
-      const deliverAt = deliverAtFor(delivery, nowMs, await resolveMemberStreakTimeZone(ctx, recipientId));
+      const deliverAt = deliverAtFor(delivery, nowMs, await morningLetterTimeZone(ctx, coupleId, recipientId));
       const sentAt = nowIso();
       const docId = await ctx.db.insert("letters", {
         id: letterId,
@@ -637,7 +637,7 @@ export const edit_letter = readerMutation("letters:edit_letter", {
       // A change that keeps "in the morning" keeps the morning it was set for, also once it came.
       const deliverAt = delivery.kind === "morning" && letter.delivery_kind === "morning" && letter.deliver_at
         ? letter.deliver_at
-        : deliverAtFor(delivery, nowMs, await resolveMemberStreakTimeZone(ctx, letter.recipient_user_id));
+        : deliverAtFor(delivery, nowMs, await morningLetterTimeZone(ctx, coupleId, letter.recipient_user_id));
       await ctx.db.patch(letter._id, {
         ...content,
         media_asset_id: assetId,

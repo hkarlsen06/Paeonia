@@ -50,12 +50,13 @@ type PlanArgs = {
 
 /**
  * A plan as `viewerId` reads it. The plan's local time, day and zone are on the clock of the person
- * who saved it, so the partner gets them only while that person's zone is shown
- * (`shownPartnerTimeZone`). Without them the app shows `next_at` on its own clock.
+ * who saved it, so the partner gets them only while `saverZone`, the zone they see for that person
+ * (`shownPartnerTimeZone`), is the plan's own. A plan saved somewhere else during a pause then says
+ * nothing about where. Without them the app shows `next_at` on its own clock.
  */
-function planView(plan: Doc<"call_plans">, viewerId: string, saverZoneShown: boolean) {
+function planView(plan: Doc<"call_plans">, viewerId: string, saverZone: string | null) {
   const own = plan.saved_by_user_id === viewerId;
-  const local = own || saverZoneShown;
+  const local = own || plan.time_zone_id === saverZone;
   return {
     plan_id: plan.id,
     title: plan.title ?? null,
@@ -76,9 +77,10 @@ function planView(plan: Doc<"call_plans">, viewerId: string, saverZoneShown: boo
 }
 
 async function viewFor(ctx: ReaderCtx, plan: Doc<"call_plans">, viewerId: string) {
-  const shown = plan.saved_by_user_id !== viewerId &&
-    (await shownPartnerTimeZone(ctx, plan.couple_id, plan.saved_by_user_id)) !== null;
-  return planView(plan, viewerId, shown);
+  const saverZone = plan.saved_by_user_id === viewerId
+    ? null
+    : await shownPartnerTimeZone(ctx, plan.couple_id, plan.saved_by_user_id);
+  return planView(plan, viewerId, saverZone);
 }
 
 /** The plan in the caller's couple, or a failure that says nothing about other couples' plans. */
@@ -183,7 +185,7 @@ export const save_call_plan = readerMutation("callPlans:save_call_plan", {
     }
     const plan = (await getByUuid(ctx, "call_plans", planId))!;
     await scheduleNext(ctx, plan);
-    return planView((await getByUuid(ctx, "call_plans", planId))!, userId, false);
+    return planView((await getByUuid(ctx, "call_plans", planId))!, userId, null);
   },
 });
 
@@ -239,7 +241,7 @@ export const get_call_plans = readerQuery("callPlans:get_call_plans", {
     const plans = await ctx.db.query("call_plans").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect();
     const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
     const partnerZone = partner === undefined ? null : await shownPartnerTimeZone(ctx, coupleId, partner.user_id);
-    const views = plans.map((plan) => planView(plan, userId, partnerZone !== null && plan.saved_by_user_id === partner?.user_id));
+    const views = plans.map((plan) => planView(plan, userId, plan.saved_by_user_id === partner?.user_id ? partnerZone : null));
     views.sort((a, b) => (a.next_at ?? "~").localeCompare(b.next_at ?? "~") || a.plan_id.localeCompare(b.plan_id));
     return { plans: views, partner_time_zone_id: partnerZone };
   },

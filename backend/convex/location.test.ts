@@ -526,6 +526,74 @@ describe("pausing location sharing", () => {
     expect(JSON.stringify(seenByPartner)).not.toContain(PAUSE_END);
   });
 
+  test("in every reading a released app makes, a pause looks like a phone without signal", async () => {
+    // Two couples alike. In one, the phone loses its signal after the last position. In the other, the
+    // person pauses, travels, and saves a planned call there. The partner's phone then asks for the same.
+    const partnerReads = async (pauses: boolean) => {
+      vi.setSystemTime(new Date("2026-06-28T12:30:00.000Z"));
+      const { t, p, couple } = await setup();
+      const { first: away, second: partner } = couple;
+      await addDevice(t, away.userId, { timeZone: "Europe/Oslo" });
+      await addDevice(t, partner.userId, { timeZone: "America/New_York" });
+      await sendLocation(p, partner, "2026-06-28T12:29:00.000Z");
+      const fix = await fixArgs(p, away, "2026-06-28T12:29:30.000Z");
+      await send(away, fix);
+      const reads = async () => ({
+        map: await readVisibility(partner, couple.coupleId),
+        status: await partner.as.query(api.memberStatus.get_partner_status, {}),
+        weather: await partner.as.mutation(api.memberStatus.weather_position, { p_fix_id: fix.p_client_operation_id }),
+        call: await partner.as.query(api.calls.get_call_context, {}),
+        plans: (await partner.as.query(api.callPlans.get_call_plans, {})).partner_time_zone_id,
+        letter: await partner.as.query(api.letters.get_letter_delivery_options, { p_now: "2026-06-28T12:30:00.000Z" }),
+        lockScreen: await partner.as.query(api.widget.get_lock_screen_state, { p_now: "2026-06-28T12:30:00.000Z" }),
+      });
+      const before = await reads();
+      if (pauses) {
+        await choose(p, away, { pause: "2026-06-28T18:30:00.000Z" });
+        await addDevice(t, away.userId, { timeZone: "Asia/Tokyo", lastSeenAt: "2026-06-28T12:31:00.000Z" });
+      }
+      const atOnce = await reads();
+      vi.setSystemTime(new Date("2026-06-28T16:00:00.000Z"));
+      return { before, atOnce, hoursLater: await reads() };
+    };
+    // Ids and sealed values differ between any two couples.
+    const comparable = (value: unknown) => {
+      const ids: string[] = [];
+      return JSON.parse(JSON.stringify(value)
+        .replace(/"p1\.[^"]+"/g, '"sealed"')
+        .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => {
+          if (!ids.includes(id)) ids.push(id);
+          return `id-${ids.indexOf(id)}`;
+        }));
+    };
+
+    const noSignal = comparable(await partnerReads(false));
+    expect(noSignal.atOnce).toMatchObject({
+      map: [{ visibility_state: "visible" }], call: { partner_time_zone_id: "Europe/Oslo" }, plans: "Europe/Oslo",
+      status: { partner: { time_zone_id: "Europe/Oslo" } }, letter: { partner_time_zone_id: "Europe/Oslo" },
+    });
+    expect(noSignal.atOnce.weather).not.toBeNull();
+    expect(noSignal.hoursLater.weather).toBeNull();
+    expect(comparable(await partnerReads(true))).toEqual(noSignal);
+  });
+
+  test("a longer pause keeps the first time zone, and the end of a pause lets it go", async () => {
+    const { t, p, couple } = await setup();
+    const keptZone = async () => (await storedPreference(t, couple.coupleId, couple.first.userId))?.paused_time_zone_id;
+    await addDevice(t, couple.first.userId, { timeZone: "Europe/Oslo" });
+    await choose(p, couple.first, { pause: PAUSE_END });
+    await addDevice(t, couple.first.userId, { timeZone: "Asia/Tokyo", lastSeenAt: "2026-06-28T12:31:00.000Z" });
+    await choose(p, couple.first, { pause: "2026-06-28T18:30:00.000Z" });
+    expect(await keptZone()).toBe("Europe/Oslo");
+    await choose(p, couple.first);
+    expect(await keptZone()).toBeUndefined();
+    await choose(p, couple.first, { pause: PAUSE_END });
+    expect(await keptZone()).toBe("Asia/Tokyo");
+    vi.setSystemTime(new Date("2026-06-28T13:30:30.000Z"));
+    await t.mutation(internal.location.resume_paused_location_sharing, {});
+    expect(await keptZone()).toBeUndefined();
+  });
+
   test("a pause needs sharing on and has a limit, and a pause that is already over does nothing", async () => {
     const { p, couple } = await setup();
     await expect(choose(p, couple.first, { enabled: false, pause: PAUSE_END })).rejects.toThrow(

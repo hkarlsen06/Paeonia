@@ -124,8 +124,14 @@ describe("saving", () => {
     const shown = await plansOf(couple.second);
     expect(shown.partner_time_zone_id).toBe("Europe/Oslo");
     expect(shown.plans[0]).toMatchObject({ local_time: "20:00", weekday: 0, time_zone_id: "Europe/Oslo" });
+    // A pause keeps the clock the partner already sees. A plan saved from somewhere else meanwhile says nothing about where.
     await setLocationSharing(t, couple.coupleId, couple.first.userId, "paused");
-    expect((await plansOf(couple.second)).plans[0].time_zone_id).toBeNull();
+    expect((await plansOf(couple.second)).plans[0].time_zone_id).toBe("Europe/Oslo");
+    await addDevice(t, couple.first.userId, { timeZone: "Asia/Tokyo" });
+    await save(couple.first, { ...sundayCall(), p_time_zone_id: "Asia/Tokyo" });
+    const paused = await plansOf(couple.second);
+    expect(paused.partner_time_zone_id).toBe("Europe/Oslo");
+    expect(paused.plans.map((plan) => plan.time_zone_id).sort()).toEqual(["Europe/Oslo", null]);
   });
 });
 

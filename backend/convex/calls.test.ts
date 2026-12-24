@@ -281,8 +281,10 @@ describe("access", () => {
     expect(await context()).toEqual({ partner_time_zone_id: "America/New_York" });
     await addDevice(t, couple.second.userId, { timeZone: "Asia/Tokyo" });
     expect(await context()).toEqual({ partner_time_zone_id: "Asia/Tokyo" });
+    // A pause keeps the zone from before it, wherever the partner goes.
     await setLocationSharing(t, couple.coupleId, couple.second.userId, "paused");
-    expect(await context()).toEqual({ partner_time_zone_id: null });
+    await addDevice(t, couple.second.userId, { timeZone: "America/Los_Angeles" });
+    expect(await context()).toEqual({ partner_time_zone_id: "Asia/Tokyo" });
     await setLocationSharing(t, couple.coupleId, couple.second.userId, "off");
     expect(await context()).toEqual({ partner_time_zone_id: null });
     // The viewer's own sharing does not show the partner's zone.

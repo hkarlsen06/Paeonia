@@ -14,7 +14,7 @@ Voice and video calls between partners. This file holds what the code can't say:
 
 - A tap on the phone button opens a menu and never rings by itself, because the developer was annoyed by accidental calls in other apps (2026-11-22). Actions that are already deliberate stay one tap: rejoining, "Call back" and "Call again". There is no hidden long press.
 - A link is not the person's tap, because any app can open it. `paeonia://call` by itself never dials, answers, rejoins or turns on a camera. It opens a screen that waits for the person's tap, or the running call.
-- At night on the partner's clock (`CallNightCheck`) Call asks first and names the next good time for both. The partner's time shows only while they share their location unpaused, because it tells roughly where they are. The phone button's menu asks in place, with the partner's time. Every other start, such as Call back, Recents or Siri, asks with the alert (the developer, 2026-12-03).
+- At night on the partner's clock (`CallNightCheck`) Call asks first and names the next good time for both. The partner's time shows only while they share their location, because it tells roughly where they are. During a pause it follows the time zone from before the pause. The phone button's menu asks in place, with the partner's time. Every other start, such as Call back, Recents or Siri, asks with the alert (the developer, 2026-12-03).
 - After iOS closes the app during a call, the partner's phone and the server wait well past 30 seconds for it, because reopening after an install took most of 30.
 
 ## Outside the app

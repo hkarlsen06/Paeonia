@@ -13,6 +13,7 @@ import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { refreshStreakAfterDeviceTimeZoneChange, refreshStreakAfterProfileTimeZoneChange } from "./lib/streaks";
 import { newUuid } from "./lib/ids";
 import { LIMITS, rateLimiter, type RateLimitName } from "./lib/rateLimits";
+import { knownMemberTimeZone } from "./lib/streakDeadlines";
 import { nowIso } from "./lib/time";
 import schema from "./schema";
 
@@ -125,7 +126,7 @@ export async function setSharesBattery(t: TestConvex, userId: string, shares: bo
   });
 }
 
-/** Sets how `userId` shares their location in the couple: off, on, or on and paused for an hour. */
+/** Sets how `userId` shares their location in the couple: off, on, or on and paused for an hour, as the app's own choice leaves it. */
 export async function setLocationSharing(t: TestConvex, coupleId: string, userId: string, state: "off" | "on" | "paused") {
   await t.run(async (ctx) => {
     const existing = await ctx.db
@@ -141,6 +142,7 @@ export async function setLocationSharing(t: TestConvex, coupleId: string, userId
       source: "settings_toggle",
       updates_while_closed: false,
       paused_until: state === "paused" ? new Date(Date.now() + 3_600_000).toISOString() : undefined,
+      paused_time_zone_id: state === "paused" ? (await knownMemberTimeZone(ctx, userId)) ?? undefined : undefined,
       created_at: now,
       updated_at: now,
     });

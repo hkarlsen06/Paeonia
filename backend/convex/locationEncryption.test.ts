@@ -155,7 +155,7 @@ describe("protected location", () => {
     expect(await map(p, p.bob)).toMatchObject([{ visibility_state: "not_sharing" }]);
   });
 
-  test("a pause freezes the partner map, stops updates and excludes both viewers from weather", async () => {
+  test("a pause freezes the partner map and its weather, stops updates and hides the partner from the person who paused", async () => {
     const p = await pair();
     const args = await fix(p, p.alice);
     await move(p.alice, args);
@@ -168,10 +168,9 @@ describe("protected location", () => {
     expect(await map(p, p.bob)).toEqual(old);
     expect(await map(p, p.alice)).toMatchObject([{ visibility_state: "viewer_paused" }]);
     await expect(move(p.alice, args)).rejects.toThrow(/paused/);
-    expect(await lookup()).toBeNull();
-    expect((await status(p.bob)).partner).toMatchObject({ weather_fix_id: null });
+    expect(await lookup()).toMatchObject({ sealed_fix: args.p_sealed_fix });
+    expect((await status(p.bob)).partner).toMatchObject({ weather_fix_id: args.p_client_operation_id });
     expect((await status(p.alice)).partner).toMatchObject({ weather_fix_id: null });
-    await setLocationSharing(p.t, p.coupleId, p.alice.userId, "on");
     expect(await p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: newUuid() })).toBeNull();
     vi.setSystemTime(new Date(addMs(now, 3 * 60 * minute)));
     expect(await lookup()).toBeNull();

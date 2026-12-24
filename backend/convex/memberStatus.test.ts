@@ -270,8 +270,12 @@ describe("time zone", () => {
     expect(await zone()).toBeNull();
     await setLocationSharing(t, couple.coupleId, couple.second.userId, "on");
     expect(await zone()).toBe("America/New_York");
+    // A pause keeps the clock the partner already sees, also after the person travels.
     await setLocationSharing(t, couple.coupleId, couple.second.userId, "paused");
-    expect(await zone()).toBeNull();
+    await addDevice(t, couple.second.userId, { timeZone: "Asia/Tokyo" });
+    expect(await zone()).toBe("America/New_York");
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "on");
+    expect(await zone()).toBe("Asia/Tokyo");
     await setLocationSharing(t, couple.coupleId, couple.second.userId, "off");
     expect(await zone()).toBeNull();
   });
@@ -321,19 +325,18 @@ describe("weather", () => {
     expect(await lookup()).toMatchObject({ sealed_fix: p.aliceFix.p_sealed_fix });
   });
 
-  test("a pause or turning sharing off withdraws the position, and the battery stays", async () => {
+  test("a pause keeps the position until it is too old, turning sharing off withdraws it, and the battery stays", async () => {
     const p = await sharingPair();
     await setSharesBattery(p.t, p.alice.userId, true);
     await battery(p.alice);
     const lookup = () => p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id });
 
     await share(p, p.alice, "paused");
-    expect(await fixId(p, p.bob)).toBeNull();
-    expect(await lookup()).toBeNull();
-    expect((await statusOf(p.bob)).partner?.sealed_battery).not.toBeNull();
-
-    await share(p, p.alice, "on");
+    expect(await fixId(p, p.bob)).toBe(p.aliceFix.p_client_operation_id);
     expect(await lookup()).not.toBeNull();
+    expect((await statusOf(p.bob)).partner?.sealed_battery).not.toBeNull();
+    vi.setSystemTime(new Date("2026-11-21T15:00:00.000Z"));
+    expect(await lookup()).toBeNull();
     await share(p, p.alice, "off");
     expect(await fixId(p, p.bob)).toBeNull();
     expect(await lookup()).toBeNull();

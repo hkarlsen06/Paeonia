@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
-import { isSharingUnpaused, locationPreference } from "./locationPause";
+import { isSharingUnpaused, locationPreference, sharesLocationAsPartnerSees } from "./locationPause";
 import { latestPosition, protectedPosition } from "./locationProtection";
 
 // The battery and weather each person shares with their partner (`memberStatus.ts`), and when they
@@ -40,15 +40,16 @@ export function isOlderThan(reportedAt: string | undefined, now: string, ageMs: 
 
 /**
  * The position to look up `userId`'s weather at, or null when nobody may see weather from it: the
- * couple is not active, either person does not share their location or paused it, or the position
- * is too old to say where the person is.
+ * couple is not active, either person does not share their location, the viewer paused it, or the
+ * position is too old to say where the person is. A pause of `userId`'s own changes nothing, so the
+ * weather at their last position gets old as it does when a phone has no signal.
  */
 async function allowedWeatherPosition(ctx: ReaderCtx, coupleId: string, userId: string, now?: string) {
   const members = await listActiveMembers(ctx, coupleId);
   const partnerId = members.find((member) => member.user_id !== userId)?.user_id;
   if (partnerId === undefined || !members.some((member) => member.user_id === userId)) return null;
   const own = await locationPreference(ctx, coupleId, userId);
-  if (!own || !isSharingUnpaused(own) || !isSharingUnpaused(await locationPreference(ctx, coupleId, partnerId))) {
+  if (!own || !sharesLocationAsPartnerSees(own) || !isSharingUnpaused(await locationPreference(ctx, coupleId, partnerId))) {
     return null;
   }
   const position = await latestPosition(ctx, coupleId, userId);

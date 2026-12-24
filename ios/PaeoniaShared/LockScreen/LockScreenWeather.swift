@@ -3,7 +3,7 @@ import Foundation
 /// The weather where the partner is, as the Us tab and the "Their weather" widgets show it. It comes
 /// only while both partners share their location.
 nonisolated enum LockScreenWeather: Equatable, Sendable {
-    /// Either partner has location sharing off or paused, or the partner's phone has not sent any yet.
+    /// Either partner has location sharing off, this person paused it, or the partner's phone has not sent any yet.
     case notShared
     /// The last weather is more than `maxAge` old, so it says nothing about now.
     case tooOld

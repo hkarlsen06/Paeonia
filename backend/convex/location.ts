@@ -21,7 +21,7 @@ import {
   choiceMetadata, choiceVersion, isPriorGrant, nextChoice, preferenceRow, requireApproval,
 } from "./lib/locationConsent";
 import { settleLocationAsks } from "./lib/locationAsk";
-import { isSharingUnpaused, locationPreference, MAX_LOCATION_PAUSE_MS } from "./lib/locationPause";
+import { isSharingUnpaused, locationPreference, MAX_LOCATION_PAUSE_MS, timeZoneDuringPause } from "./lib/locationPause";
 import {
   enqueueLockScreenRefreshForPartner,
   enqueueLockScreenRefreshForUser,
@@ -79,12 +79,12 @@ async function deleteLatestLocationForUser(ctx: WriterCtx, coupleId: string, use
 }
 
 /**
- * Ends a pause: clears `paused_until` and refreshes the person's own Lock Screen, because the
- * distance comes back there. The partner's Lock Screen kept the last distance all along. The job at
- * the pause's time and the first location update after it both call it.
+ * Ends a pause: clears `paused_until` and the kept time zone, and refreshes the person's own Lock
+ * Screen, because the distance comes back there. The partner's Lock Screen kept the last distance all
+ * along. The job at the pause's time and the first location update after it both call it.
  */
 async function endLocationPause(ctx: WriterCtx, preference: Doc<"location_sharing_preferences">): Promise<void> {
-  await ctx.db.patch(preference._id, withUpdatedAt({ paused_until: undefined }));
+  await ctx.db.patch(preference._id, withUpdatedAt({ paused_until: undefined, paused_time_zone_id: undefined }));
   await enqueueLockScreenRefreshForUser(ctx, {
     couple_id: preference.couple_id,
     user_id: preference.user_id,
@@ -322,6 +322,7 @@ export const update_location_sharing_preference = mutation({
           existing, isEnabled, pausedUntil, now,
           isEnabled ? undefined : (await latestPosition(ctx, coupleId, userId))?.captured_at,
         );
+        const pausedTimeZone = await timeZoneDuringPause(ctx, userId, existing, pausedUntil);
         let row: Doc<"location_sharing_preferences">;
         if (existing) {
           await ctx.db.patch(
@@ -333,6 +334,7 @@ export const update_location_sharing_preference = mutation({
               enabled_at: isEnabled ? (existing.is_enabled ? (existing.enabled_at ?? now) : now) : existing.enabled_at,
               disabled_at: isEnabled ? undefined : now,
               paused_until: pausedUntil,
+              paused_time_zone_id: pausedTimeZone,
               consent_version: isEnabled ? consentVersion : existing.consent_version,
               source,
               // Turning sharing back on later does not bring it back by itself.
@@ -352,6 +354,7 @@ export const update_location_sharing_preference = mutation({
             source,
             updates_while_closed: false,
             paused_until: pausedUntil,
+            paused_time_zone_id: pausedTimeZone,
             created_at: now,
             updated_at: now,
           });
@@ -362,7 +365,8 @@ export const update_location_sharing_preference = mutation({
           await ctx.scheduler.runAt(Date.parse(pausedUntil), internal.location.resume_paused_location_sharing, {});
         }
         // Turning sharing off removes the position. A pause keeps it, so the partner goes on seeing
-        // where the person last was and when, and nothing tells them about the pause.
+        // where the person last was and when, with the weather and the local time there, as when a
+        // phone has no signal.
         if (!isEnabled) {
           await deleteLatestLocationForUser(ctx, coupleId, userId);
         }

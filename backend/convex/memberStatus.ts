@@ -30,7 +30,7 @@ import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { addMs, nowIso } from "./lib/time";
 
 // Phones seal their own battery and talk status. The viewer's phone uses WeatherKit
-// only while both people share their location without a pause.
+// only while both people share their location and the viewer has not paused it.
 
 /** A battery wake still worth delivering this long after it was asked for. */
 const BATTERY_WAKE_TTL_MS = 10 * 60_000;

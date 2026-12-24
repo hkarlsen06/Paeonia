@@ -430,7 +430,7 @@
         "export": "own:user_id",
         "metadata": [
           "couple_id", "user_id", "is_enabled:boolean", "enabled_at?", "disabled_at?", "consent_version?",
-          "source:literal", "updates_while_closed:boolean", "paused_until?", "location_permission?:literal",
+          "source:literal", "updates_while_closed:boolean", "paused_until?", "paused_time_zone_id?", "location_permission?:literal",
           "device_state_reported_at?", "created_at", "updated_at", "rejected_through?", "choice_at?"
         ]
       },
