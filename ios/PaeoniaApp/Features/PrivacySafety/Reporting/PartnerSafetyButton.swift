@@ -49,6 +49,7 @@ struct PartnerSafetyButton: View {
                     partnerUserID: partner.id,
                     partnerName: partner.name,
                     isFormerPartner: partner.isFormer,
+                    chatsAreLocked: true,
                     onClose: { isReporting = false },
                     service: service
                 ) {

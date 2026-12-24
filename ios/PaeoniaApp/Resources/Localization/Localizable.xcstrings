@@ -2756,19 +2756,19 @@
       }
     },
     "auth.deleteAccount.confirm.message" : {
-      "comment" : "Message in the account deletion confirmation dialog.",
+      "comment" : "Message in the account deletion confirmation dialog. It names the chats, because they disappear for the partner too.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This permanently removes your profile, ends your relationship, and deletes shared content. Your App Store subscription doesn't cancel automatically."
+            "value" : "This permanently removes your profile, ends your relationship, and deletes what you've shared, including your chats. Your App Store subscription doesn't cancel automatically."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette fjerner profilen din permanent, avslutter forholdet og sletter delt innhold. App Store-abonnementet avsluttes ikke automatisk."
+            "value" : "Dette fjerner profilen din permanent, avslutter forholdet og sletter det dere har delt, også chattene. App Store-abonnementet avsluttes ikke automatisk."
           }
         }
       }
@@ -48576,37 +48576,55 @@
       }
     },
     "pairing.unpair.confirm.message" : {
-      "comment" : "Message of the confirmation alert for ending the pairing. %@ is the partner's name. Shared by the paywall footer and the You-tab leave action.",
+      "comment" : "Message of the You tab's confirmation alert for ending the pairing, for someone with a grant. It names the chats, because they disappear for both and can't be saved from the app afterwards. %@ is the partner's name. Keep the .covered, .payer and .locked versions in line.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified, and you'll lose access to your shared questions, memories, and widget. If you pair again within 30 days, you can both choose to restore them."
+            "value" : "%@ will be notified. Your chats, memories, answers and widget will disappear for both of you. Save anything you want to keep before you unpair. If you pair again within 30 days, you can bring them back if you both say yes."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed, og dere mister tilgangen til delte spørsmål, minner og widgeten. Kobler dere sammen igjen innen 30 dager, kan dere velge å hente alt tilbake."
+            "value" : "%@ får beskjed. Chattene, minnene, svarene og widgeten forsvinner for dere begge. Ta vare på det du vil beholde, før du kobler fra. Kobler dere sammen igjen innen 30 dager, kan dere hente alt tilbake hvis begge sier ja."
           }
         }
       }
     },
     "pairing.unpair.confirm.message.covered" : {
-      "comment" : "Message in the leave relationship confirmation for someone whose access comes from the partner's subscription. %@ is the partner's name. The last sentence says they need to buy their own subscription before they can pair with anyone again. Keep in line with pairing.unpair.confirm.message.",
+      "comment" : "Message in the leave relationship confirmation for someone whose access comes from the partner's subscription. %@ is the partner's name. The last sentence says they need their own subscription before they can pair with anyone again. Keep in line with pairing.unpair.confirm.message.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified, and you'll lose access to your shared questions, memories, and widget. You'll need your own subscription to pair again. If you pair again within 30 days, you can both choose to restore what you had."
+            "value" : "%@ will be notified. Your chats, memories, answers and widget will disappear for both of you. Save anything you want to keep before you unpair. If you pair again within 30 days, you can bring them back if you both say yes. You'll need your own subscription to pair again."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed, og dere mister tilgangen til delte spørsmål, minner og widgeten. Du trenger ditt eget abonnement for å koble deg sammen igjen. Kobler dere sammen igjen innen 30 dager, kan dere hente alt tilbake."
+            "value" : "%@ får beskjed. Chattene, minnene, svarene og widgeten forsvinner for dere begge. Ta vare på det du vil beholde, før du kobler fra. Kobler dere sammen igjen innen 30 dager, kan dere hente alt tilbake hvis begge sier ja. Du trenger ditt eget abonnement for å koble deg sammen igjen."
+          }
+        }
+      }
+    },
+    "pairing.unpair.confirm.message.locked" : {
+      "comment" : "Message of the paywall's confirmation alert for ending the pairing. The chats can't be opened from there, so it doesn't ask the person to save anything first. %@ is the partner's name. Keep in line with pairing.unpair.confirm.message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will be notified. Your chats, memories, answers and widget will disappear for both of you. If you pair again within 30 days, you can bring them back if you both say yes."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ får beskjed. Chattene, minnene, svarene og widgeten forsvinner for dere begge. Kobler dere sammen igjen innen 30 dager, kan dere hente alt tilbake hvis begge sier ja."
           }
         }
       }
@@ -48618,13 +48636,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified, and you'll lose access to your shared questions, memories, and widget. If you pair again within 30 days, you can both choose to restore them. Your App Store subscription keeps running until you cancel it."
+            "value" : "%@ will be notified. Your chats, memories, answers and widget will disappear for both of you. Save anything you want to keep before you unpair. If you pair again within 30 days, you can bring them back if you both say yes. Your App Store subscription keeps running until you cancel it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed, og dere mister tilgangen til delte spørsmål, minner og widgeten. Kobler dere sammen igjen innen 30 dager, kan dere hente alt tilbake. App Store-abonnementet ditt løper videre til du sier det opp."
+            "value" : "%@ får beskjed. Chattene, minnene, svarene og widgeten forsvinner for dere begge. Ta vare på det du vil beholde, før du kobler fra. Kobler dere sammen igjen innen 30 dager, kan dere hente alt tilbake hvis begge sier ja. App Store-abonnementet ditt løper videre til du sier det opp."
           }
         }
       }
@@ -55487,6 +55505,42 @@
         }
       }
     },
+    "reportAndLeave.chats" : {
+      "comment" : "At the top of the report-and-leave page, before the person fills in anything. The app can't save a chat, so it suggests screenshots. Neutral, because most people never need it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your chats disappear for both of you, and you can't get them back after a report. If you may need something from them, take screenshots first."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattene forsvinner for dere begge, og du kan ikke få dem tilbake etter en rapport. Hvis du kan få bruk for noe derfra, bør du ta skjermbilder først."
+          }
+        }
+      }
+    },
+    "reportAndLeave.chats.locked" : {
+      "comment" : "At the top of the report-and-leave page when it opens from the paywall, where the chats can't be opened, so it doesn't suggest screenshots. Keep in line with reportAndLeave.chats.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your chats disappear for both of you, and you can't get them back after a report."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chattene forsvinner for dere begge, og du kan ikke få dem tilbake etter en rapport."
+          }
+        }
+      }
+    },
     "reportAndLeave.confirm.action" : {
       "comment" : "Destructive action in the centered report-and-leave confirmation",
       "extractionState" : "manual",
@@ -55512,13 +55566,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You’ll both lose access to shared content and can’t pair again. %@ will see that the relationship ended, but won’t see the report, reason or block."
+            "value" : "Your chats and everything else you share will disappear for both of you. You can't get them back or pair again. %@ will see that the relationship ended, but won’t see the report, reason or block."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dere mister tilgangen til det dere har delt, og kan ikke koble dere sammen igjen. %@ får vite at forholdet er avsluttet, men får ikke se rapporten, grunnen eller blokkeringen."
+            "value" : "Chattene og alt annet dere har delt, forsvinner for dere begge. Dere kan ikke få det tilbake eller koble dere sammen igjen. %@ får vite at forholdet er avsluttet, men får ikke se rapporten, grunnen eller blokkeringen."
           }
         }
       }
@@ -55530,13 +55584,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You’ll both lose access to shared content. %@ will see that the relationship ended, but won’t see your report or the reason."
+            "value" : "Your chats and everything else you share will disappear for both of you, and you can't get them back. %@ will see that the relationship ended, but won’t see your report or the reason."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dere mister begge tilgangen til det dere har delt. %@ får vite at forholdet er avsluttet, men får ikke se rapporten eller grunnen."
+            "value" : "Chattene og alt annet dere har delt, forsvinner for dere begge, og du kan ikke få det tilbake. %@ får vite at forholdet er avsluttet, men får ikke se rapporten eller grunnen."
           }
         }
       }

@@ -6,6 +6,8 @@ struct ReportAndLeaveView: View {
 
     private let reportTarget: PrivacyReportTarget
     private let isFormerPartner: Bool
+    /// The paywall opens this page too, where the person can't open a chat to save anything from it.
+    private let chatsAreLocked: Bool
     private let onClose: (() -> Void)?
 
     @State private var viewModel: ReportAndLeaveViewModel
@@ -21,6 +23,7 @@ struct ReportAndLeaveView: View {
         partnerName: String,
         reportTarget: PrivacyReportTarget? = nil,
         isFormerPartner: Bool = false,
+        chatsAreLocked: Bool = false,
         onClose: (() -> Void)? = nil,
         service: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
         operationProvider: (any SyncClientOperationProviding)? = nil,
@@ -28,6 +31,7 @@ struct ReportAndLeaveView: View {
     ) {
         self.partnerName = partnerName
         self.isFormerPartner = isFormerPartner
+        self.chatsAreLocked = chatsAreLocked
         self.onClose = onClose
         self.reportTarget = reportTarget ?? .conduct(userID: partnerUserID)
         self.onReportedAndLeft = onReportedAndLeft
@@ -141,6 +145,10 @@ struct ReportAndLeaveView: View {
             Text(isFormerPartner
                 ? .reportFormerIntroduction(partnerName)
                 : .reportAndLeaveIntroduction(partnerName))
+            // Said before the form, so nobody fills it in and then has to go back for a screenshot.
+            if !isFormerPartner {
+                Text(chatsAreLocked ? .reportAndLeaveChatsLocked : .reportAndLeaveChats)
+            }
         }
         .font(PaeoniaTypography.body)
         .foregroundStyle(.paeoniaTextSecondary)
