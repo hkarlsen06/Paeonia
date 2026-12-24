@@ -28,7 +28,7 @@ nonisolated struct PaywallPrice: Equatable, Sendable {
 
 /// The server reminds the person before a trial ends, if this phone lets Paeonia send alerts.
 nonisolated enum PaywallTrialReminder {
-    /// Under the price, before the person starts the trial.
+    /// Under the first screen, before the person starts the trial.
     static func promise(alertsAreOn: Bool) -> LocalizedStringResource {
         alertsAreOn ? .paywallTrialReminder : .paywallTrialReminderNeedsAlerts
     }
@@ -77,14 +77,14 @@ struct PaywallPresentation {
         return .paywallCtaSubscribe
     }
 
-    /// Trial, price and period, right above the purchase button, as App Store review expects.
-    /// That the plan renews stands below the first screen, in `PaywallFooterActionsView`.
+    /// Trial, price, period and that the plan renews until the person cancels, right above the
+    /// purchase button.
     var billingDisclosure: String? {
         guard let renewalPrice else {
             return nil
         }
         guard let freeTrial else {
-            return renewalPrice
+            return String(localized: .paywallDisclosureSubscription(renewalPrice))
         }
         return String(localized: .paywallDisclosureTrial(freeTrial.localizedDurationText, renewalPrice))
     }

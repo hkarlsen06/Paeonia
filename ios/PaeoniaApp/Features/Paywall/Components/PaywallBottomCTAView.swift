@@ -12,10 +12,9 @@ struct PaywallInviteEntry {
 /// The button stands last, so nothing small hangs below the heaviest thing on the screen.
 struct PaywallBottomCTAView: View {
     let title: LocalizedStringResource
-    /// Billing terms (price, period, trial) shown right above the button that buys.
+    /// The trial, the price and that it renews, right above the button that buys. Nil when
+    /// nothing is for sale.
     let caption: String?
-    /// That Paeonia says when the trial is about to end. Nil without a trial.
-    let trialReminder: LocalizedStringResource?
     let isEnabled: Bool
     let isPurchasing: Bool
     let isLoadingPrices: Bool
@@ -29,9 +28,8 @@ struct PaywallBottomCTAView: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            VStack(spacing: PaeoniaSpacing.space4) {
-                captionLine
-                trialReminderLine
+            if caption != nil || isBusy {
+                billingTerms
             }
             primaryCTA
         }
@@ -67,38 +65,43 @@ struct PaywallBottomCTAView: View {
         .accessibilityIdentifier("paywall.primaryAction")
     }
 
-    /// While prices load, a placeholder holds the terms' place, so the bar doesn't
-    /// grow under the plans when they arrive.
-    @ViewBuilder
-    private var captionLine: some View {
-        if let caption = caption ?? (isBusy ? Self.placeholderCaption : nil) {
-            Text(caption)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .redacted(reason: self.caption == nil ? .placeholder : [])
-                .accessibilityHidden(self.caption == nil)
-        }
-    }
-
-    @ViewBuilder
-    private var trialReminderLine: some View {
-        let isPlaceholder = trialReminder == nil && isLoadingPrices
-        if let reminder = trialReminder ?? (isPlaceholder ? .paywallTrialReminder : nil) {
-            Text(reminder)
+    /// What it costs, that it renews, and how to cancel. Norwegian law wants all three seen
+    /// here without a scroll.
+    private var billingTerms: some View {
+        VStack(spacing: PaeoniaSpacing.space4) {
+            priceLine
+            Text(.paywallDisclosureCancel)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .redacted(reason: isPlaceholder ? .placeholder : [])
-                .accessibilityHidden(isPlaceholder)
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private static var placeholderCaption: String {
-        "000 kr \(String(localized: .paywallPeriodMonthly))"
+    /// The trial's line is the longest, so its room is kept from the start. The bar then keeps its
+    /// height when the prices arrive and when the person picks the other plan. The placeholder
+    /// lies over that room, because redacted text can wrap into more lines than the same text.
+    private var priceLine: some View {
+        ZStack(alignment: .bottom) {
+            Text(.paywallDisclosureTrial("14 \(String(localized: .paywallTrialUnitDays))", Self.samplePrice)).hidden()
+            if let caption {
+                Text(caption)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) {
+            if caption == nil {
+                Text(.paywallDisclosureSubscription(Self.samplePrice))
+                    .redacted(reason: .placeholder)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .monospacedDigit()
+        .foregroundStyle(.paeoniaTextPrimary)
+    }
+
+    private static var samplePrice: String {
+        "00 kr \(String(localized: .paywallPeriodMonthly))"
     }
 }

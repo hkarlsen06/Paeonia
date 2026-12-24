@@ -336,7 +336,6 @@ private extension PaywallView {
         return PaywallBottomCTAView(
             title: title,
             caption: selected.billingDisclosure,
-            trialReminder: selected.freeTrial == nil ? nil : PaywallTrialReminder.promise(alertsAreOn: alertsAreOn),
             isEnabled: isEnabled,
             isPurchasing: hasOffer && selected.isPurchasing,
             isLoadingPrices: !hasOffer && selected.isLoading,
@@ -358,7 +357,6 @@ private extension PaywallView {
         PaywallBottomCTAView(
             title: .paywallPairedPaymentFailedButton,
             caption: nil,
-            trialReminder: nil,
             isEnabled: !viewModel.isBusyWithStore,
             isPurchasing: false,
             isLoadingPrices: false,
@@ -371,7 +369,8 @@ private extension PaywallView {
         PaywallFooterActionsView(
             isBusy: actionInProgress,
             isRestoring: viewModel.isRestoring,
-            showsRenewalTerms: !audience.asksToUpdatePayment,
+            trialReminder: audience.asksToUpdatePayment || selectedPresentation.freeTrial == nil
+                ? nil : PaywallTrialReminder.promise(alertsAreOn: alertsAreOn),
             reportablePartner: reportablePartner,
             privacySafetyService: privacySafetyService,
             onReported: onUnpaired,

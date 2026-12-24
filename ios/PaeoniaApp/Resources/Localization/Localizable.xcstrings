@@ -49421,20 +49421,56 @@
         }
       }
     },
-    "paywall.disclosure.trial" : {
-      "comment" : "Billing terms under the paywall purchase button when a free trial applies. %1$@ is the trial length, for example '14 days'. %2$@ is the price and period, for example '99 kr per month'.",
+    "paywall.disclosure.cancel" : {
+      "comment" : "The small line between the price and the paywall purchase button, for both plans. Settings is the iPhone's Settings app, where Subscriptions is under the person's name. Apple needs at least 24 hours.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ free, then %2$@"
+            "value" : "Cancel in Settings at least 24 hours before it renews"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ gratis, deretter %2$@"
+            "value" : "Si opp i Innstillinger senest 24 timer før det fornyes"
+          }
+        }
+      }
+    },
+    "paywall.disclosure.subscription" : {
+      "comment" : "The bold line right above the paywall purchase button without a free trial. %@ is the price and period, for example '99 kr per month'. The end says that the subscription renews by itself until the person cancels.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ until you cancel"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ til du sier opp"
+          }
+        }
+      }
+    },
+    "paywall.disclosure.trial" : {
+      "comment" : "The bold line right above the paywall purchase button when a free trial applies. %1$@ is the trial length, for example '14 days'. %2$@ is the price and period, for example '99 kr per month'. The end says that the subscription renews by itself until the person cancels.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ free, then %2$@ until you cancel"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ gratis, så %2$@ til du sier opp"
           }
         }
       }
@@ -50087,24 +50123,6 @@
         }
       }
     },
-    "paywall.renewalTerms" : {
-      "comment" : "Under the first screen of the paywall, above Restore purchases and the terms. Says the subscription keeps renewing until the person cancels.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The subscription renews until you cancel."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonnementet fornyes til du sier opp."
-          }
-        }
-      }
-    },
     "paywall.restorePurchases" : {
       "comment" : "Button that restores App Store purchases.",
       "extractionState" : "manual",
@@ -50178,7 +50196,7 @@
       }
     },
     "paywall.trial.reminder" : {
-      "comment" : "Between the price and the button that starts the free trial, when notifications are allowed. Paeonia sends a push two days before the trial ends.",
+      "comment" : "Under the first screen of the paywall, above Restore purchases and the terms, when the marked plan has a free trial and notifications are allowed. Paeonia sends a push two days before the trial ends.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -50196,7 +50214,7 @@
       }
     },
     "paywall.trial.reminder.needsAlerts" : {
-      "comment" : "Between the price and the button that starts the free trial, when notifications are off or iOS has not asked yet. Paeonia sends a push two days before the trial ends.",
+      "comment" : "Under the first screen of the paywall, above Restore purchases and the terms, when the marked plan has a free trial and notifications are off or iOS has not asked yet. Paeonia sends a push two days before the trial ends.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

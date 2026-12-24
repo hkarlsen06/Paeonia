@@ -4,8 +4,8 @@ struct PaywallFooterActionsView: View {
     /// A purchase, a restore or leaving the relationship is running.
     let isBusy: Bool
     let isRestoring: Bool
-    /// False for someone who has nothing to buy here.
-    let showsRenewalTerms: Bool
+    /// That Paeonia says when the trial is about to end. Nil without a trial.
+    let trialReminder: LocalizedStringResource?
     let reportablePartner: ReportablePartner?
     let privacySafetyService: (any PrivacySafetyServicing)?
     let onReported: () -> Void
@@ -26,8 +26,8 @@ struct PaywallFooterActionsView: View {
             Divider()
                 .background(.paeoniaBorder)
                 .padding(.bottom, PaeoniaSpacing.space4)
-            if showsRenewalTerms {
-                Text(.paywallRenewalTerms)
+            if let trialReminder {
+                Text(trialReminder)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
                     .multilineTextAlignment(.center)
