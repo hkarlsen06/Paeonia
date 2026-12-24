@@ -222,7 +222,7 @@ private extension PaywallView {
         return PaywallContentView(
             audience: audience,
             drawing: headerDrawing,
-            hidesHeaderMark: arrival.hidesHeaderMark,
+            hidesHeaderArt: arrival.hidesHeaderArt,
             plans: plans,
             isLoadingPlans: selectedPresentation.isLoading,
             isEntranceReady: isVisible,

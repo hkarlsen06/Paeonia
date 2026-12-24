@@ -17,7 +17,7 @@ nonisolated enum PaywallArrivalScore {
         case .bloom: 0.95
         case .breath: 0.40
         case .fold: 0.95
-        case .handOff: 0.80
+        case .handOff: 1.00
         }
     }
 
@@ -42,7 +42,7 @@ nonisolated enum PaywallArrivalScore {
         case .bloom: time(.bloom, 0.45)
         case .breath: time(.breath, 0.20)
         case .fold: time(.fold, 0.42)
-        case .handOff: time(.handOff, 0.30)
+        case .handOff: time(.handOff, 0.62)
         }
     }
 
@@ -126,6 +126,20 @@ nonisolated enum PaywallArrivalScore {
     static let handOffBow: CGFloat = 0.1
     static let handOffFadeWithoutSlot = ArrivalTrack(0, .at(.handOff, 0, 0, .hold), .at(.handOff, 0.5, 1, .easeOut))
     static let handOffRiseWithoutSlot: CGFloat = 0.1
+
+    // MARK: Unfolding into the canvas of the person's drawing, where the header shows one
+
+    static let toCanvas = ArrivalTrack(0, .at(.handOff, 0, 0, .hold), .at(.handOff, 0.72, 1, .gentle))
+    /// The mark's width over the canvas, in shares of the canvas's side.
+    static let markWidthOfCanvas: CGFloat = 0.84
+    static let unfoldStarts = time(.handOff, 0.34)
+    static let unfold = ArrivalTrack(0, .at(.handOff, 0.34, 0, .hold), .at(.handOff, 0.92, 1, .standard))
+    /// The pieces' own pinks become one.
+    static let onePink = ArrivalTrack(0, .at(.handOff, 0.58, 0, .hold), .at(.handOff, 0.90, 1, .standard))
+    /// The whole sheet, which closes the seams between the pieces.
+    static let sheet = ArrivalTrack(0, .at(.handOff, 0.80, 0, .hold), .at(.handOff, 0.94, 1, .standard))
+    /// After the landing the pink opens from the middle and shows the drawing.
+    static let drawingShows: TimeInterval = 0.75
 
     // MARK: Haptics
 

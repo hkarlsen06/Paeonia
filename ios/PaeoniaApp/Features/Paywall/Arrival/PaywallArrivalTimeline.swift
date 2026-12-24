@@ -29,7 +29,13 @@ nonisolated struct PaywallArrivalGeometry: Equatable, Sendable {
     /// The system's side margins, which the paywall's column sits inside.
     var margins: EdgeInsets
     /// Nil until the paywall header lays out.
-    var headerSlot: CGRect?
+    var landing: PaywallArrivalLanding?
+}
+
+/// What waits in the paywall header, and where.
+nonisolated enum PaywallArrivalLanding: Equatable, Sendable {
+    case mark(CGRect)
+    case canvas(CGRect)
 }
 
 nonisolated struct ArrivalStage: Equatable, Sendable {
@@ -46,26 +52,44 @@ nonisolated struct ArrivalStage: Equatable, Sendable {
         unit = width / PaywallArrivalScore.markWidth
         dock = CGPoint(x: size.width / 2, y: size.height * PaywallArrivalScore.dockHeight)
     }
+
+    /// Points in one SVG unit of the mark at the dock.
+    var markScale: CGFloat { unit * PaywallArrivalScore.markWidth / PaeoniaMarkPaths.bounds.width }
 }
 
 private typealias Score = PaywallArrivalScore
 
 nonisolated enum PaywallArrivalTimeline {
     /// The drawn mark, which covers the folded petals and flies to the header. From
-    /// `handOffLanded` on, with a header slot, it is `.fitting(slot)` exactly, which is what the
-    /// header draws, so the cut to the header's own mark shows no change.
+    /// `handOffLanded` on, over a header with a mark, it is `.fitting(slot)` exactly, which is
+    /// what the header draws, so the cut to the header's own mark shows no change.
+    /// Nil once it unfolds into a canvas, which `PaywallArrivalUnfolding` draws.
     static func mark(at time: TimeInterval, in geometry: PaywallArrivalGeometry) -> PaeoniaMarkPose? {
         guard time >= Score.markFormed else { return nil }
         let stage = ArrivalStage(geometry)
-        let scale = stage.unit * Score.markWidth / PaeoniaMarkPaths.bounds.width
-        guard let slot = geometry.headerSlot else {
+        switch geometry.landing {
+        case let .mark(slot):
+            return time >= Score.handOffLanded
+                ? .fitting(slot) : flight(to: slot, progress: Score.handOff(time), on: stage)
+        case let .canvas(sheet):
+            return time < Score.unfoldStarts ? canvasFlight(to: sheet, at: time, on: stage) : nil
+        case nil:
             let fade = Score.handOffFadeWithoutSlot(time)
             let rise = fade * Score.handOffRiseWithoutSlot * stage.unit
             return PaeoniaMarkPose(
-                center: CGPoint(x: stage.dock.x, y: stage.dock.y - rise), scale: scale, opacity: 1 - fade)
+                center: CGPoint(x: stage.dock.x, y: stage.dock.y - rise), scale: stage.markScale, opacity: 1 - fade)
         }
-        if time >= Score.handOffLanded { return .fitting(slot) }
-        let progress = Score.handOff(time)
+    }
+
+    static func canvasFlight(to sheet: CGRect, at time: TimeInterval, on stage: ArrivalStage) -> PaeoniaMarkPose {
+        let width = sheet.width * Score.markWidthOfCanvas
+        return flight(
+            to: CGRect(x: sheet.midX - width / 2, y: sheet.midY, width: width, height: 0),
+            progress: Score.toCanvas(time), on: stage)
+    }
+
+    private static func flight(to slot: CGRect, progress: Double, on stage: ArrivalStage) -> PaeoniaMarkPose {
+        let scale = stage.markScale
         let rest = 1 - progress
         let target = CGPoint(x: slot.midX, y: slot.midY)
         let targetScale = slot.width / PaeoniaMarkPaths.bounds.width

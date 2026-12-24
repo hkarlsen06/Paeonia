@@ -10,26 +10,25 @@ struct PaywallHeader: View {
 
     let audience: PaywallAudience
     let drawing: Drawing
-    let hidesMark: Bool
+    /// The arrival is on its way to the mark or the drawing here.
+    let hidesArt: Bool
     let isEntranceReady: Bool
 
+    /// How far the pink sheet the arrival left over the drawing has opened.
+    @State private var opening = 1.0
     @Environment(\.compactPaywall) private var compact
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let drawingSides: ClosedRange<CGFloat> = 56...160
+    private static let drawingSides: ClosedRange<CGFloat> = 56...220
 
-    private var markWidth: CGFloat {
-        drawing == .none && !compact ? 72 : 56
-    }
+    private var markWidth: CGFloat { compact ? 56 : 72 }
 
     var body: some View {
         VStack(spacing: compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space20) {
-            VStack(spacing: PaeoniaSpacing.space8) {
+            if drawing == .none {
                 markSlot
-                if drawing != .none {
-                    drawingSquare
-                        .screenEntrance(order: 1, isReady: isEntranceReady)
-                        .transition(.opacity)
-                }
+            } else {
+                drawingSlot
             }
 
             text
@@ -39,13 +38,34 @@ struct PaywallHeader: View {
 
     private var markSlot: some View {
         PaeoniaMarkView()
-            .animation(nil) { $0.opacity(hidesMark ? 0 : 1) }
-            .screenEntrance(order: 0, isReady: isEntranceReady || hidesMark)
+            .animation(nil) { $0.opacity(hidesArt ? 0 : 1) }
+            .screenEntrance(order: 0, isReady: isEntranceReady || hidesArt)
             .frame(
                 width: markWidth,
                 height: markWidth * PaeoniaMarkPaths.bounds.height / PaeoniaMarkPaths.bounds.width
             )
-            .anchorPreference(key: PaywallHeaderMarkSlot.self, value: .bounds) { $0 }
+            .anchorPreference(key: PaywallHeaderSlot.self, value: .bounds) { .mark($0) }
+    }
+
+    /// The person's first drawing. The arrival's mark unfolds over it into a pink sheet, which
+    /// then opens.
+    private var drawingSlot: some View {
+        drawingSquare
+            .overlay { PaywallDrawingCover(opening: opening) }
+            .animation(nil) { $0.opacity(hidesArt ? 0 : 1) }
+            .screenEntrance(order: 0, isReady: isEntranceReady || hidesArt)
+            .anchorPreference(key: PaywallHeaderSlot.self, value: .bounds) { .canvas($0) }
+            .onChange(of: hidesArt, initial: true) { _, isHidden in
+                if isHidden {
+                    opening = 0
+                } else if opening < 1 {
+                    withAnimation(
+                        reduceMotion ? nil : PaeoniaMotion.easeOut(duration: PaywallArrivalScore.drawingShows)
+                    ) {
+                        opening = 1
+                    }
+                }
+            }
     }
 
     private var drawingSquare: some View {
@@ -97,10 +117,18 @@ struct PaywallHeader: View {
     }
 }
 
-struct PaywallHeaderMarkSlot: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
+/// Where the arrival's mark lands in the header, and what it becomes there.
+struct PaywallHeaderSlot: PreferenceKey {
+    enum Landing {
+        case mark(Anchor<CGRect>)
+        case canvas(Anchor<CGRect>)
+    }
 
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    typealias Value = Landing?
+
+    static let defaultValue: Value = nil
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
         value = value ?? nextValue()
     }
 }

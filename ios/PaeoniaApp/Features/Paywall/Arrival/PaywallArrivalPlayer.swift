@@ -4,13 +4,13 @@ import SwiftUI
 /// What the arrival asks of the paywall under it.
 nonisolated enum PaywallArrivalCue: Equatable, Sendable {
     case none
-    /// The offer waits unseen but laid out, so the header can publish its mark slot.
+    /// The offer waits unseen but laid out, so the header can publish where the mark lands.
     case holding
-    /// The paywall enters. The header's own mark stays unseen until the flying one lands on it.
+    /// The paywall enters. The header's own mark or drawing stays unseen until the flying mark lands.
     case handingOff
 
     var releasesEntrance: Bool { self != .holding }
-    var hidesHeaderMark: Bool { self != .none }
+    var hidesHeaderArt: Bool { self != .none }
 }
 
 nonisolated enum PaywallArrivalRoute: Equatable, Sendable {

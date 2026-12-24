@@ -10,7 +10,7 @@ extension EnvironmentValues {
 struct PaywallContentView: View {
     let audience: PaywallAudience
     let drawing: PaywallHeader.Drawing
-    let hidesHeaderMark: Bool
+    let hidesHeaderArt: Bool
     let plans: [PaywallPlanOption]
     let isLoadingPlans: Bool
     let isEntranceReady: Bool
@@ -24,7 +24,7 @@ struct PaywallContentView: View {
             PaywallHeader(
                 audience: audience,
                 drawing: drawing,
-                hidesMark: hidesHeaderMark,
+                hidesArt: hidesHeaderArt,
                 isEntranceReady: isEntranceReady
             )
 

@@ -5,9 +5,9 @@ extension View {
     /// can read the header's mark slot. Put it outside anything the route re-identifies, so one
     /// overlay lives through the crossfade into the paywall.
     func paywallArrivalStage(_ player: PaywallArrivalPlayer) -> some View {
-        overlayPreferenceValue(PaywallHeaderMarkSlot.self) { slot in
+        overlayPreferenceValue(PaywallHeaderSlot.self) { slot in
             if player.cue != .none {
-                PaywallArrivalOverlay(run: player.run, headerSlot: slot, takesTouches: player.takesTouches) {
+                PaywallArrivalOverlay(run: player.run, slot: slot, takesTouches: player.takesTouches) {
                     player.skip()
                 }
                 .transition(.opacity)
@@ -18,7 +18,7 @@ extension View {
 
 private struct PaywallArrivalOverlay: View {
     let run: PaywallArrivalRun?
-    let headerSlot: Anchor<CGRect>?
+    let slot: PaywallHeaderSlot.Value
     let takesTouches: Bool
     let onTouch: () -> Void
 
@@ -28,15 +28,21 @@ private struct PaywallArrivalOverlay: View {
                 let geometry = PaywallArrivalGeometry(
                     size: window.size,
                     margins: safeArea.contentMargins(for: .container, edges: .horizontal),
-                    headerSlot: headerSlot.map { window[$0] }
+                    landing: slot.map { slot in
+                        switch slot {
+                        case let .mark(anchor): .mark(window[anchor])
+                        case let .canvas(anchor): .canvas(window[anchor])
+                        }
+                    }
                 )
                 PaywallArrivalBloomView(clock: run?.clock, stage: ArrivalStage(geometry))
                 TimelineView(.animation(paused: run?.clock.isRunning != true)) { timeline in
-                    let mark = run.flatMap { run in
-                        PaywallArrivalTimeline.mark(at: run.clock.time(at: timeline.date), in: geometry)
-                    }
+                    let time = run?.clock.time(at: timeline.date)
+                    let mark = time.flatMap { PaywallArrivalTimeline.mark(at: $0, in: geometry) }
+                    let unfolding = time.flatMap { PaywallArrivalUnfolding(at: $0, in: geometry) }
                     Canvas { context, _ in
                         if let mark { context.drawPaeoniaMark(mark) }
+                        if let unfolding { context.drawPaywallArrivalUnfolding(unfolding) }
                     }
                 }
             }
