@@ -83,9 +83,14 @@ export const set_chat_open = mutation({
   },
 });
 
+/** How many messages `mark_thread_read` checks before it writes the mark anyway. */
+const OWN_MESSAGE_LOOKBACK = 20;
+
 /**
  * Records that the caller has read the thread up to `p_message_id`. The mark only moves
- * forward, so a late call for an older message changes nothing.
+ * forward, so a late call for an older message changes nothing. Neither does a call for the
+ * caller's own message with nothing from the partner since the mark: an open chat sends one after
+ * every message it sends, and a write would rerun the live chat queries on both phones for nothing.
  */
 export const mark_thread_read = mutation({
   args: { p_thread_id: v.string(), p_message_id: v.string() },
@@ -112,6 +117,16 @@ export const mark_thread_read = mutation({
       .unique();
     if (existing && (existing.last_read_message_created_at > message.created_at ||
         (existing.last_read_message_created_at === message.created_at && existing.last_read_message_id >= message.id))) return null;
+    if (existing && message.sender_user_id === userId) {
+      const recent = await ctx.db
+        .query("thread_messages")
+        .withIndex("by_thread_id_created_at_id", (q) =>
+          q.eq("thread_id", threadId).gte("created_at", existing.last_read_message_created_at).lte("created_at", message.created_at))
+        .take(OWN_MESSAGE_LOOKBACK);
+      const partnerWrote = recent.some((row) => row.sender_user_id !== userId &&
+        (row.created_at > existing.last_read_message_created_at || row.id > existing.last_read_message_id));
+      if (recent.length < OWN_MESSAGE_LOOKBACK && !partnerWrote) return null;
+    }
     const row = {
       last_read_message_id: messageId,
       last_read_message_created_at: message.created_at,

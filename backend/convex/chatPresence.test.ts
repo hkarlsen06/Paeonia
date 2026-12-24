@@ -283,6 +283,53 @@ describe("read receipts", () => {
     expect(await readThrough(couple.first)).toBeNull();
   });
 
+  /** A chat where the first member wrote and the second read it, with a way to send and mark more. */
+  async function readChat() {
+    const { t, couple } = await sealedCouple();
+    const questionId = await answeredQuestion(t, couple);
+    const [first] = await couple.first.as.mutation(api.threads.create_daily_question_thread_with_message, {
+      ...(await sealedSend(couple.first, `daily:${questionId}`, "one")),
+      p_couple_id: couple.coupleId,
+      p_question_id: questionId,
+    });
+    const threadId = first.thread_id;
+    const send = async (user: typeof couple.first) => {
+      tick(5);
+      const [sent] = await user.as.mutation(api.threads.send_thread_message, {
+        ...(await sealedSend(user, `thread:${threadId}`, "more")),
+        p_thread_id: threadId,
+      });
+      tick(5);
+      return sent.message_id;
+    };
+    const mark = (messageId: string) =>
+      couple.second.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: threadId, p_message_id: messageId });
+    const threadRow = () =>
+      t.run((ctx) => ctx.db.query("conversation_threads").withIndex("by_uuid", (q) => q.eq("id", threadId)).unique());
+    const markSeenByPartner = async () =>
+      (await presence(couple.first, couple.coupleId, questionId)).partner_last_read_message_id;
+    tick(5);
+    await mark(first.message_id);
+    return { couple, firstId: first.message_id, send, mark, threadRow, markSeenByPartner };
+  }
+
+  test("marking your own message with nothing new from the partner writes nothing", async () => {
+    const { couple, firstId, send, mark, threadRow, markSeenByPartner } = await readChat();
+    const own = await send(couple.second);
+    const before = await threadRow();
+    await mark(own);
+    expect(await markSeenByPartner()).toBe(firstId);
+    expect(await threadRow()).toEqual(before);
+  });
+
+  test("marking your own message still reads a partner message before it", async () => {
+    const { couple, send, mark, markSeenByPartner } = await readChat();
+    await send(couple.first);
+    const own = await send(couple.second);
+    await mark(own);
+    expect(await markSeenByPartner()).toBe(own);
+  });
+
   test("a message from another thread is refused", async () => {
     const { t, couple } = await sealedCouple();
     const questionA = await answeredQuestion(t, couple);
