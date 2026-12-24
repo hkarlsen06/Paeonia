@@ -23,6 +23,7 @@ import {
   isTopicInstance,
   isVisibleAnswer,
   ownAnswerPage,
+  refreshFinishedAt,
   visibleAnswersOf,
   type HistoryPage,
   type LoadedDailyQuestion,
@@ -547,6 +548,7 @@ export async function insertDailyAnswer(
   await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
 
   if (isTopicInstance(instance)) return;
+  await refreshFinishedAt(ctx, instance);
   await applyCoupleActivity(ctx, {
     couple_id: instance.couple_id,
     user_id: userId,

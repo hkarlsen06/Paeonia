@@ -831,9 +831,15 @@ export default defineSchema({
     status: literals("active", "shuffled"),
     replaced_by_instance_id: optUuid,
     replaced_at: optTs,
+    // Daily instances: when the second of two visible answers arrived (`refreshFinishedAt`). Missing
+    // while the exchange is open, and on questions finished before the field existed.
+    finished_at: optTs,
     created_at: ts,
   })
     .index("by_uuid", ["id"])
+    .index("by_couple_id_topic_collection_id_finished_at_created_at", [
+      "couple_id", "topic_collection_id", "finished_at", "created_at",
+    ])
     .index("by_couple_day_id_status", ["couple_day_id", "status"])
     .index("by_couple_day_id_question_version_id", ["couple_day_id", "question_version_id"])
     .index("by_couple_id_question_id", ["couple_id", "question_id"])

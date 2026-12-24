@@ -76,6 +76,14 @@ export async function visibleAnswersOf(ctx: ReaderCtx, instanceId: string): Prom
   return answers.filter(isVisibleAnswer);
 }
 
+/** Keeps `finished_at` true to the visible answers. Call it after a daily answer is added, hidden or shown again. */
+export async function refreshFinishedAt(ctx: WriterCtx, instance: Doc<"daily_question_instances">): Promise<void> {
+  if (isTopicInstance(instance)) return;
+  const answers = await visibleAnswersOf(ctx, instance.id);
+  const finishedAt = answers.length < 2 ? undefined : answers.map((answer) => answer.created_at).sort().at(-1);
+  if (finishedAt !== instance.finished_at) await ctx.db.patch(instance._id, { finished_at: finishedAt });
+}
+
 export type QuestionContent = {
   question: Doc<"questions">;
   version: Doc<"question_versions">;
@@ -253,13 +261,57 @@ export type LoadedDailyQuestion = {
   answers: Doc<"daily_question_answers">[];
 };
 
+/**
+ * The earlier questions that can still show today: open ones, and ones finished around today. Most
+ * earlier days are finished and stay unread. The caller decides from the answers, so a row without
+ * `finished_at` costs reads and never changes the result.
+ */
+async function earlierQuestions(
+  ctx: ReaderCtx,
+  coupleId: string,
+  frame: TodayFrame,
+): Promise<{ day: Doc<"couple_days">; instance: Doc<"daily_question_instances"> }[]> {
+  const from = addDaysToInstant(frame.now, -CARRY_OVER_LOOKBACK_DAYS);
+  const until = frame.currentDay?.starts_at ?? frame.now;
+  const daily = () => ctx.db.query("daily_question_instances");
+  const [open, finished] = await Promise.all([
+    daily()
+      .withIndex("by_couple_id_topic_collection_id_finished_at_created_at", (q) =>
+        q
+          .eq("couple_id", coupleId)
+          .eq("topic_collection_id", undefined)
+          .eq("finished_at", undefined)
+          // A phone with a fast clock can open a day a little before it starts.
+          .gte("created_at", addDaysToInstant(from, -2)),
+      )
+      .collect(),
+    daily()
+      .withIndex("by_couple_id_topic_collection_id_finished_at_created_at", (q) =>
+        q
+          .eq("couple_id", coupleId)
+          .eq("topic_collection_id", undefined)
+          // Wide enough for the local date in every time zone.
+          .gte("finished_at", addDaysToInstant(`${frame.todayLocalDate}T00:00:00.000Z`, -1))
+          .lt("finished_at", addDaysToInstant(`${frame.todayLocalDate}T00:00:00.000Z`, 2)),
+      )
+      .collect(),
+  ]);
+  const found = await Promise.all(
+    [...open, ...finished]
+      .filter((instance) => isLive(instance) && instance.couple_day_id !== frame.currentDay?.id)
+      .map(async (instance) => ({ instance, day: await getByUuid(ctx, "couple_days", instance.couple_day_id) })),
+  );
+  return found.flatMap(({ instance, day }) =>
+    day && day.starts_at >= from && day.starts_at < until ? [{ day, instance }] : []);
+}
+
 export async function readDailyQuestionsForFrame(
   ctx: ReaderCtx,
   currentUserId: string,
   coupleId: string,
   frame: TodayFrame,
 ): Promise<{ questions: DailyQuestionRow[]; loaded: LoadedDailyQuestion[] }> {
-  const { now, currentDay, todayLocalDate } = frame;
+  const { currentDay, todayLocalDate } = frame;
 
   type Selected = {
     day: Doc<"couple_days">;
@@ -270,64 +322,35 @@ export async function readDailyQuestionsForFrame(
   const selected: Selected[] = [];
   const loaded: LoadedDailyQuestion[] = [];
 
-  const upperBound = currentDay?.starts_at ?? now;
-  const [currentInstances, earlierDays] = await Promise.all([
-    currentDay ? activeInstancesOfDay(ctx, currentDay.id) : Promise.resolve([]),
-    ctx.db
-      .query("couple_days")
-      .withIndex("by_couple_id_starts_at", (q) =>
-        q
-          .eq("couple_id", coupleId)
-          .gte("starts_at", addDaysToInstant(now, -CARRY_OVER_LOOKBACK_DAYS))
-          .lt("starts_at", upperBound),
-      )
-      .collect(),
-  ]);
-
-  const filteredEarlierDays = earlierDays.filter((day) => day.id !== currentDay?.id);
-  const [currentItems, earlierDayGroups] = await Promise.all([
+  const withAnswers = async <T extends { instance: Doc<"daily_question_instances"> }>(item: T) => ({
+    ...item,
+    answers: await visibleAnswersOf(ctx, item.instance.id),
+  });
+  const [currentItems, earlierItems] = await Promise.all([
     currentDay
-      ? Promise.all(
-          currentInstances.map(async (instance) => ({
-            day: currentDay,
-            instance,
-            answers: await visibleAnswersOf(ctx, instance.id),
-          })),
-        )
+      ? activeInstancesOfDay(ctx, currentDay.id).then((instances) =>
+          Promise.all(instances.map((instance) => withAnswers({ day: currentDay, instance }))))
       : Promise.resolve([]),
-    Promise.all(
-      filteredEarlierDays.map(async (day) => {
-        const instances = await activeInstancesOfDay(ctx, day.id);
-        return await Promise.all(
-          instances.map(async (instance) => ({
-            day,
-            instance,
-            answers: await visibleAnswersOf(ctx, instance.id),
-          })),
-        );
-      }),
-    ),
+    earlierQuestions(ctx, coupleId, frame).then((items) => Promise.all(items.map(withAnswers))),
   ]);
 
   for (const item of currentItems) {
     loaded.push(item);
     selected.push({ ...item, isCurrentDay: true });
   }
-  for (const group of earlierDayGroups) {
-    for (const item of group) {
-      loaded.push(item);
-      const viewerAnswer = item.answers.find((answer) => answer.user_id === currentUserId);
-      const otherAnswer = item.answers.find((answer) => answer.user_id !== currentUserId);
-      const latest = [viewerAnswer?.created_at, otherAnswer?.created_at]
-        .filter((value): value is string => value !== undefined)
-        .sort()
-        .pop();
-      // One partner answered and the other has not yet, so the exchange is still open.
-      const waiting = (viewerAnswer === undefined) !== (otherAnswer === undefined);
-      const finishedToday = latest !== undefined && localDateOf(latest, frame.anchorTimeZoneId) === todayLocalDate;
-      if (waiting || finishedToday) {
-        selected.push({ ...item, isCurrentDay: false });
-      }
+  for (const item of earlierItems) {
+    loaded.push(item);
+    const viewerAnswer = item.answers.find((answer) => answer.user_id === currentUserId);
+    const otherAnswer = item.answers.find((answer) => answer.user_id !== currentUserId);
+    const latest = [viewerAnswer?.created_at, otherAnswer?.created_at]
+      .filter((value): value is string => value !== undefined)
+      .sort()
+      .pop();
+    // One partner answered and the other has not yet, so the exchange is still open.
+    const waiting = (viewerAnswer === undefined) !== (otherAnswer === undefined);
+    const finishedToday = latest !== undefined && localDateOf(latest, frame.anchorTimeZoneId) === todayLocalDate;
+    if (waiting || finishedToday) {
+      selected.push({ ...item, isCurrentDay: false });
     }
   }
 

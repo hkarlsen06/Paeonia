@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
+import { refreshFinishedAt } from "./lib/dailyQuestions";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, uuidArg } from "./lib/ids";
 import { memoryMediaAssetIds, touchMemoryForSync } from "./memories";
@@ -146,7 +147,9 @@ async function loadTarget(
         setStatus: async (status: ModerationStatus, reportId: string | undefined) => {
           await base.setStatus(status, reportId);
           const instance = await getByUuid(ctx, "daily_question_instances", row.instance_id);
-          if (instance) await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
+          if (!instance) return;
+          await refreshFinishedAt(ctx, instance);
+          await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
         },
         restoreAssetIds: assets,
         restoreMessage: CONTENT_RESTORE_MESSAGE,
