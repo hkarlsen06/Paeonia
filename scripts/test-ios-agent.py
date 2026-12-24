@@ -213,6 +213,17 @@ class PolicyTests(unittest.TestCase):
         with mock.patch.object(agent.subprocess, "run", side_effect=OSError):
             self.assertIsNone(agent.mac_pressure()["swap_total"])
 
+    def test_only_compilers_without_a_build_are_orphans(self):
+        compiler = "/Applications/Xcode.app/usr/bin/swift-frontend -frontend -c -filelist /tmp/a"
+        self.assertEqual(agent.orphaned_compilers("\n".join((
+            f"  101     1 {compiler}",
+            f"  102   900 {compiler}",
+            "  103     1 /Applications/Xcode.app/usr/bin/swift-frontend -frontend -typecheck a.swift",
+            f"  104     1 /bin/zsh -c {compiler}",
+            "  105     1 /usr/libexec/diagnosticd",
+            "  106     1 (swift-frontend)",
+        ))), [101])
+
     def test_only_approved_ready_unlocked_physical_phone_is_selected(self):
         inputs = [device(), device("primary"), device(connection={"state": "unavailable"}),
                   device(hardware={"fidelity": "simulated"}), device(state={"developerModeStatus": {}})]
@@ -869,5 +880,24 @@ class SimulatorLeaseTests(unittest.TestCase):
             self.assertEqual(check(swapping), [])
 
 
+def run_in_parts(parts=8):
+    """Runs every test, split over processes. They mostly sleep, and one after the other they outlast
+    the install's time limit on a busy Mac."""
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    names = [".".join(test.id().split(".")[-2:]) for group in suite for test in group]
+    runs = [subprocess.Popen([sys.executable, __file__, *names[part::parts]], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True) for part in range(parts)]
+    failed = False
+    for run in runs:
+        output = run.communicate()[0]
+        failed = failed or run.returncode != 0
+        if run.returncode:
+            print(output, file=sys.stderr)
+    print(f"{len(names)} tests in {parts} parts: {'FAILED' if failed else 'OK'}", file=sys.stderr)
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 1:
+        unittest.main()
+    sys.exit(run_in_parts())

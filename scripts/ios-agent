@@ -204,6 +204,32 @@ def enforce_simulators(directory=None):
             idle.unlink()
 
 
+def orphaned_compilers(processes):
+    """The pids in `ps -Ao pid=,ppid=,command=` output that are Swift compilers whose build is gone.
+
+    Xcode's build service starts every compiler in its own process group, so stopping a build by its
+    group leaves them running, up to 12 minutes beside the next build. launchd adopts them, and
+    nobody reads what they write.
+    """
+    found = []
+    for line in processes.splitlines():
+        pid, parent, command = (line.split(None, 2) + ["", "", ""])[:3]
+        if parent == "1" and re.match(r"\S*/swift-frontend -frontend -c ", command):
+            found.append(int(pid))
+    return found
+
+
+def stop_orphaned_compilers():
+    listing = subprocess.run(["/bin/ps", "-ww", "-U", str(os.getuid()), "-o", "pid=,ppid=,command="],
+                             capture_output=True, text=True, errors="replace", timeout=30, check=True).stdout
+    stopped = orphaned_compilers(listing)
+    for pid in stopped:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGTERM)
+    if stopped:
+        log(f"stopped {len(stopped)} Swift compilers whose build had ended")
+
+
 def xcode_nudge_due(now, running, frontmost, last_front, swapped, last_nudge):
     """Whether to tell the user to quit Xcode: it idles in the background while the Mac swaps."""
     return (running and not frontmost and now - last_front >= XCODE_IDLE and swapped >= SWAPPING
@@ -1143,7 +1169,7 @@ def main(arguments=None):
     if arguments == ["check-mac"]:
         # One failing check, such as a simctl call that times out while the Mac swaps, must not skip the other.
         failed = False
-        for check in (enforce_simulators, nudge_idle_xcode):
+        for check in (stop_orphaned_compilers, enforce_simulators, nudge_idle_xcode):
             try:
                 check()
             except (subprocess.SubprocessError, OSError, ValueError, AttributeError) as error:
