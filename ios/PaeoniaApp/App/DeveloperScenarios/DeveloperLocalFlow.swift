@@ -233,7 +233,8 @@
         authService: authService,
         accessRouteService: accessService,
         accessSnapshotStore: accessSnapshotStore,
-        inviteStore: inviteStore,
+        // This flow's server pairs as soon as the root has an invitation, and a kept one still waits.
+        inviteStore: waitingLetter.keptInvite == nil ? inviteStore : DeveloperScenarioInviteStore(),
         // A former partner asking to come back means this phone already went through
         // the old couple's first day.
         pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(
