@@ -3,6 +3,7 @@
 
 #include "Version.xcconfig"
 #include "PairingCrypto/PairingCrypto.xcconfig"
+#include "Modules.xcconfig"
 
 // Reuse compiled Swift/Clang artifacts across worktrees via Xcode's local LLVM CAS cache.
 COMPILATION_CACHE_ENABLE_CACHING = YES
