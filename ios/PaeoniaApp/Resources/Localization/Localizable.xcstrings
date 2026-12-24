@@ -13915,24 +13915,6 @@
         }
       }
     },
-    "dailyChallenge.home.complete.title" : {
-      "comment" : "Label on today's row in the Chats tab once you have answered today's question",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done for today"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferdig for i dag"
-          }
-        }
-      }
-    },
     "dailyChallenge.home.completePartnerAnsweredMessage" : {
       "comment" : "Us tab daily card message after the user answered today's question, when the partner has answered a question from an earlier day that the user hasn't. The argument is the partner's name.",
       "extractionState" : "manual",

@@ -36,9 +36,6 @@ struct DailyChallengeReadCard: View {
     var onOpen: (() -> Void)?
     /// The topic's name, for a topic question listed with the daily ones.
     var topicTitle: String?
-    /// Today's completed question stays at the top, with earlier unanswered questions below it.
-    var completionState: DailyChallengeCardState?
-    var onOpenPartnerQuestion: (UUID) -> Void = { _ in }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -64,19 +61,7 @@ struct DailyChallengeReadCard: View {
 
     var body: some View {
         PaeoniaCard(padding: 0, surface: isAnswerable ? .partnerWaiting : isNew ? .attention : .tile) {
-            VStack(alignment: .leading, spacing: 0) {
-                cardAction
-                if let completionState, !completionState.lockedPartnerQuestions.isEmpty {
-                    LockedPartnerQuestionRows(
-                        state: completionState,
-                        partnerName: participants.partnerName,
-                        partnerPhotoAssetID: participants.partnerProfilePhotoAssetID,
-                        onOpen: onOpenPartnerQuestion
-                    )
-                    .padding(.horizontal, PaeoniaSpacing.cardContentPadding)
-                    .padding(.bottom, PaeoniaSpacing.cardContentPadding)
-                }
-            }
+            cardAction
         }
         .zoomSource(question.id, in: isAnswerable ? zoomNamespace : nil)
         .overlay {
@@ -101,17 +86,14 @@ struct DailyChallengeReadCard: View {
             }
         }
         .accessibilityIdentifier(
-            completionState != nil || (question.isCurrentDay && (question.hasOwnAnswer || sending != nil))
+            question.isCurrentDay && (question.hasOwnAnswer || sending != nil)
                 ? "daily.done.openConversation" : "daily.question.\(question.id.uuidString)"
         )
     }
 
     private var card: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            if completionState != nil {
-                completionLabel
-            }
-            if let sending, completionState == nil {
+            if let sending {
                 questionHeading
                 DailySendingAnswerView(
                     mediaKind: sending.mediaKind,
@@ -262,16 +244,6 @@ struct DailyChallengeReadCard: View {
         .frame(width: SubjectConversationCard.photoSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(statusText ?? status)
-    }
-
-    private var completionLabel: some View {
-        Label {
-            Text(.dailyChallengeHomeCompleteTitle)
-        } icon: {
-            Image(systemName: "checkmark.circle.fill")
-        }
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(.paeoniaSuccess)
     }
 
     /// The avatars and the whole status sentence on their own lines, for the largest text
