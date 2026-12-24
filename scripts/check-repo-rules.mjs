@@ -490,7 +490,7 @@ const vocabularyFile = (language) => `${LOCALIZATION_DIR}${language}.lproj/AppIn
 const DOC_PLACE = /^docs\/(features|games|ios|backend|marketing|privacy|release)\/(?!\1-)[a-z0-9]+(-[a-z0-9]+)*\.md$|^TODO\.md$|(^|\/)(README|AGENTS|SOURCES)\.md$|^\.agents\/|^backend\/questions\//;
 const docFiles = allFiles.filter((path) => path.endsWith(".md") && !path.startsWith("backend/questions/"));
 const matchedFiles = LINE_RULES.map((rule) => allFiles.filter(rule.files));
-load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);
+load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, "ios/Modules.xcconfig", ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);
 
 LINE_RULES.forEach((rule, index) => {
   if (!matchedFiles[index].length) {
@@ -572,6 +572,31 @@ if (!convexBuildFiles.length || !nativeTargets.length) {
   fail(`Could not find ConvexMobile or the native targets in ${PBXPROJ_FILE}.`);
 } else if (convexTargets.length !== 1 || !/\n\t\t\tname = PaeoniaApp;/.test(convexTargets[0])) {
   fail(`${PBXPROJ_FILE} links ConvexMobile in a target other than PaeoniaApp. The widget and notification extensions stay HTTP-only, so link it only into the app target.`);
+}
+
+const MODULES_FILE = "ios/Modules.xcconfig";
+const moduleSettings = new Map([...read(MODULES_FILE).replaceAll("\\\n", " ").matchAll(/^(PAEONIA_\w+) = (.*)$/gm)].map(([, name, value]) => [name, value.trim().split(/\s+/)]));
+const swiftUnderIOS = allFiles.filter((path) => path.startsWith("ios/") && path.endsWith(".swift"));
+const moduleOwner = new Map();
+for (const [name, patterns] of moduleSettings) {
+  if (!name.endsWith("_FILES") || name === "PAEONIA_MODULE_FILES") continue;
+  if (name !== "PAEONIA_APP_ONLY_FILES" && !moduleSettings.get("PAEONIA_MODULE_FILES").includes(`$(${name})`)) {
+    fail(`${MODULES_FILE} leaves ${name} out of PAEONIA_MODULE_FILES, so the app compiles those files a second time. Add $(${name}) there.`);
+  }
+  for (const pattern of patterns) {
+    const matcher = new RegExp(`^ios/${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`);
+    const matched = swiftUnderIOS.filter((path) => matcher.test(path));
+    if (!matched.length) fail(`${MODULES_FILE} lists ${pattern} in ${name}, but no file matches it. Give the new path of the file you moved, or delete the line.`);
+    for (const path of matched) {
+      if (moduleOwner.has(path)) fail(`${path} is in both ${moduleOwner.get(path)} and ${name}. Keep it in one list of ${MODULES_FILE}.`);
+      moduleOwner.set(path, name);
+    }
+  }
+}
+for (const path of swiftUnderIOS) {
+  if (moduleSettings.get("PAEONIA_MODULE_FOLDERS").includes(posix.dirname(path).slice("ios/".length)) && !moduleOwner.has(path)) {
+    fail(`${path} is in a module's folder, but no module compiles it. Add it to that module's list in ${MODULES_FILE}, or to PAEONIA_APP_ONLY_FILES there when it uses app strings, app images or types from the app (docs/ios/architecture.md).`);
+  }
 }
 
 const dirSet = new Set();
