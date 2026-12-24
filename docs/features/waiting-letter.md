@@ -5,16 +5,28 @@ Someone who has sent an invitation can write their partner a letter, one unfinis
 ## Decisions
 
 - **It stays on this phone until its author gives it.** No server learns that it exists, and no screen or action of it is counted, because a screen name alone would tell. The writing screen says that it is only on this phone, and when it is deleted.
+- **Inviting comes first.** The row shows once the person has tapped Share or copied the code, has come back to the invite screen, or has something in the letter. The share sheet can't say whether anything was sent, so the tap counts.
+- **The words go on right after the beginning.** The paper is one text view (`WaitingLetterField`) where the beginning can't be changed or selected.
 - **Giving is one tap, after the author has seen who joined.** The give screen (`WaitingLetterGivingView`) needs open keys and the partner's name. A push that wakes the app sends nothing.
+- **The way out comes before the tap.** "Wrong person?" is always in sight at normal text sizes. VoiceOver reads it before Give at every size, and where the buttons scroll with the page it also stands before Give. It is offered the day the partner joins and the day after. Later the ordinary way out in settings says what leaving an established relationship means.
 - **It becomes an ordinary letter.** The tap makes one `LetterSend` with the `blank` card and sends it through `letters:send_letter`, so every released app can open, report, download and delete it.
+- **A letter not given has one place on Us.** It has a card of its own for those two days, and then a row in the Mail card.
 - **The partner learns nothing before that.** The invitation, the join screen and the first day don't mention it, and nothing tells them that their partner chose Later.
 - **Nobody is hurried.** The invite screen doesn't show whether the invitation was opened or how long it has been, and there is no reminder to write more. The row is never marked as done, so it doesn't look like the end of inviting. With VoiceOver, very large text or a low window, Share scrolls with the page, and then the row comes after it.
 - **No sexual or romantic prompts that need the partner's yes.** Private topics need both partners' consent, and there is no partner yet (`WaitingLetterStart`).
 - **At most ten sentences of 190 characters.** That fits in one letter's note.
 
+## From the celebration to Us
+
+Continue on the celebration opens the give screen once. After Give or Later, `openUsFromCelebration` takes the celebration down while the give screen still covers it, `UsArrival` puts Us in place, and the give screen fades. If the give screen closes for another reason, such as locked keys, the celebration is still there and goes on by itself. Links and the questions about notifications and location wait while the give screen is up.
+
+## When it can't be sent
+
+The app tries for as long as it is open, at most two minutes apart. After three failures a card on Us says so. There the author can read the letter, delete it or try again. "Try again" makes a new request with the same letter id, because the server can refuse one request for good, and it stores one letter for each id. A letter that Mail lists as sent has arrived, even if the answer was lost.
+
 ## The file
 
-`WaitingLetterStore` keeps one file per person in Application Support. It is encrypted with the app's own key, locked with the phone and left out of backups. Every change goes straight to the file in one step (`update`), so typing after a sign-out never brings a removed letter back.
+`WaitingLetterStore` keeps one file per person in Application Support. It is encrypted with the app's own key, locked with the phone and left out of backups. Every change goes straight to the file in one step (`update`), so typing after a sign-out never brings a removed letter back. When the phone refuses a save, as when it is full, the newer words stay on screen with a note, and the next change or the next look at the file saves them.
 
 `WaitingLetter.Stage` says whose the letter is:
 
@@ -22,13 +34,15 @@ Someone who has sent an invitation can write their partner a letter, one unfinis
 |---|---|---|
 | `waiting` | Nobody has joined | Stays. `settled` deletes it if a couple came and went after it was started |
 | `offered` | Waits for this couple's author to give it | Deleted |
-| `given` | Being sent. The same send is repeated until the server has it, and then the phone deletes its copy | Deleted |
-| `kept` | The author said the wrong person joined | Stays, for the next partner |
+| `given` | Being sent. The same letter goes out until the server has it, and then the phone deletes its copy | Deleted |
+| `kept` | The author said the wrong person joined | Stays for the next partner. If leaving failed and the couple ends more than a day later, it is deleted |
+
+A purge that comes from the access check doesn't take the letter of a couple younger than 30 days (`waitsForServer`). When the check fails right after a pairing, the app falls back on what it saved before the pairing and purges as if the new couple had ended. The server reports a real end for 30 days, and `settled` deletes the letter then.
 
 The purge can't decide about `waiting`. The server keeps the row of an ended relationship, so the permanent purge can run again at a launch long after, and would take a letter that has nothing to do with that couple.
 
-Signing out and deleting the account delete the file at any stage. If nobody joins, it is deleted 30 days after the invitation ran out. A new code moves that date.
+Signing out and deleting the account delete the file at any stage. If nobody joins, it is deleted 30 days after the invitation ran out. A new code moves that date, and "Wrong person?" sets it to 30 days from that day.
 
 ## Looking at it
 
-The scenarios are in `DeveloperScenario+WaitingLetter.swift`. The whole way runs in `local-flow-pairing` with `-paeonia-scenario-partner-joins 0` and `-paeonia-scenario-partner-joins-after <seconds>`, or `letter` to have the partner join once a sentence is written. Add `-paeonia-scenario-reduce-motion YES` to a writing or giving scenario to see it with Reduce Motion.
+The scenarios are in `DeveloperScenario+WaitingLetter.swift`. The whole way runs in `local-flow-pairing` with `-paeonia-scenario-partner-joins 0` and `-paeonia-scenario-partner-joins-after <seconds>`, or `letter` to have the partner join once a sentence is written. Copy the code first, since the row comes after that. Add `-paeonia-scenario-reduce-motion YES` to a writing or giving scenario to see it with Reduce Motion.
