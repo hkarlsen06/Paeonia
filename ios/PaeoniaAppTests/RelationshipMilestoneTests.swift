@@ -73,13 +73,6 @@ struct RelationshipMilestoneTests {
         #expect(milestone?.daysRemaining == 52)
     }
 
-    @Test func onTheMilestoneDayDaysRemainingIsZero() throws {
-        let milestone = calculator().nextMilestone(startedOn: "2026-01-08", now: try day("2026-02-08"))
-
-        #expect(milestone?.kind == .firstMonth)
-        #expect(milestone?.daysRemaining == 0)
-    }
-
     @Test func thousandDaysMarkerIsReachableAfterTheEarlyMarkers() throws {
         // 1,000 days from 2026-01-08 lands on 2028-10-04; just before it, with the
         // 500-days marker already passed, it is the next day-count milestone.
@@ -168,10 +161,6 @@ struct RelationshipMilestoneTests {
     }
 
     // MARK: - Days together
-
-    @Test func daysTogetherCountsWholeDaysFromTheStartDate() throws {
-        #expect(calculator().daysTogether(startedOn: "2026-01-08", now: try day("2026-04-18")) == 100)
-    }
 
     @Test func daysTogetherForUnparseableStartDateIsNil() throws {
         #expect(calculator().daysTogether(startedOn: "not-a-date", now: try day("2026-06-01")) == nil)

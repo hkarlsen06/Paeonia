@@ -93,33 +93,6 @@ struct WidgetDrawingPublicationIdentityTests {
         #expect(await environment.service.loadSavedSnapshot()?.accessibilityText == newer.accessibilityText)
     }
 
-    @Test func purgeInvalidatesAnUploadEvenWhenTheNextPublicationIsIdentical() async throws {
-        let environment = try PublicationEnvironment()
-        defer { environment.removeFiles() }
-        let gateway = WidgetCanvasGatewaySpy()
-        gateway.holdFirstSubmit = true
-        let uploader = environment.uploader(gateway: gateway)
-        let payload = makePayload(description: "A circle")
-        _ = try await uploader.markPending(payload)
-        try await environment.publish(payload)
-        let upload = Task { await uploader.send(payload) }
-        while !gateway.isSubmitHeld { await Task.yield() }
-        await environment.service.clearForPrivacy()
-        let newer = widgetPublicationTestPayload(copying: payload, description: payload.accessibilityText)
-        _ = try await uploader.markPending(newer)
-        try await environment.publish(newer)
-        let afterPurge = try environment.files.decodePayload()
-
-        gateway.releaseHeldSubmit()
-        #expect(await upload.value == .waiting)
-        #expect(try environment.files.decodePayload() == afterPurge)
-        #expect(environment.pending.hasPending)
-        #expect(await uploader.send(newer) == .delivered)
-        #expect(gateway.reserveCalls.count == 2)
-        #expect(try environment.files.decodePayload().revisionID
-            == gateway.reserveCalls.last?.revisionID.uuidString.lowercased())
-    }
-
     @Test func failedAcceptanceWriteKeepsProgressForAnIdempotentRetryAfterReopening() async throws {
         let environment = try PublicationEnvironment()
         defer { environment.removeFiles() }

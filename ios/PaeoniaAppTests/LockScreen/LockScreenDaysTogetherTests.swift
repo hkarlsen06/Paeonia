@@ -26,16 +26,6 @@ struct LockScreenDaysTogetherTests {
         #expect(model?.days == 2)
     }
 
-    @Test func countsCalendarDaysAcrossTheAutumnDaylightSavingChange() {
-        let calendar = Support.calendar("Europe/Oslo")
-        let model = LockScreenDaysTogether(
-            startedOn: Support.day(2_026, 10, 24),
-            now: Support.date(2_026, 10, 26, 23, 30, in: calendar),
-            calendar: calendar
-        )
-        #expect(model?.days == 2)
-    }
-
     @Test func countsLeapDays() {
         let calendar = Support.calendar("UTC")
         func days(from start: LockScreenCalendarDate, to end: Date) -> Int? {

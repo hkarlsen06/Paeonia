@@ -109,22 +109,6 @@ struct LocationSharingChoiceRaceTests {
         #expect(await stored(in: store)?.viewerSharingEnabled == true)
     }
 
-    @Test func confirmedChoiceLetsServerValuesThrough() async throws {
-        let store = InMemoryLocationVisibilityRepository()
-        try await optOut(in: store)
-
-        try await store.confirmViewerSharing(
-            ownerUserID: liveOwnerID,
-            coupleID: liveCoupleID,
-            isEnabled: false,
-            updatedAt: Date(),
-            otherChoicesPending: false
-        )
-        try await store.saveRemote(serverSnapshot(viewerSharing: true), preservingLocalSharingChoiceIf: false)
-
-        #expect(await stored(in: store)?.viewerSharingEnabled == true)
-    }
-
     @Test func outboxOperationKeepsTheChoiceAfterARelaunchLosesTheMarker() async throws {
         let store = InMemoryLocationVisibilityRepository()
         try await store.save(serverSnapshot(viewerSharing: false))

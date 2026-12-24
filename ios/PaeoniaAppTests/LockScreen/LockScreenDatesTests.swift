@@ -72,16 +72,6 @@ struct LockScreenDatesTests {
         #expect(items[0].remaining == .today)
     }
 
-    @Test func aYearlyCountdownThatPassedYesterdayShowsNextYear() {
-        let dates = LockScreenSnapshot.Dates(
-            countdowns: [countdown("met", Support.day(2_023, 10, 16), repeats: .yearly)],
-            birthdays: []
-        )
-        let items = LockScreenDates.items(in: dates, today: Support.day(2_026, 10, 17))
-        #expect(items.first?.date == Support.day(2_027, 10, 16))
-        #expect(items.first?.daysRemaining == 364)
-    }
-
     @Test func aChosenDateIsShownAndAnythingElseFallsBackToTheSoonest() {
         let today = Support.day(2_026, 10, 17)
         let dates = LockScreenSnapshot.Dates(

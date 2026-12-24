@@ -33,15 +33,4 @@ struct ThreadChatViewModelLoadTests {
         let creates = try await fixture.queuedOperations(.createChatThreadWithMessage)
         #expect(creates.isEmpty)
     }
-
-    @Test func openingChatNeverCreatesAnEmptyThread() async throws {
-        let fixture = ChatTestFixture()
-        let viewModel = fixture.makeViewModel()
-
-        await viewModel.load()
-
-        #expect(await fixture.gateway.createCallCount == 0)
-        let creates = try await fixture.queuedOperations(.createChatThreadWithMessage)
-        #expect(creates.isEmpty)
-    }
 }

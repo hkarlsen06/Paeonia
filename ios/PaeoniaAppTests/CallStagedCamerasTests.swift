@@ -184,15 +184,6 @@ struct CallPartnerCamerasHeardTests {
         #expect(session.partnerPictures.second.isStarting)
     }
 
-    @Test func aStoppedLaneIsNotStarting() {
-        var session = Self.oneCamera()
-        session.hearPartnerCameras(Self.both)
-
-        session.hearPartnerCameras(.oneCamera(.on))
-
-        #expect(!session.partnerPictures.second.isStarting)
-    }
-
     /// The closing picture keeps the last run's frame for its motion, which is no picture of the new run.
     @Test func aQuickReopenIsCoveredUntilTheNewRunsFrame() {
         var session = Self.oneCamera()

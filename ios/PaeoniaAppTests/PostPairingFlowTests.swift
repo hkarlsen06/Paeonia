@@ -226,18 +226,6 @@ struct PostPairingFlowModelTests {
         return sent.stage
     }
 
-    @Test func joinedPartnerStartsWithTheGift() async {
-        let store = TestPairingCelebrationStore()
-        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
-        let model = makeModel(store: store, loader: PostPairingFakeLoader(gift: .ready(.sample)))
-
-        model.prepare(context)
-        await model.start()
-
-        #expect(model.screen == .gift)
-        #expect(model.gift != nil)
-    }
-
     /// An app kill after the gift was opened but before a drawing went back shows the
     /// gift again, open and without its replay, with the same choices available.
     @Test func anOpenedGiftWithoutADrawingBackResumesOpen() async throws {

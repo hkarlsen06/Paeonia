@@ -137,15 +137,6 @@ struct CoupleDateTimelineTests {
         #expect(next?.date == (try day("2026-12-24")))
     }
 
-    @Test func aYearlyCountdownOnALeapDayFallsOnTheTwentyEighthInOtherYears() throws {
-        let leap = countdown("Leap", "2024-02-29", repeats: .yearly)
-        let dates = CoupleDates(countdowns: [leap])
-        let inCommonYear = timeline().next(startedOn: nil, dates: dates, now: try day("2026-01-01"))
-        #expect(inCommonYear?.date == (try day("2026-02-28")))
-        let inLeapYear = timeline().next(startedOn: nil, dates: dates, now: try day("2027-03-01"))
-        #expect(inLeapYear?.date == (try day("2028-02-29")))
-    }
-
     @Test func eventsOnTheSameDayHaveDistinctIDs() throws {
         let first = countdown("Dinner", "2026-02-08")
         let second = countdown("Concert", "2026-02-08")

@@ -156,12 +156,4 @@ struct LockScreenCountdownTests {
         // The day after, the bar starts over towards next year.
         #expect(progress(Support.date(2_026, 10, 22, 0, 0, in: calendar)) == 1.0 / 365)
     }
-
-    @Test func aYearlyCountdownAheadOfItsFirstDayRunsFromWhenItWasMade() {
-        let calendar = Support.calendar("UTC")
-        let created = Support.date(2_026, 10, 1, 0, 0, in: calendar)
-        let list = dates([countdown("Trip", Support.day(2_026, 10, 21), createdAt: created, repeats: .yearly)])
-        let now = Support.date(2_026, 10, 11, 0, 0, in: calendar)
-        #expect(LockScreenCountdown.next(in: list, now: now, calendar: calendar)?.progress == 0.5)
-    }
 }

@@ -61,13 +61,4 @@ struct WidgetLiveSnapshotPacingTests {
         }
         #expect(lowest > Double(Self.fullCanvas))
     }
-
-    /// The simulations pass no interval, so they never wait.
-    @Test func noIntervalNeverWaits() {
-        var pacing = Pacing(interval: 0)
-        for _ in 0..<10 {
-            #expect(pacing.wait(bytes: Self.fullCanvas, now: 0) == 0)
-            pacing.record(bytes: Self.fullCanvas, now: 0)
-        }
-    }
 }

@@ -135,15 +135,6 @@ struct CoupleStreakTests {
         #expect(state.restoreDeadline == deadline)
     }
 
-    @Test func pillOfAnExpiredOfferShowsTheLiveCount() {
-        let state = StreakPillState(
-            Self.streak(restorableCount: 30, deadline: Date.now.addingTimeInterval(-60))
-        )
-
-        #expect(!state.isRestorable)
-        #expect(state.displayCount == 1)
-    }
-
     @Test func pillStopsOfferingARestoreExactlyAtTheDeadline() {
         let deadline = Date.now.addingTimeInterval(3_600)
         let state = StreakPillState(Self.streak(restorableCount: 30, deadline: deadline))

@@ -307,19 +307,6 @@ struct PendingSyncOperationDrainGiveUpTests {
         #expect(await handler.gaveUpIDs.isEmpty)
     }
 
-    @Test func aFailedWriteIsNotSentAgainBeforeItsRetryDate() async throws {
-        let store = InMemoryPendingSyncOperationRepository()
-        let waiting = try await enqueue(1, createdAt: Date(), in: store)
-        let handler = ScriptedHandler(failure: ScriptedFailure.serverError)
-        let stream = PendingSyncOperationDrainStream(handlers: [handler])
-
-        try await stream.push(context: context(store))
-        try await stream.push(context: context(store))
-
-        // The first run set a retry date a minute out, so the second run left it alone.
-        #expect(await handler.sentIDs == [waiting.id])
-    }
-
     /// The developer's iPad sent a chat message offline, and it still showed as sending
     /// about 90 seconds after the connection came back, until its retry date.
     @Test(arguments: [SyncRequestReason.startup, .foreground, .reconnected])

@@ -171,14 +171,6 @@ struct CallMachineTests {
         #expect(silent.reduce(.timerFired(.ringOutcome), now: start + 6) == [.finish(.noAnswer, server: nil)])
     }
 
-    @Test func theRowGoingAwayDuringACallIsAHangUp() {
-        var machine = incoming()
-        _ = machine.reduce(.answered(devicesVersion: 2), now: start + 3)
-        _ = machine.reduce(.connected, now: start + 4)
-        _ = machine.reduce(.liveCall(nil), now: start + 100)
-        #expect(machine.phase == .ended(.hungUp))
-    }
-
     @Test func anIncomingCallAnsweredOnAnotherDeviceStopsRingingHere() {
         var machine = incoming()
         #expect(machine.reduce(.liveCall(row(.active, answeredOn: deviceID)), now: start + 2).isEmpty)

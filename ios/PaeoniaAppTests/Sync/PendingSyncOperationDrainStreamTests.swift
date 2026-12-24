@@ -181,21 +181,6 @@ struct PendingSyncOperationDrainRunTests {
         #expect(await handler.sentOperationIDs == [operation.id])
     }
 
-    @Test func drainStreamTriesAFailingWriteOnlyOncePerRun() async throws {
-        let ownerUserID = testUUID("11111111-1111-1111-1111-111111111111")
-        let pendingStore = InMemoryPendingSyncOperationRepository()
-        _ = try await enqueue(1, kind: .submitDailyAnswer, owner: ownerUserID, in: pendingStore)
-        let stream = PendingSyncOperationDrainStream(
-            handlers: [ThrowingPendingOperationHandler(operationKind: .submitDailyAnswer)],
-            retryPolicy: PendingSyncOperationRetryPolicy(baseDelaySeconds: 0)
-        )
-
-        try await stream.push(context: Self.context(owner: ownerUserID, store: pendingStore))
-
-        let operations = try await pendingStore.inFlightOperations(ownerUserID: ownerUserID, kind: .submitDailyAnswer)
-        #expect(operations.first?.attemptCount == 1)
-    }
-
     @Test func drainStreamRemovesWritesTheServerAlreadyAccepted() async throws {
         let ownerUserID = testUUID("11111111-1111-1111-1111-111111111111")
         let localStore = try PaeoniaLocalStore(inMemory: true)

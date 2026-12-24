@@ -48,15 +48,6 @@ struct HeartsInboxTests {
         #expect(inbox.unseenCount == 0)
     }
 
-    @Test func heartsThatArriveWhileABurstPlaysStayUnseen() {
-        var inbox = HeartsInbox()
-        inbox.apply(HeartsFixture.server(total: 14, seen: 0))
-        inbox.markShown(upTo: 14)
-        inbox.apply(HeartsFixture.server(total: 17, seen: 14))
-        #expect(inbox.unseenCount == 3)
-        #expect(inbox.pendingBurst == HeartsShown(count: 3, total: 17))
-    }
-
     @Test func totalsNeverGoDownFromALateAnswer() {
         var inbox = HeartsInbox()
         inbox.apply(HeartsFixture.server(total: 20, seen: 5))

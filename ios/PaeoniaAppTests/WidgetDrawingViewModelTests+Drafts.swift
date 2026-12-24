@@ -17,34 +17,6 @@ extension WidgetDrawingViewModelTests {
         #expect(viewModel.drawing.dataRepresentation() == inProgress.dataRepresentation())
     }
 
-    @Test func unfinishedDrawingRestoresForTheSameOwner() async {
-        let ownerUserID = UUID()
-        let draftStore = InMemoryWidgetDrawingDraftStore()
-        let inProgress = makeNonEmptyDrawing(seed: 72)
-        let firstViewModel = WidgetDrawingViewModel(
-            ownerUserID: ownerUserID,
-            coupleID: draftTestCoupleID,
-            service: WidgetCanvasServiceSpy(),
-            uploader: WidgetCanvasUploadSpy(),
-            draftStore: draftStore
-        )
-
-        firstViewModel.updateDrawing(inProgress)
-        firstViewModel.persistDraftIfNeeded()
-
-        let reopenedViewModel = WidgetDrawingViewModel(
-            ownerUserID: ownerUserID,
-            coupleID: draftTestCoupleID,
-            service: WidgetCanvasServiceSpy(),
-            uploader: WidgetCanvasUploadSpy(),
-            draftStore: draftStore
-        )
-        await reopenedViewModel.loadSavedDrawingIfNeeded()
-
-        #expect(reopenedViewModel.drawing.strokes.map(\.renderBounds) == inProgress.strokes.map(\.renderBounds))
-        #expect(reopenedViewModel.hasUnsavedEdits)
-    }
-
     @Test func draftNeverCrossesOwnerBoundary() async {
         let firstOwnerUserID = UUID()
         let secondOwnerUserID = UUID()

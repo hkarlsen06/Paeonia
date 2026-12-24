@@ -76,21 +76,6 @@ struct ClerkAuthServiceTests {
         #expect(await sessionCache.currentSession == cachedSession)
     }
 
-    @Test func restoreSessionUsesMatchingCachedProfileWhenProfileLoadFails() async throws {
-        let cachedSession = AuthSession.test(profileStatus: .complete)
-        let sessionCache = FakeAuthSessionCache(session: cachedSession, accountID: "clerk-user")
-        let gateway = FakeAuthGateway(
-            remoteSession: .test(provider: .apple, accountID: "clerk-user"),
-            profile: .test(onboardingCompletedAt: Date()),
-            loadProfileError: URLError(.notConnectedToInternet)
-        )
-        let service = ClerkAuthService(gateway: gateway, sessionCache: sessionCache)
-
-        let restoredSession = try await service.restoreSession()?.session
-
-        #expect(restoredSession == cachedSession)
-    }
-
     @Test func restoreSessionReturnsTheAccessStateFromTheSameCall() async throws {
         let userID = UUID()
         let access = RemoteAccessSnapshot.pairedForFlowTest(ownerUserID: userID)

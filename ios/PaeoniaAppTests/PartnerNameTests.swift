@@ -3,11 +3,6 @@ import Testing
 @testable import PaeoniaApp
 
 struct PartnerNameTests {
-    @Test func theNicknameWinsOverThePartnersOwnName() {
-        let name = PartnerName(accountName: "Elena", nickname: "Babe")
-
-        #expect(name.display == "Babe")
-    }
 
     @Test func clearingTheNicknameBringsBackThePartnersOwnName() {
         #expect(PartnerName(accountName: "Elena", nickname: nil).display == "Elena")

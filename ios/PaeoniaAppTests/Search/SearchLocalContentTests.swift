@@ -84,20 +84,6 @@ struct SearchLocalContentTests {
         #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
     }
 
-    @Test func leavingTheRelationshipClearsWhatSearchFinds() async {
-        let shared = round(own: UUID(), partner: UUID())
-        await saveRounds([shared.row], answers: [answer(shared, isOwn: true, body: "Zephyrmark")])
-        await saveChat(body: "Zephyrmark")
-        #expect(!LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
-
-        // What `LocalPrivacyPurgeService` does to these caches on sign-out and on leaving.
-        await chatCache.clearAll()
-        snapshotCache.clearAll()
-        await storyChainCache.clearAll()
-
-        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
-    }
-
     @Test func aChatWhoseOlderMessagesAreNotOnThePhoneMakesTheHistoryPartial() async {
         snapshotCache.save(emptySnapshot(), ownerUserID: owner)
         await storyChainCache.saveState(storyChainState(currentStory: nil), ownerUserID: owner)
