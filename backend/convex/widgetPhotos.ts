@@ -18,6 +18,9 @@ import { notifyPartnerOfWidgetPhoto, senderWidgetPhoto, widgetPhotoView } from "
 
 // The photo widget. Each person has at most one photo on their partner's Home Screen widget, and a
 // new send replaces it.
+//
+// Only 1.0.0 to 1.0.2 have this widget. Keep it until `user_devices.app_version` shows none of them in
+// use. Later apps still download these photos in the data export.
 
 /** The caller's entitled couple and their active partner, or a 42501 failure. */
 async function requireCoupleWithPartner(ctx: ReaderCtx, userId: string): Promise<{ coupleId: string; partnerUserId: string }> {
