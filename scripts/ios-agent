@@ -57,6 +57,15 @@ WARM = 120
 XCODE_IDLE = 20 * 60
 SWAPPING = 100 * 2**20
 XCODE_NUDGE_INTERVAL = 60 * 60
+# The queue for heavy work that is not a compile: type-checks, full Vitest runs and browser suites.
+# HEAVY_SLOTS of them run at once beside the one build. Tests on a simulator stay out of it, because
+# the simulator locks already limit them, and agent-device's runner is a test that runs for hours.
+HEAVY = "heavy"
+HEAVY_SLOTS = 2
+# While something heavy runs and the load is above LOAD_LIMIT per core, or memory pressure is critical,
+# the next one waits, for at most PRESSURE_HOLD seconds, so load from elsewhere cannot stop the line.
+LOAD_LIMIT = 3
+PRESSURE_HOLD = 120
 STATE = Path.home() / ".local/state/ios-agent"
 
 
@@ -69,6 +78,13 @@ def log(message):
 def actions(arguments):
     return [arg for index, arg in enumerate(arguments)
             if arg in ACTIONS and (index == 0 or arguments[index - 1] not in FREE_VALUES)]
+
+
+def heavy_slots():
+    value = os.environ.get("IOS_AGENT_HEAVY_SLOTS", str(HEAVY_SLOTS))
+    if value not in ("1", "2", "3", "4"):
+        raise ValueError("IOS_AGENT_HEAVY_SLOTS must be 1, 2, 3 or 4")
+    return int(value)
 
 
 def simulator_count():
@@ -381,6 +397,7 @@ class Ticket:
     started_at: float = 0
     child: int = 0
     child_started: str = ""
+    weight: int = 1
 
     def __str__(self):
         return f"{self.label} {self.action}"
@@ -402,7 +419,8 @@ class Queue:
 
     Every requester holds flock on a numbered ticket and touches it while it
     waits or supervises Xcode. The lowest ticket runs once no other is
-    running. Numbers are never reused.
+    running, or in the heavy queue once a slot is free. A ticket takes as many
+    slots as its weight. Numbers are never reused.
 
     Whoever reads the line, under the guard lock, also clears it of requesters
     that cannot take their turn. One that died or stalled while waiting keeps
@@ -412,8 +430,10 @@ class Queue:
     its Xcode is stopped.
     """
 
-    def __init__(self, resource, root=None, label="?", action="?"):
+    def __init__(self, resource, root=None, label="?", action="?", exclusive=False):
         self.resource = resource
+        self.slots = heavy_slots() if resource == HEAVY else 1
+        self.weight = self.slots if exclusive else 1
         self.directory = Path(root or STATE / "queues") / resource
         self.label = label
         self.action = action
@@ -534,13 +554,15 @@ class Queue:
             fcntl.flock(file, fcntl.LOCK_EX)
             queued_at = time.time()
         self.file = file
-        self.ticket = Ticket(path, os.getpid(), self.label, self.action, queued_at)
+        self.ticket = Ticket(path, os.getpid(), self.label, self.action, queued_at, weight=self.weight)
         self.record()
 
     def record(self):
         self.file.seek(0)
         self.file.truncate()
-        json.dump({key: value for key, value in dataclasses.asdict(self.ticket).items() if key != "path"}, self.file)
+        # A controller from before weights cannot read a ticket that has one, so only the heavy queue writes it.
+        json.dump({key: value for key, value in dataclasses.asdict(self.ticket).items()
+                   if key != "path" and (key != "weight" or value != 1)}, self.file)
         self.file.flush()
 
     def beat(self):
@@ -559,7 +581,7 @@ class Queue:
                 return False
 
     def waiters(self):
-        return [ticket for ticket in self.tickets() if ticket.path != self.ticket.path]
+        return [ticket for ticket in self.tickets() if ticket.path != self.ticket.path and not ticket.started_at]
 
     def held_by_parent(self):
         return any(Path(path).parent == self.directory and locked(path)
@@ -567,7 +589,10 @@ class Queue:
 
     def __enter__(self):
         announced = None
+        first_in_line = None
         while True:
+            # Read outside the guard, so a slow sysctl does not hold up the line.
+            pressed = self.resource == HEAVY and under_pressure()
             with self.guard() as guard:
                 line = self.line()
                 # Not in the line yet, or dropped from it while this process was stalled.
@@ -577,7 +602,13 @@ class Queue:
                 mine = self.ticket.path
                 ahead = [ticket for ticket in line
                          if ticket.path != mine and (ticket.started_at or ticket.path.name < mine.name)]
-                if not ahead:
+                running = [ticket for ticket in ahead if ticket.started_at]
+                fits = (len(running) == len(ahead)
+                        and sum(ticket.weight for ticket in running) + self.weight <= self.slots)
+                if fits and running and pressed:
+                    first_in_line = first_in_line or time.monotonic()
+                    fits = time.monotonic() - first_in_line >= PRESSURE_HOLD
+                if fits:
                     self.ticket.started_at = time.time()
                     self.record()
                     break
@@ -683,11 +714,22 @@ def supervise(command, queues=(), environment=None):
             signal.signal(sig, handler)
 
 
+def exclusive(arguments):
+    """Whether a build compiles the app as one optimized unit. The compiler then takes over 6 GB, and
+    beside a browser suite it swapped for most of an hour, so it runs with no heavy work beside it."""
+    release = any(arg in ("-configuration=Release", "CONFIGURATION=Release")
+                  or (arg == "Release" and index and arguments[index - 1] == "-configuration")
+                  for index, arg in enumerate(arguments))
+    requested = set(actions(arguments)) or {"build"}
+    return "archive" in requested or (release and bool(requested & {"build", "build-for-testing", "test"}))
+
+
 def resources(arguments):
     """The queues an invocation holds, in the one order every invocation takes them.
 
     Phones come before the build queue, so no run keeps compiles waiting while
-    it waits for a phone.
+    it waits for a phone. So does the heavy queue, whose holders may start a
+    build of their own.
     """
     requested = set(actions(arguments))
     devices = set()
@@ -698,7 +740,8 @@ def resources(arguments):
                     raise ValueError("name a phone by id, so test runs on it wait for each other; "
                                      "ios-agent devices lists the ids")
                 devices.add("device-" + re.sub(r"[^A-Za-z0-9._-]", "_", destination["id"]))
-    return sorted(devices) + ([] if requested == {"test-without-building"} else ["build"])
+    return (sorted(devices) + ([HEAVY] if exclusive(arguments) else [])
+            + ([] if requested == {"test-without-building"} else ["build"]))
 
 
 def xcodebuild(arguments, executable="/usr/bin/xcodebuild", queue_root=None):
@@ -715,6 +758,13 @@ def xcodebuild(arguments, executable="/usr/bin/xcodebuild", queue_root=None):
     return queued(command + arguments, action, resources(arguments), queue_root)
 
 
+def heavy(arguments, unused=None, queue_root=None):
+    """`ios-agent heavy <name> -- <command>...` runs the command in a slot of the heavy queue."""
+    if len(arguments) < 3 or arguments[1] != "--":
+        raise ValueError("usage: ios-agent heavy <name> -- <command> [<argument>...]")
+    return queued(list(arguments[2:]), arguments[0], [HEAVY], queue_root)
+
+
 def queued(command, action, needed, queue_root=None):
     """Runs `command` once this requester holds every queue in `needed`."""
     nice = int(os.environ.get("XCODE_AGENT_NICE", "0"))
@@ -727,7 +777,8 @@ def queued(command, action, needed, queue_root=None):
         with contextlib.ExitStack() as stack:
             queues = []
             for resource in needed:
-                queue = Queue(resource, queue_root, label, action)
+                # Only a Release build names the heavy queue beside another one, and it takes every slot.
+                queue = Queue(resource, queue_root, label, action, exclusive=resource == HEAVY and "build" in needed)
                 # A build script that runs xcodebuild must not wait behind its own build.
                 if not queue.held_by_parent():
                     queues.append(stack.enter_context(queue))
@@ -777,7 +828,8 @@ def run(command, queues, nice, arrived):
     waited = time.time() - arrived
     flag = "-jobs" if "-jobs" in command else "--jobs" if "--jobs" in command else None
     workers = f" with {command[command.index(flag) + 1]} workers" if flag else ""
-    log(f"running {'Xcode' if flag == '-jobs' else 'swift'}{workers}"
+    name = "Xcode" if flag == "-jobs" else "swift" if flag else Path(command[0]).name
+    log(f"running {name}{workers}"
         + (f" after {duration(waited)} queued" if waited >= 1 else ""))
     report("running", str(int(time.time())))
     environment = dict(os.environ)
@@ -889,6 +941,10 @@ def mac_pressure():
     return mac
 
 
+def under_pressure():
+    return os.getloadavg()[0] > LOAD_LIMIT * (os.cpu_count() or 1) or memory_critical()
+
+
 def mac_line(mac):
     swap = ("swap unknown" if mac["swap_total"] is None else
             f"swap {mac['swap_used'] / 2**30:.1f}/{mac['swap_total'] / 2**30:.1f} GB")
@@ -900,7 +956,7 @@ def status(queue_root=None, lock_root=None, library=None):
     now = time.time()
     queue_root = Path(queue_root or STATE / "queues")
     queues = {"build": []}
-    for directory in [queue_root / "build"] + sorted(queue_root.glob("device-*")):
+    for directory in [queue_root / "build", queue_root / HEAVY] + sorted(queue_root.glob("device-*")):
         try:
             queues[directory.name] = Queue(directory.name, queue_root).tickets(patience=2)
         except TimeoutError:
@@ -1076,9 +1132,9 @@ def install_user(home=None, launchd=True, checks=None, replace=False):
 
 def main(arguments=None):
     arguments = list(sys.argv[1:] if arguments is None else arguments)
-    if arguments and arguments[0] in ("xcodebuild", "xcrun", "swift"):
+    if arguments and arguments[0] in ("xcodebuild", "xcrun", "swift", "heavy"):
         command = arguments.pop(0)
-        return {"xcodebuild": xcodebuild, "xcrun": xcrun, "swift": swift}[command](arguments)
+        return {"xcodebuild": xcodebuild, "xcrun": xcrun, "swift": swift, "heavy": heavy}[command](arguments)
     if arguments and arguments[0] == "simulator-lease":
         if len(arguments) not in (2, 3):
             raise ValueError("simulator-lease requires a shared simulator name or ID and optional TTL seconds")

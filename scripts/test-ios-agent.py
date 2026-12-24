@@ -135,6 +135,11 @@ class PolicyTests(unittest.TestCase):
             (["test-without-building"] + phone, ["device-00008150-000230D82E40401C"]),
             (["build", "test-without-building"] + simulator, ["build"]),
             (["test", "-destination", "platform=macOS,name=My Mac"], ["build"]),
+            (["archive"], ["heavy", "build"]),
+            (["build", "-configuration", "Release"], ["heavy", "build"]),
+            (["-configuration", "Release"], ["heavy", "build"]),
+            (["build", "-configuration", "Debug"], ["build"]),
+            (["test-without-building", "-configuration", "Release"] + simulator, []),
         ):
             self.assertEqual(agent.resources(arguments), expected, arguments)
         with self.assertRaises(ValueError):
@@ -231,8 +236,21 @@ class PolicyTests(unittest.TestCase):
 PHONE = "platform=iOS,id=00008150-000230D82E40401C"
 
 
+def slowness():
+    """How many times slower than an idle Mac a Python process starts now, from 1 to 12.
+
+    The queue tests race real processes. Other agents' builds can make a start take seconds, so
+    every sleep, limit and deadline below grows by this and the order the tests check stays the same.
+    """
+    started = time.monotonic()
+    for unused in range(3):
+        subprocess.run([sys.executable, "-c", "import json, subprocess, tempfile"], check=True)
+    return min(12, max(1, (time.monotonic() - started) / 3 / 0.1))
+
+
 class QueueTests(unittest.TestCase):
     def setUp(self):
+        self.scale = slowness()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -251,7 +269,7 @@ if os.environ.get("FAKE_NESTED"):
     environment = dict(os.environ, FAKE_TAG="inner")
     del environment["FAKE_NESTED"]
     subprocess.run([sys.executable, {str(self.runner)!r}], env=environment, check=True)
-time.sleep(float(os.environ.get("FAKE_SLEEP", "0.4")))
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0.4")) * {self.scale})
 note("end")
 """)
         self.fake.chmod(0o755)
@@ -261,13 +279,19 @@ m = runpy.run_path({str(SOURCE)!r}, run_name="ios_agent_test")
 entry = m[os.environ.get("TEST_ENTRY", "xcodebuild")]
 controller = entry.__globals__
 if "TEST_STALE" in os.environ:
-    controller["STALE"] = float(os.environ["TEST_STALE"])
+    controller["STALE"] = float(os.environ["TEST_STALE"]) * {self.scale}
+if "TEST_PRESSURE" in os.environ:
+    controller["under_pressure"] = lambda: os.environ["TEST_PRESSURE"] == "1"
+    controller["PRESSURE_HOLD"] = float(os.environ.get("TEST_HOLD", "120")) * {self.scale}
 if "TEST_LABEL" in os.environ:
     controller["requester"] = lambda: os.environ["TEST_LABEL"]
 raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(self.queues)!r})))
 """)
 
     def start(self, *arguments, tag="-", **environment):
+        limit = environment.get("IOS_AGENT_HOLD_LIMIT_MINUTES")
+        if limit:
+            environment["IOS_AGENT_HOLD_LIMIT_MINUTES"] = str(float(limit) * self.scale)
         child = subprocess.Popen([sys.executable, str(self.runner), *arguments], stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, env=dict(os.environ, FAKE_TAG=tag, **environment))
         def stop():
@@ -279,10 +303,12 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
                     child.kill()
                     child.wait()
         self.addCleanup(stop)
+        wait = child.wait
+        child.wait = lambda timeout=None: wait(timeout and timeout * self.scale)
         return child
 
     def wait_for(self, condition, message):
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 20 * self.scale
         while not condition():
             self.assertLess(time.monotonic(), deadline, message)
             time.sleep(0.02)
@@ -415,6 +441,52 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
         self.assertFalse(agent.process_alive(build_pid))
         self.assertEqual(self.tickets(), [])
 
+    def heavy(self, tag, **options):
+        return dict({"TEST_ENTRY": "heavy", "TEST_LABEL": f"Repo/{tag}", "TEST_PRESSURE": "0"}, tag=tag, **options)
+
+    def test_heavy_work_fills_the_slots_beside_a_build_and_the_rest_waits(self):
+        work = ("suite", "--", str(self.fake))
+        self.hold(FAKE_SLEEP="6")
+        first = self.start(*work, **self.heavy("first", FAKE_SLEEP="3"))
+        second = self.start(*work, **self.heavy("second", FAKE_SLEEP="3"))
+        self.wait_for(lambda: {"first", "second"} <= set(self.starts()), "two heavy runs did not run at once")
+        third = self.start(*work, **self.heavy("third", FAKE_SLEEP="0.05"))
+        for child in (first, second, third):
+            self.assertEqual(child.wait(timeout=60), 0)
+        log = self.log()
+        self.assertGreater(log.index(["start", "third"]),
+                           min(log.index(["end", "first"]), log.index(["end", "second"])))
+        self.assertEqual(self.tickets("heavy"), [])
+
+    def test_an_archive_waits_for_heavy_work_and_keeps_new_heavy_work_waiting(self):
+        work = ("suite", "--", str(self.fake))
+        suite = self.start(*work, **self.heavy("suite", FAKE_SLEEP="2"))
+        self.wait_for(lambda: "suite" in self.starts(), "the suite never started")
+        archive = self.start("archive", tag="archive", FAKE_SLEEP="0.5", TEST_PRESSURE="0")
+        self.wait_for(lambda: len(self.tickets("heavy")) == 2, "the archive never joined the heavy queue")
+        late = self.start(*work, **self.heavy("late", FAKE_SLEEP="0.05"))
+        for child in (suite, archive, late):
+            self.assertEqual(child.wait(timeout=60), 0)
+        self.assertEqual(self.log(), [[kind, tag] for tag in ("suite", "archive", "late") for kind in ("start", "end")])
+
+    def test_under_pressure_heavy_work_runs_one_at_a_time_until_the_hold_ends(self):
+        work = ("suite", "--", str(self.fake))
+        alone = self.start(*work, **self.heavy("alone", FAKE_SLEEP="2", TEST_PRESSURE="1"))
+        self.wait_for(lambda: "alone" in self.starts(), "pressure stopped the only heavy run")
+        held = self.start(*work, **self.heavy("held", FAKE_SLEEP="6", TEST_PRESSURE="1"))
+        self.wait_for(lambda: "held" in self.starts(), "the held run never started")
+        self.assertLess(self.log().index(["end", "alone"]), self.log().index(["start", "held"]))
+        patient = self.start(*work, **self.heavy("patient", FAKE_SLEEP="0.05", TEST_PRESSURE="1", TEST_HOLD="0.5"))
+        self.assertEqual(patient.wait(timeout=30), 0)
+        self.assertNotIn(["end", "held"], self.log())
+        for child in (alone, held):
+            self.assertEqual(child.wait(timeout=60), 0)
+
+    def test_only_a_weighted_ticket_names_its_weight(self):
+        """The controller that ran before weights reads the build queue's tickets while it is replaced."""
+        self.hold(TEST_PRESSURE="0")
+        self.assertNotIn("weight", json.loads(self.tickets()[0].read_text()))
+
     def test_prebuilt_tests_run_while_a_build_holds_the_queue(self):
         holder = self.hold()
         self.assertEqual(self.start("test-without-building", tag="tests", FAKE_SLEEP="0.05").wait(timeout=5), 0)
@@ -429,7 +501,7 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
 
     def test_hold_limit_stops_a_build_only_when_others_wait(self):
         holder = self.hold(FAKE_SLEEP="30", IOS_AGENT_HOLD_LIMIT_MINUTES="0.01")
-        time.sleep(1.5)
+        time.sleep(1.5 * self.scale)
         self.assertIsNone(holder.poll(), "a build nobody waits for was stopped")
         waiter = self.enqueue(tag="waiter", FAKE_SLEEP="0.05")
         self.assertEqual(holder.wait(timeout=20), 124)
@@ -448,7 +520,7 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
     def test_one_test_run_per_phone(self):
         other = PHONE.replace("401C", "401D")
         shared = "platform=iOS Simulator,id=" + agent.SIMULATORS[0][1]
-        self.hold("test-without-building", "-destination", PHONE)
+        self.hold("test-without-building", "-destination", PHONE, FAKE_SLEEP="5")
         same = self.start("test-without-building", "-destination", PHONE, tag="same-phone", FAKE_SLEEP="0.05")
         for tag, destination in (("other-phone", other), ("simulator", shared)):
             self.assertEqual(self.start("test-without-building", "-destination", destination, tag=tag,

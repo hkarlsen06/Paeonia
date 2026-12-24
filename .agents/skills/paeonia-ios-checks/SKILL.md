@@ -19,7 +19,8 @@ Build and test only through `scripts/xcode-build-agent.sh` and `scripts/xcode-te
 
 - Builds, tests and simulators share one queue with every agent on this Mac, so only the main agent (or its named verifier) uses them. A helper runs the fast checks that cover its change before it commits: `scripts/app-typecheck` or `scripts/swift-typecheck` for Swift, `swiftlint --quiet`, and the backend tests for backend code.
 - Before you queue a build or a test run, run `scripts/app-typecheck`. It catches a compile error in about 15 seconds, outside the queue. Use `--all` after a signature change. Settle a compiler warning or error in a small file with `scripts/swift-typecheck`.
-- Run the iOS tests that cover your change.
+- Run the iOS tests that cover your change, with `-only-testing`. Run the full suite once, on the commit you are about to land, not after each fix. Put fixes together so one build checks them all.
+- Run a full backend suite, a browser suite or another job that uses many cores as `ios-agent heavy <name> -- <command>`. Two run at once on this Mac.
 - Run a wrapper in the foreground with a 600000 ms timeout. Do not write `sleep` loops to poll one.
 - When Xcode shows errors that a clean build of the same commit does not, such as "Cannot find X in scope" for a type in the same module, the cache is stale. Check that no `xcodebuild` is running, delete `~/Library/Developer/Xcode/DerivedData/Paeonia-*` (and `ModuleCache.noindex` if needed) yourself, and say so. Do not hand the developer a Clean Build Folder step.
 
