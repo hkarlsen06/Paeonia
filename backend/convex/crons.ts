@@ -14,9 +14,10 @@ const crons = cronJobs();
 // New in Convex: the single reminder for a game turn that waited 72 hours. See gameHooks.ts.
 crons.interval("send-due-game-turn-reminders", { minutes: 15 }, internal.gameHooks.send_due_game_turn_reminders, {});
 
-// New in Convex: the partner's game Live Activity. Ends an activity once the partner left every game
-// and keeps a running one from going stale. See liveActivities.ts.
-crons.interval("check-game-activities", { seconds: 30 }, internal.liveActivities.check_game_activities, {});
+// New in Convex: the partner's game Live Activity. The first activity starts the 30 second checks
+// itself (lib/liveActivities.ts), so this only starts them again after a check failed or a restore
+// dropped the scheduled one. See liveActivities.ts.
+crons.interval("check-game-activities", { minutes: 5 }, internal.liveActivities.check_game_activities, {});
 
 // New in Convex: ends a running call that lost one member's heartbeat for 60 seconds, and a ringing
 // call whose scheduled timeout was lost. See calls.ts.

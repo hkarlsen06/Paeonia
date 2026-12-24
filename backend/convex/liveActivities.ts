@@ -11,7 +11,14 @@ import { sha256Hex } from "./lib/crypto";
 import { getByUuid, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
-import { activityTokens, checkGameActivity, moveGameActivity, queueActivityPush, queueLiveActivityPush } from "./lib/liveActivities";
+import {
+  activityTokens,
+  checkGameActivity,
+  moveGameActivity,
+  queueActivityPush,
+  queueLiveActivityPush,
+  scheduleGameActivityCheck,
+} from "./lib/liveActivities";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { btrimToNull, charLength } from "./lib/text";
 import { gameKind, literals, liveActivityDelivery } from "./lib/validators";
@@ -168,19 +175,21 @@ export const end_live_activity_install = mutation({
   },
 });
 
-/** Rows the `check-game-activities` cron reads in one run. */
+/** Rows `check_game_activities` reads in one run. */
 const CHECK_PAGE = 50;
 
 /**
- * The cron that looks at every activity, every `GAME_ACTIVITY_CHECK_MS`. It reads the turn again,
+ * Looks at every activity, every `GAME_ACTIVITY_CHECK_MS` while one exists. It reads the turn again,
  * ends an activity whose partner left every game, keeps one from going stale, and pages through
- * the rows with `cursor`. A start skips while the last run still pages, so a slow run never has a
- * second one beside it.
+ * the rows with `cursor`. The last page schedules the next check, or stops when no activity is left.
+ * The first activity starts the checks, and the cron starts them again if they broke. The cron skips
+ * while a check waits or runs, so there is never a second chain. A scheduled run finds itself
+ * running, so it says `continued`.
  */
 export const check_game_activities = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), continued: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    if (args.cursor === undefined && (await chainIsRunning(ctx, "game_activities"))) return null;
+    if (!args.continued && (await chainIsRunning(ctx, "game_activities"))) return null;
     const at = nowIso();
     const page = await ctx.db.query("game_live_activities").paginate({ cursor: args.cursor ?? null, numItems: CHECK_PAGE });
     for (const row of page.page) {
@@ -193,8 +202,13 @@ export const check_game_activities = internalMutation({
       await recordChainPage(
         ctx,
         "game_activities",
-        await ctx.scheduler.runAfter(0, internal.liveActivities.check_game_activities, { cursor: page.continueCursor }),
+        await ctx.scheduler.runAfter(0, internal.liveActivities.check_game_activities, {
+          cursor: page.continueCursor,
+          continued: true,
+        }),
       );
+    } else if (await ctx.db.query("game_live_activities").first()) {
+      await scheduleGameActivityCheck(ctx);
     }
     return null;
   },

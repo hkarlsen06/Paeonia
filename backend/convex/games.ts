@@ -269,8 +269,8 @@ export const send_game_invite = mutation({
  * couple day (`recordPlayDay`), answers the partner's invite to the game, and starts or moves the
  * partner's game Live Activity (`recordGameHeartbeat`). A `false` starts the wait before that
  * activity ends (`recordGameLeave`) and reads the turn again for the caller's own activity in that game.
- * A `false` from someone who does not have the game open does nothing, and the `check-game-activities`
- * cron ends what their screen left behind.
+ * A `false` from someone who does not have the game open does nothing, and the next
+ * `check_game_activities` run ends what their screen left behind.
  */
 export const set_game_presence = mutation({
   args: { p_kind: gameKind, p_present: v.boolean() },

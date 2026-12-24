@@ -15,13 +15,15 @@ vi.mock("./lib/apns", async (importOriginal) => ({
 }));
 
 const T0 = Date.parse("2026-11-10T12:00:00.000Z");
-/** When the next run of the `check-game-activities` cron is due. Crons do not run in convex-test, so `elapse` runs it. */
-let nextCheckAt = T0;
+/** The `check-game-activities` cron, which only starts the checks again after their chain broke. */
+const CRON_MS = 5 * 60_000;
+/** When its next run is due. Crons do not run in convex-test, so `elapse` runs it. */
+let nextCronAt = T0;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(T0));
-  nextCheckAt = T0 + 30_000;
+  nextCronAt = T0 + CRON_MS;
   send.mockResolvedValue({ ok: true, providerMessageId: "apns-id", environment: "sandbox" });
 });
 afterEach(() => {
@@ -74,17 +76,18 @@ const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("live_activity_pus
 const queued = async (t: TestConvex, event: "start" | "update" | "end") => (await outbox(t)).filter((row) => row.event === event);
 
 /**
- * Moves the clock in 5 second steps and runs what came due: presence timeouts, and the
- * `check-game-activities` cron every 30 seconds.
+ * Moves the clock in 5 second steps and runs what came due: presence timeouts, the
+ * activity checks with the pushes they queue, and the `check-game-activities` cron.
  */
 async function elapse(t: TestConvex, ms: number, each?: () => Promise<void>) {
   for (let passed = 0; passed < ms; passed += 5_000) {
     vi.advanceTimersByTime(5_000);
     await t.finishInProgressScheduledFunctions();
-    while (Date.now() >= nextCheckAt) {
+    await runDueNow(t);
+    while (Date.now() >= nextCronAt) {
       await t.mutation(internal.liveActivities.check_game_activities, {});
       await runDueNow(t);
-      nextCheckAt += 30_000;
+      nextCronAt += CRON_MS;
     }
     if (each) await each();
   }
@@ -572,6 +575,47 @@ describe("the partner in a game", () => {
     expect(row.id).not.toBe(first.id);
     expect(await queued(t, "start")).toHaveLength(2);
   });
+});
+
+test("the first activity starts one chain of checks, which stops when the last activity ended", async () => {
+  const { t, partner, viewer } = await setup();
+  const other = await createCouple(t);
+  await register(other.second, { p_install_id: newUuid(), p_kind: "start", p_token: UPDATE_TOKEN });
+  const pendingChecks = () =>
+    t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.state.kind === "pending" && job.name.includes("check_game_activities"),
+      ),
+    );
+  const cron = () => t.mutation(internal.liveActivities.check_game_activities, {});
+  await cron();
+  expect(await pendingChecks()).toHaveLength(0);
+
+  await presence(t, partner, "mind_meld", true);
+  await presence(t, other.first, "mind_meld", true);
+  expect(await activities(t)).toHaveLength(2);
+  expect(await pendingChecks()).toHaveLength(1);
+
+  // The chain goes on by itself, and the cron starts no second one beside it.
+  const [first] = await pendingChecks();
+  await keepPlaying(t, [[partner, "mind_meld"], [other.first, "mind_meld"]], 60_000);
+  await cron();
+  const [later, ...extra] = await pendingChecks();
+  expect(later._id).not.toBe(first._id);
+  expect(extra).toHaveLength(0);
+
+  await presence(t, partner, "mind_meld", false);
+  await keepPlaying(t, [[other.first, "mind_meld"]], 2 * 60_000);
+  expect(await viewerRow(t, viewer)).toBeUndefined();
+  expect(await pendingChecks()).toHaveLength(1);
+
+  await presence(t, other.first, "mind_meld", false);
+  await elapse(t, 2 * 60_000);
+  expect(await activities(t)).toHaveLength(0);
+  expect(await pendingChecks()).toHaveLength(0);
+
+  await presence(t, partner, "mind_meld", true);
+  expect(await pendingChecks()).toHaveLength(1);
 });
 
 describe("whose turn it is", () => {

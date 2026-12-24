@@ -5,7 +5,8 @@ import type { WriterCtx } from "./db";
 // slower than the cron's interval, the next start would begin a second run beside the first, and
 // a slow run would never catch up. Each such job keeps the id of its last scheduled page in
 // `job_chains`, and a start skips while that page waits or runs. A run that failed frees its name,
-// because its page is no longer pending.
+// because its page is no longer pending. The game activity checks also use it for the wait between
+// two runs, so their chain lasts as long as an activity does.
 
 /** The jobs that page through their work. The name is the `job_chains` key. */
 export type ChainName =

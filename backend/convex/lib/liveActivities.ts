@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { hasActiveCall } from "./calls";
+import { chainIsRunning, recordChainPage } from "./cronRuns";
 import type { ReaderCtx, WriterCtx } from "./db";
 import type { GameKind } from "./games";
 import { newUuid } from "./ids";
@@ -17,12 +18,12 @@ import type { liveActivityDelivery } from "./validators";
 // the two of them are, together or apart, and none runs during an active call. lib/games.ts imports this
 // file, so it must not import lib/games.ts.
 
-/** How often the `check-game-activities` cron looks for the partner of each activity. */
+/** How often `check_game_activities` looks for the partner of each activity, while one exists. */
 export const GAME_ACTIVITY_CHECK_MS = 30_000;
 /**
- * How long an activity stays once the partner closed its game, or the cron found them in no game.
+ * How long an activity stays once the partner closed its game, or a check found them in no game.
  * With no turn it says the partner is playing, which is no longer true, so it goes after a minute.
- * A turn stays true, so the viewer sees it for ten minutes. The cron ends it at the next check after that.
+ * A turn stays true, so the viewer sees it for ten minutes. The next check after that ends it.
  */
 const GAME_ACTIVITY_END_DELAY_MS: Record<GameTurn, number> = { none: 60_000, yours: 10 * 60_000, theirs: 10 * 60_000 };
 /**
@@ -64,7 +65,7 @@ export type GameActivityEvent =
   | { kind: "turn"; turn: GameTurn; viewer_present: boolean; moved: boolean; at: string }
   /** The partner closed a game screen. */
   | { kind: "left"; game_kind: GameKind; at: string }
-  /** The cron looked for the partner in every game. */
+  /** A check looked for the partner in every game. */
   | { kind: "check"; partner_present: boolean; at: string }
   /** No phone of the viewer holds activity `activity_id` anymore. */
   | { kind: "viewer_ended"; activity_id: string }
@@ -193,6 +194,7 @@ function gameActivityState(row: GameActivityRow): GameActivityState {
 /**
  * Stores `step.row` as the whole row, or deletes the row, and queues its push. The push fans out
  * to the tokens in a mutation of its own, so a heartbeat reads no tokens and pays no push queue cost.
+ * A new row starts the checks when none are scheduled.
  */
 async function applyGameActivityStep(ctx: WriterCtx, existing: GameActivityRow | null, people: ActivityPeople, step: GameActivityStep) {
   if (step.row === null) {
@@ -203,6 +205,7 @@ async function applyGameActivityStep(ctx: WriterCtx, existing: GameActivityRow |
       await ctx.db.replace(existing._id, row);
     } else {
       await ctx.db.insert("game_live_activities", row);
+      if (!(await chainIsRunning(ctx, "game_activities"))) await scheduleGameActivityCheck(ctx);
     }
   }
   if (step.push) {
@@ -211,6 +214,16 @@ async function applyGameActivityStep(ctx: WriterCtx, existing: GameActivityRow |
       ...step.push,
     });
   }
+}
+
+/**
+ * Schedules the next check and records it as the chain's page. An insert that races the last check
+ * is safe: that check reads the whole empty table, and the insert reads its job, so one of them
+ * conflicts and runs again. Two inserts at once conflict on the `job_chains` row.
+ */
+export async function scheduleGameActivityCheck(ctx: WriterCtx): Promise<void> {
+  const next = await ctx.scheduler.runAfter(GAME_ACTIVITY_CHECK_MS, internal.liveActivities.check_game_activities, { continued: true });
+  await recordChainPage(ctx, "game_activities", next);
 }
 
 export async function moveGameActivity(ctx: WriterCtx, row: GameActivityRow, event: GameActivityEvent): Promise<void> {
@@ -324,7 +337,7 @@ export async function activitySaysYourTurn(ctx: ReaderCtx, viewerUserId: string,
 }
 
 /**
- * The cron's look at one activity. It reads the turn again, because a write that queues no push,
+ * A check's look at one activity. It reads the turn again, because a write that queues no push,
  * such as a result someone saw, can change it. Then it looks for the partner in every game.
  */
 export async function checkGameActivity(ctx: WriterCtx, row: GameActivityRow, at: string): Promise<void> {
