@@ -25,10 +25,7 @@ extension RootView {
                 if let waitingLetter {
                     WaitingLetterGivingView(
                         letter: waitingLetter,
-                        partner: .init(
-                            name: viewModel.currentPartnerDisplayName?.trimmedNonEmpty,
-                            photoAssetID: viewModel.currentPartnerProfilePhotoAssetID
-                        ),
+                        partner: waitingLetterPartner,
                         followsCelebration: celebrationOpensUs,
                         onLeft: { await viewModel.refreshAfterPairingChange() },
                         onGoingToUs: bringUsBehindGiveScreen,
@@ -39,11 +36,20 @@ extension RootView {
             }
     }
 
+    /// Who joined, by the name their own phone shared. This person can set a nickname before that name
+    /// comes, and anyone with the code can join, so a nickname never stands for it here.
+    var waitingLetterPartner: WaitingLetterGivingView.Partner {
+        .init(
+            name: viewModel.currentPartnerName?.sharedName,
+            photoAssetID: viewModel.currentPartnerProfilePhotoAssetID
+        )
+    }
+
     /// The person who started the couple sees who joined before their letter goes anywhere. It
     /// comes between the celebration and Us, once, if the partner's name is here by then. Later the
     /// card on Us opens the same screen, with or without a name.
     func asksAboutWaitingLetter() -> Bool {
-        celebrationOpensUs && mayOpenWaitingLetter && viewModel.currentPartnerDisplayName?.trimmedNonEmpty != nil
+        celebrationOpensUs && mayOpenWaitingLetter && waitingLetterPartner.name != nil
             && waitingLetter?.askAfterCelebration() == true
     }
 

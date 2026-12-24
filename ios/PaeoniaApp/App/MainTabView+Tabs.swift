@@ -209,7 +209,7 @@ extension MainTabView {
             coupleID: identity.coupleID,
             currentDisplayName: identity.currentDisplayName,
             currentProfilePhotoAssetID: identity.currentProfilePhotoAssetID,
-            partnerDisplayName: identity.partnerDisplayName,
+            partner: identity.partnerName,
             partnerProfilePhotoAssetID: identity.partnerProfilePhotoAssetID,
             accessNotice: identity.accessNotice,
             relationshipStartedOn: milestoneViewModel.startedOn,

@@ -30,7 +30,8 @@ nonisolated struct PartnerName: Equatable, Hashable, Sendable {
     }
 
     /// The partner's own name, for things other people see, such as a shared picture. A nickname is
-    /// private to this person, so it never goes there.
+    /// private to this person, so it never goes there. The screen that gives the letter written while
+    /// waiting shows it too (`WaitingLetterGivingView`), because a nickname doesn't say who joined.
     var sharedName: String? {
         accountName
     }

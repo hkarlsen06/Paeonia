@@ -13,8 +13,9 @@ enum HomeWaitingLetterPlace {
 struct HomeWaitingLetterCard: View {
     let letter: WaitingLetterModel
     let partnerName: String
-    /// Says that the partner is here, which nothing has said yet (`WaitingLetterModel.greetsPartner`).
-    let greets: Bool
+    /// The partner's own name when nothing has said yet that they are here
+    /// (`WaitingLetterModel.greetsPartner`). The card then says it.
+    let newcomer: String?
     /// The letters Mail lists as sent.
     let sent: [Letter]
 
@@ -62,8 +63,8 @@ struct HomeWaitingLetterCard: View {
             letter.isGiving = true
         } label: {
             row(
-                title: greets ? .waitingLetterGiveJoinedTitle(partnerName) : .waitingLetterHomeTitle(partnerName),
-                message: !greets ? .waitingLetterHomeMessage
+                title: newcomer.map { .waitingLetterGiveJoinedTitle($0) } ?? .waitingLetterHomeTitle(partnerName),
+                message: newcomer == nil ? .waitingLetterHomeMessage
                     : letter.sentenceCount > 0 ? .waitingLetterGiveJoinedMessage : .waitingLetterGiveMessageUnfinished
             ) {
                 WaitingLetterEnvelope(width: min(artWidth, 100), slips: letter.sentenceCount)

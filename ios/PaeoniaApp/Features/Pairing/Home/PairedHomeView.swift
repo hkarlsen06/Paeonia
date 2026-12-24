@@ -5,7 +5,8 @@ struct PairedHomeView: View {
     var coupleID: UUID?
     let currentDisplayName: String?
     var currentProfilePhotoAssetID: UUID?
-    let partnerDisplayName: String?
+    /// Us shows `partnerDisplayName`. Only the letter's card says the name their phone shared.
+    let partner: PartnerName?
     var partnerProfilePhotoAssetID: UUID?
     /// Shown above the cards before access ends (`AccessNotice`). Nil hides it.
     var accessNotice: AccessNotice?
@@ -396,7 +397,7 @@ private struct HomeCardLayout: Equatable {
     NavigationStack {
         PairedHomeView(
             currentDisplayName: "Hjalmar",
-            partnerDisplayName: "Oda",
+            partner: PartnerName(accountName: "Oda", nickname: nil),
             relationshipStartedOn: "2026-01-08",
             locationMapState: .partnerUnknown(.notSharing),
             mapTiles: HomeMapTileStatus()

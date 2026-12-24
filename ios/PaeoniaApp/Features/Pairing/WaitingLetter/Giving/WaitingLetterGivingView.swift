@@ -5,7 +5,8 @@ import SwiftUI
 /// can still be read, changed and deleted.
 struct WaitingLetterGivingView: View {
     struct Partner: Equatable {
-        /// Nil until the partner's phone has shared it (`PairingShares`), which takes their open app.
+        /// The partner's own name, never a nickname. Nil until their phone has shared it
+        /// (`PairingShares`), which takes their open app.
         let name: String?
         let photoAssetID: UUID?
 

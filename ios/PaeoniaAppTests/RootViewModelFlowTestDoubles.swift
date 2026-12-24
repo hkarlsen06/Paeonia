@@ -21,7 +21,8 @@ extension AccessRouteResolution {
         ownerUserID: UUID,
         coupleID: UUID = UUID(),
         acceptedInvite: Bool = false,
-        firstDayFinishedAt: Date? = nil
+        firstDayFinishedAt: Date? = nil,
+        partner: PartnerName = PartnerName(accountName: "Partner", nickname: nil)
     ) -> AccessRouteResolution {
         let snapshot = AccessSyncSnapshot.testPaired(ownerUserID: ownerUserID, coupleID: coupleID)
         var relationshipState = RemoteRelationshipState(
@@ -30,7 +31,8 @@ extension AccessRouteResolution {
             memberStatus: .active,
             acceptedInvite: acceptedInvite,
             partnerUserID: snapshot.relationshipState?.partnerUserID,
-            partnerAccountName: "Partner",
+            partnerAccountName: partner.sharedName,
+            partnerNickname: partner.nickname,
             partnerProfilePhotoAssetID: nil,
             startedOn: "2026-06-24",
             endedAt: nil,
