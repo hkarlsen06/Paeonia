@@ -1,7 +1,12 @@
 import { hmacSha256Hex } from "./crypto";
 import type { ReaderCtx } from "./db";
 import { currentEncryptionEpoch, encryptionAccount, refuseEncryption } from "./encryption";
+import { newUuid } from "./ids";
 
+/**
+ * The relay holds the same number as `TICKET_TTL_MS` (relay/src/ticket.ts) to tell which tickets a
+ * revocation predates, so change both together (scripts/check-repo-rules.mjs checks it).
+ */
 const LIVE_TICKET_TTL_MS = 60_000;
 
 /**
@@ -10,7 +15,9 @@ const LIVE_TICKET_TTL_MS = 60_000;
  * room. Without a channel that is the widget canvas room. With one (`ch`), the socket
  * joins the room `<couple>:<channel>`: a game's kind (`GAME_KINDS`), `call` or `presence`. The
  * relay only accepts channels on its allowlist (`ALLOWED_CHANNELS` in relay/src/ticket.ts).
- * The ticket only has to last until the socket connects.
+ * The ticket only has to last until the socket connects, and the relay opens one socket per ticket
+ * (`admitConnect` in relay/src/room.ts). It knows a ticket by its signature, so `n` makes every
+ * ticket differ, also two signed for one room in the same millisecond.
  *
  * The ticket names the couple's current accepted epoch (`ep`), and the relay then forwards only
  * frames sealed by this user for this couple and epoch (relay/src/sealed.ts). Without such an epoch,
@@ -31,6 +38,7 @@ export async function signLiveTicket(ctx: ReaderCtx, args: {
   const claims: Record<string, unknown> = { c: args.coupleId, u: args.userId, e: expiresAt };
   if (args.channel !== undefined) claims.ch = args.channel;
   claims.ep = epochId;
+  claims.n = newUuid();
   return {
     url,
     ticket: await signClaims(secret, claims),

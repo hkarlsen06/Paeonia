@@ -533,7 +533,10 @@ describe("create_widget_live_ticket", () => {
     const [payload, signature] = result!.ticket.split(".");
     expect(signature).toBe(await hmacSha256Hex("test-relay-secret", payload));
     const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    expect(claims).toEqual({ c: couple.coupleId, u: couple.second.userId, e: Date.parse(timestamp("2026-10-10T12:01:00.000Z")), ep: couple.epoch });
+    expect(claims).toEqual({ c: couple.coupleId, u: couple.second.userId, e: Date.parse(timestamp("2026-10-10T12:01:00.000Z")), ep: couple.epoch, n: expect.any(String) });
+    // The relay opens one socket per ticket, so a second ticket for the same room is another ticket.
+    const again = await couple.second.as.mutation(api.widget.create_widget_live_ticket, { p_couple_id: couple.coupleId });
+    expect(again!.ticket).not.toBe(result!.ticket);
   });
 
   test("is refused to a couple without an accepted key epoch, so nobody gets a plaintext room", async () => {
