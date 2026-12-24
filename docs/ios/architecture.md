@@ -4,6 +4,26 @@ Organize by product feature, as `ios/PaeoniaApp/Features/` does. App-wide `Share
 
 Write UI in SwiftUI. Wrap a UIKit view only for what SwiftUI lacks, as the PencilKit canvas, MapLibre and camera previews do, and name the missing SwiftUI API in your reply.
 
+## Modules
+
+Five static libraries hold code that needs nothing from the app. The files stay in their feature folders, and `ios/Modules.xcconfig` lists which module compiles which file. A module uses only the ones named beside it, never the app.
+
+| Module | Holds | Uses |
+|---|---|---|
+| `PaeoniaGameRules` | Game rules and the games' plain values | nothing |
+| `PaeoniaDates` | Calendar days, server timestamps, milestones | nothing |
+| `PaeoniaCrypto` | End-to-end encryption | `PaeoniaDates`, `PaeoniaGameRules` |
+| `PaeoniaBackend` | The Convex client and encrypted media transfer | `PaeoniaCrypto` |
+| `PaeoniaDesign` | Colors, spacing, type, motion and plain building blocks | nothing |
+
+- A change inside a function in a module leaves every file outside it cached. A new or changed `package` declaration recompiles what uses the module, and a change in the app recompiles only the app.
+- A new file in a folder that a list covers with `*` joins that module. In the other module folders the repo check fails until you add the file to a list. Anywhere else a new file is part of the app. Put a new rule engine in the `PaeoniaGameRules` list.
+- Mark `package` only what code outside the module uses. A struct built outside needs a written `package init`.
+- You need no `import` for a module, because `ios/PaeoniaShared/ModuleImports/` imports them for everyone. A test that reaches a module's internals adds `@testable import` with that module's name.
+- App strings, app images, SwiftData models and App Intents stay in the app, because their generated symbols, stored names and metadata belong to it.
+- To add a module, copy an existing module target, give it its own file list in `ios/Modules.xcconfig`, add it to `PAEONIA_MODULE_FILES` and `PAEONIA_APP_MODULE_LINK` there, link it in the app, and export it in `App+Imports.swift`. It pays off when its files need nothing from the app and few declarations become `package`.
+- The first four modules default to `nonisolated`, since their code runs off the main actor. `PaeoniaDesign` defaults to `MainActor`, as the app does.
+
 ## One enum per lifecycle
 
 When two or more stored properties together say what stage something is in, such as `isSending` with `sendFailed`, store one enum and derive the booleans from it. Separate flags can be set or cleared on their own, so a path that forgets one leaves a combination no screen expects. Reuse these before you add one: `GameSendState`, `SyncRunLock`, `MainTabView.isModalOpen`, `ThreadChatDelivery`, `ImageLoad<Key>` and `PendingSyncFailure`. Only `finishPrivacyPurgeQuiescence` ends a privacy purge's hold. Read a `PendingSyncFailure`'s `failedWhileOnline` or `lastFailureKind`, never the text in `lastError`.
