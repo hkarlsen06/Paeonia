@@ -101,7 +101,7 @@
         }
         await environment.happen(partnerNews)
       }
-      .task { await DeveloperPartnerJoin.shared.run { await environment.partnerJoins() } }
+      .task { await DeveloperPartnerJoin.shared.run(environment.featureDependencies, environment.partnerJoins) }
       .overlay(alignment: .topTrailing) {
         if let gameFlow = environment.gameConversationFlow,
            UserDefaults.standard.bool(forKey: "paeonia-game-chat-test-events") {

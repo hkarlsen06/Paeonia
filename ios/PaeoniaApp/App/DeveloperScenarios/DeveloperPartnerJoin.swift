@@ -5,8 +5,9 @@
   /// `-paeonia-scenario-partner-joins <seconds>`. The phones agree on their keys for that long,
   /// so a short value shows the pairing as two unlocked phones on a fast network make it, and
   /// 0 goes from the invitation to the celebration. The partner joins four seconds in, or
-  /// `-paeonia-scenario-partner-joins-after <seconds>`. Add `-paeonia-scenario-pending-check` for a
-  /// typed code, whose check waits until after the celebration.
+  /// `-paeonia-scenario-partner-joins-after <seconds>`. With `letter` instead of a number they join
+  /// four seconds after a sentence went into the letter. Add `-paeonia-scenario-pending-check` for
+  /// a typed code, whose check waits until after the celebration.
   @MainActor @Observable
   final class DeveloperPartnerJoin {
     static let shared = DeveloperPartnerJoin()
@@ -14,11 +15,13 @@
       .flatMap(Double.init).map { Duration.seconds($0) }
     private(set) var isCheckingKeys = false
 
-    func run(join: () async -> Void) async {
+    func run(_ dependencies: RootFeatureDependencies, _ join: () async -> Void) async {
       guard let keyCheck else { return }
+      let letter = dependencies.waitingLetterModel
       do {
-        let wait = UserDefaults.standard.double(forKey: "paeonia-scenario-partner-joins-after")
-        try await Task.sleep(for: .seconds(wait > 0 ? wait : 4))
+        let after = UserDefaults.standard.string(forKey: "paeonia-scenario-partner-joins-after")
+        while after == "letter", letter?.sentenceCount == 0 { try await Task.sleep(for: .milliseconds(200)) }
+        try await Task.sleep(for: .seconds(after.flatMap(Double.init) ?? 4))
         isCheckingKeys = keyCheck > .zero
         try await Task.sleep(for: keyCheck)
       } catch { return }

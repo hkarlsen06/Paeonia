@@ -31,4 +31,4 @@ Signing out and deleting the account delete the file at any stage. If nobody joi
 
 ## Looking at it
 
-The scenarios are in `DeveloperScenario+WaitingLetter.swift`. The whole way runs in `local-flow-pairing` with `-paeonia-scenario-partner-joins 0` and `-paeonia-scenario-partner-joins-after <seconds>`. Add `-paeonia-scenario-reduce-motion YES` to a writing or giving scenario to see it with Reduce Motion.
+The scenarios are in `DeveloperScenario+WaitingLetter.swift`. The whole way runs in `local-flow-pairing` with `-paeonia-scenario-partner-joins 0` and `-paeonia-scenario-partner-joins-after <seconds>`, or `letter` to have the partner join once a sentence is written. Add `-paeonia-scenario-reduce-motion YES` to a writing or giving scenario to see it with Reduce Motion.
