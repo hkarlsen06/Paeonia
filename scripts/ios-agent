@@ -26,7 +26,7 @@ SIMULATORS = (
     ("Shared iPhone", "8E84ADB0-9092-4EB4-839E-71D62A350146", "simulator"),
     ("Shared iPhone 2", "79EBB58E-1108-4EEE-987D-E193CEA9EA2A", "simulator-2"),
     ("Shared iPhone 3", "4C6FDCA3-E72C-4FA1-B516-4E2CF7A3475C", "simulator-3"),
-    ("Shared iPad", "144C1A45-0CAC-4291-A7E5-5F5963677659", "simulator-ipad"),
+    ("Shared iPad", "CE66DEF0-530B-48EB-AB22-5733F4CF4BFD", "simulator-ipad"),
     ("Shared iPhone Duo", "C3FD1E40-0050-42B5-A197-37CCE415898A", "simulator-duo"),
 )
 IPHONES = 3
