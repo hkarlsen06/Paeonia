@@ -40,6 +40,8 @@ struct RelationshipTimelineView: View {
     /// The instant every day count is measured from. Refreshed when the calendar
     /// day changes so a sheet left open overnight moves to the new day.
     @State private var now = Date()
+    /// A date that moves turns the flower from where it stood.
+    @State private var flowerMemory = CountdownFlowerMemory()
     @State private var scrollPosition = ScrollPosition(
         id: RelationshipTimelineView.heroID,
         anchor: RelationshipTimelineView.focalUnitPoint
@@ -142,7 +144,8 @@ struct RelationshipTimelineView: View {
 
             if let next = upcoming.first {
                 CountdownFlower(
-                    daysLeft: next.daysRemaining, opensToday: next.date >= Calendar.current.startOfDay(for: now))
+                    daysLeft: next.daysRemaining, opensToday: next.date >= Calendar.current.startOfDay(for: now),
+                    memory: flowerMemory)
             }
 
             ForEach(Array(upcoming.enumerated()), id: \.element.id) { index, event in
