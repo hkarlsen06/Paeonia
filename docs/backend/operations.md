@@ -123,6 +123,15 @@ Cloudflare Tunnel reaches public Caddy over HTTPS on loopback. Keep both `down-s
 
 The relay also decides whether the app opens, because it runs apart from down-south. `scripts/app-status` sets a minimum build and a maintenance screen in the Worker secret `APP_STATUS`, which a deploy leaves alone.
 
+The script signs the status with the key in `~/Documents/Privat/Utviklernøkler/Secrets/Paeonia/app-status-signing-key.pem`, or in the file `PAEONIA_APP_STATUS_KEY` names. The key is on the operator's Mac only. Builds after 1.0.2 pin its public half (`SignedAppStatus`) and obey only a status it signed, so Cloudflare, and anyone who gets into the Cloudflare account, cannot write a status for them. They can keep a status from a phone, or serve an older signed one to a phone that has not obeyed a newer one. Builds up to 1.0.2 obey the unsigned copy in the same secret.
+
+- Keep a backup of the key and of `app-status-last-signed.json` beside it. A build that pins a lost key can never be told to update or wait. Only builds that ship with a new key (`scripts/app-status new-key`) can.
+- Keep a signed status to yourself until you publish it. It works on every phone that has not obeyed a newer one, whoever serves it, which is why `--dry-run` prints no signature.
+- A maintenance screen lasts 24 hours unless `--hours` says otherwise, and builds after 1.0.2 open again when the hours are over. Run the command again to keep it up. Builds up to 1.0.2 show it until `maintenance off`.
+- A setting starts from the status this Mac signed last (`app-status-last-signed.json`), and never from an older one the relay shows. When the live status is unsigned, as before the first signed one, the script stops and prints it. Add `--keep-unsigned` to sign it as printed, or run `clear` to drop it.
+- The script stops when this Mac's clock and the relay's differ by more than five minutes, because a phone refuses a status older than the last it obeyed.
+- A setting fails with a note to run `scripts/deploy-backend` when the deployed relay is too old to pass the signed status on.
+
 ### PostHog
 
 Usage statistics are in EU project 309819, and `hog` on this Mac is logged in to it. Run HogQL with `hog query run "..."`. With `hog api call`, `project-settings-update` and `cdp-functions-partial-update` need `--confirm`, and project updates need `"id":"309819"`. The encrypted app disables automatic crash capture locally and clears queued reports from older builds before the SDK starts. With permission it still sends specific error codes and stack frames. Older builds can use the crash handler if `autocapture_exceptions_opt_in` is on.
