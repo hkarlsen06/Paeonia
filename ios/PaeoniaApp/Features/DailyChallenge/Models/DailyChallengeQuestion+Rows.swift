@@ -45,6 +45,10 @@ extension DailyChallengeQuestion {
         locale: Locale
     ) {
         let options = row.options(for: locale)
+        // The row only names an answer. Who wrote it was checked when it was opened
+        // (`DailyProtection`), so an answer never fills the other person's place.
+        let ownAnswer = row.ownAnswerID.flatMap { detailsByAnswerID[$0] }.flatMap { $0.isOwnAnswer ? $0 : nil }
+        let partnerAnswer = row.partnerAnswerID.flatMap { detailsByAnswerID[$0] }.flatMap { $0.isOwnAnswer ? nil : $0 }
         self.init(
             id: row.instanceID,
             coupleDayID: row.coupleDayID,
@@ -63,8 +67,8 @@ extension DailyChallengeQuestion {
             ownAnswer: row.ownAnswerSummary,
             partnerAnswer: row.partnerAnswerSummary,
             canViewPartnerAnswer: row.canViewPartnerAnswer,
-            ownAnswerDetail: row.ownAnswerID.flatMap { detailsByAnswerID[$0] }?.labelingPick(with: options),
-            partnerAnswerDetail: row.partnerAnswerID.flatMap { detailsByAnswerID[$0] }?.labelingPick(with: options),
+            ownAnswerDetail: ownAnswer?.labelingPick(with: options),
+            partnerAnswerDetail: partnerAnswer?.labelingPick(with: options),
             isCurrentDay: row.isCurrentDay,
             partnerAnswerSeenAt: row.partnerAnswerSeenAt,
             ownAnswerSeenByPartnerAt: row.ownAnswerSeenByPartnerAt,

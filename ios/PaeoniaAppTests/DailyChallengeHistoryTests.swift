@@ -38,6 +38,28 @@ struct DailyChallengeHistoryTests {
         )
     }
 
+    /// Nothing signs which answer a row puts where. Who wrote an answer is checked when it opens.
+    @Test func anAnswerNeverFillsTheOtherPersonsPlace() {
+        let mine = UUID()
+        let theirs = UUID()
+        let details = [
+            dailyAnswerDetail(answerID: mine, isOwnAnswer: true, textBody: "Mine"),
+            dailyAnswerDetail(
+                answerUserID: TestDailyChallengeIDs.partnerUser, answerID: theirs, isOwnAnswer: false,
+                textBody: "Theirs"
+            ),
+        ]
+        let questions = historyQuestions([
+            dailyQuestionRow(ownAnswerID: theirs, partnerAnswerID: mine, canViewPartnerAnswer: true),
+            dailyQuestionRow(ownAnswerID: mine, partnerAnswerID: theirs, canViewPartnerAnswer: true),
+        ], details: details)
+
+        #expect(questions[0].ownAnswerDetail == nil)
+        #expect(questions[0].partnerAnswerDetail == nil)
+        #expect(questions[1].ownAnswerDetail?.textBody == "Mine")
+        #expect(questions[1].partnerAnswerDetail?.textBody == "Theirs")
+    }
+
     @Test func groupsByLocalDateNewestFirst() {
         let questions = historyQuestions([
             answeredOwnRow(localDate: Self.day1, answeredAt: answerInstant(on: Self.day1)),

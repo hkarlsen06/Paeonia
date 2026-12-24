@@ -70,10 +70,17 @@ nonisolated struct LiveMailGateway: MailGateway {
     }
 
     func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage {
-        try await client.query(
+        let page: MailPage = try await client.query(
             "letters:get_older_letters",
             args: OlderLettersRequest(list: list, before: before, limit: limit)
         )
+        // The reader that opens the page cannot see which list was asked for. A letter
+        // belongs under Sent only when this person signed it.
+        let author = try client.encryption.requireIdentity().userID
+        guard page.letters.allSatisfy({ ($0.authorUserID == author) == (list == .sent) }) else {
+            throw ContentProtectionError.wrongContext
+        }
+        return page
     }
 
     func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions {
