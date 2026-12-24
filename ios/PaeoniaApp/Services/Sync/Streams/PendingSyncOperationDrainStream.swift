@@ -58,6 +58,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
     private let beginBackgroundTime: BeginBackgroundTime
     private let access: PendingSyncAccess?
     private let receiptLookup: OperationReceiptLookup?
+    private let reloadWidgets: @Sendable (SyncPendingOperationKind?) -> Void
 
     nonisolated init(
         handlers: [any PendingSyncOperationHandling],
@@ -73,7 +74,9 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         beginBackgroundTime: @escaping BeginBackgroundTime = { @MainActor in
             let token = BackgroundTaskToken(name: "Send saved changes")
             return { @MainActor in token.end() }
-        }
+        },
+        reloadWidgets: @escaping @Sendable (SyncPendingOperationKind?) -> Void = LockScreenWidgetReloader
+            .reloadIfNotActive(after:)
     ) {
         self.handlers = Dictionary(uniqueKeysWithValues: handlers.map { ($0.operationKind, $0) })
         self.access = access
@@ -83,6 +86,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         self.operationTimeout = operationTimeout
         self.foregroundStint = foregroundStint
         self.beginBackgroundTime = beginBackgroundTime
+        self.reloadWidgets = reloadWidgets
     }
 
     nonisolated func scope(for _: SyncSession) -> SyncStreamScope? {
@@ -331,9 +335,7 @@ nonisolated extension PendingSyncOperationDrainStream {
             try await store.markSucceeded(clientOperationID: operation.operation.id, at: Date())
             await handler.didRecordSuccess(of: operation)
             // The server has the change, so the Lock Screen widgets can fetch it.
-            if operation.operationKind?.changesLockScreenWidgets == true {
-                LockScreenWidgetReloader.reloadIfNotActive()
-            }
+            reloadWidgets(operation.operationKind)
         case let .retry(nextRetryAt):
             try await recordRetryOrTerminalFailure(
                 operation: operation,
@@ -349,6 +351,8 @@ nonisolated extension PendingSyncOperationDrainStream {
                 errorDescription: errorDescription,
                 at: Date()
             )
+            // The widgets show a change that waits, so a refused one must leave them.
+            reloadWidgets(operation.operationKind)
         }
     }
 }

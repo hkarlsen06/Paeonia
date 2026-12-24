@@ -27,9 +27,10 @@ nonisolated enum LockScreenWidgetReloader {
         }
     }
 
-    /// For a write the server accepted. While the app is open the reload as it
-    /// leaves covers it, so this only reloads when the app is not in front.
-    static func reloadIfNotActive() {
+    /// For a write the server accepted or refused for good. While the app is open the reload
+    /// as it leaves covers it, so this only reloads when the app is not in front.
+    static func reloadIfNotActive(after kind: SyncPendingOperationKind?) {
+        guard kind?.changesLockScreenWidgets == true else { return }
         Task { @MainActor in
             guard UIApplication.shared.applicationState != .active else { return }
             reload()

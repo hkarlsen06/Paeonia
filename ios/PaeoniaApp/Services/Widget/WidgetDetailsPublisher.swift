@@ -22,7 +22,7 @@ actor WidgetDetailsPublisher {
         guard let relationship = try? await access.load(ownerUserID: identity.userID)?.relationshipState,
               relationship.coupleID == coupleID, relationship.partnerUserID == identity.partnerID else { return }
         let queue = SwiftDataPendingSyncOperationRepository(container: store)
-        let (dates, visits) = await Self.lists(ownerUserID: identity.userID, waiting: queue)
+        let (dates, visits) = await Self.lists(for: identity, waiting: queue)
         let visibility = try? await SwiftDataLocationVisibilityRepository(container: store)
             .load(ownerUserID: identity.userID, coupleID: coupleID)
         let own = try? await SwiftDataOwnLocationSnapshotRepository(container: store)
@@ -131,15 +131,18 @@ extension WidgetDetailsPublisher {
     /// The couple's lists as the app shows them: what the server last sent, with this person's changes that
     /// wait to be sent. Nil is a list this phone has not read.
     nonisolated static func lists(
-        ownerUserID: UUID, dates: FileCoupleDatesCache = .shared, visits: FileVisitsCache = .shared,
+        for identity: EncryptionIdentity, dates: FileCoupleDatesCache = .shared, visits: FileVisitsCache = .shared,
         waiting queue: any PendingSyncOperationPersisting
     ) async -> (dates: CoupleDates?, visits: CoupleVisits?) {
+        let ownerUserID = identity.userID
         func waiting(_ kinds: [SyncPendingOperationKind]) async -> [PendingSyncOperationSnapshot] {
             var found: [PendingSyncOperationSnapshot] = []
             for kind in kinds {
                 found += await (try? queue.inFlightOperations(ownerUserID: ownerUserID, kind: kind)) ?? []
             }
-            return found.sorted { $0.operation.clientSequence < $1.operation.clientSequence }
+            // Without a connection the queue also returns what this person made for a former partner.
+            return found.filter { $0.isVisible(to: identity) }
+                .sorted { $0.operation.clientSequence < $1.operation.clientSequence }
         }
         // The queue first. A change that is sent meanwhile is then in the list too, and twice does no harm.
         let dateWrites = await waiting(CoupleDatesWrite.operationKinds).compactMap(CoupleDatesWrite.init)

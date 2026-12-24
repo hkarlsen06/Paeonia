@@ -121,9 +121,13 @@ struct WidgetDetailsPublisherTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let dates = FileCoupleDatesCache(directoryURL: folder.appending(path: "dates"))
         let visits = FileVisitsCache(directoryURL: folder.appending(path: "visits"))
-        let queue = InMemoryPendingSyncOperationRepository()
+        let store = try PaeoniaLocalStore(inMemory: true).container
+        // The app started without a connection. The queue then knows the couple only from what the phone saved.
+        try await SwiftDataAccessSyncSnapshotRepository(container: store, profilePhotoCache: nil)
+            .save(.testPaired(ownerUserID: owner, coupleID: couple))
+        let queue = SwiftDataPendingSyncOperationRepository(container: store)
         func lists() async -> (dates: CoupleDates?, visits: CoupleVisits?) {
-            await WidgetDetailsPublisher.lists(ownerUserID: owner, dates: dates, visits: visits, waiting: queue)
+            await WidgetDetailsPublisher.lists(for: identity, dates: dates, visits: visits, waiting: queue)
         }
         let operations = DeveloperScenarioOperationProvider()
         let model = CoupleDatesViewModel(cache: dates, pendingOperationStore: queue, operationProvider: operations)
