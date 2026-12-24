@@ -26,7 +26,9 @@ While the couple is paired, `inviterTask` keeps the invite screen up without sho
 
 ## A sentence that isn't in the envelope
 
-The partner can join while a sentence is still on the paper, finished or not. Give deletes it, so the give screen says that it isn't in the envelope, and the button under that line reads "Read and add it". It opens the reading sheet, where one tap puts the sentence in. If it's the only sentence, there is no Give, and the button opens the paper instead.
+The partner can join while a sentence is still on the paper, finished or not. Give deletes it, so the give screen says that it isn't in the envelope, and then "Tap the letter to add it". The envelope opens the reading sheet, where one tap puts the sentence in. If it's the only sentence, there is no Give, and the button and the envelope open the paper instead.
+
+Reading the letter first is a choice. "Tap it to read it" is small print under the envelope and not a button, because a button there looked like a step before Give. With VoiceOver the envelope is the button, called "Read your letter".
 
 ## From the celebration to Us
 

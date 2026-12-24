@@ -181,10 +181,8 @@ struct WaitingLetterGivingView: View {
 
     private var envelope: some View {
         let width = min(envelopeWidth, 260)
-        return VStack(spacing: PaeoniaSpacing.space12) {
-            Button {
-                isReading = true
-            } label: {
+        return VStack(spacing: PaeoniaSpacing.space8) {
+            Button(action: openLetter) {
                 ZStack {
                     WaitingLetterEnvelope(width: width, slips: slips, pose: pose)
                         // With Reduce Motion the sealed envelope fades in, and no flap turns.
@@ -199,44 +197,48 @@ struct WaitingLetterGivingView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.paeoniaPressableCard)
-            .allowsHitTesting(given == nil && hasSentences)
-            // The button under it says the same in words.
-            .accessibilityHidden(true)
+            .allowsHitTesting(given == nil)
+            .accessibilityLabel(Text(.waitingLetterWriteRead))
+            .accessibilityIdentifier("waitingLetter.give.read")
+            // Without a sentence in it, the big button leads to the paper.
+            .accessibilityHidden(true, isEnabled: given != nil || !hasSentences)
 
             if hasSentences {
                 underEnvelope
                     .opacity(given == nil ? 1 : 0)
+                    .allowsHitTesting(given == nil)
                     .accessibilityHidden(true, isEnabled: given != nil)
             }
         }
     }
 
-    /// A sentence that never went into the envelope may well be finished. The line about it comes
-    /// first, and the button under it leads to where it can be taken along.
+    private func openLetter() {
+        if hasSentences { isReading = true } else { isFinishing = true }
+    }
+
+    /// Small print that belongs to the envelope, since a button here would look like a step on the way
+    /// to Give. A sentence that never went into the envelope may well be finished, so the line about
+    /// it comes first.
     private var underEnvelope: some View {
-        VStack(spacing: PaeoniaSpacing.space4) {
+        VStack(spacing: 0) {
             if letter.unfinished.isStarted {
                 Text(.waitingLetterGiveUnfinished)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("waitingLetter.give.unfinished")
             }
 
-            Button {
-                isReading = true
-            } label: {
-                Text(readTitle)
+            Button(action: openLetter) {
+                Text(letter.unfinished.isStarted ? .waitingLetterGiveAddHint : .waitingLetterGiveReadHint)
+                    .padding(.bottom, PaeoniaSpacing.space12)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-            .accessibilityIdentifier("waitingLetter.give.read")
+            .buttonStyle(.plain)
+            // VoiceOver has the envelope to open, and only hears how to save that sentence.
+            .accessibilityHidden(true, isEnabled: !letter.unfinished.isStarted)
         }
-    }
-
-    private var readTitle: LocalizedStringResource {
-        if letter.unfinished.isStarted { return .waitingLetterGiveReadAndAdd }
-        return canSeeWhoJoined ? .waitingLetterGiveRead : .waitingLetterWriteRead
+        .font(PaeoniaTypography.caption)
+        .foregroundStyle(.paeoniaTextSecondary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

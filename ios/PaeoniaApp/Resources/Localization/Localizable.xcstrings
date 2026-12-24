@@ -68950,6 +68950,24 @@
         }
       }
     },
+    "waitingLetter.give.addHint" : {
+      "comment" : "Small print under the same drawing, right after waitingLetter.give.unfinished. 'It' is the last sentence. The letter opens, and another button there puts the sentence in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the letter to add it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på brevet for å ta den med"
+          }
+        }
+      }
+    },
     "waitingLetter.give.button" : {
       "comment" : "Main button. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -69130,38 +69148,20 @@
         }
       }
     },
-    "waitingLetter.give.read" : {
-      "comment" : "Button that opens the letter before it is given.",
+    "waitingLetter.give.readHint" : {
+      "comment" : "Small print under a drawing of the envelope with the letter in it. A tap on the drawing opens the letter. Reading is a choice, so it must not sound like a step before giving the letter.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read it first"
+            "value" : "Tap it to read it"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les det først"
-          }
-        }
-      }
-    },
-    "waitingLetter.give.readAndAdd" : {
-      "comment" : "Button under waitingLetter.give.unfinished. 'It' is the last sentence. Opens the letter, where another button puts that sentence in.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Read and add it"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les og ta den med"
+            "value" : "Trykk på brevet for å lese det"
           }
         }
       }
@@ -69185,7 +69185,7 @@
       }
     },
     "waitingLetter.give.unfinished" : {
-      "comment" : "A line under the envelope when the last sentence was written, or only started, and never put in the envelope. The button under it is waitingLetter.give.readAndAdd.",
+      "comment" : "A line under the envelope when the last sentence was written, or only started, and never put in the envelope. waitingLetter.give.addHint follows it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
