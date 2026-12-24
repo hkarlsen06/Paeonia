@@ -81,8 +81,8 @@ struct HomeWidgetActionPill: View {
     }
 }
 
-/// The state with nothing to show yet: signed out, not paired, or the person has
-/// not added the date yet. It names the widget and says what to do. It never
+/// The state with nothing to show: signed out, not paired, no date added yet, or
+/// nothing from the app that still counts. It names the widget and says what to do. It never
 /// shows numbers or text from the couple.
 struct HomeWidgetUnavailableView: View {
     @Environment(\.widgetFamily) private var family
@@ -90,16 +90,27 @@ struct HomeWidgetUnavailableView: View {
     let symbol: String
     let title: LocalizedStringResource
     let message: LocalizedStringResource
+    /// Takes over when the text is too large for all of `message`.
+    var shortMessage: LocalizedStringResource?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HomeWidgetHeader(symbol: symbol, title: Text(title))
             Spacer(minLength: 0)
-            Text(message)
-                .font(family == .systemSmall ? .callout.weight(.semibold) : .title3.weight(.semibold))
-                .foregroundStyle(.paeoniaWidgetTextPrimary)
-                .lineLimit(4)
-                .minimumScaleFactor(0.85)
+            Group {
+                if let shortMessage {
+                    ViewThatFits(in: .vertical) {
+                        Text(message)
+                        Text(shortMessage).lineLimit(4).minimumScaleFactor(0.85)
+                    }
+                    // Before the spacer, so the long text gets all the height there is.
+                    .layoutPriority(1)
+                } else {
+                    Text(message).lineLimit(4).minimumScaleFactor(0.85)
+                }
+            }
+            .font(family == .systemSmall ? .callout.weight(.semibold) : .title3.weight(.semibold))
+            .foregroundStyle(.paeoniaWidgetTextPrimary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottomTrailing) {

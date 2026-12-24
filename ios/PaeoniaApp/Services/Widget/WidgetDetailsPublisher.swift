@@ -21,8 +21,8 @@ actor WidgetDetailsPublisher {
         let access = SwiftDataAccessSyncSnapshotRepository(container: store)
         guard let relationship = try? await access.load(ownerUserID: identity.userID)?.relationshipState,
               relationship.coupleID == coupleID, relationship.partnerUserID == identity.partnerID else { return }
-        let dates = await FileCoupleDatesCache.shared.dates(ownerUserID: identity.userID)
-        let visits = await FileVisitsCache.shared.state(ownerUserID: identity.userID).visits
+        let dates = await FileCoupleDatesCache.shared.savedDates(ownerUserID: identity.userID)
+        let visits = await FileVisitsCache.shared.savedState(ownerUserID: identity.userID)?.visits
         let visibility = try? await SwiftDataLocationVisibilityRepository(container: store)
             .load(ownerUserID: identity.userID, coupleID: coupleID)
         let own = try? await SwiftDataOwnLocationSnapshotRepository(container: store)
@@ -30,11 +30,17 @@ actor WidgetDetailsPublisher {
         guard generation == ticket, !Task.isCancelled else { return }
         let now = Date()
         let old = previous(in: container, identity: identity)
-        let calendar = Self.project(dates: dates, visits: visits, identity: identity, old: old?.dates, now: now)
+        let calendar = Self.project(
+            dates: dates ?? CoupleDates(), visits: visits ?? CoupleVisits(),
+            identity: identity, old: old?.dates, now: now
+        )
         var details = WidgetPrivateDetails(
             ownerID: identity.userID, coupleID: coupleID, epochID: epoch, updatedAt: now,
             startedOn: relationship.startedOn.flatMap(Self.day), dates: calendar,
-            battery: old?.battery
+            battery: old?.battery,
+            knowsDates: Self.knowsDates(dates, visits: visits, shown: calendar),
+            isLocationOff: visibility.map { !($0.viewerSharingEnabled && $0.partnerSharingEnabled) },
+            isBatteryOff: old?.isBatteryOff
         )
         if let visibility, Self.permitsLocation(visibility, identity: identity, now: now) {
             details.distance = Self.distance(visibility, own: own)
@@ -51,21 +57,12 @@ actor WidgetDetailsPublisher {
               let container = PaeoniaAppGroup.containerURL else { return }
         let token = privacy.token(ownerUserID: identity.userID)
         let old = previous(in: container, identity: identity)
-        var details = old ?? WidgetPrivateDetails(
+        // Without a file from `refresh` the couple's dates are unknown, not none, so `knowsDates` stays nil.
+        let empty = WidgetPrivateDetails(
             ownerID: identity.userID, coupleID: coupleID, epochID: epoch,
             updatedAt: .now, dates: .init(countdowns: [], birthdays: [])
         )
-        details.battery = status?.battery
-        if let status, status.weatherFixID != nil {
-            details.timeZoneID = status.partnerTimeZoneID
-            details.weather = status.weather
-            details.locationUpdatedAt = .now
-        } else {
-            details.timeZoneID = nil
-            details.weather = nil
-            details.distance = nil
-            details.locationUpdatedAt = nil
-        }
+        let details = Self.applying(status, to: old ?? empty, now: .now)
         if old != details {
             publish(details, identity: identity, token: token, container: container)
         }
@@ -110,6 +107,36 @@ actor WidgetDetailsPublisher {
 }
 
 extension WidgetDetailsPublisher {
+    /// Whether an empty `shown` means the couple has added nothing. The phone can't tell before it has
+    /// read both lists, or when it can't open a countdown.
+    nonisolated static func knowsDates(
+        _ dates: CoupleDates?, visits: CoupleVisits?, shown: LockScreenSnapshot.Dates
+    ) -> Bool {
+        guard let dates, visits != nil else { return false }
+        return !shown.isEmpty || !dates.countdowns.contains { $0.unreadable == true }
+    }
+
+    /// The partner's battery, and what their phone says about where they are. Nil after a failed answer.
+    nonisolated static func applying(
+        _ status: PartnerStatusReading?, to old: WidgetPrivateDetails, now: Date
+    ) -> WidgetPrivateDetails {
+        var details = old
+        details.battery = status?.battery
+        details.isBatteryOff = status.map { $0.battery == nil }
+        if let status, status.weatherFixID != nil {
+            details.timeZoneID = status.partnerTimeZoneID
+            details.weather = status.weather
+            details.locationUpdatedAt = now
+            details.isLocationOff = false
+        } else {
+            details.timeZoneID = nil
+            details.weather = nil
+            details.distance = nil
+            details.locationUpdatedAt = nil
+        }
+        return details
+    }
+
     nonisolated static func permitsLocation(
         _ visibility: LocationVisibilitySnapshot, identity: EncryptionIdentity, now: Date
     ) -> Bool {

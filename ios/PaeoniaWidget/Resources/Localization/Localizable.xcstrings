@@ -670,6 +670,24 @@
         }
       }
     },
+    "widget.home.countdown.openToSee" : {
+      "comment" : "Countdown widget when it no longer has the couple's dates, about a day after Paeonia was last open. Tapping opens Paeonia, which brings them back. 'Your' is both of you.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia to see your countdown"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia for å se nedtellingen"
+          }
+        }
+      }
+    },
     "widget.home.countdown.unit" : {
       "comment" : "Small label under the big number in the countdown widget. The number is the days left, two or more.",
       "extractionState" : "manual",
@@ -720,6 +738,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neste: dag %lld"
+          }
+        }
+      }
+    },
+    "widget.home.daysTogether.openToSee" : {
+      "comment" : "Days together widget when it no longer has the couple's start date, about a day after Paeonia was last open. Tapping opens Paeonia, which brings it back. 'Your' is both of you.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Paeonia to see your days together"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne Paeonia for å se dagene deres"
           }
         }
       }
@@ -1460,6 +1496,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sammen"
+          }
+        }
+      }
+    },
+    "widget.lockScreen.distance.tooOld" : {
+      "comment" : "Distance widget when the last distance is too old to show, although both share their location. One line on the Lock Screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance not updated"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avstanden er ikke oppdatert"
           }
         }
       }

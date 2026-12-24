@@ -72,4 +72,75 @@ struct WidgetDetailsPublisherTests {
         #expect(again.countdowns.first?.createdAt == now)
         #expect(again.visits.first?.createdAt == now)
     }
+
+    @Test func aListThisPhoneCouldNotReadIsNotAnEmptyList() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let none = LockScreenSnapshot.Dates(countdowns: [], birthdays: [])
+        func knows() async -> Bool {
+            // A new cache each time, as after a launch, so it reads the files.
+            let dates = await FileCoupleDatesCache(directoryURL: folder.appending(path: "dates"))
+                .savedDates(ownerUserID: owner)
+            let visits = await FileVisitsCache(directoryURL: folder.appending(path: "visits"))
+                .savedState(ownerUserID: owner)?.visits
+            return WidgetDetailsPublisher.knowsDates(dates, visits: visits, shown: none)
+        }
+        #expect(await !knows())
+        await FileCoupleDatesCache(directoryURL: folder.appending(path: "dates"))
+            .save(CoupleDates(), ownerUserID: owner)
+        #expect(await !knows())
+        await FileVisitsCache(directoryURL: folder.appending(path: "visits")).save(CoupleVisits(), ownerUserID: owner)
+        #expect(await knows())
+        let file = try #require(FileManager.default.contentsOfDirectory(
+            at: folder.appending(path: "dates"), includingPropertiesForKeys: nil
+        ).first)
+        try Data("damaged".utf8).write(to: file)
+        #expect(await !knows())
+    }
+
+    @Test func aCountdownThisPhoneCannotOpenIsNotAnEmptyList() {
+        var dates = CoupleDates()
+        dates.countdowns = [.init(id: UUID(), title: "", targetDate: "2028-02-29", unreadable: true)]
+        let shown = WidgetDetailsPublisher.project(
+            dates: dates, visits: CoupleVisits(), identity: identity, old: nil, now: Date()
+        )
+        #expect(shown.isEmpty)
+        #expect(!WidgetDetailsPublisher.knowsDates(dates, visits: CoupleVisits(), shown: shown))
+    }
+
+    @Test func aBatteryUpdateSaysNothingAboutTheDates() {
+        let now = Date()
+        let empty = WidgetPrivateDetails(
+            ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now.addingTimeInterval(-60),
+            dates: .init(countdowns: [], birthdays: [])
+        )
+        let first = WidgetDetailsPublisher.applying(reading(now, sharesLocation: false), to: empty, now: now)
+        #expect(first.battery?.level == 40)
+        #expect(first.updatedAt == empty.updatedAt)
+        #expect(first.knowsDates == nil)
+        #expect(first.isLocationOff == nil)
+        var known = empty
+        known.knowsDates = true
+        known.isLocationOff = true
+        let next = WidgetDetailsPublisher.applying(reading(now, sharesLocation: true), to: known, now: now)
+        #expect(next.updatedAt == empty.updatedAt)
+        #expect(next.knowsDates == true)
+        #expect(next.isLocationOff == false)
+        #expect(next.isBatteryOff == false)
+
+        // Losing the connection clears the battery, and says nothing about whether the partner shares it.
+        let failed = WidgetDetailsPublisher.applying(nil, to: next, now: now)
+        #expect(failed.battery == nil)
+        #expect(failed.isBatteryOff == nil)
+        var off = reading(now, sharesLocation: false)
+        off.battery = nil
+        #expect(WidgetDetailsPublisher.applying(off, to: next, now: now).isBatteryOff == true)
+    }
+
+    private func reading(_ now: Date, sharesLocation: Bool) -> PartnerStatusReading {
+        PartnerStatusReading(
+            sharesBattery: true, battery: .init(level: 40, charging: false, reportedAt: now), weather: nil,
+            partnerTimeZoneID: nil, weatherFixID: sharesLocation ? UUID() : nil
+        )
+    }
 }

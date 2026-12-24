@@ -25,11 +25,19 @@ struct DaysTogetherHomeView: View {
                 content(model)
                     .accessibilityElement(children: .combine)
                     .widgetURL(LockScreenURL.dates)
-            } else {
+            } else if entry.snapshot?.knowsDates == true {
                 HomeWidgetUnavailableView(
                     symbol: "heart.fill",
                     title: .widgetLockScreenDaysTogetherName,
                     message: .widgetHomeDaysTogetherSetDate
+                )
+                .widgetURL(LockScreenURL.dates)
+            } else {
+                HomeWidgetUnavailableView(
+                    symbol: "heart.fill",
+                    title: .widgetLockScreenDaysTogetherName,
+                    message: .widgetHomeDaysTogetherOpenToSee,
+                    shortMessage: .widgetPlaceholderAction
                 )
                 .widgetURL(LockScreenURL.dates)
             }

@@ -106,6 +106,12 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
     /// Deadlines from the local projection, never encoded into the shared server cache.
     var privateDetailsExpireAt: Date?
     var locationExpiresAt: Date?
+    /// What the local projection knows, never encoded either. False also when it is missing or too old.
+    /// While `knowsDates` is false, empty `dates` or `startedOn` can belong to a couple who has added them,
+    /// so a widget asks to open Paeonia and never to add a date.
+    var knowsDates = false
+    var isLocationOff = false
+    var isBatteryOff = false
 
     /// The partner's clock. It has no name: the widgets call the partner they, them and their.
     struct Partner: Codable, Equatable, Sendable {
@@ -123,6 +129,8 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
         var birthdays: [Birthday]
         /// The visits that are not over. The widgets count down to the first day of the next one.
         var visits: [DatedVisit] = []
+
+        var isEmpty: Bool { countdowns.isEmpty && birthdays.isEmpty && visits.isEmpty }
     }
 
     struct DatedVisit: Codable, Equatable, Identifiable, Sendable {

@@ -8,7 +8,7 @@ struct DistanceLockScreenView: View {
     let entry: LockScreenEntry
 
     private var distance: LockScreenDistance {
-        LockScreenDistance(entry.snapshot?.distance)
+        entry.snapshot?.distanceStatus ?? .tooOld
     }
 
     var body: some View {
@@ -26,6 +26,8 @@ struct DistanceLockScreenView: View {
         switch distance {
         case .unavailable:
             Label { Text(.widgetLockScreenDistanceTurnOn) } icon: { Image(systemName: "mappin.and.ellipse") }
+        case .tooOld:
+            Label { Text(.widgetLockScreenDistanceTooOld) } icon: { Image(systemName: "mappin.and.ellipse") }
         case .together:
             Label { Text(.widgetLockScreenDistanceTogether) } icon: { Image(systemName: "heart.fill") }
         case let .apart(meters):
@@ -42,11 +44,13 @@ struct DistanceLockScreenView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 switch distance {
-                case .unavailable:
+                case .unavailable, .tooOld:
                     Image(systemName: "mappin.and.ellipse").font(.system(size: 12)).accessibilityHidden(true)
                     Text(verbatim: "–")
                         .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .accessibilityLabel(Text(.widgetLockScreenDistanceTurnOn))
+                        .accessibilityLabel(Text(distance == .tooOld
+                            ? .widgetLockScreenDistanceTooOld
+                            : .widgetLockScreenDistanceTurnOn))
                 case .together:
                     Image(systemName: "heart.fill").font(.system(size: 14)).accessibilityHidden(true)
                     Text(.widgetLockScreenDistanceTogether)

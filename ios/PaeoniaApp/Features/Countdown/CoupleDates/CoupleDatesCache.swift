@@ -60,6 +60,11 @@ actor FileCoupleDatesCache: CoupleDatesCaching {
     }
 
     func dates(ownerUserID: UUID) -> CoupleDates {
+        savedDates(ownerUserID: ownerUserID) ?? CoupleDates()
+    }
+
+    /// Nil when this phone has no list from the server or can't read it, so nobody takes that for an empty one.
+    func savedDates(ownerUserID: UUID) -> CoupleDates? {
         syncCacheVersion()
         if let cached = cachedDates[ownerUserID] {
             return cached
@@ -69,9 +74,7 @@ actor FileCoupleDatesCache: CoupleDatesCaching {
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
-            let empty = CoupleDates()
-            cachedDates[ownerUserID] = empty
-            return empty
+            return nil
         }
         cachedDates[ownerUserID] = envelope.dates
         return envelope.dates

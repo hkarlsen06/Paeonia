@@ -120,6 +120,11 @@ actor FileVisitsCache: VisitsCaching {
     }
 
     func state(ownerUserID: UUID) -> VisitsLocalState {
+        savedState(ownerUserID: ownerUserID) ?? VisitsLocalState()
+    }
+
+    /// Nil when this phone has nothing saved or can't read it, so nobody takes that for an empty list.
+    func savedState(ownerUserID: UUID) -> VisitsLocalState? {
         syncCacheVersion()
         if let cached = cachedStates[ownerUserID] {
             return cached
@@ -129,9 +134,7 @@ actor FileVisitsCache: VisitsCaching {
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
-            let empty = VisitsLocalState()
-            cachedStates[ownerUserID] = empty
-            return empty
+            return nil
         }
         cachedStates[ownerUserID] = envelope.state
         return envelope.state

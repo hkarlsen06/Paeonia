@@ -75,7 +75,7 @@ struct RightNowHomeView: View {
 
     @ViewBuilder
     private func weather(_ snapshot: LockScreenSnapshot) -> some View {
-        switch LockScreenWeather(snapshot.weather, now: entry.date) {
+        switch snapshot.weatherStatus(at: entry.date) {
         case let .current(temperature, symbol, _):
             value(LockScreenWeather.temperatureText(celsius: temperature, locale: .current), symbol: symbol)
         case .tooOld:
@@ -98,7 +98,7 @@ struct RightNowHomeView: View {
 
     @ViewBuilder
     private func battery(_ snapshot: LockScreenSnapshot) -> some View {
-        switch LockScreenBattery(snapshot.battery, now: entry.date) {
+        switch snapshot.batteryStatus(at: entry.date) {
         case let .level(percent, isCharging):
             let level = LockScreenBattery.percentText(percent, locale: .current)
             value(level, symbol: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
@@ -114,13 +114,15 @@ struct RightNowHomeView: View {
 
     @ViewBuilder
     private func distance(_ snapshot: LockScreenSnapshot) -> some View {
-        switch LockScreenDistance(snapshot.distance) {
+        switch snapshot.distanceStatus {
         case .together:
             value(String(localized: .widgetLockScreenDistanceTogether), symbol: "heart.fill")
         case let .apart(meters):
             value(LockScreenDistance.text(meters: meters, locale: .current).combined, symbol: "mappin.and.ellipse")
         case .unavailable:
             missing(symbol: "mappin.and.ellipse", reason: .widgetLockScreenDistanceTurnOn)
+        case .tooOld:
+            missing(symbol: "mappin.and.ellipse", reason: .widgetLockScreenDistanceTooOld)
         }
     }
 

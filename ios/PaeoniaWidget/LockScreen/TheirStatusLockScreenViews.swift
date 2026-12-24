@@ -10,7 +10,7 @@ struct TheirBatteryLockScreenView: View {
 
     var body: some View {
         if let snapshot = entry.snapshot {
-            let battery = LockScreenBattery(snapshot.battery, now: entry.date)
+            let battery = snapshot.batteryStatus(at: entry.date)
             if family == .accessoryInline {
                 inline(battery)
             } else {
@@ -86,7 +86,7 @@ struct TheirWeatherLockScreenView: View {
                     .font(.headline)
                     .minimumScaleFactor(0.8)
                     .widgetAccentable()
-                weather(LockScreenWeather(snapshot.weather, now: entry.date))
+                weather(snapshot.weatherStatus(at: entry.date))
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -24,7 +24,8 @@ extension LockScreenSnapshot {
             battery: Battery(level: 64, charging: false, reportedAt: now),
             weather: Weather(
                 temperatureC: 21, condition: "mostlyClear", symbol: "sun.max.fill", isDaylight: true, reportedAt: now
-            )
+            ),
+            knowsDates: true
         )
     }
 

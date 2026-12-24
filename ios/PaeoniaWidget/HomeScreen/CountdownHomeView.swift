@@ -28,11 +28,19 @@ struct CountdownHomeView: View {
             content(shown)
                 .accessibilityElement(children: .combine)
                 .widgetURL(LockScreenURL.dates)
-        } else {
+        } else if entry.snapshot?.knowsDates == true {
             HomeWidgetUnavailableView(
                 symbol: "calendar.badge.plus",
                 title: .widgetHomeCountdownName,
                 message: .widgetHomeCountdownAddDate
+            )
+            .widgetURL(LockScreenURL.dates)
+        } else {
+            HomeWidgetUnavailableView(
+                symbol: "calendar",
+                title: .widgetHomeCountdownName,
+                message: .widgetHomeCountdownOpenToSee,
+                shortMessage: .widgetPlaceholderAction
             )
             .widgetURL(LockScreenURL.dates)
         }
