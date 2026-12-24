@@ -57306,19 +57306,19 @@
       }
     },
     "settings.location.pause.footer" : {
-      "comment" : "Footer under the pause row in location settings. %@ is the partner's name.",
+      "comment" : "Under the pause button in location settings. Say plainly that the partner can notice, because their screen changes during a pause. Never promise that they can't. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ isn't told you paused and only sees where you last were. You can't see where they are either. Sharing starts again by itself."
+            "value" : "%@ isn't told, but can notice. The map stops where you last were, and your weather and local time disappear. You can't see where they are either. Sharing starts again by itself."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får ikke vite at du har satt delingen på pause, og ser bare hvor du var sist. Du ser heller ikke hvor partneren din er. Delingen starter igjen av seg selv."
+            "value" : "%@ får ikke beskjed, men kan merke det. Kartet stopper der du var sist, og været og klokka hos deg blir borte. Du ser heller ikke hvor partneren din er. Delingen starter igjen av seg selv."
           }
         }
       }
