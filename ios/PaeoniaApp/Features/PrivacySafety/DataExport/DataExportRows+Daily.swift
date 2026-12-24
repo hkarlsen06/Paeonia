@@ -26,8 +26,9 @@ nonisolated extension DataExportRows {
             ("sealed_partner_choice", "selected_user_id", "daily_partner"),
             ("sealed_option_choice", "option", "daily_option")
         ]
+        // The readable names exist only in the copy. One that arrives already filled in was never sealed.
+        guard columns.allSatisfy({ row[$0.1] == nil }) else { throw DataExportServiceError.integrity }
         for (sealed, column, kind) in columns where row[sealed] != nil {
-            guard row[column] == nil else { throw DataExportServiceError.integrity }
             row[column] = row.removeValue(forKey: sealed)
             let field = try Field(kind, object, id(row, "answer_revision"), audience: .gated)
             try text(column, field, row: &row, missing: missing)
@@ -61,6 +62,8 @@ nonisolated extension DataExportRows {
     func readLetter(row: inout Row, missing: Missing) throws {
         try own(row, "author_user_id")
         guard row["template_key"] == nil else { throw DataExportServiceError.integrity }
+        // The envelope line arrives as `locked_occasion`. A readable `occasion` was never sealed.
+        guard row["occasion"] == nil else { throw DataExportServiceError.integrity }
         let item = try id(row, "id")
         if row["body"] != nil {
             let field = try Field("letter_body", item, id(row, "content_revision"), audience: .gated)

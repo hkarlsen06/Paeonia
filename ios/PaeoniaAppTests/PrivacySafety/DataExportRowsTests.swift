@@ -92,6 +92,11 @@ nonisolated struct DataExportRowsTests {
         #expect(throws: DataExportServiceError.integrity) {
             try reveal(row, table: "daily_question_answers", fixture: fixture)
         }
+        // Readable words with no sealed column are the service's, never the person's answer.
+        let planted: Row = ["id": id, "user_id": fixture.userID, "instance_id": topic, "text": fixture.marker]
+        #expect(throws: DataExportServiceError.integrity) {
+            try reveal(planted, table: "daily_question_answers", fixture: fixture)
+        }
     }
 
     @Test func letterTemplatePaddingAndFirstDayPersonalData() throws {
@@ -119,6 +124,8 @@ nonisolated struct DataExportRowsTests {
         #expect(opened["sealed_template"] == nil)
         #expect(opened["occasion"] as? String == "Open when it snows")
         #expect(opened["locked_occasion"] == nil)
+        let planted: Row = ["id": id, "author_user_id": fixture.userID, "occasion": fixture.marker]
+        #expect(throws: DataExportServiceError.integrity) { try reveal(planted, table: "letters", fixture: fixture) }
         let answer = try wire("first_day_answer", value: fixture.marker, audience: .personal)
         let draft: Row = [
             "user_id": fixture.userID, "question_version_id": id, "answer_revision": revision,
