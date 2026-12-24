@@ -5,16 +5,6 @@ package nonisolated enum EncryptedMedia {
     package static let mimeType = "application/octet-stream"
     package static let fileExtension = "bin"
 
-    package struct Upload: Sendable {
-        package let reference: EncryptedMediaReference
-        package let data: Data
-
-        package init(reference: EncryptedMediaReference, data: Data) {
-            self.reference = reference
-            self.data = data
-        }
-    }
-
     struct Descriptor: Codable {
         let version: Int
         let key: Data
@@ -27,16 +17,6 @@ package nonisolated enum EncryptedMedia {
             guard try EncryptedMediaStream.ciphertextLength(for: length) == reference.byteSize else {
                 throw ContentProtectionError.malformed
             }
-        }
-    }
-
-    package struct Plaintext: Sendable {
-        package let data: Data
-        package let metadata: EncryptedMediaMetadata
-
-        package init(data: Data, metadata: EncryptedMediaMetadata) {
-            self.data = data
-            self.metadata = metadata
         }
     }
 
@@ -289,6 +269,28 @@ package nonisolated enum EncryptedMedia {
         }
         guard offset == data.endIndex, digest.paeoniaHexString == reference.sha256 else {
             throw ContentProtectionError.malformed
+        }
+    }
+}
+
+nonisolated extension EncryptedMedia {
+    package struct Upload: Sendable {
+        package let reference: EncryptedMediaReference
+        package let data: Data
+
+        package init(reference: EncryptedMediaReference, data: Data) {
+            self.reference = reference
+            self.data = data
+        }
+    }
+
+    package struct Plaintext: Sendable {
+        package let data: Data
+        package let metadata: EncryptedMediaMetadata
+
+        package init(data: Data, metadata: EncryptedMediaMetadata) {
+            self.data = data
+            self.metadata = metadata
         }
     }
 }
