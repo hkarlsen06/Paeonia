@@ -69544,6 +69544,24 @@
         }
       }
     },
+    "waitingLetter.signOut.message" : {
+      "comment" : "Message in the sign-out confirmation for someone who has written a letter while waiting for their partner and not given it yet. Keep in line with settings.account.logoutConfirm.message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you've shared stays saved, and you can sign back in any time. The letter you've written for your partner is only on this phone, so it will be deleted. So will anything that hasn't finished sending."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt du har delt, er lagret, og du kan logge inn igjen når som helst. Brevet du har skrevet til partneren din, ligger bare på denne telefonen, så det blir slettet. Det blir også det som ikke er ferdig sendt."
+          }
+        }
+      }
+    },
     "waitingLetter.start.becauseOfYou" : {
       "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
       "extractionState" : "manual",
