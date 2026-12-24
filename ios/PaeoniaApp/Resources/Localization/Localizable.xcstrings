@@ -13645,6 +13645,24 @@
         }
       }
     },
+    "dailyChallenge.answerToSeeTheirsButton" : {
+      "comment" : "Button on the daily question card on the Us tab. The partner answered a question from an earlier day, and their answer stays locked until you answer too. The button goes to those questions. The line above it names the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer to see theirs"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar for å se svaret"
+          }
+        }
+      }
+    },
     "dailyChallenge.choice.partnerFallback" : {
       "comment" : "Fallback name for the partner in a partner-choice answer when their display name is unknown",
       "extractionState" : "manual",
@@ -14919,24 +14937,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Venter på %@"
-          }
-        }
-      }
-    },
-    "dailyChallenge.seePartnerAnswersButton" : {
-      "comment" : "Button on the daily question card that goes to the questions from earlier days the partner answered. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See %@'s answers"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se svarene til %@"
           }
         }
       }

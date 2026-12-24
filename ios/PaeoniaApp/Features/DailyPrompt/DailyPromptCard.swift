@@ -24,8 +24,7 @@ extension EnvironmentValues {
 /// flow when tapped.
 struct DailyPromptCard: View {
     let state: DailyChallengeCardState
-    /// The partner's display name, used by the "See %@'s answers" CTA so it names the
-    /// partner instead of saying "partner".
+    /// The partner's display name, so the card names the partner instead of saying "partner".
     var partnerName: String
     /// The partner's profile photo, shown on the locked partner-question rows.
     var partnerPhotoAssetID: UUID?

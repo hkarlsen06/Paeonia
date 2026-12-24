@@ -201,7 +201,7 @@ extension MainTabView {
         }
     }
 
-    /// Matches the Home card's label. "See partner's answers" goes straight to the
+    /// Matches the Home card's label. "Answer to see theirs" goes straight to the
     /// Questions tab, where earlier questions wait for the user. An answered question
     /// opens its conversation, including while it waits for the partner.
     func openDailyChallengeFromHome() {

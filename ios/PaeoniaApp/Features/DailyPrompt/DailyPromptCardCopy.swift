@@ -3,7 +3,7 @@ import Foundation
 /// The words on the daily question card, shared by the picture card and the short row.
 struct DailyPromptCardCopy {
     let state: DailyChallengeCardState
-    /// The partner's display name, used by the "See %@'s answers" button.
+    /// The partner's display name, in the title and the line under it.
     let partnerName: String
     let prefersPartnerAnswersWhenComplete: Bool
 
@@ -65,7 +65,7 @@ struct DailyPromptCardCopy {
             .dailyChallengeStartButton
         case .complete:
             if showsPartnerAnswersCTA {
-                .dailyChallengeSeePartnerAnswersButton(partnerName)
+                .dailyChallengeAnswerToSeeTheirsButton
             } else if state.completeFollowUp == .bothAnswered {
                 .dailyChallengeOpenChatButton
             } else {
