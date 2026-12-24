@@ -320,6 +320,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "Access to Paeonia that you got without paying, for example a gift or a test. Deleted one year after it ended.",
       nb: "Tilgang til Paeonia som du fikk uten å betale, for eksempel en gave eller en test. Slettes ett år etter at den tok slutt.",
     },
+    hide: ["granted_by"],
   }),
   streak_restorations: own("purchaser_user_id", "by_purchaser_user_id_restored_at", {
     group: "subscription",

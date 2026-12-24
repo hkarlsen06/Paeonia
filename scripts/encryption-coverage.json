@@ -1061,11 +1061,12 @@
     },
     "Billing": {
       "entitlement_grants": {
-        "export": "own:user_id",
+        "export": "own:user_id hide:granted_by",
         "support": ["reason", "revoked_reason?"],
+        "secret": ["granted_by"],
         "metadata": [
           "id", "user_id", "product_id?", "grant_kind:literal", "status:literal", "scope:literal",
-          "environment?:literal", "granted_by", "granted_at", "expires_at?", "revoked_at?",
+          "environment?:literal", "granted_at", "expires_at?", "revoked_at?",
           "created_at", "updated_at"
         ]
       },
