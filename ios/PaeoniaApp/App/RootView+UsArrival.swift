@@ -9,10 +9,10 @@ extension RootView {
             && !viewModel.isReunionCelebration && mayPresentProtectedContent
     }
 
-    /// Builds Us behind the settled celebration, with the things to try in place.
+    /// Builds Us behind the settled celebration, already standing where it opens.
     func prepareUs() {
         guard celebrationOpensUs, isLaunchIntroComplete, !usArrival.isActive else { return }
-        permissionPrimerCoordinator.spotlightFirstSteps()
+        spotlightFirstSteps()
         permissionPrimerCoordinator.firstStepsSpotlight?.isAwaited = false
         usArrival.prepare()
     }
@@ -43,9 +43,13 @@ extension RootView {
         }
     }
 
+    /// Us opens on the things to try. Someone who wrote their partner a letter has just met them, so
+    /// theirs opens at the top, on the partner.
     func spotlightFirstSteps() {
+        let place = waitingLetter?.isForCouple == true ? FirstStepsLanding.Place.partner : .thingsToTry
+        usArrival.landsOnCard = place == .thingsToTry
         permissionPrimerCoordinator.spotlightFirstSteps(
-            afterCheckFor: mayPresentProtectedContent ? nil : viewModel.currentActiveCoupleID
+            afterCheckFor: mayPresentProtectedContent ? nil : viewModel.currentActiveCoupleID, place: place
         )
     }
 

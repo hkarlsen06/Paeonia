@@ -47,9 +47,12 @@ final class UsArrival {
     private(set) var opensOntoCard = false
     /// A finger came down on Us while the ring opened. What is left of the plum fades at once.
     private(set) var isInterrupted = false
-    /// Us has its layout, with the things to try in view.
+    /// Us has its layout, and stands where it opens (`FirstStepsLanding.Place`).
     var tabsAreReady = false
-    /// The things to try, in the window. Nil when Us opened without them.
+    /// False when Us opens on the partner. The things to try can be out of sight then, so the ring
+    /// has no card to open onto. The root sets it with each landing.
+    var landsOnCard = true
+    /// The things to try, in the window. Nil when Us opens without them.
     var cardFrame: CGRect?
     /// The celebration leaves this right before its button's action runs.
     @ObservationIgnored var offeredLink: Link?

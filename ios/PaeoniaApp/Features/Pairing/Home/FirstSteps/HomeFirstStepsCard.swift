@@ -13,11 +13,23 @@ struct HomeIsCoveredKey: PreferenceKey {
 /// cannot revive an old request.
 @Observable
 final class FirstStepsLanding {
+    enum Place {
+        /// The things to try, in the middle of the screen, with an outline for a moment.
+        case thingsToTry
+        /// The top of Us, where the partner is. The things to try stay in their place further down.
+        case partner
+    }
+
+    let place: Place
     var isPending = true
     /// False while Us is only being made ready behind the pairing celebration. The card
     /// takes its place, and takes it again once the person is on the way.
     var isAwaited = true
     var allowsLoadingQuestion = false
+
+    init(place: Place = .thingsToTry) {
+        self.place = place
+    }
 
     // A task yield can resume before SwiftUI registers the scroll target.
     static func nextLayout() async {
@@ -112,7 +124,7 @@ struct HomeFirstStepsCard: View {
             return proxy.size.height > 0 && width > 0 && width < PaeoniaSpacing.wideLayoutMinWidth
         } action: { hasSize = $0 }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-            if arrival?.isActive == true { arrival?.cardFrame = frame }
+            if arrival?.isActive == true, arrival?.landsOnCard == true { arrival?.cardFrame = frame }
         }
         .task(id: [canPosition, landing?.isAwaited == true]) {
             // ScrollViewReader registers the target as the layout is committed.

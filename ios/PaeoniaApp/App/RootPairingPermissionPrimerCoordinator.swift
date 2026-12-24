@@ -49,11 +49,11 @@ final class RootPairingPermissionPrimerCoordinator {
     /// The presented ending also ends the first day, so Us comes next and points at the things to try.
     private(set) var endingClosesFirstDay = false
     private enum Spotlight {
-        case afterCheck(UUID)
+        case afterCheck(UUID, FirstStepsLanding.Place)
         case shown(FirstStepsLanding)
     }
     private var spotlight: Spotlight?
-    /// When Us last should point at the things to try (`HomeFirstStepsCard`).
+    /// How Us last opened at the end of onboarding (`FirstStepsLanding.Place`).
     var firstStepsSpotlight: FirstStepsLanding? {
         guard case let .shown(landing) = spotlight else { return nil }
         return landing
@@ -261,9 +261,9 @@ final class RootPairingPermissionPrimerCoordinator {
         if endingClosesFirstDay { spotlightFirstSteps() }
     }
 
-    /// Onboarding hands over to Us, which points at the things to try.
-    func spotlightFirstSteps(afterCheckFor couple: UUID? = nil) {
-        spotlight = couple.map(Spotlight.afterCheck) ?? .shown(FirstStepsLanding())
+    /// Onboarding hands over to Us, which points at the things to try or opens on the partner.
+    func spotlightFirstSteps(afterCheckFor couple: UUID? = nil, place: FirstStepsLanding.Place = .thingsToTry) {
+        spotlight = couple.map { .afterCheck($0, place) } ?? .shown(FirstStepsLanding(place: place))
     }
 
     /// The card's brief highlight starts when Us can actually open.
@@ -272,8 +272,8 @@ final class RootPairingPermissionPrimerCoordinator {
             spotlight = nil
             return
         }
-        guard case let .afterCheck(expected) = spotlight else { return }
-        spotlight = expected == couple ? .shown(FirstStepsLanding()) : nil
+        guard case let .afterCheck(expected, place) = spotlight else { return }
+        spotlight = expected == couple ? .shown(FirstStepsLanding(place: place)) : nil
     }
 
     func markPushDeclined(at date: Date = .now) {

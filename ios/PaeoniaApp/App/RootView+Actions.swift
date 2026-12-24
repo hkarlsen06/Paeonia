@@ -112,7 +112,8 @@ extension RootView {
     }
 
     /// The person who started the couple lands on Us, where onboarding ends on the things
-    /// to try, as the joiner's first day does. A reunion goes back to Us as it was.
+    /// to try, as the joiner's first day does, or on the partner after a letter
+    /// (`spotlightFirstSteps`). A reunion goes back to Us as it was.
     func dismissPairingCelebration() {
         if asksAboutWaitingLetter() { return }
         let endsOnboarding = !viewModel.celebrationLeadsToFirstDay && !viewModel.isReunionCelebration

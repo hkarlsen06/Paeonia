@@ -20,6 +20,8 @@ Someone who has sent an invitation can write their partner a letter, one unfinis
 
 Continue on the celebration opens the give screen once. After Give or Later, `openUsFromCelebration` takes the celebration down while the give screen still covers it, `UsArrival` puts Us in place, and the give screen fades. If the give screen closes for another reason, such as locked keys, the celebration is still there and goes on by itself. Links and the questions about notifications and location wait while the give screen is up.
 
+Us opens at the top then, on the partner. "Things to try" keeps its place further down, and Us doesn't scroll to it or draw the outline. This holds for every couple that begins with a letter, also after Later (`WaitingLetterModel.isForCouple`, `FirstStepsLanding.Place`). Without a letter, Us opens on the things to try. The root decides it when it builds Us behind the celebration (`prepareUs`), before the give screen is up.
+
 ## When it can't be sent
 
 The app tries for as long as it is open, at most two minutes apart. After three failures a card on Us says so. There the author can read the letter, delete it or try again. "Try again" makes a new request with the same letter id, because the server can refuse one request for good, and it stores one letter for each id. A letter that Mail lists as sent has arrived, even if the answer was lost.

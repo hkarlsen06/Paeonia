@@ -277,6 +277,13 @@ extension WaitingLetterModel {
         }
     }
 
+    /// This couple begins with a letter: it can be given, it was, or the give screen has been up
+    /// for it. Asking changes nothing, so the root can ask before the celebration is over.
+    var isForCouple: Bool {
+        coupleToGive != nil || hasAskedAfterCelebration
+            || given.map { $0.couple == circumstances.couple } == true
+    }
+
     /// The send that waits for the server, and the couple it was given to.
     var given: (send: LetterSend, couple: UUID)? {
         guard case let .given(send, couple)? = letter?.stage else { return nil }

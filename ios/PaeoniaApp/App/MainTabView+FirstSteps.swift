@@ -54,6 +54,8 @@ extension MainTabView {
 
     private enum LandingStage {
         case inactive, loading, positioning
+        /// Us opens at the top, so there is nothing to position.
+        case atTop
     }
 
     private struct LandingWait: Hashable {
@@ -64,6 +66,7 @@ extension MainTabView {
     private var landingStage: LandingStage {
         guard firstStepsLanding?.isPending == true, isHomeLayoutSettled,
               !isWaitingForPassThrough else { return .inactive }
+        guard firstStepsLanding?.place != .partner else { return .atTop }
         guard firstSteps != nil else { return .loading }
         if dailyChallengeViewModel.homeCardState.kind == .loading,
            firstStepsLanding?.allowsLoadingQuestion != true { return .loading }
@@ -75,7 +78,7 @@ extension MainTabView {
     private func finishMissingLanding() async {
         let stage = landingStage
         guard stage != .inactive, let landing = firstStepsLanding, landing.isAwaited else { return }
-        guard selection.wrappedValue == .us, firstStepsModel.progress?.isClosed != true else {
+        guard selection.wrappedValue == .us, stage != .atTop, firstStepsModel.progress?.isClosed != true else {
             landing.isPending = false
             return
         }
