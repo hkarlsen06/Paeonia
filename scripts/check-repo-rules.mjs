@@ -13,8 +13,6 @@ const GAME_KINDS_FILE = "backend/convex/lib/validators.ts";
 const RELAY_TICKET_FILE = "relay/src/ticket.ts";
 const SWIFT_GAME_KIND_FILE = "ios/PaeoniaApp/Features/Games/Models/GameKind.swift";
 const SWIFT_MARK_FILE = "ios/PaeoniaApp/Shared/DesignSystem/Components/PaeoniaMarkPaths.swift";
-const SWIFT_TRIAL_FILE = "ios/PaeoniaApp/Services/Subscription/PaeoniaSubscriptionModels.swift";
-const BACKEND_TRIAL_FILE = "backend/convex/storekit.ts";
 const FIRST_DAY_FILE = "backend/convex/lib/firstDay.ts";
 const TERMS_VERSION_FILE = "backend/convex/lib/terms.ts";
 const TERMS_TEXT_FILE = "marketing/src/lib/i18n/dictionaries/legal.en.ts";
@@ -64,7 +62,7 @@ const read = (path) => {
   return contents.get(path);
 };
 load([
-  GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
+  GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE,
   FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, SWIFT_MARK_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
 ]);
 
@@ -146,18 +144,6 @@ for (const path of appSwift) {
       );
     }
   });
-}
-
-const swiftTrialDays = read(SWIFT_TRIAL_FILE).match(
-  /static let reminderDaysBeforeEnd = (\d+)/,
-)?.[1];
-const backendTrialDays = read(BACKEND_TRIAL_FILE).match(/const TRIAL_REMINDER_DAYS_BEFORE_END = (\d+)/)?.[1];
-if (!swiftTrialDays || !backendTrialDays) {
-  fail("Could not find PaeoniaFreeTrial.reminderDaysBeforeEnd or TRIAL_REMINDER_DAYS_BEFORE_END.");
-} else if (swiftTrialDays !== backendTrialDays) {
-  fail(
-    `PaeoniaFreeTrial.reminderDaysBeforeEnd is ${swiftTrialDays} but TRIAL_REMINDER_DAYS_BEFORE_END in backend/convex/storekit.ts is ${backendTrialDays}.`,
-  );
 }
 
 const MARK_ROLES = ["sidePetal", "darkFold", "lightPetal"];

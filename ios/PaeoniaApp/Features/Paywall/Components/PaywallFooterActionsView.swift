@@ -3,9 +3,13 @@ import SwiftUI
 struct PaywallFooterActionsView: View {
     /// A purchase, a restore or leaving the relationship is running.
     let isBusy: Bool
+    let isRestoring: Bool
+    /// False for someone who has nothing to buy here.
+    let showsRenewalTerms: Bool
     let reportablePartner: ReportablePartner?
     let privacySafetyService: (any PrivacySafetyServicing)?
     let onReported: () -> Void
+    let onRestorePurchases: () -> Void
     /// Opens Apple's subscription sheet. Only someone whose own subscription
     /// ended gets it, so nil hides the link.
     let onManageSubscription: (() -> Void)?
@@ -22,6 +26,14 @@ struct PaywallFooterActionsView: View {
             Divider()
                 .background(.paeoniaBorder)
                 .padding(.bottom, PaeoniaSpacing.space4)
+            if showsRenewalTerms {
+                Text(.paywallRenewalTerms)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            PaywallPurchaseLinks(isBusy: isBusy, isRestoring: isRestoring, onRestorePurchases: onRestorePurchases)
             if let onManageSubscription {
                 manageSubscriptionButton(onManageSubscription)
             }
@@ -54,9 +66,8 @@ struct PaywallFooterActionsView: View {
     }
 }
 
-/// These stay with the offer. Keeping them out of the pinned bar leaves room
-/// for the plans on a short screen and lets each link wrap at large text sizes.
-struct PaywallPurchaseLinks: View {
+/// The links Apple requires where a subscription is sold.
+private struct PaywallPurchaseLinks: View {
     let isBusy: Bool
     let isRestoring: Bool
     let onRestorePurchases: () -> Void
@@ -85,13 +96,12 @@ struct PaywallPurchaseLinks: View {
     private var restoreButton: some View {
         Button(action: onRestorePurchases) {
             Text(.paywallRestorePurchases)
-                .font(PaeoniaTypography.caption.weight(.semibold))
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
                 .modifier(PaeoniaButtonLoadingModifier(isLoading: isRestoring, spinnerColor: .paeoniaAccentPrimary))
         }
         .buttonStyle(.paeoniaPressableRow)
-        .foregroundStyle(.paeoniaAccentPrimary)
+        .foregroundStyle(.paeoniaTextSecondary)
         .accessibilityLabel(Text(isRestoring ? .settingsPurchasesRestoring : .paywallRestorePurchases))
         .accessibilityIdentifier("paywall.restorePurchases")
         .disabled(isBusy)

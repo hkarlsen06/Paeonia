@@ -85,7 +85,7 @@ struct PaywallBottomCTAView: View {
     }
 
     private static var placeholderCaption: String {
-        String(localized: .paywallDisclosureSubscription("000 kr \(String(localized: .paywallPeriodMonthly))"))
+        "000 kr \(String(localized: .paywallPeriodMonthly))"
     }
 
     @ViewBuilder

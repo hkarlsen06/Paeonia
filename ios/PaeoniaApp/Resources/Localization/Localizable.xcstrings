@@ -48665,38 +48665,20 @@
         }
       }
     },
-    "paywall.disclosure.subscription" : {
-      "comment" : "Billing terms under the paywall purchase button without a free trial. %@ is the price and period, for example '99 kr per month'. The last sentence says the subscription keeps renewing until the person cancels, which App Store review requires.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@. Renews until you cancel."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@. Fornyes til du sier opp."
-          }
-        }
-      }
-    },
     "paywall.disclosure.trial" : {
-      "comment" : "Billing terms under the paywall purchase button when a free trial applies. %1$@ is the trial length, for example '14 days'. %2$@ is the price and period, for example '99 kr per month'. The last sentence says the subscription keeps renewing until the person cancels, which App Store review requires.",
+      "comment" : "Billing terms under the paywall purchase button when a free trial applies. %1$@ is the trial length, for example '14 days'. %2$@ is the price and period, for example '99 kr per month'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ free, then %2$@. Renews until you cancel."
+            "value" : "%1$@ free, then %2$@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ gratis, deretter %2$@. Fornyes til du sier opp."
+            "value" : "%1$@ gratis, deretter %2$@"
           }
         }
       }
@@ -49331,6 +49313,24 @@
         }
       }
     },
+    "paywall.renewalTerms" : {
+      "comment" : "Under the first screen of the paywall, above Restore purchases and the terms. Says the subscription keeps renewing until the person cancels.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The subscription renews until you cancel."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abonnementet fornyes til du sier opp."
+          }
+        }
+      }
+    },
     "paywall.restorePurchases" : {
       "comment" : "Button that restores App Store purchases.",
       "extractionState" : "manual",
@@ -49399,60 +49399,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Varsler fra Paeonia er slått på for denne enheten."
-          }
-        }
-      }
-    },
-    "paywall.trial.ends" : {
-      "comment" : "When the estimated reminder would already be due. %@ is the renewal date.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free until %@. Trial reminders require notifications."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gratis til %@. Du må ha varsler på for å få en påminnelse."
-          }
-        }
-      }
-    },
-    "paywall.trial.reminder" : {
-      "comment" : "Paywall if the renewal date cannot be calculated. No reminder is guaranteed.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trial reminders require notifications."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du må ha varsler på for å få en påminnelse om prøveperioden."
-          }
-        }
-      }
-    },
-    "paywall.trial.reminder.dated" : {
-      "comment" : "Paywall. %1$@ is the end of the free trial, %2$@ the expected reminder day if push is available.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free until %1$@. For a reminder on %2$@, notifications must be on."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gratis til %1$@. Du må ha varsler på for å få en påminnelse %2$@."
           }
         }
       }

@@ -13,7 +13,6 @@ struct PaywallContentView: View {
     let hidesHeaderMark: Bool
     let plans: [PaywallPlanOption]
     let isLoadingPlans: Bool
-    let trialReminder: PaywallTrialReminder?
     let isEntranceReady: Bool
     @Binding var billingPeriod: PaeoniaBillingPeriod
 
@@ -42,47 +41,9 @@ struct PaywallContentView: View {
     }
 
     private var plansSection: some View {
-        VStack(spacing: compact ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
-            PaywallPlanPicker(plans: plans, isLoading: isLoadingPlans, selection: $billingPeriod)
-
-            if let trialReminder {
-                trialReminderLine(trialReminder)
-            } else if isLoadingPlans {
-                trialReminderLine(.undated)
-                    .redacted(reason: .placeholder)
-                    .accessibilityHidden(true)
-            }
-        }
-        // Prices that come in after the drop grow the cards instead of jumping.
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isLoadingPlans)
-    }
-
-    private func trialReminderLine(_ reminder: PaywallTrialReminder) -> some View {
-        Label {
-            switch reminder {
-            case let .dated(trialEnd, reminderDay?):
-                Text(.paywallTrialReminderDated(Self.dayText(trialEnd), Self.dayText(reminderDay)))
-            case let .dated(trialEnd, nil):
-                Text(.paywallTrialEnds(Self.dayText(trialEnd)))
-            case .undated:
-                Text(.paywallTrialReminder)
-            }
-        } icon: {
-            Image(systemName: "bell.fill")
-                .foregroundStyle(.paeoniaOrnament)
-        }
-        .font(PaeoniaTypography.caption)
-        .foregroundStyle(.paeoniaTextSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PaeoniaSpacing.space4)
-    }
-
-    /// "7 November", or "7. november" in Norwegian.
-    private static func dayText(_ date: Date) -> String {
-        let format = Date.FormatStyle.dateTime.day().month(.wide)
-        let thisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
-        return date.formatted(thisYear ? format : format.year())
+        PaywallPlanPicker(plans: plans, isLoading: isLoadingPlans, selection: $billingPeriod)
+            // Prices that come in after the drop grow the cards instead of jumping.
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isLoadingPlans)
     }
 }
 

@@ -47,7 +47,7 @@ struct PaywallView: View {
     @State private var isOpening = false
     /// The scroll view's height above the buy button.
     @State private var bottomBarHeight: CGFloat = 0
-    /// Room for the header, four features, two prices, purchase links and actions
+    /// Room for the header, four features, two prices and actions
     /// with the regular gaps. Pick the spacing before the entrance starts.
     private static let minimumRegularHeight: CGFloat = 720
     @ScaledMetric(relativeTo: .body) private var fullOfferHeight = PaywallView.minimumRegularHeight
@@ -198,9 +198,6 @@ private extension PaywallView {
                     VStack(spacing: 0) {
                         offerMargin
                         offerContent
-                        if !scrollsActions {
-                            purchaseLinks
-                        }
                         offerMargin
                     }
                 }
@@ -208,7 +205,6 @@ private extension PaywallView {
 
                 if scrollsActions {
                     measuredBottomBar
-                    purchaseLinks
                 }
 
                 footerActions
@@ -229,7 +225,6 @@ private extension PaywallView {
             hidesHeaderMark: arrival.hidesHeaderMark,
             plans: plans,
             isLoadingPlans: selectedPresentation.isLoading,
-            trialReminder: selectedPresentation.trialReminder(startingAt: .now, calendar: .current),
             isEntranceReady: isVisible,
             billingPeriod: $viewModel.billingPeriod
         )
@@ -338,21 +333,15 @@ private extension PaywallView {
         )
     }
 
-    var purchaseLinks: some View {
-        PaywallPurchaseLinks(
-            isBusy: actionInProgress,
-            isRestoring: viewModel.isRestoring,
-            onRestorePurchases: restorePurchases
-        )
-        .paywallArrivalHold(!isEntranceReady || arrival != .none)
-    }
-
     var footerActions: some View {
         PaywallFooterActionsView(
             isBusy: actionInProgress,
+            isRestoring: viewModel.isRestoring,
+            showsRenewalTerms: !audience.asksToUpdatePayment,
             reportablePartner: reportablePartner,
             privacySafetyService: privacySafetyService,
             onReported: onUnpaired,
+            onRestorePurchases: restorePurchases,
             onManageSubscription: audience.offersManageSubscription ? { isManagingSubscription = true } : nil,
             onRequestUnpair: audience.isPaired ? { isConfirmingUnpair = true } : nil,
             onRequestPrivacy: audience.isPaired || usageToggle != nil ? { isShowingPrivacy = true } : nil,

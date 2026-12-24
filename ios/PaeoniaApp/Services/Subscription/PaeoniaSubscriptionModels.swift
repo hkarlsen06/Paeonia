@@ -45,23 +45,8 @@ nonisolated struct PaeoniaFreeTrial: Equatable, Sendable {
         )
     }
 
-    /// How many days before the trial ends the server sends its reminder push.
-    /// Must match `TRIAL_REMINDER_DAYS_BEFORE_END` in `backend/convex/storekit.ts`.
-    /// `scripts/check-repo-rules.mjs` checks it.
-    static let reminderDaysBeforeEnd = 2
-
     var localizedDurationText: String {
         "\(value) \(String(localized: unitLabel))"
-    }
-
-    func end(startingAt start: Date, calendar: Calendar) -> Date? {
-        let component: Calendar.Component = switch unit {
-        case .day: .day
-        case .week: .weekOfYear
-        case .month: .month
-        case .year: .year
-        }
-        return calendar.date(byAdding: component, value: value, to: start)
     }
 
     private var unitLabel: LocalizedStringResource {

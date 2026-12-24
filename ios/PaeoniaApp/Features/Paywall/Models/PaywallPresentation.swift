@@ -26,11 +26,8 @@ nonisolated struct PaywallPrice: Equatable, Sendable {
     }
 }
 
-/// The estimated renewal date and, for a long enough trial, when a reminder could arrive.
-nonisolated enum PaywallTrialReminder: Equatable, Sendable {
-    case dated(trialEnd: Date, reminder: Date?)
-    case undated
-
+/// The server reminds the person before a trial ends, if this phone lets Paeonia send alerts.
+nonisolated enum PaywallTrialReminder {
     /// Permission is local to this device. It doesn't guarantee a registered device or delivery.
     static func alertStatus() async -> LocalizedStringResource {
         await PushAuthorizationService().alertsEnabled() ? .paywallTrialAlertsOn : .paywallTrialAlertsOff
@@ -67,16 +64,6 @@ struct PaywallPresentation {
         product != nil && !isPurchasing && !isLoading
     }
 
-    /// The note under the plans when this plan starts free. Nil without a trial.
-    func trialReminder(startingAt start: Date, calendar: Calendar) -> PaywallTrialReminder? {
-        guard let freeTrial else {
-            return nil
-        }
-        guard let trialEnd = freeTrial.end(startingAt: start, calendar: calendar) else { return .undated }
-        let reminder = calendar.date(byAdding: .day, value: -PaeoniaFreeTrial.reminderDaysBeforeEnd, to: trialEnd)
-        return .dated(trialEnd: trialEnd, reminder: reminder.flatMap { $0 > start ? $0 : nil })
-    }
-
     var primaryButtonTitle: LocalizedStringResource {
         if freeTrial != nil {
             return .paywallCtaFreeTrial
@@ -85,14 +72,14 @@ struct PaywallPresentation {
         return .paywallCtaSubscribe
     }
 
-    /// Price, period, trial, and that it renews, right under the purchase button,
-    /// as App Store review expects next to the button that buys.
+    /// Trial, price and period, right under the purchase button, as App Store review expects.
+    /// That the plan renews stands below the first screen, in `PaywallFooterActionsView`.
     var billingDisclosure: String? {
         guard let renewalPrice else {
             return nil
         }
         guard let freeTrial else {
-            return String(localized: .paywallDisclosureSubscription(renewalPrice))
+            return renewalPrice
         }
         return String(localized: .paywallDisclosureTrial(freeTrial.localizedDurationText, renewalPrice))
     }
