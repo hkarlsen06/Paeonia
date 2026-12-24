@@ -380,6 +380,11 @@ export async function applyCoupleActivity(
     return eventId;
   }
 
+  if (coupleDay.id === existing.last_qualified_couple_day_id) {
+    await patchStreak(ctx, existing, { next_activity_deadline_at: resolvedDeadline });
+    return eventId;
+  }
+
   const previousObservedAt = await getCoupleDayStreakQualifiedAt(
     ctx,
     coupleId,
@@ -393,11 +398,6 @@ export async function applyCoupleActivity(
     previousObservedAt !== null
       ? notBefore(await resolveNextActivityDeadlineAt(ctx, coupleId, previousObservedAt), previousRests, 0)
       : (existing.next_activity_deadline_at ?? null);
-
-  if (coupleDay.id === existing.last_qualified_couple_day_id) {
-    await patchStreak(ctx, existing, { next_activity_deadline_at: resolvedDeadline });
-    return eventId;
-  }
 
   // A late-arriving historical day stays in the audit trail but cannot reorder the streak.
   if (previousObservedAt !== null && qualifiedAt <= previousObservedAt) {
