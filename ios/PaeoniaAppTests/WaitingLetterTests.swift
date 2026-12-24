@@ -6,24 +6,24 @@ import Testing
 /// server. Only its author's tap may send it, and only to the couple they saw.
 @MainActor
 struct WaitingLetterTests {
-    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    private let owner = UUID()
-    private let couple = UUID()
-    private let started = Date(timeIntervalSince1970: 1_800_000_000)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let owner = UUID()
+    let couple = UUID()
+    let started = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private var store: WaitingLetterStore { WaitingLetterStore(directoryURL: directory) }
-    private var files: [String] {
+    var store: WaitingLetterStore { WaitingLetterStore(directoryURL: directory) }
+    var files: [String] {
         (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     }
 
-    private final class Operations: SyncClientOperationProviding {
+    final class Operations: SyncClientOperationProviding {
         func makeOperation() -> SyncClientOperation {
             SyncClientOperation(clientID: UUID(), clientSequence: 1)
         }
     }
 
     /// Records each send, and refuses the first `failures` of them.
-    private actor Server: MailGateway {
+    actor Server: MailGateway {
         private(set) var sends: [LetterSend] = []
         private(set) var couples: [UUID] = []
         private var failures: Int
@@ -51,20 +51,23 @@ struct WaitingLetterTests {
         // swiftlint:enable async_without_await
     }
 
-    private func model(_ server: Server = Server(), tries: Int = 3, now: Date? = nil) -> WaitingLetterModel {
+    func model(
+        _ server: Server = Server(), store: (any WaitingLetterStoring)? = nil, tries: Int = 3,
+        delays: [Duration]? = nil, now: Date? = nil
+    ) -> WaitingLetterModel {
         let now = now ?? started
         return WaitingLetterModel(
-            store: store,
+            store: store ?? self.store,
             makeGateway: { server },
             makePairingService: { throw URLError(.notConnectedToInternet) },
             operations: Operations(),
-            retryDelays: Array(repeating: .zero, count: tries),
+            retryDelays: delays ?? Array(repeating: .zero, count: tries),
             now: { now }
         )
     }
 
     /// A model whose person has put one sentence in the envelope while nobody had joined.
-    private func written(_ server: Server = Server(), tries: Int = 3) -> WaitingLetterModel {
+    func written(_ server: Server = Server(), tries: Int = 3) -> WaitingLetterModel {
         let model = model(server, tries: tries)
         model.follow(.init(owner: owner))
         model.write("the lighthouse")
@@ -128,14 +131,14 @@ struct WaitingLetterTests {
     /// Someone joined and left again before this phone saw either.
     @Test func aCoupleThatEndedUnseenTakesTheLetterWithIt() {
         let model = written()
-        model.follow(.init(owner: owner, lastEnded: started.addingTimeInterval(60)))
+        model.follow(.init(owner: owner, ended: .init(couple: UUID(), date: started.addingTimeInterval(60))))
         #expect(model.letter == nil)
         #expect(files.isEmpty)
     }
 
     @Test func aRelationshipThatEndedBeforeTheLetterWasStartedLeavesIt() {
         let model = written()
-        model.follow(.init(owner: owner, lastEnded: started.addingTimeInterval(-60)))
+        model.follow(.init(owner: owner, ended: .init(couple: UUID(), date: started.addingTimeInterval(-60))))
         #expect(model.sentenceCount == 1)
     }
 
@@ -146,7 +149,7 @@ struct WaitingLetterTests {
         model.follow(.init(owner: owner, couple: couple))
         #expect(await !model.leaveWrongPerson())
         try store.purge(ownerUserID: owner, scope: .relationshipContentPurged(clearAccessSnapshot: false))
-        model.follow(.init(owner: owner, lastEnded: started.addingTimeInterval(60)))
+        model.follow(.init(owner: owner, ended: .init(couple: couple, date: started.addingTimeInterval(60))))
         #expect(model.sentenceCount == 1)
 
         let right = UUID()
