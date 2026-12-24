@@ -119,7 +119,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        followingRootBanners(on: presentingWhileClosedQuestion(on: rootContent))
+        followingRootBanners(on: presentingFirstDayEnding(on: presentingWhileClosedQuestion(on: rootContent)))
             .environment(bannerCenter)
             .environment(\.supportUserID, viewModel.currentSession.flatMap { UUID(uuidString: $0.id) })
             // Developer flows skip the usage question and switch.

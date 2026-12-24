@@ -181,7 +181,7 @@ struct RootPairingCelebrationState {
     }
 
     private func saveFirstDayFinished(forCoupleID coupleID: UUID) {
-        var progress = store.postPairingProgress(forCoupleID: coupleID) ?? PostPairingProgress()
+        var progress = store.postPairingProgress(forCoupleID: coupleID) ?? PostPairingProgress(awaitsFirstFlower: true)
         progress.isFinished = true
         store.savePostPairingProgress(progress, forCoupleID: coupleID)
     }
@@ -190,6 +190,6 @@ struct RootPairingCelebrationState {
         guard store.postPairingProgress(forCoupleID: coupleID) == nil else {
             return
         }
-        store.savePostPairingProgress(PostPairingProgress(), forCoupleID: coupleID)
+        store.savePostPairingProgress(PostPairingProgress(awaitsFirstFlower: true), forCoupleID: coupleID)
     }
 }

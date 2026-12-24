@@ -12,4 +12,7 @@ nonisolated struct PostPairingProgress: Codable, Equatable, Sendable {
     /// The gift the person chose to answer later. Kept by ID so Us can still
     /// show the original after a newer drawing replaces it on the widget.
     var deferredGiftRevisionID: UUID?
+    /// The person has not seen the couple's flower open yet, which it does once both have answered
+    /// a question (`FirstFlowerView`). Nil for a couple that paired before the app had the flower.
+    var awaitsFirstFlower: Bool?
 }

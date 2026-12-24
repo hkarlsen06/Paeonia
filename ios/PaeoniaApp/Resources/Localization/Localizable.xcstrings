@@ -25735,6 +25735,60 @@
         }
       }
     },
+    "flower.first.continue" : {
+      "comment" : "Button that closes the screen where the couple's flower opened for the first time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsett"
+          }
+        }
+      }
+    },
+    "flower.first.message" : {
+      "comment" : "Message under 'You answered your first question together', below a peony with pink and lavender petals that has just opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is your flower, with petals from both of you."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette er blomsten deres, med kronblader fra dere begge."
+          }
+        }
+      }
+    },
+    "flower.first.picture" : {
+      "comment" : "VoiceOver label for the couple's flower. Pink petals are the person's own and lavender ones are the partner's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An open peony with pink and lavender petals"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En åpen peon med rosa og lavendelfargede kronblader"
+          }
+        }
+      }
+    },
     "games.board.cell" : {
       "comment" : "Board cell, row counted from top, column from left, followed by owner or empty.",
       "extractionState" : "manual",
@@ -46073,42 +46127,6 @@
         }
       }
     },
-    "onboarding.firstDayDone.button" : {
-      "comment" : "Button that closes the end of the first day and shows the list of things to try on the Us tab.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show me"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vis meg"
-          }
-        }
-      }
-    },
-    "onboarding.firstDayDone.message" : {
-      "comment" : "Message under 'You answered your first question together'. The Us tab then points at a short list of things to try. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Here are a few things to try next with %@."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Her er noen ting du kan prøve med %@ nå."
-          }
-        }
-      }
-    },
     "onboarding.firstDayDone.title" : {
       "comment" : "Title of the screen that ends the first day, shown after both partners' answers to the first question were revealed.",
       "extractionState" : "manual",
@@ -46195,24 +46213,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lunsj"
-          }
-        }
-      }
-    },
-    "onboarding.questionTime.message.firstDayDone" : {
-      "comment" : "Message under 'You answered your first question together' when the screen also asks when the daily question reminder should come.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You'll get a new question every day. When should it arrive?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dere får et nytt spørsmål hver dag. Når skal det komme?"
           }
         }
       }

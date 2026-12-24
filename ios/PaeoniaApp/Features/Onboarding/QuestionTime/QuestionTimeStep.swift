@@ -35,7 +35,7 @@ struct QuestionTimeStep: View {
 
     var body: some View {
         OnboardingStepScaffold(
-            title: context == .firstDayDone ? .onboardingFirstDayDoneTitle : .onboardingQuestionTimeTitle,
+            title: .onboardingQuestionTimeTitle,
             message: message,
             placement: placement,
             primary: OnboardingStepAction(
@@ -92,7 +92,6 @@ struct QuestionTimeStep: View {
         switch context {
         case .waitingForPartner: .onboardingQuestionTimeMessageWaiting
         case .paired: .onboardingQuestionTimeMessagePaired
-        case .firstDayDone: .onboardingQuestionTimeMessageFirstDayDone
         }
     }
 

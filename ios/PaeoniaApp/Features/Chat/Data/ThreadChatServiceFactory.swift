@@ -45,7 +45,7 @@ actor EmptyThreadChatService: ThreadChatServicing {
     ) throws -> ThreadChatMessage { throw ThreadChatServiceError.unavailable }
 }
 
-private actor UnavailableThreadChatGateway: ThreadChatGateway {
+actor UnavailableThreadChatGateway: ThreadChatGateway {
     func loadThreadSummaryPage(after _: ThreadSummaryCursor?) throws -> ThreadSummaryPage {
         throw ThreadChatServiceError.unavailable
     }

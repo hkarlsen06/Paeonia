@@ -70,8 +70,8 @@ extension MainTabView {
 
     /// Runs once the cover is gone, so the notification ask can show. It waits for the Us
     /// card's seal moment, and is dropped until the next answer if the person has moved on by
-    /// then. The first day's question, answered with both answers revealed, gets the first
-    /// day's ending instead, which always comes.
+    /// then. The first question the two have both answered gets their flower instead
+    /// (`FirstDayEndingView`), which always comes.
     private func offerNotificationsIfAnswered() {
         // An answer sent while this cover was up, not earlier in the app's run.
         let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
@@ -90,14 +90,14 @@ extension MainTabView {
                 systemImage: "checkmark.circle"
             ), for: .waitingForAnswer)
         }
-        let answeredTogether = closesFirstDay && !awaitsPartner
+        let answeredTogether = (closesFirstDay || awaitsFirstFlower) && !awaitsPartner
             && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
         let interaction = AppInteraction.generation
         Task {
             // Only Us has the card whose seal breaks.
             if selection.wrappedValue == .us { try? await Task.sleep(for: DailyPromptCard.momentLength) }
             if answeredTogether {
-                actions.answeredFirstQuestionTogether()
+                actions.answeredFirstQuestionTogether(closesFirstDay)
             } else if interaction == AppInteraction.generation {
                 actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
             }

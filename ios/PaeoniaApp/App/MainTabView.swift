@@ -40,7 +40,8 @@ struct MainTabActions {
     var sentSomethingToPartner: (PartnerShare) -> Void = { _ in }
     /// The first day's question closed with both partners' answers revealed. Its
     /// ending takes the place of `sentSomethingToPartner` for that answer.
-    var answeredFirstQuestionTogether: () -> Void = {}
+    /// Its value says whether the person's first day ends with it.
+    var answeredFirstQuestionTogether: (_ closesFirstDay: Bool) -> Void = { _ in }
     /// Today's question, opened at the end of the first day sequence, closed, or the
     /// link found it answered already and opened nothing. The first day is over.
     var firstDayQuestionClosed: () -> Void = {}
@@ -72,7 +73,7 @@ struct MainTabActions {
 final class MainTabModels {
     private let dependencies: RootFeatureDependencies
     private let siriContext: SiriAppContext
-    private let pairingCelebrationStore: any PairingCelebrationStoring
+    let pairingCelebrationStore: any PairingCelebrationStoring
 
     init(
         dependencies: RootFeatureDependencies,
@@ -336,7 +337,7 @@ struct MainTabView: View {
     }
 
     private var tabContent: some View {
-        followingTabBanners(on: tabsUnderOverlays)
+        followingFirstFlower(on: followingTabBanners(on: tabsUnderOverlays))
         .tracksTabArrival(isReady: loadsMayStart && isHomeLayoutSettled, hasArrived: $hasArrived)
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))

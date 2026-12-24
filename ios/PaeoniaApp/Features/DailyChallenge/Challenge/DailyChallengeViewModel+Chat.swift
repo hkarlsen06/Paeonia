@@ -77,6 +77,13 @@ extension DailyChallengeViewModel {
         question.hasNewPartnerAnswer(seen: seenPartnerAnswerIDs)
     }
 
+    /// The two have both answered some question, and the user has read the partner's answer to it.
+    var hasReadBothAnswers: Bool {
+        (snapshot.questions + topicQuestions.values).contains {
+            $0.hasRevealedPartnerAnswer && !hasNewPartnerAnswer($0)
+        }
+    }
+
     /// The user saw the partner's answer outside its chat, turned over in a live round. It counts
     /// as opening the chat: the question stops waiting here and in Topics, and the server hears
     /// through `uploadSeenPartnerAnswers`, so it sends no "new answers" push about it.

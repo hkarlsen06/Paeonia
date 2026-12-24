@@ -29,7 +29,6 @@
 
     var body: some View {
       FirstDayEndingView(
-        partnerName: "Robin",
         asksQuestionTime: asksQuestionTime,
         questionTimeModel: QuestionTimeModel(
           preferences: DeveloperNotificationPreferences(),

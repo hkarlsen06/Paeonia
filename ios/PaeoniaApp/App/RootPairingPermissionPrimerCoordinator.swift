@@ -20,9 +20,9 @@ final class RootPairingPermissionPrimerCoordinator {
         case questionTime
         /// The one later ask after "Not now", shown while the partner's answer is still to come.
         case notificationsWhileWaiting
-        /// The end of the first day, after its first answer (`FirstDayEndingView`).
+        /// The first question both have answered (`FirstDayEndingView`).
         case firstDayEnding
-        /// The end of the first day as the first notification ask, with question time.
+        /// The same as the first notification ask, with question time.
         case firstDayEndingQuestionTime
 
         var id: String { rawValue }
@@ -46,6 +46,8 @@ final class RootPairingPermissionPrimerCoordinator {
 
     private(set) var presentedPrimer: Primer?
     private(set) var presentedIdentity: LocationIdentity?
+    /// The presented ending also ends the first day, so Us comes next and points at the things to try.
+    private(set) var endingClosesFirstDay = false
     private enum Spotlight {
         case afterCheck(UUID)
         case shown(FirstStepsLanding)
@@ -213,11 +215,12 @@ final class RootPairingPermissionPrimerCoordinator {
         )
     }
 
-    /// Shows the first day's ending once both partners' first answers were revealed,
-    /// in place of the first notification ask. It asks question time while iOS has not
-    /// asked about notifications.
+    /// Shows the ending once the person has read both partners' first answers, in place of
+    /// the first notification ask. It asks question time while iOS has not asked about
+    /// notifications.
     func presentFirstDayEnding(
         identity: LocationIdentity,
+        closesFirstDay: Bool,
         pushAuthorization: any PushAuthorizationProviding
     ) async {
         if let presentedIdentity, presentedIdentity != identity {
@@ -240,6 +243,7 @@ final class RootPairingPermissionPrimerCoordinator {
             pushPrimed.insert(PushPrimed(identity: identity, primer: .notifications))
         }
         presentedIdentity = identity
+        endingClosesFirstDay = closesFirstDay
         presentedPrimer = asksQuestionTime ? .firstDayEndingQuestionTime : .firstDayEnding
     }
 
@@ -254,7 +258,7 @@ final class RootPairingPermissionPrimerCoordinator {
             markPushDeclined()
         }
         dismiss()
-        spotlightFirstSteps()
+        if endingClosesFirstDay { spotlightFirstSteps() }
     }
 
     /// Onboarding hands over to Us, which points at the things to try.

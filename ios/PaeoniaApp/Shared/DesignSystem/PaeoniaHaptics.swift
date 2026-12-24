@@ -137,6 +137,14 @@ enum PaeoniaHaptics {
         PaeoniaHapticPattern.play(cues: cues)
     }
 
+    /// The petals close into the couple's flower, which then opens (`PeonyGathering`).
+    static func flowerGathered() -> PaeoniaHapticPlayback? {
+        PaeoniaHapticPattern.play(cues: [
+            .rise(over: 1.2...2.4, peak: 0.35, sharpness: 0.1),
+            .tap(at: 2.45, intensity: 0.6, sharpness: 0.2),
+        ])
+    }
+
     /// Onboarding found the Paeonia widget on the Home Screen after the person
     /// went to add it.
     static func widgetAdded() {

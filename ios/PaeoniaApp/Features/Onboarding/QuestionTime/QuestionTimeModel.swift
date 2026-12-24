@@ -7,8 +7,6 @@ enum QuestionTimeStepContext {
     case waitingForPartner
     /// After pairing, as the first notification ask after an answer.
     case paired
-    /// The end of the first day, after the first reveal (`FirstDayEndingView`).
-    case firstDayDone
 }
 
 /// A time the person can pick for their question reminder.

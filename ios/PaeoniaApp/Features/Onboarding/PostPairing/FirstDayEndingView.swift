@@ -1,38 +1,48 @@
 import SwiftUI
 
-/// The end of the first day, after the first question's reveal: it says the two answered
-/// their first question together, and closing it shows the things to try on Us
-/// (`HomeFirstStepsCard`). While iOS has not asked about notifications yet, it is the
-/// question time step, so the daily reminder is asked here and not in a second sheet.
-/// `RootPairingPermissionPrimerCoordinator` decides when it shows.
+/// The first question both have answered: their flower opens in both their colors
+/// (`FirstFlowerView`). While iOS has not asked about notifications yet, question time follows on
+/// the same screen, so the daily reminder is not asked in a second one.
+/// `RootPairingPermissionPrimerCoordinator` decides when it shows, once for each of the two.
+///
+/// It fades in over the app and out again, because the flower is not a place the person went to.
 struct FirstDayEndingView: View {
-    let partnerName: String
     let asksQuestionTime: Bool
     let questionTimeModel: QuestionTimeModel
     /// True when a reminder time was saved.
     let onFinish: (_ savedQuestionTime: Bool) -> Void
 
-    @ScaledMetric(relativeTo: .largeTitle) private var heartSize: CGFloat = 46
+    @State private var isShown = false
+    @State private var isAskingQuestionTime = false
 
     var body: some View {
-        if asksQuestionTime {
-            QuestionTimeStep(context: .firstDayDone, placement: .standalone, model: questionTimeModel) { minutes in
-                onFinish(minutes != nil)
+        ZStack {
+            if isAskingQuestionTime {
+                QuestionTimeStep(context: .paired, placement: .standalone, model: questionTimeModel) { minutes in
+                    leave(savedQuestionTime: minutes != nil)
+                }
+                .transition(.opacity)
+            } else {
+                FirstFlowerView {
+                    guard asksQuestionTime else { return leave(savedQuestionTime: false) }
+                    withAnimation(fade) { isAskingQuestionTime = true }
+                }
+                .transition(.opacity)
             }
-        } else {
-            OnboardingStepScaffold(
-                title: .onboardingFirstDayDoneTitle,
-                message: .onboardingFirstDayDoneMessage(partnerName),
-                placement: .standalone,
-                primary: OnboardingStepAction(title: .onboardingFirstDayDoneButton) { onFinish(false) }
-            ) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: min(heartSize, 64), weight: .semibold))
-                    .foregroundStyle(.paeoniaOrnament)
-                    .accessibilityHidden(true)
-            } content: {
-                EmptyView()
-            }
+        }
+        .opacity(isShown ? 1 : 0)
+        .onAppear {
+            withAnimation(fade) { isShown = true }
+        }
+    }
+
+    private var fade: Animation { .easeOut(duration: PaeoniaMotion.motionDefault) }
+
+    private func leave(savedQuestionTime: Bool) {
+        withAnimation(fade) {
+            isShown = false
+        } completion: {
+            onFinish(savedQuestionTime)
         }
     }
 }

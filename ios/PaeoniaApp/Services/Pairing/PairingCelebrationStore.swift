@@ -16,6 +16,18 @@ protocol PairingCelebrationStoring: AnyObject {
     func saveHomeFirstSteps(_ progress: HomeFirstStepsProgress, forCoupleID coupleID: UUID)
 }
 
+extension PairingCelebrationStoring {
+    func awaitsFirstFlower(forCoupleID coupleID: UUID?) -> Bool {
+        coupleID.flatMap(postPairingProgress(forCoupleID:))?.awaitsFirstFlower == true
+    }
+
+    func markFirstFlowerSeen(forCoupleID coupleID: UUID) {
+        guard var progress = postPairingProgress(forCoupleID: coupleID) else { return }
+        progress.awaitsFirstFlower = false
+        savePostPairingProgress(progress, forCoupleID: coupleID)
+    }
+}
+
 final class UserDefaultsPairingCelebrationStore: PairingCelebrationStoring {
     static let shared = UserDefaultsPairingCelebrationStore()
 

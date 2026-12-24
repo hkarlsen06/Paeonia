@@ -112,23 +112,27 @@ extension RootView {
         )
     }
 
-    /// The first day's question closed with both first answers revealed. Its ending
-    /// takes the place of the first notification ask, and counts as this visit's ask.
-    func offerFirstDayEnding() {
-        guard allowsSystemIntegrations, let identity = stablePairedLocationIdentity else {
+    /// The person has read both partners' first answers. The ending takes the place of the
+    /// first notification ask, and counts as this visit's ask.
+    func offerFirstDayEnding(closesFirstDay: Bool) {
+        guard let identity = stablePairedLocationIdentity else {
             return
         }
         Task { @MainActor in
             await permissionPrimerCoordinator.presentFirstDayEnding(
                 identity: identity,
+                closesFirstDay: closesFirstDay,
                 pushAuthorization: pushAuthorization
             )
             if !isCurrentStableIdentity(identity),
                permissionPrimerCoordinator.presentedIdentity == identity {
                 permissionPrimerCoordinator.dismiss()
             }
-            if permissionPrimerCoordinator.presentedPrimer != nil {
+            if let presented = permissionPrimerCoordinator.presentedPrimer {
                 primerShownThisVisit = true
+                if presented.isFirstDayEnding, let coupleID = identity.coupleID {
+                    viewModel.pairingCelebrationStore.markFirstFlowerSeen(forCoupleID: coupleID)
+                }
             }
         }
     }
@@ -144,20 +148,41 @@ extension RootView {
 
     var pairingPermissionPrimerBinding: Binding<RootPairingPermissionPrimerCoordinator.Primer?> {
         Binding(
-            get: { notificationOffer == nil ? permissionPrimerCoordinator.presentedPrimer : nil },
+            get: {
+                let primer = permissionPrimerCoordinator.presentedPrimer
+                return notificationOffer != nil || primer?.isFirstDayEnding == true ? nil : primer
+            },
             set: { primer in
                 // The sheets disable swipe-to-dismiss, so this only runs when the
                 // system closes one. Nothing is recorded; the primer stays eligible.
-                // The ending still hands over to Us.
-                if primer == nil, notificationOffer == nil {
-                    if permissionPrimerCoordinator.presentedPrimer?.isFirstDayEnding == true {
-                        viewModel.selectMainTab(.us)
-                    }
-                    permissionPrimerCoordinator.finishFirstDayEnding(savedQuestionTime: false, recordsDecline: false)
+                if primer == nil, notificationOffer == nil,
+                   permissionPrimerCoordinator.presentedPrimer?.isFirstDayEnding != true {
                     permissionPrimerCoordinator.dismiss()
                 }
             }
         )
+    }
+
+    /// The first question both have answered, over the whole app. It fades itself in and out.
+    func presentingFirstDayEnding(on content: some View) -> some View {
+        let ending = permissionPrimerCoordinator.presentedPrimer.flatMap { $0.isFirstDayEnding ? $0 : nil }
+        return content
+            .fullScreenCover(item: Binding(
+                get: { ending },
+                // Runs only when the system closes the cover.
+                set: { if $0 == nil { finishFirstDayEnding(savedQuestionTime: false, recordsDecline: false) } }
+            )) { primer in
+                firstDayEnding(asksQuestionTime: primer == .firstDayEndingQuestionTime)
+                    .presentationBackground(.clear)
+            }
+            .transaction(value: ending) { $0.disablesAnimations = true }
+    }
+
+    private func finishFirstDayEnding(savedQuestionTime: Bool, recordsDecline: Bool = true) {
+        guard permissionPrimerCoordinator.presentedPrimer?.isFirstDayEnding == true else { return }
+        if permissionPrimerCoordinator.endingClosesFirstDay { viewModel.selectMainTab(.us) }
+        permissionPrimerCoordinator.finishFirstDayEnding(
+            savedQuestionTime: savedQuestionTime, recordsDecline: recordsDecline)
     }
 
     @ViewBuilder
@@ -181,7 +206,8 @@ extension RootView {
         case .questionTime:
             questionTimePrimer
         case .firstDayEnding, .firstDayEndingQuestionTime:
-            firstDayEnding(asksQuestionTime: primer == .firstDayEndingQuestionTime)
+            // `presentingFirstDayEnding(on:)` shows these over the whole app.
+            EmptyView()
         case .notificationsWhileWaiting:
             PushPermissionPrimerView(
                 ask: .whileWaitingForPartner,
@@ -291,12 +317,10 @@ extension RootView {
 
     private func firstDayEnding(asksQuestionTime: Bool) -> some View {
         FirstDayEndingView(
-            partnerName: partnerNameForCopy,
             asksQuestionTime: asksQuestionTime,
             questionTimeModel: primerQuestionTimeModel
         ) { saved in
-            viewModel.selectMainTab(.us)
-            permissionPrimerCoordinator.finishFirstDayEnding(savedQuestionTime: saved)
+            finishFirstDayEnding(savedQuestionTime: saved)
         }
         .modifier(PrimerStepSheet(bannerCenter: bannerCenter))
         .analyticsScreen("first_day_ending")
