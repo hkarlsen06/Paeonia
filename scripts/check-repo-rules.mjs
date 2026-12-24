@@ -11,6 +11,7 @@ const tracked = (...globs) =>
 
 const GAME_KINDS_FILE = "backend/convex/lib/validators.ts";
 const RELAY_TICKET_FILE = "relay/src/ticket.ts";
+const BACKEND_TICKET_FILE = "backend/convex/lib/liveTicket.ts";
 const SWIFT_GAME_KIND_FILE = "ios/PaeoniaApp/Features/Games/Models/GameKind.swift";
 const SWIFT_MARK_FILE = "ios/PaeoniaApp/Shared/DesignSystem/Components/PaeoniaMarkPaths.swift";
 const FIRST_DAY_FILE = "backend/convex/lib/firstDay.ts";
@@ -62,7 +63,7 @@ const read = (path) => {
   return contents.get(path);
 };
 load([
-  GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE,
+  GAME_KINDS_FILE, RELAY_TICKET_FILE, BACKEND_TICKET_FILE, SWIFT_GAME_KIND_FILE,
   FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, SWIFT_MARK_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
 ]);
 
@@ -105,6 +106,17 @@ for (const channel of NON_GAME_CHANNELS) {
   if (!relayChannels.includes(channel)) fail(`ALLOWED_CHANNELS in relay/src/ticket.ts must list \`${channel}\`.`);
 }
 sameSet("GameKind in ios/PaeoniaApp/Features/Games/Models/GameKind.swift", gameKinds, swiftKinds);
+
+// The relay refuses the tickets a revocation predates by subtracting the lifetime Convex gave them.
+// With a shorter number in the relay, a ticket signed before the relationship ended still opens a room.
+const ticketLifetime = (path, name) => {
+  const value = read(path).match(new RegExp(`const ${name} = ([0-9_]+);`))?.[1];
+  if (!value) throw new Error(`${path}: could not find ${name}`);
+  return Number(value.replaceAll("_", ""));
+};
+if (ticketLifetime(BACKEND_TICKET_FILE, "LIVE_TICKET_TTL_MS") !== ticketLifetime(RELAY_TICKET_FILE, "TICKET_TTL_MS")) {
+  fail(`LIVE_TICKET_TTL_MS in ${BACKEND_TICKET_FILE} and TICKET_TTL_MS in ${RELAY_TICKET_FILE} differ. Set both to the same number of milliseconds.`);
+}
 
 // "Connect Four" is a Hasbro trademark, so no text a person reads may use it.
 const trademark = /connect\s+(four|4)\b/i;
