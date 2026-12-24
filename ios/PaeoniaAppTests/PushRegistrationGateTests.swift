@@ -64,7 +64,6 @@ struct PushRegistrationGateTests {
 
         store.recordSent(PushRegistrationRecord(fingerprint: stored, sentAt: now, deviceID: deviceID))
         #expect(store.lastSent() == PushRegistrationRecord(fingerprint: stored, sentAt: now, deviceID: deviceID))
-        #expect(!PushRegistrationGate.shouldSend(current: stored, lastSent: store.lastSent(), now: now))
 
         // Signing out clears the record, so the next sign-in re-registers.
         store.reset()

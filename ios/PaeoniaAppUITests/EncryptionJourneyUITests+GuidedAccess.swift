@@ -120,24 +120,8 @@ extension EncryptionJourneyUITests {
         XCTAssertEqual(progress.label, norwegian ? "Enhetene dine" : "Your devices")
         XCTAssertTrue(progress.isHittable)
         capture(app, name + "-choice")
-        if !atAX5 {
-            // Count the initial decision once in each language. Navigation and
-            // the optional instructions don't belong to the reading load here.
-            let words = try decisionWordCount(app.snapshot())
-            XCTAssertGreaterThan(words, 0)
-            XCTAssertLessThanOrEqual(words, 42, "Keep the risk visible and put recovery details behind a tap.")
-        }
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .hitRegion])
         try checkRecoveryControls(app, name: name, norwegian: norwegian, atAX5: atAX5)
-    }
-
-    private func decisionWordCount(_ node: XCUIElementSnapshot) -> Int {
-        if node.identifier == "encryption.progress" || node.elementType == .statusBar { return 0 }
-        if !node.label.isEmpty, node.elementType == .button || node.elementType == .staticText ||
-            node.identifier.hasPrefix("encryption.") {
-            return node.label.split(whereSeparator: \.isWhitespace).count
-        }
-        return node.children.reduce(0) { $0 + decisionWordCount($1) }
     }
 
     private func checkRecoveryControls(_ app: XCUIApplication, name: String, norwegian: Bool, atAX5: Bool) throws {

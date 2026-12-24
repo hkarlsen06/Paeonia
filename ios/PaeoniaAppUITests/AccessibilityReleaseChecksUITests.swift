@@ -2,8 +2,9 @@ import XCTest
 
 /// The release checklist's touch target, invite paste and location text checks, run on the
 /// scenarios that show those controls. Each sweep fails on a control under 44 points in
-/// the accessibility tree and on Apple's hit region audit, and attaches the tree, a
-/// screenshot and every other audit finding, so a finding can be read with its frames.
+/// the accessibility tree and attaches the tree and a screenshot. It also fails on Apple's
+/// hit region audit and attaches every other audit finding, so a finding can be read with
+/// its frames, except where AccessibilityJourneyUITests audits the same scenario.
 final class AccessibilityReleaseChecksUITests: XCTestCase {
     private static let minimumTarget: CGFloat = 44
 
@@ -12,13 +13,13 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         executionTimeAllowance = 300
     }
 
-    @MainActor func testWelcomeTargets() throws { try sweep("welcome") }
-    @MainActor func testSignInTargets() throws { try sweep("sign-in") }
+    @MainActor func testWelcomeTargets() throws { try sweep("welcome", audit: false) }
+    @MainActor func testSignInTargets() throws { try sweep("sign-in", audit: false) }
     @MainActor func testCodeEntryTargets() throws { try sweep("pairing-join") }
     @MainActor func testInviteTargets() throws { try sweep("pairing-invite-ready") }
-    @MainActor func testPaywallTargets() throws { try sweep("paywall-trial") }
-    @MainActor func testHomeTargets() throws { try sweep("paired-home") }
-    @MainActor func testQuestionsTargets() throws { try sweep("questions") }
+    @MainActor func testPaywallTargets() throws { try sweep("paywall-trial", audit: false) }
+    @MainActor func testHomeTargets() throws { try sweep("paired-home", audit: false) }
+    @MainActor func testQuestionsTargets() throws { try sweep("questions", audit: false) }
     @MainActor func testAnswerTargets() throws { try sweep("question-answer-flow") }
     @MainActor func testDrawingTargets() throws { try sweep("widget-drawing", scrollingRow: "widgetDrawing.colors") }
     @MainActor func testMemoryEditorTargets() throws { try sweep("memory-editor") }
@@ -226,8 +227,11 @@ extension AccessibilityReleaseChecksUITests {
 
     /// - Parameter scrollingRow: A row that scrolls sideways. Its controls past the
     ///   screen's edge are checked after a swipe to its end.
+    /// - Parameter audit: Off where AccessibilityJourneyUITests already audits the scenario.
     @MainActor
-    private func sweep(_ scenario: String, answerFormat: String? = nil, scrollingRow: String? = nil) throws {
+    private func sweep(
+        _ scenario: String, answerFormat: String? = nil, scrollingRow: String? = nil, audit: Bool = true
+    ) throws {
         continueAfterFailure = true
         let app = launch(scenario, answerFormat: answerFormat)
         defer { app.terminate() }
@@ -249,6 +253,7 @@ extension AccessibilityReleaseChecksUITests {
             capture(app, "\(scenario) after scrolling \(scrollingRow)")
             try checkTargets(app, scenario)
         }
+        guard audit else { return }
         // Every finding is attached. Only a hit region fails this test. The contrast audit
         // reports text that measures over 5:1 in the screenshot, so contrast is measured
         // from the pixels instead (docs/release/accessibility.md).

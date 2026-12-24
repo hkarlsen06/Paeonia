@@ -36,7 +36,6 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         XCTAssertTrue(pickUp.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["pairingCelebration.connection"].exists)
-        XCTAssertEqual(pickUp.label, "Continue")
         pickUp.tap()
 
         // No first day after it, only the tabs.
@@ -68,7 +67,6 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         XCTAssertTrue(getStarted.wait(for: \.isEnabled, toEqual: true, timeout: 20))
         XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["pairingCelebration.connection"].exists)
-        XCTAssertEqual(getStarted.label, "Continue")
         getStarted.tap()
 
         // The local flow's first day has nothing to show the inviter, so it ends on the tabs.

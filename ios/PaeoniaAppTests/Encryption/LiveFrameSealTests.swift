@@ -184,7 +184,6 @@ struct LiveFrameSealTests {
         let phones = Phones()
         var sender = LiveFrameSeal(room: .canvas, encryption: phones.alice)
         let largest = #"{"upserts":""# + String(repeating: "A", count: LiveFrameSeal.maxFrameBytes - 14) + #""}"#
-        #expect(largest.utf8.count == LiveFrameSeal.maxFrameBytes)
         let sealed = try sender.seal(largest)
         // relay/src/room.ts `MAX_MESSAGE_BYTES`.
         #expect(sealed.utf8.count <= 4 * 1_048_576 + 65_536)

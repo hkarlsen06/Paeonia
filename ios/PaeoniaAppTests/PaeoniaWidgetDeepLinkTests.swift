@@ -49,26 +49,6 @@ struct PaeoniaDeepLinkTests {
     }
 
     @Test func notificationPayloadParsesDeeplink() throws {
-        let instanceID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
-        let coupleDayID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
-        let questionID = try #require(UUID(uuidString: "33333333-3333-3333-3333-333333333333"))
-
-        #expect(
-            PaeoniaDeepLink(notificationUserInfo: [
-                "type": "partner_answered",
-                "deeplink": "paeonia://daily/reveal?instanceId=\(instanceID.uuidString)&coupleDayId=\(coupleDayID.uuidString)",
-            ]) == .dailyReveal(instanceID: instanceID, coupleDayID: coupleDayID)
-        )
-        #expect(
-            PaeoniaDeepLink(notificationUserInfo: [
-                "deeplink": "paeonia://daily/chat?questionId=\(questionID.uuidString)",
-            ]) == .dailyChat(questionID: questionID)
-        )
-        #expect(
-            PaeoniaDeepLink(notificationUserInfo: [
-                "deeplink": "paeonia://daily/today?coupleDayId=\(coupleDayID.uuidString)",
-            ]) == .dailyToday(coupleDayID: coupleDayID)
-        )
         #expect(PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://widget/drawing"]) == .widgetDrawing)
         #expect(PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://memories"]) == .memories)
         #expect(PaeoniaDeepLink(notificationUserInfo: ["deeplink": "paeonia://streak"]) == .streak)

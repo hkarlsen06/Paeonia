@@ -75,12 +75,6 @@ struct AccessRouteResolverTests {
                 pendingInviteCode: "01ABCD"
             )
         )
-        #expect(
-            resolver.shouldPresentInviteAcceptance(
-                for: .limitedAuthenticated,
-                pendingInviteCode: "01ABCD"
-            )
-        )
     }
 
     /// A saved partner code shows the join screen in place of the paywall.

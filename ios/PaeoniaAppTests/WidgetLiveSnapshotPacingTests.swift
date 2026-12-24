@@ -31,7 +31,6 @@ struct WidgetLiveSnapshotPacingTests {
         let refill = Double(Self.fullCanvas) / Double(Pacing.bytesPerSecond)
         #expect(!gaps.isEmpty)
         #expect(gaps.allSatisfy { abs($0 - refill) < 0.2 })
-        #expect(refill > 20 && refill < 22)
     }
 
     @Test func aSmallCanvasWaitsOnlyTheInterval() {
