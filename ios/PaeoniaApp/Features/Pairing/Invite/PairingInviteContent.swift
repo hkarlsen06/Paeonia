@@ -32,6 +32,8 @@ struct PairingInviteContent: View {
     @State private var isConfirmingNewCode = false
     @State private var isEnteringCode = false
     @State private var prepared: (key: [UUID?], share: PairingInviteShare)?
+    @State private var letterInvitation = WaitingLetterInvitation()
+    @Namespace private var letterZoom
 
     private var shareKey: [UUID?] { [viewModel.invite?.id, EncryptionAccess.shared.activeIdentity?.deviceID] }
 
@@ -48,6 +50,14 @@ struct PairingInviteContent: View {
     private var shielded: Bool { isSceneCaptured || scenePhase == .background || AppLockModel.shared.isLocked }
     private var visibleURL: URL? { shielded ? nil : share.privateURL }
 
+    /// Inviting comes first. The letter is offered once the invitation has been shared or copied, or
+    /// when the person comes back to this screen, as someone who read the code out loud does. A
+    /// letter with something in it is always here.
+    private var offersLetter: Bool {
+        guard let waitingLetter, waitingLetter.isReady else { return false }
+        return letterInvitation.isOffered || viewModel.isReturning || waitingLetter.letter?.hasContent == true
+    }
+
     var body: some View {
         content
             .task {
@@ -61,10 +71,15 @@ struct PairingInviteContent: View {
             }
             .onChange(of: shareKey, initial: true) { prepareShare() }
             .task(id: previewKey) { await publishPreview(previewKey) }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { old, phase in
                 if phase == .active {
                     refreshOnForeground()
                 }
+                if old == .background, viewModel.invite != nil { letterInvitation.isOffered = true }
+            }
+            .waitingLetterPaper(waitingLetter, letterInvitation, zoom: letterZoom)
+            .onChange(of: waitingLetter?.isReady == true ? viewModel.invite?.expiresAt : nil, initial: true) { _, end in
+                if let end { waitingLetter?.invitationRunsOut(at: end) }
             }
             .alert(
                 Text(.pairingInviteNewCodeConfirmTitle),
@@ -148,7 +163,7 @@ struct PairingInviteContent: View {
                     actionCluster(invite)
                         .padding(.top, PaeoniaSpacing.space24)
                     // Nothing new comes between the code and Share here.
-                    letterRow(invite)
+                    letterRow
                         .padding(.top, PaeoniaSpacing.space24)
                 }
 
@@ -169,6 +184,7 @@ struct PairingInviteContent: View {
             }
         }
         .animation(PaeoniaMotion.stateChange, value: invite.id)
+        .animation(PaeoniaMotion.homeLayoutChange, value: offersLetter)
     }
 
     private func actionCluster(_ invite: PairingInvite) -> some View {
@@ -178,6 +194,7 @@ struct PairingInviteContent: View {
             shareMessage: firstDay?.shareMessage ?? .pairingInviteShareMessage,
             isBusy: viewModel.isBusy,
             submission: joinCodeSubmission,
+            onShare: { letterInvitation.isOffered = true },
             onRetry: prepareShare,
             onEnterCode: { isEnteringCode = true }
         )
@@ -208,19 +225,16 @@ struct PairingInviteContent: View {
             }
 
             if showsLetter {
-                letterRow(invite)
+                letterRow
             }
         }
         .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private func letterRow(_ invite: PairingInvite) -> some View {
-        if let waitingLetter, waitingLetter.isReady {
-            WaitingLetterRow(letter: waitingLetter)
-                .onChange(of: invite.expiresAt, initial: true) { _, end in
-                    waitingLetter.invitationRunsOut(at: end)
-                }
+    private var letterRow: some View {
+        if let waitingLetter, offersLetter {
+            WaitingLetterRow(letter: waitingLetter, invitation: letterInvitation, zoom: letterZoom)
         }
     }
 
@@ -347,5 +361,6 @@ private extension PairingInviteContent {
         PaeoniaHaptics.confirmed()
         AccessibilityNotification.Announcement(String(localized: .pairingInviteCopiedAnnouncement)).post()
         viewModel.noteCodeCopied()
+        letterInvitation.isOffered = true
     }
 }

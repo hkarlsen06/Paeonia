@@ -17,6 +17,8 @@ final class PairingInviteViewModel {
     private(set) var didCopyCode = false
 
     let userID: String?
+    /// This phone already had an invitation when the screen opened, so the person has seen it before.
+    let isReturning: Bool
     private let pairingService: (any PairingServicing)?
     private let operationProvider: any SyncClientOperationProviding
     private let inviteStore: any PairingInviteStoring
@@ -34,12 +36,13 @@ final class PairingInviteViewModel {
         self.userID = userID
         self.pairingService = pairingService ?? (try? RemotePairingService.live())
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
-        self.inviteStore = inviteStore ?? UserDefaultsPairingInviteStore.shared
+        let inviteStore = inviteStore ?? UserDefaultsPairingInviteStore.shared
+        self.inviteStore = inviteStore
         self.now = now
 
-        if let userID {
-            cachedInvite = self.inviteStore.loadInvite(for: userID)
-        }
+        let cachedInvite = userID.flatMap { inviteStore.loadInvite(for: $0) }
+        self.cachedInvite = cachedInvite
+        isReturning = cachedInvite != nil
     }
 
     var isPresentationReady: Bool {

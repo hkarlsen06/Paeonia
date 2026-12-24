@@ -1,29 +1,53 @@
 import SwiftUI
 
-/// The invite screen's way to the letter: a card that says how much is in the envelope and which
-/// sentence is next. It is never marked as done, so nothing here looks like the end of inviting.
-/// It pops with hearts when a sentence was added, as the question above it does when answered.
+/// What the invite screen remembers about the letter. It belongs to the screen, since the row moves
+/// when VoiceOver or very large text comes on, and the paper must not close with it.
+@Observable
+final class WaitingLetterInvitation {
+    /// The invitation has been shared, or the person came back to it, so the waiting has begun.
+    /// Before that the screen has one job.
+    var isOffered = false
+    fileprivate var isWriting = false
+    fileprivate var completion: InviterFirstDayModel.Completion?
+    @ObservationIgnored private var countAtOpening = 0
+
+    fileprivate func open(_ letter: WaitingLetterModel) {
+        countAtOpening = letter.sentenceCount
+        isOffered = true
+        isWriting = true
+    }
+
+    fileprivate func closed(_ letter: WaitingLetterModel) {
+        if letter.sentenceCount > countAtOpening { completion = .init() }
+    }
+}
+
+/// The invite screen's way to the letter: a card with the beginning of the next sentence, and how
+/// much is in the envelope above it. It is never marked as done, so nothing here looks like the end
+/// of inviting. It pops with hearts when a sentence was added, as the question above it does when
+/// answered.
 struct WaitingLetterRow: View {
     let letter: WaitingLetterModel
+    let invitation: WaitingLetterInvitation
+    let zoom: Namespace.ID
 
-    @State private var isWriting = false
-    @State private var countAtOpening = 0
-    @State private var completion: InviterFirstDayModel.Completion?
-    @Namespace private var zoom
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.inviterTaskOpenChanged) private var taskOpenChanged
 
-    private static let zoomID = "inviter.waitingLetter"
+    fileprivate static let zoomID = "inviter.waitingLetter"
 
     var body: some View {
         InviterFirstDayRow(
+            overline: overline,
             title: title,
-            subtitle: subtitle,
+            titleFont: PaeoniaTypography.collectionTitle,
+            subtitle: nil,
             isDone: false,
-            completion: completion,
-            action: open
+            completion: invitation.completion
         ) {
+            invitation.open(letter)
+            taskOpenChanged(true)
+        } leading: {
             WaitingLetterRowIcon(slips: letter.sentenceCount)
         } trailing: {
             InviterFirstDayCheck(isDone: false)
@@ -31,15 +55,9 @@ struct WaitingLetterRow: View {
         .zoomSource(Self.zoomID, in: reduceMotion ? nil : zoom, cornerRadius: PaeoniaRadius.radius16)
         .accessibilityIdentifier("inviter.waitingLetter")
         .screenEntrance(order: 2, isReady: letter.isReady)
-        .fullScreenCover(isPresented: $isWriting, onDismiss: closed) {
-            WaitingLetterWritingView(letter: letter) { isWriting = false }
-                .zoomTransition(Self.zoomID, in: zoom, enabled: !reduceMotion)
-                .environment(bannerCenter)
-                .paeoniaBanner(bannerCenter)
-        }
     }
 
-    private var title: LocalizedStringResource {
+    private var overline: LocalizedStringResource {
         switch letter.sentenceCount {
         case 0: .waitingLetterRowTitle
         case 1: .waitingLetterRowTitleOne
@@ -47,20 +65,44 @@ struct WaitingLetterRow: View {
         }
     }
 
-    private var subtitle: LocalizedStringResource {
+    private var title: LocalizedStringResource {
         if letter.isFull { return .waitingLetterRowFull }
         return letter.beginning.map { .waitingLetterRowStart($0) } ?? .waitingLetterRowOwn
     }
+}
 
-    private func open() {
-        countAtOpening = letter.sentenceCount
-        isWriting = true
-        taskOpenChanged(true)
+extension View {
+    /// The paper that `WaitingLetterRow` opens, on the invite screen itself.
+    func waitingLetterPaper(
+        _ letter: WaitingLetterModel?, _ invitation: WaitingLetterInvitation, zoom: Namespace.ID
+    ) -> some View {
+        modifier(WaitingLetterPaperCover(letter: letter, invitation: invitation, zoom: zoom))
+    }
+}
+
+private struct WaitingLetterPaperCover: ViewModifier {
+    let letter: WaitingLetterModel?
+    @Bindable var invitation: WaitingLetterInvitation
+    let zoom: Namespace.ID
+
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.inviterTaskOpenChanged) private var taskOpenChanged
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(isPresented: $invitation.isWriting, onDismiss: closed) {
+            if let letter {
+                WaitingLetterWritingView(letter: letter) { invitation.isWriting = false }
+                    .zoomTransition(WaitingLetterRow.zoomID, in: zoom, enabled: !reduceMotion)
+                    .environment(bannerCenter)
+                    .paeoniaBanner(bannerCenter)
+            }
+        }
     }
 
     private func closed() {
         taskOpenChanged(false)
-        if letter.sentenceCount > countAtOpening { completion = .init() }
+        if let letter { invitation.closed(letter) }
     }
 }
 

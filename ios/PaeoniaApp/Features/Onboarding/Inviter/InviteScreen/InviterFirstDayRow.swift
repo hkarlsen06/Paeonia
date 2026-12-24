@@ -3,7 +3,10 @@ import SwiftUI
 /// The first question on the invite screen: a tool the inviter opens, so it is a
 /// pressable card. When it turns done the card pops and hearts rise from its trailing mark.
 struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
+    /// A small line above the title.
+    var overline: LocalizedStringResource?
     let title: LocalizedStringResource
+    var titleFont = PaeoniaTypography.bodyEmphasis
     let subtitle: LocalizedStringResource?
     let isDone: Bool
     /// Set for the completion beat. A new id plays it again.
@@ -63,9 +66,16 @@ struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
 
     private var copy: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            if let overline {
+                Text(overline)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+
             Text(title)
-                .font(PaeoniaTypography.bodyEmphasis)
+                .font(titleFont)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .contentTransition(.opacity)
 
             if let subtitle {
                 Text(subtitle)
