@@ -37,7 +37,7 @@ struct AppGateScreen: View {
         case .maintenance(let message):
             PaeoniaEmptyStateView(
                 title: .appGateMaintenanceTitle,
-                message: message.isEmpty ? nil : LocalizedStringResource("\(message)"),
+                verbatimMessage: message.isEmpty ? nil : message,
                 systemImage: "wrench.and.screwdriver"
             ) {
                 PaeoniaSupportLink()

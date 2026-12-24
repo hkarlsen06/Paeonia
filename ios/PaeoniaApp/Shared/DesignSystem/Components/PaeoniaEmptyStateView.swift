@@ -3,6 +3,7 @@ import SwiftUI
 struct PaeoniaEmptyStateView<Action: View>: View {
     private let title: LocalizedStringResource
     private let message: LocalizedStringResource?
+    private let verbatimMessage: String?
     private let systemImage: String?
     private let illustration: ImageResource?
     private let action: Action
@@ -23,8 +24,25 @@ struct PaeoniaEmptyStateView<Action: View>: View {
     ) {
         self.title = title
         self.message = message
+        verbatimMessage = nil
         self.systemImage = systemImage
         self.illustration = illustration
+        self.action = action()
+    }
+
+    /// For a message the app did not write, shown character for character. As a localized string its
+    /// Markdown would be read, and a link could then hide where it leads.
+    init(
+        title: LocalizedStringResource,
+        verbatimMessage: String?,
+        systemImage: String? = nil,
+        @ViewBuilder action: () -> Action
+    ) {
+        self.title = title
+        message = nil
+        self.verbatimMessage = verbatimMessage
+        self.systemImage = systemImage
+        illustration = nil
         self.action = action()
     }
 
@@ -38,8 +56,8 @@ struct PaeoniaEmptyStateView<Action: View>: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
 
-                if let message {
-                    Text(message)
+                if let messageText {
+                    messageText
                         .font(PaeoniaTypography.body)
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
@@ -53,6 +71,10 @@ struct PaeoniaEmptyStateView<Action: View>: View {
         // the onboarding screens do. Callers give it the system's side margins.
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .padding(.vertical, PaeoniaSpacing.space8)
+    }
+
+    private var messageText: Text? {
+        message.map { Text($0) } ?? verbatimMessage.map { Text(verbatim: $0) }
     }
 
     @ViewBuilder
