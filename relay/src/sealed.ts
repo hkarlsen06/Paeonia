@@ -3,16 +3,21 @@
  * backend/convex/lib/liveTicket.ts) belongs to an account that must encrypt, and its socket may send
  * only frames sealed by its own user for its couple, that epoch and its room. The relay holds no key, so
  * it cannot check the signature or open the frame. The phones do that (`LiveFrameSeal`,
- * `CallSignalSeal`). The gate makes sure an encrypted account never sends a readable frame through the
- * relay, by a bug, an old build or a downgrade, and that a frame cannot name another couple, epoch or
- * room.
+ * `CallSignalSeal`). The gate checks the frame's shape: every character of a message is either part
+ * of the sealed header, which must name this socket's user, couple, epoch and room, or base64 where
+ * the ciphertext and signature go. So a frame the app did not seal, from a bug, an old build or a
+ * downgrade, does not pass, and a frame cannot name another couple, epoch or room. A sender who
+ * writes readable text in base64's alphabet where the ciphertext goes does pass the relay, and the
+ * partner's phone refuses it, because the signature covers the body.
  *
  * A frame is the sealed text `p1.s.<author>.<couple>.<epoch>.<device>.<archive>.<kind>.<object>.<revision>.
  * <owner wrap>.<shared wrap>.<body>.<signature>` (backend/convex/lib/encryption.ts), with the kind
  * `live_frame`, the room's channel as object (`canvas` for the widget room) and `<session>:<sequence>` as
  * revision. A call's frame is `{"call":{"call_id":"<uuid>","sealed":"<sealed text>"}}` with the kind
  * `call_signal` and the call as object, which `CallSignalSeal` already seals, so it is not sealed again.
- * The text `ping` passes, which the room answers and never forwards.
+ * It must be that text exactly, as Swift's `JSONEncoder` writes it (`callEnvelope`), so the JSON around
+ * the sealed text has no room for anything else. The text `ping` passes, which the room answers and
+ * never forwards.
  */
 export type SealedSocket = { userId: string; coupleId: string; epochId: string; channel?: string };
 
@@ -86,21 +91,42 @@ function isPaddedBase64(text: string): boolean {
   return !outsideBase64Range.test(unpadded) && inRangeNotBase64.every((character) => !unpadded.includes(character));
 }
 
-/** The call and sealed text of a call frame with exactly those keys, or null. */
+const CALL_OPEN = '{"call":{';
+const CALL_CLOSE = "}}";
+const CALL_ID_FIRST = '"call_id":"';
+const SEALED_FIRST = '"sealed":"';
+const THEN_SEALED = '","sealed":"';
+const THEN_CALL_ID = '","call_id":"';
+const UUID_CHARS = 36;
+
+/**
+ * The call and sealed text of a call frame, or null. The frame is the text Swift's `JSONEncoder`
+ * writes for a `CallSealedEnvelope`: no whitespace, the two keys once each in either order (the
+ * encoder does not fix the order), and `/` written as `\/`. It is matched as text and never parsed,
+ * because a JSON parser accepts whitespace, other escapes and a key written twice, and keeps only the
+ * last of those, so the relay would forward the readable first one unread.
+ */
 function callEnvelope(message: string): { callId: string; sealed: string } | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(message);
-  } catch {
+  if (!message.startsWith(CALL_OPEN) || !message.endsWith(CALL_CLOSE)) return null;
+  const members = message.slice(CALL_OPEN.length, -CALL_CLOSE.length);
+  let callId: string;
+  let written: string;
+  if (members.startsWith(CALL_ID_FIRST)) {
+    const idEnd = CALL_ID_FIRST.length + UUID_CHARS;
+    if (!members.startsWith(THEN_SEALED, idEnd) || !members.endsWith('"')) return null;
+    callId = members.slice(CALL_ID_FIRST.length, idEnd);
+    written = members.slice(idEnd + THEN_SEALED.length, -1);
+  } else if (members.startsWith(SEALED_FIRST)) {
+    const sealedEnd = members.length - 1 - UUID_CHARS - THEN_CALL_ID.length;
+    if (sealedEnd < SEALED_FIRST.length || !members.startsWith(THEN_CALL_ID, sealedEnd) || !members.endsWith('"')) return null;
+    callId = members.slice(-1 - UUID_CHARS, -1);
+    written = members.slice(SEALED_FIRST.length, sealedEnd);
+  } else {
     return null;
   }
-  if (!isRecord(value) || Object.keys(value).length !== 1 || !isRecord(value.call)) return null;
-  const call = value.call;
-  if (Object.keys(call).length !== 2 || typeof call.call_id !== "string" || typeof call.sealed !== "string") return null;
-  if (!anyCaseUuid.test(call.call_id)) return null;
-  return { callId: call.call_id.toLowerCase(), sealed: call.sealed };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!anyCaseUuid.test(callId)) return null;
+  const sealed = written.includes("\\") ? written.replaceAll("\\/", "/") : written;
+  // Any other escape, and a quote that would end the string early.
+  if (sealed.includes("\\") || sealed.includes('"')) return null;
+  return { callId: callId.toLowerCase(), sealed };
 }

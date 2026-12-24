@@ -95,6 +95,41 @@ test("a call frame passes once, sealed for its call, and is never sealed again",
   assert.equal(admitsFrame(room("draw_and_guess"), callFrame(callId, sealed)), false);
 });
 
+test("a call frame is the text Swift's encoder writes and nothing a JSON parser would also take", () => {
+  const callId = randomUUID().toUpperCase();
+  const sealed = frame({ kind: "call_signal", object: callId.toLowerCase() });
+  const written = sealed.replace(/\//g, "\\/");
+  // The encoder writes the two keys in either order, and a slash with or without its backslash.
+  assert.equal(admitsFrame(room("call"), `{"call":{"call_id":"${callId}","sealed":"${written}"}}`), true);
+  assert.equal(admitsFrame(room("call"), `{"call":{"sealed":"${written}","call_id":"${callId}"}}`), true);
+  assert.equal(admitsFrame(room("call"), `{"call":{"sealed":"${sealed}","call_id":"${callId}"}}`), true);
+  const readableId = "the door code is 4471 see you at ten";
+  assert.equal(readableId.length, callId.length);
+  const refused = [
+    // A key written twice: a parser keeps the last and the relay would forward the readable first.
+    `{"call":{"sealed":"v=0 o=- 46117 IN IP4 203.0.113.7","call_id":"${callId}","sealed":"${written}"}}`,
+    `{"call":{"call_id":"${callId}","sealed":"v=0","sealed":"${written}"}}`,
+    `{"call":{"call_id":"readable","call_id":"${callId}","sealed":"${written}"}}`,
+    `{"call":"v=0","call":{"call_id":"${callId}","sealed":"${written}"}}`,
+    // Whitespace, which can spell anything in spaces, tabs and line ends.
+    `{"call":{"call_id":"${callId}", "sealed":"${written}"}}`,
+    `{"call":{"call_id":"${callId}","sealed":"${written}"}} `,
+    ` {"call":{"call_id":"${callId}","sealed":"${written}"}}`,
+    `{"call":{"call_id":"${callId}","sealed":"${written}"} }`,
+    // Another escape for the same text.
+    `{"call":{"call_id":"${callId}","sealed":"${sealed.replace(/\//g, "\\u002f")}"}}`,
+    `{"call":{"call_id":"${callId}","sealed":"${sealed.replace("p1", "\\u00701")}"}}`,
+    `{"call":{"call_id":"${callId}","sealed":"${written}\\\\"}}`,
+    // A call id of 36 readable characters, which the sealed text names too.
+    `{"call":{"call_id":"${readableId}","sealed":"${frame({ kind: "call_signal", object: readableId }).replace(/\//g, "\\/")}"}}`,
+    // Cut short.
+    `{"call":{"call_id":"${callId}","sealed":"`,
+    `{"call":{"sealed":"","call_id":"${callId}"}}`,
+    `{"call":{}}`,
+  ];
+  for (const message of refused) assert.equal(admitsFrame(room("call"), message), false, message.slice(0, 80));
+});
+
 test("the body is padded standard base64 and nothing else, wherever another character sits", () => {
   // The pattern the gate used before it scanned instead, kept as the definition.
   const definition = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
