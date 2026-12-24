@@ -2756,37 +2756,19 @@
       }
     },
     "auth.deleteAccount.confirm.message" : {
-      "comment" : "Message in the account deletion confirmation in the You tab. It names the chats, because they disappear for the partner too, and says to save things first, because this can't be undone. Keep in line with auth.deleteAccount.confirm.message.locked.",
+      "comment" : "Message in the account deletion confirmation. It names the chats, because they disappear for the partner too. Keep it to what someone must know before they tap.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This permanently removes your profile, ends your relationship, and deletes your chats and everything else you two have shared, for both of you. Save anything you want to keep first. Your App Store subscription doesn't cancel automatically."
+            "value" : "This permanently deletes your profile and everything you two have shared, chats included, for both of you. Your App Store subscription doesn't cancel automatically."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette fjerner profilen din permanent, avslutter forholdet og sletter chattene og alt annet dere har delt, for dere begge. Ta vare på det du vil beholde, før du sletter kontoen. App Store-abonnementet avsluttes ikke automatisk."
-          }
-        }
-      }
-    },
-    "auth.deleteAccount.confirm.message.locked" : {
-      "comment" : "Message in the account deletion confirmation everywhere outside the You tab, such as the paywall and sign-in. Nothing can be opened from there, so it doesn't ask the person to save anything first. Keep in line with auth.deleteAccount.confirm.message.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This permanently removes your profile, ends your relationship, and deletes your chats and everything else you two have shared, for both of you. Your App Store subscription doesn't cancel automatically."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dette fjerner profilen din permanent, avslutter forholdet og sletter chattene og alt annet dere har delt, for dere begge. App Store-abonnementet avsluttes ikke automatisk."
+            "value" : "Profilen din og alt dere har delt, også chattene, slettes permanent for dere begge. App Store-abonnementet avsluttes ikke automatisk."
           }
         }
       }
@@ -41002,19 +40984,19 @@
       }
     },
     "memories.delete.message.shared" : {
-      "comment" : "Body of the confirmation alert before deleting a memory that the partner added photos, videos or a note to. It says that their part goes too. %@ is the partner's name, or \"Your partner\" with a capital letter, so it has to start its sentence. Keep in line with memories.delete.message.",
+      "comment" : "Body of the confirmation alert before deleting a memory that the partner added photos, videos or a note to. It says that their part goes too. It names nobody, because the partner's name can be the words Your partner, which only fit at the start of a sentence. Keep in line with memories.delete.message.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This removes the memory and any chat about it for both of you. %@ has added something to the memory, such as photos or a note, and that goes too. You can't undo this."
+            "value" : "This removes the memory and any chat about it for both of you, including what your partner added. You can't undo this."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette fjerner minnet og chatten om det for dere begge. %@ har lagt til noe i minnet, som bilder eller et notat, og det forsvinner også. Du kan ikke angre dette."
+            "value" : "Dette fjerner minnet og chatten om det for dere begge, også det partneren din har lagt til. Du kan ikke angre dette."
           }
         }
       }
@@ -48612,73 +48594,55 @@
       }
     },
     "pairing.unpair.confirm.message" : {
-      "comment" : "Message of the You tab's confirmation alert for ending the pairing, for someone with a grant. It names the chats, because they disappear for both and can't be saved from the app afterwards. %@ is the partner's name. Keep the .covered, .payer and .locked versions in line. Most of it, not all: nicknames, hearts, recaps and places don't come back.",
+      "comment" : "Message of the confirmation alert for ending the pairing, on the paywall and in the You tab for someone with a grant. It names the chats, because they disappear for both. Keep it to what someone must know before they tap. %@ is the partner's name. Keep the .covered and .payer messages in line with this one.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified. Your chats, letters, memories and everything else you share will disappear for both of you. Save anything you want to keep before you unpair. If you pair again within 30 days and both say yes, you can bring most of it back."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. %@ will be notified."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed. Chattene, brevene, minnene og alt annet dere deler, forsvinner for dere begge. Ta vare på det du vil beholde, før du kobler fra. Hvis dere kobler dere sammen igjen innen 30 dager og begge sier ja, kan dere hente det meste tilbake."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. %@ får beskjed."
           }
         }
       }
     },
     "pairing.unpair.confirm.message.covered" : {
-      "comment" : "Message in the leave relationship confirmation for someone whose access comes from the partner's subscription. %@ is the partner's name. The last sentence says they need their own subscription before they can pair with anyone again. Keep in line with pairing.unpair.confirm.message.",
+      "comment" : "Message in the leave relationship confirmation for someone whose access comes from the partner's subscription, which pairing.join.covered told them when they joined. %@ is the partner's name. Keep in line with pairing.unpair.confirm.message.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified. Your chats, letters, memories and everything else you share will disappear for both of you. Save anything you want to keep before you unpair. If you pair again within 30 days and both say yes, you can bring most of it back. You'll need your own subscription to pair again."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. %@ will be notified. Their subscription won't cover you anymore."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed. Chattene, brevene, minnene og alt annet dere deler, forsvinner for dere begge. Ta vare på det du vil beholde, før du kobler fra. Hvis dere kobler dere sammen igjen innen 30 dager og begge sier ja, kan dere hente det meste tilbake. Du trenger ditt eget abonnement for å koble deg sammen igjen."
-          }
-        }
-      }
-    },
-    "pairing.unpair.confirm.message.locked" : {
-      "comment" : "Message of the paywall's confirmation alert for ending the pairing. The chats can't be opened from there, so it doesn't ask the person to save anything first. %@ is the partner's name. Keep in line with pairing.unpair.confirm.message.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ will be notified. Your chats, letters, memories and everything else you share will disappear for both of you. If you pair again within 30 days and both say yes, you can bring most of it back."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ får beskjed. Chattene, brevene, minnene og alt annet dere deler, forsvinner for dere begge. Hvis dere kobler dere sammen igjen innen 30 dager og begge sier ja, kan dere hente det meste tilbake."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. %@ får beskjed. Partnerens abonnement dekker deg ikke lenger."
           }
         }
       }
     },
     "pairing.unpair.confirm.message.payer" : {
-      "comment" : "Message in the leave relationship confirmation for someone who pays for Paeonia through the App Store. %@ is the partner's name. The last sentence says leaving does not stop their subscription and where to cancel it. Keep in line with pairing.unpair.confirm.message.",
+      "comment" : "Message in the leave relationship confirmation for someone who pays for Paeonia through the App Store. %@ is the partner's name. The last sentence says that leaving does not stop their subscription. Keep in line with pairing.unpair.confirm.message.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified. Your chats, letters, memories and everything else you share will disappear for both of you. Save anything you want to keep before you unpair. If you pair again within 30 days and both say yes, you can bring most of it back. Your App Store subscription keeps running until you cancel it."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. %@ will be notified. Your App Store subscription continues until you cancel it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed. Chattene, brevene, minnene og alt annet dere deler, forsvinner for dere begge. Ta vare på det du vil beholde, før du kobler fra. Hvis dere kobler dere sammen igjen innen 30 dager og begge sier ja, kan dere hente det meste tilbake. App Store-abonnementet ditt løper videre til du sier det opp."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. %@ får beskjed. App Store-abonnementet ditt fortsetter til du sier det opp."
           }
         }
       }
@@ -55542,37 +55506,19 @@
       }
     },
     "reportAndLeave.chats" : {
-      "comment" : "At the top of the report-and-leave page, before the person fills in anything. The app can't save a chat, so it suggests screenshots, and says which ones the partner hears about: the chat tells them when someone takes one of a view-once photo or video. Neutral, because most people never need it.",
+      "comment" : "At the top of the report-and-leave page, before the person fills in anything. The app can't save a chat, so it suggests screenshots, and warns about the ones the partner is told about: the chat tells them when someone takes one of a view-once photo or video. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your chats disappear for both of you, and you can't get them back after a report. If you may need something from them, take screenshots first. Your partner isn't told, unless you take one of a view-once photo or video."
+            "value" : "The chats disappear, so take screenshots first if you need them. %@ is told about screenshots of view-once photos and videos."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chattene forsvinner for dere begge, og du kan ikke få dem tilbake etter en rapport. Hvis du kan få bruk for noe derfra, bør du ta skjermbilder først. Partneren din får ikke vite det, med mindre du tar skjermbilde av et bilde eller en video som bare kan ses én gang."
-          }
-        }
-      }
-    },
-    "reportAndLeave.chats.locked" : {
-      "comment" : "At the top of the report-and-leave page when it opens from the paywall, where the chats can't be opened, so it doesn't suggest screenshots. Keep in line with reportAndLeave.chats.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your chats disappear for both of you, and you can't get them back after a report."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chattene forsvinner for dere begge, og du kan ikke få dem tilbake etter en rapport."
+            "value" : "Chattene forsvinner, så ta skjermbilder først hvis du trenger dem. %@ får beskjed om skjermbilder av det som bare kan ses én gang."
           }
         }
       }
@@ -55596,37 +55542,37 @@
       }
     },
     "reportAndLeave.confirm.blockMessage" : {
-      "comment" : "Centered confirmation message when explicit blocking is enabled. The placeholder is the partner name.",
+      "comment" : "Centered confirmation message when explicit blocking is enabled. The block switch right above the button says that the two can't pair again, and the page says that the partner sees that the relationship ended. The placeholder is the partner name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your chats and everything else you share will disappear for both of you. You can't get them back or pair again. %@ will see that the relationship ended, but won’t see the report, reason or block."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. You can't undo this. %@ won't see your report or the block."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chattene og alt annet dere har delt, forsvinner for dere begge. Dere kan ikke få det tilbake eller koble dere sammen igjen. %@ får vite at forholdet er avsluttet, men får ikke se rapporten, grunnen eller blokkeringen."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. Du kan ikke angre dette. %@ får ikke se rapporten eller blokkeringen."
           }
         }
       }
     },
     "reportAndLeave.confirm.message" : {
-      "comment" : "Centered confirmation message without blocking. The placeholder is the partner name.",
+      "comment" : "Centered confirmation message without blocking. The page behind it says that the partner sees that the relationship ended. The placeholder is the partner name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your chats and everything else you share will disappear for both of you, and you can't get them back. %@ will see that the relationship ended, but won’t see your report or the reason."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. You can't undo this. %@ won't see your report."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chattene og alt annet dere har delt, forsvinner for dere begge, og du kan ikke få det tilbake. %@ får vite at forholdet er avsluttet, men får ikke se rapporten eller grunnen."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. Du kan ikke angre dette. %@ får ikke se rapporten."
           }
         }
       }
@@ -56640,19 +56586,19 @@
       }
     },
     "safetyHelp.directory.message" : {
-      "comment" : "Under the row that opens findahelpline.com, a directory of help lines by country. Calm and general, because everyone sees it. It says that the visit leaves a trace, because someone else may look at the phone.",
+      "comment" : "Under the row that opens findahelpline.com, a directory of help lines by country. It says that the visit leaves a trace, because someone else may look at the phone.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "findahelpline.com shows free help lines you can call or write to when a relationship feels unsafe. It opens in your browser and stays in its history until you delete it."
+            "value" : "Free, on findahelpline.com. The page stays in your browser history."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "findahelpline.com viser gratis hjelpetelefoner du kan ringe eller skrive til hvis du har det utrygt i et forhold. Siden åpnes i nettleseren og blir liggende i loggen der til du sletter den."
+            "value" : "Gratis, på findahelpline.com. Siden blir liggende i nettleserloggen."
           }
         }
       }
@@ -56676,55 +56622,55 @@
       }
     },
     "safetyHelp.emergency" : {
-      "comment" : "On the report page, whatever the reason is, on phones set to any country but Norway.",
+      "comment" : "First on the report page, whatever the reason is, on phones set to any country but Norway.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you or someone else is in danger right now, call your local emergency number."
+            "value" : "Is anyone in danger right now? Call your local emergency number."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hvis du eller noen andre er i fare nå, ring nødnummeret der du er."
+            "value" : "Er noen i fare nå? Ring nødnummeret der du er."
           }
         }
       }
     },
     "safetyHelp.emergency.norway" : {
-      "comment" : "On the report page, whatever the reason is, on phones set to Norway. 112 is the police and 113 is the ambulance.",
+      "comment" : "First on the report page, whatever the reason is, on phones set to Norway. 112 is the police and 113 is the ambulance.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you or someone else is in danger right now, call the police on 112 or an ambulance on 113."
+            "value" : "Is anyone in danger right now? Call the police on 112 or an ambulance on 113."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hvis du eller noen andre er i fare nå, ring politiet på 112 eller ambulanse på 113."
+            "value" : "Er noen i fare nå? Ring politiet på 112 eller ambulanse på 113."
           }
         }
       }
     },
     "safetyHelp.norway.message" : {
-      "comment" : "Under the row that calls VO-linjen. Calm and general, because everyone sees it. Someone who shares their phone needs to know that the call stays in Recents, the call list in iOS (Siste in Norwegian).",
+      "comment" : "Under the row that calls VO-linjen. Calm and general, because everyone sees it. Someone who shares their phone needs to know that the call stays in the call list in the Phone app (Telefon in Norwegian).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For when a relationship feels unsafe. It's free and open day and night, and you don't have to say your name. The call stays in Recents on your phone until you delete it."
+            "value" : "Free help day and night if you feel unsafe. The call stays in the Phone app."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For deg som har det utrygt i et forhold. Det er gratis og åpent hele døgnet, og du trenger ikke si hva du heter. Samtalen blir liggende under Siste på telefonen til du sletter den."
+            "value" : "Gratis hjelp hele døgnet hvis du har det utrygt. Samtalen blir liggende i Telefon-appen."
           }
         }
       }
@@ -57504,19 +57450,19 @@
       }
     },
     "settings.location.pause.footer" : {
-      "comment" : "Under the pause button in location settings. Say plainly that the partner can notice, and how: this person is in the app while their place gets older. Never promise that they can't. Needs the server that keeps the time zone and refuses the weather lookup during a pause (`paused_time_zone_id`). %@ is the partner's name.",
+      "comment" : "Under the pause button in location settings. Two short sentences. Say plainly that the partner can notice, and never promise that they can't. It doesn't say what else the partner sees, so it is true whatever the server hides during a pause. The privacy policy has the details. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ isn't told, but can notice, for example if you use Paeonia while your place gets older. They see where you last were and when, the local time there, and the last weather for up to 3 hours. You can't see where they are either. Sharing starts again by itself."
+            "value" : "%@ isn't told, but can notice. They still see your last location."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får ikke beskjed, men kan merke det, for eksempel hvis du bruker Paeonia mens posisjonen din blir eldre. Partneren din ser hvor du var sist og når, hva klokka er der, og det siste været i opptil 3 timer. Du ser heller ikke hvor partneren din er. Delingen starter igjen av seg selv."
+            "value" : "%@ får ikke beskjed, men kan merke det. Den siste posisjonen din vises fortsatt."
           }
         }
       }

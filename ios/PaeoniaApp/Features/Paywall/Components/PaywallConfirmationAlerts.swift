@@ -17,7 +17,7 @@ struct PaywallConfirmationAlerts: ViewModifier {
                     Text(.pairingUnpairConfirmCancel)
                 }
             } message: {
-                Text(.pairingUnpairConfirmMessageLocked(partnerName))
+                Text(.pairingUnpairConfirmMessage(partnerName))
             }
     }
 }

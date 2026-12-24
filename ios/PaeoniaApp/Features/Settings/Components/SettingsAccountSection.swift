@@ -81,8 +81,7 @@ struct SettingsAccountSection: View {
         }
         .disabled(viewModel.isLeavingRelationship || isLoggingOut)
         .accessibilityIdentifier("settings.account.delete")
-        .deleteAccountConfirmation(
-            isPresented: $isConfirmingDelete, asksToSaveFirst: true, onDeleteAccount: onDeleteAccount)
+        .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
     }
 
     /// Someone who pays keeps paying after leaving, and someone covered by the

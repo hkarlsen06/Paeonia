@@ -121,11 +121,16 @@ struct ReportAndLeaveView: View {
                 Text(.commonCancel)
             }
         } message: {
-            Text(verbatim: [
-                reportTarget.summary,
-                String(localized: evidenceConfirmation),
-                String(localized: confirmMessage),
-            ].joined(separator: "\n\n"))
+            if reportTarget.hasContent {
+                Text(verbatim: [
+                    reportTarget.summary,
+                    String(localized: evidenceConfirmation),
+                    String(localized: confirmMessage),
+                ].joined(separator: "\n\n"))
+            } else {
+                // A report about conduct takes nothing along, and the page says so.
+                Text(confirmMessage)
+            }
         }
     }
 
@@ -141,8 +146,8 @@ struct ReportAndLeaveView: View {
                 ? .reportFormerIntroduction(partnerName)
                 : .reportAndLeaveIntroduction(partnerName))
             // Said before the form, so nobody fills it in and then has to go back for a screenshot.
-            if !isFormerPartner {
-                Text(chatsAreLocked ? .reportAndLeaveChatsLocked : .reportAndLeaveChats)
+            if !isFormerPartner, !chatsAreLocked {
+                Text(.reportAndLeaveChats(partnerName))
             }
         }
         .font(PaeoniaTypography.body)
@@ -288,8 +293,7 @@ extension ReportAndLeaveView {
 
     /// Says exactly what leaves the phone besides the report itself.
     var evidenceConfirmation: LocalizedStringResource {
-        if !reportTarget.hasContent { return .reportEvidenceConduct }
-        return viewModel.selectedEvidence.items.isEmpty ? .reportEvidenceConfirmNone : .reportEvidenceConfirmSelected
+        viewModel.selectedEvidence.items.isEmpty ? .reportEvidenceConfirmNone : .reportEvidenceConfirmSelected
     }
 
     func loadEvidence() {

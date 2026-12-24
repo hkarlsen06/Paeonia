@@ -102,8 +102,7 @@ struct MemoryDetailView: View {
                 Text(.memoriesDeleteAction)
             }
         } message: { asked in
-            Text(asked.snapshot.hasPartnerContent
-                ? .memoriesDeleteMessageShared(chatContext.participants.partnerName) : .memoriesDeleteMessage)
+            Text(asked.snapshot.hasPartnerContent ? .memoriesDeleteMessageShared : .memoriesDeleteMessage)
         }
         .paeoniaImageViewer(selection: $imageViewerSelection)
         .modifier(MemoryCelebration(memoryID: memoryID, viewModel: viewModel))
