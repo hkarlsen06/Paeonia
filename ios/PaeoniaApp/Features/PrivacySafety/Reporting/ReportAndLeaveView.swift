@@ -47,8 +47,9 @@ struct ReportAndLeaveView: View {
 
         PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-                reportScope
+                // First, so whom to call in an emergency is on the first screen at every text size.
                 SafetyHelpCard()
+                reportScope
 
                 reportDetailsCard(
                     selectedReason: $viewModel.selectedReason,
