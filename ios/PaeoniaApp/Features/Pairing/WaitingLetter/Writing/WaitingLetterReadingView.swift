@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The letter as the partner will read it. Every sentence can be changed or deleted here, and so
-/// can the whole letter.
+/// The letter as the partner will read it. Every sentence can be changed or deleted here, and the
+/// whole letter can be deleted. One that was given but isn't sent can only be read or deleted.
 struct WaitingLetterReadingView: View {
     let letter: WaitingLetterModel
 
@@ -15,8 +15,9 @@ struct WaitingLetterReadingView: View {
         NavigationStack {
             PaeoniaReadableScroll {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
+                    if letter.isUnsaved { WaitingLetterUnsavedNote() }
                     if !sentences.isEmpty { written }
-                    if letter.unfinished.isStarted { unfinished }
+                    if letter.unfinished.isStarted, letter.given == nil { unfinished }
                     deleteLetterButton
                 }
                 .padding(.vertical, PaeoniaSpacing.space16)
@@ -41,20 +42,31 @@ struct WaitingLetterReadingView: View {
 
     private var written: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            Text(.waitingLetterReadMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if letter.given == nil {
+                Text(.waitingLetterReadMessage)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                    ForEach(Array(sentences.enumerated()), id: \.element.id) { index, sentence in
-                        WaitingLetterSentenceRow(
-                            number: index + 1,
-                            sentence: sentence,
-                            onChange: { letter.rewrite(sentence.id, as: $0) },
-                            onDelete: { sentenceToDelete = sentence }
-                        )
+                    if let given = letter.given {
+                        Text(verbatim: given.send.content.body)
+                            .font(.system(.title3, design: .serif))
+                            .foregroundStyle(.paeoniaTextPrimary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        ForEach(Array(sentences.enumerated()), id: \.element.id) { index, sentence in
+                            WaitingLetterSentenceRow(
+                                number: index + 1,
+                                sentence: sentence,
+                                onChange: { letter.rewrite(sentence.id, as: $0) },
+                                onDelete: { sentenceToDelete = sentence }
+                            )
+                        }
                     }
                 }
             }
@@ -125,7 +137,8 @@ struct WaitingLetterReadingView: View {
     }
 }
 
-/// One sentence, changed in place, with its own delete button.
+/// One sentence, changed in place. Tapping it brings its delete button, so the letter reads as a
+/// letter and not as a list.
 private struct WaitingLetterSentenceRow: View {
     let number: Int
     let sentence: WaitingLetter.Sentence
@@ -149,41 +162,65 @@ private struct WaitingLetterSentenceRow: View {
     private var room: Int { WaitingLetter.maxSentenceLength - LetterBody.length(text) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
-            VStack(alignment: .trailing, spacing: PaeoniaSpacing.space4) {
-                PaeoniaMultilineTextField(
-                    text: $text, label: .waitingLetterReadSentence(number), onReturn: { isFocused = false }
-                )
-                .font(.system(.title3, design: .serif))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .tint(.paeoniaAccentPrimary)
-                .submitLabel(.done)
-                .focused($isFocused)
-                .padding(.vertical, PaeoniaSpacing.space8)
+        VStack(alignment: .leading, spacing: 0) {
+            PaeoniaMultilineTextField(
+                text: $text, label: .waitingLetterReadSentence(number), onReturn: { isFocused = false }
+            )
+            .font(.system(.title3, design: .serif))
+            .foregroundStyle(.paeoniaTextPrimary)
+            .tint(.paeoniaAccentPrimary)
+            .submitLabel(.done)
+            .focused($isFocused)
+            .padding(.vertical, PaeoniaSpacing.space8)
+            .accessibilityAction(named: Text(.waitingLetterReadDelete), onDelete)
 
-                if isFocused, room <= 40 {
-                    Text(.commonCharactersLeft(room))
-                        .font(PaeoniaTypography.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.paeoniaTextSecondary)
+            if isFocused {
+                HStack(spacing: PaeoniaSpacing.space8) {
+                    Button(role: .destructive, action: onDelete) {
+                        Text(.waitingLetterReadDelete)
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .buttonStyle(PaeoniaQuietButtonStyle())
+                    // The words line up with the sentence.
+                    .padding(.leading, -PaeoniaSpacing.space12)
+                    .accessibilityIdentifier("waitingLetter.sentence.delete")
+
+                    Spacer(minLength: 0)
+
+                    if room <= 40 {
+                        Text(.commonCharactersLeft(room))
+                            .font(PaeoniaTypography.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.paeoniaTextSecondary)
+                    }
                 }
+                .transition(.opacity)
             }
-
-            Button(action: onDelete) {
-                Image(systemName: "trash")
-                    .font(.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.paeoniaPressableCard)
-            .accessibilityLabel(Text(.waitingLetterReadDelete))
-            .accessibilityValue(Text(.waitingLetterReadSentence(number)))
         }
-        .onChange(of: text) { _, typed in
-            let fitting = WaitingLetter.limited(typed, after: nil)
+        .animation(PaeoniaMotion.stateChange, value: isFocused)
+        .onChange(of: text) { old, typed in
+            let fitting = WaitingLetter.limited(typed, from: old, after: nil)
             if fitting != typed { text = fitting }
             onChange(fitting)
+        }
+    }
+}
+
+/// The phone refused the last save, most often because it is full. The words are still on screen.
+struct WaitingLetterUnsavedNote: View {
+    var body: some View {
+        Label {
+            Text(.waitingLetterWriteUnsaved)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .accessibilityHidden(true)
+        }
+        .font(PaeoniaTypography.caption)
+        .foregroundStyle(.paeoniaWarning)
+        .accessibilityIdentifier("waitingLetter.unsaved")
+        .onAppear {
+            AccessibilityNotification.Announcement(String(localized: .waitingLetterWriteUnsaved)).post()
         }
     }
 }

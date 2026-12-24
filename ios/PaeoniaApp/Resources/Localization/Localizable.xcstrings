@@ -68987,7 +68987,7 @@
       }
     },
     "waitingLetter.give.given" : {
-      "comment" : "VoiceOver announcement right after the person gave the letter. %@ is the partner's name.",
+      "comment" : "Shown for a second, and said by VoiceOver, once the person has given their letter. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -69000,6 +69000,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brevet ditt er på vei til %@"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.joinedMessage" : {
+      "comment" : "Under 'Robin is here'. The letter can hold one or more sentences, and nobody else has seen it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The letter you wrote while you waited is ready. Only you have read it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet du skrev mens du ventet, er klart. Bare du har lest det."
+          }
+        }
+      }
+    },
+    "waitingLetter.give.joinedTitle" : {
+      "comment" : "Title right after the pairing celebration, over the letter the person wrote while they waited. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is here"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ er her"
           }
         }
       }
@@ -69065,13 +69101,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You started a sentence while you waited. Finish it, and you can give it."
+            "value" : "You started a sentence while you waited. Finish it, and you can give the letter."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du begynte på en setning mens du ventet. Skriv den ferdig, så kan du gi den bort."
+            "value" : "Du begynte på en setning mens du ventet. Skriv den ferdig, så kan du gi brevet."
           }
         }
       }
@@ -69131,37 +69167,37 @@
       }
     },
     "waitingLetter.give.wrong" : {
-      "comment" : "Button for when the person who joined is not the partner the letter was written to.",
+      "comment" : "Small button on the screen where someone gives their letter to the partner who joined. For when the person shown isn't their partner. An alert explains what happens.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This isn't the right person"
+            "value" : "Wrong person?"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette er feil person"
+            "value" : "Feil person?"
           }
         }
       }
     },
     "waitingLetter.give.wrongMessage" : {
-      "comment" : "Message of that confirmation. %@ is the name of the person who joined. The first drawing is shared by itself when someone joins, so it can't be taken back.",
+      "comment" : "Message of that confirmation. %@ is the name of the person who joined. The first drawing and the first answer are shared by themselves when someone joins, so they can't be taken back.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will be notified, and you get a new invite. Your letter stays on this phone. They may already have seen your first drawing."
+            "value" : "%@ will be notified, and you get a new invite. Your letter stays on this phone. They may already have seen your first drawing and your first answer."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får beskjed, og du får en ny invitasjon. Brevet blir på denne telefonen. Vedkommende kan ha sett den første tegningen din."
+            "value" : "%@ får beskjed, og du får en ny invitasjon. Brevet blir på denne telefonen. Vedkommende kan ha sett den første tegningen din og det første svaret ditt."
           }
         }
       }
@@ -69491,7 +69527,7 @@
       }
     },
     "waitingLetter.row.start" : {
-      "comment" : "Under the title of the letter row: the beginning of a sentence the person can finish. %@ is that beginning, such as 'I still laugh about'.",
+      "comment" : "The large line of the letter row: the beginning of a sentence the person can finish. %@ is that beginning, such as 'I still laugh about'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -69509,7 +69545,7 @@
       }
     },
     "waitingLetter.row.title" : {
-      "comment" : "Invite screen row that opens a letter the person writes one sentence at a time while they wait for their partner to join.",
+      "comment" : "The small line above that on the invite screen, and the title of the screen it opens: a letter the person writes one sentence at a time while they wait for their partner to join.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -69575,7 +69611,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alt du har delt, er lagret, og du kan logge inn igjen når som helst. Brevet du har skrevet til partneren din, ligger bare på denne telefonen, så det blir slettet. Det blir også det som ikke er ferdig sendt."
+            "value" : "Alt du har delt, er lagret, og du kan logge inn igjen når som helst. Brevet du har skrevet til partneren din, ligger bare på denne telefonen, så det blir slettet. Det samme gjelder det som ikke er ferdig sendt."
           }
         }
       }
@@ -69725,19 +69761,19 @@
       }
     },
     "waitingLetter.start.ordinaryDay" : {
-      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "comment" : "Beginning of a sentence in the letter somebody writes while waiting for their partner to join. The person writes the rest, such as 'the one with the pancakes and the power cut.' It must also fit couples who have never met, whose evening may have been on the phone.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The best ordinary day with you was"
+            "value" : "The best ordinary evening with you was"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den beste helt vanlige dagen med deg var"
+            "value" : "Den beste helt vanlige kvelden med deg var"
           }
         }
       }
@@ -69887,19 +69923,19 @@
       }
     },
     "waitingLetter.write.fieldLabel" : {
-      "comment" : "VoiceOver label of the field. %@ is the beginning of the sentence the person finishes.",
+      "comment" : "VoiceOver label of the text field where the person finishes a sentence. The field's value is the whole sentence, with the beginning it starts from.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finish the sentence: %@"
+            "value" : "Finish the sentence"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv ferdig setningen: %@"
+            "value" : "Skriv ferdig setningen"
           }
         }
       }
@@ -69983,13 +70019,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Write one whenever you feel like it. They become one letter, and you give it to your partner once they've joined."
+            "value" : "Finish a sentence whenever you feel like it. The sentences become one letter, and you give it to your partner once they've joined."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv en når du har lyst. De blir til ett brev, og du gir det til partneren din når dere er koblet sammen."
+            "value" : "Skriv ferdig en setning når du har lyst. Setningene blir til ett brev, og du gir det til partneren din når dere er koblet sammen."
           }
         }
       }
@@ -70008,24 +70044,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Egne ord"
-          }
-        }
-      }
-    },
-    "waitingLetter.write.placeholder" : {
-      "comment" : "Placeholder on the paper, under the beginning of a sentence.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Write the rest here"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skriv resten her"
           }
         }
       }
@@ -70084,38 +70102,20 @@
         }
       }
     },
-    "waitingLetter.write.title" : {
-      "comment" : "Heading of the screen where the person finishes a sentence for their partner.",
+    "waitingLetter.write.unsaved" : {
+      "comment" : "Shown under the paper and on the reading screen when the phone refused to save what the person just wrote, most often because its storage is full. The words are still on screen, and Paeonia saves them as soon as it can.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finish the sentence"
+            "value" : "These words aren't saved yet. Your phone may be full."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv ferdig setningen"
-          }
-        }
-      }
-    },
-    "waitingLetter.write.titleOwn" : {
-      "comment" : "Heading of the same screen when the person writes the whole sentence themselves.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In your own words"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Med dine egne ord"
+            "value" : "Ordene er ikke lagret ennå. Telefonen kan være full."
           }
         }
       }

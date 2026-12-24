@@ -8,14 +8,20 @@ struct WaitingLetterWritingView: View {
     var returnsToInvite = true
     let onClose: () -> Void
 
-    @State private var words = ""
+    @State private var pen = WaitingLetterPen()
+    @State private var isWriting = false
     @State private var isReading = false
+    /// The paper on its way into the envelope.
     @State private var flight: WaitingLetterFlight?
+    /// From the tap until the next paper is laid out, a moment after the slip has landed.
+    @State private var isPaperAway = false
+    @State private var slipLands = false
     @State private var fold = 0.0
     @State private var travel = 0.0
     @State private var paperFrame = CGRect.zero
     @State private var envelopeFrame = CGRect.zero
-    @FocusState private var isWriting: Bool
+    /// What the height of the paper follows from.
+    @State private var room = Room()
     @ScaledMetric(relativeTo: .body) private var envelopeWidth: CGFloat = 190
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -23,12 +29,34 @@ struct WaitingLetterWritingView: View {
 
     nonisolated private static let page = "waitingLetter.page"
     private static let envelopeID = "waitingLetter.envelope"
+    private static let paperHeight: CGFloat = 220
+
+    private struct Room: Equatable {
+        /// Between the status bar and the button or the keyboard.
+        var visible: CGFloat = 0
+        /// The top of the paper on the page.
+        var paperTop: CGFloat = 0
+        /// The choices under the paper.
+        var starts: CGFloat = 0
+        /// The envelope with what stands under it.
+        var envelope: CGFloat = 0
+    }
 
     /// The slips in the envelope. One on its way there is not in it yet.
     private var slips: Int { letter.sentenceCount - (flight == nil ? 0 : 1) }
-    private var showsFull: Bool { letter.isFull && flight == nil }
+    private var showsFull: Bool { letter.isFull && !isPaperAway }
     /// A pinned button at the largest text sizes would cover the words.
     private var scrollsButton: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
+    /// As tall as there is room for above the keyboard, and without it above the envelope and the line
+    /// that says who can read this.
+    private var paperHeight: CGFloat {
+        guard room.visible > 0, !scrollsButton else { return Self.paperHeight }
+        let below = isWriting
+            ? PaeoniaSpacing.space12
+            : room.starts + room.envelope + PaeoniaSpacing.space20 * 2 + PaeoniaSpacing.space8 * 2
+                + PaeoniaSpacing.space4
+        return min(Self.paperHeight, max(132, room.visible - room.paperTop - below))
+    }
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -45,23 +73,18 @@ struct WaitingLetterWritingView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measure(\.visible, $0) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !scrollsButton { pinnedButton { putInEnvelope(scroll) } }
             }
         }
         .background { PaeoniaGlowBackground() }
         .closesOnSwipeRight(perform: close)
-        .onChange(of: letter.unfinished.text, initial: true) { _, saved in
-            if words != saved { words = saved }
-        }
-        .onChange(of: words) { _, typed in
-            letter.write(typed)
-            if letter.unfinished.text != typed { words = letter.unfinished.text }
-        }
         .sheet(isPresented: $isReading) {
             WaitingLetterReadingView(letter: letter)
         }
         .animation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal, value: showsFull)
+        .animation(PaeoniaMotion.keyboard, value: isWriting)
     }
 
     // MARK: Parts
@@ -119,8 +142,7 @@ struct WaitingLetterWritingView: View {
     }
 
     private var title: LocalizedStringResource {
-        if showsFull { return .waitingLetterWriteFullTitle }
-        return letter.unfinished.start == nil ? .waitingLetterWriteTitleOwn : .waitingLetterWriteTitle
+        showsFull ? .waitingLetterWriteFullTitle : .waitingLetterRowTitle
     }
 
     /// Said until the first sentence is in the envelope.
@@ -132,45 +154,46 @@ struct WaitingLetterWritingView: View {
     private var writing: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             paper
-            if letter.room <= 40 {
-                Text(.commonCharactersLeft(letter.room))
-                    .font(PaeoniaTypography.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(spacing: PaeoniaSpacing.space8) {
+                if letter.room <= 40 {
+                    Text(.commonCharactersLeft(letter.room))
+                        .font(PaeoniaTypography.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                if letter.isUnsaved { WaitingLetterUnsavedNote() }
+                starts
             }
-            starts
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measure(\.starts, $0) }
         }
-        .opacity(flight == nil ? 1 : 0)
-        .offset(y: flight == nil || reduceMotion ? 0 : -PaeoniaMotion.entranceRise)
-        .accessibilityHidden(true, isEnabled: flight != nil)
+        .opacity(isPaperAway ? 0 : 1)
+        .offset(y: isPaperAway ? -PaeoniaMotion.entranceRise : 0)
+        .accessibilityHidden(true, isEnabled: isPaperAway)
     }
 
     private var paper: some View {
-        WaitingLetterPaper(beginning: letter.beginning, onTap: { isWriting = true }) {
-            PaeoniaMultilineTextField(
-                text: $words,
-                label: fieldLabel,
-                prompt: Text(placeholder).foregroundStyle(Color.paeoniaTextInverse.paeoniaShade(.strong)),
-                onReturn: { isWriting = false }
-            )
-            .lineLimit(1...8)
-            .tint(.paeoniaAccentPressed)
-            .textInputAutocapitalization(letter.beginning == nil ? .sentences : .never)
-            .submitLabel(.done)
-            .focused($isWriting)
-            .accessibilityIdentifier("waitingLetter.field")
+        WaitingLetterField(
+            beginning: letter.beginning,
+            words: letter.unfinished.text,
+            label: String(localized: letter.beginning == nil ? placeholderOwn : .waitingLetterWriteFieldLabel),
+            placeholder: letter.beginning == nil ? String(localized: placeholderOwn) : "…",
+            minHeight: paperHeight,
+            pen: pen,
+            onWrite: letter.write,
+            onFocusChange: { isWriting = $0 }
+        )
+        .background {
+            WaitingLetterPaper()
+                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 6, y: 3)
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: { paperFrame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: {
+            paperFrame = $0
+            measure(\.paperTop, $0.minY)
+        }
     }
 
-    private var fieldLabel: LocalizedStringResource {
-        letter.beginning.map { .waitingLetterWriteFieldLabel($0) } ?? .waitingLetterWritePlaceholderOwn
-    }
-
-    private var placeholder: LocalizedStringResource {
-        letter.beginning == nil ? .waitingLetterWritePlaceholderOwn : .waitingLetterWritePlaceholder
-    }
+    private var placeholderOwn: LocalizedStringResource { .waitingLetterWritePlaceholderOwn }
 
     private var starts: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
@@ -188,6 +211,8 @@ struct WaitingLetterWritingView: View {
                         .accessibilityHidden(true)
                 }
             }
+            // Every beginning left would push the end of the sentence off the paper.
+            .disabled(letter.anotherStart == nil)
             .accessibilityIdentifier("waitingLetter.another")
 
             if letter.unfinished.start != nil {
@@ -207,6 +232,7 @@ struct WaitingLetterWritingView: View {
         VStack(spacing: PaeoniaSpacing.space12) {
             Button(action: read) {
                 WaitingLetterEnvelope(width: min(envelopeWidth, 240), slips: slips)
+                    .offset(y: slipLands ? 3 : 0)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: {
                         envelopeFrame = $0
                     }
@@ -227,13 +253,20 @@ struct WaitingLetterWritingView: View {
                 .transition(.opacity)
             }
 
-            Text(kept)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if showsFull, letter.isUnsaved {
+                WaitingLetterUnsavedNote()
+            } else {
+                Text(kept)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measure(\.envelope, $0) }
+        // The keyboard covers most of it, and half an envelope looks like a mistake.
+        .opacity(isWriting && !scrollsButton ? 0 : 1)
         .id(Self.envelopeID)
     }
 
@@ -259,7 +292,7 @@ struct WaitingLetterWritingView: View {
             Text(showsFull ? (returnsToInvite ? .waitingLetterWriteBack : .commonDone) : .waitingLetterWritePutIn)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle())
-        .disabled(!showsFull && (!letter.unfinished.isStarted || flight != nil))
+        .disabled(!showsFull && (!letter.unfinished.isStarted || isPaperAway))
         .accessibilityIdentifier("waitingLetter.putIn")
     }
 }
@@ -267,41 +300,52 @@ struct WaitingLetterWritingView: View {
 // MARK: - Actions
 
 private extension WaitingLetterWritingView {
+    /// Two layout passes can place a view a hair apart. The paper's height follows from these, so
+    /// taking in every such change would lay the page out forever.
+    private func measure(_ part: WritableKeyPath<Room, CGFloat>, _ height: CGFloat) {
+        if abs(room[keyPath: part] - height) >= 1 { room[keyPath: part] = height }
+    }
+
     func read() {
-        guard letter.sentenceCount > 0, flight == nil else { return }
-        isWriting = false
+        guard letter.sentenceCount > 0, !isPaperAway else { return }
+        pen.putDown()
         isReading = true
     }
 
     func close() {
-        isWriting = false
+        pen.putDown()
         onClose()
     }
 
     /// The sentence is saved first, and then the paper folds and falls into the envelope.
     func putInEnvelope(_ scroll: ScrollViewProxy) {
-        guard flight == nil else { return }
-        let leaving = (beginning: letter.beginning, words: words)
+        guard !isPaperAway else { return }
+        let paper = paperFrame
         let keyboardWasUp = isWriting
-        isWriting = false
-        guard letter.putInEnvelope() else { return }
-        AccessibilityNotification.Announcement(String(localized: .waitingLetterWriteAdded)).post()
-        guard !reduceMotion, paperFrame.height > 0 else {
+        pen.putDown()
+        guard !reduceMotion, paper.height > 0 else {
+            guard withAnimation(PaeoniaMotion.stateChange, { letter.putInEnvelope() }) else { return }
+            announceSentence()
             PaeoniaHaptics.confirmed()
             return
         }
+        let sentence = pen.drawing()
+        guard letter.putInEnvelope() else { return }
+        announceSentence()
         fold = 0
         travel = 0
+        isPaperAway = true
         flight = WaitingLetterFlight(
-            beginning: leaving.beginning, words: leaving.words, paper: paperFrame, envelope: envelopeFrame,
-            slip: letter.sentenceCount - 1
+            sentence: sentence, paper: paper, envelope: envelopeFrame, slip: letter.sentenceCount - 1
         )
-        Task { await fly(leaving, afterKeyboard: keyboardWasUp, scroll) }
+        Task { await fly(afterKeyboard: keyboardWasUp, scroll) }
     }
 
-    private func fly(
-        _ leaving: (beginning: String?, words: String), afterKeyboard: Bool, _ scroll: ScrollViewProxy
-    ) async {
+    private func announceSentence() {
+        AccessibilityNotification.Announcement(String(localized: .waitingLetterWriteAdded)).post()
+    }
+
+    private func fly(afterKeyboard: Bool, _ scroll: ScrollViewProxy) async {
         if afterKeyboard { try? await Task.sleep(for: .seconds(0.3)) }
         withAnimation(PaeoniaMotion.stateChange) { scroll.scrollTo(Self.envelopeID, anchor: .bottom) }
         GameSound.fold.play(in: .app)
@@ -309,13 +353,17 @@ private extension WaitingLetterWritingView {
         try? await Task.sleep(for: .seconds(0.3))
         // The page may have moved when the keyboard went.
         flight = flight.map {
-            WaitingLetterFlight(
-                beginning: $0.beginning, words: $0.words, paper: $0.paper, envelope: envelopeFrame, slip: $0.slip
-            )
+            WaitingLetterFlight(sentence: $0.sentence, paper: $0.paper, envelope: envelopeFrame, slip: $0.slip)
         }
         withAnimation(.spring(duration: 0.42, bounce: 0)) { travel = 1 }
         try? await Task.sleep(for: .seconds(0.4))
-        PaeoniaHaptics.confirmed()
         withAnimation(.spring(duration: 0.5, bounce: 0.22)) { flight = nil }
+        // The slip reaches the pocket, and the envelope gives a little under it.
+        try? await Task.sleep(for: .seconds(0.2))
+        PaeoniaHaptics.confirmed()
+        withAnimation(PaeoniaMotion.pressDown) { slipLands = true }
+        try? await Task.sleep(for: .seconds(0.15))
+        withAnimation(PaeoniaMotion.squishRelease) { slipLands = false }
+        withAnimation(PaeoniaMotion.stateChange) { isPaperAway = false }
     }
 }

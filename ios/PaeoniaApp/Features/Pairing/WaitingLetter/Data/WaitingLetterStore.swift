@@ -19,10 +19,15 @@ nonisolated final class WaitingLetterStore: WaitingLetterStoring {
     static let folder = "WaitingLetter"
 
     private let directoryURL: URL
+    private let now: @Sendable () -> Date
     private let access = Mutex(())
 
-    init(directoryURL: URL = .applicationSupportDirectory.appending(path: WaitingLetterStore.folder)) {
+    init(
+        directoryURL: URL = .applicationSupportDirectory.appending(path: WaitingLetterStore.folder),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.directoryURL = directoryURL
+        self.now = now
     }
 
     func letter(ownerUserID: UUID) throws -> WaitingLetter? {
@@ -51,8 +56,12 @@ nonisolated final class WaitingLetterStore: WaitingLetterStoring {
             switch scope {
             case .departingUser:
                 try remove(ownerUserID)
-            case .relationshipContentPurged:
-                if try read(ownerUserID)?.endsWithCouple == true { try remove(ownerUserID) }
+            case let .relationshipContentPurged(isAccessCheck):
+                guard let letter = try read(ownerUserID), letter.endsWithCouple else { return }
+                // Clearing the saved access comes from the access check. When that fails right after
+                // a pairing, it goes by what the phone saved before, as if this couple had ended.
+                if isAccessCheck, letter.waitsForServer(on: now()) { return }
+                try remove(ownerUserID)
             case .relationshipAccessHidden:
                 break
             }

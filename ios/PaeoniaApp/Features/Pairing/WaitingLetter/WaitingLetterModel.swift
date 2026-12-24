@@ -14,8 +14,10 @@ final class WaitingLetterModel {
         var owner: UUID?
         /// The couple they are in, once the access check has said so.
         var couple: UUID?
-        /// When their last relationship ended.
-        var lastEnded: Date?
+        /// Their last relationship, once it has ended.
+        var ended: WaitingLetter.Ended?
+        /// False until the access check has answered, when `couple` says nothing yet.
+        var isKnown = true
         /// The app is in front, so a file that was locked can be read again.
         var isActive = true
     }
@@ -34,6 +36,10 @@ final class WaitingLetterModel {
     /// Goes up when the person asks to send again. The root starts `deliver` anew for each.
     private(set) var sendRequests = 0
     private(set) var isLeaving = false
+    /// The partner joined today or yesterday (`WaitingLetter.isPartnerNew`).
+    private(set) var isPartnerNew = true
+    /// The phone refused the last save, as when it is full. The words are only in memory.
+    private(set) var isUnsaved = false
     /// The give screen is up. The root shows it.
     var isGiving = false
     /// The give screen came up after the celebration once, so Continue goes on to Us next time.
@@ -55,8 +61,7 @@ final class WaitingLetterModel {
         makeGateway: @escaping () throws -> any MailGateway = { try LiveMailGateway.live() },
         makePairingService: @escaping () throws -> any PairingServicing = { try RemotePairingService.live() },
         operations: (any SyncClientOperationProviding)? = nil,
-        retryDelays: [Duration] = [.zero, .seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)]
-            + Array(repeating: .seconds(120), count: 10),
+        retryDelays: [Duration] = [0, 2, 5, 15, 30, 60, 120].map(Duration.seconds),
         now: @escaping () -> Date = Date.init
     ) {
         self.store = store
@@ -74,29 +79,36 @@ final class WaitingLetterModel {
         if circumstances.owner != self.circumstances.owner {
             letter = nil
             isStored = false
+            isUnsaved = false
             isReady = false
             isGiving = false
             invitationEnd = nil
         }
-        if circumstances.couple != self.circumstances.couple { hasAskedAfterCelebration = false }
+        if circumstances.couple != self.circumstances.couple {
+            hasAskedAfterCelebration = false
+            isGiving = false
+        }
         self.circumstances = circumstances
         guard let owner = circumstances.owner else { return }
+        let written = letter
         do {
-            let settled = try store.update(ownerUserID: owner) { [now] stored in
-                stored = stored?.settled(
-                    couple: circumstances.couple, lastEnded: circumstances.lastEnded, now: now()
-                )
+            let settled = try store.update(ownerUserID: owner) { [isStored, isUnsaved, now] stored in
+                // Words the phone could not take are newer than its file. A file that is gone was
+                // purged, and nothing brings it back.
+                if isUnsaved, let written, stored?.id == written.id || !isStored { stored = written }
+                guard circumstances.isKnown else { return }
+                stored = stored?.settled(couple: circumstances.couple, ended: circumstances.ended, now: now())
             }
-            // Words that never reached the phone's file, as on a full disk, stay on screen.
-            if settled != nil || isStored || letter == nil { letter = settled }
+            letter = settled
             isStored = settled != nil
+            isUnsaved = false
             isReady = true
         } catch {
             // The phone is locked or the disk refused. The next look tries again.
             isReady = letter != nil
         }
         if letter == nil { delivery = .idle }
-        if coupleToGive == nil { isGiving = false }
+        isPartnerNew = letter?.isPartnerNew(on: now()) ?? true
     }
 
     /// The invitation on screen runs out at `date`, and the letter is deleted some time after.
@@ -131,27 +143,28 @@ final class WaitingLetterModel {
         WaitingLetter.maxSentenceLength - LetterBody.length(unfinished.sentence(beginning))
     }
 
-    func write(_ text: String) {
-        let fitting = WaitingLetter.limited(text, after: beginning)
-        guard fitting != unfinished.text else { return }
-        change { $0.unfinished.text = fitting }
+    /// Returns what the paper holds afterwards, which is less than `text` when that was too long.
+    @discardableResult
+    func write(_ text: String) -> String {
+        let fitting = WaitingLetter.limited(text, from: unfinished.text, after: beginning)
+        if fitting != unfinished.text { change { $0.unfinished.text = fitting } }
+        return unfinished.text
     }
 
-    /// Another beginning. What the person typed stays, since they may only want to change its start.
+    /// Another beginning the words on the paper fit after. Nil when there is none.
+    var anotherStart: WaitingLetterStart? {
+        let next = letter.map { $0.nextStart(for: $0.unfinished.text) } ?? .knewWhen
+        return next == unfinished.start ? nil : next
+    }
+
+    /// What the person typed stays, since they may only want to change its start.
     func offerAnotherStart() {
-        let next = letter.map(\.nextStart) ?? .knewWhen
-        change {
-            $0.unfinished.start = next
-            $0.unfinished.text = Self.refit($0.unfinished)
-        }
+        guard let anotherStart else { return }
+        change { $0.unfinished.start = anotherStart }
     }
 
     func useOwnWords() {
         change { $0.unfinished.start = nil }
-    }
-
-    private static func refit(_ unfinished: WaitingLetter.Unfinished) -> String {
-        WaitingLetter.limited(unfinished.text, after: unfinished.start.map { String(localized: $0.phrase) })
     }
 
     /// Puts the sentence on the paper in the envelope and lays out the next beginning.
@@ -161,16 +174,17 @@ final class WaitingLetterModel {
         let sentence = unfinished.sentence(beginning)
         change {
             $0.sentences.append(.init(id: UUID(), start: $0.unfinished.start, text: sentence))
-            $0.unfinished = .init(start: $0.nextStart)
+            $0.unfinished = .init(start: $0.nextStart())
         }
         return true
     }
 
     func rewrite(_ id: WaitingLetter.Sentence.ID, as text: String) {
-        let fitting = WaitingLetter.limited(text, after: nil)
         change { letter in
             guard let index = letter.sentences.firstIndex(where: { $0.id == id }) else { return }
-            letter.sentences[index].text = fitting
+            letter.sentences[index].text = WaitingLetter.limited(
+                text, from: letter.sentences[index].text, after: nil
+            )
         }
     }
 
@@ -197,18 +211,33 @@ final class WaitingLetterModel {
     private func forgetLetter() {
         letter = nil
         isStored = false
+        isUnsaved = false
         delivery = .idle
     }
 
     /// Makes one change on the phone and shows the result. The first change starts the letter.
-    /// Returns false when it could not be saved. The words stay on screen, and the next change
-    /// saves them too.
-    @discardableResult
-    private func change(_ change: (inout WaitingLetter) -> Void) -> Bool {
-        guard let owner = circumstances.owner else { return false }
+    private func change(_ change: (inout WaitingLetter) -> Void) {
         var changed = letter ?? startLetter()
-        if case .given = changed.stage { return false }
+        if case .given = changed.stage { return }
         change(&changed)
+        save(changed)
+    }
+
+    /// A change that counts only once the phone has it. Without that the letter stays as it was.
+    private func decide(_ change: (inout WaitingLetter) -> Void) -> Bool {
+        guard var changed = letter else { return false }
+        let before = letter
+        change(&changed)
+        if save(changed) { return true }
+        if letter != nil { letter = before }
+        return false
+    }
+
+    /// Returns false when the phone could not take it. The words then stay in memory and on screen,
+    /// and the next change or the next look at the file saves them too.
+    @discardableResult
+    private func save(_ changed: WaitingLetter) -> Bool {
+        guard let owner = circumstances.owner else { return false }
         do {
             let isStored = isStored
             let saved = try store.update(ownerUserID: owner) { stored in
@@ -218,9 +247,11 @@ final class WaitingLetterModel {
             }
             letter = saved
             self.isStored = saved != nil
+            isUnsaved = false
             return saved == changed
         } catch {
             letter = changed
+            isUnsaved = true
             return false
         }
     }
@@ -228,8 +259,8 @@ final class WaitingLetterModel {
     private func startLetter() -> WaitingLetter {
         var letter = WaitingLetter(startedAt: now())
         letter.deletesOn = deletesOn
-        if let couple = circumstances.couple { letter.stage = .offered(couple: couple) }
-        return letter
+        letter.outlivedEnd = circumstances.ended?.date
+        return circumstances.couple.map { letter.offered(to: $0, on: now()) } ?? letter
     }
 }
 
@@ -241,7 +272,7 @@ extension WaitingLetterModel {
     var coupleToGive: UUID? {
         guard let letter, letter.hasContent, let couple = circumstances.couple else { return nil }
         switch letter.stage {
-        case .offered(couple), .kept(from: couple): return couple
+        case .offered(couple), .kept(from: couple, on: _): return couple
         default: return nil
         }
     }
@@ -279,18 +310,14 @@ extension WaitingLetterModel {
                 send: operations.makeOperation()
             )
         )
-        let before = letter
-        guard change({ $0.stage = .given(send, couple: couple) }) else {
-            letter = before
-            return false
-        }
-        return true
+        return decide { $0.stage = .given(send, couple: couple) }
     }
 
     /// Sends a given letter, again and again while it fails, and deletes the phone's copy once the
-    /// server has it. The root runs this while the couple's keys are open.
+    /// server has it. The root runs this while the app is open and the couple's keys are.
     func deliver() async {
-        for (attempt, delay) in retryDelays.enumerated() {
+        for attempt in 0... {
+            guard let delay = retryDelay(attempt) else { return }
             if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
             guard let given, given.couple == circumstances.couple else { return }
             if delivery == .idle { delivery = .sending }
@@ -306,9 +333,26 @@ extension WaitingLetterModel {
         }
     }
 
+    /// The last delay repeats, since the card says that Paeonia keeps trying.
+    private func retryDelay(_ attempt: Int) -> Duration? {
+        guard attempt >= retryDelays.count else { return retryDelays[attempt] }
+        return retryDelays.last.flatMap { $0 > .zero ? $0 : nil }
+    }
+
+    /// Sends the letter as a new request. The first one can be refused for good, as when the couple's
+    /// keys were replaced or this phone's clock was wrong at the tap.
     func sendAgain() {
+        guard let given else { return }
+        letter?.stage = .given(WaitingLetter.again(given.send, operations.makeOperation), couple: given.couple)
+        if let letter { save(letter) }
         delivery = .sending
         sendRequests += 1
+    }
+
+    /// A given letter that Mail shows among the sent ones arrived, though its answer was lost.
+    func forgetSent(_ sent: [Letter]) {
+        guard let given, sent.contains(where: { $0.id == given.send.id }) else { return }
+        finish(given.send)
     }
 
     private func finish(_ sent: LetterSend) {
@@ -324,7 +368,13 @@ extension WaitingLetterModel {
         guard let couple = coupleToGive, !isLeaving else { return false }
         isLeaving = true
         defer { isLeaving = false }
-        guard change({ $0.stage = .kept(from: couple) }) else { return false }
+        // The promise that it stays on this phone counts from now.
+        let deletesOn = Calendar.current.date(byAdding: .day, value: WaitingLetter.daysAfterInvitation, to: now())
+        guard decide({
+            $0.stage = .kept(from: couple, on: now())
+            $0.deletesOn = deletesOn
+        }) else { return false }
+        invitationEnd = nil
         do {
             _ = try await makePairingService().leaveRelationship(operation: operations.makeOperation())
             return true

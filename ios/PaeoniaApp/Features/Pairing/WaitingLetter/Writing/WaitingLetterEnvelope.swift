@@ -33,7 +33,8 @@ struct WaitingLetterEnvelope: View {
         ) {
             ZStack {
                 ForEach(0..<slips, id: \.self) { index in
-                    WaitingLetterSlip(size: Self.slipSize(in: width))
+                    let slip = Self.slipSize(in: width)
+                    PaeoniaEnvelopeLetter(width: slip.width, height: slip.height)
                         // Straight in the pocket, so no corner shows outside the envelope.
                         .rotationEffect(.degrees(pose == .open ? Self.tilt(ofSlip: index) : 0))
                         .offset(x: Self.shift(ofSlip: index, in: width), y: rest(index))
@@ -89,28 +90,6 @@ struct WaitingLetterEnvelope: View {
             x: envelope.midX + shift(ofSlip: index, in: envelope.width),
             y: envelope.midY + front(in: envelope.width) - drop(in: envelope.width)
         )
-    }
-}
-
-/// A folded sentence. Its words don't show, only that there are some.
-struct WaitingLetterSlip: View {
-    let size: CGSize
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: size.width * 0.05, style: .continuous)
-            .fill(Color.paeoniaEnvelopePaper)
-            .overlay(alignment: .top) {
-                VStack(spacing: size.height * 0.07) {
-                    ForEach([0.72, 0.8, 0.5], id: \.self) { share in
-                        Capsule()
-                            .fill(PaeoniaPalette.pink.paeoniaShade(.medium))
-                            .frame(width: size.width * share, height: max(1, size.height * 0.035))
-                    }
-                }
-                .padding(.top, size.height * 0.1)
-            }
-            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: size.width * 0.02, y: size.width * 0.01)
-            .frame(width: size.width, height: size.height)
     }
 }
 
