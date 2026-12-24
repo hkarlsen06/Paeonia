@@ -48594,55 +48594,55 @@
       }
     },
     "pairing.unpair.confirm.message" : {
-      "comment" : "Message of the confirmation alert for ending the pairing, on the paywall and in the You tab for someone with a grant. It names the chats, because they disappear for both. Keep it to what someone must know before they tap. %@ is the partner's name. Keep the .covered and .payer messages in line with this one.",
+      "comment" : "Message of the confirmation alert for ending the pairing, on the paywall and in the You tab for someone with a grant. It names the chats, because they disappear for both. Keep it to what someone must know before they tap. %@ is the partner's name. Keep the .covered and .payer messages in line with this one. The second sentence gives the deadline for getting things back, and the partner has to say yes before it too.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything you two have shared, chats included, will disappear for both of you. %@ will be notified."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. You can bring most of it back within 30 days if you both agree. %@ will be notified."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. %@ får beskjed."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. Dere kan hente det meste tilbake innen 30 dager hvis begge vil. %@ får beskjed."
           }
         }
       }
     },
     "pairing.unpair.confirm.message.covered" : {
-      "comment" : "Message in the leave relationship confirmation for someone whose access comes from the partner's subscription, which pairing.join.covered told them when they joined. %@ is the partner's name. Keep in line with pairing.unpair.confirm.message.",
+      "comment" : "Message in the leave relationship confirmation for someone whose access comes from the partner's subscription, which pairing.join.covered told them when they joined. %@ is the partner's name. Keep in line with pairing.unpair.confirm.message. The second sentence gives the deadline for getting things back, and the partner has to say yes before it too.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything you two have shared, chats included, will disappear for both of you. %@ will be notified. Their subscription won't cover you anymore."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. You can bring most of it back within 30 days if you both agree. %@ will be notified. Their subscription won't cover you anymore."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. %@ får beskjed. Partnerens abonnement dekker deg ikke lenger."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. Dere kan hente det meste tilbake innen 30 dager hvis begge vil. %@ får beskjed. Partnerens abonnement dekker deg ikke lenger."
           }
         }
       }
     },
     "pairing.unpair.confirm.message.payer" : {
-      "comment" : "Message in the leave relationship confirmation for someone who pays for Paeonia through the App Store. %@ is the partner's name. The last sentence says that leaving does not stop their subscription. Keep in line with pairing.unpair.confirm.message.",
+      "comment" : "Message in the leave relationship confirmation for someone who pays for Paeonia through the App Store. %@ is the partner's name. The last sentence says that leaving does not stop their subscription. Keep in line with pairing.unpair.confirm.message. The second sentence gives the deadline for getting things back, and the partner has to say yes before it too.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything you two have shared, chats included, will disappear for both of you. %@ will be notified. Your App Store subscription continues until you cancel it."
+            "value" : "Everything you two have shared, chats included, will disappear for both of you. You can bring most of it back within 30 days if you both agree. %@ will be notified. Your App Store subscription continues until you cancel it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. %@ får beskjed. App Store-abonnementet ditt fortsetter til du sier det opp."
+            "value" : "Alt dere har delt, også chattene, forsvinner for dere begge. Dere kan hente det meste tilbake innen 30 dager hvis begge vil. %@ får beskjed. App Store-abonnementet ditt fortsetter til du sier det opp."
           }
         }
       }
