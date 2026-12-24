@@ -105,6 +105,7 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
 
     /// Deadlines from the local projection, never encoded into the shared server cache.
     var privateDetailsExpireAt: Date?
+    var datesExpireAt: Date?
     var locationExpiresAt: Date?
     /// What the local projection knows, never encoded either. False also when it is missing or too old.
     /// While `knowsDates` is false, empty `dates` or `startedOn` can belong to a couple who has added them,

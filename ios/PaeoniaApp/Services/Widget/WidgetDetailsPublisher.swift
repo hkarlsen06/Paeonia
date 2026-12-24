@@ -32,7 +32,7 @@ actor WidgetDetailsPublisher {
         let old = previous(in: container, identity: identity)
         let calendar = Self.project(
             dates: dates ?? CoupleDates(), visits: visits ?? CoupleVisits(),
-            identity: identity, old: old?.dates, now: now
+            identity: identity, old: previousDates(in: container, identity: identity) ?? old?.dates, now: now
         )
         var details = WidgetPrivateDetails(
             ownerID: identity.userID, coupleID: coupleID, epochID: epoch, updatedAt: now,
@@ -50,7 +50,7 @@ actor WidgetDetailsPublisher {
             details.timeZoneID = old?.timeZoneID
             details.locationUpdatedAt = visibility.refreshedAt
         }
-        publish(details, identity: identity, token: token, container: container)
+        publish(details, dates: Self.savedDates(details), identity: identity, token: token, container: container)
     }
 
     func update(_ status: PartnerStatusReading?, coupleID: UUID) {
@@ -77,31 +77,29 @@ actor WidgetDetailsPublisher {
         return old
     }
 
+    private func previousDates(in container: URL, identity: EncryptionIdentity) -> LockScreenSnapshot.Dates? {
+        guard let saved = WidgetSavedDates.load(in: container),
+              saved.ownerID == identity.userID, saved.coupleID == identity.coupleID else { return nil }
+        return saved.dates
+    }
+
+    /// `dates` is nil when this write has nothing new to say about them. The saved ones then stay.
     private func publish(
-        _ details: WidgetPrivateDetails, identity: EncryptionIdentity,
+        _ details: WidgetPrivateDetails, dates: WidgetSavedDates? = nil, identity: EncryptionIdentity,
         token: LocalPrivacyWriteGuard.Token, container: URL
     ) {
         try? privacy.write(ownerUserID: identity.userID, token: token) {
             guard WidgetSyncIdentityStore.shared.load().currentUserID == identity.userID else { return }
-            let url = container.appending(path: WidgetPrivateDetails.path)
             do {
                 try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
                     guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
-                    do {
-                        try FileManager.default.createDirectory(
-                            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
-                        )
-                        try WidgetProjection.write(JSONEncoder().encode(details), to: url, in: container)
-                    } catch {
-                        // Purge only while this writer still owns the session and the file lock.
-                        try? FileManager.default.removeItem(at: url)
-                    }
+                    Self.store(details, dates: dates, in: container)
                 }
             } catch is WidgetPayloadFileLock.Busy {
                 // These details may withdraw a location the older file still shows. Remove it.
                 try WidgetPayloadFileLock.removing(in: container, waitingAtMost: .zero) {
                     guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
-                    try? FileManager.default.removeItem(at: url)
+                    try? FileManager.default.removeItem(at: container.appending(path: WidgetPrivateDetails.path))
                 }
             }
         }
@@ -109,6 +107,36 @@ actor WidgetDetailsPublisher {
 }
 
 extension WidgetDetailsPublisher {
+    /// Run this only while the writer owns the session and the file lock. A locked phone refuses both
+    /// writes. The details are then removed, because the new ones may take back a location the old ones
+    /// still show. The saved dates stay for as long as they may.
+    nonisolated static func store(
+        _ details: WidgetPrivateDetails, dates: WidgetSavedDates?, in container: URL,
+        write: (Data, URL, URL) throws -> Void = WidgetProjection.write
+    ) {
+        let url = container.appending(path: WidgetPrivateDetails.path)
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            if let dates {
+                try write(JSONEncoder().encode(dates), container.appending(path: WidgetSavedDates.path), container)
+            }
+            try write(JSONEncoder().encode(details), url, container)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// The dates for their own file, or nil when the app has not really read them.
+    nonisolated static func savedDates(_ details: WidgetPrivateDetails) -> WidgetSavedDates? {
+        guard details.knowsDates == true, details.hasUnopenedDates != true || !details.dates.isEmpty else { return nil }
+        return WidgetSavedDates(
+            ownerID: details.ownerID, coupleID: details.coupleID, savedAt: details.updatedAt,
+            startedOn: details.startedOn, dates: details.dates
+        )
+    }
+
     /// Whether the couple has a countdown that this phone can't open, so the widgets never see it.
     nonisolated static func hasUnopened(_ dates: CoupleDates?) -> Bool {
         dates?.countdowns.contains { $0.unreadable == true } ?? false

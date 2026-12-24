@@ -5,7 +5,8 @@ nonisolated enum WidgetPreviewFiles {
     static let privatePaths = [
         PaeoniaAppGroup.widgetPayloadPath, PaeoniaAppGroup.widgetPreviewsDirectory,
         LockScreenCache.relativePath,
-        PaeoniaAppGroup.communicationPartnerAvatarPath, WidgetPrivateDetails.path, WidgetProjectionApproval.path,
+        PaeoniaAppGroup.communicationPartnerAvatarPath, WidgetPrivateDetails.path, WidgetSavedDates.path,
+        WidgetProjectionApproval.path,
     ]
 
     /// Revoke retained previews before deleting the files a reader can still find.

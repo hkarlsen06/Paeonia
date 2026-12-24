@@ -25,9 +25,12 @@ enum LockScreenStateService {
         guard let data = try? WidgetProjection.read(url, in: containerURL),
               let cache = try? LockScreenCache.decode(data) else { return nil }
         guard let owner = UserDefaults(suiteName: appGroupIdentifier)?
-            .string(forKey: "paeonia.widgetSync.currentUserID").flatMap(UUID.init(uuidString:)),
-              let details = WidgetPrivateDetails.load(in: containerURL) else { return cache.forExtension }
-        return details.merged(into: cache, owner: owner, now: .now)
+            .string(forKey: "paeonia.widgetSync.currentUserID").flatMap(UUID.init(uuidString:))
+        else { return cache.forExtension }
+        return cache.merging(
+            WidgetPrivateDetails.load(in: containerURL), WidgetSavedDates.load(in: containerURL),
+            owner: owner, now: .now
+        )
     }
 
     /// Fetches a new snapshot. One push reloads every Lock Screen widget at
@@ -130,8 +133,7 @@ enum LockScreenStateService {
     private static func removeCache() {
         guard let containerURL else { return }
         WidgetPayloadFileLock.removing(in: containerURL) {
-            try? FileManager.default.removeItem(at: containerURL.appendingPathComponent(LockScreenCache.relativePath))
-            try? FileManager.default.removeItem(at: containerURL.appending(path: WidgetPrivateDetails.path))
+            LockScreenCache.removeFiles(in: containerURL)
         }
     }
 

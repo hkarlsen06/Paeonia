@@ -75,7 +75,7 @@ struct LockScreenPrivacyTests {
     }
 
     @Test func aWidgetAsksForADateOnlyWhileItKnowsThereAreNone() throws {
-        let fixture = Details()
+        let fixture = WidgetDetailsFixture()
         let now = fixture.now
         let none = fixture.make(knowsDates: true)
         let snapshot = fixture.merge(none, at: now)
@@ -97,7 +97,7 @@ struct LockScreenPrivacyTests {
     }
 
     @Test func oldReadingsAreNotUpdatedRatherThanNotShared() {
-        let fixture = Details()
+        let fixture = WidgetDetailsFixture()
         let now = fixture.now
         let hour = now.addingTimeInterval(3_600)
         let day = now.addingTimeInterval(86_400)
@@ -136,7 +136,7 @@ struct LockScreenPrivacyTests {
             var timeZoneID: String?
             var locationUpdatedAt: Date?
         }
-        let fixture = Details()
+        let fixture = WidgetDetailsFixture()
         let new = fixture.make(birthdays: 1, knowsDates: true, isLocationOff: false)
         let old = try JSONDecoder().decode(Version102.self, from: JSONEncoder().encode(new))
         #expect(old.dates == new.dates)
@@ -150,37 +150,5 @@ struct LockScreenPrivacyTests {
         #expect(snapshot.distance == new.distance)
         #expect(!snapshot.knowsDates)
         #expect(fixture.merge(read, at: fixture.now.addingTimeInterval(86_400)).dates.isEmpty)
-    }
-
-    /// One couple's details, all written `now`.
-    private struct Details {
-        let now = Date()
-        let owner = UUID()
-        let couple = UUID()
-
-        var cache: LockScreenCache {
-            var snapshot = LockScreenTestSupport.snapshot()
-            snapshot.coupleID = couple
-            return LockScreenCache(fetchedAt: now, snapshot: snapshot)
-        }
-
-        func make(
-            birthdays: Int = 0, knowsDates: Bool? = nil, isLocationOff: Bool? = nil
-        ) -> WidgetPrivateDetails {
-            let birthday = LockScreenSnapshot.Birthday(isMine: false, birthday: LockScreenTestSupport.day(1_999, 5, 2))
-            return WidgetPrivateDetails(
-                ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now,
-                dates: .init(countdowns: [], birthdays: Array(repeating: birthday, count: birthdays)),
-                battery: .init(level: 50, charging: false, reportedAt: now), distance: .init(meters: 12, asOf: now),
-                weather: .init(
-                    temperatureC: 4, condition: "cloudy", symbol: "cloud", isDaylight: true, reportedAt: now
-                ),
-                timeZoneID: "Europe/Oslo", locationUpdatedAt: now, knowsDates: knowsDates, isLocationOff: isLocationOff
-            )
-        }
-
-        func merge(_ details: WidgetPrivateDetails, at moment: Date) -> LockScreenSnapshot {
-            details.merged(into: cache, owner: owner, now: moment).snapshot
-        }
     }
 }

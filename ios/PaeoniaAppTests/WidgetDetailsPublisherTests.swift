@@ -166,6 +166,67 @@ struct WidgetDetailsPublisherTests {
         #expect(WidgetDetailsPublisher.applying(off, to: next, now: now).isBatteryOff == true)
     }
 
+    /// A locked phone refuses both writes. The older details can still show a location that the new ones
+    /// take back, so they must go. The dates stay.
+    @Test func aWriteTheLockedPhoneRefusesRemovesTheLocationAndKeepsTheDates() throws {
+        let container = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
+        let now = Date()
+        var details = WidgetPrivateDetails(
+            ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now,
+            dates: .init(countdowns: [], birthdays: [
+                .init(isMine: true, birthday: .init(year: 1_998, month: 4, day: 3))
+            ]),
+            distance: .init(meters: 900_000, asOf: now), timeZoneID: "Asia/Tokyo", locationUpdatedAt: now,
+            knowsDates: true, isLocationOff: false
+        )
+        WidgetDetailsPublisher.store(details, dates: WidgetDetailsPublisher.savedDates(details), in: container)
+        let first = try #require(WidgetSavedDates.load(in: container))
+        #expect(first.dates == details.dates)
+        #expect(WidgetPrivateDetails.load(in: container)?.distance != nil)
+
+        details.updatedAt = now.addingTimeInterval(60)
+        details.distance = nil
+        details.locationUpdatedAt = nil
+        details.isLocationOff = true
+        WidgetDetailsPublisher.store(
+            details, dates: WidgetDetailsPublisher.savedDates(details), in: container,
+            write: { _, _, _ in throw CocoaError(.fileWriteNoPermission) }
+        )
+        #expect(WidgetPrivateDetails.load(in: container) == nil)
+        #expect(WidgetSavedDates.load(in: container) == first)
+    }
+
+    @Test func onlyListsTheAppHasReadStartTheClock() {
+        let now = Date()
+        var details = WidgetPrivateDetails(
+            ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now,
+            dates: .init(countdowns: [], birthdays: [])
+        )
+        // The file a battery update makes when there is none, a list the app could not read, and an empty list.
+        #expect(WidgetDetailsPublisher.savedDates(details) == nil)
+        details.knowsDates = false
+        #expect(WidgetDetailsPublisher.savedDates(details) == nil)
+        details.knowsDates = true
+        #expect(WidgetDetailsPublisher.savedDates(details)?.savedAt == now)
+
+        // A battery update an hour later brings no dates, so the saved ones and their clock stay as they are.
+        let container = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
+        WidgetDetailsPublisher.store(details, dates: WidgetDetailsPublisher.savedDates(details), in: container)
+        let hour = now.addingTimeInterval(3_600)
+        let next = WidgetDetailsPublisher.applying(reading(hour, sharesLocation: false), to: details, now: hour)
+        WidgetDetailsPublisher.store(next, dates: nil, in: container)
+        #expect(WidgetPrivateDetails.load(in: container)?.battery?.level == 40)
+        #expect(WidgetSavedDates.load(in: container)?.savedAt == now)
+    }
+
     /// What a widget gets after the app has read these lists. Nil is a list it could not read.
     private func snapshot(_ dates: CoupleDates?, _ visits: CoupleVisits?) -> LockScreenSnapshot {
         let now = Date()

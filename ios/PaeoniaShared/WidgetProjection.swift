@@ -40,6 +40,7 @@ nonisolated enum WidgetProjection {
         let relative = suffix.joined(separator: "/")
         guard relative == "Widget/current.json"
             || relative == WidgetProjectionApproval.path || relative == "Widget/private-details"
+            || relative == "Widget/dates"
             || relative == "Widget/lock-screen.json"
             || relative == "Notifications/partner-avatar"
             || relative.wholeMatch(of: /Widget\/previews\/[a-zA-Z0-9._-]+\.png/) != nil

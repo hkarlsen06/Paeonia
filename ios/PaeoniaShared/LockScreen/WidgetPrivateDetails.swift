@@ -38,6 +38,8 @@ nonisolated struct WidgetPrivateDetails: Codable, Equatable, Sendable {
         guard ownerID == owner, coupleID == safe.snapshot.coupleID,
               (0..<86_400).contains(now.timeIntervalSince(updatedAt)) else { return safe }
         safe.snapshot.privateDetailsExpireAt = updatedAt.addingTimeInterval(86_400)
+        // 1.0.2 saves the dates only here, without a clock of their own, so these keep a day.
+        safe.snapshot.datesExpireAt = updatedAt.addingTimeInterval(86_400)
         safe.snapshot.startedOn = startedOn
         safe.snapshot.dates = dates
         safe.snapshot.knowsDates = knowsDates == true && hasUnopenedDates != true
@@ -78,15 +80,27 @@ nonisolated extension LockScreenSnapshot {
 nonisolated extension LockScreenSnapshot {
     /// WidgetKit can render a previously constructed timeline without running the extension again.
     func redactingExpiredDetails(at now: Date) -> Self {
-        if let deadline = privateDetailsExpireAt, now >= deadline {
-            return LockScreenCache(fetchedAt: now, snapshot: self).forExtension.snapshot
-        }
-        guard let deadline = locationExpiresAt, now >= deadline else { return self }
+        func isPast(_ deadline: Date?) -> Bool { deadline.map { now >= $0 } ?? false }
         var snapshot = self
-        snapshot.partner = nil
-        snapshot.distance = nil
-        snapshot.weather = nil
-        snapshot.locationExpiresAt = nil
+        if isPast(locationExpiresAt) || isPast(privateDetailsExpireAt) {
+            snapshot.partner = nil
+            snapshot.distance = nil
+            snapshot.weather = nil
+            snapshot.locationExpiresAt = nil
+        }
+        if isPast(privateDetailsExpireAt) {
+            snapshot.battery = nil
+            snapshot.isLocationOff = false
+            snapshot.needsLocationAccess = false
+            snapshot.isBatteryOff = false
+            snapshot.privateDetailsExpireAt = nil
+        }
+        if isPast(datesExpireAt) {
+            snapshot.startedOn = nil
+            snapshot.dates = .init(countdowns: [], birthdays: [])
+            snapshot.knowsDates = false
+            snapshot.datesExpireAt = nil
+        }
         return snapshot
     }
 }
