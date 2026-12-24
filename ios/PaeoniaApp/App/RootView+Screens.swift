@@ -153,7 +153,7 @@ extension RootView {
         case .join:
             .access
         case .pairing:
-            .invite
+            viewModel.state == .paired ? nil : .invite
         case .restoreRequest, .relationshipEnded, .accountClosed, .deletingAccount:
             nil
         }

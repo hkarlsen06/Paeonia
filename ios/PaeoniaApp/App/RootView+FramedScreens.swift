@@ -99,6 +99,9 @@ extension RootView {
             \.inviterTaskJoiner,
             viewModel.state == .paired && inviterTask != nil && mayPresentProtectedContent ? partnerNameForCopy : nil
         )
+        // The celebration waits until the letter or the question has closed over this screen. Their
+        // partner is here, so it must not ask them to invite anyone in that second.
+        .opacity(viewModel.state == .paired ? 0 : 1)
     }
 
     /// Someone with a partner's code from a link, the welcome screen, the paywall
