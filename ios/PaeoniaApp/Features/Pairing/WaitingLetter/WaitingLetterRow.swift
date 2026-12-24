@@ -4,16 +4,15 @@ import SwiftUI
 /// when VoiceOver or very large text comes on, and the paper must not close with it.
 @Observable
 final class WaitingLetterInvitation {
-    /// The invitation has been shared, or the person came back to it, so the waiting has begun.
-    /// Before that the screen has one job.
-    var isOffered = false
+    /// The person opened the paper from here, so its row stays even if they delete every word.
+    fileprivate(set) var hasOpened = false
     fileprivate var isWriting = false
     fileprivate var completion: InviterFirstDayModel.Completion?
     @ObservationIgnored private var countAtOpening = 0
 
     fileprivate func open(_ letter: WaitingLetterModel) {
         countAtOpening = letter.sentenceCount
-        isOffered = true
+        hasOpened = true
         isWriting = true
     }
 

@@ -4,7 +4,7 @@ import Synchronization
 
 /// The letter someone writes while their partner is invited, from the invite screen to Us. The
 /// whole journey runs in `Local flow · pairing` with `-paeonia-scenario-partner-joins 1`, where the
-/// letter comes after Share or Copy.
+/// letter comes once the person has been away (`DeveloperAwayClock`).
 nonisolated extension DeveloperScenario {
     static let waitingLetter: [DeveloperScenario] = [
         waitingLetterInvite, waitingLetterInviteAgain, waitingLetterWriting, waitingLetterFull,
@@ -172,7 +172,7 @@ struct DeveloperWaitingLetterSeed {
     func model(
         pairing: any PairingServicing = DeveloperScenarioPairingService(mode: .ready)
     ) -> WaitingLetterModel {
-        let canSend = canSend
+        let canSend = canSend, clock = DeveloperAwayClock()
         return WaitingLetterModel(
             store: DeveloperWaitingLetterStore(letter, canSave: canSave),
             makeGateway: {
@@ -182,8 +182,30 @@ struct DeveloperWaitingLetterSeed {
             makePairingService: { pairing },
             operations: DeveloperScenarioOperationProvider(),
             retryDelays: canSend ? [.zero] : [.zero, .zero, .zero],
-            now: { DeveloperScenarioFixture.now }
+            now: { clock.now }
         )
+    }
+}
+
+/// The time in the letter's scenarios. It stands still while the app is open, and each trip out of
+/// the app takes the next number of minutes in `-paeonia-scenario-minutes-away 1,10`.
+@MainActor
+private final class DeveloperAwayClock {
+    private(set) var now = DeveloperScenarioFixture.now
+    private var trips = (UserDefaults.standard.string(forKey: "paeonia-scenario-minutes-away") ?? "")
+        .split(separator: ",").compactMap { Double($0) }
+    private var observer: (any NSObjectProtocol)?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.comeBack() }
+        }
+    }
+
+    private func comeBack() {
+        if !trips.isEmpty { now += trips.removeFirst() * 60 }
     }
 }
 

@@ -53,7 +53,7 @@ struct WaitingLetterTests {
 
     func model(
         _ server: Server = Server(), store: (any WaitingLetterStoring)? = nil, tries: Int = 3,
-        delays: [Duration]? = nil, now: Date? = nil
+        delays: [Duration]? = nil, now: Date? = nil, clock: (() -> Date)? = nil
     ) -> WaitingLetterModel {
         let now = now ?? started
         return WaitingLetterModel(
@@ -62,7 +62,7 @@ struct WaitingLetterTests {
             makePairingService: { throw URLError(.notConnectedToInternet) },
             operations: Operations(),
             retryDelays: delays ?? Array(repeating: .zero, count: tries),
-            now: { now }
+            now: { clock?() ?? now }
         )
     }
 

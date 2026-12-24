@@ -46,10 +46,15 @@ final class WaitingLetterModel {
     var isGiving = false
     /// The give screen came up after the celebration once, so Continue goes on to Us next time.
     private(set) var hasAskedAfterCelebration = false
+    /// The person came back to their invitation another time, so its screen offers the letter.
+    private(set) var hasReturned = false
     /// The card on Us has said that the partner is here while the person had it in front of them.
     @ObservationIgnored var hasGreetedOnUs = false
 
     @ObservationIgnored private var circumstances = Circumstances()
+    /// The invite screen has been up since the app was opened.
+    @ObservationIgnored private var isInviting = false
+    @ObservationIgnored private var leftAt: Date?
     /// The letter in memory has been written to the phone. One that was and is gone was purged.
     @ObservationIgnored private var isStored = false
     @ObservationIgnored private var invitationEnd: Date?
@@ -93,6 +98,7 @@ final class WaitingLetterModel {
             hasGreetedOnUs = false
             isGiving = false
         }
+        followVisits(circumstances)
         self.circumstances = circumstances
         guard let owner = circumstances.owner else { return }
         let written = letter
@@ -116,6 +122,32 @@ final class WaitingLetterModel {
         isPartnerNew = letter?.isPartnerNew(on: now()) ?? true
         // It stays on the card for the whole visit, and is old news on the next one.
         if circumstances.isInBackground, hasGreetedOnUs { meetPartner() }
+    }
+
+    /// How long the app is away before the person comes back another time. Sending the code in
+    /// Messages, or waiting a moment for an answer there, belongs to inviting.
+    static let anotherTime: TimeInterval = 10 * 60
+
+    /// The invite screen is up. `isReturning` when this phone already had the invitation. That counts
+    /// only the first time after the app was opened, since the screen can be built again in between.
+    func openInvitation(isReturning: Bool) {
+        guard !isInviting else { return }
+        isInviting = true
+        hasReturned = isReturning
+    }
+
+    private func followVisits(_ next: Circumstances) {
+        let hasJoined = next.couple != nil && next.couple != circumstances.couple
+        if hasJoined || next.owner != circumstances.owner {
+            isInviting = false
+            hasReturned = false
+        }
+        if next.isInBackground {
+            leftAt = leftAt ?? now()
+        } else if let left = leftAt {
+            leftAt = nil
+            if isInviting, now().timeIntervalSince(left) >= Self.anotherTime { hasReturned = true }
+        }
     }
 
     /// The invitation on screen runs out at `date`, and the letter is deleted some time after.
