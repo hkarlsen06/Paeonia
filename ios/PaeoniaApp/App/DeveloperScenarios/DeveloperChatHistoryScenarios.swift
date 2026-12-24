@@ -5,7 +5,7 @@
   /// the load. For checking the chat list: flinging up through older pages, keeping the reading
   /// position, the keyboard, and the long-press menu on rows of every length.
   nonisolated extension DeveloperScenario {
-    static let chatHistory: [DeveloperScenario] = [chatLongHistory]
+    static let chatHistory: [DeveloperScenario] = [chatLongHistory] + whoWrote
 
     static let chatLongHistory = DeveloperScenario(
       "chat-long-history", "Chat · a long history",

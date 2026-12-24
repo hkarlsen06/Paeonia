@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension StoryPeople {
-    /// "You" for the person using the app, else the partner's name. Search rows use it for who wrote a match.
+    /// "You" for the person using the app, else the partner's name.
     func name(ofUser id: UUID?) -> String? {
         guard let id else { return nil }
         return id == currentUserID ? String(localized: .pairingCelebrationYouName) : partnerName
@@ -42,12 +42,10 @@ struct SearchResultRow: View {
                     .foregroundStyle(.paeoniaTextSecondary)
                     .lineLimit(2)
                 }
-                if let caption {
-                    Text(caption)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextTertiary)
-                        .lineLimit(1)
-                }
+                AuthorCaption(people: people, userID: result.authorUserID, details: [dateText, result.label])
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextTertiary)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -78,16 +76,31 @@ struct SearchResultRow: View {
         }
     }
 
-    /// "You · 3 Oct 2026 · Flirt".
-    private var caption: String? {
-        let parts = [people.name(ofUser: result.authorUserID), dateText, result.label].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
     private var dateText: String? {
         guard let date = result.date else { return nil }
         return result.dateIsCalendarDay
             ? date.formatted(MemoryDateStyle.short)
             : date.formatted(date: .abbreviated, time: .omitted)
+    }
+}
+
+/// Who wrote a match or drew a saved drawing, and when: their avatar, then "3 Oct 2026 · Flirt".
+/// VoiceOver reads "You · 3 Oct 2026 · Flirt".
+struct AuthorCaption: View {
+    let people: StoryPeople
+    let userID: UUID?
+    let details: [String?]
+
+    var body: some View {
+        let words = details.compactMap(\.self).joined(separator: " · ")
+        let spoken = ([people.name(ofUser: userID)] + details).compactMap(\.self).joined(separator: " · ")
+        if let userID {
+            AuthorLine(
+                people.author(isCurrentUser: userID == people.currentUserID), Text(verbatim: words),
+                spoken: spoken, textStyle: .caption1
+            )
+        } else if !spoken.isEmpty {
+            Text(verbatim: spoken)
+        }
     }
 }

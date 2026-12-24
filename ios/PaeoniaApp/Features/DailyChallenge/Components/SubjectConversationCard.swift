@@ -76,12 +76,15 @@ struct SubjectConversationCard: View {
             }
             HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
                 if let preview = conversation.summary.lastMessagePreview {
-                    let name = conversation.summary.lastMessageSenderUserID == people.currentUserID
-                        ? String(localized: .chatsCoupleChatYou) : people.partnerName
-                    Text(.chatsCoupleChatPreview(name, preview))
-                        .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
-                        .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    let isOwn = conversation.summary.lastMessageSenderUserID == people.currentUserID
+                    let name = isOwn ? String(localized: .chatsCoupleChatYou) : people.partnerName
+                    AuthorLine(
+                        people.author(isCurrentUser: isOwn), Text(verbatim: preview),
+                        spoken: String(localized: .chatsCoupleChatPreview(name, preview))
+                    )
+                    .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                    .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer(minLength: 0)
                 accessory

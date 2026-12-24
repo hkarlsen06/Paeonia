@@ -92,20 +92,30 @@ struct MemoryCommentsSection: View {
 
     @ViewBuilder
     private var previewText: some View {
-        if let line = previewLine {
-            Text(verbatim: line)
-                .contentTransition(.opacity)
+        if let line = previewLine, let summary, let text = summary.lastMessagePreview {
+            AuthorLine(
+                context.participants.author(isCurrentUser: isLastMessageOwn), Text(verbatim: text),
+                spoken: line, textStyle: .caption1
+            )
+            .contentTransition(.opacity)
         } else {
             Text(.memoriesCommentsRowEmpty)
         }
     }
 
-    /// "Robin: Miss this day", for the newest message.
+    private var summary: ThreadChatSummary? {
+        context.summaries?.summary(for: subject)
+    }
+
+    private var isLastMessageOwn: Bool {
+        summary?.lastMessageSenderUserID == context.participants.currentUserID
+    }
+
+    /// "Robin: Miss this day", for the newest message. The row shows the sender's avatar and
+    /// VoiceOver reads the name.
     private var previewLine: String? {
-        guard let summary = context.summaries?.summary(for: subject),
-              let text = summary.lastMessagePreview
-        else { return nil }
-        let name = summary.lastMessageSenderUserID == context.participants.currentUserID
+        guard let text = summary?.lastMessagePreview else { return nil }
+        let name = isLastMessageOwn
             ? String(localized: .memoriesCommentsRowYou)
             : context.participants.partnerName
         return String(localized: .memoriesCommentsRowPreview(name, text))

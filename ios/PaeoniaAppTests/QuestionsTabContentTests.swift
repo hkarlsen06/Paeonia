@@ -168,6 +168,7 @@ struct QuestionsTabContentTests {
         let partnerOnly = question(own: false, partner: true)
 
         let unseen = try #require(partnerOnly.answerPreview(participants: participants, seen: []))
+        #expect(!unseen.isOwn)
         #expect(unseen.sender == "Robin")
         #expect(unseen.body == "Private answer")
         #expect(unseen.isSealed)
@@ -176,6 +177,7 @@ struct QuestionsTabContentTests {
         #expect(!seen.isSealed)
 
         let own = try #require(question(own: true, partner: false).answerPreview(participants: participants, seen: []))
+        #expect(own.isOwn)
         #expect(own.body == "My answer")
         #expect(!own.isSealed)
     }

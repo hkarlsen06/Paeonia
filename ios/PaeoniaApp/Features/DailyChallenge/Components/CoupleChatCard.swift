@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The couple chat ("Just us"), pinned above everything else on the Chats tab. Both partners'
-/// faces, the newest message ("You: ..." or "Robin: ..."), or a line that invites the first
+/// faces, the newest message after its sender's avatar, or a line that invites the first
 /// message. It glows while a message from the partner waits, like the other cards that need
 /// this person. It reads the phone's chat summaries, so it is complete on the first frame.
 struct CoupleChatCard: View {
@@ -55,13 +55,30 @@ struct CoupleChatCard: View {
             Text(.chatsCoupleChatTitle)
                 .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
-            Text(verbatim: previewLine)
+            previewText
                 .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
                 .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The newest message after its sender's avatar. A call and the line that invites the first
+    /// message have no sender.
+    @ViewBuilder
+    private var previewText: some View {
+        if let summary, let text = summary.lastMessagePreview, summary.lastMessageCall == nil {
+            AuthorLine(
+                participants.author(isCurrentUser: isLastMessageOwn), Text(verbatim: text), spoken: previewLine
+            )
+        } else {
+            Text(verbatim: previewLine)
+        }
+    }
+
+    private var isLastMessageOwn: Bool {
+        summary?.lastMessageSenderUserID == participants.currentUserID
     }
 
     /// The card blends toward both partners' petal colors, so it reads as the couple's own place
@@ -127,17 +144,16 @@ struct CoupleChatCard: View {
         .accessibilityHidden(true)
     }
 
-    /// "Robin: Miss you" for the newest message, or the line that invites the first one. A call
+    /// What VoiceOver reads: "Robin: Miss you" for the newest message, or the line that invites the first one. A call
     /// reads as its row does, such as "Missed call" or "Call · 12 min".
     private var previewLine: String {
         guard let summary, let text = summary.lastMessagePreview else {
             return String(localized: .chatsCoupleChatEmpty(participants.partnerName))
         }
-        let isOwn = summary.lastMessageSenderUserID == participants.currentUserID
         if let call = summary.lastMessageCall {
-            return call.title(isFromCurrentUser: isOwn)
+            return call.title(isFromCurrentUser: isLastMessageOwn)
         }
-        let name = isOwn
+        let name = isLastMessageOwn
             ? String(localized: .chatsCoupleChatYou)
             : participants.partnerName
         return String(localized: .chatsCoupleChatPreview(name, text))

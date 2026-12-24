@@ -70,11 +70,9 @@ struct FavoriteDrawingPreview: View {
         }
     }
 
-    /// "You · 3 Oct 2026".
     private var caption: some View {
         let date = favorite.occurredAt.formatted(date: .abbreviated, time: .omitted)
-        let parts = [people.name(ofUser: favorite.authorUserID), date].compactMap(\.self)
-        return Text(parts.joined(separator: " · "))
+        return AuthorCaption(people: people, userID: favorite.authorUserID, details: [date])
             .font(PaeoniaTypography.caption)
             .monospacedDigit()
             .multilineTextAlignment(.center)

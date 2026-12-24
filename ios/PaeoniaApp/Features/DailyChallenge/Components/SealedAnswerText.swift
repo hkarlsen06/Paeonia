@@ -3,14 +3,17 @@ import SwiftUI
 /// Marks a word the renderer draws as scrambled pixels instead of letters.
 nonisolated struct SealedGlyphTag: TextAttribute {}
 
-/// A row's preview line. A sealed preview draws its body as pixel glyphs that re-roll
+/// A row's preview line, after its sender's avatar. A sealed preview draws its body as pixel glyphs that re-roll
 /// several times a second, so a partner's answer the user hasn't opened stays a surprise.
 struct SealedAnswerText: View {
     let preview: DailyRowPreview
+    let author: LineAuthor
+    /// What VoiceOver reads. The real words of a sealed preview sit in the layout, so it must
+    /// never say them.
+    let spoken: String
 
     /// Frames per second of the re-roll.
     private static let rate = 8.0
-    private static let placeholder = "\u{FFFC}"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -19,38 +22,30 @@ struct SealedAnswerText: View {
 
     var body: some View {
         if preview.isSealed {
-            let text = sealedText
+            let line = AuthorLine(author, sealedText, spoken: spoken)
             let isAnimating = !reduceMotion && scenePhase == .active && isAppeared && isInScrollViewport
             Group {
                 if reduceMotion {
-                    text.textRenderer(SealedGlyphRenderer(seed: 0))
+                    line.textRenderer(SealedGlyphRenderer(seed: 0))
                 } else {
                     TimelineView(.animation(minimumInterval: 1 / Self.rate, paused: !isAnimating)) { timeline in
                         let seed = isAnimating ? Int(timeline.date.timeIntervalSinceReferenceDate * Self.rate) : 0
-                        text.textRenderer(SealedGlyphRenderer(seed: seed))
+                        line.textRenderer(SealedGlyphRenderer(seed: seed))
                     }
                 }
             }
             .onAppear { isAppeared = true }
             .onDisappear { isAppeared = false }
             .onScrollVisibilityChange(threshold: 0.01) { isInScrollViewport = $0 }
-            // The real words sit in the layout, so VoiceOver must hear something else.
-            .accessibilityLabel(Text(.dailyChallengeRowNewPartnerAnswer(preview.sender)))
         } else {
-            Text(verbatim: preview.text)
+            AuthorLine(author, Text(verbatim: preview.body), spoken: spoken)
         }
     }
 
-    /// The localized "sender: body" line with the body split into words, so the spaces
-    /// between them stay untagged and the words keep their gaps.
+    /// The body split into words, so the spaces between them stay untagged and the words keep
+    /// their gaps.
     private var sealedText: Text {
-        let template = String(localized: .chatsCoupleChatPreview(preview.sender, Self.placeholder))
-        let parts = template.components(separatedBy: Self.placeholder)
-        let prefix = parts.first ?? ""
-        let suffix = parts.dropFirst().joined(separator: Self.placeholder)
-        return Text.joined(
-            [Text(verbatim: prefix)] + Self.runs(of: preview.body) + [Text(verbatim: suffix)]
-        )
+        Text.joined(Self.runs(of: preview.body))
     }
 
     private static func runs(of body: String) -> [Text] {

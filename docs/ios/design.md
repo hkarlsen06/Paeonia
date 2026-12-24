@@ -47,6 +47,8 @@ A `.plain` button takes taps only on what its label draws, so a 44-point `frame`
 
 Rows use primary text and tint their icons `paeoniaAccentPrimary`. The You menu draws its rows with `SettingsMenuLabel`, which lays out its own icon tile, because a system `Label` puts its icon column 4 points off the row's content inset. Pushed settings screens use plain glyphs. Only irreversible destructive actions, such as leaving the relationship or deleting the account, are red.
 
+Who wrote a line is shown with their avatar as its first character (`AuthorLine`), not with "You" or a name, and VoiceOver still says it in words.
+
 ## Long lists
 
 A list that grows with use, such as conversations or memories, builds its rows up front in a `VStack`, or in `PaeoniaAdaptiveGrid` instead of an adaptive `LazyVGrid`, and pages in through `onScrollNearEnd`. A lazy container guesses the height of rows it has not built and corrects the guess on screen, so rows of different heights make the scroll hitch. A lazy container is fine for rows of one fixed height and for short fixed sets.

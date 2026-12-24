@@ -229,8 +229,7 @@ struct DailyChallengeReadCard: View {
     private var chatLine: some View {
         if let preview = visiblePreview {
             // Unread shows only as the bold message and the dot, so VoiceOver hears it in words.
-            SealedAnswerText(preview: preview)
-                .accessibilityLabel(Text(verbatim: chatLineLabel(preview)))
+            previewLine(preview, spoken: chatLineLabel(preview))
         } else if let statusText {
             statusText
         }
@@ -239,7 +238,7 @@ struct DailyChallengeReadCard: View {
     @ViewBuilder
     private var previewText: some View {
         if let preview = visiblePreview, !isAnswerable {
-            SealedAnswerText(preview: preview)
+            previewLine(preview, spoken: spokenLine(preview))
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -318,9 +317,19 @@ extension DailyChallengeReadCard {
         preview?.body.trimmedNonEmpty == nil ? nil : preview
     }
 
+    fileprivate func previewLine(_ preview: DailyRowPreview, spoken: String) -> some View {
+        SealedAnswerText(
+            preview: preview, author: participants.author(isCurrentUser: preview.isOwn), spoken: spoken
+        )
+    }
+
+    fileprivate func spokenLine(_ preview: DailyRowPreview) -> String {
+        preview.isSealed
+            ? String(localized: .dailyChallengeRowNewPartnerAnswer(participants.partnerName)) : preview.spokenText
+    }
+
     fileprivate func chatLineLabel(_ preview: DailyRowPreview) -> String {
-        let line = preview.isSealed
-            ? String(localized: .dailyChallengeRowNewPartnerAnswer(participants.partnerName)) : preview.text
+        let line = spokenLine(preview)
         guard isUnread else { return line }
         return "\(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))). \(line)"
     }

@@ -29,7 +29,8 @@ nonisolated extension DailyChallengeQuestion {
         }
         let sender = answer.isOwnAnswer ? String(localized: .chatsCoupleChatYou) : participants.partnerName
         return DailyRowPreview(
-            sender: sender, body: text, isSealed: !answer.isOwnAnswer && hasNewPartnerAnswer(seen: seen)
+            isOwn: answer.isOwnAnswer, sender: sender, body: text,
+            isSealed: !answer.isOwnAnswer && hasNewPartnerAnswer(seen: seen)
         )
     }
 }

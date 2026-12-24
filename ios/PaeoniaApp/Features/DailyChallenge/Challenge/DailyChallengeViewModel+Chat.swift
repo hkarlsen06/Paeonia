@@ -58,9 +58,11 @@ extension DailyChallengeViewModel {
            let preview = summary.lastMessagePreview,
            (summary.lastMessageAt ?? .distantPast) >= question.latestAnswerDate
             || answerPreview == nil {
-            let name = summary.lastMessageSenderUserID == participants.currentUserID
-                ? String(localized: .chatsCoupleChatYou) : participants.partnerName
-            return DailyRowPreview(sender: name, body: preview, isSealed: false)
+            let isOwn = summary.lastMessageSenderUserID == participants.currentUserID
+            return DailyRowPreview(
+                isOwn: isOwn, sender: isOwn ? String(localized: .chatsCoupleChatYou) : participants.partnerName,
+                body: preview, isSealed: false
+            )
         }
         return answerPreview
     }
