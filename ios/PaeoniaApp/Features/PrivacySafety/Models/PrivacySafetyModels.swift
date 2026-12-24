@@ -59,17 +59,6 @@ nonisolated enum PrivacyReportReason: String, CaseIterable, Codable, Hashable, S
     case selfHarm = "self_harm"
     case spam
     case other
-
-    /// Reasons where the person writing may be in danger right now, so the form
-    /// points them to emergency help before they send anything.
-    var suggestsEmergencyHelp: Bool {
-        switch self {
-        case .threat, .selfHarm:
-            true
-        case .harassment, .abuse, .sexualContent, .hate, .privacy, .impersonation, .spam, .other:
-            false
-        }
-    }
 }
 
 /// The existing reporting RPC accepts several kinds of relationship content. Keep

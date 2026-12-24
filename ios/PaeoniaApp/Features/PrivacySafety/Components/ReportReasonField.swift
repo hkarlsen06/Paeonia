@@ -32,13 +32,6 @@ struct ReportReasonField: View {
             .tint(.paeoniaAccentPrimary)
             .accessibilityLabel(Text(.reportAndLeaveReasonLabel))
             .accessibilityValue(Text(selectionTitle))
-
-            if selection?.suggestsEmergencyHelp == true {
-                Text(.reportAndLeaveEmergencyHint)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 

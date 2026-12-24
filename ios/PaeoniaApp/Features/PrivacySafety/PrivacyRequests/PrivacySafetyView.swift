@@ -120,23 +120,31 @@ struct PrivacySafetyView: View {
             sectionHeader(.privacySafetySafetySectionTitle)
 
             PaeoniaCard(padding: 0, surface: .raised) {
-                NavigationLink {
-                    ReportAndLeaveView(
-                        partnerUserID: partnerUserID,
-                        partnerName: partnerName,
-                        service: service,
-                        operationProvider: operationProvider,
-                        onReportedAndLeft: onReportedAndLeft
-                    )
-                } label: {
-                    PaeoniaDisclosureRow(
-                        title: .privacySafetyReportTitle(partnerName),
-                        message: .privacySafetyReportDescription(partnerName),
-                        systemImage: "exclamationmark.shield",
-                        iconTint: .paeoniaDestructive
-                    )
+                VStack(spacing: 0) {
+                    // First, because talking to someone asks less of a person than reporting.
+                    SafetyHelpRows()
+
+                    Divider()
+                        .overlay(.paeoniaBorder)
+
+                    NavigationLink {
+                        ReportAndLeaveView(
+                            partnerUserID: partnerUserID,
+                            partnerName: partnerName,
+                            service: service,
+                            operationProvider: operationProvider,
+                            onReportedAndLeft: onReportedAndLeft
+                        )
+                    } label: {
+                        PaeoniaDisclosureRow(
+                            title: .privacySafetyReportTitle(partnerName),
+                            message: .privacySafetyReportDescription(partnerName),
+                            systemImage: "exclamationmark.shield",
+                            iconTint: .paeoniaDestructive
+                        )
+                    }
+                    .buttonStyle(.paeoniaPressableRow)
                 }
-                .buttonStyle(.paeoniaPressableRow)
             }
         }
     }

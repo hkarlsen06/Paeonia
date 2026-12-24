@@ -13,7 +13,6 @@ struct ReportAndLeaveView: View {
     @State private var viewModel: ReportAndLeaveViewModel
     @State private var isConfirmingSubmission = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @MainActor
     @FocusState private var isNoteFocused: Bool
@@ -49,6 +48,7 @@ struct ReportAndLeaveView: View {
         PaeoniaReadableScroll(alignment: .leading) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 reportScope
+                SafetyHelpCard()
 
                 reportDetailsCard(
                     selectedReason: $viewModel.selectedReason,
@@ -76,12 +76,6 @@ struct ReportAndLeaveView: View {
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space40)
         }
-        // A reason that may need emergency help adds a line to the card. Animating the whole
-        // page moves the card's edge and everything below it with that line.
-        .animation(
-            reduceMotion ? nil : PaeoniaMotion.stateChange,
-            value: viewModel.selectedReason?.suggestsEmergencyHelp == true
-        )
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneBar(isFocused: isNoteFocused)

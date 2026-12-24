@@ -55613,24 +55613,6 @@
         }
       }
     },
-    "reportAndLeave.emergency.hint" : {
-      "comment" : "Shown under the reason menu when the reason is threats or self-harm. Points to emergency help. Norwegian emergency numbers are 112 (police) and 113 (ambulance).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If you or someone else is in danger right now, call your local emergency number."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hvis du eller noen andre er i fare nå, ring 113 eller 112."
-          }
-        }
-      }
-    },
     "reportAndLeave.failed.message" : {
       "comment" : "Banner message when report-and-leave fails because the phone is offline.",
       "extractionState" : "manual",
@@ -56599,6 +56581,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du er allerede koblet sammen"
+          }
+        }
+      }
+    },
+    "safetyHelp.abroad.title" : {
+      "comment" : "Row that opens findahelpline.com on phones set to Norway, under the row that calls VO-linjen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help lines in other countries"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hjelpetelefoner i andre land"
+          }
+        }
+      }
+    },
+    "safetyHelp.directory.message" : {
+      "comment" : "Under the row that opens findahelpline.com, a directory of help lines by country. Calm and general, because everyone sees it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "findahelpline.com shows free help lines you can call or write to when a relationship feels unsafe."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "findahelpline.com viser gratis hjelpetelefoner du kan ringe eller skrive til hvis du har det utrygt i et forhold."
+          }
+        }
+      }
+    },
+    "safetyHelp.directory.title" : {
+      "comment" : "Row that opens findahelpline.com on phones set to any country but Norway. In Privacy and safety and on the report page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a help line"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finn en hjelpetelefon"
+          }
+        }
+      }
+    },
+    "safetyHelp.emergency" : {
+      "comment" : "On the report page, whatever the reason is, on phones set to any country but Norway.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you or someone else is in danger right now, call your local emergency number."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvis du eller noen andre er i fare nå, ring nødnummeret der du er."
+          }
+        }
+      }
+    },
+    "safetyHelp.emergency.norway" : {
+      "comment" : "On the report page, whatever the reason is, on phones set to Norway. 112 is the police and 113 is the ambulance.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you or someone else is in danger right now, call the police on 112 or an ambulance on 113."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hvis du eller noen andre er i fare nå, ring politiet på 112 eller ambulanse på 113."
+          }
+        }
+      }
+    },
+    "safetyHelp.norway.message" : {
+      "comment" : "Under the row that calls VO-linjen. Calm and general, because everyone sees it. Someone who shares their phone needs to know that the call stays in Recents, the call list in iOS (Siste in Norwegian).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For when a relationship feels unsafe. It's free and open day and night, and you don't have to say your name. The call stays in Recents on your phone until you delete it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For deg som har det utrygt i et forhold. Det er gratis og åpent hele døgnet, og du trenger ikke si hva du heter. Samtalen blir liggende under Siste på telefonen til du sletter den."
+          }
+        }
+      }
+    },
+    "safetyHelp.norway.title" : {
+      "comment" : "Row that calls VO-linjen, Norway's help line for violence and abuse in close relationships. VO-linjen is its name. Shows on phones set to Norway, in Privacy and safety and on the report page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call VO-linjen, 116 006"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring VO-linjen, 116 006"
           }
         }
       }

@@ -63,12 +63,6 @@ struct PrivacySafetyServiceTests {
         #expect(list.rows.last?.visibleStatusMessage == "Done")
     }
 
-    @Test func onlySelfHarmAndThreatsPointToEmergencyHelp() {
-        let reasons = PrivacyReportReason.allCases.filter(\.suggestsEmergencyHelp)
-
-        #expect(Set(reasons) == [.selfHarm, .threat])
-    }
-
     @Test func activeRequestIsReusedInsteadOfCreatingDuplicate() async throws {
         let activeRow = makePrivacyRemoteRequest(kind: .correction, status: .processing)
         let gateway = PrivacyFakeGateway(rows: [activeRow])
