@@ -40983,6 +40983,24 @@
         }
       }
     },
+    "memories.delete.message.shared" : {
+      "comment" : "Body of the confirmation alert before deleting a memory that the partner added photos, videos or a note to. It says that their part goes too. %@ is the partner's name. Keep in line with memories.delete.message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This removes the memory for both of you, with everything %@ added to it, such as photos and a note. You can't undo this."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette fjerner minnet for dere begge, med alt %@ har lagt til, som bilder og notat. Du kan ikke angre dette."
+          }
+        }
+      }
+    },
     "memories.delete.title" : {
       "comment" : "Title of the confirmation alert before deleting a memory.",
       "extractionState" : "manual",

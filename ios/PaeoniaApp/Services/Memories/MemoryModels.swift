@@ -316,6 +316,11 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
     /// is visible without one. SwiftData already stores the nullable title.
     var isUnavailable: Bool { isVisible && title == nil }
 
+    /// The partner added a photo, a video or a note that shows, so deleting the memory takes that too.
+    var hasPartnerContent: Bool {
+        partnerNote?.visibleBody != nil || media.contains { $0.isVisible && $0.ownerUserID != ownerUserID }
+    }
+
     /// The files this memory shows, a Live Photo's clip with its photo. A deleted or hidden memory
     /// shows none, and the files that stop showing leave this phone's caches.
     var shownMediaAssetIDs: Set<UUID> {
