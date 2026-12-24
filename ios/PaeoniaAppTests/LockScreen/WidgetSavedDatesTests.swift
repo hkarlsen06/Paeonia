@@ -28,16 +28,60 @@ struct WidgetSavedDatesTests {
             #expect(snapshot.distance == nil && snapshot.weather == nil && snapshot.partner == nil)
             #expect(snapshot.battery != nil)
         }
-        for snapshot in shown(after: 86_399) { #expect(snapshot.battery != nil) }
+        for snapshot in shown(after: 86_399) { #expect(snapshot.battery != nil && snapshot.knowsDates) }
         for snapshot in shown(after: 86_400) + shown(after: 14 * 86_400 - 1) {
             #expect(snapshot.battery == nil)
             #expect(snapshot.dates == saved.dates)
             #expect(snapshot.startedOn == saved.startedOn)
-            #expect(snapshot.knowsDates)
+            // The partner may have added one since, so nobody can say any longer that something is missing.
+            #expect(!snapshot.knowsDates)
         }
         for snapshot in shown(after: 14 * 86_400) {
             #expect(snapshot == fixture.cache.forExtension.snapshot)
         }
+    }
+
+    /// The widget can't learn that the partner has added a first date.
+    @Test func thereAreNoneLastsOnlyADay() {
+        let fixture = WidgetDetailsFixture()
+        let now = fixture.now
+        let none = fixture.saved(birthdays: 0)
+        let start = fixture.cache.merging(nil, none, owner: fixture.owner, now: now).snapshot
+        func knows(after seconds: TimeInterval) -> [Bool] {
+            let moment = now.addingTimeInterval(seconds)
+            return [
+                fixture.cache.merging(nil, none, owner: fixture.owner, now: moment).snapshot.knowsDates,
+                start.redactingExpiredDetails(at: moment).knowsDates,
+            ]
+        }
+        #expect(knows(after: 0) == [true, true])
+        #expect(knows(after: 86_399) == [true, true])
+        #expect(knows(after: 86_400) == [false, false])
+        #expect(knows(after: 10 * 86_400) == [false, false])
+        // Drawn in advance, so the text changes on time without a reload.
+        let entries = LockScreenTimeline.entryDates(for: start, now: now, calendar: .current)
+        #expect(entries.contains(now.addingTimeInterval(86_400)))
+    }
+
+    /// The couple has one countdown this phone can't open, and deletes the other one.
+    @Test func aDeletedDateGoesAlsoWhenAnotherCannotBeOpened() throws {
+        let container = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
+        let fixture = WidgetDetailsFixture()
+        func shown(afterSaving birthdays: Int) throws -> LockScreenSnapshot {
+            var details = fixture.make(birthdays: birthdays, knowsDates: true)
+            details.hasUnopenedDates = true
+            WidgetDetailsPublisher.store(details, dates: WidgetDetailsPublisher.savedDates(details), in: container)
+            let saved = try #require(WidgetSavedDates.load(in: container))
+            return fixture.cache.merging(details, saved, owner: fixture.owner, now: fixture.now).snapshot
+        }
+        #expect(try shown(afterSaving: 1).dates.birthdays.count == 1)
+        let after = try shown(afterSaving: 0)
+        #expect(after.dates.isEmpty)
+        #expect(!after.knowsDates)
     }
 
     @Test func aFileFrom102KeepsTheDatesForADay() {
@@ -52,29 +96,28 @@ struct WidgetSavedDatesTests {
         #expect(fixture.merge(old, at: fixture.now).datesExpireAt == fixture.now.addingTimeInterval(86_400))
     }
 
-    @Test func aTimelineDropsTheDatesInTimeAndAsksTheServerAsEarlyAsBefore() throws {
+    @Test func aTimelineCountsEveryDayUntilItDropsTheDatesAndAsksTheServerAsEarlyAsBefore() throws {
         let fixture = WidgetDetailsFixture()
-        let now = fixture.now
         let calendar = LockScreenTestSupport.calendar("Europe/Oslo")
-        let long = fixture.cache.merging(nil, fixture.saved(), owner: fixture.owner, now: now).snapshot
-        let short = fixture.cache.forExtension.snapshot
-        let limit = try #require(long.datesExpireAt)
-        let entries = LockScreenTimeline.entryDates(for: long, now: now, calendar: calendar)
-        let before = LockScreenTimeline.entryDates(for: short, now: now, calendar: calendar)
-        // The limit comes after the seventh midnight, and nothing else changes.
-        #expect(entries == before + [limit])
-        #expect(long.redactingExpiredDetails(at: limit).dates.isEmpty)
-        #expect(!long.redactingExpiredDetails(at: limit).knowsDates)
-        #expect(LockScreenTimeline.reloadDate(for: long, entryDates: entries, now: now) == before.last)
-        #expect(LockScreenTimeline.reloadDate(for: short, entryDates: before, now: now) == before.last)
-
-        // Ten days in, the limit falls between two midnights.
-        let later = now.addingTimeInterval(10 * 86_400)
-        let last = fixture.cache.merging(nil, fixture.saved(), owner: fixture.owner, now: later).snapshot
-        let plan = LockScreenTimeline.entryDates(for: last, now: later, calendar: calendar)
-        #expect(plan.contains(limit))
-        #expect(plan.last != limit)
-        #expect(LockScreenTimeline.reloadDate(for: last, entryDates: plan, now: later) == plan.last)
+        func reload(_ snapshot: LockScreenSnapshot, now: Date) -> Date {
+            let entries = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
+            return LockScreenTimeline.reloadDate(for: snapshot, entryDates: entries, now: now, calendar: calendar)
+        }
+        for daysIn in [0.0, 5, 10, 13.5] {
+            let now = fixture.now.addingTimeInterval(daysIn * 86_400)
+            let snapshot = fixture.cache.merging(nil, fixture.saved(), owner: fixture.owner, now: now).snapshot
+            let limit = try #require(snapshot.datesExpireAt)
+            let entries = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
+            // If iOS never reloads it, the widget still shows the right day at any moment until the limit.
+            for moment in stride(from: now, to: limit, by: 3_600) {
+                let entry = try #require(entries.last { $0 <= moment })
+                #expect(calendar.isDate(entry, inSameDayAs: moment))
+            }
+            #expect(entries.contains(limit))
+            #expect(snapshot.redactingExpiredDetails(at: limit).dates.isEmpty)
+            // The same reload as a widget with no dates at all.
+            #expect(reload(snapshot, now: now) == reload(fixture.cache.forExtension.snapshot, now: now))
+        }
     }
 
     /// Day 10, when 1.0.2 would long have stopped.
@@ -84,7 +127,7 @@ struct WidgetSavedDatesTests {
         let saved = fixture.saved()
         func shows(_ cache: LockScreenCache, owner: UUID) -> Bool {
             let snapshot = cache.merging(nil, saved, owner: owner, now: later).snapshot
-            return snapshot.knowsDates || !snapshot.dates.isEmpty || snapshot.startedOn != nil
+            return !snapshot.dates.isEmpty || snapshot.startedOn != nil
         }
         #expect(shows(fixture.cache, owner: fixture.owner))
         // Another account, another couple and no couple.
@@ -149,10 +192,10 @@ struct WidgetDetailsFixture {
         )
     }
 
-    func saved() -> WidgetSavedDates {
+    func saved(birthdays: Int = 1) -> WidgetSavedDates {
         WidgetSavedDates(
             ownerID: owner, coupleID: couple, savedAt: now, startedOn: LockScreenTestSupport.day(2_024, 2, 29),
-            dates: make(birthdays: 1).dates
+            dates: make(birthdays: birthdays).dates, hasUnopenedDates: false
         )
     }
 

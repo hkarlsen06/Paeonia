@@ -95,10 +95,13 @@ nonisolated extension LockScreenSnapshot {
             snapshot.isBatteryOff = false
             snapshot.privateDetailsExpireAt = nil
         }
+        if isPast(knowsDatesUntil) || isPast(datesExpireAt) {
+            snapshot.knowsDates = false
+            snapshot.knowsDatesUntil = nil
+        }
         if isPast(datesExpireAt) {
             snapshot.startedOn = nil
             snapshot.dates = .init(countdowns: [], birthdays: [])
-            snapshot.knowsDates = false
             snapshot.datesExpireAt = nil
         }
         return snapshot

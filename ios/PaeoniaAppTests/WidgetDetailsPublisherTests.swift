@@ -115,6 +115,37 @@ struct WidgetDetailsPublisherTests {
         #expect(shown([over, unopened]) == (true, false))
     }
 
+    /// The app shows a change at once, also without a connection, so the widgets must too.
+    @MainActor @Test func aChangeThatWaitsToBeSentReachesTheWidgets() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let dates = FileCoupleDatesCache(directoryURL: folder.appending(path: "dates"))
+        let visits = FileVisitsCache(directoryURL: folder.appending(path: "visits"))
+        let queue = InMemoryPendingSyncOperationRepository()
+        func lists() async -> (dates: CoupleDates?, visits: CoupleVisits?) {
+            await WidgetDetailsPublisher.lists(ownerUserID: owner, dates: dates, visits: visits, waiting: queue)
+        }
+        let operations = DeveloperScenarioOperationProvider()
+        let model = CoupleDatesViewModel(cache: dates, pendingOperationStore: queue, operationProvider: operations)
+        await model.configure(ownerUserID: owner)
+        #expect(await model.saveCountdown(id: nil, title: "Our trip", on: Date()))
+        // A list this phone has not read stays unknown.
+        #expect(await lists().dates == nil)
+
+        await dates.save(CoupleDates(), ownerUserID: owner)
+        await visits.save(CoupleVisits(), ownerUserID: owner)
+        #expect(await lists().dates?.countdowns.map(\.title) == ["Our trip"])
+        let plan = VisitsViewModel(cache: visits, pendingOperationStore: queue, operationProvider: operations)
+        await plan.configure(ownerUserID: owner)
+        #expect(await plan.saveVisit(id: nil, from: Date(), to: Date(), place: nil))
+        #expect(await lists().visits?.visits.count == 1)
+
+        let id = try #require(await lists().dates?.countdowns.first?.id)
+        await model.configure(ownerUserID: owner)
+        #expect(await model.deleteCountdown(id: id))
+        #expect(await lists().dates == CoupleDates())
+    }
+
     /// Someone can share their location in Paeonia and have it off for the app in iOS Settings.
     @Test func onlyAPhoneWithoutLocationAccessIsAskedToTurnItOn() {
         #expect([.denied, .restricted, .notDetermined].allSatisfy(WidgetDetailsPublisher.needsAccess))

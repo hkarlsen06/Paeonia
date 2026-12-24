@@ -671,7 +671,7 @@
       }
     },
     "widget.home.countdown.openToSee" : {
-      "comment" : "Countdown widget when it no longer has the couple's dates, about a day after Paeonia was last open. Tapping opens Paeonia, which brings them back. 'Your' is both of you.",
+      "comment" : "Countdown widget when it no longer has the couple's dates, two weeks after the app last saved them, or can't tell whether they have added any. Tapping opens Paeonia, which brings them back. 'Your' is both of you.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -743,7 +743,7 @@
       }
     },
     "widget.home.daysTogether.openToSee" : {
-      "comment" : "Days together widget when it no longer has the couple's start date, about a day after Paeonia was last open. Tapping opens Paeonia, which brings it back. 'Your' is both of you.",
+      "comment" : "Days together widget when it no longer has the couple's start date, two weeks after the app last saved it, or can't tell whether they have added one. Tapping opens Paeonia, which brings it back. 'Your' is both of you.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

@@ -140,10 +140,10 @@ struct LockScreenSnapshotTests {
         let now = Date(timeIntervalSince1970: 1_792_228_530)
         let dates = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
 
-        let reload = LockScreenTimeline.reloadDate(for: snapshot, entryDates: dates, now: now)
+        let reload = LockScreenTimeline.reloadDate(for: snapshot, entryDates: dates, now: now, calendar: calendar)
         #expect(reload == dates.last)
         #expect(reload.timeIntervalSince(now) > 6 * 24 * 60 * 60)
-        let emptyReload = LockScreenTimeline.reloadDate(for: nil, entryDates: dates, now: now)
+        let emptyReload = LockScreenTimeline.reloadDate(for: nil, entryDates: dates, now: now, calendar: calendar)
         #expect(emptyReload > now && emptyReload < now.addingTimeInterval(60 * 60))
     }
 

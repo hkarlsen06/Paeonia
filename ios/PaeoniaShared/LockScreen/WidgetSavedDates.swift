@@ -7,6 +7,8 @@ nonisolated struct WidgetSavedDates: Codable, Equatable, Sendable {
     static let path = "Widget/dates"
     /// The widget can't learn that a partner deleted a date, so every extra day is a day it can be wrong.
     static let lifetime: TimeInterval = 14 * 86_400
+    /// It can't learn that a partner added one either, so "there are none" is soon out of date.
+    static let noneLifetime: TimeInterval = 86_400
 
     let ownerID: UUID
     let coupleID: UUID
@@ -14,6 +16,8 @@ nonisolated struct WidgetSavedDates: Codable, Equatable, Sendable {
     let savedAt: Date
     let startedOn: LockScreenCalendarDate?
     let dates: LockScreenSnapshot.Dates
+    /// See `WidgetPrivateDetails.hasUnopenedDates`.
+    let hasUnopenedDates: Bool
 
     static func load(in container: URL) -> Self? {
         guard let data = try? WidgetProjection.read(container.appending(path: path), in: container) else { return nil }
@@ -21,11 +25,12 @@ nonisolated struct WidgetSavedDates: Codable, Equatable, Sendable {
     }
 
     func add(to snapshot: inout LockScreenSnapshot, owner: UUID, now: Date) {
-        guard ownerID == owner, coupleID == snapshot.coupleID,
-              (0..<Self.lifetime).contains(now.timeIntervalSince(savedAt)) else { return }
+        let age = now.timeIntervalSince(savedAt)
+        guard ownerID == owner, coupleID == snapshot.coupleID, (0..<Self.lifetime).contains(age) else { return }
         snapshot.startedOn = startedOn
         snapshot.dates = dates
-        snapshot.knowsDates = true
+        snapshot.knowsDates = age < Self.noneLifetime && !hasUnopenedDates
+        snapshot.knowsDatesUntil = savedAt.addingTimeInterval(Self.noneLifetime)
         snapshot.datesExpireAt = savedAt.addingTimeInterval(Self.lifetime)
     }
 }

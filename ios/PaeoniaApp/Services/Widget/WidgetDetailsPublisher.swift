@@ -21,8 +21,8 @@ actor WidgetDetailsPublisher {
         let access = SwiftDataAccessSyncSnapshotRepository(container: store)
         guard let relationship = try? await access.load(ownerUserID: identity.userID)?.relationshipState,
               relationship.coupleID == coupleID, relationship.partnerUserID == identity.partnerID else { return }
-        let dates = await FileCoupleDatesCache.shared.savedDates(ownerUserID: identity.userID)
-        let visits = await FileVisitsCache.shared.savedState(ownerUserID: identity.userID)?.visits
+        let queue = SwiftDataPendingSyncOperationRepository(container: store)
+        let (dates, visits) = await Self.lists(ownerUserID: identity.userID, waiting: queue)
         let visibility = try? await SwiftDataLocationVisibilityRepository(container: store)
             .load(ownerUserID: identity.userID, coupleID: coupleID)
         let own = try? await SwiftDataOwnLocationSnapshotRepository(container: store)
@@ -128,12 +128,36 @@ extension WidgetDetailsPublisher {
         }
     }
 
-    /// The dates for their own file, or nil when the app has not really read them.
+    /// The couple's lists as the app shows them: what the server last sent, with this person's changes that
+    /// wait to be sent. Nil is a list this phone has not read.
+    nonisolated static func lists(
+        ownerUserID: UUID, dates: FileCoupleDatesCache = .shared, visits: FileVisitsCache = .shared,
+        waiting queue: any PendingSyncOperationPersisting
+    ) async -> (dates: CoupleDates?, visits: CoupleVisits?) {
+        func waiting(_ kinds: [SyncPendingOperationKind]) async -> [PendingSyncOperationSnapshot] {
+            var found: [PendingSyncOperationSnapshot] = []
+            for kind in kinds {
+                found += await (try? queue.inFlightOperations(ownerUserID: ownerUserID, kind: kind)) ?? []
+            }
+            return found.sorted { $0.operation.clientSequence < $1.operation.clientSequence }
+        }
+        // The queue first. A change that is sent meanwhile is then in the list too, and twice does no harm.
+        let dateWrites = await waiting(CoupleDatesWrite.operationKinds).compactMap(CoupleDatesWrite.init)
+        let visitWrites = await waiting(VisitsWrite.operationKinds).compactMap(VisitsWrite.init)
+        return await (
+            dates.savedDates(ownerUserID: ownerUserID)?.applying(dateWrites),
+            visits.savedState(ownerUserID: ownerUserID)?.visits.applying(visitWrites)
+        )
+    }
+
+    /// The dates for their own file, or nil when the app has not read both lists. An empty list is saved too,
+    /// so a deleted date goes away.
     nonisolated static func savedDates(_ details: WidgetPrivateDetails) -> WidgetSavedDates? {
-        guard details.knowsDates == true, details.hasUnopenedDates != true || !details.dates.isEmpty else { return nil }
+        guard details.knowsDates == true else { return nil }
         return WidgetSavedDates(
             ownerID: details.ownerID, coupleID: details.coupleID, savedAt: details.updatedAt,
-            startedOn: details.startedOn, dates: details.dates
+            startedOn: details.startedOn, dates: details.dates,
+            hasUnopenedDates: details.hasUnopenedDates ?? false
         )
     }
 

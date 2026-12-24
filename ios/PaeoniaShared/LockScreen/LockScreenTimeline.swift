@@ -16,33 +16,39 @@ nonisolated enum LockScreenTimeline {
     /// and when the partner's battery and weather get too old to show. Days together and countdowns change at
     /// midnight. Streak and question flags reset when the couple's day ends.
     static func entryDates(for snapshot: LockScreenSnapshot?, now: Date, calendar: Calendar) -> [Date] {
-        var dates = [now]
-        var day = calendar.startOfDay(for: now)
-        for _ in 0..<daysAhead {
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            dates.append(next)
-            day = next
-        }
+        let week = midnights(daysAhead, after: now, calendar: calendar)
+        var dates = [now] + week
         if let endsAt = snapshot?.coupleDay?.endsAt, endsAt > now {
             dates.append(endsAt)
         }
         let expiries = [
             LockScreenBattery.expiry(of: snapshot?.battery), LockScreenWeather.expiry(of: snapshot?.weather),
-            snapshot?.privateDetailsExpireAt, snapshot?.locationExpiresAt,
+            snapshot?.privateDetailsExpireAt, snapshot?.locationExpiresAt, snapshot?.knowsDatesUntil,
         ].compactMap(\.self)
-        dates += expiries.filter { now < $0 && $0 <= day }
-        // Also after the last midnight. A widget that iOS never reloads must still drop the dates in time.
-        if let limit = snapshot?.datesExpireAt, now < limit { dates.append(limit) }
+        dates += expiries.filter { now < $0 && $0 <= week.last ?? now }
+        // iOS can put off the reload after a week. Until the dates run out the widget still counts down each
+        // midnight, and then it drops them.
+        if let limit = snapshot?.datesExpireAt, now < limit {
+            let most = Int(WidgetSavedDates.lifetime / 86_400) + 1
+            dates += midnights(most, after: now, calendar: calendar).filter { $0 < limit } + [limit]
+        }
         return Array(Set(dates)).sorted()
     }
 
-    /// When to rebuild the timeline: after its last entry, or soon while there
-    /// is nothing to show. The entry that drops the dates never puts it off.
-    static func reloadDate(for snapshot: LockScreenSnapshot?, entryDates: [Date], now: Date) -> Date {
-        guard snapshot != nil, let last = entryDates.last(where: { $0 != snapshot?.datesExpireAt }),
-              last > now else {
+    /// When to rebuild the timeline: after the last entry of the week, or soon while there
+    /// is nothing to show. The entries after that only cover for a late reload.
+    static func reloadDate(
+        for snapshot: LockScreenSnapshot?, entryDates: [Date], now: Date, calendar: Calendar
+    ) -> Date {
+        let week = midnights(daysAhead, after: now, calendar: calendar).last ?? now
+        guard snapshot != nil, let last = entryDates.last(where: { $0 <= week }), last > now else {
             return now.addingTimeInterval(emptyReloadInterval)
         }
         return last
+    }
+
+    private static func midnights(_ count: Int, after now: Date, calendar: Calendar) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return (1...count).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 }

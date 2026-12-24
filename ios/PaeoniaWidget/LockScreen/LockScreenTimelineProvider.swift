@@ -57,7 +57,9 @@ struct LockScreenTimelineProvider: TimelineProvider {
         let dates = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
         return Timeline(
             entries: dates.map { LockScreenEntry(date: $0, snapshot: snapshot?.redactingExpiredDetails(at: $0)) },
-            policy: .after(LockScreenTimeline.reloadDate(for: snapshot, entryDates: dates, now: now))
+            policy: .after(LockScreenTimeline.reloadDate(
+                for: snapshot, entryDates: dates, now: now, calendar: calendar
+            ))
         )
     }
 }
