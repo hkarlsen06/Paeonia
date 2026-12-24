@@ -62,6 +62,16 @@ nonisolated extension Letter {
     /// An "Open when" letter its recipient has not opened yet.
     var isForLater: Bool { deliveryKind == .openWhen && state == .sealed }
 
+    /// Whether the letter arrives when its author asked. The server sends a letter whose time passed
+    /// on the way at once, with the time it got there. It keeps milliseconds, so the times may
+    /// differ by less than a second.
+    func arrives(as asked: LetterDelivery) -> Bool {
+        guard deliveryKind == asked.kind else { return false }
+        guard case let .at(date) = asked else { return true }
+        guard let deliverAt else { return false }
+        return abs(deliverAt.timeIntervalSince(date)) < 1 || (state != .sealed && deliverAt > date)
+    }
+
     /// What to show for the envelope of an "Open when" letter. Nil on other letters.
     var envelopeLine: String? {
         guard deliveryKind == .openWhen else { return nil }

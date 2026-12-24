@@ -393,11 +393,11 @@ extension LetterComposer {
     /// holds, as after a save whose answer was lost, is done. A change that was never sent, to a
     /// letter that arrived, stays as a new letter. A sent change to a letter that arrived without
     /// it is left to its next save, whose answer says whether it landed first.
-    func settleChange(_ sent: [Letter]) -> LetterSendOutcome {
+    func settleChange(_ sent: [Letter], now: Date = .now) -> LetterSendOutcome {
         guard !isSending, !isPreparingPhoto, let current = draft, let letterID = current.changing,
               let letter = sent.first(where: { $0.id == letterID })
         else { return .ignored }
-        if current.landed(in: letter) {
+        if current.landed(in: letter, now: now) {
             finishSend(letterID)
             return .sent(letter)
         }

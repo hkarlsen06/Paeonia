@@ -158,12 +158,16 @@ nonisolated extension LetterDraft {
     }
 
     /// Whether `letter`, the letter being changed as the server has it, already holds this change:
-    /// the card, the note, and the kept photo or none. Only a change that was sent can have
-    /// landed. A change with a newly picked photo is left to its next save, since a letter that
-    /// still has the old photo looks the same.
-    func landed(in letter: Letter) -> Bool {
-        letter.id == changing && pendingSend != nil && content.photo == nil && content.matches(letter)
-            && letter.mediaAssetID == content.storedPhotoID
+    /// the card, the note, the kept photo or none, and when it arrives. Only a change that was sent
+    /// can have landed. A change with a newly picked photo is left to its next save, since a letter
+    /// that still has the old photo looks the same. The app moves a time that passed on in the
+    /// draft, so a letter whose time has come is held against the time that was sent.
+    func landed(in letter: Letter, now: Date) -> Bool {
+        guard letter.id == changing, let sent = pendingSend?.content, content.photo == nil, content.matches(letter),
+              letter.mediaAssetID == content.storedPhotoID
+        else { return false }
+        let hasGone = letter.state != .sealed || letter.deliverAt.map { $0 <= now } == true
+        return letter.arrives(as: hasGone ? sent.delivery : content.delivery)
     }
 
     /// When a birthday card arrives because its author has not picked a time, so the delivery
