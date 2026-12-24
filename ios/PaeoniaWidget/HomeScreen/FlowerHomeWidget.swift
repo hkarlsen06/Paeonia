@@ -38,8 +38,11 @@ private struct FlowerHomeView: View {
                 content(flower)
                     .accessibilityElement(children: .combine)
                     .widgetURL(LockScreenURL.dates)
-            } else {
+            } else if snapshot.knowsDates {
                 unavailable(.widgetHomeCountdownAddDate)
+                    .widgetURL(LockScreenURL.dates)
+            } else {
+                unavailable(.widgetHomeCountdownOpenToSee, shortMessage: .widgetPlaceholderAction)
                     .widgetURL(LockScreenURL.dates)
             }
         } else {
@@ -47,9 +50,13 @@ private struct FlowerHomeView: View {
         }
     }
 
-    private func unavailable(_ message: LocalizedStringResource) -> some View {
-        HomeWidgetUnavailableView(symbol: "camera.macro", title: .widgetHomeFlowerName, message: message)
-            .padding(margins)
+    private func unavailable(
+        _ message: LocalizedStringResource, shortMessage: LocalizedStringResource? = nil
+    ) -> some View {
+        HomeWidgetUnavailableView(
+            symbol: "camera.macro", title: .widgetHomeFlowerName, message: message, shortMessage: shortMessage
+        )
+        .padding(margins)
     }
 
     @ViewBuilder
