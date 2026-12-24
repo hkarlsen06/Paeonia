@@ -182,6 +182,7 @@ struct ThreadChatView: View {
             currentUserID: viewModel.participants.currentUserID,
             partnerName: viewModel.participants.partnerName,
             youName: String(localized: .dailyChallengeChoiceYou),
+            participants: viewModel.participants,
             partnerIsTyping: viewModel.presence.partnerIsTyping,
             partnerLastReadMessageID: viewModel.presence.partnerLastReadMessageID,
             reactions: viewModel.chatReactions,

@@ -85,6 +85,8 @@ enum ThreadChatGrouping {
 struct ThreadChatReplyPreview: Hashable {
     let target: ThreadChatItemID
     let senderName: String
+    /// Whose message it is. Nil when `senderName` is a title, such as "Your answer".
+    var author: LineAuthor?
     /// Nil when the quoted message or answer is no longer in the chat.
     let snippet: String?
     let isVoice: Bool
@@ -182,6 +184,8 @@ struct ThreadChatProjection {
         let currentUserID: UUID?
         let partnerName: String
         let youName: String
+        /// Both partners' names and photos, for the avatar beside a quoted message.
+        var participants = DailyChallengeParticipants()
         var partnerIsTyping = false
         var partnerLastReadMessageID: UUID?
         /// The reactions on the messages and answers.
@@ -286,6 +290,7 @@ struct ThreadChatProjection {
             return ThreadChatReplyPreview(
                 target: .message(id),
                 senderName: isOwn ? input.youName : input.partnerName,
+                author: input.participants.author(isCurrentUser: isOwn),
                 snippet: nil,
                 isVoice: false,
                 isDeleted: true
@@ -294,6 +299,7 @@ struct ThreadChatProjection {
         return ThreadChatReplyPreview(
             target: .message(id),
             senderName: message == nil ? input.partnerName : (isOwn ? input.youName : input.partnerName),
+            author: input.participants.author(isCurrentUser: message != nil && isOwn),
             snippet: message.map { $0.voice == nil ? $0.displayBody : "" },
             isVoice: message?.voice != nil,
             // The server refuses a reply to a view-once message, and its quote never shows the picture.

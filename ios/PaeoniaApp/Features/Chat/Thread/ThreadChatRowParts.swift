@@ -94,7 +94,8 @@ struct ThreadChatQuotedMessage: View {
     }
 }
 
-/// Who wrote the quoted message and what it said, or the call a reply answers.
+/// The quoted message after its sender's avatar, an answer under its title, or the call a reply
+/// answers.
 struct ThreadChatReplyPreviewContent: View {
     let preview: ThreadChatReplyPreview
     let snippetLineLimit: Int
@@ -105,9 +106,11 @@ struct ThreadChatReplyPreviewContent: View {
             if let call = preview.call {
                 callQuote(call)
             } else {
-                Text(verbatim: preview.senderName)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                if preview.author == nil {
+                    Text(verbatim: preview.senderName)
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                }
                 snippet
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
@@ -145,34 +148,56 @@ struct ThreadChatReplyPreviewContent: View {
 
     @ViewBuilder
     private var snippet: some View {
-        if let first = preview.attachments.first {
+        if preview.attachments.isEmpty {
+            line
+        } else {
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space4))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space8))
             layout {
                 ThreadChatAttachmentThumbnails(attachments: preview.attachments)
-                if let text = preview.snippet?.trimmedNonEmpty {
-                    Text(verbatim: text)
-                } else if first.kind != .photo {
-                    // The thumbnails alone don't show that it moves or plays.
-                    Text(first.previewLabel)
-                }
+                line
+                    // VoiceOver says who wrote it before it describes the pictures.
+                    .accessibilitySortPriority(1)
             }
-        } else if preview.isVoice {
-            Label {
-                Text(.dailyChatVoicePreview)
-            } icon: {
-                Image(systemName: "waveform")
-            }
-        } else if preview.isDeleted {
-            Text(.dailyChatReplyDeleted)
-        } else if let text = preview.snippet {
-            Text(verbatim: text)
-        } else if preview.isAnswer {
-            Text(.dailyChatReplyAnswerUnavailable)
-        } else {
-            Text(.dailyChatReplyUnavailable)
         }
+    }
+
+    /// The quoted words. A message starts with its sender's avatar, and an answer has its title above.
+    @ViewBuilder
+    private var line: some View {
+        if let author = preview.author {
+            AuthorLine(
+                author, isVoiceLine ? Text("\(Self.waveform) \(words ?? "")") : Text(verbatim: words ?? ""),
+                spoken: [preview.senderName, words].compactMap(\.self).joined(separator: ", "), textStyle: .caption1
+            )
+        } else if isVoiceLine {
+            Label {
+                Text(verbatim: words ?? "")
+            } icon: {
+                Self.waveform
+            }
+        } else if let words {
+            Text(verbatim: words)
+        }
+    }
+
+    // The words beside it say that it is a voice message.
+    // swiftlint:disable:next accessibility_label_for_image
+    private static let waveform = Image(systemName: "waveform")
+
+    private var isVoiceLine: Bool { preview.isVoice && preview.attachments.isEmpty }
+
+    private var words: String? {
+        if let first = preview.attachments.first {
+            // The thumbnails alone don't show that it moves or plays.
+            return preview.snippet?.trimmedNonEmpty
+                ?? (first.kind == .photo ? nil : String(localized: first.previewLabel))
+        }
+        if preview.isVoice { return String(localized: .dailyChatVoicePreview) }
+        if preview.isDeleted { return String(localized: .dailyChatReplyDeleted) }
+        if let snippet = preview.snippet { return snippet }
+        return String(localized: preview.isAnswer ? .dailyChatReplyAnswerUnavailable : .dailyChatReplyUnavailable)
     }
 }
 

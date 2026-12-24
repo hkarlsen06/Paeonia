@@ -470,6 +470,8 @@ extension ThreadChatComposer {
         .padding(.vertical, PaeoniaSpacing.space8)
         .padding(.trailing, PaeoniaSpacing.space32)
         .fixedSize(horizontal: false, vertical: true)
+        // A quoted line beside its avatar is lower than the button that closes the banner.
+        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         .overlay(alignment: .topTrailing) {
             ThreadChatBannerCloseButton(label: .dailyChatReplyCancel, action: onCancelReply)
