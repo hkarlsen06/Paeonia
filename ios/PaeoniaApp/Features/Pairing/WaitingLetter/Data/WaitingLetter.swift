@@ -95,27 +95,29 @@ nonisolated extension WaitingLetter {
 
     /// The letter as it stands now that this person is in `couple`, or in none. `lastEnded` is
     /// when their last relationship ended. Nil deletes it.
-    // swiftlint:disable:next cyclomatic_complexity
     func settled(couple: UUID?, lastEnded: Date?, now: Date) -> WaitingLetter? {
+        guard let couple else { return isOver(lastEnded: lastEnded, now: now) ? nil : self }
         var settled = self
-        switch (stage, couple) {
-        case (.waiting, let couple?):
+        switch stage {
+        case .waiting:
             settled.stage = .offered(couple: couple)
-        case let (.kept(from: wrong), couple?) where wrong != couple:
-            settled.stage = .offered(couple: couple)
-        case let (.offered(met), couple?) where met != couple:
-            return nil
-        case let (.given(_, met), couple?) where met != couple:
-            return nil
-        case (.waiting, nil), (.offered, nil), (.given, nil):
-            // A couple that ended since, also one that came and went before this phone saw it.
-            if let lastEnded, startedAt < lastEnded { return nil }
-            if stage == .waiting, let deletesOn, deletesOn <= now { return nil }
-        case (.kept, nil):
-            if let deletesOn, deletesOn <= now { return nil }
-        default:
-            break
+        case let .kept(from: wrong):
+            if wrong != couple { settled.stage = .offered(couple: couple) }
+        case let .offered(met), let .given(_, met):
+            if met != couple { return nil }
         }
         return settled
+    }
+
+    /// Whether the letter of someone in no couple has outlived its reason.
+    private func isOver(lastEnded: Date?, now: Date) -> Bool {
+        // A couple that ended since, also one that came and went before this phone saw it.
+        let endedSince = lastEnded.map { startedAt < $0 } ?? false
+        let ranOut = deletesOn.map { $0 <= now } ?? false
+        return switch stage {
+        case .waiting: endedSince || ranOut
+        case .offered, .given: endedSince
+        case .kept: ranOut
+        }
     }
 }
