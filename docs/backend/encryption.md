@@ -15,6 +15,7 @@ The main limits, each explained below:
 - Stored messages have no forward secrecy. A device that holds a key can open the history that key covers.
 - After a partner’s approval, a modified app on the new phone could count the keys it received and estimate how many unopened letters the partner wrote, and possibly whether one has a picture. The keys reveal no text, dates or letter identifiers, and Paeonia never shows the count.
 - A device list shows what the service returned at the last check. It cannot prove the list is complete.
+- A login alone, without one of the person's devices, opens no content. It can still act as the account. It can leave the relationship, start over with new keys or ask to delete the account. A phone that another device signed out keeps that much for up to 15 minutes, until its token runs out.
 - A compromised phone, a partner who copies what they see, or a malicious app update can disclose content.
 - Losing every way back to a key can lose history for good. Paeonia holds no spare key.
 

@@ -8,6 +8,7 @@ A person takes a photo or video with the story camera and editor and sends it to
 - **One view.** No replay. The sender never sees the picture again after sending, unless someone keeps it.
 - **Keeping it.** The partner can keep it while it is open. The sender can keep it until the partner opens it. The partner's keep still lands for a while after the open, so a keep queued offline behind its open is not lost.
 - **Gone means gone.** Once that window closes, unless kept, the server deletes the media. Both phones evict their copies. A signed URL is refused once it is opened or expired, and for the sender while it is unopened.
+- **The opened mark.** The partner's phone downloads the picture before it tells the server that it was opened, so the mark depends on the app. A modified app could look without marking it.
 - **Screenshots.** We can't stop them, so the copy never promises it. A screenshot or screen recording while it is open shows "Robin took a screenshot" under the message.
 - **Left unopened**, it expires and its media is deleted. The chat shows that it was never opened.
 - **Notifications** read like any other message and never show the picture.
