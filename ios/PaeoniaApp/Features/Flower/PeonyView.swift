@@ -72,6 +72,7 @@ struct PeonyView<Motion: PeonyMotion>: UIViewRepresentable {
         private(set) var preparation: Task<Void, Never>?
         private var renderer: PaywallArrivalBloomRenderer?
         private var attachments: PeonyAttachments?
+        private var missedDraws = 0
 
         init(motion: Motion, stage: PeonyStage, onReady: @escaping () -> Void) {
             self.motion = motion
@@ -93,6 +94,7 @@ struct PeonyView<Motion: PeonyMotion>: UIViewRepresentable {
         /// Runs while the flower moves. A still one is drawn once.
         func resume(_ view: MTKView) {
             guard renderer != nil else { return }
+            missedDraws = 0
             setRunning(motion.isMoving(at: .now), view)
             if view.isPaused { view.setNeedsDisplay() }
         }
@@ -104,12 +106,23 @@ struct PeonyView<Motion: PeonyMotion>: UIViewRepresentable {
         func draw(in view: MTKView) {
             let now = Date.now
             if !view.isPaused, !motion.isMoving(at: now) { setRunning(false, view) }
-            guard let renderer, stage.size.width > 0, stage.size.height > 0, let drawable = view.currentDrawable
-            else { return }
+            guard let renderer, stage.size.width > 0, stage.size.height > 0 else { return }
+            guard let drawable = view.currentDrawable else { return drawLater(view) }
+            missedDraws = 0
             if attachments?.fit(drawable.texture) != true { attachments = PeonyAttachments(for: drawable.texture) }
             guard let attachments else { return }
             renderer.draw(motion.bloom(at: now, on: stage), into: attachments.pass(into: drawable.texture)) {
                 $0.present(drawable)
+            }
+        }
+
+        /// A still flower is drawn only once, so when Metal has nothing to draw into, it tries again.
+        private func drawLater(_ view: MTKView) {
+            guard view.isPaused, missedDraws < 5 else { return }
+            missedDraws += 1
+            Task { [weak view] in
+                try? await Task.sleep(for: .milliseconds(200))
+                if let view, view.isPaused { view.setNeedsDisplay() }
             }
         }
 
