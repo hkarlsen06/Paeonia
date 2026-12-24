@@ -4,9 +4,14 @@ import SwiftUI
 /// covers nothing and the paper stays where it is.
 struct WaitingLetterPaperTop: View {
     let joiner: String?
+    /// How far in from the leading edge an iPad window's own controls reach. The close button starts
+    /// after them where the row is under them.
+    let windowControls: CGFloat
     /// Saves what is written and closes the paper.
     let onClose: () -> Void
 
+    /// Where the row starts. A wide window centers the page, clear of the controls.
+    @State private var leading = CGFloat.infinity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -17,6 +22,7 @@ struct WaitingLetterPaperTop: View {
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
         layout {
             closeButton
+                .padding(.leading, max(0, windowControls - leading))
             if let joiner {
                 WaitingLetterNews(name: joiner, onOpen: onClose)
                     .frame(maxWidth: .infinity, alignment: isLarge ? .leading : .trailing)
@@ -24,6 +30,7 @@ struct WaitingLetterPaperTop: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minX } action: { leading = $0 }
     }
 
     private var closeButton: some View {

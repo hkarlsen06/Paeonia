@@ -24,6 +24,8 @@ struct WaitingLetterWritingView: View {
     @State private var envelopeFrame = CGRect.zero
     /// What the height of the paper follows from.
     @State private var room = Room()
+    /// How far in an iPad window's close and resize controls reach. Zero on a full screen.
+    @State private var windowControls: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var envelopeWidth: CGFloat = 190
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -76,6 +78,10 @@ struct WaitingLetterWritingView: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measure(\.visible, $0) }
+            // Out here, because inside a scroll view the insets can read as zero.
+            .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.topLeading.width } action: {
+                windowControls = $0
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !scrollsButton { pinnedButton { putInEnvelope(scroll) } }
             }
@@ -94,7 +100,7 @@ struct WaitingLetterWritingView: View {
 
     private func page(_ putIn: @escaping () -> Void) -> some View {
         VStack(spacing: PaeoniaSpacing.space20) {
-            WaitingLetterPaperTop(joiner: joiner, onClose: close)
+            WaitingLetterPaperTop(joiner: joiner, windowControls: windowControls, onClose: close)
             if showsFull {
                 Spacer(minLength: 0)
             }
