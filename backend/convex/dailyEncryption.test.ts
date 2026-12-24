@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { currentQuestionFor, insertAnswerAsset, seedCatalog, type AnswerKind } from "./daily.setup";
 import { attachProtectedFile, type Member } from "./dailyEncryption.testHelpers";
-import { encryptedPair } from "./encryption.testHelpers";
+import { encryptedPair, enrollPair } from "./encryption.testHelpers";
 import { sha256Hex } from "./lib/crypto";
 import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { failure, op, setMediaEnv } from "./media.testing";
-import { createSignedInUser } from "./test.setup";
+import { createCouple, createSignedInUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -162,4 +162,16 @@ test.each(["photo", "voice"] as const)("withholds the %s descriptor, transcript 
     await ctx.db.patch((await getByUuid(ctx, "daily_question_answers", id))!._id, { deleted_at: nowIso() });
   });
   expect((await failure(signed())).code).toBe("42501");
+});
+
+test("an answer sent to another couple's question is refused for access before the question's state is read", async () => {
+  const { t, instance } = await start();
+  const other = await enrollPair(t, await createCouple(t));
+  const args = await textRequest(other.alice, instance.id, "theirs");
+  // Dated before the question's day, which used to be refused first and so told the day apart.
+  for (const p_local_created_at of [args.p_local_created_at, "2026-10-01T12:00:00.000Z"]) {
+    expect(await failure(other.alice.as.mutation(api.daily.submit_daily_answer, { ...args, p_local_created_at }))).toEqual({
+      code: "42501", message: "active entitled couple access is required",
+    });
+  }
 });

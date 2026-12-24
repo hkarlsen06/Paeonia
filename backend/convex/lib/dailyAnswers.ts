@@ -478,6 +478,13 @@ export async function submitDailyAnswer(
     },
     async () => {
       const { instance, day } = await instanceContext(ctx, instanceId, "shuffled daily questions cannot be answered");
+      // Access comes first, so the refusals below say nothing about another couple's question.
+      if (!(await canAccessCoupleContent(ctx, userId, day.couple_id))) {
+        fail("42501", "active entitled couple access is required");
+      }
+      if (!(await isActiveCoupleMember(ctx, userId, day.couple_id))) {
+        fail("42501", "answer user must be an active couple member");
+      }
       if (isTopicInstance(instance)) {
         fail("23514", "topic questions are answered with submit_topic_answer");
       }
@@ -486,12 +493,6 @@ export async function submitDailyAnswer(
       const partnerAnswered = (await visibleAnswersOf(ctx, instance.id)).some((answer) => answer.user_id !== userId);
       if (operation.localCreatedAt < day.starts_at || (operation.localCreatedAt >= day.ends_at && !partnerAnswered)) {
         fail("23514", "daily answer timestamp is outside the question day");
-      }
-      if (!(await canAccessCoupleContent(ctx, userId, day.couple_id))) {
-        fail("42501", "active entitled couple access is required");
-      }
-      if (!(await isActiveCoupleMember(ctx, userId, day.couple_id))) {
-        fail("42501", "answer user must be an active couple member");
       }
 
       const parsed = await parseAnswerPayload(ctx, userId, instance, body, protection);
