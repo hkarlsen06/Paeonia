@@ -23,7 +23,8 @@ extension AccessRouteResolution {
         acceptedInvite: Bool = false,
         firstDayFinishedAt: Date? = nil,
         partner: PartnerName = PartnerName(accountName: "Partner", nickname: nil),
-        partnerUserID: UUID? = nil
+        partnerUserID: UUID? = nil,
+        reunionDueAt: Date? = nil
     ) -> AccessRouteResolution {
         let snapshot = AccessSyncSnapshot.testPaired(ownerUserID: ownerUserID, coupleID: coupleID)
         var relationshipState = RemoteRelationshipState(
@@ -41,6 +42,7 @@ extension AccessRouteResolution {
             endedNoticeSeenAt: nil
         )
         relationshipState.firstDayFinishedAt = firstDayFinishedAt
+        relationshipState.reunionCelebrationDueAt = reunionDueAt
         return AccessRouteResolution(
             route: .paired,
             snapshot: AccessRouteSnapshot(

@@ -20,6 +20,11 @@ struct HomeWaitingLetterCard: View {
     let sent: [Letter]
 
     @State private var isReading = false
+    /// Us is the tab in front, and most of the card is on the screen. Home builds every card up front.
+    @State private var isOnTab = false
+    @State private var isInView = false
+    @Environment(\.homeIsCovered) private var homeIsCovered
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .body) private var artWidth: CGFloat = 64
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -30,6 +35,17 @@ struct HomeWaitingLetterCard: View {
         .sheet(isPresented: $isReading) {
             WaitingLetterReadingView(letter: letter)
         }
+        .onAppear { isOnTab = true }
+        .onDisappear { isOnTab = false }
+        .onScrollVisibilityChange(threshold: 0.8) { isInView = $0 }
+        .onChange(of: isGreeting, initial: true) { _, isGreeting in
+            if isGreeting { letter.hasGreetedOnUs = true }
+        }
+    }
+
+    /// The person can read here that the partner has come.
+    private var isGreeting: Bool {
+        newcomer != nil && isOnTab && isInView && !homeIsCovered && scenePhase == .active
     }
 
     private var notSent: some View {

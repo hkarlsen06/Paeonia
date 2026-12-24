@@ -80,7 +80,8 @@ extension RootView {
                 $0.isActiveRelationship ? nil : .init(couple: $0.coupleID, date: $0.endedAt)
             },
             isKnown: viewModel.route.accessResolution != nil,
-            isActive: scenePhase == .active
+            isActive: scenePhase == .active,
+            isInBackground: scenePhase == .background
         )
     }
 

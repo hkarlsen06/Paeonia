@@ -117,6 +117,8 @@ extension RootView {
     func dismissPairingCelebration() {
         if asksAboutWaitingLetter() { return }
         let endsOnboarding = !viewModel.celebrationLeadsToFirstDay && !viewModel.isReunionCelebration
+        // Someone who used their partner's code, or got a former partner back, knows who is here.
+        if !endsOnboarding { waitingLetter?.meetPartner() }
         if celebrationOpensUs, usArrival.leave() {
             leaveCelebrationForUs()
             return

@@ -20,6 +20,8 @@ final class WaitingLetterModel {
         var isKnown = true
         /// The app is in front, so a file that was locked can be read again.
         var isActive = true
+        /// The person has left the app.
+        var isInBackground = false
     }
 
     enum Delivery: Equatable {
@@ -44,6 +46,8 @@ final class WaitingLetterModel {
     var isGiving = false
     /// The give screen came up after the celebration once, so Continue goes on to Us next time.
     private(set) var hasAskedAfterCelebration = false
+    /// The card on Us has said that the partner is here while the person had it in front of them.
+    @ObservationIgnored var hasGreetedOnUs = false
 
     @ObservationIgnored private var circumstances = Circumstances()
     /// The letter in memory has been written to the phone. One that was and is gone was purged.
@@ -86,6 +90,7 @@ final class WaitingLetterModel {
         }
         if circumstances.couple != self.circumstances.couple {
             hasAskedAfterCelebration = false
+            hasGreetedOnUs = false
             isGiving = false
         }
         self.circumstances = circumstances
@@ -109,6 +114,8 @@ final class WaitingLetterModel {
         }
         if letter == nil { delivery = .idle }
         isPartnerNew = letter?.isPartnerNew(on: now()) ?? true
+        // It stays on the card for the whole visit, and is old news on the next one.
+        if circumstances.isInBackground, hasGreetedOnUs { meetPartner() }
     }
 
     /// The invitation on screen runs out at `date`, and the letter is deleted some time after.
@@ -310,6 +317,7 @@ extension WaitingLetterModel {
         coupleToGive != nil && isPartnerNew && letter?.hasMetPartner != true
     }
 
+    /// The person knows that this partner is here, so nothing greets them any more.
     func meetPartner() {
         if greetsPartner { change { $0.hasMetPartner = true } }
     }
