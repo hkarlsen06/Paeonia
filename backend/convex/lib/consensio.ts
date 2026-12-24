@@ -137,13 +137,17 @@ export function validSpotTable(table: string[]): boolean {
  * hex characters of its keyed code K(g) and, behind them, the distance |g - spot| XOR the next byte
  * of K(g). The guesser's phone sends K(guess). So the server learns the distance of the one guess
  * made, and neither the spot nor the guess. Null when the key matches no entry.
+ *
+ * A distance past the scale counts as the farthest guess. Only a changed key or a broken table
+ * gives one. Refusing it instead left the round open, and which changed keys were refused told
+ * the guesser the spot before their real guess.
  */
 export function spotTableDistance(table: string[], guessKey: string): number | null {
   if (!/^[0-9a-f]{64}$/.test(guessKey)) return null;
   const entry = table.find((item) => item.slice(0, 32) === guessKey.slice(0, 32));
   if (!entry) return null;
   const distance = parseInt(entry.slice(32, 34), 16) ^ parseInt(guessKey.slice(32, 34), 16);
-  return distance <= MAX_SPOT ? distance : null;
+  return Math.min(distance, MAX_SPOT);
 }
 
 // --- Topics -----------------------------------------------------------------

@@ -71,6 +71,10 @@ export async function runClientOperation<T>(
 
   await assertNoPendingAccountDeletion(ctx, userId);
   assertClientOperationChecks(input);
+  // Refuse a stamped write dated ahead before its work runs. Refused only afterwards, the
+  // answer told the caller whether the work got through, so a guess could be tried for free.
+  const ahead = datedAhead(input);
+  if (ahead && (await receiptMembership(ctx, userId, input))) fail("55P03", "operation time is ahead");
   await consumeRateLimit(ctx, "clientOperation", userId);
 
   const now = nowIso();
@@ -102,15 +106,9 @@ export async function runClientOperation<T>(
   // Only durable protected edits that can be confirmed from this ledger
   // use the phone's local creation time to bound a future retry. Do not
   // stamp a write that would still look new after server-side expiry.
-  // Accept half a day of positive skew within the client's 29-day
-  // replay limit. The ledger survives for 30 days from commit.
-  const localTime = Date.parse(input.local_created_at);
-  const withdrawal = input.operation_kind === "update_location_sharing_preference" &&
-    typeof input.request === "object" && input.request !== null &&
-    "is_enabled" in input.request && input.request.is_enabled === false;
-  if (membership && !withdrawal && (!Number.isFinite(localTime) || localTime > Date.now() + 12 * 3_600_000)) {
-    return fail("55P03", "operation time is ahead");
-  }
+  // The check before the work covers every membership that existed then.
+  // This one covers a membership the work itself made.
+  if (membership && ahead) return fail("55P03", "operation time is ahead");
   await ctx.db.patch(rowId, {
     status: "succeeded",
     completed_at: completedAt,
@@ -120,6 +118,19 @@ export async function runClientOperation<T>(
     updated_at: completedAt,
   });
   return result;
+}
+
+/**
+ * True when the phone dated the write more than half a day ahead of the server, or gave no time.
+ * Half a day of positive skew fits within the client's 29-day replay limit, and the ledger
+ * survives for 30 days from commit. Turning location sharing off is never held back by a clock.
+ */
+function datedAhead(input: ClientOperationInput): boolean {
+  const withdrawal = input.operation_kind === "update_location_sharing_preference" &&
+    typeof input.request === "object" && input.request !== null &&
+    "is_enabled" in input.request && input.request.is_enabled === false;
+  const localTime = Date.parse(input.local_created_at);
+  return !withdrawal && (!Number.isFinite(localTime) || localTime > Date.now() + 12 * 3_600_000);
 }
 
 /**

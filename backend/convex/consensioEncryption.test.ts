@@ -166,6 +166,29 @@ describe("sealed rounds", () => {
     expect(records.mine).toMatchObject({ spot_ons: 1 });
   });
 
+  test("a changed guess key spends the one guess, and a guess dated ahead is refused before the table is read", async () => {
+    const { t, alice, bob, mac } = await start();
+    const placed = await placeRequest(alice, mac, 73);
+    await place(alice, placed);
+    const roundId = placed.p_round_id;
+    // The byte behind the tag unmasks the distance. Changed, it gives a distance past the scale for some spots only.
+    const changed = (key: string) =>
+      key.slice(0, 32) + (parseInt(key.slice(32, 34), 16) ^ 0x80).toString(16).padStart(2, "0") + key.slice(34);
+
+    const ahead = new Date(Date.now() + 13 * 3_600_000).toISOString();
+    for (const key of [(value: string) => value, changed]) {
+      const probe = await guessRequest(bob, mac, roundId, 73, { ...op(), p_local_created_at: ahead });
+      expect(await failure(guess(bob, { ...probe, p_guess_key: key(probe.p_guess_key) }))).toEqual({
+        code: "55P03", message: "operation time is ahead",
+      });
+    }
+    expect((await rounds(t))[0].guessed_at).toBeUndefined();
+
+    const spent = await guessRequest(bob, mac, roundId, 73);
+    expect(await guess(bob, { ...spent, p_guess_key: changed(spent.p_guess_key) })).toMatchObject({ distance: 100, points: 0 });
+    expect((await failure(guess(bob, await guessRequest(bob, mac, roundId, 73)))).message).toBe("this round already has a guess");
+  });
+
   test("a guess with the wrong key, in plaintext, or by the placer is refused", async () => {
     const { alice, bob, mac } = await start();
     const placed = await placeRequest(alice, mac, 42);
