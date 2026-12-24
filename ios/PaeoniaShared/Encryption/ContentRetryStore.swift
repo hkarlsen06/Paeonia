@@ -4,20 +4,20 @@ import Synchronization
 
 /// A send can seal several fields. Keep their exact disk revisions until the
 /// caller has recorded success. Cancellation and a lost reply keep every entry.
-nonisolated final class ContentRetryBatch: Sendable {
-    @TaskLocal static var current: ContentRetryBatch?
-    let operation: UUID?
+package nonisolated final class ContentRetryBatch: Sendable {
+    @TaskLocal package static var current: ContentRetryBatch?
+    package let operation: UUID?
     private let removals = Mutex<[URL: @Sendable () -> Void]>([:])
 
-    init(operation: UUID? = nil) {
+    package init(operation: UUID? = nil) {
         self.operation = operation
     }
 
-    func remember(_ url: URL, remove: @escaping @Sendable () -> Void) {
+    package func remember(_ url: URL, remove: @escaping @Sendable () -> Void) {
         removals.withLock { $0[url] = remove }
     }
 
-    func finish() {
+    package func finish() {
         let pending = removals.withLock { value in
             defer { value.removeAll() }
             return value
@@ -28,8 +28,8 @@ nonisolated final class ContentRetryBatch: Sendable {
 
 /// The logical operation owns the ciphertext across process restarts. A different
 /// device, membership or version must never silently resubmit an old operation.
-nonisolated struct ContentRetryStore: Sendable {
-    let directory: URL
+package nonisolated struct ContentRetryStore: Sendable {
+    package let directory: URL
 
     private struct Entry: Codable {
         let commitment: Data
@@ -42,11 +42,11 @@ nonisolated struct ContentRetryStore: Sendable {
         var operation: UUID?
     }
 
-    static var application: ContentRetryStore {
+    package static var application: ContentRetryStore {
         ContentRetryStore(directory: URL.applicationSupportDirectory.appending(path: "SealedOperations"))
     }
 
-    func seal(
+    package func seal(
         _ data: Data, header: SealedContentHeader, using session: EncryptionSession, grant: Bool = false,
         operation: UUID? = nil, remember: (URL, Data) -> Void = { _, _ in }
     ) throws -> String {
@@ -144,7 +144,7 @@ nonisolated struct ContentRetryStore: Sendable {
 
     /// A late completion may name the same path as a later location,
     /// new upload or re-seal. It may remove only the exact entry it used.
-    func remove(_ url: URL, matching commitment: Data) throws {
+    package func remove(_ url: URL, matching commitment: Data) throws {
         let saved = try JSONDecoder().decode(Entry.self, from: Data(contentsOf: url))
         if saved.commitment == commitment { try FileManager.default.removeItem(at: url) }
     }
@@ -166,7 +166,7 @@ nonisolated struct ContentRetryStore: Sendable {
         kind == "location_fix" || kind == "member_talk"
     }
 
-    func forgetLatest(_ kind: String, object: String, author: UUID) throws {
+    package func forgetLatest(_ kind: String, object: String, author: UUID) throws {
         guard Self.latestOnly(kind) else { throw ContentProtectionError.wrongContext }
         let url = try location(author: author, binding: ContentBinding(kind, object: object, revision: "latest"))
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
@@ -188,7 +188,7 @@ nonisolated struct ContentRetryStore: Sendable {
         return folder.appending(path: hash.replacingOccurrences(of: "/", with: "_"))
     }
 
-    func removeAll() throws {
+    package func removeAll() throws {
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }

@@ -13,7 +13,7 @@ extension PaeoniaConvexClient {
 
     // Clerk may be waiting on a shared task that outlives cancellation. A task group
     // would still have to wait for that task before it could return the timeout.
-    nonisolated static func withDeadline<Value: Sendable>(
+    package nonisolated static func withDeadline<Value: Sendable>(
         _ timeout: Duration,
         operation: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {

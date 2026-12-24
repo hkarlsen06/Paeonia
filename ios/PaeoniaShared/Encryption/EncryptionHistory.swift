@@ -1,18 +1,23 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct ReleasedPage: Decodable, Sendable {
+package nonisolated struct ReleasedPage: Decodable, Sendable {
     let envelopes: [String]
-    let cursor: String?
+    package let cursor: String?
+
+    package init(envelopes: [String], cursor: String?) {
+        self.envelopes = envelopes
+        self.cursor = cursor
+    }
 }
 
-nonisolated struct HistoryUpload: Encodable, Sendable {
-    @EncryptionID var id: UUID
-    @EncryptionID var deviceID: UUID
-    @EncryptionID var grantID: UUID
-    let page: Int
-    let packet: Data
-    let signature: Data
+package nonisolated struct HistoryUpload: Encodable, Sendable {
+    @EncryptionID package var id: UUID
+    @EncryptionID package var deviceID: UUID
+    @EncryptionID package var grantID: UUID
+    package let page: Int
+    package let packet: Data
+    package let signature: Data
 
     enum CodingKeys: String, CodingKey {
         case id, page, packet, signature
@@ -23,7 +28,7 @@ nonisolated struct HistoryUpload: Encodable, Sendable {
 
 /// Only the approved endpoint learns the random key, authenticated count and
 /// request context. An unclaimed transfer never unlocks from a login alone.
-nonisolated struct HistoryGrant: Codable, Sendable {
+package nonisolated struct HistoryGrant: Codable, Sendable {
     private static let kinds: Set<String> = [
         "daily_text", "daily_option", "daily_partner", "letter_body", "letter_template", "media_description",
         "media_daily_answer_media", "media_voice_note", "media_thread_media", "media_letter_image",
@@ -32,15 +37,15 @@ nonisolated struct HistoryGrant: Codable, Sendable {
         "piccante_chili", "piccante_note"
     ]
 
-    let id: UUID
-    let requestHash: String
+    package let id: UUID
+    package let requestHash: String
     private let key: Data
     private(set) var pageCount: Int
 
     private static let entriesPerPage = 192
     private static let maximumPages = 2_048
 
-    init(request: EncryptionRequest) throws {
+    package init(request: EncryptionRequest) throws {
         id = UUID()
         requestHash = try request.transcript.transcriptHash
         key = SymmetricKey(size: .bits256).encryptionBytes
@@ -53,7 +58,7 @@ nonisolated struct HistoryGrant: Codable, Sendable {
 
     /// An approver must hold the exact key, know the signer and be able to
     /// open the item. A missing older grant cannot be amplified into a new one.
-    static func entry(_ value: String, session: EncryptionSession) throws -> (String, Data) {
+    package static func entry(_ value: String, session: EncryptionSession) throws -> (String, Data) {
         let cipher = try ContentCipher(value)
         let header = cipher.header
         guard header.binding.audience == .gated, kinds.contains(header.binding.kind),
@@ -65,7 +70,7 @@ nonisolated struct HistoryGrant: Codable, Sendable {
         return try (header.encoded.transcriptHash, session.wrappingKey(for: header).encryptionBytes)
     }
 
-    static func prepare(
+    package static func prepare(
         request: EncryptionRequest, session: EncryptionSession,
         keys: InstallationKeys, remote: any EncryptionRemote
     ) async throws -> HistoryGrant? {
@@ -126,7 +131,7 @@ nonisolated struct HistoryGrant: Codable, Sendable {
         pageCount += 1
     }
 
-    func recover(from remote: any EncryptionRemote) async throws -> [String: SymmetricKey] {
+    package func recover(from remote: any EncryptionRemote) async throws -> [String: SymmetricKey] {
         guard key.count == 32, (1...Self.maximumPages).contains(pageCount) else {
             throw ContentProtectionError.malformed
         }

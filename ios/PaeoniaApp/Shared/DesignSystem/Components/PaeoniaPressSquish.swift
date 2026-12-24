@@ -4,15 +4,15 @@ import SwiftUI
 /// (`GlossyHeart`). The style only passes the press down. The part that squashes says so with
 /// `squishesWhenPressed(anchor:)`, so a row's text stays still while its picture gives.
 /// Apply it with `.buttonStyle(.paeoniaSquish)`.
-struct PaeoniaSquishButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
+package struct PaeoniaSquishButtonStyle: ButtonStyle {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .environment(\.paeoniaSquishIsPressed, configuration.isPressed)
     }
 }
 
 extension ButtonStyle where Self == PaeoniaSquishButtonStyle {
-    static var paeoniaSquish: PaeoniaSquishButtonStyle { PaeoniaSquishButtonStyle() }
+    package static var paeoniaSquish: PaeoniaSquishButtonStyle { PaeoniaSquishButtonStyle() }
 }
 
 extension EnvironmentValues {
@@ -23,7 +23,7 @@ extension View {
     /// Squashes wide and short while a `.paeoniaSquish` button around it is pressed, and
     /// springs back past its shape when the finger lifts. `anchor` is where it rests, the
     /// bottom for something that stands on the card.
-    func squishesWhenPressed(anchor: UnitPoint = .bottom) -> some View {
+    package func squishesWhenPressed(anchor: UnitPoint = .bottom) -> some View {
         modifier(PaeoniaPressSquish(anchor: anchor))
     }
 }

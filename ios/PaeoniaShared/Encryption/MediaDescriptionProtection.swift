@@ -1,7 +1,7 @@
 import Foundation
 
-nonisolated enum MediaDescriptionProtection {
-    static func seal(
+package nonisolated enum MediaDescriptionProtection {
+    package static func seal(
         _ value: String, object: UUID, revision: UUID, encryption: PaeoniaEncryption, personal: Bool = false
     ) throws -> String {
         try encryption.sealText(
@@ -9,7 +9,9 @@ nonisolated enum MediaDescriptionProtection {
         )
     }
 
-    static func grant(_ value: String, object: UUID, revision: UUID, encryption: PaeoniaEncryption) throws -> String {
+    package static func grant(
+        _ value: String, object: UUID, revision: UUID, encryption: PaeoniaEncryption
+    ) throws -> String {
         try encryption.sealGrantText(normalized(value), for: binding(object, revision, personal: false))
     }
 
@@ -26,7 +28,7 @@ nonisolated enum MediaDescriptionProtection {
         )
     }
 
-    static func open(
+    package static func open(
         _ value: String, object: UUID, author: UUID?, encryption: PaeoniaEncryption,
         revision: UUID? = nil, personal: Bool = false
     ) throws -> String {

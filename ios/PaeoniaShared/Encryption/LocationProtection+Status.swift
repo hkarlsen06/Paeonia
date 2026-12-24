@@ -121,7 +121,7 @@ nonisolated extension LocationProtection {
         }
     }
 
-    static func status(_ input: Row, _ encryption: PaeoniaEncryption) throws -> Row {
+    package static func status(_ input: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         let generation = encryption.accessGeneration
         var result = input
         result["talk_status"] = try ownTalk(input, encryption)

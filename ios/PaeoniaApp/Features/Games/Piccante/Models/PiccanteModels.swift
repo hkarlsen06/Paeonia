@@ -1,11 +1,17 @@
 import Foundation
 
-nonisolated enum PiccantePhase: String, Codable, Sendable { case choosing, hiding, biting, finished }
+package nonisolated enum PiccantePhase: String, Codable, Sendable { case choosing, hiding, biting, finished }
 
-nonisolated struct PiccanteBite: Codable, Equatable, Sendable {
-    let tile: Int
-    let userID: UUID
-    let playAt: Date
+package nonisolated struct PiccanteBite: Codable, Equatable, Sendable {
+    package let tile: Int
+    package let userID: UUID
+    package let playAt: Date
+
+    package init(tile: Int, userID: UUID, playAt: Date) {
+        self.tile = tile
+        self.userID = userID
+        self.playAt = playAt
+    }
     enum CodingKeys: String, CodingKey {
         case tile
         case playAt = "play_at"
@@ -13,19 +19,31 @@ nonisolated struct PiccanteBite: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated struct PiccanteChili: Codable, Equatable, Sendable {
-    let tile: Int
-    let userID: UUID
-    let note: String?
+package nonisolated struct PiccanteChili: Codable, Equatable, Sendable {
+    package let tile: Int
+    package let userID: UUID
+    package let note: String?
+
+    package init(tile: Int, userID: UUID, note: String?) {
+        self.tile = tile
+        self.userID = userID
+        self.note = note
+    }
     enum CodingKeys: String, CodingKey {
         case tile, note
         case userID = "user_id"
     }
 }
 
-nonisolated struct PiccanteSniff: Codable, Equatable, Sendable {
-    let tile: Int
-    let hasChili: Bool
+package nonisolated struct PiccanteSniff: Codable, Equatable, Sendable {
+    package let tile: Int
+    package let hasChili: Bool
+
+    package init(tile: Int, hasChili: Bool) {
+        self.tile = tile
+        self.hasChili = hasChili
+    }
+
     enum CodingKeys: String, CodingKey {
         case tile
         case hasChili = "has_chili"
@@ -34,42 +52,89 @@ nonisolated struct PiccanteSniff: Codable, Equatable, Sendable {
 
 /// An encrypted bite waits until a phone sends both hiders' openings for its tile. The revealed
 /// game carries them here (`SecretGameProtection`), so either phone can settle the bite.
-nonisolated struct PiccanteBiteSettlement: Codable, Equatable, Sendable {
-    struct Opening: Codable, Equatable, Sendable {
-        let userID: UUID
-        let chili: Bool
-        let salt: String
+package nonisolated struct PiccanteBiteSettlement: Codable, Equatable, Sendable {
+    package struct Opening: Codable, Equatable, Sendable {
+        package let userID: UUID
+        package let chili: Bool
+        package let salt: String
         enum CodingKeys: String, CodingKey {
             case chili, salt
             case userID = "user_id"
         }
     }
-    let tile: Int
-    let openings: [Opening]
+    package let tile: Int
+    package let openings: [Opening]
 }
 
-nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiable {
-    let id: UUID
-    var gameNumber: Int
-    var version: Int
-    var starterUserID: UUID
-    var turnUserID: UUID?
-    var phase: PiccantePhase
-    var size: Int?
-    var myChili: Int?
-    var myNote: String?
-    var partnerHidden: Bool
-    var mySniff: PiccanteSniff?
-    var bites: [PiccanteBite]
-    var chilis: [PiccanteChili]
-    var winnerUserID: UUID?
-    var loserUserID: UUID?
-    var myWins: Int
-    var partnerWins: Int
-    var gamesFinished: Int
-    var startedAt: Date
-    var finishedAt: Date?
-    var resolution: PiccanteBiteSettlement?
+package nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiable {
+    package let id: UUID
+    package var gameNumber: Int
+    package var version: Int
+    package var starterUserID: UUID
+    package var turnUserID: UUID?
+    package var phase: PiccantePhase
+    package var size: Int?
+    package var myChili: Int?
+    package var myNote: String?
+    package var partnerHidden: Bool
+    package var mySniff: PiccanteSniff?
+    package var bites: [PiccanteBite]
+    package var chilis: [PiccanteChili]
+    package var winnerUserID: UUID?
+    package var loserUserID: UUID?
+    package var myWins: Int
+    package var partnerWins: Int
+    package var gamesFinished: Int
+    package var startedAt: Date
+    package var finishedAt: Date?
+    package var resolution: PiccanteBiteSettlement?
+
+    package init(
+        id: UUID,
+        gameNumber: Int,
+        version: Int,
+        starterUserID: UUID,
+        turnUserID: UUID? = nil,
+        phase: PiccantePhase,
+        size: Int? = nil,
+        myChili: Int? = nil,
+        myNote: String? = nil,
+        partnerHidden: Bool,
+        mySniff: PiccanteSniff? = nil,
+        bites: [PiccanteBite],
+        chilis: [PiccanteChili],
+        winnerUserID: UUID? = nil,
+        loserUserID: UUID? = nil,
+        myWins: Int,
+        partnerWins: Int,
+        gamesFinished: Int,
+        startedAt: Date,
+        finishedAt: Date? = nil,
+        resolution: PiccanteBiteSettlement? = nil
+    ) {
+        self.id = id
+        self.gameNumber = gameNumber
+        self.version = version
+        self.starterUserID = starterUserID
+        self.turnUserID = turnUserID
+        self.phase = phase
+        self.size = size
+        self.myChili = myChili
+        self.myNote = myNote
+        self.partnerHidden = partnerHidden
+        self.mySniff = mySniff
+        self.bites = bites
+        self.chilis = chilis
+        self.winnerUserID = winnerUserID
+        self.loserUserID = loserUserID
+        self.myWins = myWins
+        self.partnerWins = partnerWins
+        self.gamesFinished = gamesFinished
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.resolution = resolution
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, version, phase, size, bites, chilis, resolution
         case gameNumber = "game_number"
@@ -89,13 +154,30 @@ nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiabl
     }
 }
 
-nonisolated struct RemotePiccanteState: Codable, Equatable, Sendable {
-    let userID: UUID
-    let coupleID: UUID
-    let partnerUserID: UUID
-    let dataEpoch: String
-    var game: RemotePiccanteGame?
-    var unseenResult: RemotePiccanteGame?
+package nonisolated struct RemotePiccanteState: Codable, Equatable, Sendable {
+    package let userID: UUID
+    package let coupleID: UUID
+    package let partnerUserID: UUID
+    package let dataEpoch: String
+    package var game: RemotePiccanteGame?
+    package var unseenResult: RemotePiccanteGame?
+
+    package init(
+        userID: UUID,
+        coupleID: UUID,
+        partnerUserID: UUID,
+        dataEpoch: String,
+        game: RemotePiccanteGame? = nil,
+        unseenResult: RemotePiccanteGame? = nil
+    ) {
+        self.userID = userID
+        self.coupleID = coupleID
+        self.partnerUserID = partnerUserID
+        self.dataEpoch = dataEpoch
+        self.game = game
+        self.unseenResult = unseenResult
+    }
+
     enum CodingKeys: String, CodingKey {
         case game
         case userID = "user_id"
@@ -104,14 +186,14 @@ nonisolated struct RemotePiccanteState: Codable, Equatable, Sendable {
         case dataEpoch = "data_epoch"
         case unseenResult = "unseen_result"
     }
-    func isOlder(than other: Self) -> Bool {
+    package func isOlder(than other: Self) -> Bool {
         guard dataEpoch == other.dataEpoch, game?.id == other.game?.id else { return false }
         return (game?.version ?? 0) < (other.game?.version ?? 0)
     }
 }
 
 nonisolated extension RemotePiccanteGame {
-    func preview(hidingResult: Bool) -> Self {
+    package func preview(hidingResult: Bool) -> Self {
         guard phase == .finished, hidingResult else { return self }
         var box = self
         box.phase = .biting

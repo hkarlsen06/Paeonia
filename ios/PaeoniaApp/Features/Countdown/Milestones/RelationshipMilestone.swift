@@ -9,8 +9,8 @@ import Foundation
 /// current instead of stuck on a single hard-coded "6-month" value — for a brand new
 /// couple it counts down to their first month, and for a couple of several years it
 /// counts down to their next anniversary or their 1,000-days mark.
-nonisolated struct RelationshipMilestone: Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
+package nonisolated struct RelationshipMilestone: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// The first whole month together.
         case firstMonth
         /// A monthly marker inside the first year (2–5 and 7–11 months).
@@ -24,12 +24,12 @@ nonisolated struct RelationshipMilestone: Equatable, Sendable {
         case days(Int)
     }
 
-    let kind: Kind
+    package let kind: Kind
     /// Start-of-day for the milestone, in the calendar used to compute it.
-    let date: Date
+    package let date: Date
     /// Whole calendar days from "today" to the milestone date. `0` on the day
     /// itself; negative for an already-passed milestone in a timeline.
-    let daysRemaining: Int
+    package let daysRemaining: Int
 }
 
 extension RelationshipMilestone.Kind {
@@ -49,7 +49,7 @@ extension RelationshipMilestone.Kind {
 /// Pure milestone math. Given the day a couple started and "now", it returns the
 /// single soonest upcoming milestone. Kept free of SwiftUI so the schedule is unit
 /// tested directly.
-nonisolated struct RelationshipMilestoneCalculator {
+package nonisolated struct RelationshipMilestoneCalculator {
     /// Round day counts worth celebrating before the every-1,000 cadence takes over.
     /// 100 and 500 fill the long stretches the monthly/yearly markers leave open
     /// (e.g. between the first and second anniversary).
@@ -57,9 +57,9 @@ nonisolated struct RelationshipMilestoneCalculator {
     /// After the early markers, day-count milestones land on each multiple of this.
     private static let dayMilestoneStride = 1_000
 
-    let calendar: Calendar
+    package let calendar: Calendar
 
-    init(calendar: Calendar = .current) {
+    package init(calendar: Calendar = .current) {
         // The persisted `yyyy-MM-dd` is a Gregorian database date. Respect the
         // caller's time zone for day boundaries, but never reinterpret those
         // components through a non-Gregorian preferred calendar.
@@ -72,7 +72,7 @@ nonisolated struct RelationshipMilestoneCalculator {
     /// The next milestone for an `yyyy-MM-dd` start date, or `nil` when it can't be
     /// parsed. The date is read in the calculator's calendar so the day count matches
     /// what a person would tally on their own wall calendar.
-    func nextMilestone(startedOn rawDate: String, now: Date = Date()) -> RelationshipMilestone? {
+    package func nextMilestone(startedOn rawDate: String, now: Date = Date()) -> RelationshipMilestone? {
         guard let start = startOfDay(fromISODate: rawDate) else { return nil }
         return nextMilestone(start: start, now: now)
     }
@@ -80,7 +80,7 @@ nonisolated struct RelationshipMilestoneCalculator {
     /// The next `limit` milestones in order, soonest first. Each entry's
     /// `daysRemaining` counts from the real `now`, not from the previous milestone,
     /// so a list can show "in 9 days / in 25 days / …" consistently.
-    func upcomingMilestones(
+    package func upcomingMilestones(
         startedOn rawDate: String,
         now: Date = Date(),
         limit: Int
@@ -89,7 +89,7 @@ nonisolated struct RelationshipMilestoneCalculator {
         return upcomingMilestones(start: start, now: now, limit: limit)
     }
 
-    func upcomingMilestones(start: Date, now: Date = Date(), limit: Int) -> [RelationshipMilestone] {
+    package func upcomingMilestones(start: Date, now: Date = Date(), limit: Int) -> [RelationshipMilestone] {
         let today = calendar.startOfDay(for: now)
         var milestones: [RelationshipMilestone] = []
         var cursor = now
@@ -115,7 +115,7 @@ nonisolated struct RelationshipMilestoneCalculator {
     /// `daysRemaining` — days since the milestone — so a timeline can mix past and
     /// upcoming rows with one value. A milestone landing today is not past; it
     /// belongs to `upcomingMilestones` with `daysRemaining == 0`.
-    func pastMilestones(
+    package func pastMilestones(
         startedOn rawDate: String,
         now: Date = Date(),
         limit: Int
@@ -124,7 +124,7 @@ nonisolated struct RelationshipMilestoneCalculator {
         return pastMilestones(start: start, now: now, limit: limit)
     }
 
-    func pastMilestones(start: Date, now: Date = Date(), limit: Int) -> [RelationshipMilestone] {
+    package func pastMilestones(start: Date, now: Date = Date(), limit: Int) -> [RelationshipMilestone] {
         let today = calendar.startOfDay(for: now)
         var past: [RelationshipMilestone] = []
         var cursor = calendar.startOfDay(for: start)
@@ -149,7 +149,7 @@ nonisolated struct RelationshipMilestoneCalculator {
     /// Whole calendar days from the start date to `now` — 0 on the day the couple
     /// got together, matching how the day-count milestones tally (100 days together
     /// falls exactly on start + 100 days). `nil` when the date can't be parsed.
-    func daysTogether(startedOn rawDate: String, now: Date = Date()) -> Int? {
+    package func daysTogether(startedOn rawDate: String, now: Date = Date()) -> Int? {
         guard let start = startOfDay(fromISODate: rawDate) else { return nil }
         return days(from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: now))
     }
@@ -157,12 +157,12 @@ nonisolated struct RelationshipMilestoneCalculator {
     /// The same span as `daysTogether`, split into whole years, months, and days
     /// for the "Together for 7 years, 1 month and 2 days" line. `nil` when the date
     /// can't be parsed.
-    func timeTogether(startedOn rawDate: String, now: Date = Date()) -> DateComponents? {
+    package func timeTogether(startedOn rawDate: String, now: Date = Date()) -> DateComponents? {
         guard let start = startOfDay(fromISODate: rawDate) else { return nil }
         return calendar.dateComponents([.year, .month, .day], from: start, to: calendar.startOfDay(for: now))
     }
 
-    func nextMilestone(start: Date, now: Date = Date()) -> RelationshipMilestone? {
+    package func nextMilestone(start: Date, now: Date = Date()) -> RelationshipMilestone? {
         let startDay = calendar.startOfDay(for: start)
         let today = calendar.startOfDay(for: now)
 
@@ -241,12 +241,12 @@ nonisolated struct RelationshipMilestoneCalculator {
         RelationshipMilestone(kind: kind, date: date, daysRemaining: days(from: today, to: date))
     }
 
-    func days(from: Date, to: Date) -> Int {
+    package func days(from: Date, to: Date) -> Int {
         calendar.dateComponents([.day], from: from, to: to).day ?? 0
     }
 
     /// Start of the `yyyy-MM-dd` day in this calculator's calendar, or nil when it does not parse.
-    func startOfDay(fromISODate rawDate: String) -> Date? {
+    package func startOfDay(fromISODate rawDate: String) -> Date? {
         let parts = rawDate.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3,
               let year = Int(parts[0]),

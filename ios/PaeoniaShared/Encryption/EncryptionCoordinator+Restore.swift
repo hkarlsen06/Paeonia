@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated extension EncryptionPerson {
     /// A published head can advance past a known pin. It cannot fork below it.
-    func checkAncestry(_ pins: [EncryptionPin], allowMissingSuffix: Bool = false) throws {
+    package func checkAncestry(_ pins: [EncryptionPin], allowMissingSuffix: Bool = false) throws {
         let head = try current()
         for pin in pins {
             guard pin.user == userID else { throw ContentProtectionError.wrongContext }

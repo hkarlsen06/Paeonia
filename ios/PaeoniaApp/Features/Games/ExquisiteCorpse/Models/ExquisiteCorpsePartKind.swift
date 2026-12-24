@@ -1,27 +1,27 @@
 import Foundation
 
-nonisolated enum ExquisiteCorpsePartKind: Int, Codable, CaseIterable, Sendable {
+package nonisolated enum ExquisiteCorpsePartKind: Int, Codable, CaseIterable, Sendable {
     case head
     case body
     case legs
     case feet
 
-    var next: ExquisiteCorpsePartKind? {
+    package var next: ExquisiteCorpsePartKind? {
         Self(rawValue: rawValue + 1)
     }
 
-    var hasStrip: Bool {
+    package var hasStrip: Bool {
         next != nil
     }
 
     /// The drawer is told where the next drawer's view starts.
-    var showsFoldLine: Bool {
+    package var showsFoldLine: Bool {
         hasStrip
     }
 }
 
 nonisolated extension RemoteExquisiteCorpseFigure {
-    func startsNextFigure(_ userID: UUID?) -> Bool {
+    package func startsNextFigure(_ userID: UUID?) -> Bool {
         starterUserID != userID
     }
 }

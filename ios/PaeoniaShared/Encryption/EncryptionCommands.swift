@@ -1,18 +1,18 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct VaultCreation: Codable, Sendable {
-    let account: EncryptionAccount
-    let device: EncryptionDevice
-    let proof: Data
+package nonisolated struct VaultCreation: Codable, Sendable {
+    package let account: EncryptionAccount
+    package let device: EncryptionDevice
+    package let proof: Data
 
-    init(account: EncryptionAccount, device: EncryptionDevice, proof: Data) {
+    package init(account: EncryptionAccount, device: EncryptionDevice, proof: Data) {
         self.account = account
         self.device = device
         self.proof = proof
     }
 
-    init(archive: PersonalArchive, installation: InstallationKeys, secret: SymmetricKey) throws {
+    package init(archive: PersonalArchive, installation: InstallationKeys, secret: SymmetricKey) throws {
         account = try archive.backup(using: secret)
         device = try archive.certify(installation)
         guard let signature = account.signature, let certificate = device.certificate else {
@@ -24,15 +24,15 @@ nonisolated struct VaultCreation: Codable, Sendable {
     }
 }
 
-nonisolated struct VaultReplacement: Codable, Sendable {
-    struct Authorization: Codable, Sendable {
-        let kind: String
-        var deviceID: String?
-        var signature: Data?
-        var requestID: String?
+package nonisolated struct VaultReplacement: Codable, Sendable {
+    package struct Authorization: Codable, Sendable {
+        package let kind: String
+        package var deviceID: String?
+        package var signature: Data?
+        package var requestID: String?
         var previousArchiveID: String?
         // Receipt only. The server computes this from the live request.
-        var requestHash: String?
+        package var requestHash: String?
 
         enum CodingKeys: String, CodingKey {
             case kind, signature
@@ -42,25 +42,25 @@ nonisolated struct VaultReplacement: Codable, Sendable {
         }
     }
 
-    enum Reason {
+    package enum Reason {
         case rotate(InstallationKeys)
         case released(EncryptionRequest)
         case abandon
     }
 
-    let account: EncryptionAccount
-    let device: EncryptionDevice
-    let proof: Data
-    let authorization: Authorization
+    package let account: EncryptionAccount
+    package let device: EncryptionDevice
+    package let proof: Data
+    package let authorization: Authorization
 
-    init(account: EncryptionAccount, device: EncryptionDevice, proof: Data, authorization: Authorization) {
+    package init(account: EncryptionAccount, device: EncryptionDevice, proof: Data, authorization: Authorization) {
         self.account = account
         self.device = device
         self.proof = proof
         self.authorization = authorization
     }
 
-    init(
+    package init(
         archive: PersonalArchive, installation: InstallationKeys, secret: SymmetricKey,
         replacing previous: EncryptionAccount, reason: Reason
     ) throws {
@@ -100,13 +100,13 @@ nonisolated struct VaultReplacement: Codable, Sendable {
     }
 }
 
-nonisolated struct DeviceProposal: Encodable, Sendable {
-    let device: EncryptionDevice
-    let scope: RecoveryScope
+package nonisolated struct DeviceProposal: Encodable, Sendable {
+    package let device: EncryptionDevice
+    package let scope: RecoveryScope
     let commitment: Data
-    let proof: Data
+    package let proof: Data
 
-    init(
+    package init(
         installation: InstallationKeys, for account: EncryptionAccount, scope: RecoveryScope,
         code: TransferCode = TransferCode(), owner: EncryptionAccount? = nil,
         approver: EncryptionAccount? = nil, pair: VerifiedPair? = nil
@@ -123,12 +123,12 @@ nonisolated struct DeviceProposal: Encodable, Sendable {
     }
 }
 
-nonisolated struct DeviceEnrollment: Encodable, Sendable {
-    @EncryptionID var id: UUID
-    let device: EncryptionDevice
-    let proof: Data
+package nonisolated struct DeviceEnrollment: Encodable, Sendable {
+    @EncryptionID package var id: UUID
+    package let device: EncryptionDevice
+    package let proof: Data
 
-    init(request: EncryptionRequest, archive: PersonalArchive, installation: InstallationKeys) throws {
+    package init(request: EncryptionRequest, archive: PersonalArchive, installation: InstallationKeys) throws {
         try request.validateProposal(installation, owner: archive.account, expectedScope: .personal)
         _id = EncryptionID(wrappedValue: request.id)
         device = try archive.certify(installation)
@@ -139,10 +139,10 @@ nonisolated struct DeviceEnrollment: Encodable, Sendable {
     }
 }
 
-nonisolated struct EpochAcceptance: Encodable, Sendable {
-    @EncryptionID var id: UUID
-    @EncryptionID var deviceID: UUID
-    let signature: Data
+package nonisolated struct EpochAcceptance: Encodable, Sendable {
+    @EncryptionID package var id: UUID
+    @EncryptionID package var deviceID: UUID
+    package let signature: Data
 
     enum CodingKeys: String, CodingKey {
         case id, signature
@@ -150,7 +150,7 @@ nonisolated struct EpochAcceptance: Encodable, Sendable {
     }
 }
 
-nonisolated protocol EncryptionRemote: Sendable {
+package nonisolated protocol EncryptionRemote: Sendable {
     func directory() async throws -> EncryptionDirectory
     func create(_ creation: VaultCreation) async throws
     func replace(_ change: VaultReplacement) async throws
@@ -172,5 +172,5 @@ nonisolated protocol EncryptionRemote: Sendable {
 
 nonisolated extension EncryptionRemote {
     /// Directories that never list a signed-out installation have nothing to undo.
-    func resume(_ presence: InstallationPresence) throws {}
+    package func resume(_ presence: InstallationPresence) throws {}
 }

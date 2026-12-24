@@ -8,7 +8,7 @@ extension View {
     /// On iPad the sections stop at `PaeoniaSpacing.readableContentWidth`, and the
     /// list still scrolls from anywhere on the screen.
     /// `showsTabBackdrop` is for a tab's first screen, which shows the tabs' shared light.
-    func paeoniaGroupedList(showsTabBackdrop: Bool = false) -> some View {
+    package func paeoniaGroupedList(showsTabBackdrop: Bool = false) -> some View {
         modifier(PaeoniaGroupedListModifier(showsTabBackdrop: showsTabBackdrop))
     }
 }

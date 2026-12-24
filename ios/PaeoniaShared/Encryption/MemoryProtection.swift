@@ -79,32 +79,37 @@ nonisolated enum MemoryProtection {
 
 nonisolated extension MemoryProtection {
     /// A protected text field: its binding kind and the most Unicode scalars it holds.
-    struct TextField: Sendable {
-        let kind: String
-        let limit: Int
+    package struct TextField: Sendable {
+        package let kind: String
+        package let limit: Int
 
-        static let memoryTitle = TextField(kind: "memory_title", limit: 160)
+        package init(kind: String, limit: Int) {
+            self.kind = kind
+            self.limit = limit
+        }
+
+        package static let memoryTitle = TextField(kind: "memory_title", limit: 160)
         static let memoryNote = TextField(kind: "memory_note", limit: 4_000)
         static let countdownTitle = TextField(kind: "countdown_title", limit: 40)
         static let togetherItem = TextField(kind: "together_item", limit: 80)
         static let callPlanTitle = TextField(kind: "call_plan_title", limit: 40)
 
-        func binding(object: UUID, revision: UUID) -> ContentBinding {
+        package func binding(object: UUID, revision: UUID) -> ContentBinding {
             ContentBinding(kind, object: object.encryptionID, revision: revision.encryptionID)
         }
 
-        func normalized(_ value: Any?) throws -> String {
+        package func normalized(_ value: Any?) throws -> String {
             guard let raw = value as? String else { throw ContentProtectionError.malformed }
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             try validate(text)
             return text
         }
 
-        func validate(_ text: String) throws {
+        package func validate(_ text: String) throws {
             guard !text.isEmpty, text.unicodeScalars.count <= limit else { throw ContentProtectionError.malformed }
         }
 
-        func seal(
+        package func seal(
             _ arguments: inout Row, _ key: String, object: UUID, revision: UUID, operation: UUID? = nil,
             _ encryption: PaeoniaEncryption
         ) throws {
@@ -126,7 +131,7 @@ nonisolated extension MemoryProtection {
             try seal(&arguments, key, object: object, revision: revision, encryption)
         }
 
-        func open(
+        package func open(
             _ value: Any?, object: UUID, revision: UUID, authors: [UUID], _ encryption: PaeoniaEncryption
         ) throws -> String {
             guard let sealed = value as? String else { throw ContentProtectionError.malformed }
@@ -139,13 +144,13 @@ nonisolated extension MemoryProtection {
     }
 
     /// Both partners, the people who can have written a shared field.
-    static func members(_ encryption: PaeoniaEncryption) throws -> [UUID] {
+    package static func members(_ encryption: PaeoniaEncryption) throws -> [UUID] {
         let identity = try encryption.requireIdentity()
         guard let partner = identity.partnerID else { throw ContentProtectionError.unverified }
         return [identity.userID, partner]
     }
 
-    static func id(_ row: Row, _ field: String) throws -> UUID {
+    package static func id(_ row: Row, _ field: String) throws -> UUID {
         guard let string = row[field] as? String, let id = UUID(uuidString: string) else {
             throw ContentProtectionError.malformed
         }
@@ -176,7 +181,9 @@ nonisolated extension MemoryProtection {
         )
     }
 
-    static func openPlace(_ row: inout Row, _ kind: String, object: UUID, _ encryption: PaeoniaEncryption) throws {
+    package static func openPlace(
+        _ row: inout Row, _ kind: String, object: UUID, _ encryption: PaeoniaEncryption
+    ) throws {
         guard row["place"] is NSNull || row["place"] == nil else { throw ContentProtectionError.wrongContext }
         guard let sealed = row["sealed_place"] else {
             guard row["place_revision"] == nil else { throw ContentProtectionError.malformed }

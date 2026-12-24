@@ -1,10 +1,10 @@
 import Foundation
 
 /// The same authenticated positions feed the map, meeting checks and local weather lookup.
-nonisolated enum LocationProtection {
-    typealias Row = [String: Any]
+package nonisolated enum LocationProtection {
+    package typealias Row = [String: Any]
 
-    static func handles(_ path: String) -> Bool {
+    package static func handles(_ path: String) -> Bool {
         switch path {
         case "location:update_location_sharing_preference", "location:report_location_device_state",
              "memberStatus:set_shares_battery", "location:update_latest_partner_location",
@@ -16,7 +16,7 @@ nonisolated enum LocationProtection {
         }
     }
 
-    static func protect(path: String, arguments: inout Row, encryption: PaeoniaEncryption) throws {
+    package static func protect(path: String, arguments: inout Row, encryption: PaeoniaEncryption) throws {
         switch path {
         case "location:update_location_sharing_preference":
             try approveSharing(&arguments, encryption)
@@ -34,7 +34,7 @@ nonisolated enum LocationProtection {
         }
     }
 
-    static func reveal(path: String, value: inout Any, encryption: PaeoniaEncryption) throws {
+    package static func reveal(path: String, value: inout Any, encryption: PaeoniaEncryption) throws {
         switch path {
         case "location:update_latest_partner_location":
             value = try rows(value).map { try uploaded($0, encryption) }
@@ -52,7 +52,7 @@ nonisolated enum LocationProtection {
         }
     }
 
-    static func row(_ raw: Any?) throws -> Row {
+    package static func row(_ raw: Any?) throws -> Row {
         guard let value = raw as? Row else { throw ContentProtectionError.malformed }
         return value
     }
@@ -62,14 +62,14 @@ nonisolated enum LocationProtection {
         return values
     }
 
-    static func id(_ value: Any?) throws -> UUID {
+    package static func id(_ value: Any?) throws -> UUID {
         guard let text = value as? String, let result = UUID(uuidString: text) else {
             throw ContentProtectionError.malformed
         }
         return result
     }
 
-    static func milliseconds(_ value: Any?) throws -> Int64 {
+    package static func milliseconds(_ value: Any?) throws -> Int64 {
         guard let text = value as? String, let date = try? Date(text, strategy: .iso8601) else {
             throw ContentProtectionError.malformed
         }
@@ -80,13 +80,13 @@ nonisolated enum LocationProtection {
         value == nil || value is NSNull
     }
 
-    static func number(_ value: Any?, in range: ClosedRange<Double>) throws -> Double {
+    package static func number(_ value: Any?, in range: ClosedRange<Double>) throws -> Double {
         guard let numeric = value as? NSNumber, CFGetTypeID(numeric) != CFBooleanGetTypeID(),
               range.contains(numeric.doubleValue) else { throw ContentProtectionError.malformed }
         return numeric.doubleValue
     }
 
-    static func flag(_ value: Any?) throws -> Bool {
+    package static func flag(_ value: Any?) throws -> Bool {
         guard let numeric = value as? NSNumber, CFGetTypeID(numeric) == CFBooleanGetTypeID() else {
             throw ContentProtectionError.malformed
         }
@@ -101,7 +101,7 @@ nonisolated enum LocationProtection {
         return data
     }
 
-    static func open(
+    package static func open(
         _ raw: Any?, binding: ContentBinding, author: UUID, bytes: Int, encryption: PaeoniaEncryption
     ) throws -> Row {
         guard let wire = raw as? String, wire.utf8.count < 2_048 else { throw ContentProtectionError.malformed }

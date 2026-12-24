@@ -2,8 +2,8 @@ import Foundation
 
 /// The words a person was offered or played, by game language and difficulty. Sealed for that
 /// person alone, so neither the server nor the partner can tell what the drawer was offered.
-nonisolated struct DrawAndGuessWordHistory: Codable, Equatable, Sendable {
-    var version = 1
+package nonisolated struct DrawAndGuessWordHistory: Codable, Equatable, Sendable {
+    package var version = 1
 
     private enum CodingKeys: String, CodingKey {
         case version = "v"
@@ -11,25 +11,25 @@ nonisolated struct DrawAndGuessWordHistory: Codable, Equatable, Sendable {
     }
 
     /// Language, then difficulty, then catalog word ids in sorted order.
-    var words: [String: [String: [String]]] = [:]
+    package var words: [String: [String: [String]]] = [:]
 
-    init(words: [String: [String: [String]]] = [:]) {
+    package init(words: [String: [String: [String]]] = [:]) {
         self.words = words
     }
 
-    init(data: Data) throws {
+    package init(data: Data) throws {
         guard let value = try? JSONDecoder().decode(Self.self, from: data), value.version == 1 else {
             throw ContentProtectionError.malformed
         }
         self = value
     }
 
-    init(json: [String: Any]) throws {
+    package init(json: [String: Any]) throws {
         try self.init(data: JSONSerialization.data(withJSONObject: json))
     }
 
     /// Stable bytes, so a retried pick seals the same history.
-    func encoded() throws -> Data {
+    package func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(self)
@@ -40,16 +40,29 @@ nonisolated struct DrawAndGuessWordHistory: Codable, Equatable, Sendable {
 /// (`PaeoniaApp/Features/Games/DrawAndGuess/Words`, a copy of `backend/games/words`).
 nonisolated enum DrawGuessWords {
     struct Entry: Decodable, Sendable {
-        let id: String
-        let text: String
-        let difficulty: String
+        package let id: String
+        package let text: String
+        package let difficulty: String
+
+        package init(id: String, text: String, difficulty: String) {
+            self.id = id
+            self.text = text
+            self.difficulty = difficulty
+        }
     }
 
     struct Turn {
-        let user: UUID
-        let game: UUID
-        let number: Int
-        let language: String
+        package let user: UUID
+        package let game: UUID
+        package let number: Int
+        package let language: String
+
+        package init(user: UUID, game: UUID, number: Int, language: String) {
+            self.user = user
+            self.game = game
+            self.number = number
+            self.language = language
+        }
     }
 
     struct Offer {

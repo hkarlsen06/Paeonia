@@ -3,14 +3,28 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// The only part of the private descriptor returned to a renderer or an export writer.
-nonisolated struct EncryptedMediaMetadata: Codable, Equatable, Sendable {
-    let mimeType: String
-    let fileExtension: String
-    var width: Int?
-    var height: Int?
-    var durationMs: Int?
+package nonisolated struct EncryptedMediaMetadata: Codable, Equatable, Sendable {
+    package let mimeType: String
+    package let fileExtension: String
+    package var width: Int?
+    package var height: Int?
+    package var durationMs: Int?
 
-    func validate(for item: MediaFileIdentity, length: Int) throws {
+    package init(
+        mimeType: String,
+        fileExtension: String,
+        width: Int? = nil,
+        height: Int? = nil,
+        durationMs: Int? = nil
+    ) {
+        self.mimeType = mimeType
+        self.fileExtension = fileExtension
+        self.width = width
+        self.height = height
+        self.durationMs = durationMs
+    }
+
+    package func validate(for item: MediaFileIdentity, length: Int) throws {
         let maximum = try item.byteLimit()
         guard length > 0, length <= maximum else { throw ContentProtectionError.malformed }
         switch item.mediaType {
@@ -86,7 +100,7 @@ nonisolated struct EncryptedMediaMetadata: Codable, Equatable, Sendable {
 
     /// The most animation a phone decodes for its partner. The chat asks before it accepts a GIF, since
     /// one that is over this can never be sealed.
-    static func canDecode(frames: Int, width: Int, height: Int) -> Bool {
+    package static func canDecode(frames: Int, width: Int, height: Int) -> Bool {
         frames <= 512 && width * height * frames <= 100_000_000
     }
 

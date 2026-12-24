@@ -4,8 +4,8 @@ import SwiftUI
 /// an optional supporting message, and a trailing affordance — a chevron for
 /// in-app destinations, an outward arrow for links that leave the app, or none for an action.
 /// Wrap it in the presenting `Button` or `NavigationLink`.
-struct PaeoniaDisclosureRow: View {
-    enum Accessory {
+package struct PaeoniaDisclosureRow: View {
+    package enum Accessory {
         case navigation
         case externalLink
 
@@ -19,14 +19,29 @@ struct PaeoniaDisclosureRow: View {
         }
     }
 
-    let title: LocalizedStringResource
-    var message: LocalizedStringResource?
-    let systemImage: String
-    var iconTint: Color = .paeoniaAccentPrimary
-    var accessory: Accessory? = .navigation
+    package let title: LocalizedStringResource
+    package var message: LocalizedStringResource?
+    package let systemImage: String
+    package var iconTint: Color = .paeoniaAccentPrimary
+    package var accessory: Accessory? = .navigation
+
+    package init(
+        title: LocalizedStringResource,
+        message: LocalizedStringResource? = nil,
+        systemImage: String,
+        iconTint: Color = .paeoniaAccentPrimary,
+        accessory: Accessory? = .navigation
+    ) {
+        self.title = title
+        self.message = message
+        self.systemImage = systemImage
+        self.iconTint = iconTint
+        self.accessory = accessory
+    }
+
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: systemImage)
                 .font(PaeoniaTypography.bodyEmphasis)

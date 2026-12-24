@@ -1,12 +1,12 @@
 import Foundation
 
 /// A folded strip may be visible while the full drawing is still hidden.
-nonisolated enum GameDrawingUse: Hashable, Sendable {
+package nonisolated enum GameDrawingUse: Hashable, Sendable {
     case drawAndGuess(roundID: UUID, drawerID: UUID)
     case corpseDrawing(partID: UUID, drawerID: UUID)
     case corpseStrip(partID: UUID, drawerID: UUID)
 
-    var scope: DrawingMediaScope {
+    package var scope: DrawingMediaScope {
         switch self {
         case .drawAndGuess(let round, let drawer):
             DrawingMediaScope(purpose: "game_drawing_payload", parentID: round, authorID: drawer)
@@ -20,12 +20,18 @@ nonisolated enum GameDrawingUse: Hashable, Sendable {
     func accepts(_ item: MediaFileIdentity) -> Bool { scope.accepts(item) }
 }
 
-nonisolated struct WidgetDrawingReference: Hashable, Sendable {
-    let revisionID: UUID
-    let mediaAssetID: UUID
-    let authorUserID: UUID?
+package nonisolated struct WidgetDrawingReference: Hashable, Sendable {
+    package let revisionID: UUID
+    package let mediaAssetID: UUID
+    package let authorUserID: UUID?
 
-    var scope: DrawingMediaScope? {
+    package init(revisionID: UUID, mediaAssetID: UUID, authorUserID: UUID?) {
+        self.revisionID = revisionID
+        self.mediaAssetID = mediaAssetID
+        self.authorUserID = authorUserID
+    }
+
+    package var scope: DrawingMediaScope? {
         guard let authorUserID else { return nil }
         return DrawingMediaScope(purpose: "widget_drawing_payload", parentID: revisionID, authorID: authorUserID)
     }
@@ -33,7 +39,7 @@ nonisolated struct WidgetDrawingReference: Hashable, Sendable {
 
 /// The caller chooses a decoder before consulting the remote row. A valid envelope for a
 /// different use must never cause that decoder to handle bytes it was not expecting.
-nonisolated enum MediaDownloadUse: Sendable {
+package nonisolated enum MediaDownloadUse: Sendable {
     case attachment(MediaReadContext)
     case widgetDrawing(WidgetDrawingReference)
     case gameDrawing(GameDrawingUse)
@@ -50,9 +56,9 @@ nonisolated enum MediaDownloadUse: Sendable {
     }
 }
 
-nonisolated struct EncryptedMediaDownload: Sendable {
-    let url: URL
-    let reference: EncryptedMediaReference
+package nonisolated struct EncryptedMediaDownload: Sendable {
+    package let url: URL
+    package let reference: EncryptedMediaReference
     private let encryption: PaeoniaEncryption
     private let requester: EncryptionIdentity
 
@@ -70,7 +76,7 @@ nonisolated struct EncryptedMediaDownload: Sendable {
         self.encryption = encryption
     }
 
-    func open(_ bytes: Data) throws -> Data {
+    package func open(_ bytes: Data) throws -> Data {
         try checkRequester()
         let data = try EncryptedMedia.open(bytes, reference: reference, encryption: encryption)
         switch reference.item.mediaType {
@@ -89,7 +95,7 @@ nonisolated struct EncryptedMediaDownload: Sendable {
     }
 
     @concurrent
-    func openVideo(_ file: URL, to destination: URL) async throws {
+    package func openVideo(_ file: URL, to destination: URL) async throws {
         try checkRequester()
         guard reference.item.mediaType == "video" else { throw ContentProtectionError.wrongContext }
         let metadata = try EncryptedMedia.openFile(file, to: destination, reference: reference, encryption: encryption)
@@ -102,17 +108,17 @@ nonisolated struct EncryptedMediaDownload: Sendable {
         }
     }
 
-    static func ciphertext(at file: URL, limit: Int) throws -> Data {
+    package static func ciphertext(at file: URL, limit: Int) throws -> Data {
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
         let maximum = try EncryptedMediaStream.ciphertextLength(for: limit)
         guard let size, (1...maximum).contains(size) else { throw ContentProtectionError.malformed }
         return try Data(contentsOf: file, options: .mappedIfSafe)
     }
 
-    typealias FetchFile = @Sendable (URLRequest) async throws -> (URL, URLResponse)
-    static let network: FetchFile = { try await URLSession.paeonia.download(for: $0) }
+    package typealias FetchFile = @Sendable (URLRequest) async throws -> (URL, URLResponse)
+    package static let network: FetchFile = { try await URLSession.paeonia.download(for: $0) }
 
-    func download(timeout: TimeInterval = 25, fetch: @escaping FetchFile = Self.network) async throws -> Data {
+    package func download(timeout: TimeInterval = 25, fetch: @escaping FetchFile = Self.network) async throws -> Data {
         try checkRequester()
         let bytes = try await PaeoniaConvexClient.withDeadline(.seconds(timeout + 10)) {
             try await receive(timeout: timeout, fetch: fetch)
@@ -173,7 +179,7 @@ nonisolated private struct MediaSignedURLRow: Decodable {
 }
 
 nonisolated extension PaeoniaConvexClient {
-    func authorizedMedia(
+    package func authorizedMedia(
         for mediaAssetID: UUID, use: MediaDownloadUse, expiresInSeconds: Int = 900
     ) async throws -> EncryptedMediaDownload? {
         let requester = try encryption.requireIdentity()

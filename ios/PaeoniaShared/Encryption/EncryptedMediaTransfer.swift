@@ -3,7 +3,7 @@ import Foundation
 /// Only the owner device can turn a private upload into a paired one. The same
 /// grant is safe to resend after a timeout or when the inviter comes back online.
 nonisolated extension PaeoniaConvexClient {
-    func rewrapPrePairMedia() async throws {
+    package func rewrapPrePairMedia() async throws {
         let identity = try encryption.requireIdentity()
         guard let scope = MediaTransferScope(identity) else { return }
         try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {

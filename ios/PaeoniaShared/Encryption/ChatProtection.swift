@@ -2,8 +2,8 @@ import CryptoKit
 import Foundation
 
 /// Both HTTP and subscription rows use the same checks before they can enter a chat cache.
-nonisolated enum ChatProtection {
-    typealias Row = [String: Any]
+package nonisolated enum ChatProtection {
+    package typealias Row = [String: Any]
     private static let sendRoutes = [
         "threads:send_thread_message": ("thread", "p_thread_id"),
         "threads:create_couple_thread_with_message": ("couple", "p_couple_id"),
@@ -14,7 +14,7 @@ nonisolated enum ChatProtection {
         "calls:decline_call": ("call", "p_call_id"),
     ]
 
-    static func handles(_ path: String) -> Bool {
+    package static func handles(_ path: String) -> Bool {
         sendRoutes[path] != nil || [
             "threads:edit_thread_message", "threads:get_thread_messages", "threads:get_conversation_threads",
             "reactions:set_reaction", "reactions:get_reactions", "dailyQuestionChat:get_daily_question_chat",
@@ -22,7 +22,7 @@ nonisolated enum ChatProtection {
         ].contains(path)
     }
 
-    static func protect(path: String, arguments: inout [String: Any], encryption: PaeoniaEncryption) throws {
+    package static func protect(path: String, arguments: inout [String: Any], encryption: PaeoniaEncryption) throws {
         if let (kind, field) = sendRoutes[path] {
             if kind == "call", arguments["p_reply"] == nil { return }
             let target = try kind == "game" ? token(arguments[field]) : id(arguments[field]).encryptionID
@@ -110,7 +110,7 @@ nonisolated enum ChatProtection {
         args["p_emoji"] = try encryption.sealText(emoji, for: binding)
     }
 
-    static func reveal(path: String, value: inout Any, encryption: PaeoniaEncryption) throws {
+    package static func reveal(path: String, value: inout Any, encryption: PaeoniaEncryption) throws {
         switch path {
         case "threads:get_conversation_threads":
             guard let rows = value as? [Row] else { throw ContentProtectionError.malformed }
@@ -296,7 +296,7 @@ nonisolated extension ChatProtection {
     }
 
     /// Keycaps such as 1️⃣ are left out. Released builds refuse a chat page that holds one.
-    static func canReact(with emoji: String) -> Bool {
+    package static func canReact(with emoji: String) -> Bool {
         let pictograph = #"[\p{Extended_Pictographic}\p{Regional_Indicator}]"#
         let whole = #"^[\p{Extended_Pictographic}\p{Emoji_Component}]+$"#
         return emoji.utf16.count <= 32 && emoji.count == 1
@@ -311,11 +311,11 @@ nonisolated extension ChatProtection {
         return normalized
     }
 
-    static func digest(_ value: String) -> String {
+    package static func digest(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).paeoniaHexString
     }
 
-    static func id(_ value: Any?) throws -> UUID {
+    package static func id(_ value: Any?) throws -> UUID {
         guard let raw = value as? String, let id = UUID(uuidString: raw) else { throw ContentProtectionError.malformed }
         return id
     }

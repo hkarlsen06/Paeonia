@@ -1,15 +1,15 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct EncryptionPerson: Codable, Sendable {
-    @EncryptionID var userID: UUID
-    let accounts: [EncryptionAccount]
-    let devices: [EncryptionDevice]
-    var installation: VaultInstallation?
+package nonisolated struct EncryptionPerson: Codable, Sendable {
+    @EncryptionID package var userID: UUID
+    package let accounts: [EncryptionAccount]
+    package let devices: [EncryptionDevice]
+    package var installation: VaultInstallation?
     var historyID: UUID?
     var historyUpdate: String?
     /// The owner's installations that signed out (`InstallationPresence`).
-    var signedOut: [UUID]?
+    package var signedOut: [UUID]?
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -20,7 +20,7 @@ nonisolated struct EncryptionPerson: Codable, Sendable {
     }
 
     /// Public history is trusted only backwards from a verified head.
-    func current() throws -> EncryptionAccount? {
+    package func current() throws -> EncryptionAccount? {
         let ordered = accounts.sorted { $0.generation < $1.generation }
         var previous = "-"
         var seen = Set<UUID>()
@@ -35,14 +35,14 @@ nonisolated struct EncryptionPerson: Codable, Sendable {
         return ordered.last
     }
 
-    func account(_ id: UUID) throws -> EncryptionAccount {
+    package func account(_ id: UUID) throws -> EncryptionAccount {
         guard let account = accounts.first(where: { $0.archiveID == id }), account.userID == userID else {
             throw ContentProtectionError.missingKey
         }
         return account
     }
 
-    func device(_ id: UUID) throws -> EncryptionDevice {
+    package func device(_ id: UUID) throws -> EncryptionDevice {
         guard let device = devices.first(where: { $0.id == id }), device.userID == userID else {
             throw ContentProtectionError.missingKey
         }
@@ -60,16 +60,34 @@ nonisolated struct EncryptionPerson: Codable, Sendable {
     }
 }
 
-nonisolated struct EncryptionDirectory: Decodable, Sendable {
-    let account: EncryptionPerson
-    let partner: EncryptionPerson?
-    let coupleID: UUID?
-    let epochs: [RelationshipEpoch]
-    let requests: [EncryptionRequest]
-    var privateInvite: PrivateInvitationRoute?
+package nonisolated struct EncryptionDirectory: Decodable, Sendable {
+    package let account: EncryptionPerson
+    package let partner: EncryptionPerson?
+    package let coupleID: UUID?
+    package let epochs: [RelationshipEpoch]
+    package let requests: [EncryptionRequest]
+    package var privateInvite: PrivateInvitationRoute?
     /// This account's own requests that the other device or the partner declined.
     /// The server sends none when there are none.
     var declinedRequests: [UUID]?
+
+    package init(
+        account: EncryptionPerson,
+        partner: EncryptionPerson?,
+        coupleID: UUID?,
+        epochs: [RelationshipEpoch],
+        requests: [EncryptionRequest],
+        privateInvite: PrivateInvitationRoute? = nil,
+        declinedRequests: [UUID]? = nil
+    ) {
+        self.account = account
+        self.partner = partner
+        self.coupleID = coupleID
+        self.epochs = epochs
+        self.requests = requests
+        self.privateInvite = privateInvite
+        self.declinedRequests = declinedRequests
+    }
 
     enum CodingKeys: String, CodingKey {
         case account, partner, epochs, requests
@@ -78,7 +96,7 @@ nonisolated struct EncryptionDirectory: Decodable, Sendable {
         case declinedRequests = "declined_requests"
     }
 
-    func declined(_ request: UUID) -> Bool {
+    package func declined(_ request: UUID) -> Bool {
         declinedRequests?.contains(request) == true
     }
 
@@ -109,7 +127,7 @@ nonisolated struct EncryptionDirectory: Decodable, Sendable {
         return VerifiedPair(coupleID: coupleID, own: own, peer: peer, epochs: epochs)
     }
 
-    func session(
+    package func session(
         archive: PersonalArchive, installation: InstallationKeys, pin: EncryptionPin?,
         received: [UUID: SymmetricKey] = [:]
     ) throws -> EncryptionSession {
@@ -168,37 +186,44 @@ nonisolated struct EncryptionDirectory: Decodable, Sendable {
     }
 }
 
-nonisolated struct VerifiedPair: Sendable {
-    let coupleID: UUID
-    let own: EncryptionAccount
-    let peer: EncryptionAccount
-    let epochs: [RelationshipEpoch]
+package nonisolated struct VerifiedPair: Sendable {
+    package let coupleID: UUID
+    package let own: EncryptionAccount
+    package let peer: EncryptionAccount
+    package let epochs: [RelationshipEpoch]
 
-    var active: RelationshipEpoch? { epochs.last.flatMap { $0.endedAt == nil ? $0 : nil } }
-    var next: Int { epochs.count + 1 }
-    var predecessor: String { epochs.last?.transcript.transcriptHash ?? "-" }
+    package init(coupleID: UUID, own: EncryptionAccount, peer: EncryptionAccount, epochs: [RelationshipEpoch]) {
+        self.coupleID = coupleID
+        self.own = own
+        self.peer = peer
+        self.epochs = epochs
+    }
+
+    package var active: RelationshipEpoch? { epochs.last.flatMap { $0.endedAt == nil ? $0 : nil } }
+    package var next: Int { epochs.count + 1 }
+    package var predecessor: String { epochs.last?.transcript.transcriptHash ?? "-" }
 
     /// Only the account being checked contributes to this fingerprint. The
     /// directory cannot vary a proposed peer or an epoch to tune our display.
     /// The two epoch signatures bind the relationship and both parties.
-    func code(from id: UUID) throws -> String {
+    package func code(from id: UUID) throws -> String {
         guard id == own.userID || id == peer.userID else { throw ContentProtectionError.wrongContext }
         let source = id == own.userID ? own : peer
         return VerificationCode.display("account-check1." + source.transcript)
     }
 
-    func confirm(_ input: String) throws {
+    package func confirm(_ input: String) throws {
         try VerificationCode.check(input, expected: code(from: peer.userID))
     }
 }
 
-nonisolated enum VerificationCode {
-    static func display(_ transcript: String) -> String {
+package nonisolated enum VerificationCode {
+    package static func display(_ transcript: String) -> String {
         let hex = Array(transcript.transcriptHash.prefix(32).uppercased())
         return stride(from: 0, to: hex.count, by: 4).map { String(hex[$0..<($0 + 4)]) }.joined(separator: " ")
     }
 
-    static func check(_ input: String, expected: String) throws {
+    package static func check(_ input: String, expected: String) throws {
         let clean = input.uppercased().filter { !$0.isWhitespace && $0 != "-" }
         guard clean == expected.replacingOccurrences(of: " ", with: "") else {
             throw ContentProtectionError.unverified

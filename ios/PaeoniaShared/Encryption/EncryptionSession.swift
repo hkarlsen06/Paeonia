@@ -1,25 +1,32 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct VerifiedSigner: Sendable {
-    let author: UUID
-    let archive: UUID
-    let key: P256.Signing.PublicKey
+package nonisolated struct VerifiedSigner: Sendable {
+    package let author: UUID
+    package let archive: UUID
+    package let key: P256.Signing.PublicKey
     /// A retired certificate authenticates historical records only.
-    var retired = false
+    package var retired = false
+
+    package init(author: UUID, archive: UUID, key: P256.Signing.PublicKey, retired: Bool = false) {
+        self.author = author
+        self.archive = archive
+        self.key = key
+        self.retired = retired
+    }
 }
 
 /// Only verified certificates and the current relationship's keys belong in this snapshot.
 /// The app replaces it atomically on a change of identity, membership or approval.
-nonisolated struct EncryptionSession: Sendable {
-    let identity: EncryptionIdentity
-    let archiveID: UUID
-    let archiveKey: SymmetricKey
-    let signingKey: P256.Signing.PrivateKey
-    let archives: [UUID: SymmetricKey]
-    let epochs: [UUID: SymmetricKey]
-    let signers: [UUID: VerifiedSigner]
-    var released: [UUID: SymmetricKey] = [:]
+package nonisolated struct EncryptionSession: Sendable {
+    package let identity: EncryptionIdentity
+    package let archiveID: UUID
+    package let archiveKey: SymmetricKey
+    package let signingKey: P256.Signing.PrivateKey
+    package let archives: [UUID: SymmetricKey]
+    package let epochs: [UUID: SymmetricKey]
+    package let signers: [UUID: VerifiedSigner]
+    package var released: [UUID: SymmetricKey] = [:]
     var releasedItems: [String: SymmetricKey] = [:]
     var hasReplacedKeys = false
     /// Only supplied after verifying the local account against this directory.
@@ -30,7 +37,7 @@ nonisolated struct EncryptionSession: Sendable {
     private let derivedSharedKeys: [UUID: SymmetricKey]
     private let derivedLiveKeys: [UUID: SymmetricKey]
 
-    init(
+    package init(
         identity: EncryptionIdentity,
         archiveID: UUID,
         archiveKey: SymmetricKey,

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-nonisolated enum RecoveryScope: String, Codable, Sendable {
+package nonisolated enum RecoveryScope: String, Codable, Sendable {
     case personal
     case released
     /// Grant to a previously approved installation, with no new account or device.
@@ -10,24 +10,62 @@ nonisolated enum RecoveryScope: String, Codable, Sendable {
 
 /// A code is compared on the two devices. It covers both new public keys and
 /// this exact request, including the expiry and who is allowed to approve it.
-nonisolated struct EncryptionRequest: Codable, Sendable {
-    let id: UUID
-    let userID: UUID
-    let archiveID: UUID
-    let device: EncryptionDevice
+package nonisolated struct EncryptionRequest: Codable, Sendable {
+    package let id: UUID
+    package let userID: UUID
+    package let archiveID: UUID
+    package let device: EncryptionDevice
     let commitment: Data
-    let scope: RecoveryScope
+    package let scope: RecoveryScope
     let challenge: UUID
-    let coupleID: UUID?
-    let epochID: UUID?
+    package let coupleID: UUID?
+    package let epochID: UUID?
     let approverID: UUID
     let approverArchiveID: UUID
-    let expiresAt: String
-    var approval: Data?
+    package let expiresAt: String
+    package var approval: Data?
     var approvedBy: UUID?
-    var signature: Data?
+    package var signature: Data?
     var consumedAt: String?
     var historyID: UUID?
+
+    package init(
+        id: UUID,
+        userID: UUID,
+        archiveID: UUID,
+        device: EncryptionDevice,
+        commitment: Data,
+        scope: RecoveryScope,
+        challenge: UUID,
+        coupleID: UUID?,
+        epochID: UUID?,
+        approverID: UUID,
+        approverArchiveID: UUID,
+        expiresAt: String,
+        approval: Data? = nil,
+        approvedBy: UUID? = nil,
+        signature: Data? = nil,
+        consumedAt: String? = nil,
+        historyID: UUID? = nil
+    ) {
+        self.id = id
+        self.userID = userID
+        self.archiveID = archiveID
+        self.device = device
+        self.commitment = commitment
+        self.scope = scope
+        self.challenge = challenge
+        self.coupleID = coupleID
+        self.epochID = epochID
+        self.approverID = approverID
+        self.approverArchiveID = approverArchiveID
+        self.expiresAt = expiresAt
+        self.approval = approval
+        self.approvedBy = approvedBy
+        self.signature = signature
+        self.consumedAt = consumedAt
+        self.historyID = historyID
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, device, scope, challenge, commitment, approval, signature
@@ -43,11 +81,11 @@ nonisolated struct EncryptionRequest: Codable, Sendable {
         case historyID = "history_id"
     }
 
-    var expiration: Date {
+    package var expiration: Date {
         get throws { try Date(expiresAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
     }
 
-    var transcript: String {
+    package var transcript: String {
         get throws {
             let millis = Int64((try expiration.timeIntervalSince1970 * 1_000).rounded())
             return [
@@ -59,7 +97,7 @@ nonisolated struct EncryptionRequest: Codable, Sendable {
         }
     }
 
-    func check(now: Date = Date()) throws {
+    package func check(now: Date = Date()) throws {
         let until = try expiration.timeIntervalSince(now)
         guard consumedAt == nil, until > 0, until <= 660 else { throw ContentProtectionError.expired }
         guard commitment.count == 32, device.userID == userID, device.certificate == nil, device.revokedAt == nil else {
@@ -85,12 +123,12 @@ nonisolated struct EncryptionRequest: Codable, Sendable {
     }
 
     /// Only approval for another installation of the same owner can carry a personal key.
-    enum Contents {
+    package enum Contents {
         case personal(secret: SymmetricKey, pins: [EncryptionPin])
         case partner(HistoryGrant?)
     }
 
-    func authorize(
+    package func authorize(
         code entered: String, on keys: InstallationKeys, session: EncryptionSession,
         approver: EncryptionAccount, contents: Contents
     ) throws -> DeviceApproval {
@@ -161,11 +199,11 @@ nonisolated struct PersonalTransfer: Codable, Sendable {
     let pins: [EncryptionPin]
 }
 
-nonisolated struct DeviceApproval: Encodable, Sendable {
-    @EncryptionID var id: UUID
-    @EncryptionID var deviceID: UUID
-    let approval: Data
-    let signature: Data
+package nonisolated struct DeviceApproval: Encodable, Sendable {
+    @EncryptionID package var id: UUID
+    @EncryptionID package var deviceID: UUID
+    package let approval: Data
+    package let signature: Data
     let historyID: String?
 
     enum CodingKeys: String, CodingKey {
@@ -177,13 +215,13 @@ nonisolated struct DeviceApproval: Encodable, Sendable {
 
 /// The partner route has no representation for an account key, private signing
 /// key, iCloud secret or an epoch outside the verified relationship.
-nonisolated struct ReleasedHistory: Codable, Sendable {
-    let coupleID: UUID
-    let epochID: UUID
-    let epochs: [UUID: Data]
-    let grant: HistoryGrant?
+package nonisolated struct ReleasedHistory: Codable, Sendable {
+    package let coupleID: UUID
+    package let epochID: UUID
+    package let epochs: [UUID: Data]
+    package let grant: HistoryGrant?
 
-    init(session: EncryptionSession, grant: HistoryGrant? = nil) throws {
+    package init(session: EncryptionSession, grant: HistoryGrant? = nil) throws {
         guard let couple = session.identity.coupleID, let current = session.identity.epochID,
               session.epochs[current] != nil else { throw ContentProtectionError.unverified }
         coupleID = couple
@@ -194,7 +232,9 @@ nonisolated struct ReleasedHistory: Codable, Sendable {
         epochs = shared
     }
 
-    func validated(for request: EncryptionRequest, directory: EncryptionDirectory) throws -> [UUID: SymmetricKey] {
+    package func validated(
+        for request: EncryptionRequest, directory: EncryptionDirectory
+    ) throws -> [UUID: SymmetricKey] {
         let pair = try directory.activePair()
         guard request.scope != .personal, coupleID == request.coupleID, epochID == request.epochID,
               pair.coupleID == coupleID, pair.active?.id == epochID, pair.peer.userID == request.approverID,

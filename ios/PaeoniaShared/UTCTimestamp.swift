@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads and writes the UTC timestamps the server uses, without a formatter for each one.
-nonisolated enum UTCTimestamp {
+package nonisolated enum UTCTimestamp {
     private static let fallbackFractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     private static let fallbackWhole = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
 
@@ -11,7 +11,7 @@ nonisolated enum UTCTimestamp {
         let day: Int
     }
 
-    static func format(_ date: Date) -> String {
+    package static func format(_ date: Date) -> String {
         let totalMillis = Int64((date.timeIntervalSince1970 * 1_000).rounded())
         var millis = Int(totalMillis % 1_000)
         var totalSeconds = totalMillis / 1_000
@@ -33,7 +33,7 @@ nonisolated enum UTCTimestamp {
         return encode(civil: civil, daySeconds: daySeconds, millis: millis)
     }
 
-    static func parse(_ string: String) -> Date? {
+    package static func parse(_ string: String) -> Date? {
         if let fast = parseFastUTC(string) {
             return fast
         }

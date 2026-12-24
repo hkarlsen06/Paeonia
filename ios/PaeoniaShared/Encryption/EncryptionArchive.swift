@@ -1,16 +1,38 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct EncryptionAccount: Codable, Equatable, Sendable {
-    @EncryptionID var userID: UUID
-    @EncryptionID var archiveID: UUID
-    let generation: Int
-    let predecessor: String
-    let signingKey: Data
-    let agreementKey: Data
-    var backup: Data?
-    var signature: Data?
-    var supersededAt: String?
+package nonisolated struct EncryptionAccount: Codable, Equatable, Sendable {
+    @EncryptionID package var userID: UUID
+    @EncryptionID package var archiveID: UUID
+    package let generation: Int
+    package let predecessor: String
+    package let signingKey: Data
+    package let agreementKey: Data
+    package var backup: Data?
+    package var signature: Data?
+    package var supersededAt: String?
+
+    package init(
+        userID: UUID,
+        archiveID: UUID,
+        generation: Int,
+        predecessor: String,
+        signingKey: Data,
+        agreementKey: Data,
+        backup: Data? = nil,
+        signature: Data? = nil,
+        supersededAt: String? = nil
+    ) {
+        _userID = EncryptionID(wrappedValue: userID)
+        _archiveID = EncryptionID(wrappedValue: archiveID)
+        self.generation = generation
+        self.predecessor = predecessor
+        self.signingKey = signingKey
+        self.agreementKey = agreementKey
+        self.backup = backup
+        self.signature = signature
+        self.supersededAt = supersededAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -21,44 +43,44 @@ nonisolated struct EncryptionAccount: Codable, Equatable, Sendable {
         case supersededAt = "superseded_at"
     }
 
-    var transcript: String {
+    package var transcript: String {
         [
             "account1", userID.encryptionID, archiveID.encryptionID, String(generation), predecessor,
             signingKey.base64EncodedString(), agreementKey.base64EncodedString()
         ].joined(separator: ".")
     }
 
-    var signing: P256.Signing.PublicKey {
+    package var signing: P256.Signing.PublicKey {
         get throws { try P256.Signing.PublicKey(x963Representation: signingKey) }
     }
-    var agreement: P256.KeyAgreement.PublicKey {
+    package var agreement: P256.KeyAgreement.PublicKey {
         get throws { try P256.KeyAgreement.PublicKey(x963Representation: agreementKey) }
     }
 }
 
-nonisolated struct PersonalArchive: Codable, Sendable {
+package nonisolated struct PersonalArchive: Codable, Sendable {
     private struct Past: Codable, Sendable {
         let archiveID: UUID
         let key: Data
         let agreement: Data
     }
 
-    let account: EncryptionAccount
+    package let account: EncryptionAccount
     private let signingBytes: Data
     private let agreementBytes: Data
     private let keyBytes: Data
     private let prior: [Past]
-    private(set) var released: ReleasedHistory?
+    package private(set) var released: ReleasedHistory?
 
-    var key: SymmetricKey { SymmetricKey(data: keyBytes) }
-    var signing: P256.Signing.PrivateKey {
+    package var key: SymmetricKey { SymmetricKey(data: keyBytes) }
+    package var signing: P256.Signing.PrivateKey {
         get throws { try P256.Signing.PrivateKey(rawRepresentation: signingBytes) }
     }
-    var agreement: P256.KeyAgreement.PrivateKey {
+    package var agreement: P256.KeyAgreement.PrivateKey {
         get throws { try P256.KeyAgreement.PrivateKey(rawRepresentation: agreementBytes) }
     }
 
-    static func fresh(userID: UUID, replacing previous: EncryptionAccount? = nil) throws -> Self {
+    package static func fresh(userID: UUID, replacing previous: EncryptionAccount? = nil) throws -> Self {
         guard previous == nil || previous?.userID == userID, (previous?.generation ?? 0) < Int.max else {
             throw ContentProtectionError.wrongContext
         }
@@ -77,7 +99,7 @@ nonisolated struct PersonalArchive: Codable, Sendable {
     }
 
     /// Rotation keeps the ability to read old files, never the ability to sign as an old installation.
-    func rotated(retaining coupleID: UUID? = nil) throws -> Self {
+    package func rotated(retaining coupleID: UUID? = nil) throws -> Self {
         let next = try Self.fresh(userID: account.userID, replacing: account)
         let old = Past(archiveID: account.archiveID, key: keyBytes, agreement: agreementBytes)
         return Self(
@@ -124,7 +146,7 @@ nonisolated struct PersonalArchive: Codable, Sendable {
         return keys
     }
 
-    func agreement(for id: UUID) throws -> P256.KeyAgreement.PrivateKey {
+    package func agreement(for id: UUID) throws -> P256.KeyAgreement.PrivateKey {
         if account.archiveID == id { return try agreement }
         guard let bytes = prior.first(where: { $0.archiveID == id })?.agreement else {
             throw ContentProtectionError.missingKey
@@ -138,7 +160,7 @@ nonisolated struct PersonalArchive: Codable, Sendable {
         return device
     }
 
-    func backup(using secret: SymmetricKey) throws -> EncryptionAccount {
+    package func backup(using secret: SymmetricKey) throws -> EncryptionAccount {
         guard secret.bitCount == 256 else { throw ContentProtectionError.malformed }
         var record = account
         let aad = Data(record.transcript.utf8)
@@ -149,7 +171,7 @@ nonisolated struct PersonalArchive: Codable, Sendable {
         return record
     }
 
-    static func recover(_ record: EncryptionAccount, userID: UUID, secret: SymmetricKey) throws -> Self {
+    package static func recover(_ record: EncryptionAccount, userID: UUID, secret: SymmetricKey) throws -> Self {
         guard record.userID == userID, record.supersededAt == nil, record.generation > 0,
               let backup = record.backup, let signature = record.signature, secret.bitCount == 256 else {
             throw ContentProtectionError.wrongContext

@@ -4,18 +4,18 @@ import SwiftUI
 /// width of the screen, and tumble back down over about three and a half seconds. The same seed
 /// gives the same shower. With `hearts`, every fifth petal is a heart. `PaeoniaPetalShowerHost`
 /// draws it over the whole window.
-struct PaeoniaPetalShower: View {
-    let start: Date
+package struct PaeoniaPetalShower: View {
+    package let start: Date
     private let seedOffset: Double
-    let hearts: Bool
+    package let hearts: Bool
 
-    init(start: Date, seed: String, hearts: Bool) {
+    package init(start: Date, seed: String, hearts: Bool) {
         self.start = start
         self.hearts = hearts
         seedOffset = Double(seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 9_973 })
     }
 
-    static let duration: TimeInterval = 3.6
+    package static let duration: TimeInterval = 3.6
     private static let petalCount = 150
     private static let drag = 2.6
     private static let fadeIn = 0.05
@@ -29,7 +29,7 @@ struct PaeoniaPetalShower: View {
         let opacity: Double
     }
 
-    var body: some View {
+    package var body: some View {
         TimelineView(.animation) { timeline in
             let elapsed = timeline.date.timeIntervalSince(start)
             Canvas { context, size in

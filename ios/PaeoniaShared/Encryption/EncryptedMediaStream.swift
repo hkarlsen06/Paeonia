@@ -9,21 +9,21 @@ import Security
 ///
 /// Use a random file key per asset. The authenticated descriptor supplies the plaintext
 /// length and context (including the asset identity, version and length) independently of storage.
-nonisolated enum EncryptedMediaStream {
-    enum Failure: Error, Equatable {
+package nonisolated enum EncryptedMediaStream {
+    package enum Failure: Error, Equatable {
         case invalidLength, invalidRange, invalidHeader, invalidKey, emptyContext, randomnessUnavailable
     }
 
-    static let headerRange = 0..<40
+    package static let headerRange = 0..<40
     private static let segmentSize = 1_048_576
     private static let tagSize = 16
     private static let capacity = segmentSize - tagSize
 
-    static func ciphertextLength(for plaintextLength: Int) throws -> Int {
+    package static func ciphertextLength(for plaintextLength: Int) throws -> Int {
         try Layout(plaintextLength).ciphertextLength
     }
 
-    static func seal(_ data: Data, key: SymmetricKey, context: Data) throws -> Data {
+    package static func seal(_ data: Data, key: SymmetricKey, context: Data) throws -> Data {
         try Task.checkCancellation()
         let layout = try Layout(data.count)
         var result = Data(capacity: layout.ciphertextLength)
@@ -32,7 +32,7 @@ nonisolated enum EncryptedMediaStream {
         return result
     }
 
-    static func open(_ data: Data, key: SymmetricKey, context: Data, plaintextLength: Int) throws -> Data {
+    package static func open(_ data: Data, key: SymmetricKey, context: Data, plaintextLength: Int) throws -> Data {
         let reader = try Reader(
             header: data.prefix(headerRange.count), key: key, context: context,
             plaintextLength: plaintextLength, ciphertextLength: data.count
@@ -47,7 +47,9 @@ nonisolated enum EncryptedMediaStream {
         fileprivate let layout: Layout
         private let cipher: Cipher
 
-        init(header: Data, key: SymmetricKey, context: Data, plaintextLength: Int, ciphertextLength: Int) throws {
+        init(
+            header: Data, key: SymmetricKey, context: Data, plaintextLength: Int, ciphertextLength: Int
+        ) throws {
             layout = try Layout(plaintextLength)
             guard layout.ciphertextLength == ciphertextLength else { throw Failure.invalidLength }
             cipher = try Cipher(header: header, key: key, context: context)
@@ -196,7 +198,9 @@ nonisolated enum EncryptedMediaStream {
 nonisolated extension EncryptedMediaStream {
     /// Stage a retryable upload without allocating a second file-sized buffer.
     @discardableResult
-    static func seal(_ data: Data, to destination: URL, key: SymmetricKey, context: Data) throws -> SHA256.Digest {
+    package static func seal(
+        _ data: Data, to destination: URL, key: SymmetricKey, context: Data
+    ) throws -> SHA256.Digest {
         let layout = try Layout(data.count)
         var digest = SHA256()
         try writeFile(to: destination, protection: .completeFileProtectionUntilFirstUserAuthentication) { output in
@@ -208,7 +212,7 @@ nonisolated extension EncryptedMediaStream {
         return digest.finalize()
     }
 
-    static func sealFile(
+    package static func sealFile(
         _ source: URL, to destination: URL, key: SymmetricKey, context: Data, plaintextLength: Int
     ) throws {
         let layout = try Layout(plaintextLength)
@@ -223,7 +227,7 @@ nonisolated extension EncryptedMediaStream {
     }
 
     /// For seeking in a cached encrypted video, without a plaintext copy of the full file.
-    static func openFile(
+    package static func openFile(
         _ source: URL, range: Range<Int>, key: SymmetricKey, context: Data, plaintextLength: Int
     ) throws -> Data {
         try Task.checkCancellation()
@@ -243,7 +247,7 @@ nonisolated extension EncryptedMediaStream {
     }
 
     @discardableResult
-    static func openFile(
+    package static func openFile(
         _ source: URL, to destination: URL, key: SymmetricKey, context: Data, plaintextLength: Int
     ) throws -> SHA256.Digest {
         let length = try ciphertextLength(for: plaintextLength)
@@ -258,9 +262,14 @@ nonisolated extension EncryptedMediaStream {
     }
 
     /// A single bounded ciphertext inside a container, starting at the current file position.
-    struct Entry {
-        let input: FileHandle
-        let byteCount: Int
+    package struct Entry {
+        package let input: FileHandle
+        package let byteCount: Int
+
+        package init(input: FileHandle, byteCount: Int) {
+            self.input = input
+            self.byteCount = byteCount
+        }
     }
 
     /// Read one entry of a larger authenticated container, leaving the input at the next entry.

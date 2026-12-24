@@ -2,17 +2,22 @@ import Foundation
 
 /// Only the installation which displayed or accepted the whole code has
 /// these bytes. Public attempt records survive removal of the private part.
-nonisolated struct TypedInvitationStore: Sendable {
+package nonisolated struct TypedInvitationStore: Sendable {
     private static let secret = "typed-secret1."
     private static let inbox = "typed-inbox1."
     private static let record = "typed-attempt1."
-    let store: EncryptionInvitationStore
+    package let store: EncryptionInvitationStore
+
+    package init(store: EncryptionInvitationStore) {
+        self.store = store
+    }
+
     private var attempts: EncryptionInvitationStore { .init(store.storage.typedInvitationAttempts) }
 
-    static func key(for id: UUID) -> String { secret + id.encryptionID }
+    package static func key(for id: UUID) -> String { secret + id.encryptionID }
     static func inboxKey(for id: UUID) -> String { inbox + id.encryptionID }
-    static func isBearer(_ key: String) -> Bool { key.hasPrefix(secret) || key.hasPrefix(inbox) }
-    static func isRecord(_ key: String) -> Bool { isBearer(key) || key.hasPrefix(record) }
+    package static func isBearer(_ key: String) -> Bool { key.hasPrefix(secret) || key.hasPrefix(inbox) }
+    package static func isRecord(_ key: String) -> Bool { isBearer(key) || key.hasPrefix(record) }
 
     private struct Inbox: Codable {
         let code: TypedInvitation.Code
@@ -21,7 +26,7 @@ nonisolated struct TypedInvitationStore: Sendable {
 
     private struct Lifetime: Decodable { let retireAt: Date }
 
-    static func expired(_ data: Data, key: String) throws -> Bool {
+    package static func expired(_ data: Data, key: String) throws -> Bool {
         if key.hasPrefix(inbox) { return try JSONDecoder().decode(Inbox.self, from: data).expiresAt <= .now }
         if key.hasPrefix(secret) {
             return try JSONDecoder().decode(TypedInvitation.self, from: data).binding.expiresAt <= .now
@@ -29,7 +34,7 @@ nonisolated struct TypedInvitationStore: Sendable {
         return try JSONDecoder().decode(Lifetime.self, from: data).retireAt <= .now
     }
 
-    func capture(_ code: TypedInvitation.Code) throws -> UUID {
+    package func capture(_ code: TypedInvitation.Code) throws -> UUID {
         try store.sweep()
         let keys = try store.storage.names(synchronized: false).filter(EncryptionInvitationStore.isBearer)
         guard keys.count < 16 else { throw ContentProtectionError.unverified }
@@ -39,7 +44,7 @@ nonisolated struct TypedInvitationStore: Sendable {
         return ref
     }
 
-    func incoming(_ reference: UUID) throws -> TypedInvitation.Code {
+    package func incoming(_ reference: UUID) throws -> TypedInvitation.Code {
         guard let data = try store.storage.read(Self.inbox + reference.encryptionID, synchronized: false) else {
             throw ContentProtectionError.missingKey
         }
@@ -49,7 +54,7 @@ nonisolated struct TypedInvitationStore: Sendable {
         return value.code
     }
 
-    func issue(_ binding: TypedInvitation.Binding, locator: String) throws -> TypedInvitation.Code {
+    package func issue(_ binding: TypedInvitation.Binding, locator: String) throws -> TypedInvitation.Code {
         guard binding.role == .inviter else { throw ContentProtectionError.wrongContext }
         if let existing = try read(binding.invite) {
             guard existing.binding == binding, existing.code.locator == locator else {
@@ -62,7 +67,7 @@ nonisolated struct TypedInvitationStore: Sendable {
         return code
     }
 
-    func stage(_ code: TypedInvitation.Code, binding: TypedInvitation.Binding) throws {
+    package func stage(_ code: TypedInvitation.Code, binding: TypedInvitation.Binding) throws {
         guard binding.role == .joiner else { throw ContentProtectionError.wrongContext }
         if let existing = try read(binding.invite) {
             guard existing.binding == binding, existing.code.display == code.display else {
@@ -84,7 +89,7 @@ nonisolated struct TypedInvitationStore: Sendable {
         try store.save(TypedInvitation(code: code, binding: binding), name: Self.key(for: binding.invite))
     }
 
-    func read(_ id: UUID) throws -> TypedInvitation? {
+    package func read(_ id: UUID) throws -> TypedInvitation? {
         guard let data = try store.storage.read(Self.key(for: id), synchronized: false) else { return nil }
         let result = try JSONDecoder().decode(TypedInvitation.self, from: data)
         guard result.binding.invite == id, result.binding.expiresAt > .now,
@@ -121,7 +126,7 @@ nonisolated struct TypedInvitationStore: Sendable {
         }
     }
 
-    func bind(_ invitation: TypedInvitation, context: Data, peer: Data? = nil, final: Bool = false) throws {
+    package func bind(_ invitation: TypedInvitation, context: Data, peer: Data? = nil, final: Bool = false) throws {
         let commitment = Bound(
             instance: invitation.instance, context: context, peerPacket: peer, retireAt: invitation.retireAt
         )
@@ -155,7 +160,9 @@ nonisolated struct TypedInvitationStore: Sendable {
 
     /// ECDSA signatures are randomized. Reserve the complete request before
     /// it can leave the phone so even a lost reply replays identical bytes.
-    func reserve(_ command: TypedInvitation.Message, invitation: TypedInvitation) throws -> TypedInvitation.Message {
+    package func reserve(
+        _ command: TypedInvitation.Message, invitation: TypedInvitation
+    ) throws -> TypedInvitation.Message {
         let key = record(invitation.code, command.step.rawValue)
         if let data = try store.storage.read(key, synchronized: false) {
             let previous = try JSONDecoder().decode(Sent.self, from: data)

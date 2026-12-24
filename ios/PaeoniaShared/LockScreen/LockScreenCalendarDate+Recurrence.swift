@@ -1,7 +1,7 @@
 import Foundation
 
 /// How often a countdown comes back. A countdown without one happens once.
-nonisolated enum CountdownRepeat: String, Codable, CaseIterable, Sendable {
+package nonisolated enum CountdownRepeat: String, Codable, CaseIterable, Sendable {
     case weekly
     case monthly
     case yearly
@@ -13,7 +13,7 @@ nonisolated extension LockScreenCalendarDate {
     /// Occurrence `index` of this day when it repeats. A month or a year later keeps the day,
     /// or cuts it to the last day of a shorter month. Each occurrence is counted from this day,
     /// so 31 January every month falls on 28 February and then 31 March again.
-    func occurrence(_ index: Int, repeating repeats: CountdownRepeat) -> Self {
+    package func occurrence(_ index: Int, repeating repeats: CountdownRepeat) -> Self {
         switch repeats {
         case .weekly: Self(dayNumber: dayNumber + 7 * index)
         case .monthly: adding(months: index)
@@ -23,7 +23,7 @@ nonisolated extension LockScreenCalendarDate {
 
     /// The first occurrence on or after `today`, and how many weeks, months or years after
     /// this day it is. A day still ahead is its own first occurrence, index 0.
-    func nextOccurrence(repeating repeats: CountdownRepeat, onOrAfter today: Self) -> (date: Self, index: Int) {
+    package func nextOccurrence(repeating repeats: CountdownRepeat, onOrAfter today: Self) -> (date: Self, index: Int) {
         guard self < today else { return (self, 0) }
         // The occurrence that falls in today's week, month or year. When it has passed, the one after it is next.
         let index = switch repeats {

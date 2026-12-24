@@ -2,12 +2,18 @@ import CryptoKit
 import Foundation
 
 /// The authenticated local route must still identify the same active relationship.
-nonisolated struct OfflineMembership: Equatable, Sendable {
-    let owner: UUID
-    let couple: UUID
-    let partner: UUID
+package nonisolated struct OfflineMembership: Equatable, Sendable {
+    package let owner: UUID
+    package let couple: UUID
+    package let partner: UUID
 
-    func matches(_ identity: EncryptionIdentity) -> Bool {
+    package init(owner: UUID, couple: UUID, partner: UUID) {
+        self.owner = owner
+        self.couple = couple
+        self.partner = partner
+    }
+
+    package func matches(_ identity: EncryptionIdentity) -> Bool {
         identity.userID == owner && identity.coupleID == couple && identity.partnerID == partner &&
             identity.epochID != nil
     }
@@ -15,9 +21,14 @@ nonisolated struct OfflineMembership: Equatable, Sendable {
 
 /// An offline read repeats certificate, pin and epoch checks without asking the
 /// coordinator to enroll, grant history, synchronize receipts or repair a directory.
-nonisolated struct OfflineEncryption: Sendable {
-    let session: EncryptionSession
-    let checkedAt: Date
+package nonisolated struct OfflineEncryption: Sendable {
+    package let session: EncryptionSession
+    package let checkedAt: Date
+
+    package init(session: EncryptionSession, checkedAt: Date) {
+        self.session = session
+        self.checkedAt = checkedAt
+    }
 
     private struct Snapshot: Codable {
         let owner: EncryptionPerson
@@ -33,7 +44,7 @@ nonisolated struct OfflineEncryption: Sendable {
         static func message(_ sealed: Data) -> String { "offline1." + sealed.base64EncodedString() }
     }
 
-    static func seal(_ result: EncryptionResolution, checkedAt: Date) throws -> Data {
+    package static func seal(_ result: EncryptionResolution, checkedAt: Date) throws -> Data {
         guard result.state.phase == .ready,
               let directory = result.verifiedDirectory, let partner = directory.partner,
               let session = result.session, let couple = directory.coupleID,
@@ -59,7 +70,7 @@ nonisolated struct OfflineEncryption: Sendable {
         return try JSONEncoder().encode(Record(sealed: sealed, signature: proof))
     }
 
-    static func open(
+    package static func open(
         _ bytes: Data, vault: EncryptionVault, membership: OfflineMembership, now: Date = .now
     ) throws -> Self {
         guard vault.user == membership.owner else { throw ContentProtectionError.wrongContext }

@@ -10,13 +10,13 @@ enum PaeoniaConvexConfigError: Error, Equatable {
 /// The deployment URL comes from the `PaeoniaConvexURL` Info.plist key. The auth
 /// layer installs the session token source with `setTokenProvider` at launch, so
 /// feature gateways never touch Clerk directly.
-nonisolated final class PaeoniaConvexClientProvider: Sendable {
-    static let shared = PaeoniaConvexClientProvider()
+package nonisolated final class PaeoniaConvexClientProvider: Sendable {
+    package static let shared = PaeoniaConvexClientProvider()
 
     private let tokenSource = TokenSource()
     private let clientResult: Result<PaeoniaConvexClient, Error>
 
-    init(bundle: Bundle = .main) {
+    package init(bundle: Bundle = .main) {
         let tokenSource = tokenSource
         clientResult = Result {
             PaeoniaConvexClient(deploymentURL: try Self.deploymentURL(in: bundle)) {
@@ -25,25 +25,25 @@ nonisolated final class PaeoniaConvexClientProvider: Sendable {
         }
     }
 
-    func client() throws -> PaeoniaConvexClient {
+    package func client() throws -> PaeoniaConvexClient {
         try clientResult.get()
     }
 
-    func setTokenProvider(_ provider: @escaping PaeoniaConvexClient.TokenProvider) {
+    package func setTokenProvider(_ provider: @escaping PaeoniaConvexClient.TokenProvider) {
         tokenSource.set(provider)
     }
 
     /// Installs a local check for "a user session exists". Without one,
     /// `isSignedIn()` falls back to asking the token provider for a token.
-    func setSignedInCheck(_ check: @escaping @Sendable () async -> Bool) {
+    package func setSignedInCheck(_ check: @escaping @Sendable () async -> Bool) {
         tokenSource.setSignedInCheck(check)
     }
 
-    func isSignedIn() async -> Bool {
+    package func isSignedIn() async -> Bool {
         await tokenSource.isSignedIn()
     }
 
-    static func deploymentURL(in bundle: Bundle) throws -> URL {
+    package static func deploymentURL(in bundle: Bundle) throws -> URL {
         guard
             let raw = bundle.object(forInfoDictionaryKey: "PaeoniaConvexURL") as? String,
             !raw.hasPrefix("$("),

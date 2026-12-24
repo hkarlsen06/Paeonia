@@ -8,12 +8,12 @@ import Foundation
 /// together. Lengths count Unicode code points (`unicodeScalars`), not the
 /// characters a person sees, so a family emoji made of three people joined by
 /// two joiners counts as 5.
-nonisolated enum GameText {
-    static let maxTitleLength = 40
+package nonisolated enum GameText {
+    package static let maxTitleLength = 40
 
     /// Trims the text and turns every run of whitespace, line breaks included,
     /// into one space.
-    static func collapseWhitespace(_ text: String) -> String {
+    package static func collapseWhitespace(_ text: String) -> String {
         text.unicodeScalars
             .split(whereSeparator: { isWhitespace($0) })
             .map { String($0) }
@@ -21,12 +21,12 @@ nonisolated enum GameText {
     }
 
     /// The length that counts against a limit: code points of the collapsed text.
-    static func length(_ text: String) -> Int {
+    package static func length(_ text: String) -> Int {
         collapseWhitespace(text).unicodeScalars.count
     }
 
     /// The name to send, or nil when it is empty or longer than 40 code points.
-    static func title(_ draft: String) -> String? {
+    package static func title(_ draft: String) -> String? {
         let title = collapseWhitespace(draft)
         guard !title.isEmpty, title.unicodeScalars.count <= maxTitleLength else {
             return nil
@@ -35,7 +35,7 @@ nonisolated enum GameText {
     }
 
     /// The same set as `\s` in JavaScript, which the server uses.
-    static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+    package static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
             true

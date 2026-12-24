@@ -15,7 +15,7 @@ nonisolated extension SecretGameProtection {
         "spot_latitude", "spot_longitude", "place_name", "place_city", "place_country_code", "taken_on"
     ]
 
-    static func guessMySpot(path: String, _ raw: Any, _ encryption: PaeoniaEncryption) throws -> Any {
+    package static func guessMySpot(path: String, _ raw: Any, _ encryption: PaeoniaEncryption) throws -> Any {
         switch path {
         case "guessMySpot:get_guess_my_spot":
             var state = try row(raw)
@@ -124,7 +124,7 @@ nonisolated extension SecretGameProtection {
 
     /// Opens a round into the plain fields the game screens read. `score_pending` marks a guessed round the
     /// server has not scored yet, so the gateway reports the distance this phone can now measure.
-    static func round(_ raw: Any?, _ encryption: PaeoniaEncryption, receipt: Bool = false) throws -> Any {
+    package static func round(_ raw: Any?, _ encryption: PaeoniaEncryption, receipt: Bool = false) throws -> Any {
         guard let raw, !(raw is NSNull) else { return NSNull() }
         var round = try row(raw)
         let (me, partner) = try members(encryption)

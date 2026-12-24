@@ -3,7 +3,7 @@ import Foundation
 
 /// Storage is partitioned by account and deployment. Items are immutable. Distinct
 /// generations must coexist while installing an update or restoring a backup.
-nonisolated protocol EncryptionStorage: Sendable {
+package nonisolated protocol EncryptionStorage: Sendable {
     /// One non-secret attempt marker must span sign-ins on the same installation.
     var typedInvitationAttempts: any EncryptionStorage { get }
     func read(_ name: String, synchronized: Bool) throws -> Data?
@@ -13,12 +13,17 @@ nonisolated protocol EncryptionStorage: Sendable {
 
 nonisolated extension EncryptionStorage {
     // Single-owner clients keep all local markers in their existing store.
-    var typedInvitationAttempts: any EncryptionStorage { self }
+    package var typedInvitationAttempts: any EncryptionStorage { self }
 }
 
-nonisolated struct EncryptionVault: Sendable {
-    let user: UUID
-    let storage: any EncryptionStorage
+package nonisolated struct EncryptionVault: Sendable {
+    package let user: UUID
+    package let storage: any EncryptionStorage
+
+    package init(user: UUID, storage: any EncryptionStorage) {
+        self.user = user
+        self.storage = storage
+    }
 
     /// The device-only item is committed before the first network attempt.
     /// It holds the recovery secret for generation one on the creating phone.
@@ -58,7 +63,7 @@ nonisolated struct EncryptionVault: Sendable {
             record.creation.account.signature == account.signature
     }
 
-    func item(_ key: String, sync: Bool = false) throws -> Data? {
+    package func item(_ key: String, sync: Bool = false) throws -> Data? {
         try storage.read(key, synchronized: sync)
     }
 
@@ -71,13 +76,13 @@ nonisolated struct EncryptionVault: Sendable {
         guard try item(name, sync: sync) == data else { throw ContentProtectionError.missingKey }
     }
 
-    func installation(for archive: UUID) throws -> InstallationKeys? {
+    package func installation(for archive: UUID) throws -> InstallationKeys? {
         try item("device." + archive.encryptionID).map { try JSONDecoder().decode(InstallationKeys.self, from: $0) }
     }
 
     /// A local presentation preference. A new installation gets its own
     /// choice, and a later explicit save is always allowed.
-    func deferCloudRecovery(for device: UUID) throws {
+    package func deferCloudRecovery(for device: UUID) throws {
         try put(Data([1]), at: "later." + device.encryptionID)
     }
 
@@ -99,13 +104,13 @@ nonisolated struct EncryptionVault: Sendable {
         return .init(rawValue: label)
     }
 
-    func install(_ keys: InstallationKeys, for archive: UUID) throws {
+    package func install(_ keys: InstallationKeys, for archive: UUID) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         try put(encoder.encode(keys), at: "device." + archive.encryptionID)
     }
 
-    func secret(for archive: UUID, synchronized: Bool) throws -> SymmetricKey? {
+    package func secret(for archive: UUID, synchronized: Bool) throws -> SymmetricKey? {
         if !synchronized, let record = try setup(), record.creation.account.archiveID == archive {
             return SymmetricKey(data: record.secret)
         }
@@ -114,14 +119,14 @@ nonisolated struct EncryptionVault: Sendable {
         return SymmetricKey(data: bytes)
     }
 
-    func save(_ secret: SymmetricKey, for archive: UUID, synchronized: Bool) throws {
+    package func save(_ secret: SymmetricKey, for archive: UUID, synchronized: Bool) throws {
         guard secret.bitCount == 256 else { throw ContentProtectionError.malformed }
         try put(secret.encryptionBytes, at: "secret." + archive.encryptionID, sync: synchronized)
     }
 
     /// Local and iCloud pins are append-only so a late write from a stale
     /// device cannot overwrite a newer pin or a separation tombstone.
-    func pins() throws -> [EncryptionPin] {
+    package func pins() throws -> [EncryptionPin] {
         var result: [EncryptionPin] = []
         for sync in [false, true] {
             for name in try storage.names(synchronized: sync) where name.hasPrefix("pin.") {
@@ -140,7 +145,7 @@ nonisolated struct EncryptionVault: Sendable {
         }
     }
 
-    func record(_ pin: EncryptionPin, synchronize: Bool) throws {
+    package func record(_ pin: EncryptionPin, synchronize: Bool) throws {
         guard pin.user == user else { throw ContentProtectionError.wrongContext }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -156,7 +161,7 @@ nonisolated extension EncryptionPin {
             .joined(separator: ".")
     }
 
-    func retired() -> EncryptionPin {
+    package func retired() -> EncryptionPin {
         var value = self
         value.ended = true
         return value

@@ -7,23 +7,48 @@ import Foundation
 
 /// An idea from the couple's list, such as "a grandma". Ids are text such as
 /// `head-grandma`, not UUIDs, because the lists are written by hand.
-nonisolated struct RemoteExquisiteCorpseIdea: Codable, Equatable, Identifiable, Sendable {
-    let id: String
-    let text: String
+package nonisolated struct RemoteExquisiteCorpseIdea: Codable, Equatable, Identifiable, Sendable {
+    package let id: String
+    package let text: String
+
+    package init(id: String, text: String) {
+        self.id = id
+        self.text = text
+    }
 }
 
-nonisolated struct RemoteExquisiteCorpsePart: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let partIndex: Int
-    let drawerUserID: UUID
-    let createdAt: Date
-    let stripMediaAssetID: UUID?
+package nonisolated struct RemoteExquisiteCorpsePart: Codable, Equatable, Identifiable, Sendable {
+    package let id: UUID
+    package let partIndex: Int
+    package let drawerUserID: UUID
+    package let createdAt: Date
+    package let stripMediaAssetID: UUID?
     /// Nil until the figure is finished, unless this person drew the part.
-    let drawingMediaAssetID: UUID?
+    package let drawingMediaAssetID: UUID?
     /// Full authored text is absent until the whole figure is finished. Never use it for a fold strip.
-    var drawingAccessibilityText: String?
+    package var drawingAccessibilityText: String?
     /// Hidden from the partner until the figure is finished.
-    let idea: RemoteExquisiteCorpseIdea?
+    package let idea: RemoteExquisiteCorpseIdea?
+
+    package init(
+        id: UUID,
+        partIndex: Int,
+        drawerUserID: UUID,
+        createdAt: Date,
+        stripMediaAssetID: UUID?,
+        drawingMediaAssetID: UUID?,
+        drawingAccessibilityText: String? = nil,
+        idea: RemoteExquisiteCorpseIdea?
+    ) {
+        self.id = id
+        self.partIndex = partIndex
+        self.drawerUserID = drawerUserID
+        self.createdAt = createdAt
+        self.stripMediaAssetID = stripMediaAssetID
+        self.drawingMediaAssetID = drawingMediaAssetID
+        self.drawingAccessibilityText = drawingAccessibilityText
+        self.idea = idea
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -38,25 +63,45 @@ nonisolated struct RemoteExquisiteCorpsePart: Codable, Equatable, Identifiable, 
 }
 
 nonisolated extension RemoteExquisiteCorpsePart {
-    var kind: ExquisiteCorpsePartKind? {
+    package var kind: ExquisiteCorpsePartKind? {
         ExquisiteCorpsePartKind(rawValue: partIndex)
     }
 }
 
-nonisolated struct RemoteExquisiteCorpseFigure: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
+package nonisolated struct RemoteExquisiteCorpseFigure: Codable, Equatable, Identifiable, Sendable {
+    package let id: UUID
     /// Counts up from 1 for the couple.
-    let number: Int
-    let starterUserID: UUID
-    let createdAt: Date
-    let finishedAt: Date?
+    package let number: Int
+    package let starterUserID: UUID
+    package let createdAt: Date
+    package let finishedAt: Date?
     /// Given by the partner who drew the feet when they move past the reveal. Nil
     /// until then.
-    var name: String?
+    package var name: String?
     /// When this person moved past the reveal. The partner's is never sent.
-    let myRevealSeenAt: Date?
+    package let myRevealSeenAt: Date?
     /// By part index. Only the parts this person may see.
-    var parts: [RemoteExquisiteCorpsePart]
+    package var parts: [RemoteExquisiteCorpsePart]
+
+    package init(
+        id: UUID,
+        number: Int,
+        starterUserID: UUID,
+        createdAt: Date,
+        finishedAt: Date?,
+        name: String? = nil,
+        myRevealSeenAt: Date?,
+        parts: [RemoteExquisiteCorpsePart]
+    ) {
+        self.id = id
+        self.number = number
+        self.starterUserID = starterUserID
+        self.createdAt = createdAt
+        self.finishedAt = finishedAt
+        self.name = name
+        self.myRevealSeenAt = myRevealSeenAt
+        self.parts = parts
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -71,16 +116,16 @@ nonisolated struct RemoteExquisiteCorpseFigure: Codable, Equatable, Identifiable
 }
 
 nonisolated extension RemoteExquisiteCorpseFigure {
-    var isFinished: Bool {
+    package var isFinished: Bool {
         finishedAt != nil
     }
 
-    func part(at index: Int) -> RemoteExquisiteCorpsePart? {
+    package func part(at index: Int) -> RemoteExquisiteCorpsePart? {
         parts.first { $0.partIndex == index }
     }
 
     /// Who names the creature, or its name once it has one.
-    func naming(for userID: UUID?) -> ExquisiteCorpseNaming {
+    package func naming(for userID: UUID?) -> ExquisiteCorpseNaming {
         if let name { return .named(name) }
         return startsNextFigure(userID) ? .mine : .partners
     }
@@ -88,43 +133,67 @@ nonisolated extension RemoteExquisiteCorpseFigure {
 
 /// Whether a finished creature has its name, and who gives it one. The partner
 /// who drew the feet names it before they draw the next head.
-nonisolated enum ExquisiteCorpseNaming: Equatable, Sendable {
+package nonisolated enum ExquisiteCorpseNaming: Equatable, Sendable {
     case named(String)
     /// This person drew the feet, so they name it before they move on.
     case mine
     /// The partner drew the feet and names it.
     case partners
 
-    var name: String? {
+    package var name: String? {
         if case let .named(name) = self { name } else { nil }
     }
 
     /// The name to send with the reveal seen mark: the typed name when this
     /// person names the creature, else nil.
-    func nameToSend(draft: String) -> String? {
+    package func nameToSend(draft: String) -> String? {
         self == .mine ? GameText.title(draft) : nil
     }
 
     /// Continue works, because the creature needs no name from this person or
     /// they have typed one of 1 to 40 characters.
-    func allowsContinue(draft: String) -> Bool {
+    package func allowsContinue(draft: String) -> Bool {
         self != .mine || nameToSend(draft: draft) != nil
     }
 }
 
-nonisolated struct RemoteExquisiteCorpseGame: Codable, Equatable, Sendable {
-    let id: UUID
-    let turnUserID: UUID
-    let turnStartedAt: Date
+package nonisolated struct RemoteExquisiteCorpseGame: Codable, Equatable, Sendable {
+    package let id: UUID
+    package let turnUserID: UUID
+    package let turnStartedAt: Date
     /// The figure in progress. Nil between figures, when the next head starts a new one.
-    let figureID: UUID?
+    package let figureID: UUID?
     /// Of the figure in progress, or of the next one when `figureID` is nil.
-    let figureNumber: Int
-    let partIndex: Int
-    let figuresFinished: Int
-    let version: Int
-    let createdAt: Date
-    let updatedAt: Date
+    package let figureNumber: Int
+    package let partIndex: Int
+    package let figuresFinished: Int
+    package let version: Int
+    package let createdAt: Date
+    package let updatedAt: Date
+
+    package init(
+        id: UUID,
+        turnUserID: UUID,
+        turnStartedAt: Date,
+        figureID: UUID?,
+        figureNumber: Int,
+        partIndex: Int,
+        figuresFinished: Int,
+        version: Int,
+        createdAt: Date,
+        updatedAt: Date
+    ) {
+        self.id = id
+        self.turnUserID = turnUserID
+        self.turnStartedAt = turnStartedAt
+        self.figureID = figureID
+        self.figureNumber = figureNumber
+        self.partIndex = partIndex
+        self.figuresFinished = figuresFinished
+        self.version = version
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -141,19 +210,39 @@ nonisolated struct RemoteExquisiteCorpseGame: Codable, Equatable, Sendable {
 }
 
 /// `exquisiteCorpse:get_exquisite_corpse`: everything the game screens show.
-nonisolated struct RemoteExquisiteCorpseState: Codable, Equatable, Sendable {
-    let userID: UUID
-    let partnerUserID: UUID?
-    let coupleID: UUID
+package nonisolated struct RemoteExquisiteCorpseState: Codable, Equatable, Sendable {
+    package let userID: UUID
+    package let partnerUserID: UUID?
+    package let coupleID: UUID
     /// The server's data epoch (`PAEONIA_DATA_EPOCH`). It changes only after a backup
     /// restore or a hand edit of the games, and then the server's copy wins.
-    let dataEpoch: String
-    let game: RemoteExquisiteCorpseGame?
-    var currentFigure: RemoteExquisiteCorpseFigure?
+    package let dataEpoch: String
+    package let game: RemoteExquisiteCorpseGame?
+    package var currentFigure: RemoteExquisiteCorpseFigure?
     /// Finished figures, newest first, at most 10.
-    var recentFigures: [RemoteExquisiteCorpseFigure]
+    package var recentFigures: [RemoteExquisiteCorpseFigure]
     /// The deck for the part this person draws next. Empty when it is not their turn.
-    let ideas: [RemoteExquisiteCorpseIdea]
+    package let ideas: [RemoteExquisiteCorpseIdea]
+
+    package init(
+        userID: UUID,
+        partnerUserID: UUID?,
+        coupleID: UUID,
+        dataEpoch: String,
+        game: RemoteExquisiteCorpseGame?,
+        currentFigure: RemoteExquisiteCorpseFigure? = nil,
+        recentFigures: [RemoteExquisiteCorpseFigure],
+        ideas: [RemoteExquisiteCorpseIdea]
+    ) {
+        self.userID = userID
+        self.partnerUserID = partnerUserID
+        self.coupleID = coupleID
+        self.dataEpoch = dataEpoch
+        self.game = game
+        self.currentFigure = currentFigure
+        self.recentFigures = recentFigures
+        self.ideas = ideas
+    }
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -168,11 +257,16 @@ nonisolated struct RemoteExquisiteCorpseState: Codable, Equatable, Sendable {
 }
 
 /// `exquisiteCorpse:get_exquisite_corpse_history`: one page of "Our creatures".
-nonisolated struct RemoteExquisiteCorpseHistoryPage: Codable, Equatable, Sendable {
+package nonisolated struct RemoteExquisiteCorpseHistoryPage: Codable, Equatable, Sendable {
     /// Finished figures, newest first, with every part.
-    let figures: [RemoteExquisiteCorpseFigure]
+    package let figures: [RemoteExquisiteCorpseFigure]
     /// Ask for this figure number as `before` to get the next page. Nil on the last page.
-    let nextBeforeFigureNumber: Int?
+    package let nextBeforeFigureNumber: Int?
+
+    package init(figures: [RemoteExquisiteCorpseFigure], nextBeforeFigureNumber: Int?) {
+        self.figures = figures
+        self.nextBeforeFigureNumber = nextBeforeFigureNumber
+    }
 
     enum CodingKeys: String, CodingKey {
         case figures
@@ -181,12 +275,20 @@ nonisolated struct RemoteExquisiteCorpseHistoryPage: Codable, Equatable, Sendabl
 }
 
 /// `exquisiteCorpse:submit_exquisite_corpse_part`.
-nonisolated struct RemoteExquisiteCorpseSubmitPartResult: Decodable, Equatable, Sendable {
-    let figureID: UUID
-    let partID: UUID
-    let partIndex: Int
-    let figureFinished: Bool
-    let createdAt: Date
+package nonisolated struct RemoteExquisiteCorpseSubmitPartResult: Decodable, Equatable, Sendable {
+    package let figureID: UUID
+    package let partID: UUID
+    package let partIndex: Int
+    package let figureFinished: Bool
+    package let createdAt: Date
+
+    package init(figureID: UUID, partID: UUID, partIndex: Int, figureFinished: Bool, createdAt: Date) {
+        self.figureID = figureID
+        self.partID = partID
+        self.partIndex = partIndex
+        self.figureFinished = figureFinished
+        self.createdAt = createdAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case figureID = "figure_id"
@@ -198,10 +300,15 @@ nonisolated struct RemoteExquisiteCorpseSubmitPartResult: Decodable, Equatable, 
 }
 
 /// `exquisiteCorpse:ensure_exquisite_corpse_game`.
-nonisolated struct RemoteExquisiteCorpseEnsureResult: Decodable, Equatable, Sendable {
-    let gameID: UUID
+package nonisolated struct RemoteExquisiteCorpseEnsureResult: Decodable, Equatable, Sendable {
+    package let gameID: UUID
     /// False when the couple's game already existed.
-    let created: Bool
+    package let created: Bool
+
+    package init(gameID: UUID, created: Bool) {
+        self.gameID = gameID
+        self.created = created
+    }
 
     enum CodingKeys: String, CodingKey {
         case gameID = "game_id"
@@ -210,12 +317,18 @@ nonisolated struct RemoteExquisiteCorpseEnsureResult: Decodable, Equatable, Send
 }
 
 /// `exquisiteCorpse:mark_exquisite_corpse_reveal_seen`.
-nonisolated struct RemoteExquisiteCorpseRevealSeenResult: Decodable, Equatable, Sendable {
-    let figureID: UUID
+package nonisolated struct RemoteExquisiteCorpseRevealSeenResult: Decodable, Equatable, Sendable {
+    package let figureID: UUID
     /// The first time this person moved past the reveal, also on a repeat call.
-    let revealSeenAt: Date
+    package let revealSeenAt: Date
     /// The creature's name. The first name stays, also when a retry sent another.
-    var name: String?
+    package var name: String?
+
+    package init(figureID: UUID, revealSeenAt: Date, name: String? = nil) {
+        self.figureID = figureID
+        self.revealSeenAt = revealSeenAt
+        self.name = name
+    }
 
     enum CodingKeys: String, CodingKey {
         case figureID = "figure_id"

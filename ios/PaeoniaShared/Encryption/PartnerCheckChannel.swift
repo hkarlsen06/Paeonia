@@ -3,7 +3,7 @@ import Foundation
 
 /// The only messages a partner can send to the check screen. Opening the
 /// matching page cannot stand in for a scan, a comparison or a confirmation.
-nonisolated enum PartnerCheckChoice: UInt8, CaseIterable, Sendable {
+package nonisolated enum PartnerCheckChoice: UInt8, CaseIterable, Sendable {
     case scan = 1, show, listen, read
 
     var complement: Self {
@@ -19,22 +19,22 @@ nonisolated enum PartnerCheckChoice: UInt8, CaseIterable, Sendable {
 /// A passive observer need not know which method the couple chose. At this
 /// point the directory may still be lying about the other account. Never
 /// use this channel for content, camera activation, or evidence of identity.
-nonisolated struct PartnerCheckChannel: Equatable, Sendable {
-    typealias Scope = EncryptionAccessState.VerificationScope
-    let verification: Scope
-    let scope: String
+package nonisolated struct PartnerCheckChannel: Equatable, Sendable {
+    package typealias Scope = EncryptionAccessState.VerificationScope
+    package let verification: Scope
+    package let scope: String
 
-    init(scope: Scope, proposal: String?, settings: Bool) {
+    package init(scope: Scope, proposal: String?, settings: Bool) {
         verification = scope
         let context = scope.scanContext(showingHere: scope.scansByDefault, proposal: proposal)
         self.scope = ("guide1." + (settings ? "repeat." : "pair.") + context).transcriptHash
     }
 
-    struct Key: Sendable {
-        let scope: Scope
+    package struct Key: Sendable {
+        package let scope: Scope
         fileprivate let secret: SymmetricKey
 
-        init(pair: VerifiedPair, archive: PersonalArchive) throws {
+        package init(pair: VerifiedPair, archive: PersonalArchive) throws {
             guard pair.own.transcript == archive.account.transcript else { throw ContentProtectionError.wrongContext }
             scope = Scope(pair)
             let context = scope.scanContext(showingHere: scope.scansByDefault, proposal: nil)
@@ -46,36 +46,51 @@ nonisolated struct PartnerCheckChannel: Equatable, Sendable {
         }
     }
 
-    struct State: Codable, Sendable { let choice: Choice? }
+    package struct State: Codable, Sendable {
+        package let choice: Choice?
 
-    struct Choice: Codable, Sendable {
-        @EncryptionID var id: UUID
-        @EncryptionID var deviceID: UUID
-        let sealed: Data
+        package init(choice: Choice?) {
+            self.choice = choice
+        }
+    }
+
+    package struct Choice: Codable, Sendable {
+        @EncryptionID package var id: UUID
+        @EncryptionID package var deviceID: UUID
+        package let sealed: Data
+
+        package init(id: UUID, deviceID: UUID, sealed: Data) {
+            _id = EncryptionID(wrappedValue: id)
+            _deviceID = EncryptionID(wrappedValue: deviceID)
+            self.sealed = sealed
+        }
+
         enum CodingKeys: String, CodingKey { case id, deviceID = "device_id", sealed }
     }
 
-    struct Command: Encodable, Sendable {
-        @EncryptionID var coupleID: UUID
-        let scope: String
-        @EncryptionID var id: UUID
-        @EncryptionID var deviceID: UUID
-        let sealed: Data?
-        var signature: Data
+    package struct Command: Encodable, Sendable {
+        @EncryptionID package var coupleID: UUID
+        package let scope: String
+        @EncryptionID package var id: UUID
+        @EncryptionID package var deviceID: UUID
+        package let sealed: Data?
+        package var signature: Data
 
         enum CodingKeys: String, CodingKey {
             case coupleID = "couple_id", scope, id, deviceID = "device_id", sealed, signature
         }
 
-        var choice: Choice? { sealed.map { Choice(id: id, deviceID: deviceID, sealed: $0) } }
+        package var choice: Choice? { sealed.map { Choice(id: id, deviceID: deviceID, sealed: $0) } }
 
-        var transcript: String {
+        package var transcript: String {
             ["partner-check1", coupleID.encryptionID, scope, id.encryptionID, deviceID.encryptionID,
              sealed?.base64EncodedString() ?? "-"].joined(separator: ".")
         }
     }
 
-    func command(for method: PartnerCheckChoice, session: EncryptionSession, now: Date = .now) throws -> Command {
+    package func command(
+        for method: PartnerCheckChoice, session: EncryptionSession, now: Date = .now
+    ) throws -> Command {
         var bytes = UUID().uuid
         let seconds = UInt32(clamping: Int(now.timeIntervalSince1970)).bigEndian
         withUnsafeMutableBytes(of: &bytes) { $0.storeBytes(of: seconds, as: UInt32.self) }
@@ -86,12 +101,12 @@ nonisolated struct PartnerCheckChannel: Equatable, Sendable {
         return try signed(session, id, sealed)
     }
 
-    func dismiss(_ id: UUID, session: EncryptionSession) throws -> Command {
+    package func dismiss(_ id: UUID, session: EncryptionSession) throws -> Command {
         _ = try key(session)
         return try signed(session, id, nil)
     }
 
-    func received(_ packet: Choice, session: EncryptionSession, now: Date = .now) throws -> PartnerCheckChoice {
+    package func received(_ packet: Choice, session: EncryptionSession, now: Date = .now) throws -> PartnerCheckChoice {
         let issued = withUnsafeBytes(of: packet.id.uuid) { $0.loadUnaligned(as: UInt32.self).bigEndian }
         // The service keeps a choice for ten minutes. Allow for delivery and clock skew.
         guard (-120...630).contains(now.timeIntervalSince1970 - Double(issued)), packet.sealed.count == 29,

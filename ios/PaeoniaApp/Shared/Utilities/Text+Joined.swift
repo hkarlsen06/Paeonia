@@ -9,7 +9,7 @@ extension Text {
     /// Joins texts through string interpolation, which keeps each piece's style
     /// and tag. Text addition (`+`) is deprecated. Joins in groups of at most
     /// `piecesPerJoin`, then joins the groups the same way.
-    static func joined(_ texts: [Text]) -> Text {
+    package static func joined(_ texts: [Text]) -> Text {
         guard texts.count > piecesPerJoin else { return interpolated(texts) }
         let groups = stride(from: 0, to: texts.count, by: piecesPerJoin).map { start in
             interpolated(Array(texts[start..<min(start + piecesPerJoin, texts.count)]))

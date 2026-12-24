@@ -2,18 +2,18 @@ import Foundation
 
 /// Carry the owner's identity across the HTTP token await. These two fields are local
 /// inputs to the verifier, removed before the request leaves this phone.
-nonisolated struct LocationWrite<Body: Encodable & Sendable>: Encodable, Sendable {
-    let body: Body
-    let ownerID: UUID?
-    let coupleID: UUID?
+package nonisolated struct LocationWrite<Body: Encodable & Sendable>: Encodable, Sendable {
+    package let body: Body
+    package let ownerID: UUID?
+    package let coupleID: UUID?
 
-    init(_ body: Body, ownerID: UUID?, coupleID: UUID?) {
+    package init(_ body: Body, ownerID: UUID?, coupleID: UUID?) {
         self.body = body
         self.ownerID = ownerID
         self.coupleID = coupleID
     }
 
-    init(_ body: Body, identity: EncryptionIdentity?) {
+    package init(_ body: Body, identity: EncryptionIdentity?) {
         self.init(body, ownerID: identity?.userID, coupleID: identity?.coupleID)
     }
 
@@ -22,7 +22,7 @@ nonisolated struct LocationWrite<Body: Encodable & Sendable>: Encodable, Sendabl
         case coupleID = "p_expected_couple_id"
     }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         try body.encode(to: encoder)
         guard let ownerID else { return }
         var fields = encoder.container(keyedBy: CodingKeys.self)
@@ -32,7 +32,9 @@ nonisolated struct LocationWrite<Body: Encodable & Sendable>: Encodable, Sendabl
 }
 
 nonisolated extension LocationProtection {
-    static func expectedIdentity(_ args: inout Row, _ encryption: PaeoniaEncryption) throws -> EncryptionIdentity {
+    package static func expectedIdentity(
+        _ args: inout Row, _ encryption: PaeoniaEncryption
+    ) throws -> EncryptionIdentity {
         let me = try encryption.requireIdentity()
         guard try id(args.removeValue(forKey: "p_expected_owner_id")) == me.userID,
               try id(args.removeValue(forKey: "p_expected_couple_id")) == me.coupleID else {

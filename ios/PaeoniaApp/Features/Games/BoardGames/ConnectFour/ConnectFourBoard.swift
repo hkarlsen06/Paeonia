@@ -1,18 +1,18 @@
 /// Connect Four on a 7 by 6 grid. A move is a column, 0 to 6 from the left.
 /// `cells` are numbered `row * 7 + column`, and row 0 is the top row.
-nonisolated struct ConnectFourBoard: BoardGameRules {
-    static let columns = 7
-    static let rows = 6
-    static let moveLimit = columns
-    static let initial = ConnectFourBoard(
+package nonisolated struct ConnectFourBoard: BoardGameRules {
+    package static let columns = 7
+    package static let rows = 6
+    package static let moveLimit = columns
+    package static let initial = ConnectFourBoard(
         cells: Array(repeating: nil, count: columns * rows),
         next: .one,
         outcome: nil
     )
 
-    private(set) var cells: [BoardPlayer?]
-    private(set) var next: BoardPlayer
-    private(set) var outcome: BoardOutcome?
+    package private(set) var cells: [BoardPlayer?]
+    package private(set) var next: BoardPlayer
+    package private(set) var outcome: BoardOutcome?
 
     private init(cells: [BoardPlayer?], next: BoardPlayer, outcome: BoardOutcome?) {
         self.cells = cells
@@ -21,18 +21,18 @@ nonisolated struct ConnectFourBoard: BoardGameRules {
     }
 
     /// How many discs are on the board.
-    var discCount: Int {
+    package var discCount: Int {
         cells.count { $0 != nil }
     }
 
     /// The row a disc dropped in `column` lands in, or nil when the column is
     /// full or does not exist.
-    func landingRow(column: Int) -> Int? {
+    package func landingRow(column: Int) -> Int? {
         guard (0..<Self.columns).contains(column) else { return nil }
         return (0..<Self.rows).last { cells[$0 * Self.columns + column] == nil }
     }
 
-    func applying(_ move: Int) -> ConnectFourBoard? {
+    package func applying(_ move: Int) -> ConnectFourBoard? {
         guard outcome == nil, let row = landingRow(column: move) else { return nil }
         var board = self
         let index = row * Self.columns + move

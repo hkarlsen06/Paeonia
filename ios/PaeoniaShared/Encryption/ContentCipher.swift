@@ -3,12 +3,12 @@ import Foundation
 
 /// The clear header authenticates the field as well as the row. Every encrypted value
 /// has its own key. Removing shared history therefore leaves the author's copy readable.
-nonisolated struct ContentCipher: Sendable {
-    let header: SealedContentHeader
+package nonisolated struct ContentCipher: Sendable {
+    package let header: SealedContentHeader
     let ownerWrap: Data
     let sharedWrap: Data?
-    let payload: Data
-    let signature: Data
+    package let payload: Data
+    package let signature: Data
     private let signedBytes: Data
 
     private static let maximumBytes = 16 * 1_024 * 1_024
@@ -29,11 +29,11 @@ nonisolated struct ContentCipher: Sendable {
     }
 
     /// Select a decoder only. Access requires verification of the whole envelope.
-    static func inspect(_ wire: String) throws -> SealedContentHeader {
+    package static func inspect(_ wire: String) throws -> SealedContentHeader {
         try SealedContentHeader(fields: prefix(wire).fields)
     }
 
-    init(_ wire: String) throws {
+    package init(_ wire: String) throws {
         let (fields, start) = try Self.prefix(wire)
         header = try SealedContentHeader(fields: fields)
         ownerWrap = try Data(strictBase64: String(fields[10]), count: 60)
@@ -53,7 +53,9 @@ nonisolated struct ContentCipher: Sendable {
         signedBytes = Data(bytes[..<end])
     }
 
-    static func seal(_ data: Data, header: SealedContentHeader, using keys: EncryptionSession) throws -> String {
+    package static func seal(
+        _ data: Data, header: SealedContentHeader, using keys: EncryptionSession
+    ) throws -> String {
         let key = SymmetricKey(size: .bits256)
         let context = header.encoded
         let owner = try encrypted(key.encryptionBytes, key: keys.archiveKey, aad: context + ".owner")
@@ -70,7 +72,7 @@ nonisolated struct ContentCipher: Sendable {
     }
 
     /// The network and live decoders never use an archive from an ended relationship.
-    func open(using keys: EncryptionSession) throws -> Data {
+    package func open(using keys: EncryptionSession) throws -> Data {
         if let couple = header.couple, couple != keys.identity.coupleID { throw ContentProtectionError.wrongContext }
         try verify(using: keys)
         if let own = authorArchive(in: keys) {
@@ -84,7 +86,7 @@ nonisolated struct ContentCipher: Sendable {
 
     /// Author exports survive separation. Partner assistance restores only
     /// shared items within the verified couple, never the lost author key.
-    func openForExport(using keys: EncryptionSession, requester: UUID) throws -> Data {
+    package func openForExport(using keys: EncryptionSession, requester: UUID) throws -> Data {
         guard keys.identity.userID == requester, header.author == requester || header.binding.audience == .shared else {
             throw ContentProtectionError.wrongContext
         }
@@ -103,7 +105,7 @@ nonisolated struct ContentCipher: Sendable {
         header.author == keys.identity.userID ? keys.archives[header.archive] : nil
     }
 
-    func delivered(using keys: EncryptionSession) throws -> Data {
+    package func delivered(using keys: EncryptionSession) throws -> Data {
         try verify(using: keys)
         return try openSharedWrap(using: keys)
     }
@@ -123,7 +125,7 @@ nonisolated struct ContentCipher: Sendable {
         return try decrypted(payload, key: SymmetricKey(data: key), aad: context + ".body")
     }
 
-    func verify(using keys: EncryptionSession) throws {
+    package func verify(using keys: EncryptionSession) throws {
         guard let signer = keys.signers[header.device] else { throw ContentProtectionError.unverified }
         guard signer.author == header.author, signer.archive == header.archive else {
             throw ContentProtectionError.wrongContext

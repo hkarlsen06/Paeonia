@@ -1,7 +1,7 @@
 import Foundation
 
 /// The first rule a typed word breaks. The server checks the same rules again.
-nonisolated enum MindMeldWordIssue: Equatable, Sendable {
+package nonisolated enum MindMeldWordIssue: Equatable, Sendable {
     case tooLong
     case tooManyWords
     case noLetters
@@ -16,12 +16,12 @@ nonisolated enum MindMeldWordIssue: Equatable, Sendable {
 /// words compare. `matchKey`, `stemKey` and `outcome` must give the same
 /// results as `backend/convex/lib/mindMeld.ts`. Shared, because
 /// `WordGameProtection` seals and tags words before they leave the phone.
-nonisolated enum MindMeldWord {
-    static let maxLength = 30
-    static let maxWords = 3
+package nonisolated enum MindMeldWord {
+    package static let maxLength = 30
+    package static let maxWords = 3
 
     /// The word trimmed, with single spaces between words and the typed case kept.
-    static func normalized(_ text: String) -> String {
+    package static func normalized(_ text: String) -> String {
         text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
@@ -29,7 +29,7 @@ nonisolated enum MindMeldWord {
     /// also gives nil, and the caller does not let it lock in.
     /// `used` maps the match key of each word said in this game's revealed
     /// rounds to that word as it was said (`RemoteMindMeldGame.usedWords`).
-    static func validate(_ text: String, used: [String: String]) -> MindMeldWordIssue? {
+    package static func validate(_ text: String, used: [String: String]) -> MindMeldWordIssue? {
         let word = normalized(text)
         guard !word.isEmpty else { return nil }
         // Code points, as the server counts them.
@@ -55,7 +55,7 @@ nonisolated enum MindMeldWord {
     /// letters a and o with a ring or diaeresis behind them spelled out, then
     /// accents removed and only letters and numbers kept. "Ice cream",
     /// "ice-cream" and "icecream" share a key, and so do "Blåbær" and "blaabaer".
-    static func matchKey(_ text: String) -> String {
+    package static func matchKey(_ text: String) -> String {
         let lowered = text.precomposedStringWithCompatibilityMapping.lowercased()
         let scalars = Array(lowered.decomposedStringWithCanonicalMapping.unicodeScalars)
         var key = String.UnicodeScalarView()
@@ -75,7 +75,7 @@ nonisolated enum MindMeldWord {
     }
 
     /// How a revealed round ended, as `roundOutcome` on the server decides it.
-    enum Outcome: String, Sendable {
+    package enum Outcome: String, Sendable {
         case match, near, miss
     }
 
@@ -87,7 +87,7 @@ nonisolated enum MindMeldWord {
 
     /// `stemKey` on the server: drops the first ending that leaves at least 3
     /// characters, then one letter of a doubled last letter. Counts code points.
-    static func stemKey(_ key: String) -> String {
+    package static func stemKey(_ key: String) -> String {
         let scalars = Array(key.unicodeScalars)
         var stem = scalars
         for (ending, replacement) in stemEndings {
@@ -119,7 +119,7 @@ nonisolated enum MindMeldWord {
     }
 
     /// `roundOutcome` on the server, from two words as typed.
-    static func outcome(_ first: String, _ second: String) -> Outcome {
+    package static func outcome(_ first: String, _ second: String) -> Outcome {
         let one = matchKey(first), other = matchKey(second)
         if one == other { return .match }
         if stemKey(one) == stemKey(other) { return .near }

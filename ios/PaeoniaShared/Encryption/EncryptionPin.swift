@@ -2,18 +2,18 @@ import Foundation
 
 /// A local or synchronized pin wins over the directory. Restoring a server
 /// snapshot cannot make an old relationship key current on this installation.
-nonisolated struct EncryptionPin: Codable, Equatable, Sendable {
-    let user: UUID
-    let generation: Int
-    let accountHash: String
-    let couple: UUID?
+package nonisolated struct EncryptionPin: Codable, Equatable, Sendable {
+    package let user: UUID
+    package let generation: Int
+    package let accountHash: String
+    package let couple: UUID?
     let partnerHash: String?
-    let epoch: UUID?
+    package let epoch: UUID?
     let epochNumber: Int
     let epochHash: String?
-    var ended: Bool
+    package var ended: Bool
 
-    init(owner: EncryptionAccount, pair: VerifiedPair? = nil, ended: Bool = false) {
+    package init(owner: EncryptionAccount, pair: VerifiedPair? = nil, ended: Bool = false) {
         user = owner.userID
         generation = owner.generation
         accountHash = owner.transcript.transcriptHash

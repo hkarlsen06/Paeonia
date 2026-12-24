@@ -1,7 +1,7 @@
 import SwiftUI
 
-struct PaeoniaCard<Content: View>: View {
-    enum Surface {
+package struct PaeoniaCard<Content: View>: View {
+    package enum Surface {
         /// The plum tile with a thin edge and a soft shadow, the same as the drawing widget's
         /// (`paeoniaTileSurface`).
         case tile
@@ -20,7 +20,7 @@ struct PaeoniaCard<Content: View>: View {
     private let padding: CGFloat
     private let surface: Surface
 
-    init(
+    package init(
         padding: CGFloat = PaeoniaSpacing.cardContentPadding,
         surface: Surface = .tile,
         @ViewBuilder content: () -> Content
@@ -30,7 +30,7 @@ struct PaeoniaCard<Content: View>: View {
         self.surface = surface
     }
 
-    var body: some View {
+    package var body: some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         let padded = content
             .padding(padding)

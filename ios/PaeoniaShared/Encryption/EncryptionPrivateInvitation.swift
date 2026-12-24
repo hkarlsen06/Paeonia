@@ -6,26 +6,26 @@ import Foundation
 /// put this in the web link, a generic URL router or a synchronized item.
 /// Only a fresh random secret becomes a link, so a credential that a typed
 /// invitation derived can never be shared as one.
-nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+package nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     // Private, so an initializer in another file can't set it to any credential.
     private let stored: InvitationCredential
 
-    var credential: InvitationCredential { stored }
-    var id: UUID { credential.id }
-    var code: String { credential.code }
-    var expiresAt: Date { credential.expiresAt }
-    var description: String { credential.description }
-    var debugDescription: String { description }
+    package var credential: InvitationCredential { stored }
+    package var id: UUID { credential.id }
+    package var code: String { credential.code }
+    package var expiresAt: Date { credential.expiresAt }
+    package var description: String { credential.description }
+    package var debugDescription: String { description }
 
     private init(_ credential: InvitationCredential) { stored = credential }
 
-    static func issue(id: UUID, code: String, expiresAt: Date, accountHash: String) throws -> Self {
+    package static func issue(id: UUID, code: String, expiresAt: Date, accountHash: String) throws -> Self {
         try Self(.issue(
             id: id, code: code, expiresAt: expiresAt, accountHash: accountHash, secret: SymmetricKey(size: .bits256)
         ))
     }
 
-    init(url: URL, now: Date = .now) throws {
+    package init(url: URL, now: Date = .now) throws {
         let raw = url.absoluteString
         let prefix = "paeonia://connect/"
         let separator = "#pi1."
@@ -46,7 +46,7 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
         guard InvitationCredential.valid(expiry: expiresAt, now: now) else { throw ContentProtectionError.expired }
     }
 
-    var url: URL {
+    package var url: URL {
         get throws {
             var bytes = withUnsafeBytes(of: credential.id.uuid) { Data($0) }
             bytes.append(withUnsafeBytes(of: credential.expiry.bigEndian) { Data($0) })
@@ -61,7 +61,7 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
         }
     }
 
-    func matches(accountHash: String) -> Bool { credential.matches(accountHash: accountHash) }
+    package func matches(accountHash: String) -> Bool { credential.matches(accountHash: accountHash) }
 
     /// The longest sealed preview the server stores, in characters.
     static let previewLimit = 64_000
@@ -69,7 +69,7 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
     /// Seals the inviter's name and photo for the join screen. The key comes from
     /// the link's secret, so only someone holding the link can open it, never the
     /// server. A typed invitation has no secret before its exchange, so it never has one.
-    func sealPreview(_ plaintext: Data) throws -> String {
+    package func sealPreview(_ plaintext: Data) throws -> String {
         let box = try AES.GCM.seal(plaintext, using: credential.previewKey, authenticating: credential.previewContext)
         guard let combined = box.combined else { throw ContentProtectionError.malformed }
         let sealed = "pv1." + combined.base64EncodedString().replacingOccurrences(of: "+", with: "-")
@@ -80,7 +80,7 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
 
     /// Opens a preview sealed for this exact link. Anything else fails, including a
     /// preview of another invitation or one the server changed.
-    func openPreview(_ sealed: String) throws -> Data {
+    package func openPreview(_ sealed: String) throws -> Data {
         guard sealed.utf8.count <= Self.previewLimit, sealed.hasPrefix("pv1.") else {
             throw ContentProtectionError.malformed
         }
@@ -93,18 +93,18 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
 }
 
 /// Authenticates the first proposal of a link or a typed invitation.
-nonisolated struct InvitationCredential: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
-    let id: UUID
-    let code: String
+package nonisolated struct InvitationCredential: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    package let id: UUID
+    package let code: String
     fileprivate let expiry: UInt64
     fileprivate let commitment: Data
     fileprivate let secret: SymmetricKey
 
-    var description: String { "<private invite>" }
-    var debugDescription: String { description }
-    var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expiry)) }
+    package var description: String { "<private invite>" }
+    package var debugDescription: String { description }
+    package var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expiry)) }
 
-    static func issue(
+    package static func issue(
         id: UUID, code: String, expiresAt: Date, accountHash: String, secret: SymmetricKey
     ) throws -> Self {
         guard valid(code), valid(expiry: expiresAt, now: .now), accountHash.utf8.count == 64 else {
@@ -125,14 +125,14 @@ nonisolated struct InvitationCredential: Sendable, CustomStringConvertible, Cust
         self.secret = secret
     }
 
-    func matches(accountHash: String) -> Bool {
+    package func matches(accountHash: String) -> Bool {
         let message = Self.issuer(id: id, code: code, expiry: expiry, hash: accountHash)
         return HMAC<SHA256>.isValidAuthenticationCode(commitment, authenticating: message, using: secret)
     }
 
     /// Only the recipient proposes. The two domains bind direction, so the
     /// issuer tag in the invitation can never confirm a proposed agreement.
-    func proof(for proposal: String) -> Data {
+    package func proof(for proposal: String) -> Data {
         Data(HMAC<SHA256>.authenticationCode(for: challenge(proposal), using: secret))
     }
 

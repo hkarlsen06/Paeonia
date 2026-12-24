@@ -49,7 +49,7 @@ nonisolated extension LocationProtection {
 
     /// Both meeting delivery and the local visit prompt use these accuracy and freshness windows.
     /// The last allowed millisecond is inclusive. The returned deadline is the first excluded one.
-    static func meetingFixExpiry(
+    package static func meetingFixExpiry(
         author: (accuracy: Double?, capturedAt: Int64),
         partner: (accuracy: Double?, capturedAt: Int64),
         at now: Date

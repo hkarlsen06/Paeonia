@@ -3,57 +3,59 @@ import Foundation
 
 /// Wire identifiers use the same lowercase representation in signed transcripts and Convex.
 @propertyWrapper
-struct EncryptionID: nonisolated Codable, nonisolated Equatable, Sendable {
-    nonisolated let wrappedValue: UUID
+package struct EncryptionID: nonisolated Codable, nonisolated Equatable, Sendable {
+    package nonisolated let wrappedValue: UUID
 
-    nonisolated init(wrappedValue: UUID) {
+    package nonisolated init(wrappedValue: UUID) {
         self.wrappedValue = wrappedValue
     }
 
-    nonisolated init(from decoder: Decoder) throws {
+    package nonisolated init(from decoder: Decoder) throws {
         let text = try decoder.singleValueContainer().decode(String.self)
         guard let id = UUID(uuidString: text), text == id.encryptionID else { throw ContentProtectionError.malformed }
         wrappedValue = id
     }
 
-    nonisolated func encode(to encoder: Encoder) throws {
+    package nonisolated func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(wrappedValue.encryptionID)
     }
 }
 
 nonisolated extension String {
-    var transcriptHash: String {
+    package var transcriptHash: String {
         SHA256.hash(data: Data(utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    func signed(by key: P256.Signing.PrivateKey) throws -> Data {
+    package func signed(by key: P256.Signing.PrivateKey) throws -> Data {
         try key.signature(for: Data(utf8)).rawRepresentation
     }
 
-    func verify(signature: Data, key: P256.Signing.PublicKey) throws {
+    package func verify(signature: Data, key: P256.Signing.PublicKey) throws {
         let proof = try P256.Signing.ECDSASignature(rawRepresentation: signature)
         guard key.isValidSignature(proof, for: Data(utf8)) else { throw ContentProtectionError.invalidSignature }
     }
 }
 
-nonisolated struct InstallationKeys: Codable, Sendable {
-    @EncryptionID var id: UUID
+package nonisolated struct InstallationKeys: Codable, Sendable {
+    @EncryptionID package var id: UUID
     private let signingBytes: Data
     private let agreementBytes: Data
 
-    init() {
+    package init() {
         _id = EncryptionID(wrappedValue: UUID())
         signingBytes = P256.Signing.PrivateKey().rawRepresentation
         agreementBytes = P256.KeyAgreement.PrivateKey().rawRepresentation
     }
 
-    var signing: P256.Signing.PrivateKey { get throws { try P256.Signing.PrivateKey(rawRepresentation: signingBytes) } }
-    var agreement: P256.KeyAgreement.PrivateKey {
+    package var signing: P256.Signing.PrivateKey { get throws { try P256.Signing.PrivateKey(
+        rawRepresentation: signingBytes
+    ) } }
+    package var agreement: P256.KeyAgreement.PrivateKey {
         get throws { try P256.KeyAgreement.PrivateKey(rawRepresentation: agreementBytes) }
     }
 
-    func proposal(userID: UUID, archiveID: UUID) throws -> EncryptionDevice {
+    package func proposal(userID: UUID, archiveID: UUID) throws -> EncryptionDevice {
         try EncryptionDevice(
             userID: userID, archiveID: archiveID, id: id,
             signingKey: signing.publicKey.x963Representation,
@@ -62,15 +64,15 @@ nonisolated struct InstallationKeys: Codable, Sendable {
     }
 }
 
-nonisolated struct EncryptionDevice: Codable, Equatable, Sendable {
-    @EncryptionID var userID: UUID
-    @EncryptionID var archiveID: UUID
-    @EncryptionID var id: UUID
-    let signingKey: Data
-    let agreementKey: Data
+package nonisolated struct EncryptionDevice: Codable, Equatable, Sendable {
+    @EncryptionID package var userID: UUID
+    @EncryptionID package var archiveID: UUID
+    @EncryptionID package var id: UUID
+    package let signingKey: Data
+    package let agreementKey: Data
     var certificate: Data?
-    var createdAt: String?
-    var revokedAt: String?
+    package var createdAt: String?
+    package var revokedAt: String?
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -82,14 +84,14 @@ nonisolated struct EncryptionDevice: Codable, Equatable, Sendable {
         case revokedAt = "revoked_at"
     }
 
-    var transcript: String {
+    package var transcript: String {
         [
             "device1", userID.encryptionID, archiveID.encryptionID, id.encryptionID,
             signingKey.base64EncodedString(), agreementKey.base64EncodedString()
         ].joined(separator: ".")
     }
 
-    func verified(under account: EncryptionAccount, historical: Bool = false) throws -> VerifiedSigner {
+    package func verified(under account: EncryptionAccount, historical: Bool = false) throws -> VerifiedSigner {
         guard let certificate, userID == account.userID, archiveID == account.archiveID else {
             throw ContentProtectionError.wrongContext
         }
@@ -103,7 +105,7 @@ nonisolated struct EncryptionDevice: Codable, Equatable, Sendable {
         )
     }
 
-    var agreement: P256.KeyAgreement.PublicKey {
+    package var agreement: P256.KeyAgreement.PublicKey {
         get throws { try P256.KeyAgreement.PublicKey(x963Representation: agreementKey) }
     }
 }

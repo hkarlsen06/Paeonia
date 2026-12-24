@@ -94,7 +94,7 @@ nonisolated extension WordGameProtection {
 }
 
 nonisolated extension WordGameProtection.Reader {
-    typealias Row = WordGameProtection.Row
+    package typealias Row = WordGameProtection.Row
 
     /// A round of any Consensio read or receipt. The topic comes from the placer,
     /// the spot from the placer only once guessed for the guesser, and the guess

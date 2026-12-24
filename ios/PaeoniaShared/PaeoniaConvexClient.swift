@@ -5,7 +5,7 @@ import os
 import Synchronization
 
 extension Notification.Name {
-    nonisolated static let paeoniaOperationTimeAhead = Notification.Name("paeonia.operation.timeAhead")
+    package nonisolated static let paeoniaOperationTimeAhead = Notification.Name("paeonia.operation.timeAhead")
 }
 
 /// Calls Convex functions over the HTTP API (`/api/query`, `/api/mutation`, `/api/action`).
@@ -14,11 +14,11 @@ extension Notification.Name {
 /// snake_case keys come from each type's `CodingKeys`, and dates are ISO-8601
 /// strings with fractional seconds. Reads are queries, writes are mutations, and
 /// the few StoreKit calls are actions.
-nonisolated final class PaeoniaConvexClient: Sendable {
-    typealias TokenProvider = @Sendable () async throws -> String?
+package nonisolated final class PaeoniaConvexClient: Sendable {
+    package typealias TokenProvider = @Sendable () async throws -> String?
 
-    let encryption: PaeoniaEncryption
-    let deploymentURL: URL
+    package let encryption: PaeoniaEncryption
+    package let deploymentURL: URL
     private let session: URLSession
     private let tokenProvider: TokenProvider
 
@@ -30,11 +30,11 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     /// The app sends these to PostHog (`PaeoniaAnalytics`). The widget leaves it unset.
     private static let callObserver = Mutex<(@Sendable (PaeoniaConvexCallOutcome) -> Void)?>(nil)
 
-    static func setCallObserver(_ observer: @escaping @Sendable (PaeoniaConvexCallOutcome) -> Void) {
+    package static func setCallObserver(_ observer: @escaping @Sendable (PaeoniaConvexCallOutcome) -> Void) {
         callObserver.withLock { $0 = observer }
     }
 
-    init(
+    package init(
         deploymentURL: URL,
         session: URLSession = .paeonia,
         encryption: PaeoniaEncryption = .shared,
@@ -48,7 +48,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
 
     /// One-shot read of a Convex query function (`POST /api/query`).
     @concurrent
-    func query<Result: Decodable & Sendable>(
+    package func query<Result: Decodable & Sendable>(
         _ path: String,
         args: some Encodable & Sendable = PaeoniaConvexNoArgs()
     ) async throws -> Result {
@@ -56,7 +56,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     @_disfavoredOverload
-    func query<Result: Decodable>(
+    package func query<Result: Decodable>(
         _ path: String,
         args: some Encodable = PaeoniaConvexNoArgs()
     ) async throws -> Result {
@@ -64,7 +64,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     @concurrent
-    func mutation<Result: Decodable & Sendable>(
+    package func mutation<Result: Decodable & Sendable>(
         _ path: String,
         args: some Encodable & Sendable = PaeoniaConvexNoArgs()
     ) async throws -> Result {
@@ -72,7 +72,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     @_disfavoredOverload
-    func mutation<Result: Decodable>(
+    package func mutation<Result: Decodable>(
         _ path: String,
         args: some Encodable = PaeoniaConvexNoArgs()
     ) async throws -> Result {
@@ -80,17 +80,17 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     @concurrent
-    func mutation(_ path: String, args: some Encodable & Sendable = PaeoniaConvexNoArgs()) async throws {
+    package func mutation(_ path: String, args: some Encodable & Sendable = PaeoniaConvexNoArgs()) async throws {
         let _: PaeoniaConvexIgnoredResult = try await call(kind: "mutation", path: path, args: args)
     }
 
     @_disfavoredOverload
-    func mutation(_ path: String, args: some Encodable = PaeoniaConvexNoArgs()) async throws {
+    package func mutation(_ path: String, args: some Encodable = PaeoniaConvexNoArgs()) async throws {
         let _: PaeoniaConvexIgnoredResult = try await call(kind: "mutation", path: path, args: args)
     }
 
     @concurrent
-    func action<Result: Decodable & Sendable>(
+    package func action<Result: Decodable & Sendable>(
         _ path: String,
         args: some Encodable & Sendable = PaeoniaConvexNoArgs()
     ) async throws -> Result {
@@ -98,7 +98,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     @_disfavoredOverload
-    func action<Result: Decodable>(
+    package func action<Result: Decodable>(
         _ path: String,
         args: some Encodable = PaeoniaConvexNoArgs()
     ) async throws -> Result {
@@ -107,11 +107,11 @@ nonisolated final class PaeoniaConvexClient: Sendable {
 
     /// Uploads bytes to a Convex storage upload URL and returns the storage id
     /// that `media:finalize_media_upload` expects as `p_storage_id`.
-    func upload(_ data: Data, contentType: String, to uploadURL: URL) async throws -> String {
+    package func upload(_ data: Data, contentType: String, to uploadURL: URL) async throws -> String {
         try await upload(.bytes(data), contentType: contentType, to: uploadURL)
     }
 
-    func upload(fromFile url: URL, contentType: String, to uploadURL: URL) async throws -> String {
+    package func upload(fromFile url: URL, contentType: String, to uploadURL: URL) async throws -> String {
         try await upload(.file(url), contentType: contentType, to: uploadURL)
     }
 
@@ -249,7 +249,7 @@ nonisolated extension PaeoniaConvexClient {
     /// Transient socket/connection errors where a fresh connection attempt is likely to succeed
     /// once a momentary cellular blip passes. `.notConnectedToInternet` is excluded because
     /// retrying 350 ms later while offline only adds latency.
-    static func isRetryableTransientError(_ error: any Error) -> Bool {
+    package static func isRetryableTransientError(_ error: any Error) -> Bool {
         guard let urlError = error as? URLError else { return false }
         switch urlError.code {
         case .networkConnectionLost, .timedOut, .cannotConnectToHost,
@@ -322,7 +322,7 @@ nonisolated extension PaeoniaConvexClient {
     /// on the server, so 20 seconds only cuts off a stalled connection instead
     /// of leaving a spinner up for a minute. Actions call Apple and Clerk, so
     /// they keep the 60-second system default. Uploads use a size-based deadline.
-    static func timeoutInterval(forKind kind: String) -> TimeInterval {
+    package static func timeoutInterval(forKind kind: String) -> TimeInterval {
         kind == "action" ? 60 : 20
     }
 
@@ -344,7 +344,7 @@ nonisolated extension PaeoniaConvexClient {
         )
     }
 
-    static let encoder: JSONEncoder = {
+    package static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -353,7 +353,7 @@ nonisolated extension PaeoniaConvexClient {
         return encoder
     }()
 
-    static let decoder: JSONDecoder = {
+    package static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -393,7 +393,7 @@ nonisolated extension PaeoniaConvexClient {
 }
 
 /// What `PaeoniaConvexClient` tells its call observer.
-nonisolated enum PaeoniaConvexCallOutcome: Sendable {
+package nonisolated enum PaeoniaConvexCallOutcome: Sendable {
     /// A mutation or action succeeded.
     case wrote(path: String)
     /// A query, mutation or action failed. A cancelled call is not a failure and is left out.
@@ -404,8 +404,8 @@ nonisolated enum PaeoniaConvexCallOutcome: Sendable {
 nonisolated struct PaeoniaConvexNoArgs: Encodable, Sendable {}
 
 /// Result type for calls whose return value is not needed.
-nonisolated struct PaeoniaConvexIgnoredResult: Decodable, Sendable {
-    init(from decoder: Decoder) throws {}
+package nonisolated struct PaeoniaConvexIgnoredResult: Decodable, Sendable {
+    package init(from decoder: Decoder) throws {}
 }
 
 nonisolated extension Error {
@@ -414,12 +414,12 @@ nonisolated extension Error {
     /// swallow it instead of showing an error. Foundation reports a cancelled
     /// URLSession task as `URLError.cancelled` (-999) rather than Swift's
     /// `CancellationError`, so both count. See the `.task(id:)` note in docs/ios/architecture.md.
-    var isCancellation: Bool {
+    package var isCancellation: Bool {
         self is CancellationError || (self as? URLError)?.code == .cancelled
     }
 }
 
-nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
+package nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
     case notAuthenticated
     /// A function threw. `code` is the SQLSTATE-style code the backend kept
     /// from the Supabase era, and `message` is the exact backend message.
@@ -428,7 +428,7 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
 
     /// The SQLSTATE code the backend returns when the user has no access, such as a
     /// lapsed subscription, a missing sign-in or a rule about who may act.
-    static let accessDeniedCode = "42501"
+    package static let accessDeniedCode = "42501"
 
     fileprivate static let logCodes: Set<String> = [
         "22001", "22007", "22023", "22P02", "23503", "23505", "23514", "40001", "42501",
@@ -436,14 +436,14 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
     ]
     /// The code the backend returns when this person sent too much at once. A rate
     /// limit gives the call back after a wait, so a write that gets it keeps retrying.
-    static let tooManyRequestsCode = "53300"
+    package static let tooManyRequestsCode = "53300"
 
     /// Right after pairing, the partner's phone still has to wrap their personal photo or
     /// first drawing for the couple (`mediaNotSharedYet` in the backend). Asking again
     /// shortly works, so this is never a lasting miss or a loss of access.
-    static let mediaNotSharedYet = PaeoniaConvexError.server(code: "55000", message: "media is not shared yet")
+    package static let mediaNotSharedYet = PaeoniaConvexError.server(code: "55000", message: "media is not shared yet")
 
-    var description: String {
+    package var description: String {
         switch self {
         case .notAuthenticated:
             "PaeoniaConvexError.notAuthenticated"
@@ -458,7 +458,7 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
 nonisolated extension Error {
     /// Describes the error for the device log without user content or tokens,
     /// so it can be logged as public. Servers can echo arguments even on system errors.
-    var logDescription: String {
+    package var logDescription: String {
         if isCancellation {
             return "cancelled"
         }

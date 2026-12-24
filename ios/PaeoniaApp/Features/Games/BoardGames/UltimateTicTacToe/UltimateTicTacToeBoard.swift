@@ -3,8 +3,8 @@
 ///
 /// The cell you play decides which small board your opponent plays in next. If
 /// that board is already won or full, the opponent may play in any open board.
-nonisolated struct UltimateTicTacToeBoard: BoardGameRules {
-    enum SmallBoard: Equatable, Hashable, Sendable {
+package nonisolated struct UltimateTicTacToeBoard: BoardGameRules {
+    package enum SmallBoard: Equatable, Hashable, Sendable {
         case open
         case won(BoardPlayer)
         /// All nine cells are filled and nobody has three in a row.
@@ -13,14 +13,14 @@ nonisolated struct UltimateTicTacToeBoard: BoardGameRules {
 
     /// The eight lines of a 3 by 3 grid, for cells in a small board and for the
     /// small boards in the big board.
-    static let winningLines = [
+    package static let winningLines = [
         [0, 1, 2], [3, 4, 5], [6, 7, 8],
         [0, 3, 6], [1, 4, 7], [2, 5, 8],
         [0, 4, 8], [2, 4, 6]
     ]
 
-    static let moveLimit = 81
-    static let initial = UltimateTicTacToeBoard(
+    package static let moveLimit = 81
+    package static let initial = UltimateTicTacToeBoard(
         cells: Array(repeating: nil, count: moveLimit),
         boards: Array(repeating: .open, count: 9),
         forced: nil,
@@ -28,12 +28,12 @@ nonisolated struct UltimateTicTacToeBoard: BoardGameRules {
         outcome: nil
     )
 
-    private(set) var cells: [BoardPlayer?]
-    private(set) var boards: [SmallBoard]
+    package private(set) var cells: [BoardPlayer?]
+    package private(set) var boards: [SmallBoard]
     /// The small board the next move must use, or nil when any open board will do.
-    private(set) var forced: Int?
-    private(set) var next: BoardPlayer
-    private(set) var outcome: BoardOutcome?
+    package private(set) var forced: Int?
+    package private(set) var next: BoardPlayer
+    package private(set) var outcome: BoardOutcome?
 
     private init(
         cells: [BoardPlayer?],
@@ -50,12 +50,12 @@ nonisolated struct UltimateTicTacToeBoard: BoardGameRules {
     }
 
     /// The move that plays `cell` of small board `board`.
-    static func move(board: Int, cell: Int) -> Int {
+    package static func move(board: Int, cell: Int) -> Int {
         board * 9 + cell
     }
 
     /// The small boards the next move may use. Empty once the game is over.
-    var openBoards: [Int] {
+    package var openBoards: [Int] {
         guard outcome == nil else { return [] }
         if let forced {
             return [forced]
@@ -66,13 +66,13 @@ nonisolated struct UltimateTicTacToeBoard: BoardGameRules {
     /// The global cell indexes of the three in a row that won `board`, for
     /// drawing a strike line. Empty when nobody won the board. When one move
     /// finished two lines, this is the first of them.
-    func winningCells(of board: Int) -> [Int] {
+    package func winningCells(of board: Int) -> [Int] {
         guard boards.indices.contains(board), case .won(let player) = boards[board] else { return [] }
         let line = Self.winningLines.first { $0.allSatisfy { cells[board * 9 + $0] == player } }
         return (line ?? []).map { board * 9 + $0 }
     }
 
-    func applying(_ move: Int) -> UltimateTicTacToeBoard? {
+    package func applying(_ move: Int) -> UltimateTicTacToeBoard? {
         guard outcome == nil, (0..<Self.moveLimit).contains(move), cells[move] == nil else { return nil }
         let board = move / 9
         let cell = move % 9

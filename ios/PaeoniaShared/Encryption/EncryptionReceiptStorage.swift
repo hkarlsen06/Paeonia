@@ -21,16 +21,16 @@ nonisolated extension EncryptionVault {
         try record(pin, synchronize: true)
     }
 
-    func remember(_ receipt: VaultReceipt, synchronize: Bool) throws {
+    package func remember(_ receipt: VaultReceipt, synchronize: Bool) throws {
         try remember(receipt, name: "account." + receipt.account.transcript.transcriptHash, synchronize: synchronize)
     }
 
-    func remember(_ epoch: RelationshipEpoch, synchronize: Bool) throws {
+    package func remember(_ epoch: RelationshipEpoch, synchronize: Bool) throws {
         let prefix = epoch.acceptedBy == nil ? "proposal." : "accepted."
         try remember(epoch, name: prefix + epoch.transcript.transcriptHash, synchronize: synchronize)
     }
 
-    func receipt(_ hash: String) throws -> VaultReceipt? {
+    package func receipt(_ hash: String) throws -> VaultReceipt? {
         try load("account." + hash)
     }
 

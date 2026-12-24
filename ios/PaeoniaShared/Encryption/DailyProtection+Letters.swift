@@ -1,7 +1,7 @@
 import Foundation
 
 /// The composer and the protected reader use the same set of card identifiers.
-nonisolated enum LetterTemplateKey: String, Codable, CaseIterable, Sendable {
+package nonisolated enum LetterTemplateKey: String, Codable, CaseIterable, Sendable {
     case blank
     case goodMorning = "good_morning"
     case goodNight = "good_night"
@@ -78,7 +78,7 @@ nonisolated extension DailyProtection {
         ))
     }
 
-    static func mail(_ route: Route, _ source: Row, _ encryption: PaeoniaEncryption) throws -> Row {
+    package static func mail(_ route: Route, _ source: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         switch route {
         case .send, .edit, .open:
             return try letter(source, encryption, expectedAuthor: route != .open, allowMissing: route == .open)

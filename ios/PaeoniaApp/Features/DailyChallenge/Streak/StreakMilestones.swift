@@ -3,22 +3,22 @@ import Foundation
 /// The streak lengths worth celebrating: 3, 7, 14, 30, 50, 100, 200, 365 and 500
 /// days, then every full year. Kept rare on purpose, so a celebration still means
 /// something.
-nonisolated enum StreakMilestones {
-    static let fixed = [3, 7, 14, 30, 50, 100, 200, 365, 500]
+package nonisolated enum StreakMilestones {
+    package static let fixed = [3, 7, 14, 30, 50, 100, 200, 365, 500]
     private static let daysPerYear = 365
 
-    static func isMilestone(_ count: Int) -> Bool {
+    package static func isMilestone(_ count: Int) -> Bool {
         fixed.contains(count) || (count > daysPerYear && count.isMultiple(of: daysPerYear))
     }
 
     /// The first milestone above `count`.
-    static func next(after count: Int) -> Int {
+    package static func next(after count: Int) -> Int {
         if let fixedNext = fixed.first(where: { $0 > count }) { return fixedNext }
         return (count / daysPerYear + 1) * daysPerYear
     }
 
     /// The milestone at or below `count`, or zero below the first one.
-    static func previous(atOrBelow count: Int) -> Int {
+    package static func previous(atOrBelow count: Int) -> Int {
         var milestone = 0
         while true {
             let candidate = next(after: milestone)
@@ -28,7 +28,7 @@ nonisolated enum StreakMilestones {
     }
 
     /// A milestone's length the way a person says it: 7 days is a week, 30 a month.
-    static func name(for days: Int) -> StreakMilestoneName {
+    package static func name(for days: Int) -> StreakMilestoneName {
         switch days {
         case 7: .weeks(1)
         case 14: .weeks(2)
@@ -41,7 +41,7 @@ nonisolated enum StreakMilestones {
     /// The milestone stem on the streak sheet: six milestones around the next one,
     /// up to three before it and two after. A milestone the couple reached in an
     /// earlier streak stays marked, because it follows the longest streak.
-    static func stem(currentCount: Int, longestCount: Int, visibleCount: Int = 6) -> StreakStem {
+    package static func stem(currentCount: Int, longestCount: Int, visibleCount: Int = 6) -> StreakStem {
         let upcoming = next(after: currentCount)
         var values: [Int] = []
         var last = 0
@@ -105,15 +105,15 @@ private nonisolated struct StemLine {
 }
 
 /// A milestone's length the way a person says it.
-nonisolated enum StreakMilestoneName: Equatable, Sendable {
+package nonisolated enum StreakMilestoneName: Equatable, Sendable {
     case days(Int), weeks(Int), month, years(Int)
 }
 
 /// The streak sheet's row of milestones on a growing stem. Positions run from 0 at
 /// the stem's left end to 1 at its right end.
-nonisolated struct StreakStem: Equatable, Sendable {
-    struct Node: Equatable, Identifiable, Sendable {
-        enum State: Equatable, Sendable {
+package nonisolated struct StreakStem: Equatable, Sendable {
+    package struct Node: Equatable, Identifiable, Sendable {
+        package enum State: Equatable, Sendable {
             /// The current streak reached it.
             case bloomed
             /// The next milestone, with how far the streak has come from the one before, 0 to 1.
@@ -123,31 +123,36 @@ nonisolated struct StreakStem: Equatable, Sendable {
             case bud
         }
 
-        let days: Int
-        let state: State
-        var id: Int { days }
+        package let days: Int
+        package let state: State
+        package var id: Int { days }
     }
 
-    struct Record: Equatable, Sendable {
-        let days: Int
-        let position: Double
+    package struct Record: Equatable, Sendable {
+        package let days: Int
+        package let position: Double
+
+        package init(days: Int, position: Double) {
+            self.days = days
+            self.position = position
+        }
     }
 
-    let nodes: [Node]
+    package let nodes: [Node]
     /// Where the current streak sits along the stem.
-    let growth: Double
+    package let growth: Double
     /// The longest streak, only while it is longer than the current one.
-    let record: Record?
+    package let record: Record?
 }
 
 /// Decides when this phone celebrates a milestone. Each phone shows each milestone
 /// once per streak. When the streak falls below a milestone (it broke), that
 /// milestone can be celebrated again the next time the couple reaches it.
-nonisolated enum StreakMilestoneTracker {
+package nonisolated enum StreakMilestoneTracker {
     /// The milestone to celebrate at `count`, if any, and the updated set of shown
     /// milestones. A count of zero is ignored: the app shows zero before the streak
     /// has loaded as well as after a break, so it must not reset anything.
-    static func claim(count: Int, shown: Set<Int>) -> (shown: Set<Int>, milestone: Int?) {
+    package static func claim(count: Int, shown: Set<Int>) -> (shown: Set<Int>, milestone: Int?) {
         guard count > 0 else { return (shown, nil) }
         var kept = shown.filter { $0 <= count }
         guard StreakMilestones.isMilestone(count), !kept.contains(count) else { return (kept, nil) }
@@ -157,7 +162,7 @@ nonisolated enum StreakMilestoneTracker {
 
     /// Marks every milestone up to a restored count as shown. A streak bought back
     /// has its own celebration, so the milestones it skips over are not celebrated.
-    static func markRestored(upTo count: Int, shown: Set<Int>) -> Set<Int> {
+    package static func markRestored(upTo count: Int, shown: Set<Int>) -> Set<Int> {
         var updated = shown
         var milestone = StreakMilestones.next(after: 0)
         while milestone <= count {

@@ -6,12 +6,12 @@ import Foundation
 /// the same on every launch, so its draft and its queued send name the same part,
 /// and the watching partner can tell which part a live message belongs to. The
 /// server takes the ids as the client's own (`p_figure_id`, `p_part_id`).
-nonisolated enum ExquisiteCorpseIDs {
-    static func figure(gameID: UUID, number: Int) -> UUID {
+package nonisolated enum ExquisiteCorpseIDs {
+    package static func figure(gameID: UUID, number: Int) -> UUID {
         uuid5("figure:\(gameID.uuidString.lowercased()):\(number)")
     }
 
-    static func part(gameID: UUID, figureNumber: Int, partIndex: Int, drawerID: UUID) -> UUID {
+    package static func part(gameID: UUID, figureNumber: Int, partIndex: Int, drawerID: UUID) -> UUID {
         uuid5("part:\(gameID.uuidString.lowercased()):\(figureNumber):\(partIndex):\(drawerID.uuidString.lowercased())")
     }
 

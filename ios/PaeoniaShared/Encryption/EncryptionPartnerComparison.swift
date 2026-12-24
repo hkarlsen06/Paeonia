@@ -3,17 +3,17 @@ import Foundation
 
 /// A snapshot of what the two people can check. A proposal can arrive while the
 /// QR is on screen. It must not change the meaning of an earlier confirmation.
-nonisolated struct PartnerComparison: Equatable, Sendable {
-    let scope: EncryptionAccessState.VerificationScope
-    let safetyCode: String
+package nonisolated struct PartnerComparison: Equatable, Sendable {
+    package let scope: EncryptionAccessState.VerificationScope
+    package let safetyCode: String
     /// A reply may have been lost after the server recorded this device's
     /// proposal. Neither phone can assume the other still has its QR open.
-    let canRedisplayProposal: Bool
+    package let canRedisplayProposal: Bool
     private let expected: String
     private let proposal: String?
     private let response: PartnerScanResponse?
 
-    init(_ pair: VerifiedPair, directory: EncryptionDirectory? = nil) throws {
+    package init(_ pair: VerifiedPair, directory: EncryptionDirectory? = nil) throws {
         scope = .init(pair)
         let mine = try pair.code(from: pair.own.userID)
         expected = try pair.code(from: pair.peer.userID)
@@ -31,21 +31,21 @@ nonisolated struct PartnerComparison: Equatable, Sendable {
         }
     }
 
-    var compared: PartnerConfirmation { .init(self, .compared) }
+    package var compared: PartnerConfirmation { .init(self, .compared) }
 
-    func guideChannel(settings: Bool) -> PartnerCheckChannel {
+    package func guideChannel(settings: Bool) -> PartnerCheckChannel {
         PartnerCheckChannel(scope: scope, proposal: proposal, settings: settings)
     }
 
-    func makeQR(now: Date = .now) -> String {
+    package func makeQR(now: Date = .now) -> String {
         PartnerScan(context: scope.scanContext(showingHere: true, proposal: proposal), now: now).payload
     }
 
-    func isOwnQR(_ payload: String) -> Bool {
+    package func isOwnQR(_ payload: String) -> Bool {
         PartnerScan(payload, context: scope.scanContext(showingHere: true, proposal: proposal)) != nil
     }
 
-    func scan(_ payload: String) -> PartnerConfirmation? {
+    package func scan(_ payload: String) -> PartnerConfirmation? {
         let context = scope.scanContext(showingHere: false, proposal: proposal)
         guard let scan = PartnerScan(payload, context: context) else { return nil }
         return .init(self, .scanned(scan))
@@ -53,7 +53,7 @@ nonisolated struct PartnerComparison: Equatable, Sendable {
 
     /// A return proof only enables the question. The person showing the QR
     /// must see that the scan succeeded on their partner's actual screen.
-    func reply(to payload: String) -> PartnerConfirmation? {
+    package func reply(to payload: String) -> PartnerConfirmation? {
         guard let response,
               let scan = PartnerScan(payload, context: scope.scanContext(showingHere: true, proposal: nil)),
               scan.verifies(response) else { return nil }
@@ -73,7 +73,7 @@ nonisolated struct PartnerComparison: Equatable, Sendable {
     }
 }
 
-nonisolated struct PartnerConfirmation: Sendable {
+package nonisolated struct PartnerConfirmation: Sendable {
     fileprivate enum Evidence: Sendable {
         case compared, scanned(PartnerScan), witnessed(PartnerScan)
     }
@@ -86,14 +86,14 @@ nonisolated struct PartnerConfirmation: Sendable {
         self.evidence = evidence
     }
 
-    var expiration: Date? {
+    package var expiration: Date? {
         switch evidence {
         case .compared: nil
         case let .scanned(scan), let .witnessed(scan): scan.expiration
         }
     }
 
-    func checked(in directory: EncryptionDirectory) throws -> (code: String, scan: PartnerScan?) {
+    package func checked(in directory: EncryptionDirectory) throws -> (code: String, scan: PartnerScan?) {
         let current = try PartnerComparison(directory.activePair(), directory: directory)
         guard current == shown else { throw ContentProtectionError.unverified }
         return try current.check(evidence)
@@ -102,8 +102,8 @@ nonisolated struct PartnerConfirmation: Sendable {
 
 /// A fresh, in-person secret. Only the proof over the proposed epoch travels
 /// through the directory. Never put the QR bytes into a stored receipt or a log.
-nonisolated struct PartnerScan: Sendable {
-    static let lifetime: TimeInterval = 300
+package nonisolated struct PartnerScan: Sendable {
+    package static let lifetime: TimeInterval = 300
     private let key: SymmetricKey
     private let time: Data
     private let tag: Data
@@ -121,7 +121,7 @@ nonisolated struct PartnerScan: Sendable {
         tag = Data(HMAC<SHA256>.authenticationCode(for: Self.offer(context, time), using: key))
     }
 
-    static func decode(_ payload: String) -> Data? {
+    package static func decode(_ payload: String) -> Data? {
         guard payload.utf8.count == 72, let data = Data(base64Encoded: payload),
               data.count == 52, payload == data.base64EncodedString() else { return nil }
         return data
@@ -145,7 +145,7 @@ nonisolated struct PartnerScan: Sendable {
         Data(("pair-qr-confirm2." + tag.base64EncodedString() + "." + challenge).utf8)
     }
 
-    func proof(for challenge: String) -> Data {
+    package func proof(for challenge: String) -> Data {
         Data(HMAC<SHA256>.authenticationCode(for: reply(challenge), using: key))
     }
 

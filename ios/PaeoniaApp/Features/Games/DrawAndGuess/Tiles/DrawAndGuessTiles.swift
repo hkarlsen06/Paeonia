@@ -2,22 +2,22 @@ import Foundation
 
 /// One letter tile. The id is its position in the set, so two tiles with the
 /// same letter stay different.
-nonisolated struct DrawAndGuessTile: Identifiable, Hashable, Sendable {
-    let id: Int
-    let letter: Character
+package nonisolated struct DrawAndGuessTile: Identifiable, Hashable, Sendable {
+    package let id: Int
+    package let letter: Character
 }
 
 /// The tiles under the answer slots: the answer's letters plus decoys, in
 /// alphabetical order so a letter is quick to find. Both phones get the same
 /// tiles for the same answer, language, and seed.
-nonisolated enum DrawAndGuessTiles {
-    static let rowSize = 6
-    static let maxShortWordTiles = 18
+package nonisolated enum DrawAndGuessTiles {
+    package static let rowSize = 6
+    package static let maxShortWordTiles = 18
     static let shortWordLetterLimit = 14
     static let decoysForShortWord = 4
 
     /// - Parameter seed: The round id.
-    static func make(answer: String, language: DrawAndGuessLanguage, seed: String) -> [DrawAndGuessTile] {
+    package static func make(answer: String, language: DrawAndGuessLanguage, seed: String) -> [DrawAndGuessTile] {
         let letters = DrawAndGuessAnswer.letters(of: answer)
         var generator = DrawAndGuessSeededGenerator(seed: seed)
         let decoyCount = tileCount(forLetterCount: letters.count) - letters.count

@@ -4,11 +4,11 @@ import Foundation
 extension EncryptionCoordinator {
     /// The access model serializes this local decision with all other
     /// actions. Write before promising that sharing will stay paused.
-    nonisolated func requireManualCheck(_ scope: EncryptionAccessState.VerificationScope) throws {
+    package nonisolated func requireManualCheck(_ scope: EncryptionAccessState.VerificationScope) throws {
         try vault.put(Data([1]), at: scope.manualCheckKey)
     }
 
-    func verified(
+    package func verified(
         _ directory: EncryptionDirectory, endpoint: Endpoint, allowAutomatic: Bool = true
     ) async throws -> EncryptionResolution {
         let remembered = try vault.pins()
@@ -212,7 +212,7 @@ extension EncryptionCoordinator {
         return session
     }
 
-    func verify(
+    package func verify(
         _ code: String, scan: PartnerScan? = nil, directory: EncryptionDirectory, endpoint: Endpoint
     ) async throws {
         let pair = try directory.activePair()

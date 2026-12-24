@@ -6,8 +6,8 @@ import PencilKit
 
 /// Authentication establishes who supplied the file. Check the actual stream too,
 /// before a player or renderer uses its dimensions or allocates a large buffer.
-nonisolated enum EncryptedMediaPlayback {
-    static func validateVoice(_ data: Data, durationMs: Int?) throws {
+package nonisolated enum EncryptedMediaPlayback {
+    package static func validateVoice(_ data: Data, durationMs: Int?) throws {
         guard let durationMs, let audio = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue),
               (1...2).contains(audio.numberOfChannels), (8_000...96_000).contains(audio.format.sampleRate),
               audio.duration > 0, audio.duration <= 61.5,
@@ -16,7 +16,7 @@ nonisolated enum EncryptedMediaPlayback {
         }
     }
 
-    static func validateVideo(
+    package static func validateVideo(
         at url: URL, metadata: EncryptedMediaMetadata, for item: MediaFileIdentity
     ) async throws {
         let asset = AVURLAsset(url: url)
@@ -49,7 +49,7 @@ nonisolated enum EncryptedMediaPlayback {
         try Task.checkCancellation()
     }
 
-    static func validateDrawing(_ data: Data) throws {
+    package static func validateDrawing(_ data: Data) throws {
         #if canImport(PencilKit)
         let drawing = try PKDrawing(data: data)
         let strokes = drawing.strokes

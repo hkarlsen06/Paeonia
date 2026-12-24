@@ -6,7 +6,7 @@ nonisolated extension PaeoniaConvexClient {
     ///
     /// The service says which saved answer is waiting. `replaced` names the ones this phone
     /// saved over, and one of those is never shared: the person took it back.
-    func grantFirstDayAnswer(
+    package func grantFirstDayAnswer(
         replaced: @MainActor @Sendable (_ owner: UUID) -> Set<UUID> = { _ in [] }
     ) async throws {
         let identity = try encryption.requireIdentity()

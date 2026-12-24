@@ -11,15 +11,25 @@ import SwiftUI
 /// A vertical `TextField` takes Return as a new line and never calls `onSubmit`, whatever
 /// its `submitLabel` says. A field with `onReturn` keeps to one paragraph: a typed or
 /// pasted line break is removed and `onReturn` runs instead.
-struct PaeoniaMultilineTextField: View {
-    @Binding var text: String
-    let label: LocalizedStringResource
-    var prompt: Text?
-    var onReturn: (() -> Void)?
+package struct PaeoniaMultilineTextField: View {
+    @Binding package var text: String
+    package let label: LocalizedStringResource
+    package var prompt: Text?
+    package var onReturn: (() -> Void)?
+
+    package init(
+        text: Binding<String>, label: LocalizedStringResource, prompt: Text? = nil, onReturn: (() -> Void)? = nil
+    ) {
+        _text = text
+        self.label = label
+        self.prompt = prompt
+        self.onReturn = onReturn
+    }
+
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var fitsSmallerType = false
 
-    var body: some View {
+    package var body: some View {
         FieldHeight {
             TextField(text: $text, prompt: prompt, axis: .vertical) {
                 Text(label)

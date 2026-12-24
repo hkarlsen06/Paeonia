@@ -1,13 +1,18 @@
 import CryptoKit
 import Foundation
 
-nonisolated enum EncryptedMedia {
-    static let mimeType = "application/octet-stream"
-    static let fileExtension = "bin"
+package nonisolated enum EncryptedMedia {
+    package static let mimeType = "application/octet-stream"
+    package static let fileExtension = "bin"
 
-    struct Upload: Sendable {
-        let reference: EncryptedMediaReference
-        let data: Data
+    package struct Upload: Sendable {
+        package let reference: EncryptedMediaReference
+        package let data: Data
+
+        package init(reference: EncryptedMediaReference, data: Data) {
+            self.reference = reference
+            self.data = data
+        }
     }
 
     struct Descriptor: Codable {
@@ -25,12 +30,17 @@ nonisolated enum EncryptedMedia {
         }
     }
 
-    struct Plaintext: Sendable {
-        let data: Data
-        let metadata: EncryptedMediaMetadata
+    package struct Plaintext: Sendable {
+        package let data: Data
+        package let metadata: EncryptedMediaMetadata
+
+        package init(data: Data, metadata: EncryptedMediaMetadata) {
+            self.data = data
+            self.metadata = metadata
+        }
     }
 
-    static func seal(
+    package static func seal(
         _ data: Data, metadata: EncryptedMediaMetadata, item: MediaFileIdentity, audience: ContentAudience,
         encryption: PaeoniaEncryption
     ) throws -> Upload {
@@ -43,7 +53,7 @@ nonisolated enum EncryptedMedia {
         return Upload(reference: reference, data: ciphertext)
     }
 
-    static func sealFile(
+    package static func sealFile(
         _ file: Plaintext, to destination: URL, item: MediaFileIdentity, audience: ContentAudience,
         encryption: PaeoniaEncryption
     ) throws -> EncryptedMediaReference {
@@ -74,20 +84,20 @@ nonisolated enum EncryptedMedia {
         return EncryptedMediaReference(item: item, byteSize: size, sha256: digest, encryptedDescriptor: wire)
     }
 
-    static func open(
+    package static func open(
         _ data: Data, reference: EncryptedMediaReference, encryption: PaeoniaEncryption
     ) throws -> Data {
         let descriptor = try verified(reference, encryption: encryption)
         return try open(data, reference: reference, descriptor: descriptor)
     }
 
-    static func metadata(
+    package static func metadata(
         reference: EncryptedMediaReference, encryption: PaeoniaEncryption
     ) throws -> EncryptedMediaMetadata {
         try verified(reference, encryption: encryption).metadata
     }
 
-    static func openFile(
+    package static func openFile(
         _ source: URL, to destination: URL, reference: EncryptedMediaReference, encryption: PaeoniaEncryption
     ) throws -> EncryptedMediaMetadata {
         let descriptor = try verified(reference, encryption: encryption)
@@ -95,20 +105,20 @@ nonisolated enum EncryptedMedia {
         return descriptor.metadata
     }
 
-    static func metadataForExport(
+    package static func metadataForExport(
         reference: EncryptedMediaReference, requester: UUID, encryption: PaeoniaEncryption = .shared
     ) throws -> EncryptedMediaMetadata {
         try verified(reference, encryption: encryption, requester: requester).metadata
     }
 
-    static func openForExport(
+    package static func openForExport(
         _ data: Data, reference: EncryptedMediaReference, requester: UUID, encryption: PaeoniaEncryption = .shared
     ) throws -> (data: Data, metadata: EncryptedMediaMetadata) {
         let descriptor = try verified(reference, encryption: encryption, requester: requester)
         return (try open(data, reference: reference, descriptor: descriptor), descriptor.metadata)
     }
 
-    static func openForExport(
+    package static func openForExport(
         _ source: URL, to destination: URL, reference: EncryptedMediaReference,
         requester: UUID, encryption: PaeoniaEncryption = .shared
     ) throws -> EncryptedMediaMetadata {
@@ -119,7 +129,7 @@ nonisolated enum EncryptedMedia {
 
     /// Stream only verified segments to an unpublished ZIP. The consumer must discard the
     /// entry on any error, including a final digest mismatch, media validation or revocation.
-    static func openForExport(
+    package static func openForExport(
         _ entry: EncryptedMediaStream.Entry, reference: EncryptedMediaReference, requester: UUID,
         encryption: PaeoniaEncryption, write: (Data) throws -> Void
     ) throws {
@@ -155,7 +165,7 @@ nonisolated enum EncryptedMedia {
 
     /// Rewrap the small personal descriptor only. The original file and the personal
     /// wrapping stay untouched, so an author can export after losing a relationship key.
-    static func transfer(
+    package static func transfer(
         _ reference: EncryptedMediaReference, encryption: PaeoniaEncryption, fromListing: Bool = false
     ) throws -> String {
         let identity = try encryption.requireIdentity()
@@ -254,7 +264,7 @@ nonisolated enum EncryptedMedia {
 
     /// Authenticate a persisted retry and compare the input in pieces, without storing
     /// any digest of the original file or allocating a second full video.
-    static func verifyRetry(
+    package static func verifyRetry(
         _ file: URL, reference: EncryptedMediaReference, data: Data, metadata: EncryptedMediaMetadata,
         encryption: PaeoniaEncryption
     ) throws {

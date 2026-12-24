@@ -2,13 +2,13 @@ import Foundation
 
 /// Where the couple's Story Chain game is. `choosing_opening` is the time
 /// between two stories, and also before the first one.
-nonisolated enum StoryChainGameState: String, Codable, Sendable {
+package nonisolated enum StoryChainGameState: String, Codable, Sendable {
     case choosingOpening = "choosing_opening"
     case writing
     case titling
 }
 
-nonisolated enum StoryChainStoryState: String, Codable, Sendable {
+package nonisolated enum StoryChainStoryState: String, Codable, Sendable {
     /// Lines are being added.
     case writing
     /// The last line is written and the partner is choosing a title.
@@ -18,12 +18,18 @@ nonisolated enum StoryChainStoryState: String, Codable, Sendable {
 
 /// One of the three opening lines Paeonia offers. Only the partner whose turn it
 /// is to start a story receives these.
-nonisolated struct RemoteStoryOpening: Codable, Equatable, Identifiable, Sendable {
-    let openingID: String
-    let text: String
-    var language: String?
+package nonisolated struct RemoteStoryOpening: Codable, Equatable, Identifiable, Sendable {
+    package let openingID: String
+    package let text: String
+    package var language: String?
 
-    var id: String { openingID }
+    package init(openingID: String, text: String, language: String? = nil) {
+        self.openingID = openingID
+        self.text = text
+        self.language = language
+    }
+
+    package var id: String { openingID }
 
     enum CodingKeys: String, CodingKey {
         case openingID = "opening_id"
@@ -34,12 +40,18 @@ nonisolated struct RemoteStoryOpening: Codable, Equatable, Identifiable, Sendabl
 
 /// One of the three dare words Paeonia suggests. Only the partner whose turn it
 /// is to write receives these.
-nonisolated struct RemoteStoryDareWord: Codable, Equatable, Identifiable, Sendable {
-    let wordID: String
-    let word: String
-    var language: String?
+package nonisolated struct RemoteStoryDareWord: Codable, Equatable, Identifiable, Sendable {
+    package let wordID: String
+    package let word: String
+    package var language: String?
 
-    var id: String { wordID }
+    package init(wordID: String, word: String, language: String? = nil) {
+        self.wordID = wordID
+        self.word = word
+        self.language = language
+    }
+
+    package var id: String { wordID }
 
     enum CodingKeys: String, CodingKey {
         case wordID = "word_id"
@@ -48,19 +60,41 @@ nonisolated struct RemoteStoryDareWord: Codable, Equatable, Identifiable, Sendab
     }
 }
 
-nonisolated struct RemoteStoryChainGame: Codable, Equatable, Sendable {
-    let id: UUID
-    let state: StoryChainGameState
+package nonisolated struct RemoteStoryChainGame: Codable, Equatable, Sendable {
+    package let id: UUID
+    package let state: StoryChainGameState
     /// The partner who acts next.
-    let turnUserID: UUID
+    package let turnUserID: UUID
     /// Seeds the suggested openings and words, so they stay the same for the turn.
-    let turnNumber: Int
-    let currentStoryID: UUID?
-    let storyCount: Int
-    let finishedCount: Int
-    let turnStartedAt: Date
+    package let turnNumber: Int
+    package let currentStoryID: UUID?
+    package let storyCount: Int
+    package let finishedCount: Int
+    package let turnStartedAt: Date
     /// Goes up with every change to the game.
-    let version: Int
+    package let version: Int
+
+    package init(
+        id: UUID,
+        state: StoryChainGameState,
+        turnUserID: UUID,
+        turnNumber: Int,
+        currentStoryID: UUID?,
+        storyCount: Int,
+        finishedCount: Int,
+        turnStartedAt: Date,
+        version: Int
+    ) {
+        self.id = id
+        self.state = state
+        self.turnUserID = turnUserID
+        self.turnNumber = turnNumber
+        self.currentStoryID = currentStoryID
+        self.storyCount = storyCount
+        self.finishedCount = finishedCount
+        self.turnStartedAt = turnStartedAt
+        self.version = version
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -75,15 +109,24 @@ nonisolated struct RemoteStoryChainGame: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated struct RemoteStoryLine: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
+package nonisolated struct RemoteStoryLine: Codable, Equatable, Identifiable, Sendable {
+    package let id: UUID
     /// 1 for the first line. The opening is not a line.
-    let number: Int
-    let authorUserID: UUID
-    let text: String
+    package let number: Int
+    package let authorUserID: UUID
+    package let text: String
     /// The word this line gave to the next line. Nil when the line gave none.
-    let dareWord: String?
-    let createdAt: Date
+    package let dareWord: String?
+    package let createdAt: Date
+
+    package init(id: UUID, number: Int, authorUserID: UUID, text: String, dareWord: String?, createdAt: Date) {
+        self.id = id
+        self.number = number
+        self.authorUserID = authorUserID
+        self.text = text
+        self.dareWord = dareWord
+        self.createdAt = createdAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -95,24 +138,56 @@ nonisolated struct RemoteStoryLine: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct RemoteStoryChainStory: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let storyNumber: Int
-    let starterUserID: UUID
+package nonisolated struct RemoteStoryChainStory: Codable, Equatable, Identifiable, Sendable {
+    package let id: UUID
+    package let storyNumber: Int
+    package let starterUserID: UUID
     /// Nil when the starter began with their own line.
-    let openingID: String?
-    let openingText: String?
-    var state: StoryChainStoryState
+    package let openingID: String?
+    package let openingText: String?
+    package var state: StoryChainStoryState
     /// Oldest first.
-    var lines: [RemoteStoryLine]
-    var lastLineUserID: UUID?
-    var title: String?
-    var titledByUserID: UUID?
-    var finishedAt: Date?
+    package var lines: [RemoteStoryLine]
+    package var lastLineUserID: UUID?
+    package var title: String?
+    package var titledByUserID: UUID?
+    package var finishedAt: Date?
     /// This person has moved past the finished story. Meaningless before it finishes.
-    var seenByMe: Bool
-    let createdAt: Date
-    let updatedAt: Date
+    package var seenByMe: Bool
+    package let createdAt: Date
+    package let updatedAt: Date
+
+    package init(
+        id: UUID,
+        storyNumber: Int,
+        starterUserID: UUID,
+        openingID: String?,
+        openingText: String?,
+        state: StoryChainStoryState,
+        lines: [RemoteStoryLine],
+        lastLineUserID: UUID? = nil,
+        title: String? = nil,
+        titledByUserID: UUID? = nil,
+        finishedAt: Date? = nil,
+        seenByMe: Bool,
+        createdAt: Date,
+        updatedAt: Date
+    ) {
+        self.id = id
+        self.storyNumber = storyNumber
+        self.starterUserID = starterUserID
+        self.openingID = openingID
+        self.openingText = openingText
+        self.state = state
+        self.lines = lines
+        self.lastLineUserID = lastLineUserID
+        self.title = title
+        self.titledByUserID = titledByUserID
+        self.finishedAt = finishedAt
+        self.seenByMe = seenByMe
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -134,23 +209,45 @@ nonisolated struct RemoteStoryChainStory: Codable, Equatable, Identifiable, Send
 
 /// `storyChain:get_story_chain`: everything the Story Chain screens show.
 /// `settings` come from `games:get_game_settings`, not from this query.
-nonisolated struct RemoteStoryChainState: Codable, Equatable, Sendable {
-    let userID: UUID
-    let partnerUserID: UUID?
-    let coupleID: UUID
+package nonisolated struct RemoteStoryChainState: Codable, Equatable, Sendable {
+    package let userID: UUID
+    package let partnerUserID: UUID?
+    package let coupleID: UUID
     /// The server's data epoch (`PAEONIA_DATA_EPOCH`). It changes only after a backup
     /// restore or a hand edit of the games, and then the server's copy wins.
-    let dataEpoch: String
-    let game: RemoteStoryChainGame?
+    package let dataEpoch: String
+    package let game: RemoteStoryChainGame?
     /// The story with the highest number.
-    var currentStory: RemoteStoryChainStory?
+    package var currentStory: RemoteStoryChainStory?
     /// The story before the current one, so a partner who missed a finished
     /// story still sees it after the next one started.
-    var previousStory: RemoteStoryChainStory?
+    package var previousStory: RemoteStoryChainStory?
     /// Only the partner who starts the next story, while the game is choosing one.
-    let openingChoices: [RemoteStoryOpening]?
+    package let openingChoices: [RemoteStoryOpening]?
     /// Only the partner whose turn it is to write.
-    let wordChoices: [RemoteStoryDareWord]?
+    package let wordChoices: [RemoteStoryDareWord]?
+
+    package init(
+        userID: UUID,
+        partnerUserID: UUID?,
+        coupleID: UUID,
+        dataEpoch: String,
+        game: RemoteStoryChainGame?,
+        currentStory: RemoteStoryChainStory? = nil,
+        previousStory: RemoteStoryChainStory? = nil,
+        openingChoices: [RemoteStoryOpening]?,
+        wordChoices: [RemoteStoryDareWord]?
+    ) {
+        self.userID = userID
+        self.partnerUserID = partnerUserID
+        self.coupleID = coupleID
+        self.dataEpoch = dataEpoch
+        self.game = game
+        self.currentStory = currentStory
+        self.previousStory = previousStory
+        self.openingChoices = openingChoices
+        self.wordChoices = wordChoices
+    }
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -167,7 +264,7 @@ nonisolated struct RemoteStoryChainState: Codable, Equatable, Sendable {
     /// This state is behind `other`: the same person and game, and a lower game
     /// version. A state without a game is never older, so a new game replaces it.
     /// The cache keeps the newer state when a late read arrives.
-    func isOlder(than other: RemoteStoryChainState) -> Bool {
+    package func isOlder(than other: RemoteStoryChainState) -> Bool {
         guard userID == other.userID,
               dataEpoch == other.dataEpoch,
               let game,
@@ -183,13 +280,22 @@ nonisolated struct RemoteStoryChainState: Codable, Equatable, Sendable {
 // MARK: - History
 
 /// One finished story in "Our stories".
-nonisolated struct RemoteStoryChainHistoryItem: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let storyNumber: Int
-    let title: String
-    let firstLine: String
-    let lineCount: Int
-    let finishedAt: Date
+package nonisolated struct RemoteStoryChainHistoryItem: Codable, Equatable, Identifiable, Sendable {
+    package let id: UUID
+    package let storyNumber: Int
+    package let title: String
+    package let firstLine: String
+    package let lineCount: Int
+    package let finishedAt: Date
+
+    package init(id: UUID, storyNumber: Int, title: String, firstLine: String, lineCount: Int, finishedAt: Date) {
+        self.id = id
+        self.storyNumber = storyNumber
+        self.title = title
+        self.firstLine = firstLine
+        self.lineCount = lineCount
+        self.finishedAt = finishedAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -202,10 +308,15 @@ nonisolated struct RemoteStoryChainHistoryItem: Codable, Equatable, Identifiable
 }
 
 /// `storyChain:get_story_chain_history`: finished stories, newest first.
-nonisolated struct RemoteStoryChainHistoryPage: Codable, Equatable, Sendable {
-    let stories: [RemoteStoryChainHistoryItem]
+package nonisolated struct RemoteStoryChainHistoryPage: Codable, Equatable, Sendable {
+    package let stories: [RemoteStoryChainHistoryItem]
     /// Pass this as `p_before_story_number` for the next page. Nil on the last page.
-    let nextBeforeStoryNumber: Int?
+    package let nextBeforeStoryNumber: Int?
+
+    package init(stories: [RemoteStoryChainHistoryItem], nextBeforeStoryNumber: Int?) {
+        self.stories = stories
+        self.nextBeforeStoryNumber = nextBeforeStoryNumber
+    }
 
     enum CodingKeys: String, CodingKey {
         case stories
@@ -217,9 +328,14 @@ nonisolated struct RemoteStoryChainHistoryPage: Codable, Equatable, Sendable {
 
 // `storyChain:ensure_story_chain_game` returns `RemoteEnsureGameResult`.
 
-nonisolated struct RemoteStartStoryResult: Decodable, Equatable, Sendable {
-    let storyID: UUID
-    let storyNumber: Int
+package nonisolated struct RemoteStartStoryResult: Decodable, Equatable, Sendable {
+    package let storyID: UUID
+    package let storyNumber: Int
+
+    package init(storyID: UUID, storyNumber: Int) {
+        self.storyID = storyID
+        self.storyNumber = storyNumber
+    }
 
     enum CodingKeys: String, CodingKey {
         case storyID = "story_id"
@@ -227,11 +343,17 @@ nonisolated struct RemoteStartStoryResult: Decodable, Equatable, Sendable {
     }
 }
 
-nonisolated struct RemoteAddStoryLineResult: Decodable, Equatable, Sendable {
-    let lineID: UUID
-    let number: Int
+package nonisolated struct RemoteAddStoryLineResult: Decodable, Equatable, Sendable {
+    package let lineID: UUID
+    package let number: Int
     /// `titling` after a last line.
-    let storyState: StoryChainStoryState
+    package let storyState: StoryChainStoryState
+
+    package init(lineID: UUID, number: Int, storyState: StoryChainStoryState) {
+        self.lineID = lineID
+        self.number = number
+        self.storyState = storyState
+    }
 
     enum CodingKeys: String, CodingKey {
         case lineID = "line_id"
@@ -240,10 +362,15 @@ nonisolated struct RemoteAddStoryLineResult: Decodable, Equatable, Sendable {
     }
 }
 
-nonisolated struct RemoteNameStoryResult: Decodable, Equatable, Sendable {
-    let storyID: UUID
+package nonisolated struct RemoteNameStoryResult: Decodable, Equatable, Sendable {
+    package let storyID: UUID
     /// The title after opening the writer's signed value.
-    let title: String
+    package let title: String
+
+    package init(storyID: UUID, title: String) {
+        self.storyID = storyID
+        self.title = title
+    }
 
     enum CodingKeys: String, CodingKey {
         case storyID = "story_id"

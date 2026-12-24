@@ -5,13 +5,18 @@ import SwiftUI
 ///
 /// Use it instead of `TimelineView(.explicit(dates))`. That one draws with the first date at once,
 /// even while it is in the future, and never draws again for the last one (measured on iOS 27.2).
-struct DatedView<Content: View>: View {
-    let dates: [Date]
-    @ViewBuilder let content: (Date) -> Content
+package struct DatedView<Content: View>: View {
+    package let dates: [Date]
+    @ViewBuilder package let content: (Date) -> Content
+
+    package init(dates: [Date], @ViewBuilder content: @escaping (Date) -> Content) {
+        self.dates = dates
+        self.content = content
+    }
 
     @State private var lastDrawn = Date.distantPast
 
-    var body: some View {
+    package var body: some View {
         content(max(lastDrawn, .now))
             .task(id: dates) {
                 for date in dates.sorted() where date > .now {

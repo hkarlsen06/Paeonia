@@ -2,19 +2,19 @@ import SwiftUI
 
 /// How `paeoniaGlassEffect` draws. Liquid Glass samples and filters what is behind it each time the screen
 /// draws, which over live video is every frame, so the call screen draws `.plain`.
-nonisolated enum PaeoniaGlassMode: Sendable {
+package nonisolated enum PaeoniaGlassMode: Sendable {
     case glass
     /// A translucent dark fill in the glass's shape, which samples nothing.
     case plain
 }
 
 extension EnvironmentValues {
-    @Entry var paeoniaGlassMode = PaeoniaGlassMode.glass
+    @Entry package var paeoniaGlassMode = PaeoniaGlassMode.glass
 }
 
 extension View {
     /// `glassEffect`, drawn the way the environment's `paeoniaGlassMode` says. Nil draws no glass in any mode.
-    func paeoniaGlassEffect(_ glass: Glass?, in shape: some Shape, isPressed: Bool? = nil) -> some View {
+    package func paeoniaGlassEffect(_ glass: Glass?, in shape: some Shape, isPressed: Bool? = nil) -> some View {
         modifier(PaeoniaGlassEffect(glass: glass, shape: shape, isPressed: isPressed))
     }
 }

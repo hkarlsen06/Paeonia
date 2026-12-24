@@ -6,7 +6,9 @@ extension View {
     /// nothing) and to skip the source under Reduce Motion. A `cornerRadius` keeps a rounded
     /// card's corners while it grows, instead of the zoom's square ones.
     @ViewBuilder
-    func zoomSource(_ id: some Hashable, in namespace: Namespace.ID?, cornerRadius: CGFloat? = nil) -> some View {
+    package func zoomSource(
+        _ id: some Hashable, in namespace: Namespace.ID?, cornerRadius: CGFloat? = nil
+    ) -> some View {
         if let namespace, let cornerRadius {
             matchedTransitionSource(id: id, in: namespace) { source in
                 source.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
@@ -24,7 +26,7 @@ extension View {
     /// only when the source opened the screen: a pushed screen whose source has never been on
     /// screen, such as one a link opened, has no swipe back.
     @ViewBuilder
-    func zoomTransition(_ id: some Hashable, in namespace: Namespace.ID?, enabled: Bool) -> some View {
+    package func zoomTransition(_ id: some Hashable, in namespace: Namespace.ID?, enabled: Bool) -> some View {
         if enabled, let namespace {
             navigationTransition(.zoom(sourceID: id, in: namespace))
         } else {

@@ -6,16 +6,16 @@ import Foundation
 /// takes it off the device list on the person's other devices, and puts it
 /// back when it signs in again. Its certificate stays valid for what it
 /// already signed, including the current relationship key.
-nonisolated struct InstallationPresence: Encodable, Sendable {
-    enum Change: String, Sendable {
+package nonisolated struct InstallationPresence: Encodable, Sendable {
+    package enum Change: String, Sendable {
         case signedOut = "signout1"
         case signedIn = "resume1"
     }
 
-    let change: Change
-    @EncryptionID var deviceID: UUID
-    @EncryptionID var archiveID: UUID
-    let proof: Data
+    package let change: Change
+    @EncryptionID package var deviceID: UUID
+    @EncryptionID package var archiveID: UUID
+    package let proof: Data
 
     enum CodingKeys: String, CodingKey {
         case proof
@@ -23,7 +23,7 @@ nonisolated struct InstallationPresence: Encodable, Sendable {
         case archiveID = "archive_id"
     }
 
-    init(_ change: Change, user: UUID, archive: UUID, device: UUID, key: P256.Signing.PrivateKey) throws {
+    package init(_ change: Change, user: UUID, archive: UUID, device: UUID, key: P256.Signing.PrivateKey) throws {
         self.change = change
         _deviceID = EncryptionID(wrappedValue: device)
         _archiveID = EncryptionID(wrappedValue: archive)

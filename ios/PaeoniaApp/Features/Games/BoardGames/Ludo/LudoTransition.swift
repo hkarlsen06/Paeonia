@@ -1,12 +1,12 @@
 /// Which pawn a move uses. `pass` is the move when no pawn can move.
-nonisolated enum LudoChoice: Int, Sendable {
+package nonisolated enum LudoChoice: Int, Sendable {
     case first = 0
     case second = 1
     case pass = 2
 }
 
 /// A place a pawn can stand.
-nonisolated enum LudoSquare: Equatable, Sendable {
+package nonisolated enum LudoSquare: Equatable, Sendable {
     case base(BoardPlayer, slot: Int)
     /// A square of the shared track, 0...51.
     case track(Int)
@@ -16,16 +16,16 @@ nonisolated enum LudoSquare: Equatable, Sendable {
 }
 
 /// What one move does, for animation.
-nonisolated struct LudoTransition: Equatable, Sendable {
-    let player: BoardPlayer
-    let die: Int
-    let choice: LudoChoice
+package nonisolated struct LudoTransition: Equatable, Sendable {
+    package let player: BoardPlayer
+    package let die: Int
+    package let choice: LudoChoice
     /// The pawn that moved, as a `pawnIndex`. Nil for a pass.
-    let pawn: Int?
+    package let pawn: Int?
     /// Every square the pawn steps on in order, the last one included. Empty for a pass.
-    let path: [LudoSquare]
+    package let path: [LudoSquare]
     /// Partner pawns sent back to their base, as pawn indexes in ascending order.
-    let sentHome: [Int]
+    package let sentHome: [Int]
     /// Whether the same player rolls again, also after a missed 6 with tries left. False when the move ends the game.
     let rollsAgain: Bool
 }
@@ -33,7 +33,7 @@ nonisolated struct LudoTransition: Equatable, Sendable {
 nonisolated extension LudoBoard {
     /// Where the pawn with this `pawnIndex` stands. A pawn in the base has the
     /// base slot of its position among its player's pawns.
-    func square(ofPawn index: Int) -> LudoSquare {
+    package func square(ofPawn index: Int) -> LudoSquare {
         let player: BoardPlayer = index < Self.pawnsPerPlayer ? .one : .two
         return Self.square(player: player, pawn: index % Self.pawnsPerPlayer, progress: progress[index])
     }
@@ -41,7 +41,7 @@ nonisolated extension LudoBoard {
     /// Where each pawn `next` can move with `die` would land, with the pawn's
     /// number, while they pick one. Two pawns that would land on one square give
     /// it once. Empty for a pass and once the game is over.
-    func landings(die: Int) -> [(pawn: Int, square: LudoSquare)] {
+    package func landings(die: Int) -> [(pawn: Int, square: LudoSquare)] {
         var landings: [(pawn: Int, square: LudoSquare)] = []
         for choice in legalChoices(die: die) where choice != .pass {
             guard let square = transition(Self.move(die: die, choice: choice))?.path.last,
@@ -53,11 +53,11 @@ nonisolated extension LudoBoard {
     }
 
     /// What one move does, or nil when the move is illegal.
-    func transition(_ move: Int) -> LudoTransition? {
+    package func transition(_ move: Int) -> LudoTransition? {
         resolve(move)?.transition
     }
 
-    static func square(player: BoardPlayer, pawn: Int, progress: Int) -> LudoSquare {
+    package static func square(player: BoardPlayer, pawn: Int, progress: Int) -> LudoSquare {
         if progress == 0 { return .base(player, slot: pawn) }
         if progress == homeProgress { return .home(player) }
         if let square = trackSquare(of: player, progress: progress) { return .track(square) }
@@ -65,7 +65,7 @@ nonisolated extension LudoBoard {
     }
 
     /// The board and transition after `move`, or nil when it is illegal.
-    func resolve(_ move: Int) -> (board: LudoBoard, transition: LudoTransition)? {
+    package func resolve(_ move: Int) -> (board: LudoBoard, transition: LudoTransition)? {
         guard outcome == nil,
               let (die, choice) = Self.decode(move),
               legalChoices(die: die).contains(choice) else { return nil }

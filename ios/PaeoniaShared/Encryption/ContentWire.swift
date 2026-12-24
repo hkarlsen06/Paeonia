@@ -2,10 +2,10 @@ import Foundation
 
 /// HTTP and live subscriptions pass through the same field-specific verifier
 /// before a feature decodes, caches or displays a row.
-nonisolated enum ContentWire {
+package nonisolated enum ContentWire {
     /// A cached approval only unlocks local reads. The directory must be
     /// checked again before starting a new feed, send, download or call.
-    static func availableDuringOfflineRead(_ path: String) -> Bool {
+    package static func availableDuringOfflineRead(_ path: String) -> Bool {
         switch path {
         case "encryption:directory_state", "encryptionHistory:read_page",
              "identity:launch", "identity:ensure_current_user", "access:get_access_snapshot",
@@ -29,11 +29,11 @@ nonisolated enum ContentWire {
         ProfileProtection.self, DrawGuessProtection.self
     ]
 
-    static func handles(_ path: String) -> Bool {
+    package static func handles(_ path: String) -> Bool {
         PaeoniaEncryption.readerRoutes.contains(path) || routes.contains { $0.handles(path) }
     }
 
-    static func request(_ body: Data, path: String, encryption: PaeoniaEncryption) throws -> Data {
+    package static func request(_ body: Data, path: String, encryption: PaeoniaEncryption) throws -> Data {
         guard handles(path) else { return body }
         guard var envelope = try JSONSerialization.jsonObject(with: body) as? [String: Any],
               var arguments = envelope["args"] as? [String: Any] else {
@@ -47,7 +47,7 @@ nonisolated enum ContentWire {
         return try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
-    static func response(_ body: Data, path: String, encryption: PaeoniaEncryption) throws -> Data {
+    package static func response(_ body: Data, path: String, encryption: PaeoniaEncryption) throws -> Data {
         guard handles(path) else { return body }
         guard var envelope = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {
             throw ContentProtectionError.malformed
@@ -58,7 +58,7 @@ nonisolated enum ContentWire {
         return try JSONSerialization.data(withJSONObject: envelope)
     }
 
-    static func live(_ data: Data, path: String, encryption: PaeoniaEncryption) throws -> Data {
+    package static func live(_ data: Data, path: String, encryption: PaeoniaEncryption) throws -> Data {
         guard handles(path) else { return data }
         var value = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
         try reveal(path: path, value: &value, encryption: encryption)
@@ -128,5 +128,5 @@ extension DrawGuessProtection: ContentRoute {}
 nonisolated extension WidgetMediaProtection: ContentRoute {
     // These routes only read widget projections. The media uploader seals
     // drawings, photos and descriptions before each respective write.
-    static func protect(path: String, arguments: inout [String: Any], encryption: PaeoniaEncryption) {}
+    package static func protect(path: String, arguments: inout [String: Any], encryption: PaeoniaEncryption) {}
 }

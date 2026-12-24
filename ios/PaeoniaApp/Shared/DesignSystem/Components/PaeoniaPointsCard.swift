@@ -2,12 +2,18 @@ import SwiftUI
 
 /// One short point on an explanation screen: a symbol, a bold one-line claim and
 /// one line of detail.
-struct PaeoniaPoint: Identifiable {
-    let symbol: String
-    let title: LocalizedStringResource
-    let detail: LocalizedStringResource
+package struct PaeoniaPoint: Identifiable {
+    package let symbol: String
+    package let title: LocalizedStringResource
+    package let detail: LocalizedStringResource
 
-    var id: String {
+    package init(symbol: String, title: LocalizedStringResource, detail: LocalizedStringResource) {
+        self.symbol = symbol
+        self.title = title
+        self.detail = detail
+    }
+
+    package var id: String {
         symbol
     }
 }
@@ -15,11 +21,16 @@ struct PaeoniaPoint: Identifiable {
 /// A card of short points, used where a screen explains something before
 /// asking, such as a permission or a consent. It replaces centred paragraphs,
 /// which read as a wall of text.
-struct PaeoniaPointsCard: View {
-    let points: [PaeoniaPoint]
-    var compact = false
+package struct PaeoniaPointsCard: View {
+    package let points: [PaeoniaPoint]
+    package var compact = false
 
-    var body: some View {
+    package init(points: [PaeoniaPoint], compact: Bool = false) {
+        self.points = points
+        self.compact = compact
+    }
+
+    package var body: some View {
         let spacing = compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space20
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(points) { point in
@@ -65,13 +76,17 @@ struct PaeoniaPointRow: View {
 }
 
 /// The round accent badge at the top of an explanation screen.
-struct PaeoniaSymbolBadge: View {
-    let systemName: String
+package struct PaeoniaSymbolBadge: View {
+    package let systemName: String
+
+    package init(systemName: String) {
+        self.systemName = systemName
+    }
 
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 34
     @ScaledMetric(relativeTo: .largeTitle) private var badgeSize: CGFloat = 76
 
-    var body: some View {
+    package var body: some View {
         Image(systemName: systemName)
             .font(.system(size: iconSize, weight: .semibold))
             .foregroundStyle(.paeoniaOrnament)

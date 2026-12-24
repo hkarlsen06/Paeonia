@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    func paeoniaPressFeedback(_ isPressed: Bool, scale: CGFloat = 0.98) -> some View {
+    package func paeoniaPressFeedback(_ isPressed: Bool, scale: CGFloat = 0.98) -> some View {
         modifier(PaeoniaPressFeedback(isPressed: isPressed, scale: scale))
     }
 }
@@ -31,24 +31,24 @@ private struct PaeoniaPressFeedback: ViewModifier {
 /// and springs back. Under Reduce Motion it stays the same size and dims instead. There is no
 /// haptic, since a finger resting on a card before a scroll would fire it. The style adds no
 /// background, so the card keeps its own look. Apply it with `.buttonStyle(.paeoniaPressableCard)`.
-struct PaeoniaPressableCardStyle: ButtonStyle {
+package struct PaeoniaPressableCardStyle: ButtonStyle {
     private let pressedScale: CGFloat
 
-    init(pressedScale: CGFloat = 0.98) {
+    package init(pressedScale: CGFloat = 0.98) {
         self.pressedScale = pressedScale
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .paeoniaPressFeedback(configuration.isPressed, scale: pressedScale)
     }
 }
 
 extension ButtonStyle where Self == PaeoniaPressableCardStyle {
-    static var paeoniaPressableCard: PaeoniaPressableCardStyle { PaeoniaPressableCardStyle() }
+    package static var paeoniaPressableCard: PaeoniaPressableCardStyle { PaeoniaPressableCardStyle() }
 
     /// For a row inside a card, which has less to shrink than a whole card.
-    static var paeoniaPressableRow: PaeoniaPressableCardStyle { PaeoniaPressableCardStyle(pressedScale: 0.99) }
+    package static var paeoniaPressableRow: PaeoniaPressableCardStyle { PaeoniaPressableCardStyle(pressedScale: 0.99) }
 
-    static var paeoniaPressableIcon: PaeoniaPressableCardStyle { PaeoniaPressableCardStyle(pressedScale: 0.95) }
+    package static var paeoniaPressableIcon: PaeoniaPressableCardStyle { PaeoniaPressableCardStyle(pressedScale: 0.95) }
 }

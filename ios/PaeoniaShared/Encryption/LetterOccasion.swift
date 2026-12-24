@@ -2,7 +2,7 @@ import Foundation
 
 /// The moment an "Open when" letter is for, as it stands on the envelope. The recipient reads it
 /// before opening, so it is sealed apart from the letter, with the key both partners have.
-nonisolated enum LetterOccasion: Hashable, Sendable {
+package nonisolated enum LetterOccasion: Hashable, Sendable {
     case missMe
     case cantSleep
     case badDay
@@ -10,9 +10,9 @@ nonisolated enum LetterOccasion: Hashable, Sendable {
     /// The author's own line, as they are writing it.
     case own(String)
 
-    static let suggested: [LetterOccasion] = [.missMe, .cantSleep, .badDay, .celebrate]
+    package static let suggested: [LetterOccasion] = [.missMe, .cantSleep, .badDay, .celebrate]
     /// In Unicode scalars, so the longest line fits `sealedBytes` in every script.
-    static let maxOwnLength = 60
+    package static let maxOwnLength = 60
     /// Every envelope is padded to this size, so the server can't tell the moments apart.
     static let sealedBytes = 256
 
@@ -20,7 +20,7 @@ nonisolated enum LetterOccasion: Hashable, Sendable {
     private static let keyPrefix = "key:"
 
     /// Nil for a moment this version doesn't know.
-    init?(wire: String) {
+    package init?(wire: String) {
         // By scalar, because an accent or skin tone that starts the line joins the prefix's last character.
         let scalars = wire.unicodeScalars
         if scalars.starts(with: Self.ownPrefix.unicodeScalars) {
@@ -32,7 +32,7 @@ nonisolated enum LetterOccasion: Hashable, Sendable {
     }
 
     /// The suggested moments travel as a key, so each partner reads them in their own language.
-    var wire: String {
+    package var wire: String {
         switch self {
         case .missMe: Self.keyPrefix + "miss_me"
         case .cantSleep: Self.keyPrefix + "cant_sleep"
@@ -43,7 +43,7 @@ nonisolated enum LetterOccasion: Hashable, Sendable {
     }
 
     /// As it is sent: an own line on one line, without the spaces around it.
-    var settled: LetterOccasion {
+    package var settled: LetterOccasion {
         guard case let .own(line) = self else { return self }
         return .own(line.split(whereSeparator: \.isWhitespace).joined(separator: " "))
     }
@@ -58,7 +58,7 @@ nonisolated enum LetterOccasion: Hashable, Sendable {
     }
 
     /// What `padded` holds. Nil for a moment this version doesn't know.
-    init?(padded: String) {
+    package init?(padded: String) {
         var wire = padded
         while wire.last == " " { wire.removeLast() }
         guard let occasion = Self(wire: wire), occasion.padded == padded else { return nil }
@@ -68,7 +68,7 @@ nonisolated enum LetterOccasion: Hashable, Sendable {
 
 /// Stored and decoded as its wire text.
 nonisolated extension LetterOccasion: Codable {
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         guard let occasion = Self(wire: try container.decode(String.self)) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown letter occasion")
@@ -76,7 +76,7 @@ nonisolated extension LetterOccasion: Codable {
         self = occasion
     }
 
-    func encode(to encoder: any Encoder) throws {
+    package func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(wire)
     }

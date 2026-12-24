@@ -89,12 +89,12 @@ nonisolated enum CreationGameProtection {
         case ideaID = "creature_idea_id"
         case name = "creature_name"
 
-        var audience: ContentAudience {
+        package var audience: ContentAudience {
             self == .idea || self == .ideaID ? .gated : .shared
         }
 
         /// A choice from a short public list can be unique by byte length.
-        var paddedBytes: Int? {
+        package var paddedBytes: Int? {
             switch self {
             case .openingID, .dareID, .ideaID: 64
             case .opening: 256
@@ -109,7 +109,7 @@ nonisolated enum CreationGameProtection {
             .subtracting(CharacterSet(charactersIn: "\u{85}"))
             .union(CharacterSet(charactersIn: "\u{FEFF}"))
 
-        func validate(_ text: String) throws {
+        package func validate(_ text: String) throws {
             guard !text.isEmpty, text == text.trimmingCharacters(in: Self.whitespace) else {
                 throw ContentProtectionError.malformed
             }
@@ -129,15 +129,21 @@ nonisolated enum CreationGameProtection {
     }
 
     struct Item {
-        let object: String
-        let revision: String
-        let encryption: PaeoniaEncryption
+        package let object: String
+        package let revision: String
+        package let encryption: PaeoniaEncryption
 
-        func binding(_ field: Field) -> ContentBinding {
+        package init(object: String, revision: String, encryption: PaeoniaEncryption) {
+            self.object = object
+            self.revision = revision
+            self.encryption = encryption
+        }
+
+        package func binding(_ field: Field) -> ContentBinding {
             ContentBinding(field.rawValue, object: object, revision: revision, audience: field.audience)
         }
 
-        func seal(_ value: String, as field: Field) throws -> String {
+        package func seal(_ value: String, as field: Field) throws -> String {
             try field.validate(value)
             var text = value
             if let width = field.paddedBytes {
@@ -148,7 +154,7 @@ nonisolated enum CreationGameProtection {
             return try encryption.sealText(text, for: binding(field))
         }
 
-        func open(
+        package func open(
             _ value: String, as field: Field, author: UUID, read: GameHistoryRead? = nil
         ) throws -> String? {
             var text: String

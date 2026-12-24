@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where the person is in the game right now. Each case is one screen state.
-nonisolated enum StoryChainPhase: Equatable, Sendable {
+package nonisolated enum StoryChainPhase: Equatable, Sendable {
     /// Nothing is cached yet and the first read has not finished.
     case loading
     /// The couple has not picked a play style and language yet.
@@ -28,38 +28,50 @@ nonisolated enum StoryChainPhase: Equatable, Sendable {
 
 /// A story as the screen shows it: the server's story with this phone's queued
 /// moves applied on top.
-nonisolated struct StoryChainEffectiveStory: Equatable, Identifiable, Sendable {
-    var story: RemoteStoryChainStory
+package nonisolated struct StoryChainEffectiveStory: Equatable, Identifiable, Sendable {
+    package var story: RemoteStoryChainStory
     /// The lines that are only on this phone.
-    var unsentLineIDs: Set<UUID> = []
+    package var unsentLineIDs: Set<UUID> = []
     /// The story was started on this phone and the server has not heard of it.
-    var isOnlyOnThisPhone = false
+    package var isOnlyOnThisPhone = false
     /// The title is queued and the server does not have it yet. `finishedAt` is
     /// nil until the server answers.
-    var hasUnsentName = false
+    package var hasUnsentName = false
 
-    var id: UUID { story.id }
+    package init(
+        story: RemoteStoryChainStory,
+        unsentLineIDs: Set<UUID> = [],
+        isOnlyOnThisPhone: Bool = false,
+        hasUnsentName: Bool = false
+    ) {
+        self.story = story
+        self.unsentLineIDs = unsentLineIDs
+        self.isOnlyOnThisPhone = isOnlyOnThisPhone
+        self.hasUnsentName = hasUnsentName
+    }
+
+    package var id: UUID { story.id }
 
     /// A move of this story is saved on this phone and not on the server yet.
-    var isWaitingToSend: Bool {
+    package var isWaitingToSend: Bool {
         isOnlyOnThisPhone || hasUnsentName || !unsentLineIDs.isEmpty
     }
 }
 
-nonisolated struct StoryChainResolution: Equatable, Sendable {
-    let phase: StoryChainPhase
+package nonisolated struct StoryChainResolution: Equatable, Sendable {
+    package let phase: StoryChainPhase
     /// The story the phase is about, with unsent moves applied. For `finished` it
     /// is the finished story. Otherwise it is the newest story, which is finished
     /// while an opening is chosen. Nil before the first story.
-    let story: StoryChainEffectiveStory?
+    package let story: StoryChainEffectiveStory?
     /// A move is saved on this phone and not on the server yet.
-    let isWaitingToSend: Bool
+    package let isWaitingToSend: Bool
     /// The phase once the person moves on from a finished story, or `phase` when
     /// no finished story waits. Whose turn the hub shows comes from this. It is
     /// never `.finished`.
-    let turnPhase: StoryChainPhase
+    package let turnPhase: StoryChainPhase
 
-    init(
+    package init(
         phase: StoryChainPhase,
         story: StoryChainEffectiveStory?,
         isWaitingToSend: Bool,

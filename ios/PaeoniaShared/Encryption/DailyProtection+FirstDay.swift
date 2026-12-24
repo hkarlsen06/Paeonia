@@ -35,7 +35,7 @@ nonisolated extension DailyProtection {
         guard try encryption.requireIdentity() == identity else { throw ContentProtectionError.revoked }
     }
 
-    static func draft(_ source: Row, _ encryption: PaeoniaEncryption) throws -> Row {
+    package static func draft(_ source: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         guard var question = source["question"] as? Row else { return source }
         guard question["unreadable"] == nil else { throw ContentProtectionError.wrongContext }
         var result = source

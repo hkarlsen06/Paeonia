@@ -1,13 +1,29 @@
 import Foundation
 
 /// Independent fields of a media row. Never take them from the description being verified.
-nonisolated struct MediaFileIdentity: Codable, Equatable, Sendable {
-    let id: UUID
-    let ownerUserID: UUID
-    let parentID: UUID
-    let reserveOperationID: UUID
-    let purpose: String
-    let mediaType: String
+package nonisolated struct MediaFileIdentity: Codable, Equatable, Sendable {
+    package let id: UUID
+    package let ownerUserID: UUID
+    package let parentID: UUID
+    package let reserveOperationID: UUID
+    package let purpose: String
+    package let mediaType: String
+
+    package init(
+        id: UUID,
+        ownerUserID: UUID,
+        parentID: UUID,
+        reserveOperationID: UUID,
+        purpose: String,
+        mediaType: String
+    ) {
+        self.id = id
+        self.ownerUserID = ownerUserID
+        self.parentID = parentID
+        self.reserveOperationID = reserveOperationID
+        self.purpose = purpose
+        self.mediaType = mediaType
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -20,24 +36,24 @@ nonisolated struct MediaFileIdentity: Codable, Equatable, Sendable {
 
     private var object: String { "\(id.encryptionID):\(parentID.encryptionID):\(mediaType)" }
 
-    func reservation(audience: ContentAudience) -> ContentBinding {
+    package func reservation(audience: ContentAudience) -> ContentBinding {
         ContentBinding("media_reserve_\(purpose)", object: object,
                        revision: reserveOperationID.encryptionID, audience: audience)
     }
 
-    func binding(byteSize: Int, sha256: String, audience: ContentAudience) -> ContentBinding {
+    package func binding(byteSize: Int, sha256: String, audience: ContentAudience) -> ContentBinding {
         ContentBinding("media_\(purpose)", object: object,
                        revision: "\(reserveOperationID.encryptionID):\(byteSize):\(sha256)", audience: audience)
     }
 
     // A first-day drawing and a profile photo can move from personal to shared. This context
     // stays fixed across the transfer. The signed wrapping authenticates the audience and epoch.
-    func context(plaintextLength: Int) -> Data {
+    package func context(plaintextLength: Int) -> Data {
         let identity = "paeonia-media-v1:\(ownerUserID.encryptionID):\(purpose):\(object)"
         return Data("\(identity):\(reserveOperationID.encryptionID):\(plaintextLength)".utf8)
     }
 
-    func audience(personal: Bool) throws -> ContentAudience {
+    package func audience(personal: Bool) throws -> ContentAudience {
         switch purpose {
         case "profile_photo", "widget_drawing_payload":
             return personal ? .personal : .shared
@@ -54,10 +70,10 @@ nonisolated struct MediaFileIdentity: Codable, Equatable, Sendable {
         }
     }
 
-    static let profilePhotoLimit = 1_500_000
-    static let widgetPayloadLimit = 2_097_152
+    package static let profilePhotoLimit = 1_500_000
+    package static let widgetPayloadLimit = 2_097_152
 
-    func byteLimit() throws -> Int {
+    package func byteLimit() throws -> Int {
         switch (purpose, mediaType) {
         case ("profile_photo", "image"):
             Self.profilePhotoLimit
@@ -82,11 +98,11 @@ nonisolated struct MediaFileIdentity: Codable, Equatable, Sendable {
 
 /// Release only on authorized reads. Stories and ordinary visible chat messages can include
 /// this to restore dimensions. A gated record such as view-once must wait for its read grant.
-nonisolated struct EncryptedMediaReference: Codable, Equatable, Sendable {
-    let item: MediaFileIdentity
-    let byteSize: Int
-    let sha256: String
-    let encryptedDescriptor: String
+package nonisolated struct EncryptedMediaReference: Codable, Equatable, Sendable {
+    package let item: MediaFileIdentity
+    package let byteSize: Int
+    package let sha256: String
+    package let encryptedDescriptor: String
 
     enum CodingKeys: String, CodingKey {
         case byteSize = "byte_size"
@@ -94,14 +110,14 @@ nonisolated struct EncryptedMediaReference: Codable, Equatable, Sendable {
         case encryptedDescriptor = "encrypted_descriptor"
     }
 
-    init(item: MediaFileIdentity, byteSize: Int, sha256: String, encryptedDescriptor: String) {
+    package init(item: MediaFileIdentity, byteSize: Int, sha256: String, encryptedDescriptor: String) {
         self.item = item
         self.byteSize = byteSize
         self.sha256 = sha256
         self.encryptedDescriptor = encryptedDescriptor
     }
 
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         item = try MediaFileIdentity(from: decoder)
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         byteSize = try fields.decode(Int.self, forKey: .byteSize)
@@ -109,7 +125,7 @@ nonisolated struct EncryptedMediaReference: Codable, Equatable, Sendable {
         encryptedDescriptor = try fields.decode(String.self, forKey: .encryptedDescriptor)
     }
 
-    func encode(to encoder: any Encoder) throws {
+    package func encode(to encoder: any Encoder) throws {
         try item.encode(to: encoder)
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(byteSize, forKey: .byteSize)
@@ -117,7 +133,7 @@ nonisolated struct EncryptedMediaReference: Codable, Equatable, Sendable {
         try fields.encode(encryptedDescriptor, forKey: .encryptedDescriptor)
     }
 
-    func validate() throws {
+    package func validate() throws {
         let limit = try EncryptedMediaStream.ciphertextLength(for: item.byteLimit())
         guard byteSize > 56, byteSize <= limit, sha256.utf8.count == 64,
               sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
@@ -126,7 +142,7 @@ nonisolated struct EncryptedMediaReference: Codable, Equatable, Sendable {
         }
     }
 
-    func binding(audience: ContentAudience) -> ContentBinding {
+    package func binding(audience: ContentAudience) -> ContentBinding {
         item.binding(byteSize: byteSize, sha256: sha256, audience: audience)
     }
 }

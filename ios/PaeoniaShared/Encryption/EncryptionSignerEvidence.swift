@@ -3,7 +3,7 @@ import Foundation
 nonisolated extension EncryptionPerson {
     /// Detached certificates are evidence for a signed agreement only. They
     /// never join the list of devices trusted for content, calls or enrollment.
-    func signer(of id: UUID, evidence: EncryptionDevice?) throws -> EncryptionDevice {
+    package func signer(of id: UUID, evidence: EncryptionDevice?) throws -> EncryptionDevice {
         if let registered = devices.first(where: { $0.id == id }) {
             guard registered.userID == userID, evidence == nil || evidence?.transcript == registered.transcript else {
                 throw ContentProtectionError.wrongContext
@@ -60,7 +60,7 @@ nonisolated extension EncryptionVault {
         if let id, let cert = try witness(id) { try keepWitness(cert, synchronize: true) }
     }
 
-    func remember(_ epoch: RelationshipEpoch, in directory: EncryptionDirectory, synchronize: Bool) throws {
+    package func remember(_ epoch: RelationshipEpoch, in directory: EncryptionDirectory, synchronize: Bool) throws {
         guard let partner = directory.partner else { throw ContentProtectionError.unverified }
         let own = epoch.creatorID == user
         let creator = own ? directory.account : partner

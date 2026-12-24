@@ -3,13 +3,13 @@ import Foundation
 
 /// Only the owner gets evidence of the command that installed the public head.
 /// Its backup stays encrypted. No device private key enters a receipt.
-nonisolated struct VaultInstallation: Codable, Sendable {
-    let kind: String
-    let deviceID: UUID
-    let proof: Data
+package nonisolated struct VaultInstallation: Codable, Sendable {
+    package let kind: String
+    package let deviceID: UUID
+    package let proof: Data
     var previousDeviceID: UUID?
     var previousSignature: Data?
-    var requestHash: String?
+    package var requestHash: String?
 
     enum CodingKeys: String, CodingKey {
         case kind, proof
@@ -36,20 +36,20 @@ nonisolated struct VaultInstallation: Codable, Sendable {
     }
 }
 
-nonisolated struct VaultReceipt: Codable, Sendable {
-    let account: EncryptionAccount
-    let device: EncryptionDevice
-    let evidence: VaultInstallation
+package nonisolated struct VaultReceipt: Codable, Sendable {
+    package let account: EncryptionAccount
+    package let device: EncryptionDevice
+    package let evidence: VaultInstallation
     /// Supplied only for a signed rotation whose signer is absent from the directory.
     var previousDevice: EncryptionDevice?
 
-    init(_ command: VaultCreation) {
+    package init(_ command: VaultCreation) {
         account = command.account
         device = command.device
         evidence = VaultInstallation(kind: "create", deviceID: device.id, proof: command.proof)
     }
 
-    init(_ command: VaultReplacement) {
+    package init(_ command: VaultReplacement) {
         account = command.account
         device = command.device
         evidence = VaultInstallation(
@@ -60,7 +60,7 @@ nonisolated struct VaultReceipt: Codable, Sendable {
         )
     }
 
-    init?(owner: EncryptionPerson) throws {
+    package init?(owner: EncryptionPerson) throws {
         guard let evidence = owner.installation, let head = try owner.current() else { return nil }
         self.evidence = evidence
         account = head
@@ -70,7 +70,7 @@ nonisolated struct VaultReceipt: Codable, Sendable {
         try validate(predecessor: owner.accounts.first { $0.generation == head.generation - 1 }, directory: owner)
     }
 
-    func validate(predecessor: EncryptionAccount?, directory: EncryptionPerson) throws {
+    package func validate(predecessor: EncryptionAccount?, directory: EncryptionPerson) throws {
         guard account.userID == directory.userID, account.supersededAt == nil, device.id == evidence.deviceID,
               account.predecessor == (predecessor?.transcript.transcriptHash ?? "-"),
               account.generation == (predecessor?.generation ?? 0) + 1,
@@ -131,13 +131,13 @@ nonisolated struct VaultReceipt: Codable, Sendable {
     }
 }
 
-nonisolated struct EpochRestoration: Encodable, Sendable {
+package nonisolated struct EpochRestoration: Encodable, Sendable {
     /// The persisted receipt uses Foundation's UUID representation. Its digest
     /// must stay stable. Only the signed HTTP request uses lowercase IDs.
-    struct Historical: Encodable, Sendable {
-        let record: RelationshipEpoch
+    package struct Historical: Encodable, Sendable {
+        package let record: RelationshipEpoch
 
-        func encode(to encoder: Encoder) throws {
+        package func encode(to encoder: Encoder) throws {
             var fields = record
             fields.acceptedBy = nil
             try fields.encode(to: encoder)
@@ -146,12 +146,12 @@ nonisolated struct EpochRestoration: Encodable, Sendable {
         }
     }
 
-    let history: [Historical]?
-    let epoch: RelationshipEpoch
+    package let history: [Historical]?
+    package let epoch: RelationshipEpoch
     @EncryptionID var acceptedBy: UUID
-    let acceptance: Data
-    @EncryptionID var deviceID: UUID
-    let proof: Data
+    package let acceptance: Data
+    @EncryptionID package var deviceID: UUID
+    package let proof: Data
 
     enum CodingKeys: String, CodingKey {
         case epoch, acceptance, proof, history
@@ -159,7 +159,9 @@ nonisolated struct EpochRestoration: Encodable, Sendable {
         case deviceID = "device_id"
     }
 
-    init(_ record: RelationshipEpoch, installation: InstallationKeys, history: [RelationshipEpoch] = []) throws {
+    package init(
+        _ record: RelationshipEpoch, installation: InstallationKeys, history: [RelationshipEpoch] = []
+    ) throws {
         guard let acceptedBy = record.acceptedBy, let acceptance = record.acceptance, record.endedAt == nil else {
             throw ContentProtectionError.unverified
         }

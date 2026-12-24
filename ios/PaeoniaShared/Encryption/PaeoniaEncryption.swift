@@ -4,19 +4,25 @@ import Synchronization
 
 /// Signals that a specific old operation needs its receipt checked under
 /// the current approved installation before it can make any further writes.
-nonisolated struct RotationRequired: Error, Equatable, Sendable {
-    let previousEpoch: UUID
+package nonisolated struct RotationRequired: Error, Equatable, Sendable {
+    package let previousEpoch: UUID
+
+    package init(previousEpoch: UUID) {
+        self.previousEpoch = previousEpoch
+    }
 }
 
 /// The queued change has no safe automatic retry. Keep the local draft for
 /// review. An expired URL or a temporary loss of access remains retryable.
-nonisolated struct DeliveryUnconfirmed: Error {}
+package nonisolated struct DeliveryUnconfirmed: Error {
+    package init() {}
+}
 
-nonisolated final class PaeoniaEncryption: Sendable {
-    static let shared = PaeoniaEncryption()
-    @TaskLocal static var pendingIdentity: EncryptionIdentity?
-    @TaskLocal static var retryEpoch: UUID?
-    static var retryAfterRotation: Bool { retryEpoch != nil }
+package nonisolated final class PaeoniaEncryption: Sendable {
+    package static let shared = PaeoniaEncryption()
+    @TaskLocal package static var pendingIdentity: EncryptionIdentity?
+    @TaskLocal package static var retryEpoch: UUID?
+    package static var retryAfterRotation: Bool { retryEpoch != nil }
 
     private struct State {
         var keys: EncryptionSession?
@@ -29,30 +35,30 @@ nonisolated final class PaeoniaEncryption: Sendable {
     private let retryLock = Mutex<Void>(())
     private let retries: ContentRetryStore?
 
-    init(retries: ContentRetryStore? = .application) {
+    package init(retries: ContentRetryStore? = .application) {
         self.retries = retries
     }
 
     /// Synthetic examples have no durable operations. Each new instance
     /// starts locked and cannot read, write or purge the app's retry store.
-    static func inMemory() -> PaeoniaEncryption { PaeoniaEncryption(retries: nil) }
+    package static func inMemory() -> PaeoniaEncryption { PaeoniaEncryption(retries: nil) }
 
     /// A lock ends all in-flight access, even if the same installation is
     /// unlocked a moment later. Polling the same directory leaves it intact.
-    var accessGeneration: UInt64 { session.withLock { $0.generation } }
-    var isOffline: Bool { session.withLock { $0.offline } }
+    package var accessGeneration: UInt64 { session.withLock { $0.generation } }
+    package var isOffline: Bool { session.withLock { $0.offline } }
 
     /// From the start of a sign-out until its purge, a directory refresh must
     /// not list this installation again. A failed sign-out cancels it.
-    var isSigningOut: Bool { session.withLock { $0.signingOut } }
-    func beginSignOut() { session.withLock { $0.signingOut = true } }
-    func cancelSignOut() { session.withLock { $0.signingOut = false } }
+    package var isSigningOut: Bool { session.withLock { $0.signingOut } }
+    package func beginSignOut() { session.withLock { $0.signingOut = true } }
+    package func cancelSignOut() { session.withLock { $0.signingOut = false } }
 
-    func install(_ keys: EncryptionSession) {
+    package func install(_ keys: EncryptionSession) {
         install(keys, offline: false)
     }
 
-    func installOffline(_ keys: EncryptionSession) {
+    package func installOffline(_ keys: EncryptionSession) {
         install(keys, offline: true)
     }
 
@@ -67,7 +73,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func lock() {
+    package func lock() {
         session.withLock {
             $0.generation &+= 1
             $0.keys = nil
@@ -75,26 +81,26 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func purge() throws {
+    package func purge() throws {
         lock()
         cancelSignOut()
         try retryLock.withLock { _ in try retries?.removeAll() }
     }
 
-    func forgetLatest(_ kind: String, object: String) throws {
+    package func forgetLatest(_ kind: String, object: String) throws {
         try retryLock.withLock { _ in
             try withKeys { try retries?.forgetLatest(kind, object: object, author: $0.identity.userID) }
         }
     }
 
-    func forgetStopped(_ operation: UUID, for identity: EncryptionIdentity) throws {
+    package func forgetStopped(_ operation: UUID, for identity: EncryptionIdentity) throws {
         try retryLock.withLock { _ in
             guard try requireIdentity() == identity else { throw ContentProtectionError.revoked }
             try retries?.removeStopped(operation, author: identity.userID)
         }
     }
 
-    func invitationOwner(_ user: UUID, online: Bool) throws -> String {
+    package func invitationOwner(_ user: UUID, online: Bool) throws -> String {
         try withKeys(online: online) { keys in
             guard keys.identity.userID == user, keys.identity.partnerID == nil,
                   let hash = keys.invitationOwnerHash else { throw ContentProtectionError.wrongContext }
@@ -102,7 +108,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func invitationRegistration(_ id: UUID, owner: UUID) throws -> TypedInvitation.RegistrationRequest {
+    package func invitationRegistration(_ id: UUID, owner: UUID) throws -> TypedInvitation.RegistrationRequest {
         try withKeys(online: true) { keys in
             let me = keys.identity
             guard me.userID == owner, me.partnerID == nil, keys.invitationOwnerHash != nil else {
@@ -115,18 +121,18 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func requireIdentity() throws -> EncryptionIdentity {
+    package func requireIdentity() throws -> EncryptionIdentity {
         try withKeys { $0.identity }
     }
 
-    func requireOnlineIdentity() throws -> EncryptionIdentity {
+    package func requireOnlineIdentity() throws -> EncryptionIdentity {
         try withKeys(online: true) { $0.identity }
     }
 
     /// After an installation has been retired it can still possess the key
     /// for an earlier message. Only current installations get newly released
     /// envelopes. Sign the read separately from any durable operation bytes.
-    func readerProof(for path: String) throws -> String? {
+    package func readerProof(for path: String) throws -> String? {
         guard Self.readerRoutes.contains(path),
               session.withLock({ $0.keys?.hasReplacedKeys == true }) else { return nil }
         return try withKeys(online: true) { keys in
@@ -142,7 +148,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
     }
 
     /// This installation's signed sign-out, made while its keys are open.
-    func signOutStatement() throws -> InstallationPresence {
+    package func signOutStatement() throws -> InstallationPresence {
         try withKeys { keys in
             try InstallationPresence(
                 .signedOut, user: keys.identity.userID, archive: keys.archiveID,
@@ -153,7 +159,7 @@ nonisolated final class PaeoniaEncryption: Sendable {
 
     /// Decoding can run off the main actor for a while. Check again at
     /// delivery, before updating negotiation state or the replay window.
-    func requireLiveSender(_ device: UUID, for recipient: EncryptionIdentity) throws {
+    package func requireLiveSender(_ device: UUID, for recipient: EncryptionIdentity) throws {
         try withKeys(online: true) { keys in
             guard keys.identity == recipient, recipient.epochID != nil,
                   let sender = keys.signers[device], sender.author == recipient.partnerID,
@@ -162,11 +168,11 @@ nonisolated final class PaeoniaEncryption: Sendable {
     }
 
     /// `operation` names the write that owns the bytes when several writes seal for one binding.
-    func sealText(_ text: String, for binding: ContentBinding, operation: UUID? = nil) throws -> String {
+    package func sealText(_ text: String, for binding: ContentBinding, operation: UUID? = nil) throws -> String {
         try seal(Data(text.utf8), for: binding, operation: operation)
     }
 
-    func seal(_ data: Data, for binding: ContentBinding, operation: UUID? = nil) throws -> String {
+    package func seal(_ data: Data, for binding: ContentBinding, operation: UUID? = nil) throws -> String {
         try seal(data, for: binding, grant: false, operation: operation)
     }
 
@@ -199,24 +205,24 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func sealEphemeral(_ data: Data, for binding: ContentBinding) throws -> String {
+    package func sealEphemeral(_ data: Data, for binding: ContentBinding) throws -> String {
         try withKeys(online: true) { keys in
             let header = try SealedContentHeader(identity: keys.identity, archive: keys.archiveID, binding: binding)
             return try ContentCipher.seal(data, header: header, using: keys)
         }
     }
 
-    func inspect(_ value: String) throws -> SealedContentHeader {
+    package func inspect(_ value: String) throws -> SealedContentHeader {
         try ContentCipher.inspect(value)
     }
 
-    func openText(_ value: String, for binding: ContentBinding, author: UUID? = nil) throws -> String {
+    package func openText(_ value: String, for binding: ContentBinding, author: UUID? = nil) throws -> String {
         let data = try open(value, for: binding, author: author)
         guard let text = String(data: data, encoding: .utf8) else { throw ContentProtectionError.malformed }
         return text
     }
 
-    func open(_ value: String, for binding: ContentBinding, author: UUID? = nil) throws -> Data {
+    package func open(_ value: String, for binding: ContentBinding, author: UUID? = nil) throws -> Data {
         let cipher = try ContentCipher(value)
         guard cipher.header.binding == binding, author == nil || cipher.header.author == author else {
             throw ContentProtectionError.wrongContext
@@ -238,12 +244,12 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func openForExport(_ value: String, requester: UUID) throws -> Data {
+    package func openForExport(_ value: String, requester: UUID) throws -> Data {
         let cipher = try ContentCipher(value)
         return try withKeys(online: true) { try cipher.openForExport(using: $0, requester: requester) }
     }
 
-    func authenticationCode(_ data: Data, domain: String) throws -> String {
+    package func authenticationCode(_ data: Data, domain: String) throws -> String {
         try withKeys(online: true) { keys in
             guard let epoch = keys.identity.epochID else { throw ContentProtectionError.unverified }
             let secret = try keys.relationshipKey(for: epoch)
@@ -256,17 +262,17 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
-    func guideRequest(
+    package func guideRequest(
         _ channel: PartnerCheckChannel, method: PartnerCheckChoice
     ) throws -> PartnerCheckChannel.Command {
         try withKeys(online: true) { try channel.command(for: method, session: $0) }
     }
 
-    func dismissGuide(_ channel: PartnerCheckChannel, id: UUID) throws -> PartnerCheckChannel.Command {
+    package func dismissGuide(_ channel: PartnerCheckChannel, id: UUID) throws -> PartnerCheckChannel.Command {
         try withKeys(online: true) { try channel.dismiss(id, session: $0) }
     }
 
-    func openGuide(
+    package func openGuide(
         _ channel: PartnerCheckChannel, choice: PartnerCheckChannel.Choice
     ) throws -> PartnerCheckChoice {
         try withKeys(online: true) { try channel.received(choice, session: $0) }

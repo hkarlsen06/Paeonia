@@ -4,8 +4,12 @@ import SwiftUI
 /// glow from the top as ambient light. Static, so it is comfortable with Reduce
 /// Motion and never competes with the content. Screens that follow each other use
 /// it so only their content changes between them.
-struct PaeoniaGlowBackground: View {
-    var body: some View {
+package struct PaeoniaGlowBackground: View {
+
+    package init() {
+    }
+
+    package var body: some View {
         ZStack {
             Color.paeoniaBackgroundPrimary
 

@@ -21,11 +21,11 @@ nonisolated extension MemoryProtection {
 
     /// How a row reads when its key is missing: each private field gets its placeholder and each of
     /// its revisions goes.
-    struct Unavailable: Sendable {
-        enum Placeholder: Sendable {
+    package struct Unavailable: Sendable {
+        package enum Placeholder: Sendable {
             case null, blank, list
 
-            var value: Any {
+            package var value: Any {
                 switch self {
                 case .null: NSNull()
                 case .blank: ""
@@ -35,9 +35,14 @@ nonisolated extension MemoryProtection {
         }
 
         let placeholders: [String: Placeholder]
-        let revisions: [String]
+        package let revisions: [String]
 
-        static let memory = Unavailable(
+        package init(placeholders: [String: Placeholder], revisions: [String]) {
+            self.placeholders = placeholders
+            self.revisions = revisions
+        }
+
+        package static let memory = Unavailable(
             placeholders: [
                 "title": .null, "place": .null, "own_note_body": .null, "partner_note_body": .null,
                 "thread_id": .null, "call": .null,
@@ -52,17 +57,19 @@ nonisolated extension MemoryProtection {
             placeholders: ["title": .blank, "photo_media_asset_id": .null],
             revisions: ["title_revision", "title_object"]
         )
-        static let title = Unavailable(placeholders: ["title": .blank], revisions: ["title_revision"])
-        static let place = Unavailable(placeholders: ["place": .null], revisions: ["sealed_place", "place_revision"])
+        package static let title = Unavailable(placeholders: ["title": .blank], revisions: ["title_revision"])
+        package static let place = Unavailable(
+            placeholders: ["place": .null], revisions: ["sealed_place", "place_revision"]
+        )
 
-        func redact(_ row: inout Row) {
+        package func redact(_ row: inout Row) {
             row["unreadable"] = true
             for (key, placeholder) in placeholders { row[key] = placeholder.value }
             for key in revisions { row[key] = nil }
         }
     }
 
-    static func memory(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
+    package static func memory(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         try requireCouple(row, encryption)
         let memoryID = try id(row, "memory_id")
         var read = try HistoryRead(row)

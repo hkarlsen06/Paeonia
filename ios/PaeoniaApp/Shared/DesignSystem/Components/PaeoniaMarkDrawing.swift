@@ -1,12 +1,18 @@
 import SwiftUI
 
 /// Where the mark is drawn, in the drawing context's points. `scale` is points per SVG unit.
-nonisolated struct PaeoniaMarkPose: Equatable, Sendable {
-    var center: CGPoint
-    var scale: CGFloat
-    var opacity: Double = 1
+package nonisolated struct PaeoniaMarkPose: Equatable, Sendable {
+    package var center: CGPoint
+    package var scale: CGFloat
+    package var opacity: Double = 1
 
-    static func fitting(_ rect: CGRect) -> PaeoniaMarkPose {
+    package init(center: CGPoint, scale: CGFloat, opacity: Double = 1) {
+        self.center = center
+        self.scale = scale
+        self.opacity = opacity
+    }
+
+    package static func fitting(_ rect: CGRect) -> PaeoniaMarkPose {
         PaeoniaMarkPose(
             center: CGPoint(x: rect.midX, y: rect.midY),
             scale: rect.width / PaeoniaMarkPaths.bounds.width
@@ -15,7 +21,7 @@ nonisolated struct PaeoniaMarkPose: Equatable, Sendable {
 }
 
 extension GraphicsContext {
-    func drawPaeoniaMark(_ pose: PaeoniaMarkPose) {
+    package func drawPaeoniaMark(_ pose: PaeoniaMarkPose) {
         guard pose.opacity > 0 else { return }
         let bounds = PaeoniaMarkPaths.bounds
         var context = self
@@ -29,8 +35,12 @@ extension GraphicsContext {
     }
 }
 
-struct PaeoniaMarkView: View {
-    var body: some View {
+package struct PaeoniaMarkView: View {
+
+    package init() {
+    }
+
+    package var body: some View {
         Canvas { context, size in
             context.drawPaeoniaMark(.fitting(CGRect(origin: .zero, size: size)))
         }

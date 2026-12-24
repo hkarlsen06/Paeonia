@@ -3,7 +3,7 @@ import SwiftUI
 extension Shape {
     /// A faint dotted outline over a canvas that suggests what to draw. It takes no
     /// touches, and VoiceOver skips it.
-    func dottedGuide() -> some View {
+    package func dottedGuide() -> some View {
         stroke(
             .paeoniaTextTertiary.paeoniaShade(.medium),
             style: StrokeStyle(

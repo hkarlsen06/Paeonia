@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 extension EncryptionCoordinator {
-    func unlock(_ directory: EncryptionDirectory, allowEnrollment: Bool) async throws -> EncryptionResolution {
+    package func unlock(_ directory: EncryptionDirectory, allowEnrollment: Bool) async throws -> EncryptionResolution {
         guard let record = try directory.account.current() else {
             guard try vault.pins().isEmpty, try !vault.containsRecoveryItem() else {
                 throw ContentProtectionError.revoked
@@ -76,14 +76,14 @@ extension EncryptionCoordinator {
         return Endpoint(archive: archive, keys: keys, secret: secret, cloud: cloud != nil)
     }
 
-    func stage(_ archive: PersonalArchive, keys: InstallationKeys, secret: SymmetricKey) throws {
+    package func stage(_ archive: PersonalArchive, keys: InstallationKeys, secret: SymmetricKey) throws {
         try Task.checkCancellation()
         let id = archive.account.archiveID
         try vault.install(keys, for: id)
         try vault.save(secret, for: id, synchronized: false)
     }
 
-    func enroll(
+    package func enroll(
         _ request: EncryptionRequest, archive: PersonalArchive, keys: InstallationKeys, secret: SymmetricKey
     ) async throws {
         let enrollment = try DeviceEnrollment(request: request, archive: archive, installation: keys)
@@ -95,7 +95,7 @@ extension EncryptionCoordinator {
     /// At the limit we still have to recover even if every prior phone is
     /// gone. Confirm the exact owner, certify the rotation signer using the
     /// recovered account, and never activate that signer as a 33rd device.
-    func renewDevices(archive id: UUID, directory: EncryptionDirectory) async throws {
+    package func renewDevices(archive id: UUID, directory: EncryptionDirectory) async throws {
         let owner = directory.account
         guard pending == nil, let current = try owner.current(), current.archiveID == id,
               let endpoint = try localEndpoint(current),

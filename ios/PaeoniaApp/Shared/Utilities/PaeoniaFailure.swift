@@ -5,13 +5,13 @@ import StoreKit
 /// truth. Only a phone without a connection is told it is offline. Everything
 /// else, such as a server error, a refusal or a timeout, may happen on a working
 /// connection, so its copy must not blame the person's internet.
-nonisolated enum PaeoniaFailure: Equatable, Sendable {
+package nonisolated enum PaeoniaFailure: Equatable, Sendable {
     /// The phone has no internet connection.
     case offline
     /// The call failed for another reason. The connection may be fine.
     case other
 
-    init(_ error: any Error) {
+    package init(_ error: any Error) {
         // StoreKit keeps the network error in its own case, out of `userInfo`.
         if case let .networkError(urlError)? = error as? StoreKitError {
             self.init(urlError)

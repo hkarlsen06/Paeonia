@@ -2,11 +2,11 @@ import Foundation
 
 /// The "Draw your own" word: 2 to 20 letters, at most three words, and only
 /// the letters A to Z plus Æ, Ø and Å.
-nonisolated enum DrawAndGuessCustomWord {
-    static let letterRange = 2...20
-    static let maxWords = 3
+package nonisolated enum DrawAndGuessCustomWord {
+    package static let letterRange = 2...20
+    package static let maxWords = 3
 
-    enum Failure: Error, Equatable, Sendable {
+    package enum Failure: Error, Equatable, Sendable {
         case tooShort
         case tooLong
         case tooManyWords
@@ -15,7 +15,7 @@ nonisolated enum DrawAndGuessCustomWord {
 
     /// The word trimmed, with single spaces between words and the typed case
     /// kept, or the first rule it breaks.
-    static func validate(_ text: String) -> Result<String, Failure> {
+    package static func validate(_ text: String) -> Result<String, Failure> {
         // Joins a letter typed as a base letter plus a combining mark (å).
         let word = DrawAndGuessAnswer.collapsingWhitespace(text.precomposedStringWithCanonicalMapping)
         guard word.unicodeScalars.allSatisfy({ $0 == " " || isAllowedLetter($0) }) else {

@@ -4,50 +4,50 @@ import SwiftUI
 
 /// Timing and curves for the streak flame. Every value is a pure function of
 /// elapsed time, so each play looks the same.
-enum StreakFlameMotion {
+package enum StreakFlameMotion {
     /// How long the flame takes to fill and the number to reach its count.
-    static let fillDuration: Double = 1.3
+    package static let fillDuration: Double = 1.3
     /// How quickly the liquid surface ripples, in wave cycles per second.
-    static let waveSpeed: Double = 0.85
+    package static let waveSpeed: Double = 0.85
     /// At-rest surfaces top the flame up from this level to full over `topUpDuration`,
     /// then pop, so opening the streak still ends on a full flame.
     static let topUpStartLevel: CGFloat = 0.25
-    static let topUpDuration: Double = 1.2
+    package static let topUpDuration: Double = 1.2
     /// A slipped streak doesn't start broken. When the restore surface opens it
     /// drains from a full, warm flame down to the cold pool over this long.
-    static let breakDuration: Double = 1.6
+    package static let breakDuration: Double = 1.6
     /// The flame begins full when it slips, then settles at the low frozen pool.
-    static let brokenStartLevel: CGFloat = 1
-    static let brokenLevel: CGFloat = 0.22
+    package static let brokenStartLevel: CGFloat = 1
+    package static let brokenLevel: CGFloat = 0.22
     /// The surface sloshes at this speed as it drains, easing to a standstill.
     static let breakWaveSpeed: Double = 1.4
 
-    static func smoothstep(_ value: Double) -> Double {
+    package static func smoothstep(_ value: Double) -> Double {
         let clamped = min(max(value, 0), 1)
         return clamped * clamped * (3 - 2 * clamped)
     }
 
     /// Where `smoothstep` reaches `value`, so a moment can be timed to a fill level.
-    static func inverseSmoothstep(_ value: Double) -> Double {
+    package static func inverseSmoothstep(_ value: Double) -> Double {
         0.5 - sin(asin(1 - 2 * min(max(value, 0), 1)) / 3)
     }
 
-    static func fillLevel(at elapsed: TimeInterval) -> CGFloat {
+    package static func fillLevel(at elapsed: TimeInterval) -> CGFloat {
         CGFloat(smoothstep(min(elapsed / fillDuration, 1)))
     }
 
-    static func topUpLevel(at elapsed: TimeInterval) -> CGFloat {
+    package static func topUpLevel(at elapsed: TimeInterval) -> CGFloat {
         topUpStartLevel + (1 - topUpStartLevel) * CGFloat(smoothstep(min(elapsed / topUpDuration, 1)))
     }
 
     /// The faint living flicker, a slightly wider and shorter flame then back.
-    static func flicker(at elapsed: TimeInterval) -> CGFloat {
+    package static func flicker(at elapsed: TimeInterval) -> CGFloat {
         CGFloat(sin(elapsed * 6.3) * 0.5 + sin(elapsed * 11.7) * 0.2)
     }
 
     /// The wave phase during the drain. The surface sloshes at `breakWaveSpeed` and
     /// eases to a standstill by `breakDuration`, freezing the liquid mid-ripple.
-    static func breakPhase(at elapsed: TimeInterval) -> CGFloat {
+    package static func breakPhase(at elapsed: TimeInterval) -> CGFloat {
         let time = min(elapsed, breakDuration)
         // Integral of a speed that decays linearly from breakWaveSpeed to zero.
         return CGFloat(breakWaveSpeed * (time - time * time / (2 * breakDuration)))
@@ -56,15 +56,15 @@ enum StreakFlameMotion {
 
 // MARK: - Styles
 
-enum StreakFlameStyle {
-    static let ice = LinearGradient(
+package enum StreakFlameStyle {
+    package static let ice = LinearGradient(
         colors: [.paeoniaTextPrimary, PaeoniaPalette.blue, PaeoniaPalette.blue.paeoniaShade(.strong)],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     /// The empty flame: a dim vessel waiting to be filled.
-    static let empty = LinearGradient(
+    package static let empty = LinearGradient(
         colors: [.paeoniaSurfaceHighlight.paeoniaShade(.dense), .paeoniaSurfaceSecondary.paeoniaShade(.strong)],
         startPoint: .top,
         endPoint: .bottom
@@ -96,8 +96,12 @@ enum StreakFlameStyle {
 }
 
 /// A freeze protects the full streak. Keep its flame full and still, with a snowflake.
-struct FrozenStreakFlame: View {
-    var body: some View {
+package struct FrozenStreakFlame: View {
+
+    package init() {
+    }
+
+    package var body: some View {
         GeometryReader { geometry in
             FlameShape()
                 .fill(StreakFlameStyle.ice)
@@ -119,15 +123,23 @@ struct FrozenStreakFlame: View {
 
 /// The flame vessel, its liquid, and the glow behind it for one frame.
 /// `brokenness` (0 alive, 1 slipped) crossfades the warm flame into the cold pool.
-struct StreakFlameArt: View {
-    let level: CGFloat
-    let phase: CGFloat
-    let flicker: CGFloat
-    let brokenness: CGFloat
+package struct StreakFlameArt: View {
+    package let level: CGFloat
+    package let phase: CGFloat
+    package let flicker: CGFloat
+    package let brokenness: CGFloat
     /// Width of the frame this is drawn in. Sizes the glow.
-    let width: CGFloat
+    package let width: CGFloat
 
-    var body: some View {
+    package init(level: CGFloat, phase: CGFloat, flicker: CGFloat, brokenness: CGFloat, width: CGFloat) {
+        self.level = level
+        self.phase = phase
+        self.flicker = flicker
+        self.brokenness = brokenness
+        self.width = width
+    }
+
+    package var body: some View {
         let alive = Double(1 - brokenness)
         let cold = Double(brokenness)
         ZStack {
@@ -180,8 +192,9 @@ struct StreakFlameArt: View {
 
 /// A symmetric flame/teardrop with a pointed tip and a rounded base, drawn in the
 /// view's rect so it scales with the surrounding frame.
-nonisolated struct FlameShape: Shape {
-    func path(in rect: CGRect) -> Path {
+package nonisolated struct FlameShape: Shape {
+    package init() {}
+    package func path(in rect: CGRect) -> Path {
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
         }
@@ -235,12 +248,16 @@ nonisolated struct StreakLiquidShape: Shape {
 /// A small, deterministic field of glints that rise from the flame and fade out,
 /// drawn with `Canvas` so it stays smooth and seeded by index so every play looks
 /// the same. It loops until its parent removes it.
-struct StreakEmberField: View {
-    let start: Date
+package struct StreakEmberField: View {
+    package let start: Date
+
+    package init(start: Date) {
+        self.start = start
+    }
 
     private static let emberCount = 14
 
-    var body: some View {
+    package var body: some View {
         TimelineView(.animation) { timeline in
             let elapsed = timeline.date.timeIntervalSince(start)
             Canvas(opaque: false, rendersAsynchronously: true) { context, size in

@@ -4,7 +4,7 @@ nonisolated extension PaeoniaConvexClient {
     /// Gives the verified partner a copy of this person's current name. Call after a verified login,
     /// pairing or epoch change. Does nothing without a verified pair, a sealed name or when the
     /// current copy is already there.
-    func shareProfileNameIfNeeded() async throws {
+    package func shareProfileNameIfNeeded() async throws {
         let identity = try encryption.requireIdentity()
         guard let couple = identity.coupleID, identity.partnerID != nil, let epoch = identity.epochID else { return }
         let state: ProfileNameState? = try await query("identity:get_profile_name_share")
@@ -28,7 +28,7 @@ nonisolated extension PaeoniaConvexClient {
     /// longer has. Returns false when there was nothing to do. A name this device can read wins,
     /// including one another device saved meanwhile: the server replaces only the revision checked here.
     @discardableResult
-    func seedProfileNameIfAbsent(_ providerName: String?) async throws -> Bool {
+    package func seedProfileNameIfAbsent(_ providerName: String?) async throws -> Bool {
         guard let name = ProfileProtection.providerName(providerName) else { return false }
         let identity = try encryption.requireIdentity()
         let state: ProfileNameState? = try await query("identity:get_profile_name_share")

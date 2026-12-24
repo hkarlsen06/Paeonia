@@ -3,13 +3,13 @@ import Foundation
 
 /// The first group is a public locator. The other stays in the editor and
 /// device-only Keychain. Neither a lookup nor a receipt contains that group.
-nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
-    struct Code: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+package nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    package struct Code: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
         private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ".utf8)
-        let locator: String
+        package let locator: String
         fileprivate let password: String
 
-        init(_ normalized: String) throws {
+        package init(_ normalized: String) throws {
             guard normalized.utf8.count == 12, normalized.utf8.allSatisfy(Self.alphabet.contains) else {
                 throw ContentProtectionError.malformed
             }
@@ -17,17 +17,17 @@ nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, 
             password = String(normalized.suffix(6))
         }
 
-        static func issue(for locator: String) throws -> Self {
+        package static func issue(for locator: String) throws -> Self {
             let bytes = (0..<6).map { _ in alphabet[Int.random(in: 0..<alphabet.count)] }
             guard let secret = String(bytes: bytes, encoding: .ascii) else { throw ContentProtectionError.malformed }
             return try Self(locator + secret)
         }
 
-        var display: String { locator + " " + password }
-        var description: String { "<private code>" }
-        var debugDescription: String { description }
+        package var display: String { locator + " " + password }
+        package var description: String { "<private code>" }
+        package var debugDescription: String { description }
 
-        func check() throws {
+        package func check() throws {
             guard locator.utf8.count == 6, password.count == 6,
                   locator.utf8.allSatisfy(Self.alphabet.contains),
                   password.utf8.allSatisfy(Self.alphabet.contains) else {
@@ -36,7 +36,7 @@ nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, 
         }
     }
 
-    func exchange(context: Data, session: Data, peer: Data? = nil, tag: Data? = nil) throws -> Negotiation {
+    package func exchange(context: Data, session: Data, peer: Data? = nil, tag: Data? = nil) throws -> Negotiation {
         try code.check()
         return try Negotiation(
             role: binding.role, context: context, password: Data(code.password.utf8),
@@ -44,31 +44,31 @@ nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, 
         )
     }
 
-    enum Role: UInt8, Codable { case joiner = 0, inviter = 1 }
+    package enum Role: UInt8, Codable { case joiner = 0, inviter = 1 }
 
-    struct Registration: Decodable, Sendable {
-        @EncryptionID var id: UUID
-        let locator: String
+    package struct Registration: Decodable, Sendable {
+        @EncryptionID package var id: UUID
+        package let locator: String
     }
 
-    struct RegistrationRequest: Encodable, Sendable {
-        @EncryptionID var inviteID: UUID
-        @EncryptionID var deviceID: UUID
-        let signature: Data
+    package struct RegistrationRequest: Encodable, Sendable {
+        @EncryptionID package var inviteID: UUID
+        @EncryptionID package var deviceID: UUID
+        package let signature: Data
 
         enum CodingKeys: String, CodingKey { case inviteID = "invite_id", deviceID = "device_id", signature }
     }
 
     /// This entire record is untrusted. The service cannot provide the
     /// password or decide that a comparison succeeded.
-    struct Route: Codable, Sendable {
-        @EncryptionID var id: UUID
+    package struct Route: Codable, Sendable {
+        @EncryptionID package var id: UUID
         @EncryptionID var inviterDeviceID: UUID
         var joinerDeviceID: UUID?
-        var offer: Data?
-        var reply: Data?
-        var confirmation: Data?
-        var failed: Bool?
+        package var offer: Data?
+        package var reply: Data?
+        package var confirmation: Data?
+        package var failed: Bool?
 
         enum CodingKeys: String, CodingKey {
             case id, inviterDeviceID = "inviter_device_id", joinerDeviceID = "joiner_device_id"
@@ -76,37 +76,55 @@ nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, 
         }
     }
 
-    struct Message: Codable, Sendable, Equatable {
-        enum Step: String, Codable { case offer, reply, confirmation, fail }
-        @EncryptionID var coupleID: UUID
-        @EncryptionID var inviteID: UUID
-        @EncryptionID var id: UUID
-        @EncryptionID var deviceID: UUID
-        let step: Step
-        let packet: String
-        var signature: Data
+    package struct Message: Codable, Sendable, Equatable {
+        package enum Step: String, Codable { case offer, reply, confirmation, fail }
+        @EncryptionID package var coupleID: UUID
+        @EncryptionID package var inviteID: UUID
+        @EncryptionID package var id: UUID
+        @EncryptionID package var deviceID: UUID
+        package let step: Step
+        package let packet: String
+        package var signature: Data
+
+        package init(
+            coupleID: UUID,
+            inviteID: UUID,
+            id: UUID,
+            deviceID: UUID,
+            step: Step,
+            packet: String,
+            signature: Data
+        ) {
+            _coupleID = EncryptionID(wrappedValue: coupleID)
+            _inviteID = EncryptionID(wrappedValue: inviteID)
+            _id = EncryptionID(wrappedValue: id)
+            _deviceID = EncryptionID(wrappedValue: deviceID)
+            self.step = step
+            self.packet = packet
+            self.signature = signature
+        }
 
         enum CodingKeys: String, CodingKey {
             case coupleID = "couple_id", inviteID = "invite_id", deviceID = "device_id"
             case id, step, packet, signature
         }
 
-        var transcript: String {
+        package var transcript: String {
             ["typed-exchange1", coupleID.encryptionID, inviteID.encryptionID, id.encryptionID,
              deviceID.encryptionID, step.rawValue, packet].joined(separator: ".")
         }
     }
 
-    struct Binding: Codable, Equatable, Sendable {
-        let invite: UUID
-        let slot: UUID
-        let inviter: UUID
-        let device: UUID
-        let accountHash: String
-        let role: Role
-        let expires: UInt64
+    package struct Binding: Codable, Equatable, Sendable {
+        package let invite: UUID
+        package let slot: UUID
+        package let inviter: UUID
+        package let device: UUID
+        package let accountHash: String
+        package let role: Role
+        package let expires: UInt64
 
-        init(
+        package init(
             _ preview: EncryptionInvitationStore.Preview, slot: UUID,
             device: UUID, ownerHash: String, role: Role
         ) throws {
@@ -123,17 +141,17 @@ nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, 
             expires = UInt64(preview.expiresAt.timeIntervalSince1970)
         }
 
-        var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expires)) }
+        package var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expires)) }
     }
 
-    let code: Code
-    let binding: Binding
-    let instance: UUID
-    let session: Data
+    package let code: Code
+    package let binding: Binding
+    package let instance: UUID
+    package let session: Data
     let randomness: Data
     let retireAt: Date
 
-    init(code: Code, binding: Binding) {
+    package init(code: Code, binding: Binding) {
         self.code = code
         self.binding = binding
         instance = UUID()
@@ -142,11 +160,11 @@ nonisolated struct TypedInvitation: Codable, Sendable, CustomStringConvertible, 
         retireAt = Date.now.addingTimeInterval(32 * 86_400)
     }
 
-    var description: String { "<typed invitation>" }
-    var debugDescription: String { description }
+    package var description: String { "<typed invitation>" }
+    package var debugDescription: String { description }
 }
 
-nonisolated protocol TypedInvitationRelay: Sendable {
+package nonisolated protocol TypedInvitationRelay: Sendable {
     var invitationOrigin: String { get }
     func exchange(_ message: TypedInvitation.Message) async throws
 }

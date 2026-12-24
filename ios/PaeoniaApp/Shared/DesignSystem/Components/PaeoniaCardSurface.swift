@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// The shared card edge and pink glow while content waits for this person.
-    func paeoniaCardSurface<S: InsettableShape, Fill: ShapeStyle>(
+    package func paeoniaCardSurface<S: InsettableShape, Fill: ShapeStyle>(
         in shape: S,
         fill: Fill,
         needsAttention: Bool = false
@@ -22,7 +22,7 @@ extension View {
     }
 
     /// The plum tile of `PaeoniaCard` and the drawing widget, in one of its tones.
-    func paeoniaTileSurface(_ tone: PaeoniaTileTone = .plain) -> some View {
+    package func paeoniaTileSurface(_ tone: PaeoniaTileTone = .plain) -> some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
 
         // The shadow comes from the filled shape, which has the card's outline. A shadow on the
@@ -45,7 +45,7 @@ extension View {
 }
 
 /// The fill stays plum. Only the edge and shadow change when something is waiting.
-enum PaeoniaTileTone: Equatable {
+package enum PaeoniaTileTone: Equatable {
     /// A thin edge and a soft shadow.
     case plain
     /// A pink edge and glow while content waits for this person.
@@ -54,7 +54,7 @@ enum PaeoniaTileTone: Equatable {
     /// left that opens once this person answers too.
     case partnerWaiting
 
-    var edge: Color {
+    package var edge: Color {
         switch self {
         case .plain: .paeoniaBorder
         case .attention: .paeoniaAccentEdge
@@ -62,9 +62,9 @@ enum PaeoniaTileTone: Equatable {
         }
     }
 
-    var edgeWidth: CGFloat { self == .plain ? PaeoniaRadius.strokeDefault : PaeoniaRadius.strokeEmphasis }
+    package var edgeWidth: CGFloat { self == .plain ? PaeoniaRadius.strokeDefault : PaeoniaRadius.strokeEmphasis }
 
-    var shadow: Color {
+    package var shadow: Color {
         switch self {
         case .plain: Color.paeoniaShadow.paeoniaShade(.soft)
         case .attention: .paeoniaAccentGlow

@@ -6,8 +6,8 @@ import Foundation
 /// verified. A nickname is personal to the person who chose it (`partner_nickname`, object couple).
 /// Bootstrap reads (launch, access) show no name while keys are locked or the pair is unverified,
 /// never ciphertext and never a plaintext value the server supplies.
-nonisolated enum ProfileProtection {
-    typealias Row = [String: Any]
+package nonisolated enum ProfileProtection {
+    package typealias Row = [String: Any]
 
     private static let profilePaths: Set<String> = [
         "identity:ensure_current_user", "identity:launch", "identity:complete_profile_onboarding",
@@ -16,11 +16,11 @@ nonisolated enum ProfileProtection {
     private static let nicknamePath = "partnerNickname:set_partner_nickname"
     private static let accessPath = "access:get_access_snapshot"
 
-    static func handles(_ path: String) -> Bool {
+    package static func handles(_ path: String) -> Bool {
         profilePaths.contains(path) || path == nicknamePath || path == accessPath
     }
 
-    static func protect(path: String, arguments: inout [String: Any], encryption: PaeoniaEncryption) throws {
+    package static func protect(path: String, arguments: inout [String: Any], encryption: PaeoniaEncryption) throws {
         switch path {
         case "identity:launch", "identity:ensure_current_user":
             arguments["p_private_client"] = true
@@ -47,7 +47,7 @@ nonisolated enum ProfileProtection {
         }
     }
 
-    static func reveal(path: String, value: inout Any, encryption: PaeoniaEncryption) throws {
+    package static func reveal(path: String, value: inout Any, encryption: PaeoniaEncryption) throws {
         switch path {
         case "identity:launch":
             value = try launch(value, encryption)
@@ -77,7 +77,7 @@ nonisolated enum ProfileProtection {
     }
 
     /// A provider name as the server used to copy it: collapsed and cut to 80 characters.
-    static func providerName(_ raw: String?) -> String? {
+    package static func providerName(_ raw: String?) -> String? {
         let words = (raw ?? "").split { $0.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) }
         var scalars = String.UnicodeScalarView()
         scalars.append(contentsOf: words.joined(separator: " ").unicodeScalars.prefix(80))
@@ -93,7 +93,7 @@ nonisolated enum ProfileProtection {
         return name
     }
 
-    static func normalizedNickname(_ raw: String) throws -> String? {
+    package static func normalizedNickname(_ raw: String) throws -> String? {
         let words = raw.split { $0.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) }
         let nickname = words.joined(separator: " ")
         if nickname.isEmpty { return nil }
@@ -111,7 +111,7 @@ nonisolated enum ProfileProtection {
         ContentBinding("profile_name", object: user.encryptionID, revision: revision.encryptionID, audience: .personal)
     }
 
-    static func sharedNameBinding(_ user: UUID, _ revision: UUID, epoch: UUID) -> ContentBinding {
+    package static func sharedNameBinding(_ user: UUID, _ revision: UUID, epoch: UUID) -> ContentBinding {
         ContentBinding(
             "shared_profile_name", object: user.encryptionID, revision: revision.encryptionID + ":" + epoch.encryptionID
         )
@@ -124,7 +124,9 @@ nonisolated enum ProfileProtection {
     }
 
     /// Arguments for a new name: the owner's envelope, and the partner's copy when the pair is verified.
-    static func sealedName(_ name: String, revision: UUID, encryption: PaeoniaEncryption) throws -> [String: Any] {
+    package static func sealedName(
+        _ name: String, revision: UUID, encryption: PaeoniaEncryption
+    ) throws -> [String: Any] {
         let identity = try encryption.requireIdentity()
         var arguments: [String: Any] = [
             "p_display_name": try encryption.sealText(name, for: nameBinding(identity.userID, revision)),
@@ -139,7 +141,7 @@ nonisolated enum ProfileProtection {
         return arguments
     }
 
-    static func openOwnName(_ value: String, revision: UUID, encryption: PaeoniaEncryption) throws -> String {
+    package static func openOwnName(_ value: String, revision: UUID, encryption: PaeoniaEncryption) throws -> String {
         let user = try encryption.requireIdentity().userID
         return try validName(encryption.openText(value, for: nameBinding(user, revision), author: user))
     }
@@ -147,7 +149,7 @@ nonisolated enum ProfileProtection {
     /// True only for the owner's own authentic name sealed to a personal key this device no longer
     /// has, as after starting over or a partner-approved login. A readable name, including one kept
     /// through a rotation or a recovered earlier key, is not lost. Locked keys or tampering throw.
-    static func ownNameIsLost(_ value: String, revision: UUID, encryption: PaeoniaEncryption) throws -> Bool {
+    package static func ownNameIsLost(_ value: String, revision: UUID, encryption: PaeoniaEncryption) throws -> Bool {
         do {
             _ = try openOwnName(value, revision: revision, encryption: encryption)
             return false

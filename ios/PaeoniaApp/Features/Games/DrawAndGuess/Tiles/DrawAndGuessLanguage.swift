@@ -1,7 +1,7 @@
 import Foundation
 
 /// The couple's game language. It decides which decoy letters appear.
-nonisolated enum DrawAndGuessLanguage: String, CaseIterable, Codable, Sendable {
+package nonisolated enum DrawAndGuessLanguage: String, CaseIterable, Codable, Sendable {
     case en
     case nb
 
@@ -17,7 +17,7 @@ nonisolated enum DrawAndGuessLanguage: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    var alphabet: Set<Character> {
+    package var alphabet: Set<Character> {
         Set(decoyWeights.map(\.letter))
     }
 

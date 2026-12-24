@@ -3,18 +3,18 @@ import Foundation
 /// A calendar day without a time or time zone, such as the relationship start
 /// or a countdown target (`YYYY-MM-DD`). Comparing two of them never depends on
 /// the clock, daylight saving time, or the device time zone.
-nonisolated struct LockScreenCalendarDate: Codable, Hashable, Comparable, Sendable {
-    let year: Int
-    let month: Int
-    let day: Int
+package nonisolated struct LockScreenCalendarDate: Codable, Hashable, Comparable, Sendable {
+    package let year: Int
+    package let month: Int
+    package let day: Int
 
-    init(year: Int, month: Int, day: Int) {
+    package init(year: Int, month: Int, day: Int) {
         self.year = year
         self.month = month
         self.day = day
     }
 
-    init?(_ raw: String) {
+    package init?(_ raw: String) {
         let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3,
               let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
@@ -26,12 +26,12 @@ nonisolated struct LockScreenCalendarDate: Codable, Hashable, Comparable, Sendab
     }
 
     /// The day `date` falls on in `calendar`'s time zone.
-    init(containing date: Date, in calendar: Calendar) {
+    package init(containing date: Date, in calendar: Calendar) {
         let parts = Self.gregorian(like: calendar).dateComponents([.year, .month, .day], from: date)
         self.init(year: parts.year ?? 1_970, month: parts.month ?? 1, day: parts.day ?? 1)
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
         guard let date = Self(raw) else {
@@ -43,18 +43,18 @@ nonisolated struct LockScreenCalendarDate: Codable, Hashable, Comparable, Sendab
         self = date
     }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(String(format: "%04d-%02d-%02d", year, month, day))
     }
 
-    static func < (lhs: Self, rhs: Self) -> Bool {
+    package static func < (lhs: Self, rhs: Self) -> Bool {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
     /// Days since 1970-01-01 in the proleptic Gregorian calendar. Subtracting two
     /// of these gives whole calendar days, with leap days counted and no time zone involved.
-    var dayNumber: Int {
+    package var dayNumber: Int {
         let shiftedYear = month <= 2 ? year - 1 : year
         let era = (shiftedYear >= 0 ? shiftedYear : shiftedYear - 399) / 400
         let yearOfEra = shiftedYear - era * 400
@@ -64,12 +64,12 @@ nonisolated struct LockScreenCalendarDate: Codable, Hashable, Comparable, Sendab
         return era * 146_097 + dayOfEra - 719_468
     }
 
-    func days(until other: Self) -> Int {
+    package func days(until other: Self) -> Int {
         other.dayNumber - dayNumber
     }
 
     /// Midnight at the start of this day in `calendar`'s time zone.
-    func startOfDay(in calendar: Calendar) -> Date? {
+    package func startOfDay(in calendar: Calendar) -> Date? {
         Self.gregorian(like: calendar).date(from: DateComponents(year: year, month: month, day: day))
     }
 

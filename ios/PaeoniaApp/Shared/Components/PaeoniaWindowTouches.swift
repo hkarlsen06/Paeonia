@@ -3,25 +3,30 @@ import UIKit
 
 /// Observe a touch without claiming it. The button, scroll view or drawing under the finger
 /// must receive the same gesture even when that touch ends a decoration.
-struct PaeoniaWindowTouches: UIViewRepresentable {
-    let changed: (Bool) -> Void
-    var detached: () -> Void = {}
+package struct PaeoniaWindowTouches: UIViewRepresentable {
+    package let changed: (Bool) -> Void
+    package var detached: () -> Void = {}
 
-    func makeUIView(context _: Context) -> WatchView {
+    package init(changed: @escaping (Bool) -> Void, detached: @escaping () -> Void = {}) {
+        self.changed = changed
+        self.detached = detached
+    }
+
+    package func makeUIView(context _: Context) -> WatchView {
         let view = WatchView()
         view.isUserInteractionEnabled = false
         return view
     }
 
-    func updateUIView(_ view: WatchView, context _: Context) {
+    package func updateUIView(_ view: WatchView, context _: Context) {
         view.recognizer.changed = changed
         view.recognizer.detached = detached
     }
 
-    final class WatchView: UIView {
+    package final class WatchView: UIView {
         fileprivate let recognizer = FingerRecognizer()
 
-        override func didMoveToWindow() {
+        package override func didMoveToWindow() {
             super.didMoveToWindow()
             recognizer.view?.removeGestureRecognizer(recognizer)
             if let window {
@@ -79,18 +84,22 @@ private final class FingerRecognizer: UIGestureRecognizer, UIGestureRecognizerDe
 /// Optional prompts capture this value when the action that invited them ends.
 /// A new touch or a trip out of the app makes that offer stale.
 @MainActor
-enum AppInteraction {
-    private(set) static var generation = 0
+package enum AppInteraction {
+    package private(set) static var generation = 0
 
-    static func advance() {
+    package static func advance() {
         generation &+= 1
     }
 }
 
-struct AppInteractionObserver: ViewModifier {
+package struct AppInteractionObserver: ViewModifier {
+
+    package init() {
+    }
+
     @Environment(\.scenePhase) private var scenePhase
 
-    func body(content: Content) -> some View {
+    package func body(content: Content) -> some View {
         content
             .background {
                 PaeoniaWindowTouches { down in

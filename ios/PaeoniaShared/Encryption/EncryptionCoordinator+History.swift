@@ -5,7 +5,7 @@ extension EncryptionCoordinator {
     /// A second approval covers items that have since been released, or history
     /// the partner still has after the requester started over. No account key
     /// changes. Only a current, already trusted installation may finish it.
-    func acceptHistory(
+    package func acceptHistory(
         _ bytes: Data, request: EncryptionRequest, directory: EncryptionDirectory, waiting: Pending
     ) async throws {
         let history = try JSONDecoder().decode(ReleasedHistory.self, from: bytes)
@@ -65,7 +65,7 @@ nonisolated extension ReleasedHistory {
         )
     }
 
-    func receipt(for request: UUID, using session: EncryptionSession) throws -> String {
+    package func receipt(for request: UUID, using session: EncryptionSession) throws -> String {
         guard session.identity.coupleID == coupleID, session.identity.epochID == epochID else {
             throw ContentProtectionError.wrongContext
         }
@@ -77,7 +77,7 @@ nonisolated extension ReleasedHistory {
 
     /// A replacement can carry the original signing certificate and the
     /// owner's earlier archive key. Consent is still scoped to this couple.
-    static func accepted(
+    package static func accepted(
         _ value: String, using session: EncryptionSession, epochs records: [RelationshipEpoch]
     ) throws -> Self {
         let packet = try ContentCipher(value)

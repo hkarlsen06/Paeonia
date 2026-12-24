@@ -85,7 +85,7 @@ nonisolated extension DailyProtection {
         guard value == "a" || value == "b" else { throw ContentProtectionError.malformed }
     }
 
-    static func member(_ value: Any?, _ identity: EncryptionIdentity) throws -> UUID {
+    package static func member(_ value: Any?, _ identity: EncryptionIdentity) throws -> UUID {
         let user = try id(value)
         guard user == identity.userID || user == identity.partnerID else { throw ContentProtectionError.wrongContext }
         return user

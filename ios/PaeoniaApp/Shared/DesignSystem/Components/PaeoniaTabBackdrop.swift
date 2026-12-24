@@ -19,17 +19,27 @@ struct PaeoniaTabBackdrop: View {
 /// Pink from the left and lavender from the right, the same two lights as the Games room
 /// (`GameHubBackdrop`), meeting in the middle. Quiet on purpose: it shows around the cards
 /// and behind the top bar. Home's map draws it over itself, so the Us tab has it too.
-struct PaeoniaTabLight: View {
+package struct PaeoniaTabLight: View {
     /// How far down the light reaches, as a share of the screen height.
-    static let reach: CGFloat = 0.5
-    var strength = 0.22
+    package static let reach: CGFloat = 0.5
+    package var strength = 0.22
     /// Where the glows sit, and how far they reach as a share of the frame. A frame drawn
     /// past the screen's edges moves them onto the screen's corners.
-    var leadingCorner = UnitPoint.topLeading
-    var trailingCorner = UnitPoint.topTrailing
-    var radiusFraction: CGFloat = 1
+    package var leadingCorner = UnitPoint.topLeading
+    package var trailingCorner = UnitPoint.topTrailing
+    package var radiusFraction: CGFloat = 1
 
-    var body: some View {
+    package init(
+        strength: Double = 0.22, leadingCorner: UnitPoint = .topLeading,
+        trailingCorner: UnitPoint = .topTrailing, radiusFraction: CGFloat = 1
+    ) {
+        self.strength = strength
+        self.leadingCorner = leadingCorner
+        self.trailingCorner = trailingCorner
+        self.radiusFraction = radiusFraction
+    }
+
+    package var body: some View {
         ZStack {
             glow(PaeoniaPalette.petalLight, from: leadingCorner)
             glow(.paeoniaBackdropGlow, from: trailingCorner)
@@ -57,7 +67,7 @@ struct PaeoniaTabLight: View {
 extension View {
     /// Puts the tabs' shared light behind a tab's first screen. Use it instead of the plain
     /// screen background, since an opaque background inside would cover it.
-    func paeoniaTabBackdrop() -> some View {
+    package func paeoniaTabBackdrop() -> some View {
         background { PaeoniaTabBackdrop() }
     }
 }

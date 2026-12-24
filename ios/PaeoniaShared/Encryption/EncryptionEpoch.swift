@@ -1,20 +1,20 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct RelationshipEpoch: Codable, Sendable {
-    @EncryptionID var id: UUID
-    @EncryptionID var coupleID: UUID
+package nonisolated struct RelationshipEpoch: Codable, Sendable {
+    @EncryptionID package var id: UUID
+    @EncryptionID package var coupleID: UUID
     @EncryptionID var creatorID: UUID
     @EncryptionID var creatorArchiveID: UUID
     @EncryptionID var partnerArchiveID: UUID
     @EncryptionID var senderDeviceID: UUID
-    let generation: Int
-    let predecessor: String
-    var envelope = Data()
-    var signature = Data()
+    package let generation: Int
+    package let predecessor: String
+    package var envelope = Data()
+    package var signature = Data()
     var acceptedBy: UUID?
-    var acceptance: Data?
-    var endedAt: String?
+    package var acceptance: Data?
+    package var endedAt: String?
     var senderEvidence: EncryptionDevice?
     var acceptanceEvidence: EncryptionDevice?
 
@@ -55,7 +55,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         ].joined(separator: ".")
     }
 
-    var transcript: String { context + "." + envelope.base64EncodedString() }
+    package var transcript: String { context + "." + envelope.base64EncodedString() }
 
     /// The same live proposal on the two screens, including its acceptance state.
     var comparisonID: String {
@@ -81,7 +81,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         ["accept1", transcript.transcriptHash, id.encryptionID].joined(separator: ".")
     }
 
-    static func propose(
+    package static func propose(
         _ pair: VerifiedPair, code: String, scan: PartnerScan? = nil,
         archive: PersonalArchive, installation: InstallationKeys
     ) throws -> Self {
@@ -89,7 +89,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         return try makeProposal(pair, invite: nil, scan: scan, archive: archive, installation: installation)
     }
 
-    static func propose(
+    package static func propose(
         _ automatic: AutomaticPartnerCheck, archive: PersonalArchive, installation: InstallationKeys
     ) throws -> Self {
         guard automatic.canPropose else { throw ContentProtectionError.unverified }
@@ -128,7 +128,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         return epoch
     }
 
-    func confirming(
+    package func confirming(
         _ directory: EncryptionDirectory, code: String, archive: PersonalArchive, installation: InstallationKeys
     ) throws -> Data {
         let pair = try directory.activePair()
@@ -142,7 +142,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         return invitation.authenticates(tag, proposal: wraps.challenge(self))
     }
 
-    func confirming(
+    package func confirming(
         _ directory: EncryptionDirectory, automatic: AutomaticPartnerCheck, archive: PersonalArchive,
         installation: InstallationKeys
     ) throws -> Data {
@@ -165,7 +165,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         return try acceptanceMessage(installation.id).signed(by: installation.signing)
     }
 
-    func verify(creator: EncryptionPerson, recipient: EncryptionPerson, historical: Bool) throws {
+    package func verify(creator: EncryptionPerson, recipient: EncryptionPerson, historical: Bool) throws {
         guard creator.userID == creatorID, creator.userID != recipient.userID, historical || endedAt == nil else {
             throw ContentProtectionError.wrongContext
         }
@@ -191,7 +191,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         }
     }
 
-    func open(archive: PersonalArchive, creator: EncryptionPerson) throws -> SymmetricKey {
+    package func open(archive: PersonalArchive, creator: EncryptionPerson) throws -> SymmetricKey {
         let wraps = try JSONDecoder().decode(Envelopes.self, from: envelope)
         let own = creatorID == archive.account.userID
         let accountID = own ? creatorArchiveID : partnerArchiveID

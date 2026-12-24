@@ -4,14 +4,14 @@ import Foundation
 /// The requester shows 128 fresh random bits. The directory carries only a
 /// keyed commitment. A fingerprint made entirely of public directory fields
 /// would let an operator substitute both the account and its approving phone.
-nonisolated struct TransferCode: Sendable {
+package nonisolated struct TransferCode: Sendable {
     private let key: SymmetricKey
 
-    init() {
+    package init() {
         key = SymmetricKey(size: .bits128)
     }
 
-    init(entered: String) throws {
+    package init(entered: String) throws {
         let text = entered.uppercased().filter { !$0.isWhitespace && $0 != "-" }
         guard text.utf8.count == 32, text.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) }) else {
             throw ContentProtectionError.unverified
@@ -27,7 +27,7 @@ nonisolated struct TransferCode: Sendable {
         key = SymmetricKey(data: bytes)
     }
 
-    var display: String {
+    package var display: String {
         key.encryptionBytes.enumerated().map { index, byte in
             (index > 0 && index.isMultiple(of: 2) ? " " : "") + String(format: "%02X", byte)
         }.joined()
@@ -60,7 +60,7 @@ nonisolated struct TransferCode: Sendable {
         return Data(HMAC<SHA256>.authenticationCode(for: message, using: derived("commitment")))
     }
 
-    func validate(_ request: EncryptionRequest, under approver: EncryptionAccount) throws {
+    package func validate(_ request: EncryptionRequest, under approver: EncryptionAccount) throws {
         let message = context(
             for: request.device, scope: request.scope, owner: request.archiveID, approver: approver,
             pair: (request.coupleID, request.epochID)
@@ -73,7 +73,7 @@ nonisolated struct TransferCode: Sendable {
     }
 
     /// There is deliberately no non-PSK variant of a device approval.
-    func wrap(
+    package func wrap(
         _ payload: Data, for request: EncryptionRequest, from keys: InstallationKeys
     ) throws -> Data {
         let context = Data(try request.transcript.utf8)
@@ -85,7 +85,7 @@ nonisolated struct TransferCode: Sendable {
         return try sender.encapsulatedKey + sender.seal(payload, authenticating: context)
     }
 
-    func open(
+    package func open(
         _ packet: Data, for request: EncryptionRequest, using keys: InstallationKeys, from issuer: EncryptionDevice
     ) throws -> Data {
         guard packet.count >= 81 else { throw ContentProtectionError.malformed }

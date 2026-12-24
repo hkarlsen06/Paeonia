@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 extension EncryptionCoordinator {
-    func recovery(_ directory: EncryptionDirectory) throws -> EncryptionResolution {
+    package func recovery(_ directory: EncryptionDirectory) throws -> EncryptionResolution {
         let available: Bool
         if let partner = directory.partner, try partner.current() != nil {
             let pair = try directory.activePair()
@@ -20,7 +20,7 @@ extension EncryptionCoordinator {
         return EncryptionResolution(state)
     }
 
-    func request(_ scope: RecoveryScope, directory: EncryptionDirectory) async throws -> EncryptionResolution {
+    package func request(_ scope: RecoveryScope, directory: EncryptionDirectory) async throws -> EncryptionResolution {
         guard let owner = try directory.account.current(), pending == nil else {
             throw ContentProtectionError.unverified
         }
@@ -201,7 +201,7 @@ extension EncryptionCoordinator {
 
     /// The local vault uses immutable, device-only entries. Re-creating a
     /// backup after a lost request would create a different key and signature.
-    func replacement(
+    package func replacement(
         _ old: EncryptionAccount, archive: PersonalArchive, keys: InstallationKeys, reason: VaultReplacement.Reason
     ) throws -> (VaultReplacement, SymmetricKey) {
         var approved: Data?

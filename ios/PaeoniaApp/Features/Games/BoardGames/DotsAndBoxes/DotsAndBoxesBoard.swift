@@ -7,21 +7,21 @@
 /// 20 to 39. Box `row * 4 + column` has `h(row, column)` on top,
 /// `h(row + 1, column)` below, `v(row, column)` on the left and
 /// `v(row, column + 1)` on the right.
-nonisolated struct DotsAndBoxesBoard: BoardGameRules {
+package nonisolated struct DotsAndBoxesBoard: BoardGameRules {
     /// Where a line sits on the grid of dots.
-    struct LinePosition: Equatable, Hashable, Sendable {
-        let isHorizontal: Bool
+    package struct LinePosition: Equatable, Hashable, Sendable {
+        package let isHorizontal: Bool
         /// The dot row for a horizontal line, the box row for a vertical one.
-        let row: Int
+        package let row: Int
         /// The box column for a horizontal line, the dot column for a vertical one.
-        let column: Int
+        package let column: Int
     }
 
-    static let boxesPerSide = 4
+    package static let boxesPerSide = 4
     static let horizontalLineCount = 20
-    static let moveLimit = 40
-    static let boxTotal = 16
-    static let initial = DotsAndBoxesBoard(
+    package static let moveLimit = 40
+    package static let boxTotal = 16
+    package static let initial = DotsAndBoxesBoard(
         lines: Array(repeating: nil, count: moveLimit),
         boxes: Array(repeating: nil, count: boxTotal),
         next: .one,
@@ -29,11 +29,11 @@ nonisolated struct DotsAndBoxesBoard: BoardGameRules {
     )
 
     /// Who drew each line, or nil while it is open.
-    private(set) var lines: [BoardPlayer?]
+    package private(set) var lines: [BoardPlayer?]
     /// Who closed each box, or nil while it is open.
-    private(set) var boxes: [BoardPlayer?]
-    private(set) var next: BoardPlayer
-    private(set) var outcome: BoardOutcome?
+    package private(set) var boxes: [BoardPlayer?]
+    package private(set) var next: BoardPlayer
+    package private(set) var outcome: BoardOutcome?
 
     private init(lines: [BoardPlayer?], boxes: [BoardPlayer?], next: BoardPlayer, outcome: BoardOutcome?) {
         self.lines = lines
@@ -42,16 +42,16 @@ nonisolated struct DotsAndBoxesBoard: BoardGameRules {
         self.outcome = outcome
     }
 
-    static func horizontalLine(row: Int, column: Int) -> Int {
+    package static func horizontalLine(row: Int, column: Int) -> Int {
         row * boxesPerSide + column
     }
 
-    static func verticalLine(row: Int, column: Int) -> Int {
+    package static func verticalLine(row: Int, column: Int) -> Int {
         horizontalLineCount + row * (boxesPerSide + 1) + column
     }
 
     /// Decodes a line index for drawing. Nil when the index is not a line.
-    static func position(of line: Int) -> LinePosition? {
+    package static func position(of line: Int) -> LinePosition? {
         guard (0..<moveLimit).contains(line) else { return nil }
         if line < horizontalLineCount {
             return LinePosition(isHorizontal: true, row: line / boxesPerSide, column: line % boxesPerSide)
@@ -61,7 +61,7 @@ nonisolated struct DotsAndBoxesBoard: BoardGameRules {
     }
 
     /// The boxes a line borders, in ascending order. Border lines touch one box.
-    static func boxes(touching line: Int) -> [Int] {
+    package static func boxes(touching line: Int) -> [Int] {
         guard let position = position(of: line) else { return [] }
         let side = boxesPerSide
         let touching: [(row: Int, column: Int)] = position.isHorizontal
@@ -73,7 +73,7 @@ nonisolated struct DotsAndBoxesBoard: BoardGameRules {
     }
 
     /// The four lines around a box: top, bottom, left, right.
-    static func lines(of box: Int) -> [Int] {
+    package static func lines(of box: Int) -> [Int] {
         let row = box / boxesPerSide
         let column = box % boxesPerSide
         return [
@@ -88,7 +88,7 @@ nonisolated struct DotsAndBoxesBoard: BoardGameRules {
         boxes.count { $0 == player }
     }
 
-    func applying(_ move: Int) -> DotsAndBoxesBoard? {
+    package func applying(_ move: Int) -> DotsAndBoxesBoard? {
         guard outcome == nil, (0..<Self.moveLimit).contains(move), lines[move] == nil else { return nil }
         var board = self
         board.lines[move] = next

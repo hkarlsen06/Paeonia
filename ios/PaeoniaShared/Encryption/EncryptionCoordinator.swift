@@ -1,12 +1,12 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct EncryptionResolution: Sendable {
-    let state: EncryptionAccessState
-    let session: EncryptionSession?
+package nonisolated struct EncryptionResolution: Sendable {
+    package let state: EncryptionAccessState
+    package let session: EncryptionSession?
     let verifiedDirectory: EncryptionDirectory?
 
-    init(
+    package init(
         _ state: EncryptionAccessState, session: EncryptionSession? = nil,
         verifiedDirectory: EncryptionDirectory? = nil
     ) {
@@ -19,45 +19,70 @@ nonisolated struct EncryptionResolution: Sendable {
 /// One instance per account, with one user action in flight. A PIN or device
 /// signature always comes from locally authenticated material. Server discovery
 /// by itself cannot turn a login into an approved device.
-actor EncryptionCoordinator {
-    struct Endpoint: Sendable {
-        let archive: PersonalArchive
-        let keys: InstallationKeys
-        let secret: SymmetricKey
+package actor EncryptionCoordinator {
+    package struct Endpoint: Sendable {
+        package let archive: PersonalArchive
+        package let keys: InstallationKeys
+        package let secret: SymmetricKey
         let cloud: Bool
+
+        package init(archive: PersonalArchive, keys: InstallationKeys, secret: SymmetricKey, cloud: Bool) {
+            self.archive = archive
+            self.keys = keys
+            self.secret = secret
+            self.cloud = cloud
+        }
     }
 
-    struct Pending: Sendable {
-        let request: EncryptionRequest
-        let code: TransferCode
-        let keys: InstallationKeys
+    package struct Pending: Sendable {
+        package let request: EncryptionRequest
+        package let code: TransferCode
+        package let keys: InstallationKeys
         let proposed: PersonalArchive?
         let approver: EncryptionAccount
-        let owner: EncryptionAccount
+        package let owner: EncryptionAccount
         // These bytes are immutable across retries of this particular approval.
-        var staged: StagedReplacement?
+        package var staged: StagedReplacement?
+
+        package init(
+            request: EncryptionRequest,
+            code: TransferCode,
+            keys: InstallationKeys,
+            proposed: PersonalArchive?,
+            approver: EncryptionAccount,
+            owner: EncryptionAccount,
+            staged: StagedReplacement? = nil
+        ) {
+            self.request = request
+            self.code = code
+            self.keys = keys
+            self.proposed = proposed
+            self.approver = approver
+            self.owner = owner
+            self.staged = staged
+        }
     }
 
-    struct StagedReplacement: Sendable {
-        let signature: Data
-        let replacement: VaultReplacement
-        let secret: SymmetricKey
+    package struct StagedReplacement: Sendable {
+        package let signature: Data
+        package let replacement: VaultReplacement
+        package let secret: SymmetricKey
     }
 
-    let vault: EncryptionVault
-    let remote: any EncryptionRemote
+    package nonisolated let vault: EncryptionVault
+    package let remote: any EncryptionRemote
     private let endOtherSignIns: @Sendable () async throws -> Void
     /// True while this installation signs out. A directory refresh in that
     /// window sees it signed out and must not list it again.
-    let signingOut: @Sendable () -> Bool
-    var pending: Pending?
+    package let signingOut: @Sendable () -> Bool
+    package var pending: Pending?
     /// Kept across refreshes, so the recovery screen still says so after the
     /// next directory event. The person's next action clears it.
-    var declinedRequest: RecoveryScope?
+    package var declinedRequest: RecoveryScope?
     var recoveredItems: [UUID: [String: SymmetricKey]] = [:]
     private var busy = false
 
-    init(
+    package init(
         vault: EncryptionVault, remote: any EncryptionRemote,
         endOtherSignIns: @escaping @Sendable () async throws -> Void = { throw ContentProtectionError.locked },
         signingOut: @escaping @Sendable () -> Bool = { false }
@@ -68,7 +93,7 @@ actor EncryptionCoordinator {
         self.signingOut = signingOut
     }
 
-    func resolve(
+    package func resolve(
         _ action: EncryptionAction = .refresh, cloudDeadline: ContinuousClock.Instant? = nil
     ) async throws -> EncryptionResolution {
         guard !busy else { throw CancellationError() }
@@ -151,7 +176,7 @@ actor EncryptionCoordinator {
         return try await unlock(directory, allowEnrollment: true)
     }
 
-    func fetch() async throws -> EncryptionDirectory {
+    package func fetch() async throws -> EncryptionDirectory {
         let current = try await remote.directory()
         try Task.checkCancellation()
         guard current.account.userID == vault.user else { throw ContentProtectionError.wrongContext }
@@ -169,7 +194,7 @@ actor EncryptionCoordinator {
         try Task.checkCancellation()
     }
 
-    func replace(
+    package func replace(
         _ previous: EncryptionAccount, with archive: PersonalArchive,
         keys: InstallationKeys, reason: VaultReplacement.Reason, witness: EncryptionDevice? = nil
     ) async throws {
@@ -256,9 +281,14 @@ actor EncryptionCoordinator {
 }
 
 extension EncryptionCoordinator {
-    struct CloudWriteFailure: Error {
-        let cause: any Error
-        var mayHaveSaved = false
+    package struct CloudWriteFailure: Error {
+        package let cause: any Error
+        package var mayHaveSaved = false
+
+        package init(cause: any Error, mayHaveSaved: Bool = false) {
+            self.cause = cause
+            self.mayHaveSaved = mayHaveSaved
+        }
     }
 
     /// Resolve access before the local change. A second network request after

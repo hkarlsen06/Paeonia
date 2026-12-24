@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated extension DailyProtection {
-    static func preview(_ route: Route, _ value: Any, _ encryption: PaeoniaEncryption) throws -> Any {
+    package static func preview(_ route: Route, _ value: Any, _ encryption: PaeoniaEncryption) throws -> Any {
         switch route {
         case .favorites:
             return try rows(value).map { try favorite($0, encryption) }

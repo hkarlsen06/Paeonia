@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-nonisolated enum ContentProtectionError: Error, Equatable, Sendable {
+package nonisolated enum ContentProtectionError: Error, Equatable, Sendable {
     case locked
     case missingKey
     case unverified
@@ -14,26 +14,26 @@ nonisolated enum ContentProtectionError: Error, Equatable, Sendable {
     case expired
 }
 
-nonisolated enum ContentAudience: String, Sendable, Codable {
+package nonisolated enum ContentAudience: String, Sendable, Codable {
     case personal = "p"
     case shared = "s"
     case gated = "g"
 }
 
-nonisolated struct ContentBinding: Sendable, Equatable {
-    let kind: String
-    let object: String
-    let revision: String
-    let audience: ContentAudience
+package nonisolated struct ContentBinding: Sendable, Equatable {
+    package let kind: String
+    package let object: String
+    package let revision: String
+    package let audience: ContentAudience
 
-    init(_ kind: String, object: String, revision: String, audience: ContentAudience = .shared) {
+    package init(_ kind: String, object: String, revision: String, audience: ContentAudience = .shared) {
         self.kind = kind.lowercased()
         self.object = object.lowercased()
         self.revision = revision.lowercased()
         self.audience = audience
     }
 
-    func validate() throws {
+    package func validate() throws {
         for token in [kind, object, revision] {
             guard (1...160).contains(token.utf8.count), token.utf8.allSatisfy(Self.isValid) else {
                 throw ContentProtectionError.malformed
@@ -49,23 +49,31 @@ nonisolated struct ContentBinding: Sendable, Equatable {
     }
 }
 
-nonisolated struct EncryptionIdentity: Sendable, Equatable {
-    let userID: UUID
-    let deviceID: UUID
-    let coupleID: UUID?
-    let partnerID: UUID?
-    let epochID: UUID?
+package nonisolated struct EncryptionIdentity: Sendable, Equatable {
+    package let userID: UUID
+    package let deviceID: UUID
+    package let coupleID: UUID?
+    package let partnerID: UUID?
+    package let epochID: UUID?
+
+    package init(userID: UUID, deviceID: UUID, coupleID: UUID?, partnerID: UUID?, epochID: UUID?) {
+        self.userID = userID
+        self.deviceID = deviceID
+        self.coupleID = coupleID
+        self.partnerID = partnerID
+        self.epochID = epochID
+    }
 }
 
-nonisolated struct SealedContentHeader: Sendable, Equatable {
-    let author: UUID
-    let couple: UUID?
-    let epoch: UUID?
-    let device: UUID
-    let archive: UUID
-    let binding: ContentBinding
+package nonisolated struct SealedContentHeader: Sendable, Equatable {
+    package let author: UUID
+    package let couple: UUID?
+    package let epoch: UUID?
+    package let device: UUID
+    package let archive: UUID
+    package let binding: ContentBinding
 
-    init(identity: EncryptionIdentity, archive: UUID, binding: ContentBinding) throws {
+    package init(identity: EncryptionIdentity, archive: UUID, binding: ContentBinding) throws {
         try binding.validate()
         author = identity.userID
         device = identity.deviceID
@@ -77,7 +85,7 @@ nonisolated struct SealedContentHeader: Sendable, Equatable {
         guard personal || (couple != nil && epoch != nil) else { throw ContentProtectionError.unverified }
     }
 
-    init(fields: [Substring]) throws {
+    package init(fields: [Substring]) throws {
         guard fields.count == 12, fields[0] == "p1" else { throw ContentProtectionError.malformed }
         guard let audience = ContentAudience(rawValue: String(fields[1])) else {
             throw ContentProtectionError.malformed
@@ -107,7 +115,7 @@ nonisolated struct SealedContentHeader: Sendable, Equatable {
         return value
     }
 
-    var encoded: String {
+    package var encoded: String {
         [
             "p1", binding.audience.rawValue, author.encryptionID, couple?.encryptionID ?? "-",
             epoch?.encryptionID ?? "-", device.encryptionID, archive.encryptionID,
@@ -117,11 +125,11 @@ nonisolated struct SealedContentHeader: Sendable, Equatable {
 }
 
 nonisolated extension UUID {
-    var encryptionID: String { uuidString.lowercased() }
+    package var encryptionID: String { uuidString.lowercased() }
 }
 
 nonisolated extension Data {
-    init(strictBase64 string: String, count: Int? = nil) throws {
+    package init(strictBase64 string: String, count: Int? = nil) throws {
         guard let bytes = Data(base64Encoded: string), count == nil || count == bytes.count,
               bytes.base64EncodedString() == string else {
             throw ContentProtectionError.malformed
@@ -131,5 +139,5 @@ nonisolated extension Data {
 }
 
 nonisolated extension SymmetricKey {
-    var encryptionBytes: Data { withUnsafeBytes { Data($0) } }
+    package var encryptionBytes: Data { withUnsafeBytes { Data($0) } }
 }

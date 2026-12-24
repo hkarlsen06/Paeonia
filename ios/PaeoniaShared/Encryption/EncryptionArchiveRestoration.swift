@@ -3,7 +3,7 @@ import Foundation
 /// A signed suffix for a rewind or, at the device limit, a single confirmed
 /// rotation. Only the final account may become active. A missing signer's
 /// certificate is evidence for that transition alone.
-nonisolated struct VaultRestoration: Encodable, Sendable {
+package nonisolated struct VaultRestoration: Encodable, Sendable {
     struct WireRecord: Encodable {
         let account: EncryptionAccount
         let device: EncryptionDevice
@@ -25,16 +25,16 @@ nonisolated struct VaultRestoration: Encodable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case records, proof }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var object = encoder.container(keyedBy: CodingKeys.self)
         try object.encode(records.map(WireRecord.init), forKey: .records)
         try object.encode(proof, forKey: .proof)
     }
 
-    let records: [VaultReceipt]
-    let proof: Data
+    package let records: [VaultReceipt]
+    package let proof: Data
 
-    init(records: [VaultReceipt], archive: PersonalArchive) throws {
+    package init(records: [VaultReceipt], archive: PersonalArchive) throws {
         guard records.last?.account.transcript == archive.account.transcript else {
             throw ContentProtectionError.wrongContext
         }
@@ -42,7 +42,7 @@ nonisolated struct VaultRestoration: Encodable, Sendable {
         proof = try Self.message(records).signed(by: archive.signing)
     }
 
-    static func message(_ records: [VaultReceipt]) throws -> String {
+    package static func message(_ records: [VaultReceipt]) throws -> String {
         guard (1...32).contains(records.count) else { throw ContentProtectionError.malformed }
         let hashes = try records.map { record -> String in
             let evidence = record.evidence

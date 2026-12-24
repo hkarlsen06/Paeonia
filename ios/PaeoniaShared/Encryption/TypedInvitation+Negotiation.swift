@@ -8,12 +8,12 @@ nonisolated extension TypedInvitation {
     /// CPace with explicit peer confirmation. Nothing from this exchange is
     /// reused for content encryption. Only a verified result can provide a
     /// credential for the existing signed invitation proof.
-    struct Negotiation: Sendable {
-        let packet: Data
-        let confirmation: Data?
+    package struct Negotiation: Sendable {
+        package let packet: Data
+        package let confirmation: Data?
         private let authenticatedKey: SymmetricKey?
 
-        init(
+        package init(
             role: Role, context: Data, password: Data, session: Data, randomness: Data,
             peer: Data?, tag: Data?
         ) throws {
@@ -41,7 +41,9 @@ nonisolated extension TypedInvitation {
             #endif
         }
 
-        func credential(_ invitation: TypedInvitation, inviter: EncryptionAccount) throws -> InvitationCredential {
+        package func credential(
+            _ invitation: TypedInvitation, inviter: EncryptionAccount
+        ) throws -> InvitationCredential {
             guard let authenticatedKey, invitation.binding.inviter == inviter.userID else {
                 throw ContentProtectionError.unverified
             }

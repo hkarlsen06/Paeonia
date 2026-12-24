@@ -2,16 +2,34 @@ import Foundation
 
 /// The geometry and drawing statistics are immutable. A signed alternative can change
 /// independently, including after a first-day drawing has been shared.
-nonisolated struct WidgetDrawingGeometry: Codable, Equatable, Sendable {
-    let x: Double
-    let y: Double
-    let width: Double
-    let height: Double
-    let canvasSide: Double
-    let strokeCount: Int
-    let pointCount: Int
+package nonisolated struct WidgetDrawingGeometry: Codable, Equatable, Sendable {
+    package let x: Double
+    package let y: Double
+    package let width: Double
+    package let height: Double
+    package let canvasSide: Double
+    package let strokeCount: Int
+    package let pointCount: Int
 
-    func validate() throws {
+    package init(
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        canvasSide: Double,
+        strokeCount: Int,
+        pointCount: Int
+    ) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.canvasSide = canvasSide
+        self.strokeCount = strokeCount
+        self.pointCount = pointCount
+    }
+
+    package func validate() throws {
         guard [x, y, width, height].allSatisfy({ $0.isFinite && abs($0) <= 65_536 }),
               width >= 0, height >= 0, WidgetCanvasSide.range.contains(canvasSide),
               (0...5_000).contains(strokeCount), (0...200_000).contains(pointCount) else {
@@ -20,17 +38,24 @@ nonisolated struct WidgetDrawingGeometry: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated struct SealedWidgetBounds: Codable, Equatable, Sendable {
-    let sealed: String
-    let accessibilityText: String?
+package nonisolated struct SealedWidgetBounds: Codable, Equatable, Sendable {
+    package let sealed: String
+    package let accessibilityText: String?
 
-    struct Scope: Sendable {
-        let mediaID: UUID
-        let revisionID: UUID
-        let author: UUID
-        let personal: Bool
+    package struct Scope: Sendable {
+        package let mediaID: UUID
+        package let revisionID: UUID
+        package let author: UUID
+        package let personal: Bool
 
-        var binding: ContentBinding {
+        package init(mediaID: UUID, revisionID: UUID, author: UUID, personal: Bool) {
+            self.mediaID = mediaID
+            self.revisionID = revisionID
+            self.author = author
+            self.personal = personal
+        }
+
+        package var binding: ContentBinding {
             ContentBinding(
                 personal ? "widget_draft_bounds" : "widget_bounds",
                 object: mediaID.encryptionID, revision: mediaID.encryptionID, audience: personal ? .personal : .shared
@@ -38,7 +63,7 @@ nonisolated struct SealedWidgetBounds: Codable, Equatable, Sendable {
         }
     }
 
-    static func seal(
+    package static func seal(
         _ geometry: WidgetDrawingGeometry, description: String?, scope: Scope, operation: UUID,
         encryption: PaeoniaEncryption
     ) throws -> Self {
@@ -57,7 +82,7 @@ nonisolated struct SealedWidgetBounds: Codable, Equatable, Sendable {
     }
 
     /// Only a fresh transfer listing can authorize sharing the owner's verified personal drawing.
-    func grant(_ item: MediaFileIdentity, encryption: PaeoniaEncryption) throws -> Self {
+    package func grant(_ item: MediaFileIdentity, encryption: PaeoniaEncryption) throws -> Self {
         guard try encryption.requireIdentity().userID == item.ownerUserID else {
             throw ContentProtectionError.wrongContext
         }
@@ -73,7 +98,7 @@ nonisolated struct SealedWidgetBounds: Codable, Equatable, Sendable {
         return Self(sealed: sealed, accessibilityText: text)
     }
 
-    func open(
+    package func open(
         scope: Scope, encryption: PaeoniaEncryption
     ) throws -> (geometry: WidgetDrawingGeometry, description: String?) {
         let geometry: WidgetDrawingGeometry?

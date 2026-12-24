@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct PaeoniaEmptyStateView<Action: View>: View {
+package struct PaeoniaEmptyStateView<Action: View>: View {
     private let title: LocalizedStringResource
     private let message: LocalizedStringResource?
     private let verbatimMessage: String?
@@ -15,7 +15,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
     /// The width of an illustration. The art is imported for about this size.
     private var illustrationWidth: CGFloat { 150 }
 
-    init(
+    package init(
         title: LocalizedStringResource,
         message: LocalizedStringResource? = nil,
         systemImage: String? = nil,
@@ -32,7 +32,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
 
     /// For a message the app did not write, shown character for character. As a localized string its
     /// Markdown would be read, and a link could then hide where it leads.
-    init(
+    package init(
         title: LocalizedStringResource,
         verbatimMessage: String?,
         systemImage: String? = nil,
@@ -46,7 +46,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
         self.action = action()
     }
 
-    var body: some View {
+    package var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
             image
 
@@ -102,7 +102,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
 }
 
 extension PaeoniaEmptyStateView where Action == EmptyView {
-    init(
+    package init(
         title: LocalizedStringResource,
         message: LocalizedStringResource? = nil,
         systemImage: String? = nil,

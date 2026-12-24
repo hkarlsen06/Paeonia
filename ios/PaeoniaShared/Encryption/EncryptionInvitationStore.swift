@@ -2,12 +2,12 @@ import Foundation
 
 /// Routing metadata can only narrow eligibility. Neither this response nor
 /// the public invite code can stand in for a credential on the device.
-nonisolated struct PrivateInvitationRoute: Codable, Sendable {
-    @EncryptionID var id: UUID
-    @EncryptionID var inviterID: UUID
+package nonisolated struct PrivateInvitationRoute: Codable, Sendable {
+    @EncryptionID package var id: UUID
+    @EncryptionID package var inviterID: UUID
     @EncryptionID var joinerID: UUID
-    let expiresAt: String
-    var typed: TypedInvitation.Route?
+    package let expiresAt: String
+    package var typed: TypedInvitation.Route?
 
     enum CodingKeys: String, CodingKey {
         case id, typed
@@ -17,14 +17,14 @@ nonisolated struct PrivateInvitationRoute: Codable, Sendable {
     }
 }
 
-nonisolated protocol PrivateInvitationRemoving: Sendable {
+package nonisolated protocol PrivateInvitationRemoving: Sendable {
     func removePrivateInvitationItem(named name: String) throws
 }
 
-nonisolated struct EncryptionInvitationStore: Sendable {
-    let storage: any EncryptionStorage
+package nonisolated struct EncryptionInvitationStore: Sendable {
+    package let storage: any EncryptionStorage
 
-    init(_ storage: any EncryptionStorage) { self.storage = storage }
+    package init(_ storage: any EncryptionStorage) { self.storage = storage }
 
     private struct Entry: Codable {
         let url: URL
@@ -37,11 +37,18 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         let expiresAt: Date
     }
 
-    struct Preview {
-        let id: UUID
-        let code: String
-        let expiresAt: Date
-        let inviterID: UUID
+    package struct Preview {
+        package let id: UUID
+        package let code: String
+        package let expiresAt: Date
+        package let inviterID: UUID
+
+        package init(id: UUID, code: String, expiresAt: Date, inviterID: UUID) {
+            self.id = id
+            self.code = code
+            self.expiresAt = expiresAt
+            self.inviterID = inviterID
+        }
     }
 
     private struct Observation: Codable {
@@ -55,14 +62,16 @@ nonisolated struct EncryptionInvitationStore: Sendable {
     private static let seen = "private-seen1."
     private static let closed = "private-closed1."
 
-    static func isBearer(_ name: String) -> Bool { name.hasPrefix(prefix) || TypedInvitationStore.isBearer(name) }
+    package static func isBearer(
+        _ name: String
+    ) -> Bool { name.hasPrefix(prefix) || TypedInvitationStore.isBearer(name) }
 
-    static func isCredential(_ name: String) -> Bool {
+    package static func isCredential(_ name: String) -> Bool {
         [prefix, intent, seen, closed].contains { name.hasPrefix($0) } || TypedInvitationStore.isRecord(name)
     }
 
     /// The only identifier allowed into the pending invitation preferences.
-    func capture(_ credential: PrivatePairingInvitation) throws -> UUID {
+    package func capture(_ credential: PrivatePairingInvitation) throws -> UUID {
         try sweep()
         let names = try storage.names(synchronized: false).filter(Self.isBearer)
         guard names.count < 16 else { throw ContentProtectionError.unverified }
@@ -71,14 +80,16 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         return reference
     }
 
-    func incoming(_ reference: UUID) throws -> PrivatePairingInvitation {
+    package func incoming(_ reference: UUID) throws -> PrivatePairingInvitation {
         guard let entry = try entry(reference), entry.accountHash == nil else {
             throw ContentProtectionError.missingKey
         }
         return try PrivatePairingInvitation(url: entry.url)
     }
 
-    func share(id: UUID, code: String, expiresAt: Date, accountHash: String) throws -> PrivatePairingInvitation {
+    package func share(
+        id: UUID, code: String, expiresAt: Date, accountHash: String
+    ) throws -> PrivatePairingInvitation {
         try sweep()
         guard try claim(id) == nil, try item(Self.seen, id) == nil, try item(Self.closed, id) == nil else {
             throw ContentProtectionError.staleRevision
@@ -102,7 +113,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
 
     /// Run before accepting the invite. Either the subscription or the
     /// mutation response can arrive first, including on a relaunched app.
-    func stage(
+    package func stage(
         _ credential: PrivatePairingInvitation, preview: Preview, accountHash: String
     ) throws {
         try sweep()
@@ -114,7 +125,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         try save(entry, name: name(preview.id))
     }
 
-    func credential(_ route: PrivateInvitationRoute, pair: VerifiedPair) throws -> InvitationCredential? {
+    package func credential(_ route: PrivateInvitationRoute, pair: VerifiedPair) throws -> InvitationCredential? {
         guard route.typed == nil else { return nil }
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         guard let stored = try entry(route.id), stored.accountHash == pair.own.transcript.transcriptHash,
@@ -131,7 +142,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         return link.credential
     }
 
-    func observe(_ id: UUID, couple: UUID, expiresAt: Date) throws {
+    package func observe(_ id: UUID, couple: UUID, expiresAt: Date) throws {
         guard try item(Self.closed, id) == nil else { throw ContentProtectionError.staleRevision }
         let seen = Observation(id: id, couple: couple, expiresAt: expiresAt)
         try save(seen, name: Self.seen + id.encryptionID)
@@ -162,7 +173,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
 
     /// Reserve exactly one signed proposal before making either network
     /// write. Public receipts survive removal of the bearer until expiry.
-    func reserve(_ proposal: RelationshipEpoch, for credential: InvitationCredential) throws {
+    package func reserve(_ proposal: RelationshipEpoch, for credential: InvitationCredential) throws {
         guard credential.expiresAt > .now else { throw ContentProtectionError.expired }
         if let existing = try claim(credential.id) {
             guard existing.transcript == proposal.transcript, existing.signature == proposal.signature else {
@@ -174,14 +185,14 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         try save(claim, name: Self.intent + credential.id.encryptionID)
     }
 
-    func claim(_ id: UUID) throws -> RelationshipEpoch? {
+    package func claim(_ id: UUID) throws -> RelationshipEpoch? {
         guard let data = try storage.read(Self.intent + id.encryptionID, synchronized: false) else { return nil }
         let reserved = try JSONDecoder().decode(Claim.self, from: data)
         guard reserved.expiresAt > .now else { throw ContentProtectionError.expired }
         return reserved.proposal
     }
 
-    func discard(_ id: UUID) throws {
+    package func discard(_ id: UUID) throws {
         try remove(name(id))
         try remove(TypedInvitationStore.key(for: id))
         try remove(TypedInvitationStore.inboxKey(for: id))
@@ -195,7 +206,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         for key in names where Self.isBearer(key) { try? remove(key) }
     }
 
-    func sweep(all: Bool = false) throws {
+    package func sweep(all: Bool = false) throws {
         guard storage is any PrivateInvitationRemoving else { return }
         let keys = try storage.names(synchronized: false).filter(Self.isCredential)
         if all {
@@ -243,7 +254,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         return try JSONDecoder().decode(Entry.self, from: value)
     }
 
-    func save(_ value: some Encodable, name: String) throws {
+    package func save(_ value: some Encodable, name: String) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let data = try encoder.encode(value)

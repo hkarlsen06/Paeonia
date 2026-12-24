@@ -6,18 +6,18 @@ import SwiftUI
 extension View {
     /// Stay at the same point on the page when text wraps or the grid
     /// changes column count. A short page still opens at the top.
-    func keepsReadingPosition(hasMore: Bool = false) -> some View {
+    package func keepsReadingPosition(hasMore: Bool = false) -> some View {
         modifier(ReadingPosition(hasMore: hasMore))
     }
 
     /// A lazy stack estimates its total height. Remember an actual row as
     /// well, so the estimate can change without losing the current entry.
-    func keepsReadingRow(initial: UUID? = nil, last: UUID?, hasMore: Bool) -> some View {
+    package func keepsReadingRow(initial: UUID? = nil, last: UUID?, hasMore: Bool) -> some View {
         modifier(ReadingRow(initial: initial, last: last, hasMore: hasMore))
     }
 
     /// Build another page of rows that are already on the phone.
-    func onScrollNearEnd(showMore limit: Binding<PaeoniaPageLimit>, of total: Int) -> some View {
+    package func onScrollNearEnd(showMore limit: Binding<PaeoniaPageLimit>, of total: Int) -> some View {
         onScrollNearEnd(hasMore: limit.wrappedValue.count < total) {
             limit.wrappedValue.showMore(of: total)
         }
@@ -25,7 +25,7 @@ extension View {
 
     /// Load the next page within a screen of the end, and again each time
     /// the content grows while it stays that close.
-    func onScrollNearEnd(hasMore: Bool, _ action: @escaping () -> Void) -> some View {
+    package func onScrollNearEnd(hasMore: Bool, _ action: @escaping () -> Void) -> some View {
         keepsReadingPosition(hasMore: hasMore)
             .onScrollGeometryChange(for: CGFloat?.self) { geometry in
                 let remaining = geometry.contentSize.height - geometry.visibleRect.maxY
@@ -39,7 +39,7 @@ extension View {
 nonisolated extension ScrollGeometry {
     /// The fraction of the page already scrolled. The container already
     /// excludes the insets, while the visible rect reaches under the bars.
-    var readingAnchor: UnitPoint? {
+    package var readingAnchor: UnitPoint? {
         let offset = contentOffset.y + contentInsets.top
         let travel = contentSize.height - containerSize.height
         guard offset > 1, travel > 1 else { return nil }
@@ -119,13 +119,16 @@ private struct ReadingRow: ViewModifier {
 }
 
 /// How many rows of a list that is already on the phone to build, a page at a time.
-struct PaeoniaPageLimit {
-    static let pageSize = 25
+package struct PaeoniaPageLimit {
+    package static let pageSize = 25
 
-    private(set) var count = Self.pageSize
+    package private(set) var count = Self.pageSize
+
+    package init() {
+    }
 
     /// Adds a page while more of `total` waits.
-    mutating func showMore(of total: Int) {
+    package mutating func showMore(of total: Int) {
         if total > count { count += Self.pageSize }
     }
 }
@@ -133,28 +136,40 @@ struct PaeoniaPageLimit {
 /// An adaptive grid that measures every cell, in place of an adaptive `LazyVGrid`. It fits as
 /// many equal columns of at least `minimumColumnWidth` as the width allows. Each row is as tall as
 /// its tallest cell, and cells sit at the top of their row.
-struct PaeoniaAdaptiveGrid: Layout {
-    struct Cache {
-        var width: CGFloat?
+package struct PaeoniaAdaptiveGrid: Layout {
+    package struct Cache {
+        package var width: CGFloat?
         var subviewCount = 0
         var rowHeights: [CGFloat] = []
+
+        package init(width: CGFloat? = nil, subviewCount: Int = 0, rowHeights: [CGFloat] = []) {
+            self.width = width
+            self.subviewCount = subviewCount
+            self.rowHeights = rowHeights
+        }
     }
 
-    var minimumColumnWidth: CGFloat
-    var columnSpacing: CGFloat
-    var rowSpacing: CGFloat
+    package var minimumColumnWidth: CGFloat
+    package var columnSpacing: CGFloat
+    package var rowSpacing: CGFloat
 
-    func makeCache(subviews: Subviews) -> Cache {
+    package init(minimumColumnWidth: CGFloat, columnSpacing: CGFloat, rowSpacing: CGFloat) {
+        self.minimumColumnWidth = minimumColumnWidth
+        self.columnSpacing = columnSpacing
+        self.rowSpacing = rowSpacing
+    }
+
+    package func makeCache(subviews: Subviews) -> Cache {
         Cache()
     }
 
-    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+    package func updateCache(_ cache: inout Cache, subviews: Subviews) {
         cache.width = nil
         cache.subviewCount = 0
         cache.rowHeights.removeAll(keepingCapacity: true)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+    package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         // SwiftUI can probe with an unbounded proposal before it knows the
         // window width. A column count needs a finite width even for that probe.
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minimumColumnWidth
@@ -163,7 +178,7 @@ struct PaeoniaAdaptiveGrid: Layout {
         return CGSize(width: width, height: heights.reduce(0, +) + spacing)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+    package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let columns = columnCount(width: bounds.width)
         let cellWidth = columnWidth(width: bounds.width, columns: columns)
         var y = bounds.minY

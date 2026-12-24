@@ -2,12 +2,22 @@ import SwiftUI
 
 /// A vertical scroll view that leaves the rest of the space to the photo or chat behind it.
 /// The same field or sheet stays mounted when the keyboard or larger type makes it scroll.
-struct PaeoniaFittingScroll<Content: View>: View {
-    var maxHeight: CGFloat = .infinity
-    var bounce: ScrollBounceBehavior = .basedOnSize
-    @ViewBuilder let content: Content
+package struct PaeoniaFittingScroll<Content: View>: View {
+    package var maxHeight: CGFloat = .infinity
+    package var bounce: ScrollBounceBehavior = .basedOnSize
+    @ViewBuilder package let content: Content
 
-    var body: some View {
+    package init(
+        maxHeight: CGFloat = .infinity,
+        bounce: ScrollBounceBehavior = .basedOnSize,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.maxHeight = maxHeight
+        self.bounce = bounce
+        self.content = content()
+    }
+
+    package var body: some View {
         FittingHeight(maxHeight: maxHeight) {
             ScrollView { content }
                 .scrollIndicators(.hidden)

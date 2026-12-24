@@ -3,16 +3,16 @@ import SwiftUI
 /// The same writing signal in a conversation, a game and the partner pill.
 /// The parent supplies the spoken status. Removing the animated dots also
 /// removes their repeating animations when the screen goes quiet.
-struct PaeoniaTypingDots: View {
+package struct PaeoniaTypingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric private var diameter: CGFloat
 
-    init(diameter: CGFloat = 5) {
+    package init(diameter: CGFloat = 5) {
         _diameter = ScaledMetric(wrappedValue: diameter, relativeTo: .caption)
     }
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: diameter * 0.6) {
             ForEach(0..<3, id: \.self) { index in
                 dot(index)

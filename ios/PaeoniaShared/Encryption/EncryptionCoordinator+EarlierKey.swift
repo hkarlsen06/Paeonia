@@ -1,7 +1,7 @@
 import Foundation
 
 extension EncryptionCoordinator {
-    typealias EarlierOffer = EncryptionAccessState.EarlierKey
+    package typealias EarlierOffer = EncryptionAccessState.EarlierKey
 
     /// A late iCloud item can only unlock the matching local backup. A
     /// previous device is never re-enrolled under the superseding identity.
@@ -33,7 +33,7 @@ extension EncryptionCoordinator {
         return nil
     }
 
-    func recoverEarlier(_ selection: EarlierOffer, directory: EncryptionDirectory) async throws {
+    package func recoverEarlier(_ selection: EarlierOffer, directory: EncryptionDirectory) async throws {
         let owner = directory.account
         try owner.checkAncestry(vault.pins())
         guard pending == nil, let current = try owner.current(),

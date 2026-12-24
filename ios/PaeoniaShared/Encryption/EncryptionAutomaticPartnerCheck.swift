@@ -2,13 +2,13 @@ import Foundation
 
 /// Only independent proofs can replace checking a partner code. The directory
 /// may choose whether to offer an invite, never whose account to trust.
-nonisolated struct AutomaticPartnerCheck: Sendable {
-    let pair: VerifiedPair
-    let invitation: InvitationCredential?
+package nonisolated struct AutomaticPartnerCheck: Sendable {
+    package let pair: VerifiedPair
+    package let invitation: InvitationCredential?
     let canPropose: Bool
-    let reserved: RelationshipEpoch?
+    package let reserved: RelationshipEpoch?
 
-    var method: EncryptionAccessState.AutomaticCheck { invitation == nil ? .continuity : .invitation }
+    package var method: EncryptionAccessState.AutomaticCheck { invitation == nil ? .continuity : .invitation }
     var waitingForProposal: Bool { !canPropose && pair.active == nil }
 
     private init(
@@ -33,10 +33,10 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
         }
     }
 
-    struct Local {
-        let vault: EncryptionVault
-        let pins: [EncryptionPin]
-        let origin: String?
+    package struct Local {
+        package let vault: EncryptionVault
+        package let pins: [EncryptionPin]
+        package let origin: String?
     }
 
     static func decision(
@@ -118,7 +118,7 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
 
     enum InvitationReservationError: Error { case locked, failed }
 
-    func reserve(_ epoch: RelationshipEpoch, vault: EncryptionVault) throws {
+    package func reserve(_ epoch: RelationshipEpoch, vault: EncryptionVault) throws {
         if let invitation {
             do {
                 try EncryptionInvitationStore(vault.storage).reserve(epoch, for: invitation)
