@@ -13,15 +13,18 @@ struct CountdownEntry: TimelineEntry, Sendable {
 /// a new entry at every midnight and when the couple's day ends), with the
 /// person's choice added to each entry.
 struct CountdownTimelineProvider: AppIntentTimelineProvider {
+    /// How far off the trip is in the widget gallery's example.
+    var daysToSampleTrip = 12.0
+
     func placeholder(in context: Context) -> CountdownEntry {
-        CountdownEntry(date: .now, snapshot: .sample(now: .now), choiceID: nil)
+        CountdownEntry(date: .now, snapshot: .sample(now: .now, daysToTrip: daysToSampleTrip), choiceID: nil)
     }
 
     // `AppIntentTimelineProvider` requires this to be async, but nothing here waits.
     // swiftlint:disable:next async_without_await
     func snapshot(for configuration: CountdownWidgetIntent, in context: Context) async -> CountdownEntry {
         let snapshot = context.isPreview
-            ? LockScreenSnapshot.sample(now: .now)
+            ? LockScreenSnapshot.sample(now: .now, daysToTrip: daysToSampleTrip)
             : LockScreenStateService.loadCache()?.snapshot
         return CountdownEntry(date: .now, snapshot: snapshot, choiceID: configuration.date?.id)
     }

@@ -10,7 +10,8 @@ struct FlowerHomeWidget: Widget {
         AppIntentConfiguration(
             kind: HomeScreenWidgetKind.flower,
             intent: CountdownWidgetIntent.self,
-            provider: CountdownTimelineProvider()
+            // Three days before the trip the flower is almost open.
+            provider: CountdownTimelineProvider(daysToSampleTrip: 3)
         ) { entry in
             FlowerHomeView(entry: entry)
                 .privacySensitive()
@@ -54,13 +55,12 @@ private struct FlowerHomeView: View {
     @ViewBuilder
     private func content(_ flower: LockScreenFlower) -> some View {
         if family == .systemSmall {
-            // The flower has the corner the words don't need.
+            // The flower has the corner the words don't need, and ends above the word beside the number.
             words(flower)
                 .padding(margins)
                 .background(alignment: .topTrailing) {
                     picture(flower)
-                        .containerRelativeFrame([.horizontal, .vertical]) { length, _ in length * 0.80 }
-                        .offset(x: 10, y: -6)
+                        .containerRelativeFrame([.horizontal, .vertical]) { length, _ in length - 48 }
                 }
         } else {
             HStack(spacing: 0) {
@@ -85,14 +85,21 @@ private struct FlowerHomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
             if flower.subject == .together {
-                HomeWidgetHeroText(text: String(localized: .widgetHomeFlowerTogether))
+                hero(String(localized: .widgetHomeFlowerTogether))
             } else {
                 switch LockScreenCountdown.Remaining(days: flower.daysLeft) {
                 case .today, .tomorrow:
-                    HomeWidgetHeroText(text: LockScreenCountdown.Remaining(days: flower.daysLeft).text)
+                    hero(LockScreenCountdown.Remaining(days: flower.daysLeft).text)
                 case let .days(days):
-                    HomeWidgetHeroText(text: days.formatted())
-                    if family != .systemSmall {
+                    if family == .systemSmall {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            HomeWidgetHeroText(text: days.formatted())
+                            Text(.widgetHomeFlowerUnit)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.paeoniaWidgetTextPrimary)
+                        }
+                    } else {
+                        HomeWidgetHeroText(text: days.formatted())
                         Text(.widgetHomeCountdownUnit)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.paeoniaWidgetTextSecondary)
@@ -107,6 +114,20 @@ private struct FlowerHomeView: View {
             if family != .systemSmall { Spacer(minLength: 0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    /// A word in place of the number. On the small widget it is smaller, or it would lie on the petals.
+    @ViewBuilder
+    private func hero(_ word: String) -> some View {
+        if family == .systemSmall {
+            Text(word)
+                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .foregroundStyle(.paeoniaWidgetTextPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        } else {
+            HomeWidgetHeroText(text: word)
+        }
     }
 
     /// The couple's own text is hidden on a locked phone, as in the countdown widget.
@@ -141,13 +162,13 @@ private struct FlowerWidgetBackground: View {
 #Preview("Flower small", as: .systemSmall) {
     FlowerHomeWidget()
 } timeline: {
-    CountdownEntry(date: .now, snapshot: .sample(now: .now), choiceID: nil)
+    CountdownEntry(date: .now, snapshot: .sample(now: .now, daysToTrip: 3), choiceID: nil)
     CountdownEntry(date: .now, snapshot: nil, choiceID: nil)
 }
 
 #Preview("Flower medium", as: .systemMedium) {
     FlowerHomeWidget()
 } timeline: {
-    CountdownEntry(date: .now, snapshot: .sample(now: .now), choiceID: nil)
+    CountdownEntry(date: .now, snapshot: .sample(now: .now, daysToTrip: 3), choiceID: nil)
 }
 #endif

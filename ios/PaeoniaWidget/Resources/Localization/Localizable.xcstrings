@@ -868,6 +868,24 @@
         }
       }
     },
+    "widget.home.flower.unit" : {
+      "comment" : "Small flower widget, right after the big number of days left, on the same line. The number is two or more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "days"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dager"
+          }
+        }
+      }
+    },
     "widget.home.flower.years" : {
       "comment" : "Flower widget: the anniversary it counts down to.",
       "extractionState" : "manual",

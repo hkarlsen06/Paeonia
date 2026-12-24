@@ -4,14 +4,14 @@ import Foundation
 extension LockScreenSnapshot {
     /// Made-up values for the widget picker and Xcode previews. A widget on the
     /// Lock Screen never shows these. It shows the neutral state until real data arrives.
-    static func sample(now: Date, calendar: Calendar = .current) -> LockScreenSnapshot {
+    static func sample(now: Date, daysToTrip: Double = 12, calendar: Calendar = .current) -> LockScreenSnapshot {
         let dayLength: TimeInterval = 24 * 60 * 60
         let startOfToday = calendar.startOfDay(for: now)
         return LockScreenSnapshot(
             generatedAt: now,
             partner: Partner(timeZoneID: "Asia/Tokyo"),
             startedOn: LockScreenCalendarDate(containing: now.addingTimeInterval(-412 * dayLength), in: calendar),
-            dates: sampleDates(now: now, calendar: calendar),
+            dates: sampleDates(now: now, daysToTrip: daysToTrip, calendar: calendar),
             distance: Distance(meters: 7_750_000, asOf: now),
             coupleDay: CoupleDay(
                 localDate: "",
@@ -30,7 +30,7 @@ extension LockScreenSnapshot {
     }
 
     /// A trip, an anniversary that repeats every year and a birthday, for the countdown widget.
-    private static func sampleDates(now: Date, calendar: Calendar) -> Dates {
+    private static func sampleDates(now: Date, daysToTrip: Double, calendar: Calendar) -> Dates {
         let dayLength: TimeInterval = 24 * 60 * 60
         func day(_ offset: Double) -> LockScreenCalendarDate {
             LockScreenCalendarDate(containing: now.addingTimeInterval(offset * dayLength), in: calendar)
@@ -39,7 +39,7 @@ extension LockScreenSnapshot {
         return Dates(
             countdowns: [
                 DatedCountdown(
-                    id: "sample", title: String(localized: .widgetSampleTripTitle), targetDate: day(12),
+                    id: "sample", title: String(localized: .widgetSampleTripTitle), targetDate: day(daysToTrip),
                     repeats: nil, createdAt: created
                 ),
                 DatedCountdown(
