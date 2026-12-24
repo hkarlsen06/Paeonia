@@ -25808,19 +25808,19 @@
       }
     },
     "flower.first.message" : {
-      "comment" : "Message under 'You answered your first question together', below a peony with pink and lavender petals that has just opened.",
+      "comment" : "Message under 'This is your flower', once both partners have answered the same question for the first time.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This is your flower, with petals from both of you."
+            "value" : "It has petals from both of you, and it opened with your first answers."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dette er blomsten deres, med kronblader fra dere begge."
+            "value" : "Den har kronblader fra dere begge, og den åpnet seg med de første svarene deres."
           }
         }
       }
@@ -25839,6 +25839,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En åpen peon med rosa og lavendelfargede kronblader"
+          }
+        }
+      }
+    },
+    "flower.first.title" : {
+      "comment" : "Title when the couple's flower opens for the first time, below a peony with pink and lavender petals. The flower belongs to them both.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is your flower"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette er blomsten deres"
           }
         }
       }
@@ -46177,24 +46195,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fra %@"
-          }
-        }
-      }
-    },
-    "onboarding.firstDayDone.title" : {
-      "comment" : "Title of the screen that ends the first day, shown after both partners' answers to the first question were revealed.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You answered your first question together"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dere har svart på det første spørsmålet sammen"
           }
         }
       }

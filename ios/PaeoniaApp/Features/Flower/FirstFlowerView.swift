@@ -15,8 +15,9 @@ struct FirstFlowerView: View {
     var body: some View {
         GeometryReader { window in
             OnboardingStepScaffold(
-                title: .onboardingFirstDayDoneTitle,
+                title: .flowerFirstTitle,
                 message: .flowerFirstMessage,
+                messageColor: .paeoniaTextPrimary.paeoniaShade(.dense),
                 placement: .standalone,
                 primary: OnboardingStepAction(
                     title: .flowerFirstContinue, identifier: "flower.first.continue", action: onContinue),

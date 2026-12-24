@@ -74,6 +74,7 @@ struct OnboardingStepAction {
 struct OnboardingStepScaffold<Art: View, Content: View>: View {
     let title: LocalizedStringResource
     let message: LocalizedStringResource?
+    let messageColor: Color
     let placement: OnboardingStepPlacement
     let primary: OnboardingStepAction?
     let secondary: OnboardingStepAction?
@@ -95,6 +96,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     init(
         title: LocalizedStringResource,
         message: LocalizedStringResource? = nil,
+        messageColor: Color = .paeoniaTextSecondary,
         placement: OnboardingStepPlacement = .screenFrame,
         primary: OnboardingStepAction? = nil,
         secondary: OnboardingStepAction? = nil,
@@ -107,6 +109,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     ) {
         self.title = title
         self.message = message
+        self.messageColor = messageColor
         self.placement = placement
         self.primary = primary
         self.secondary = secondary
@@ -166,7 +169,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
             if let message {
                 Text(message)
                     .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                    .foregroundStyle(messageColor)
                     .contentTransition(.opacity)
             }
         }
