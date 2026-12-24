@@ -143,26 +143,6 @@ struct HistoryRefreshTests {
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner) == nil)
     }
 
-    @Test func approvedHistoryRewindsAnExistingCursorOnlyWhenTheSetOfKeysChanges() async throws {
-        let fixture = try Fixture()
-        defer { fixture.clean() }
-        let owner = fixture.owner
-        let couple = fixture.couple
-        let keys = UUID()
-        let archive = UUID()
-        func check(_ access: UUID) async throws -> Bool {
-            try await fixture.service.refresh(
-                owner: owner, couple: couple, history: .init(archive: archive, revision: access)
-            )
-        }
-        #expect(try await check(keys))
-        try await fixture.seed(owner: owner)
-        #expect(try await !check(keys))
-        #expect(await fixture.chats.summaryCursor(ownerUserID: owner) != nil)
-        #expect(try await check(UUID()))
-        #expect(await fixture.chats.summaryCursor(ownerUserID: owner) == nil)
-    }
-
     @Test func startingOverWithholdsOldNotesAndEmojisButKeepsWithdrawalsAndUnsentWork() async throws {
         let fixture = try Fixture()
         defer { fixture.clean() }

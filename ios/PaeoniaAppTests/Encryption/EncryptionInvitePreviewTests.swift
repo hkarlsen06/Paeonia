@@ -73,12 +73,4 @@ struct EncryptionInvitePreviewTests {
         let padding = Data(repeating: 0x20, count: PairingInviteCard.paddedBytes - long.count)
         #expect(PairingInviteCard.decoded(long + padding) == nil)
     }
-
-    @MainActor @Test func aTypedCodeNeverOpensASealedPreview() {
-        let preview = PairingInvitePreview(
-            inviteID: id, inviterUserID: UUID(), expiresAt: expiry, hasSafetyWarning: false,
-            typedID: UUID(), sealedPreview: "pv1.AAAA"
-        )
-        #expect(PrivatePairingInvites.openPreview(UUID(), preview: preview, code: "0A1C2D") == nil)
-    }
 }

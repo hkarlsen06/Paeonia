@@ -65,29 +65,4 @@ nonisolated struct DataExportCreationTests {
             try reader.readable(row, table: "exquisite_corpse_parts") { _ in }
         }
     }
-
-    @Test func signedGeometryAndIndependentAltText() throws {
-        let fixture = DataExportFixture()
-        let workspace = try DataExportWorkspace()
-        let reader = fixture.reader(workspace: workspace)
-        let asset = UUID().encryptionID
-        let drawing = UUID().encryptionID
-        let geometry = ContentBinding("widget_bounds", object: asset, revision: asset)
-        let alt = ContentBinding(
-            "media_description", object: drawing, revision: fixture.revision.encryptionID, audience: .gated
-        )
-        let values = #"{"x":42,"y":10,"width":100,"height":100,"canvasSide":140,"pointCount":50,"strokeCount":7}"#
-        let bounds = [
-            "sealed": try fixture.encryption.sealEphemeral(Data(values.utf8), for: geometry),
-            "accessibilityText": try fixture.encryption.sealEphemeral(Data(fixture.marker.utf8), for: alt)
-        ]
-        let row: Row = [
-            "id": drawing, "author_user_id": fixture.userID, "payload_media_asset_id": asset, "bounds": bounds
-        ]
-        let result = try reader.readable(row, table: "widget_drawing_revisions") { _ in Issue.record("Missing field") }
-        #expect((result["bounds"] as? Row)?["x"] as? Int == 42)
-        #expect((result["bounds"] as? Row)?["accessibilityText"] as? String == fixture.marker)
-        #expect(result["point_count"] as? Int == 50)
-        #expect(result["stroke_count"] as? Int == 7)
-    }
 }

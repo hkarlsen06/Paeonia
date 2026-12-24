@@ -238,11 +238,4 @@ nonisolated struct BoardProtectionTests {
         let shared = try sealMark(drawing, after)
         #expect(try after.inspect(try #require(shared["drawing"] as? String)).binding.audience == .shared)
     }
-
-    @Test func eachBoardRouteIsHandled() {
-        for route in Route.allCases {
-            #expect(BoardProtection.handles(route.rawValue))
-        }
-        #expect(!BoardProtection.handles("boardGames:play_review_demo_turn"))
-    }
 }

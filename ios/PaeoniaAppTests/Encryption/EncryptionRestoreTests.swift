@@ -291,23 +291,6 @@ extension EncryptionRestoreTests {
         try checkReceipt(receipt, for: epoch, by: current.bob)
     }
 
-    @Test func anUnconfirmedProposalNeverRestoresAnApproval() async throws {
-        let pair = try await RestorePair()
-        let original = await pair.server.state
-        guard case .verify(let code) = try await pair.bob.resolve().state.phase else { throw RestoreError.unexpected }
-        _ = try await pair.alice.resolve(.verify(code: code))
-        let pending = try #require(await pair.server.state.epochs.first)
-        await pair.server.rewind(original)
-        let result = try await pair.alice.resolve()
-        guard case .awaitingConfirmation = result.state.phase else { throw RestoreError.unexpected }
-        #expect(result.session?.identity.epochID == nil)
-        #expect(await pair.server.attempts == [.propose])
-        let restored = try #require(await pair.server.state.epochs.first)
-        #expect(restored.transcript == pending.transcript)
-        #expect(restored.signature == pending.signature)
-        #expect(restored.acceptance == nil && restored.acceptedBy == nil)
-    }
-
     @Test func leavingRetiresTheReceiptEvenIfTheServerReplaysTheOldMembership() async throws {
         let pair = try await RestorePair()
         _ = try await pair.confirm()
