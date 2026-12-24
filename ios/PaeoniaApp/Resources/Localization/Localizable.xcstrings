@@ -57486,19 +57486,19 @@
       }
     },
     "settings.location.pause.footer" : {
-      "comment" : "Under the pause button in location settings. Say plainly that the partner can notice, because their screen changes during a pause. Never promise that they can't. %@ is the partner's name.",
+      "comment" : "Under the pause button in location settings. Say plainly that the partner can notice: the place gets older, also while this person uses the app. Never promise that they can't. Needs the server that keeps the weather and time zone during a pause (`paused_time_zone_id`). %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ isn't told, but can notice. The map stops where you last were, and your weather and local time disappear. You can't see where they are either. Sharing starts again by itself."
+            "value" : "%@ isn't told, but can still notice. They see where you last were and how long ago that was, with the weather and local time there. You can't see where they are either. Sharing starts again by itself."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ får ikke beskjed, men kan merke det. Kartet stopper der du var sist, og været og klokka hos deg blir borte. Du ser heller ikke hvor partneren din er. Delingen starter igjen av seg selv."
+            "value" : "%@ får ikke beskjed, men kan likevel merke det. Partneren din ser hvor du var sist og hvor lenge siden det er, med været og klokka der. Du ser heller ikke hvor partneren din er. Delingen starter igjen av seg selv."
           }
         }
       }
