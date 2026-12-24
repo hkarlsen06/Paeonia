@@ -192,7 +192,7 @@ class FunctionLog(threading.Thread):
 
 
 def watchdog(since):
-    text = sh(f"sudo -n journalctl -u supabase-watchdog.service --since @{int(since)} --no-pager -o cat 2>/dev/null")
+    text = sh(f"sudo -n journalctl -u backend-watchdog.service --since @{int(since)} --no-pager -o cat 2>/dev/null")
     problems = [line for line in text.splitlines() if "PROBLEMS" in line or line.startswith("paeonia:")]
     security = [line for line in text.splitlines() if line.startswith("security-watch:") and "ok, 0 event" not in line]
     return problems, security
