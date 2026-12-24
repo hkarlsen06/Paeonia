@@ -34,8 +34,6 @@ extension RootView {
                         onGoingToUs: bringUsBehindGiveScreen,
                         onClose: { waitingLetter.isGiving = false }
                     )
-                    .environment(bannerCenter)
-                    .paeoniaBanner(bannerCenter)
                     .preferredColorScheme(.dark)
                 }
             }

@@ -39,7 +39,9 @@ struct WaitingLetterGivingView: View {
     @State private var envelopeFrame = CGRect.zero
     @ScaledMetric(relativeTo: .largeTitle) private var portrait: CGFloat = 88
     @ScaledMetric(relativeTo: .body) private var envelopeWidth: CGFloat = 200
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    /// Its own, for what goes wrong here. The app's banners wait under this screen, since news about
+    /// the partner could cover the line that says a sentence will be deleted.
+    @State private var bannerCenter = PaeoniaBannerCenter()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -105,6 +107,7 @@ struct WaitingLetterGivingView: View {
         .onChange(of: isEmptied) { _, isEmptied in
             if isEmptied { goToUs(after: PaeoniaMotion.stateChangeSettled) }
         }
+        .paeoniaBanner(bannerCenter)
     }
 
     private var who: some View {
@@ -209,6 +212,7 @@ struct WaitingLetterGivingView: View {
                     .foregroundStyle(.paeoniaTextSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("waitingLetter.give.unfinished")
             }
         }
     }
