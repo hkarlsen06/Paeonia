@@ -5,14 +5,37 @@
 //   scripts/app-status show                                   print the live status
 //   scripts/app-status minimum-build <build>                  older builds must update, e.g. 20261206.1934
 //   scripts/app-status minimum-build none                     remove the minimum build
-//   scripts/app-status maintenance --en "<text>" --nb "<text>"  show the maintenance screen
+//   scripts/app-status maintenance --en "<text>" --nb "<text>" [--hours <n>]
+//                                                             show the maintenance screen for n hours (24)
 //   scripts/app-status maintenance off                        remove the maintenance screen
 //   scripts/app-status clear                                  open the app: no minimum build, no maintenance
+//   scripts/app-status <a setting> --keep-unsigned             sign what the relay shows unsigned, with the change
+//   scripts/app-status new-key                                make the signing key, once
+//   scripts/app-status public-key                             print the public half, as the app pins it
 //
-// A setting reads the live status, changes its own part, checks the result with the Worker's own
-// parser (relay/src/status.ts), writes it with `wrangler secret put`, and waits until /status
-// shows it. The maintenance screen wins over the update screen.
+// Add --dry-run to a setting to print what it would write and sign, and write nothing. It prints no
+// signature, because a signed status works on every phone that has not obeyed a newer one, whoever
+// serves it.
+//
+// The status is signed here, with a key that is only on this Mac (PAEONIA_APP_STATUS_KEY, or the
+// file below). Builds after 1.0.2 obey nothing else (SignedAppStatus in the app), so Cloudflare, and
+// anyone who gets into it, cannot write a status for them. They can keep a status from a phone, or
+// serve an older one this key signed to a phone that has not obeyed a newer one. Builds up to 1.0.2
+// read the same status unsigned, so the secret holds both.
+//
+// A setting starts from the status this Mac signed last, which it keeps beside the key, changes its
+// own part, signs it, checks the result with the Worker's own parser (relay/src/status.ts), writes
+// it with `wrangler secret put`, and waits until /status shows it. The relay's answer is not where a
+// setting starts, because whoever answers for the relay could show an old status, and signing that
+// again would make it the newest. A Mac without a record starts from the relay's status when this
+// key signed it. It signs what the relay shows unsigned only with --keep-unsigned, which is for
+// the first signed status. The maintenance screen wins over the update screen. Builds after 1.0.2
+// open again by themselves when its hours are over, so an old notice someone serves again ends too.
+// Builds up to 1.0.2 show it until `maintenance off`.
 import { spawnSync } from "node:child_process";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21,13 +44,60 @@ import { parseStatus } from "../relay/src/status.ts";
 const URL_ = "https://relay.paeonia.no/status";
 const TIMEOUT_MS = 60_000;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const KEY_FILE = process.env.PAEONIA_APP_STATUS_KEY ?? join(homedir(), "Documents/Privat/Utviklernøkler/Secrets/Paeonia/app-status-signing-key.pem");
+/** The last status this Mac signed, as it was published. Its signature shows nobody changed it. */
+const LAST_FILE = join(dirname(KEY_FILE), "app-status-last-signed.json");
+const PINNED_KEYS_FILE = "ios/PaeoniaApp/Services/AppGate/SignedAppStatus.swift";
+// Signed in front of the status, so a signature from this key means an app status and nothing else.
+const CONTEXT = "paeonia-app-status-v1.";
+const DEFAULT_MAINTENANCE_HOURS = 24;
+// A notice someone serves again after it was lifted ends within this, so keep it short and run the command again to go on.
+const MAX_MAINTENANCE_HOURS = 168;
+// A phone ignores a status dated more than a day ahead and one older than the last it obeyed, so a
+// status signed with a wrong clock can leave phones deaf to the next ones.
+const MAX_CLOCK_DIFFERENCE_MS = 5 * 60_000;
 
 function fail(message) {
   console.error(`app-status: ${message}`);
   process.exit(1);
 }
 
-async function liveStatus() {
+/** The 32 bytes of an Ed25519 public key in base64, which is what the app pins. */
+function publicKeyText(key) {
+  return createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
+}
+
+function signingKey() {
+  if (!existsSync(KEY_FILE)) fail(`there is no signing key at ${KEY_FILE}. Restore it from your backup, or set PAEONIA_APP_STATUS_KEY to where it is.`);
+  let key;
+  try {
+    key = createPrivateKey(readFileSync(KEY_FILE));
+  } catch {
+    fail(`${KEY_FILE} is not a private key.`);
+  }
+  if (key.asymmetricKeyType !== "ed25519") fail(`${KEY_FILE} is not an Ed25519 key.`);
+  if (!readFileSync(join(root, PINNED_KEYS_FILE), "utf8").includes(`"${publicKeyText(key)}"`)) {
+    fail(`the app does not pin this key, so it would ignore the status. ${PINNED_KEYS_FILE} must list ${publicKeyText(key)}.`);
+  }
+  return key;
+}
+
+function signStatus(payload, key) {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${encoded}.${sign(null, Buffer.from(CONTEXT + encoded), key).toString("base64url")}`;
+}
+
+/** The status inside `signed` when this key signed it, or null. */
+function verifiedStatus(signed, key) {
+  if (typeof signed !== "string") return null;
+  const [encoded, signature, ...more] = signed.split(".");
+  if (!signature || more.length > 0) return null;
+  if (!verify(null, Buffer.from(CONTEXT + encoded), createPublicKey(key), Buffer.from(signature, "base64url"))) return null;
+  return JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+}
+
+/** What the relay shows now, and the time by Cloudflare's clock. */
+async function live() {
   let response;
   try {
     response = await fetch(URL_, { cache: "no-store" });
@@ -37,24 +107,64 @@ async function liveStatus() {
   if (!response.ok) {
     fail(`${URL_} answered ${response.status}${response.status === 404 ? ", so the relay Worker with /status is not deployed yet" : ""}.`);
   }
-  let body;
   try {
-    body = await response.json();
+    return { status: parseStatus(JSON.stringify(await response.json())), time: Date.parse(response.headers.get("date") ?? "") };
   } catch {
     fail(`${URL_} did not answer with JSON.`);
   }
-  return parseStatus(JSON.stringify(body));
 }
 
-// The parser's key order, so a status merged in another order still compares equal.
-function canonical({ minimum_build, maintenance }) {
-  return JSON.stringify({ minimum_build, maintenance: maintenance && { en: maintenance.en, nb: maintenance.nb } });
+function lastSigned(key) {
+  if (!existsSync(LAST_FILE)) return null;
+  let status = null;
+  try {
+    status = verifiedStatus(JSON.parse(readFileSync(LAST_FILE, "utf8")).signed, key);
+  } catch {
+    // Falls through to the same failure as a signature that does not verify.
+  }
+  if (status === null) fail(`${LAST_FILE} does not hold a status this key signed. Restore it from your backup, or delete it to start from what the relay shows.`);
+  return status;
 }
 
-async function write(next) {
-  const text = JSON.stringify(parseStatus(JSON.stringify(next)));
-  if (text !== canonical(next)) {
-    fail(`that status is not valid: ${JSON.stringify(next)}`);
+/**
+ * The status to change, `{ v, issued_at, minimum_build?, maintenance?: { en, nb, until } }`: the
+ * newer of what this Mac signed last and what the relay shows signed by this key, or an empty one.
+ * What the relay shows unsigned is signed only when `keepUnsigned` says the operator has read it,
+ * because signing it puts this key's name on text that whoever answers for the relay may have written.
+ */
+async function currentStatus(key, { keepUnsigned = false, discard = false } = {}) {
+  const { status, time } = await live();
+  if (Number.isFinite(time) && Math.abs(Date.now() - time) > MAX_CLOCK_DIFFERENCE_MS) {
+    fail(`this Mac's clock and the relay's differ by ${Math.round(Math.abs(Date.now() - time) / 60_000)} minutes. Set the clock first: phones ignore a status dated far ahead and refuse one older than the last.`);
+  }
+  const { signed, ...unsigned } = status;
+  const shown = verifiedStatus(signed, key);
+  const last = lastSigned(key);
+  if (last !== null && (shown === null || shown.issued_at < last.issued_at)) {
+    console.error(`app-status: the relay does not show the status this Mac signed last (${new Date(last.issued_at * 1000).toISOString()}), so this starts from the Mac's record.`);
+  }
+  const newest = last !== null && (shown === null || shown.issued_at <= last.issued_at) ? last : shown;
+  if (newest !== null || discard || Object.keys(unsigned).length === 0) return newest ?? { issued_at: 0 };
+  if (!keepUnsigned) {
+    fail(`the live status is not signed with this key: ${JSON.stringify(unsigned)}. If the deployed relay is older than this script, it leaves the signed status out: run scripts/deploy-backend first. To sign the status as it stands above, add --keep-unsigned. To drop it, run clear.`);
+  }
+  const until = Math.floor(Date.now() / 1000 + DEFAULT_MAINTENANCE_HOURS * 3600);
+  return { issued_at: 0, ...unsigned, ...(unsigned.maintenance && { maintenance: { ...unsigned.maintenance, until } }) };
+}
+
+/** Signs and publishes `next`, the status that replaces `current`. */
+async function write(next, current, key, dryRun) {
+  // Never older than the status it replaces, or the phones that obeyed that one would refuse this one.
+  const issuedAt = Math.max(Math.floor(Date.now() / 1000), current.issued_at + 1);
+  const signed = signStatus({ v: 1, issued_at: issuedAt, ...next }, key);
+  const unsigned = { minimum_build: next.minimum_build, maintenance: next.maintenance && { en: next.maintenance.en, nb: next.maintenance.nb } };
+  const text = JSON.stringify(parseStatus(JSON.stringify({ ...unsigned, signed })));
+  // The parser's key order, so a status merged in another order still compares equal.
+  if (text !== JSON.stringify({ ...unsigned, signed })) fail(`that status is not valid: ${JSON.stringify(next)}`);
+  if (dryRun) {
+    console.log(`would write ${JSON.stringify(unsigned)}`);
+    console.log(`would sign  ${JSON.stringify({ v: 1, issued_at: issuedAt, ...next })}`);
+    return;
   }
   console.log(text);
   const put = spawnSync(join(root, "scripts/wrangler"), ["secret", "put", "APP_STATUS"], {
@@ -63,45 +173,95 @@ async function write(next) {
     stdio: ["pipe", "inherit", "inherit"],
   });
   if (put.status !== 0) fail("wrangler could not write the secret, so the live status is unchanged.");
+  writeFileSync(LAST_FILE, `${JSON.stringify({ signed })}\n`, { mode: 0o600 });
   const deadline = Date.now() + TIMEOUT_MS;
+  let signedIsLive = true;
   while (Date.now() < deadline) {
     try {
       const response = await fetch(URL_, { cache: "no-store" });
-      if (response.ok && JSON.stringify(parseStatus(JSON.stringify(await response.json()))) === text) {
-        console.log("live.");
-        return;
+      if (response.ok) {
+        const shown = parseStatus(JSON.stringify(await response.json()));
+        if (JSON.stringify(shown) === text) {
+          console.log("live.");
+          return;
+        }
+        signedIsLive = shown.signed !== undefined;
       }
     } catch {
       // Keep polling until the deadline.
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
+  if (!signedIsLive) {
+    fail(`the secret is written, but ${URL_} leaves out the signed status, so builds after 1.0.2 do not see it. The deployed relay is older than this script: run scripts/deploy-backend.`);
+  }
   fail(`the secret is written, but ${URL_} did not show it within ${TIMEOUT_MS / 1000} s. Run scripts/app-status show to check.`);
 }
 
-const [command, ...rest] = process.argv.slice(2);
+/** The two settings of a status, without what dates and versions it. */
+const settings = ({ minimum_build, maintenance }) => ({ ...(minimum_build && { minimum_build }), ...(maintenance && { maintenance }) });
 
-if (command === "show" && rest.length === 0) {
-  console.log(JSON.stringify(await liveStatus()));
+const FLAGS = ["--dry-run", "--keep-unsigned"];
+const dryRun = process.argv.includes("--dry-run");
+const keepUnsigned = process.argv.includes("--keep-unsigned");
+const [command, ...rest] = process.argv.slice(2).filter((argument) => !FLAGS.includes(argument));
+
+if (command === "new-key" && rest.length === 0) {
+  if (existsSync(KEY_FILE)) fail(`${KEY_FILE} already exists. A new key only works in builds that pin it, so keep this one.`);
+  mkdirSync(dirname(KEY_FILE), { recursive: true });
+  const { privateKey } = generateKeyPairSync("ed25519");
+  writeFileSync(KEY_FILE, privateKey.export({ format: "pem", type: "pkcs8" }), { mode: 0o600, flag: "wx" });
+  console.log(`Wrote ${KEY_FILE}. Back it up: without it, the builds that pin this key can never again be told to update or wait.`);
+  console.log(`Public key, for ${PINNED_KEYS_FILE}: ${publicKeyText(privateKey)}`);
+} else if (command === "public-key" && rest.length === 0) {
+  if (!existsSync(KEY_FILE)) fail(`there is no signing key at ${KEY_FILE}.`);
+  console.log(publicKeyText(createPrivateKey(readFileSync(KEY_FILE))));
+} else if (command === "show" && rest.length === 0) {
+  const { signed, ...unsigned } = (await live()).status;
+  console.log(JSON.stringify(unsigned));
+  const key = existsSync(KEY_FILE) ? createPrivateKey(readFileSync(KEY_FILE)) : null;
+  const status = key && verifiedStatus(signed, key);
+  if (status) {
+    console.log(`signed ${new Date(status.issued_at * 1000).toISOString()}: ${JSON.stringify(status)}`);
+    if (status.maintenance && status.maintenance.until * 1000 <= Date.now()) {
+      console.log("The maintenance hours are over, so builds after 1.0.2 are open. Builds up to 1.0.2 still show the screen: run maintenance off, or set it again.");
+    }
+  } else {
+    console.log(signed === undefined ? "No signed status, so builds after 1.0.2 are open." : "The signed status is not from the key on this Mac.");
+  }
+  const last = key && lastSigned(key);
+  if (last && (!status || last.issued_at > status.issued_at)) {
+    console.log(`The relay does not show the status this Mac signed last, ${new Date(last.issued_at * 1000).toISOString()}: ${JSON.stringify(last)}`);
+  }
 } else if (command === "clear" && rest.length === 0) {
-  await write({});
+  const key = signingKey();
+  await write({}, await currentStatus(key, { discard: true }), key, dryRun);
 } else if (command === "minimum-build" && rest.length === 1) {
   const build = rest[0];
   if (build !== "none" && !/^\d+(\.\d+)*$/.test(build)) fail(`"${build}" is not a build. Use dot-separated numbers such as 20261206.1934, or none.`);
-  const { minimum_build: _, ...others } = await liveStatus();
-  await write(build === "none" ? others : { ...others, minimum_build: build });
+  const key = signingKey();
+  const current = await currentStatus(key, { keepUnsigned });
+  const { minimum_build: _, ...others } = settings(current);
+  await write(build === "none" ? others : { ...others, minimum_build: build }, current, key, dryRun);
 } else if (command === "maintenance" && rest.length === 1 && rest[0] === "off") {
-  const { maintenance: _, ...others } = await liveStatus();
-  await write(others);
+  const key = signingKey();
+  const current = await currentStatus(key, { keepUnsigned });
+  const { maintenance: _, ...others } = settings(current);
+  await write(others, current, key, dryRun);
 } else if (command === "maintenance" && rest[0]?.startsWith("--")) {
   let values;
   try {
-    ({ values } = parseArgs({ args: rest, options: { en: { type: "string" }, nb: { type: "string" } }, strict: true }));
+    ({ values } = parseArgs({ args: rest, options: { en: { type: "string" }, nb: { type: "string" }, hours: { type: "string" } }, strict: true }));
   } catch (error) {
     fail(error.message);
   }
   if (!values.en?.trim() || !values.nb?.trim()) fail("maintenance needs both --en and --nb, each with text.");
-  await write({ ...(await liveStatus()), maintenance: { en: values.en, nb: values.nb } });
+  const hours = values.hours === undefined ? DEFAULT_MAINTENANCE_HOURS : Number(values.hours);
+  if (!(hours > 0 && hours <= MAX_MAINTENANCE_HOURS)) fail(`--hours must be a number above 0 and at most ${MAX_MAINTENANCE_HOURS}. Run the command again to keep the screen longer.`);
+  const key = signingKey();
+  const current = await currentStatus(key, { keepUnsigned });
+  const until = Math.floor(Date.now() / 1000 + hours * 3600);
+  await write({ ...settings(current), maintenance: { en: values.en, nb: values.nb, until } }, current, key, dryRun);
 } else {
   fail("see the top of scripts/app-status for the commands.");
 }

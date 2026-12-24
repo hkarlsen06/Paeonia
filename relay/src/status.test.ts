@@ -44,6 +44,15 @@ test("other keys are dropped", () => {
   });
 });
 
+test("the signed status passes through as it is, and anything else in its place is dropped", () => {
+  const signed = `${"e".repeat(120)}.${"s".repeat(86)}`;
+  assert.deepEqual(parseStatus(JSON.stringify({ minimum_build: "7", signed })), { minimum_build: "7", signed });
+  assert.deepEqual(parseStatus(JSON.stringify({ signed })), { signed });
+  for (const bad of ["", "unsigned", `${"e".repeat(120)}.${"s".repeat(85)}`, `${"e".repeat(120)}.${"s".repeat(86)}.x`, `e e.${"s".repeat(86)}`, `${"e".repeat(8193)}.${"s".repeat(86)}`, { en: "x" }, 7, null]) {
+    assert.deepEqual(parseStatus(JSON.stringify({ minimum_build: "7", signed: bad })), { minimum_build: "7" }, JSON.stringify(bad).slice(0, 40));
+  }
+});
+
 test("the response is uncached JSON", async () => {
   const response = statusResponse(new Request("https://relay.paeonia.no/status"), JSON.stringify({ maintenance }));
   assert.equal(response.status, 200);

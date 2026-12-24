@@ -1,11 +1,13 @@
 import Foundation
 
-/// What `GET /status` on the relay says. `{}` means open. A field that does not parse counts as
-/// absent, so one bad key cannot lock people out or hide the other switch.
+/// What the operator's status says (`SignedAppStatus`). `{}` means open. A field that does not parse
+/// counts as absent, so one bad key cannot lock people out or hide the other switch.
 nonisolated struct AppStatus: Decodable, Equatable, Sendable {
     struct Maintenance: Decodable, Equatable, Sendable {
         let en: String?
         let nb: String?
+        /// When the notice ends, in seconds since 1970 (`SignedAppStatus.status(at:)`).
+        let until: TimeInterval?
 
         /// The operator's text in the person's language, or the other language when only one is written.
         func message(prefersNorwegian: Bool) -> String {
