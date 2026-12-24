@@ -17,8 +17,8 @@ struct PartnerLastInApp: View {
     @ScaledMetric(relativeTo: .caption) private var accessibleWidth: CGFloat = 44
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            if context.date.timeIntervalSince(lastInAppAt) >= Self.shownAfter {
+        MinuteView { now in
+            if now.timeIntervalSince(lastInAppAt) >= Self.shownAfter {
                 Text(lastInAppAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextPrimary)

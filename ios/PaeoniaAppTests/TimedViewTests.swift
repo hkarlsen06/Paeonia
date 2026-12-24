@@ -39,6 +39,23 @@ struct TimedViewTests {
         #expect(hasChanged)
     }
 
+    /// Under a portrait, nothing shows until "1 min ago" does. In a stack, as here, SwiftUI runs no task on a
+    /// view without content. Alone in a window it does, so there this would pass without checking anything.
+    @Test func aMinuteViewThatStartsEmptyShowsItsContentAndReportsWhenItGoes() async throws {
+        let shows = Date.now.addingTimeInterval(1.5)
+        let goes = shows.addingTimeInterval(1.5)
+        var heights: [CGFloat] = []
+        let window = try show(TimedScreen(view: AnyView(VStack {
+            MinuteView(minute: 0.5) { now in
+                if now >= shows, now < goes { Color.red.frame(width: 20, height: 20) }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.append($0) }
+        })))
+        defer { hide(window) }
+        _ = await waitUntil(timeout: .seconds(6)) { @MainActor in heights.count == 3 }
+        #expect(heights == [0, 20, 0])
+    }
+
     private func view(_ timed: Timed, at moment: Date) -> AnyView {
         switch timed {
         case .streak:

@@ -25,8 +25,8 @@ extension HomeMapLayout {
         let topPadding = max(0, PaeoniaSpacing.space8 - topInset)
         let distanceHeight = topBarHeight - topPadding - Self.headerHeight - PaeoniaSpacing.space8
         // A day-old place stops reading as together while the screen stays open.
-        return TimelineView(.everyMinute) { context in
-            let hasTitle = hasTitle(couple, at: context.date)
+        return MinuteView { now in
+            let hasTitle = hasTitle(couple, at: now)
             VStack(spacing: PaeoniaSpacing.space8) {
                 header(hasTitle && !dynamicTypeSize.isAccessibilitySize ? AnyView(title(couple)) : nil)
                     .frame(height: PaeoniaSpacing.compactButtonHeight)

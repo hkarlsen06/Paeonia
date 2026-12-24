@@ -97,6 +97,7 @@ PAEONIA_DESIGN_FILES = \
     PaeoniaApp/Shared/Components/PaeoniaFittingNavigationTitle.swift \
     PaeoniaApp/Shared/Components/PaeoniaWindowTouches.swift \
     PaeoniaApp/Shared/DesignSystem/Components/DatedView.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/MinuteView.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerSurface.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCard.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCardSurface.swift \

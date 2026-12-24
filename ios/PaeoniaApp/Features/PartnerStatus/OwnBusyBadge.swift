@@ -12,8 +12,8 @@ struct OwnBusyBadge: View {
 
     var body: some View {
         if let status {
-            TimelineView(.everyMinute) { context in
-                if let own = status.reading?.ownTalkStatus, own.isBusy(at: context.date) {
+            MinuteView { now in
+                if let own = status.reading?.ownTalkStatus, own.isBusy(at: now) {
                     menu(status, until: own.busyUntil)
                 }
             }

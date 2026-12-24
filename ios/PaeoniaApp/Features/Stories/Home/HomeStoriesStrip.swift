@@ -72,8 +72,8 @@ struct HomeStoriesStrip: View {
 
     var body: some View {
         // Stories leave Home a day after they were posted, so the rings follow the clock.
-        TimelineView(.everyMinute) { context in
-            row(now: context.date)
+        MinuteView { now in
+            row(now: now)
         }
         .onChange(of: markerMeasurements) { _, measurements in
             onMarkerMeasurements(measurements)

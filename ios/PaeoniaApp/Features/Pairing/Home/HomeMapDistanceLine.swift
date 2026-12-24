@@ -19,8 +19,8 @@ struct HomeMapDistanceLine: View {
 
     var body: some View {
         // VoiceOver hears how old the partner's place is, which changes with the clock.
-        TimelineView(.everyMinute) { context in
-            line(at: context.date)
+        MinuteView { now in
+            line(at: now)
                 .task(id: scenePhase == .active) {
                     if scenePhase == .active { compass.start() } else { compass.stop() }
                 }

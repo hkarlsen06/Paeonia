@@ -170,7 +170,7 @@ private struct HomeMapPartnerPortraitModifier: ViewModifier {
 }
 
 /// Hosts the map heart and flying kisses without reading `HomeMapCamera.projection` in its
-/// own `body`: the heart's `TimelineView` stays cached behind a `ViewModifier`, and `KissLayer`
+/// own `body`: the heart's `MinuteView` stays cached behind a `ViewModifier`, and `KissLayer`
 /// reads `camera.projection` only while a kiss is actively in flight.
 struct HomeMapHeartOverlay<Heart: View>: View {
     let couple: HomeMapCouple
@@ -256,9 +256,9 @@ private struct HomeMapTogetherHeart<Heart: View>: View {
     var body: some View {
         // Together, the bar leaves the distance out and this heart says it, so VoiceOver
         // hears it here. A day-old place stops reading as together while the screen stays open.
-        TimelineView(.everyMinute) { context in
+        MinuteView { now in
             heart
-                .accessibilityValue(couple.isTogether(at: context.date)
+                .accessibilityValue(couple.isTogether(at: now)
                     ? Text(.homeMapTogetherAccessibility) : Text(verbatim: ""))
                 .accessibilityIdentifier("home.map.heart")
         }

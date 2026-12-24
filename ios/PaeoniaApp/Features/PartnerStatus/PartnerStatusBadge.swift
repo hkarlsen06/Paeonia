@@ -32,8 +32,8 @@ struct PartnerStatusBadge: View {
 
     var body: some View {
         if let status {
-            TimelineView(.everyMinute) { context in
-                let summary = PartnerStatusSummary(status.reading, now: context.date)
+            MinuteView { now in
+                let summary = PartnerStatusSummary(status.reading, now: now)
                 if summary.hasBadge || opensFromPortrait {
                     corners(summary)
                 }
