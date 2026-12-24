@@ -68950,6 +68950,1158 @@
         }
       }
     },
+    "waitingLetter.give.button" : {
+      "comment" : "Main button. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give it to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi det til %@"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.finish" : {
+      "comment" : "Main button when the only sentence is not finished. Opens the letter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv den ferdig"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.later" : {
+      "comment" : "Button that closes the screen. The letter waits on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senere"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.messageMany" : {
+      "comment" : "Under that title. %lld is the number of sentences, at least 2.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's the %lld sentences you wrote while you waited. Only you have seen them."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er de %lld setningene du skrev mens du ventet. Bare du har sett dem."
+          }
+        }
+      }
+    },
+    "waitingLetter.give.messageOne" : {
+      "comment" : "Under that title, for a letter with one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's the sentence you wrote while you waited. Only you have seen it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er setningen du skrev mens du ventet. Bare du har sett den."
+          }
+        }
+      }
+    },
+    "waitingLetter.give.messageUnfinished" : {
+      "comment" : "Under that title when the only sentence is not finished.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You started a sentence while you waited. Finish it, and you can give it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du begynte på en setning mens du ventet. Skriv den ferdig, så kan du gi den bort."
+          }
+        }
+      }
+    },
+    "waitingLetter.give.read" : {
+      "comment" : "Button that opens the letter before it is given.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read it first"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les det først"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.title" : {
+      "comment" : "The partner has joined. Asks if the person wants to give them the letter. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give your letter to %@?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi brevet ditt til %@?"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.unfinished" : {
+      "comment" : "A line under the envelope when one sentence was never finished.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One sentence isn't finished, so it stays out."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Én setning er ikke ferdig, så den blir ikke med."
+          }
+        }
+      }
+    },
+    "waitingLetter.give.wrong" : {
+      "comment" : "Button for when the person who joined is not the partner the letter was written to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't the right person"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette er feil person"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.wrongMessage" : {
+      "comment" : "Message of that confirmation. %@ is the name of the person who joined. The first drawing is shared by itself when someone joins, so it can't be taken back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will be notified, and you get a new invite. Your letter stays on this phone. They may already have seen your first drawing."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ får beskjed, og du får en ny invitasjon. Brevet blir på denne telefonen. Vedkommende kan ha sett den første tegningen din."
+          }
+        }
+      }
+    },
+    "waitingLetter.give.wrongTitle" : {
+      "comment" : "Title of the confirmation after that button. %@ is the name of the person who joined.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpair from %@?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koble fra %@?"
+          }
+        }
+      }
+    },
+    "waitingLetter.home.message" : {
+      "comment" : "Under that title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You wrote it while you waited. Give it whenever you like."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du skrev det mens du ventet. Gi det når du vil."
+          }
+        }
+      }
+    },
+    "waitingLetter.home.notSentMessage" : {
+      "comment" : "Under that title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's still on this phone. Paeonia keeps trying while it's open."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det ligger fortsatt på denne telefonen. Paeonia prøver igjen mens appen er åpen."
+          }
+        }
+      }
+    },
+    "waitingLetter.home.notSentTitle" : {
+      "comment" : "The same card when the letter was given but could not be sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter isn't sent yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt er ikke sendt ennå"
+          }
+        }
+      }
+    },
+    "waitingLetter.home.title" : {
+      "comment" : "Card on the Us tab for a letter the person has not given yet. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt til %@"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.add" : {
+      "comment" : "Button that puts that sentence in the letter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put it in the letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta den med i brevet"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.delete" : {
+      "comment" : "VoiceOver label of the button beside a sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete sentence"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett setningen"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteAction" : {
+      "comment" : "Destructive button in both confirmations.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteAll" : {
+      "comment" : "Button at the end of the letter that deletes all of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett brevet"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteAllMessage" : {
+      "comment" : "Message of that confirmation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you wrote here is deleted from this phone. You can't get it back."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt du har skrevet her, slettes fra denne telefonen. Du kan ikke få det tilbake."
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteAllTitle" : {
+      "comment" : "Title of the confirmation before the whole letter is deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the whole letter?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slette hele brevet?"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteMessage" : {
+      "comment" : "Message of that confirmation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't get it back."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan ikke få den tilbake."
+          }
+        }
+      }
+    },
+    "waitingLetter.read.deleteTitle" : {
+      "comment" : "Title of the confirmation before one sentence is deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this sentence?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slette denne setningen?"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.message" : {
+      "comment" : "Above the letter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner will read it like this. Tap a sentence to change it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slik får partneren din lese det. Trykk på en setning for å endre den."
+          }
+        }
+      }
+    },
+    "waitingLetter.read.sentence" : {
+      "comment" : "VoiceOver label of the field with one sentence of the letter. %lld is its number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentence %lld"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setning %lld"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.title" : {
+      "comment" : "Title of the sheet that shows the whole letter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt"
+          }
+        }
+      }
+    },
+    "waitingLetter.read.unfinished" : {
+      "comment" : "Above a sentence the person started but did not put in the envelope.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in the letter yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke med i brevet ennå"
+          }
+        }
+      }
+    },
+    "waitingLetter.row.full" : {
+      "comment" : "Under the title of the letter row when the letter has as many sentences as it can hold.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The envelope is full"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konvolutten er full"
+          }
+        }
+      }
+    },
+    "waitingLetter.row.own" : {
+      "comment" : "Under the title of the letter row when the person chose to write without a given beginning.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your own words"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med dine egne ord"
+          }
+        }
+      }
+    },
+    "waitingLetter.row.start" : {
+      "comment" : "Under the title of the letter row: the beginning of a sentence the person can finish. %@ is that beginning, such as 'I still laugh about'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ …"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ …"
+          }
+        }
+      }
+    },
+    "waitingLetter.row.title" : {
+      "comment" : "Invite screen row that opens a letter the person writes one sentence at a time while they wait for their partner to join.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A letter for your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Et brev til partneren din"
+          }
+        }
+      }
+    },
+    "waitingLetter.row.titleMany" : {
+      "comment" : "Invite screen row once the letter has several sentences. %lld is how many, at least 2.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter, %lld sentences"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt, %lld setninger"
+          }
+        }
+      }
+    },
+    "waitingLetter.row.titleOne" : {
+      "comment" : "Invite screen row once the letter has one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter, 1 sentence"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt, 1 setning"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.becauseOfYou" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Because of you, I've started to"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "På grunn av deg har jeg begynt å"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.firstNoticed" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first thing I noticed about you was"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det første jeg la merke til ved deg, var"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.knewWhen" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I knew I liked you when"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg skjønte at jeg likte deg da"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.laughAbout" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I still laugh about"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg ler fortsatt av"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.lookForward" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'm looking forward to"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg gleder meg til"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.missWhen" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I miss you most when"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg savner deg mest når"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.neverTold" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I don't think I've ever told you that"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg tror aldri jeg har sagt til deg at"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.oneDay" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One day I want us to"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dag vil jeg at vi skal"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.ordinaryDay" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The best ordinary day with you was"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den beste helt vanlige dagen med deg var"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.proudWhen" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I was proud of you when"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg var stolt av deg da"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.safeWhen" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I feel safe with you when"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeg føler meg trygg sammen med deg når"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.smallThing" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A small thing you do that I love is"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En liten ting du gjør som jeg er glad i, er"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.thankYou" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thank you for"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takk for"
+          }
+        }
+      }
+    },
+    "waitingLetter.start.thinkOf" : {
+      "comment" : "Beginning of a sentence the person finishes about their partner, in a letter to them. What they write follows right after it, so it must read on as one sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When I hear your name, I think of"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når jeg hører navnet ditt, tenker jeg på"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.added" : {
+      "comment" : "VoiceOver announcement when a sentence went into the envelope.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's in the envelope"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den ligger i konvolutten"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.another" : {
+      "comment" : "Button that shows another beginning of a sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another start"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annen begynnelse"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.back" : {
+      "comment" : "Button that closes the screen and goes back to the invite with its code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the invite"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilbake til invitasjonen"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.fieldLabel" : {
+      "comment" : "VoiceOver label of the field. %@ is the beginning of the sentence the person finishes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the sentence: %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv ferdig setningen: %@"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.fullMessage" : {
+      "comment" : "Under that heading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can give it to your partner once they've joined."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan gi det til partneren din når dere er koblet sammen."
+          }
+        }
+      }
+    },
+    "waitingLetter.write.fullTitle" : {
+      "comment" : "Heading once the letter has ten sentences.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The envelope is full"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konvolutten er full"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.kept" : {
+      "comment" : "Small print under the envelope. The letter is not on a server and is lost with the phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only on this phone until you give it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligger bare på denne telefonen til du gir det bort."
+          }
+        }
+      }
+    },
+    "waitingLetter.write.keptUntil" : {
+      "comment" : "Small print under the envelope. %@ is a date, such as 22 February.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only on this phone until you give it. If nobody has joined by %@, it's deleted."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligger bare på denne telefonen til du gir det bort. Er dere ikke koblet sammen innen %@, slettes det."
+          }
+        }
+      }
+    },
+    "waitingLetter.write.message" : {
+      "comment" : "Shown until the first sentence is written. Explains what happens with the sentences.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write one whenever you feel like it. They become one letter, and you give it to your partner once they've joined."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv en når du har lyst. De blir til ett brev, og du gir det til partneren din når dere er koblet sammen."
+          }
+        }
+      }
+    },
+    "waitingLetter.write.own" : {
+      "comment" : "Button that removes the given beginning, so the person writes the whole sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My own words"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egne ord"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.placeholder" : {
+      "comment" : "Placeholder on the paper, under the beginning of a sentence.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write the rest here"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv resten her"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.placeholderOwn" : {
+      "comment" : "Placeholder on the paper when no beginning is given.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a sentence"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv en setning"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.putIn" : {
+      "comment" : "Main button. Folds the finished sentence and puts it in the envelope.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put it in the envelope"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg den i konvolutten"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.read" : {
+      "comment" : "Button on the envelope that opens the letter with every sentence so far.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read your letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les brevet ditt"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.title" : {
+      "comment" : "Heading of the screen where the person finishes a sentence for their partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the sentence"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv ferdig setningen"
+          }
+        }
+      }
+    },
+    "waitingLetter.write.titleOwn" : {
+      "comment" : "Heading of the same screen when the person writes the whole sentence themselves.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your own words"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med dine egne ord"
+          }
+        }
+      }
+    },
     "welcome.doodle.accessibility" : {
       "comment" : "VoiceOver label for the picture on the welcome screen, before sign-in: a Home Screen widget showing a handwritten note a partner drew. Quote the same words the note shows in this language.",
       "extractionState" : "manual",

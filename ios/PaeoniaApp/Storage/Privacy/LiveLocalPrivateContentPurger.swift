@@ -37,6 +37,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let encryption: PaeoniaEncryption
     private let offlineApprovals: OfflineApprovalStore
     private let mediaUploads: EncryptedMediaUploadStore
+    private let waitingLetters: any WaitingLetterStoring
     private let forgetPartnerContact: @Sendable () async -> Void
 
     init(
@@ -75,6 +76,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         encryption: PaeoniaEncryption = .shared,
         offlineApprovals: OfflineApprovalStore = .shared,
         mediaUploads: EncryptedMediaUploadStore = .shared,
+        waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
         forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget
     ) {
         self.widgetSync = widgetSync
@@ -112,6 +114,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.encryption = encryption
         self.offlineApprovals = offlineApprovals
         self.mediaUploads = mediaUploads
+        self.waitingLetters = waitingLetters
         self.forgetPartnerContact = forgetPartnerContact
     }
 }
@@ -318,7 +321,9 @@ extension LiveLocalPrivateContentPurger {
         case .recoveryFiles:
             try AppStoragePrivacy.purgeRecoveryFiles()
         case .caches:
+            let letter = Result { try waitingLetters.purge(ownerUserID: ownerUserID, scope: scope) }
             try await removeCachedFiles(scope: scope)
+            try letter.get()
         }
     }
 

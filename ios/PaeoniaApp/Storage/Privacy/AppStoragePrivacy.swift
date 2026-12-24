@@ -13,7 +13,7 @@ nonisolated enum AppStoragePrivacy {
         "GuessMySpotPhotos", "HeartsCache", "LookBackCache", "MailCache", "MemoryDrafts",
         "MindMeldCache", "OutgoingMedia", "PiccanteCache", "ReactionsCache", "RecapCache",
         "StoriesCache", "StoryChainCache", "ThreadChatCache", "TopicsCache", "VisitsCache",
-        "WidgetDrawingDrafts",
+        WaitingLetterStore.folder, "WidgetDrawingDrafts",
     ]
 
     static func prepare() {

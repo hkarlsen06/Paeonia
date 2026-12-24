@@ -36,10 +36,7 @@ nonisolated enum AppPrivatePreferences {
     static func read(_ key: String, in defaults: UserDefaults) throws -> Data? {
         guard let stored = defaults.object(forKey: key) else { return nil }
         if let bytes = stored as? Data, bytes.starts(with: format) {
-            let box = try AES.GCM.SealedBox(combined: bytes.dropFirst(format.count))
-            return try AES.GCM.open(
-                box, using: AppPreferenceKey.load(create: false), authenticating: format + Data(key.utf8)
-            )
+            return try open(bytes, key: key)
         }
         guard !defaults.bool(forKey: migrated) else { throw CocoaError(.fileReadCorruptFile) }
         // The previous builds stored JSON, a first-day dictionary or a pairing code.
@@ -52,6 +49,15 @@ nonisolated enum AppPrivatePreferences {
         }
         defaults.set(try seal(clear, key: key), forKey: key)
         return clear
+    }
+
+    /// Opens what `seal` made for the same `key`.
+    static func open(_ sealed: Data, key: String) throws -> Data {
+        guard sealed.starts(with: format) else { throw CryptoKitError.incorrectParameterSize }
+        return try AES.GCM.open(
+            AES.GCM.SealedBox(combined: sealed.dropFirst(format.count)),
+            using: AppPreferenceKey.load(create: false), authenticating: format + Data(key.utf8)
+        )
     }
 
     static func seal(_ clear: Data, key: String) throws -> Data {
