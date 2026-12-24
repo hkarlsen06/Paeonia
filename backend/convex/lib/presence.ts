@@ -263,16 +263,16 @@ export async function placesInApp(ctx: ReaderCtx, coupleId: string, userId: stri
  * members of the room. Pass a couple id when the relationship ends, or "" to clear everything
  * of a deleted account.
  */
-export async function removePresenceRooms(ctx: WriterCtx, userIds: string[], prefix: string): Promise<void> {
+export async function removePresenceRooms(ctx: WriterCtx, userIds: string[], prefix: string, page = 1000): Promise<void> {
   for (const userId of userIds) {
-    let limit = 1000;
+    let limit = page;
     while (true) {
       const rooms = await presence.listUser(ctx, userId, false, limit);
       const matching = rooms.filter(({ roomId }) => roomId.startsWith(prefix));
       for (const { roomId } of matching) await presence.removeRoom(ctx, roomId);
       if (rooms.length < limit) break;
       // The component has no cursor. Grow past unrelated rooms without removing them.
-      if (matching.length === 0) limit += 1000;
+      if (matching.length === 0) limit += page;
     }
   }
 }
