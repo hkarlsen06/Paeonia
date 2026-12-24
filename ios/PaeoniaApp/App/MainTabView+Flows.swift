@@ -70,8 +70,9 @@ extension MainTabView {
 
     /// Runs once the cover is gone, so the notification ask can show. It waits for the Us
     /// card's seal moment, and is dropped until the next answer if the person has moved on by
-    /// then. The first question the two have both answered gets their flower instead
-    /// (`FirstDayEndingView`), which always comes.
+    /// then. The first question the two have both answered gets their flower instead, from
+    /// `FirstFlowerObserver`. A couple that never waited for one gets the first day's ending here,
+    /// and it always comes.
     private func offerNotificationsIfAnswered() {
         // An answer sent while this cover was up, not earlier in the app's run.
         let closesFirstDay = firstDayQuestionOpenedAt.map { $0 != dailyChallengeViewModel.sendingGeneration } ?? false
@@ -90,18 +91,28 @@ extension MainTabView {
                 systemImage: "checkmark.circle"
             ), for: .waitingForAnswer)
         }
-        let answeredTogether = (closesFirstDay || awaitsFirstFlower) && !awaitsPartner
-            && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
+        let next = dailyChallengeViewModel.afterSharing(
+            awaitsFirstFlower: awaitsFirstFlower, closesFirstDay: closesFirstDay, awaitsPartner: awaitsPartner)
+        guard next != .firstFlower else {
+            if closesFirstDay { firstFlowerClosesFirstDay = true }
+            return
+        }
         let interaction = AppInteraction.generation
         Task {
             // Only Us has the card whose seal breaks.
             if selection.wrappedValue == .us { try? await Task.sleep(for: DailyPromptCard.momentLength) }
-            if answeredTogether {
+            if next == .firstDayEnding {
                 actions.answeredFirstQuestionTogether(closesFirstDay)
             } else if interaction == AppInteraction.generation {
-                actions.sentSomethingToPartner(.answer(awaitsPartner: awaitsPartner))
+                offerPrimers(after: .answer(awaitsPartner: awaitsPartner))
             }
         }
+    }
+
+    /// The asks after sharing something wait while the couple's first flower is on its way.
+    func offerPrimers(after share: PartnerShare) {
+        guard dailyChallengeViewModel.afterSharing(awaitsFirstFlower: awaitsFirstFlower) != .firstFlower else { return }
+        actions.sentSomethingToPartner(share)
     }
 
     /// Answering a question opened from its row: a daily question from an earlier day

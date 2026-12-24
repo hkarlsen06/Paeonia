@@ -180,7 +180,7 @@ extension MainTabView {
                         didSendWidgetDrawing = false
                     } else if didSendWidgetDrawing {
                         didSendWidgetDrawing = false
-                        actions.sentSomethingToPartner(.drawing)
+                        offerPrimers(after: .drawing)
                     }
                 }
         }

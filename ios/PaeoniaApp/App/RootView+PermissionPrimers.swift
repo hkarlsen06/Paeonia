@@ -128,11 +128,8 @@ extension RootView {
                permissionPrimerCoordinator.presentedIdentity == identity {
                 permissionPrimerCoordinator.dismiss()
             }
-            if let presented = permissionPrimerCoordinator.presentedPrimer {
+            if permissionPrimerCoordinator.presentedPrimer != nil {
                 primerShownThisVisit = true
-                if presented.isFirstDayEnding, let coupleID = identity.coupleID {
-                    viewModel.pairingCelebrationStore.markFirstFlowerSeen(forCoupleID: coupleID)
-                }
             }
         }
     }
@@ -173,6 +170,10 @@ extension RootView {
                 set: { if $0 == nil { finishFirstDayEnding(savedQuestionTime: false, recordsDecline: false) } }
             )) { primer in
                 firstDayEnding(asksQuestionTime: primer == .firstDayEndingQuestionTime)
+                    .onAppear {
+                        guard let coupleID = permissionPrimerCoordinator.presentedIdentity?.coupleID else { return }
+                        viewModel.pairingCelebrationStore.markFirstFlowerSeen(forCoupleID: coupleID)
+                    }
                     .presentationBackground(.clear)
             }
             .transaction(value: ending) { $0.disablesAnimations = true }

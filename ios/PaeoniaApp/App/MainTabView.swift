@@ -165,6 +165,8 @@ struct MainTabView: View {
     /// The answer flow is up for the first day's question (`.firstDayAnswer`), with
     /// the daily challenge's `sendingGeneration` when it opened.
     @State var firstDayQuestionOpenedAt: Int?
+    /// The couple's first flower also ends the first day.
+    @State var firstFlowerClosesFirstDay = false
     /// The first day ended while the tabs were up (`finishFirstDay`).
     @State var hasFinishedFirstDay = false
     /// Which card the daily answer flow should zoom out of (the Home prompt card or the

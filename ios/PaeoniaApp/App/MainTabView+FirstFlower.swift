@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// The couple's flower opens once for each of the two, when that person has read both answers to a
-/// question for the first time. Someone whose partner had answered before them gets it when the
-/// answer flow closes (`offerNotificationsIfAnswered`). The other one gets it here, back on Us or
-/// Chats after reading their partner's answer.
+/// question for the first time. It comes when they are back on Us or Chats and nothing is over the
+/// screen.
 extension MainTabView {
     var awaitsFirstFlower: Bool {
         models.pairingCelebrationStore.awaitsFirstFlower(forCoupleID: identity.coupleID)
@@ -18,7 +17,8 @@ extension MainTabView {
                 delay: selection.wrappedValue == .us
                     ? DailyPromptCard.momentLength + .milliseconds(500) : .milliseconds(900),
                 isAwaited: { awaitsFirstFlower },
-                bloom: { actions.answeredFirstQuestionTogether(false) }
+                isCovered: { PaeoniaAppWindow.isCovered || callCenter?.isInCall == true },
+                bloom: { actions.answeredFirstQuestionTogether(firstFlowerClosesFirstDay) }
             )
         }
     }
@@ -42,23 +42,26 @@ private struct FirstFlowerObserver: View {
     let isInFront: Bool
     let delay: Duration
     let isAwaited: () -> Bool
+    /// By a sheet that a screen opened itself, or by a call.
+    let isCovered: () -> Bool
     let bloom: () -> Void
 
     var body: some View {
-        let isDue = isInFront && dailyChallenge.hasReadBothAnswers
+        let isDue = isInFront && dailyChallenge.firstFlower == .due
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .task(id: isDue) {
-                guard isDue, isAwaited() else { return }
-                // Until the chat has slid away and the person's hands are still.
-                var interaction: Int
-                repeat {
-                    interaction = AppInteraction.generation
+                guard isDue else { return }
+                // It stays awaited until it is on the screen, so one that something got in the way of
+                // is asked for again.
+                while isAwaited() {
+                    // The chat slides away and the person's hands are still first.
+                    let interaction = AppInteraction.generation
                     try? await Task.sleep(for: delay)
                     guard !Task.isCancelled else { return }
-                } while interaction != AppInteraction.generation
-                if isAwaited() { bloom() }
+                    if interaction == AppInteraction.generation, !isCovered(), isAwaited() { bloom() }
+                }
             }
     }
 }
