@@ -417,7 +417,9 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
         device = "device-00008150-000230D82E40401C"
         compile = self.hold(FAKE_SLEEP="5", TEST_STALE="1")
         stalled = self.start("test", "-destination", PHONE, tag="stalled", FAKE_SLEEP="0.05", TEST_STALE="1")
-        self.wait_for(lambda: self.tickets(device), "the test never took the phone")
+        # Its place in the build line comes after it let go of the phone line's guard. Stopped while it
+        # holds that guard, it would block the next run instead of losing the phone to it.
+        self.wait_for(lambda: self.tickets(device) and len(self.tickets()) == 2, "the test never took the phone")
         stalled.send_signal(signal.SIGSTOP)
         self.addCleanup(lambda: stalled.poll() is None and stalled.send_signal(signal.SIGCONT))
         other = self.start("test-without-building", "-destination", PHONE, tag="other", FAKE_SLEEP="6", TEST_STALE="1")
