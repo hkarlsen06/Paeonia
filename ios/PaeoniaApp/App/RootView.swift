@@ -35,6 +35,8 @@ struct RootView: View {
     /// The widget and the first question between profile setup and the paywall, for
     /// someone who signed in to start a couple.
     @State var inviterSetup = InviterSetupModel()
+    /// The letter someone writes while their invitation is out. Nil in developer flows without one.
+    @State var waitingLetter: WaitingLetterModel?
     @State var paywallArrival = PaywallArrivalPlayer()
     @State var hasFinishedPostLaunchWork = false
     /// The running foreground pass. A second activation while it runs is
@@ -107,6 +109,7 @@ struct RootView: View {
                 drawingViewModel: featureDependencies?.widgetDrawingViewModel
             )
         )
+        _waitingLetter = State(initialValue: Self.waitingLetter(featureDependencies, isLive: allowsSystemIntegrations))
         _deepLink = deepLink
         _inviteDelivery = inviteDelivery
         self.appleSignInProvider = appleSignInProvider ?? AppleSignInService()
@@ -119,7 +122,8 @@ struct RootView: View {
     }
 
     var body: some View {
-        followingRootBanners(on: presentingFirstDayEnding(on: presentingWhileClosedQuestion(on: rootContent)))
+        followingRootBanners(on: presentingFirstDayEnding(on:
+            presentingWhileClosedQuestion(on: followingWaitingLetter(on: rootContent))))
             .environment(bannerCenter)
             .environment(\.supportUserID, viewModel.currentSession.flatMap { UUID(uuidString: $0.id) })
             // Developer flows skip the usage question and switch.

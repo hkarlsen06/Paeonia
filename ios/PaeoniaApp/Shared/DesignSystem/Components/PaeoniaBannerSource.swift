@@ -4,7 +4,7 @@ import Foundation
 enum PaeoniaBannerSource: Equatable {
     case news, partnerContent
     case sessionEnded, onboarding, acknowledgeRelationship
-    case pairingCode, pairingInvite, pairingShare, restoreRequest
+    case pairingCode, pairingInvite, pairingShare, restoreRequest, waitingLetter
     case paywallProducts, paywallPurchase, leaveRelationship
     case firstQuestionLoad, firstQuestionSave, questionTime
     case appLock, locationPermission, avatarDecoration, batterySharing, presenceSharing, partnerContact

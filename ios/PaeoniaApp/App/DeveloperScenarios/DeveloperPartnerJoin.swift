@@ -4,7 +4,8 @@
   /// The partner joins while this person's invitation is open, in `local-flow-pairing` with
   /// `-paeonia-scenario-partner-joins <seconds>`. The phones agree on their keys for that long,
   /// so a short value shows the pairing as two unlocked phones on a fast network make it, and
-  /// 0 goes from the invitation to the celebration. Add `-paeonia-scenario-pending-check` for a
+  /// 0 goes from the invitation to the celebration. The partner joins four seconds in, or
+  /// `-paeonia-scenario-partner-joins-after <seconds>`. Add `-paeonia-scenario-pending-check` for a
   /// typed code, whose check waits until after the celebration.
   @MainActor @Observable
   final class DeveloperPartnerJoin {
@@ -16,7 +17,8 @@
     func run(join: () async -> Void) async {
       guard let keyCheck else { return }
       do {
-        try await Task.sleep(for: .seconds(4))
+        let wait = UserDefaults.standard.double(forKey: "paeonia-scenario-partner-joins-after")
+        try await Task.sleep(for: .seconds(wait > 0 ? wait : 4))
         isCheckingKeys = keyCheck > .zero
         try await Task.sleep(for: keyCheck)
       } catch { return }

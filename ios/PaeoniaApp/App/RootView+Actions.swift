@@ -114,6 +114,7 @@ extension RootView {
     /// The person who started the couple lands on Us, where onboarding ends on the things
     /// to try, as the joiner's first day does. A reunion goes back to Us as it was.
     func dismissPairingCelebration() {
+        if asksAboutWaitingLetter() { return }
         let endsOnboarding = !viewModel.celebrationLeadsToFirstDay && !viewModel.isReunionCelebration
         if celebrationOpensUs, usArrival.leave() {
             leaveCelebrationForUs()

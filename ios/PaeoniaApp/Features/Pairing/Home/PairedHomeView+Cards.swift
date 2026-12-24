@@ -62,6 +62,17 @@ extension PairedHomeView {
         }
     }
 
+    var showsWaitingLetter: Bool {
+        waitingLetter.map { $0.coupleToGive != nil || $0.isNotSent } ?? false
+    }
+
+    @ViewBuilder
+    var waitingLetterCard: some View {
+        if let waitingLetter, showsWaitingLetter {
+            HomeWaitingLetterCard(letter: waitingLetter, partnerName: partnerName)
+        }
+    }
+
     /// The couple's planned calls, when they have any.
     @ViewBuilder
     var callPlanRow: some View {

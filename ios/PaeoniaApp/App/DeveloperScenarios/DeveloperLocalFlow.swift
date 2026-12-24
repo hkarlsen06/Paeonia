@@ -24,15 +24,16 @@
     /// the games are first read, `partnerMovesAfter`, the partner moves in the scenario's board game.
     /// `partnerNews` is what the partner does once the app is paired.
     /// `topics` is the topics with their questions, which the flow reads instead of the server's.
+    /// `waitingLetter` is the letter this person wrote before their partner joined.
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming? = nil,
          gameConversation: DeveloperScenario? = nil, finishedGameRuns: Bool = false,
          coupleCalls: DeveloperCallFixture.CoupleChatKind? = nil,
          callPartner: DeveloperCallPartner? = nil, launchLink: String? = nil,
          avatarStories: StoryRingState? = nil, mapTiles: DeveloperHomeMapTiles = .live,
-         mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil,
+         mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil, topics: TopicsViewModel? = nil,
          partnerStatus: PartnerStatusReading = DeveloperPartnerStatusFixture.shared,
          partnerWritesAfter: Duration? = nil, partnerMovesAfter: Duration? = nil,
-         partnerNews: DeveloperPartnerNews? = nil, topics: TopicsViewModel? = nil) {
+         partnerNews: DeveloperPartnerNews? = nil, waitingLetter: DeveloperWaitingLetterSeed = .empty) {
       self.partnerWritesAfter = partnerWritesAfter
       invitationSample = PairingInvitationSample.scan(for: seed)
       self.partnerMovesAfter = partnerMovesAfter
@@ -46,7 +47,7 @@
           seed: seed, homeLaunch: homeLaunch, gameConversation: gameConversation,
           finishedGameRuns: finishedGameRuns, coupleCalls: coupleCalls, callPartner: callPartner,
           avatarStories: avatarStories, mapTiles: mapTiles, mail: mail, presence: presence,
-          partnerStatus: partnerStatus, topics: topics))
+          partnerStatus: partnerStatus, topics: topics, waitingLetter: waitingLetter))
     }
 
     var body: some View {
@@ -179,7 +180,7 @@
          finishedGameRuns: Bool, coupleCalls: DeveloperCallFixture.CoupleChatKind?, callPartner: DeveloperCallPartner?,
          avatarStories: StoryRingState?,
          mapTiles: DeveloperHomeMapTiles, mail: DeveloperMailSeed, presence: PartnerPresenceModel?,
-         partnerStatus: PartnerStatusReading, topics: TopicsViewModel?) {
+         partnerStatus: PartnerStatusReading, topics: TopicsViewModel?, waitingLetter: DeveloperWaitingLetterSeed) {
       self.homeLaunch = homeLaunch
       homeDrawing = homeLaunch?.drawing == nil ? nil : DeveloperHomeDrawing()
       let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil)
@@ -371,7 +372,7 @@
         widgetHistoryViewModel: widgetHistoryViewModel,
         widgetHistoryThumbnailLoader: NoOpWidgetRevisionThumbnailLoader(),
         partnerPresenceModel: presence ?? PartnerPresenceModel(gateway: UnavailablePartnerPresenceGateway()),
-        topicsViewModel: topics
+        topicsViewModel: topics, waitingLetterModel: waitingLetter.model(pairing: pairingService)
       )
     }
 

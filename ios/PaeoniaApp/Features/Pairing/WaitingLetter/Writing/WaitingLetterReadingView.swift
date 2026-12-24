@@ -1,0 +1,189 @@
+import SwiftUI
+
+/// The letter as the partner will read it. Every sentence can be changed or deleted here, and so
+/// can the whole letter.
+struct WaitingLetterReadingView: View {
+    let letter: WaitingLetterModel
+
+    @State private var sentenceToDelete: WaitingLetter.Sentence?
+    @State private var isDeletingLetter = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var sentences: [WaitingLetter.Sentence] { letter.letter?.sentences ?? [] }
+
+    var body: some View {
+        NavigationStack {
+            PaeoniaReadableScroll {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
+                    if !sentences.isEmpty { written }
+                    if letter.unfinished.isStarted { unfinished }
+                    deleteLetterButton
+                }
+                .padding(.vertical, PaeoniaSpacing.space16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(.paeoniaBackgroundPrimary)
+            .navigationTitle(Text(.waitingLetterReadTitle))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    PaeoniaToolbarClose { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationBackground(.paeoniaBackgroundPrimary)
+        .onChange(of: letter.letter?.hasContent == true) { _, hasContent in
+            if !hasContent { dismiss() }
+        }
+        .onDisappear { letter.removeEmptySentences() }
+    }
+
+    private var written: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            Text(.waitingLetterReadMessage)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                    ForEach(Array(sentences.enumerated()), id: \.element.id) { index, sentence in
+                        WaitingLetterSentenceRow(
+                            number: index + 1,
+                            sentence: sentence,
+                            onChange: { letter.rewrite(sentence.id, as: $0) },
+                            onDelete: { sentenceToDelete = sentence }
+                        )
+                    }
+                }
+            }
+        }
+        .alert(Text(.waitingLetterReadDeleteTitle), isPresented: isDeletingSentence, presenting: sentenceToDelete) {
+            sentence in
+            Button(role: .destructive) {
+                withAnimation(PaeoniaMotion.stateChange) { letter.remove(sentence.id) }
+            } label: {
+                Text(.waitingLetterReadDeleteAction)
+            }
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
+        } message: { _ in
+            Text(.waitingLetterReadDeleteMessage)
+        }
+    }
+
+    private var isDeletingSentence: Binding<Bool> {
+        Binding { sentenceToDelete != nil } set: { if !$0 { sentenceToDelete = nil } }
+    }
+
+    /// The sentence still on the paper. The partner won't get it unless it is put in.
+    private var unfinished: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            Text(.waitingLetterReadUnfinished)
+                .font(PaeoniaTypography.sectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(verbatim: letter.unfinished.sentence(letter.beginning))
+                .font(.system(.title3, design: .serif))
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !letter.isFull {
+                Button {
+                    PaeoniaHaptics.confirmed()
+                    withAnimation(PaeoniaMotion.stateChange) { _ = letter.putInEnvelope() }
+                } label: {
+                    Text(.waitingLetterReadAdd)
+                }
+                .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .accessibilityIdentifier("waitingLetter.add")
+            }
+        }
+    }
+
+    private var deleteLetterButton: some View {
+        Button(role: .destructive) {
+            isDeletingLetter = true
+        } label: {
+            Text(.waitingLetterReadDeleteAll)
+        }
+        .buttonStyle(PaeoniaQuietButtonStyle())
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("waitingLetter.deleteAll")
+        .alert(Text(.waitingLetterReadDeleteAllTitle), isPresented: $isDeletingLetter) {
+            Button(role: .destructive) {
+                PaeoniaHaptics.destructiveActionConfirmed()
+                letter.deleteLetter()
+            } label: {
+                Text(.waitingLetterReadDeleteAction)
+            }
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
+        } message: {
+            Text(.waitingLetterReadDeleteAllMessage)
+        }
+    }
+}
+
+/// One sentence, changed in place, with its own delete button.
+private struct WaitingLetterSentenceRow: View {
+    let number: Int
+    let sentence: WaitingLetter.Sentence
+    let onChange: (String) -> Void
+    let onDelete: () -> Void
+
+    @State private var text: String
+    @FocusState private var isFocused: Bool
+
+    init(
+        number: Int, sentence: WaitingLetter.Sentence,
+        onChange: @escaping (String) -> Void, onDelete: @escaping () -> Void
+    ) {
+        self.number = number
+        self.sentence = sentence
+        self.onChange = onChange
+        self.onDelete = onDelete
+        _text = State(initialValue: sentence.text)
+    }
+
+    private var room: Int { WaitingLetter.maxSentenceLength - LetterBody.length(text) }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
+            VStack(alignment: .trailing, spacing: PaeoniaSpacing.space4) {
+                PaeoniaMultilineTextField(
+                    text: $text, label: .waitingLetterReadSentence(number), onReturn: { isFocused = false }
+                )
+                .font(.system(.title3, design: .serif))
+                .foregroundStyle(.paeoniaTextPrimary)
+                .tint(.paeoniaAccentPrimary)
+                .submitLabel(.done)
+                .focused($isFocused)
+                .padding(.vertical, PaeoniaSpacing.space8)
+
+                if isFocused, room <= 40 {
+                    Text(.commonCharactersLeft(room))
+                        .font(PaeoniaTypography.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.paeoniaTextSecondary)
+                }
+            }
+
+            Button(action: onDelete) {
+                Image(systemName: "trash")
+                    .font(.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.paeoniaPressableCard)
+            .accessibilityLabel(Text(.waitingLetterReadDelete))
+            .accessibilityValue(Text(.waitingLetterReadSentence(number)))
+        }
+        .onChange(of: text) { _, typed in
+            let fitting = WaitingLetter.limited(typed, after: nil)
+            if fitting != typed { text = fitting }
+            onChange(fitting)
+        }
+    }
+}

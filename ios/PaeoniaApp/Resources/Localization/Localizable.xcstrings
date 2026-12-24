@@ -69095,19 +69095,19 @@
       }
     },
     "waitingLetter.give.unfinished" : {
-      "comment" : "A line under the envelope when one sentence was never finished.",
+      "comment" : "A line under the envelope when one sentence was never finished. The person can still finish it before they give the letter.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One sentence isn't finished, so it stays out."
+            "value" : "One sentence isn't finished. It stays out, and it's deleted when you give the letter."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Én setning er ikke ferdig, så den blir ikke med."
+            "value" : "Én setning er ikke ferdig. Den blir ikke med, og den slettes når du gir brevet."
           }
         }
       }
@@ -69144,24 +69144,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ får beskjed, og du får en ny invitasjon. Brevet blir på denne telefonen. Vedkommende kan ha sett den første tegningen din."
-          }
-        }
-      }
-    },
-    "waitingLetter.give.wrongTitle" : {
-      "comment" : "Title of the confirmation after that button. %@ is the name of the person who joined.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair from %@?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Koble fra %@?"
           }
         }
       }

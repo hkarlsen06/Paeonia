@@ -23,14 +23,16 @@ final class WaitingLetterModel {
     enum Delivery: Equatable {
         case idle
         case sending
-        /// The last try failed. The letter stays here and goes out on a later one.
-        case failed(PaeoniaFailure)
+        /// Several tries failed. The letter stays here and goes out on a later one.
+        case failed
     }
 
     private(set) var letter: WaitingLetter?
     /// The phone's file has been read, so there is a letter or none.
     private(set) var isReady = false
     private(set) var delivery = Delivery.idle
+    /// Goes up when the person asks to send again. The root starts `deliver` anew for each.
+    private(set) var sendRequests = 0
     private(set) var isLeaving = false
     /// The give screen is up. The root shows it.
     var isGiving = false
@@ -252,8 +254,7 @@ extension WaitingLetterModel {
 
     /// The letter was given and a try to send it failed.
     var isNotSent: Bool {
-        guard given != nil, case .failed = delivery else { return false }
-        return true
+        given != nil && delivery == .failed
     }
 
     /// The give screen, once, before the celebration opens into Us.
@@ -289,9 +290,9 @@ extension WaitingLetterModel {
     /// Sends a given letter, again and again while it fails, and deletes the phone's copy once the
     /// server has it. The root runs this while the couple's keys are open.
     func deliver() async {
-        for delay in retryDelays {
-            guard let given, given.couple == circumstances.couple else { return }
+        for (attempt, delay) in retryDelays.enumerated() {
             if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
+            guard let given, given.couple == circumstances.couple else { return }
             if delivery == .idle { delivery = .sending }
             do {
                 _ = try await makeGateway().send(given.send, photo: nil, coupleID: given.couple)
@@ -299,9 +300,15 @@ extension WaitingLetterModel {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                delivery = .failed(PaeoniaFailure(error))
+                // A hiccup sorts itself out before anyone needs to hear of it.
+                if attempt >= 2 { delivery = .failed }
             }
         }
+    }
+
+    func sendAgain() {
+        delivery = .sending
+        sendRequests += 1
     }
 
     private func finish(_ sent: LetterSend) {

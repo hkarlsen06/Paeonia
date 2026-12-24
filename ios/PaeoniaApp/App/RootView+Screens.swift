@@ -435,9 +435,10 @@ extension RootView {
 }
 
 extension RootView {
-    /// A permission primer, the usage question or the data export is up over the app.
+    /// A permission primer, the usage question, the data export or the waiting letter is up over
+    /// the app.
     var isSheetOverApp: Bool {
         permissionPrimerCoordinator.presentedPrimer != nil || usageSharingQuestionBinding.wrappedValue
-            || viewModel.isShowingDataExport
+            || viewModel.isShowingDataExport || waitingLetter?.isGiving == true
     }
 }

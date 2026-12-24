@@ -272,6 +272,7 @@ struct LivePurgeFixture {
          mailCache: any MailCaching = FileMailCache.shared,
          recapCache: any RecapCaching = FileRecapCache.shared,
          partnerNameNotifications: PartnerNameNotifications = .shared,
+         waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
          forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget) throws {
         let client = PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://privacy-purge.invalid")),
@@ -294,6 +295,7 @@ struct LivePurgeFixture {
                 mailCache: mailCache,
                 recapCache: recapCache,
                 partnerNameNotifications: partnerNameNotifications,
+                waitingLetters: waitingLetters,
                 forgetPartnerContact: forgetPartnerContact
             ),
             entityIndex: FakeSpotlightIndex(),

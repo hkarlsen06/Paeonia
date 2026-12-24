@@ -24,6 +24,8 @@ struct PairingInviteContent: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.isSceneCaptured) private var isSceneCaptured
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    /// The letter to write while the invitation is out. Nil hides its row.
+    @Environment(WaitingLetterModel.self) private var waitingLetter: WaitingLetterModel?
     #if DEBUG
     @Environment(\.invitationSampleScan) private var sampleScan
     #endif
@@ -200,6 +202,13 @@ struct PairingInviteContent: View {
 
             if let firstDay {
                 InviterQuestionsRow(model: firstDay)
+            }
+
+            if let waitingLetter, waitingLetter.isReady {
+                WaitingLetterRow(letter: waitingLetter)
+                    .onChange(of: invite.expiresAt, initial: true) { _, end in
+                        waitingLetter.invitationRunsOut(at: end)
+                    }
             }
         }
         .frame(maxWidth: .infinity)

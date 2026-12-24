@@ -70,6 +70,8 @@ struct PairedHomeView: View {
     @Environment(VisitsViewModel.self) var visits: VisitsViewModel?
     @Environment(\.nearbyVisitExpiry) var nearbyVisitExpiry
     @Environment(RecapViewModel.self) var recap: RecapViewModel?
+    /// The letter this person wrote before their partner joined, until it is given.
+    @Environment(WaitingLetterModel.self) var waitingLetter: WaitingLetterModel?
     @Environment(\.callBubbleSource) var callOverlay
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -307,6 +309,7 @@ extension PairedHomeView {
                 anniversaryRecapCard
                 waitingMailCard
                 firstStepsCard(inMapColumn: false)
+                waitingLetterCard
                 partnerNameCard
                 visitCard
                 waitingVisitMemoryCard
@@ -342,6 +345,7 @@ extension PairedHomeView {
             partnerGame: homeGame?.kind,
             lookBack: lookBack?.item,
             firstSteps: firstSteps,
+            waitingLetterIsNotSent: waitingLetter?.isNotSent == true,
             dailyCard: dailyChallengeCardState,
             milestoneIsLoading: milestoneIsLoading,
             relationshipStartedOn: relationshipStartedOn,
@@ -372,6 +376,7 @@ private struct HomeCardLayout: Equatable {
     let partnerGame: GameKind?
     let lookBack: LookBackItem?
     let firstSteps: HomeFirstSteps?
+    let waitingLetterIsNotSent: Bool
     /// The daily card is tall until today's question is answered, then a short row.
     let dailyCard: DailyChallengeCardState
     var milestoneIsLoading: Bool = false
