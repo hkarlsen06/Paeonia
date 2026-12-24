@@ -70,7 +70,7 @@ struct WaitingLetterGivingView: View {
     }
 
     private var slips: Int { given ?? letter.sentenceCount }
-    /// Without a finished sentence there is nothing to give yet.
+    /// Without a sentence in the envelope there is nothing to give yet.
     private var hasSentences: Bool { slips > 0 }
     private var canSeeWhoJoined: Bool { partner.name != nil }
     /// The buttons scroll with the page (`OnboardingPage`), so the last of them can be out of sight.
@@ -211,16 +211,10 @@ struct WaitingLetterGivingView: View {
         }
     }
 
+    /// A sentence that never went into the envelope may well be finished. The line about it comes
+    /// first, and the button under it leads to where it can be taken along.
     private var underEnvelope: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
-            Button {
-                isReading = true
-            } label: {
-                Text(canSeeWhoJoined ? .waitingLetterGiveRead : .waitingLetterWriteRead)
-            }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-            .accessibilityIdentifier("waitingLetter.give.read")
-
             if letter.unfinished.isStarted {
                 Text(.waitingLetterGiveUnfinished)
                     .font(PaeoniaTypography.caption)
@@ -229,7 +223,20 @@ struct WaitingLetterGivingView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("waitingLetter.give.unfinished")
             }
+
+            Button {
+                isReading = true
+            } label: {
+                Text(readTitle)
+            }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .accessibilityIdentifier("waitingLetter.give.read")
         }
+    }
+
+    private var readTitle: LocalizedStringResource {
+        if letter.unfinished.isStarted { return .waitingLetterGiveReadAndAdd }
+        return canSeeWhoJoined ? .waitingLetterGiveRead : .waitingLetterWriteRead
     }
 }
 

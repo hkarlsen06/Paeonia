@@ -24,6 +24,10 @@ A real couple sees this only if the keys are ready before the account says that 
 
 While the couple is paired, `inviterTask` keeps the invite screen up without showing it, and the celebration waits. So a task counts only if it opens over the invite screen before the partner has joined, and it ends when another screen, such as a join link's, takes that place. If nothing is open over the hidden screen after all, the root ends the task within a second.
 
+## A sentence that isn't in the envelope
+
+The partner can join while a sentence is still on the paper, finished or not. Give deletes it, so the give screen says that it isn't in the envelope, and the button under that line reads "Read and add it". It opens the reading sheet, where one tap puts the sentence in. If it's the only sentence, there is no Give, and the button opens the paper instead.
+
 ## From the celebration to Us
 
 Continue on the celebration opens the give screen once. After Give or Later, `openUsFromCelebration` takes the celebration down while the give screen still covers it, `UsArrival` puts Us in place, and the give screen fades. If the give screen closes for another reason, such as locked keys, the celebration is still there and goes on by itself. Links and the questions about notifications and location wait while the give screen is up. So do the app's banners: the screen has a banner center of its own for what goes wrong there, because news about the partner could cover the line that says a sentence will be deleted.

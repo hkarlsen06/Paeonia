@@ -68969,19 +68969,19 @@
       }
     },
     "waitingLetter.give.finish" : {
-      "comment" : "Main button when the only sentence is not finished. Opens the letter.",
+      "comment" : "Main button when the only sentence was never put in the envelope. Opens the paper with the sentence on it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finish it"
+            "value" : "Go to the sentence"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv den ferdig"
+            "value" : "Gå til setningen"
           }
         }
       }
@@ -69113,19 +69113,19 @@
       }
     },
     "waitingLetter.give.messageUnfinished" : {
-      "comment" : "Under that title when the only sentence is not finished.",
+      "comment" : "Under that title when the only sentence was never put in the envelope. It can be finished or not.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You started a sentence while you waited. Finish it, and you can give the letter."
+            "value" : "You started a sentence while you waited. Put it in the envelope, and you can give the letter."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du begynte på en setning mens du ventet. Skriv den ferdig, så kan du gi brevet."
+            "value" : "Du begynte på en setning mens du ventet. Legg den i konvolutten, så kan du gi brevet."
           }
         }
       }
@@ -69144,6 +69144,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les det først"
+          }
+        }
+      }
+    },
+    "waitingLetter.give.readAndAdd" : {
+      "comment" : "Button under waitingLetter.give.unfinished. 'It' is the last sentence. Opens the letter, where another button puts that sentence in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read and add it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les og ta den med"
           }
         }
       }
@@ -69167,19 +69185,19 @@
       }
     },
     "waitingLetter.give.unfinished" : {
-      "comment" : "A line under the envelope when one sentence was never finished. The person can still finish it before they give the letter.",
+      "comment" : "A line under the envelope when the last sentence was written, or only started, and never put in the envelope. The button under it is waitingLetter.give.readAndAdd.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One sentence isn't finished. It stays out, and it's deleted when you give the letter."
+            "value" : "Your last sentence isn't in the envelope. It's deleted when you give the letter."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Én setning er ikke ferdig. Den blir ikke med, og den slettes når du gir brevet."
+            "value" : "Den siste setningen din er ikke i konvolutten. Den slettes når du gir brevet."
           }
         }
       }
