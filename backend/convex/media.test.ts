@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import {
@@ -409,6 +410,25 @@ describe("finalize_media_upload", () => {
     expect((await asset(t, up.row.media_asset_id))?.upload_status).toBe("pending");
     await couple.first.as.mutation(api.media.finalize_media_upload, await up.finalize());
     expect((await asset(t, up.row.media_asset_id))?.upload_status).toBe("finalized");
+  });
+
+  test("rejects a blob that another upload or a data export already holds", async () => {
+    const couple = await sealedCouple();
+    const { t } = couple;
+    const first = await reserveAndStore(couple);
+    await couple.first.as.mutation(api.media.finalize_media_upload, await first.finalize());
+    const exported = await reserveAndStore(couple);
+    await t.run((ctx) => ctx.db.insert("data_export_chunks", {
+      id: newUuid(), export_id: newUuid(), source_table: "memories", group: "shared", chunk_index: 0, row_count: 1,
+      size: exported.bytes.length, crc: 0, byte_size: exported.bytes.length,
+      storage_id: exported.storageId as Id<"_storage">, created_at: "2026-10-10T12:00:00.000Z",
+    }));
+    for (const [up, taken] of [[await reserveAndStore(couple, couple.first, first.bytes), first], [exported, exported]] as const) {
+      expect((await failure(
+        couple.first.as.mutation(api.media.finalize_media_upload, await up.finalize({ p_storage_id: taken.storageId })),
+      )).code).toBe("23505");
+      expect((await asset(t, up.row.media_asset_id))?.upload_status).toBe("pending");
+    }
   });
 
   test("rejects a blob stored under another content type, and a plain content type", async () => {

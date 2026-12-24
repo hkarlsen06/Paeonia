@@ -625,11 +625,8 @@ export const finalize_media_upload = mutation({
         if (blob.size !== args.p_byte_size) fail("23514", "byte size is out of range");
         if (baseContentType(blob.contentType) !== mimeType) fail("23514", "mime type does not match media type");
         if (storageSha256Hex(blob.sha256) !== sha256) fail("23514", "uploaded file does not match its sha256 checksum");
-        const taken = await ctx.db
-          .query("media_assets")
-          .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
-          .first();
-        if (taken) uniqueViolation("media_assets_storage_id_unique_idx");
+        // A file that already belongs to an upload, a report or a data export is never claimed again.
+        if (await blobIsReferenced(ctx, storageId)) uniqueViolation("media_assets_storage_id_unique_idx");
         if ([width, height, durationMs].some((value) => value !== undefined && !(value > 0))) {
           checkViolation("media_assets", "media_assets_dimensions_check");
         }
