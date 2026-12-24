@@ -452,6 +452,59 @@ describe("mutual participation", () => {
     expect(state!.freeze_used_at).toBeUndefined();
   });
 
+  describe("another activity on a day that already counts", () => {
+    async function counted() {
+      const ctx = await setup();
+      const { t, couple, today, activity } = ctx;
+      await activity(couple.first.userId, today, "memory_created", "2026-10-10T09:00:00.000Z", "a1");
+      await activity(couple.second.userId, today, "memory_created", "2026-10-10T10:00:00.000Z", "b1");
+      vi.setSystemTime(new Date("2026-10-10T13:00:00.000Z"));
+      return { ...ctx, before: (await streakState(t, couple.coupleId))! };
+    }
+
+    test("leaves the streak row alone, so a chat message reruns nothing that reads it", async () => {
+      const { t, couple, today, activity, before } = await counted();
+      await activity(couple.first.userId, today, "thread_message_sent", "2026-10-10T13:00:00.000Z", "a2");
+      await activity(couple.second.userId, today, "game_turn_completed", "2026-10-10T13:00:00.000Z", "b2");
+      expect(await streakState(t, couple.coupleId)).toEqual(before);
+    });
+
+    test("still stores a deadline and an evening reminder that moved", async () => {
+      const { t, couple, today, activity, before } = await counted();
+      // Both phones are in New York now, and nothing has refreshed the streak since.
+      const phones = [await addDevice(t, couple.first.userId, { timeZone: "UTC" }), await addDevice(t, couple.second.userId, { timeZone: "UTC" })];
+      await t.run(async (ctx) => {
+        for (const phone of phones) await ctx.db.patch(phone._id, { time_zone_id: "America/New_York" });
+      });
+      await activity(couple.first.userId, today, "thread_message_sent", "2026-10-10T13:00:00.000Z", "a2");
+      expect(before).toMatchObject({
+        next_activity_deadline_at: "2026-10-12T00:00:00.000Z",
+        evening_reminder_at: "2026-10-11T19:00:00.000Z",
+      });
+      expect(await streakState(t, couple.coupleId)).toEqual({
+        ...before,
+        next_activity_deadline_at: "2026-10-12T04:00:00.000Z",
+        evening_reminder_at: "2026-10-11T23:00:00.000Z",
+        updated_at: expect.stringMatching(/^2026-10-10T13:/),
+      });
+    });
+  });
+
+  test("the rest of a date after a move west takes over as the last day, though the deadline stays", async () => {
+    const { t, couple, today, activity } = await setup();
+    await activity(couple.first.userId, today, "memory_created", "2026-10-10T09:00:00.000Z", "a1");
+    await activity(couple.second.userId, today, "memory_created", "2026-10-10T10:00:00.000Z", "b1");
+    const before = (await streakState(t, couple.coupleId))!;
+    const rest = await insertDay(t, couple.coupleId, "2026-10-10", "2026-10-10T18:00:00.000Z", "2026-10-11T00:00:00.000Z");
+    await activity(couple.first.userId, rest, "memory_created", "2026-10-10T19:00:00.000Z", "a2");
+    await activity(couple.second.userId, rest, "memory_created", "2026-10-10T20:00:00.000Z", "b2");
+    expect(await streakState(t, couple.coupleId)).toEqual({
+      ...before,
+      last_qualified_couple_day_id: rest,
+      updated_at: expect.any(String),
+    });
+  });
+
   test("dedupe keys make repeats a no-op that returns the first event id", async () => {
     const { t, couple, yesterday, activity } = await setup();
     const first = await activity(couple.first.userId, yesterday, "memory_created", "2026-10-09T10:00:00.000Z", "same");

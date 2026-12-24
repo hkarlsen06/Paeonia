@@ -82,7 +82,12 @@ async function insertStreak(ctx: WriterCtx, coupleId: string, fields: StreakFiel
   });
 }
 
+/**
+ * Skips a change that leaves every field as it was. Each chat message and game move of a day that
+ * already counts lands here, and writing the row reruns every live query that reads the streak on both phones.
+ */
 async function patchStreak(ctx: WriterCtx, state: Doc<"streak_states">, change: Partial<StreakFields>): Promise<void> {
+  if ((Object.keys(change) as (keyof StreakFields)[]).every((field) => change[field] === state[field])) return;
   const next = { ...state, ...change };
   const reminderMoved =
     next.next_activity_deadline_at !== state.next_activity_deadline_at || next.restorable_count !== state.restorable_count;
