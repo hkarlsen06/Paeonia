@@ -4,10 +4,10 @@
 # ///
 """Render GameSoundArrival1.caf, the score of the paywall arrival, and normalize it. See docs/features/sounds.md.
 
-Two halves, two voices, on the same GS instruments and room as `wave-sound.py`. The near half is
-the felt piano and, alone, plays an open fifth. The far half is the celesta and brings the third.
-The full F major chord sounds for the first time when they dock. A warm pad and a harp run sit
-behind, through the approach.
+Two streams of petals, two voices, on the same GS instruments and room as `wave-sound.py`. The
+felt piano is one stream and plays an open fifth. The celesta is the other and brings the third.
+A harp run climbs as they wind together over a warm pad, and the full F major chord sounds for the
+first time when the peony opens. A soft swell runs into the fold, and the mark lands on its root.
 
 The file starts with the piece's first frame. Every note sits at a beat's start plus an offset,
 with the beat lengths read from `PaywallArrivalScore.swift`, so a change to the score's timing
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "ios/PaeoniaApp/Resources/GameSounds/GameSoundArrival1.caf"
 SCORE = ROOT / "ios/PaeoniaApp/Features/Paywall/Arrival/PaywallArrivalScore.swift"
 SR = 44100
-LENGTH = 6.3
+LENGTH = 6.6
 FRAMES = int(LENGTH * SR)
 TAIL = 0.6
 # The background layer, about 9 dB under the front one, as in `wave-sound.py`.
@@ -63,18 +63,20 @@ def read_score():
     for beat in beats:
         starts[beat] = start
         start += float(found(rf"case \.{beat}: ([\d.]+)", durations, f"the length of .{beat}")[1])
-    def constant(name):
-        return float(found(rf"static let {name}: TimeInterval = ([\d.]+)", text, name)[1])
+    def moment(name):
+        """`static let name = time(.beat, offset)`, where the offset may be a sum of constants."""
+        beat, offset = found(rf"static let {name} = time\(\.(\w+), ([^)]+)\)", text, name).groups()
+        return starts[beat] + sum(
+            float(part) if part[0].isdigit() else
+            float(found(rf"static let {part}: TimeInterval = ([\d.]+)", text, part)[1])
+            for part in offset.split(" + "))
 
-    landed = found(r"static let handOffLanded = time\(\.(\w+), ([\d.]+)\)", text, "handOffLanded")
-    closing = found(r"case \.closing: bezier\(([\d., ]+)\)", text, "the closing curve")[1]
-    return (starts, constant("nearSetsOff"), constant("farAnswers"), starts[landed[1]] + float(landed[2]),
-            [float(v) for v in closing.split(",")])
+    return starts, moment("markFormed"), moment("handOffLanded")
 
 
-START, NEAR_SETS_OFF, FAR_ANSWERS, LANDED, CLOSING = read_score()
-LAUNCH = START["otherHalf"] + NEAR_SETS_OFF
-CONTACT = START["dock"]
+START, FORMED, LANDED = read_score()
+LAUNCH = START["gather"]
+OPENS = START["bloom"]
 
 
 def at(beat, offset=0.0):
@@ -82,16 +84,9 @@ def at(beat, offset=0.0):
 
 
 def run_times():
-    """Where the near half's remaining distance to the dock crosses equal shares, on its closing curve.
-
-    The contact is the last share, so the run's notes all land before it.
-    """
-    x1, y1, x2, y2 = CLOSING
-    s = np.linspace(0, 1, 100_001)
-    x = 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s ** 2 * x2 + s ** 3
-    y = 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s ** 2 * y2 + s ** 3
+    """The harp's notes, closer together as the petals close in. The bloom is one step after the last."""
     shares = np.arange(len(RUN)) / len(RUN)
-    return LAUNCH + (CONTACT - LAUNCH) * np.interp(shares, y, x)
+    return LAUNCH + (OPENS - LAUNCH) * shares ** 0.8
 
 
 def seconds(n):
@@ -135,46 +130,48 @@ def swell(mix, stem, chord, end):
 
 def front(stem):
     mix = np.zeros(FRAMES)
-    swell(mix, stem, [(72, 0, 0.155), (77, 0, 0.133)], at("oneHalf") - 0.02)
-
-    for offset, pitch, gain in [(0, 65, 0.707), (0.10, 72, 0.424), (0.22, 77, 0.32)]:
-        place(mix, lowpass(decay(stem("piano", pitch), 1.1), 3000), at("oneHalf", offset), gain)
-    place(mix, decay(stem("celesta", 89), 0.7), at("oneHalf", 0.22), 0.14)
-
-    place(mix, lowpass(decay(stem("piano", 72), 0.9), 2800), at("otherHalf", NEAR_SETS_OFF), 0.222)
+    # The first petals: the piano's open fifth, barely touched.
+    for offset, pitch, gain in [(0.05, 65, 0.50), (0.24, 72, 0.32), (0.46, 77, 0.24)]:
+        place(mix, lowpass(decay(stem("piano", pitch), 1.1), 2800), at("drift", offset), gain)
 
     for time, pitch, bright, gain in zip(run_times()[-4:], RUN[-4:], [2600, 3400, 4400, 6000], [0.1, 0.2, 0.18, 0.17]):
         place(mix, lowpass(decay(stem("celesta", pitch), 0.6), bright), time, gain)
-    swell(mix, stem, [(p, at("comingTogether"), g) for p, g in [(65, 0.111), (69, 0.089), (72, 0.08)]], CONTACT - 0.05)
+    swell(mix, stem, [(p, at("gather", 0.45), g) for p, g in [(65, 0.111), (69, 0.089), (72, 0.08)]], OPENS - 0.03)
 
+    # The bloom: the whole chord, rolled as the petals open.
     for i, (pitch, gain) in enumerate([(60, 0.42), (65, 0.71), (69, 0.6), (72, 0.54), (77, 0.48), (81, 0.3)]):
-        place(mix, lowpass(decay(stem("piano", pitch), 1.1), 3200), CONTACT + i * 0.025, gain)
-    for offset, pitch, gain in [(0, 89, 0.4), (0.13, 93, 0.22), (0.26, 96, 0.15)]:
-        place(mix, decay(stem("celesta", pitch), 0.7), CONTACT + offset, gain)
+        place(mix, lowpass(decay(stem("piano", pitch), 1.2), 3200), OPENS + i * 0.045, gain)
+    for offset, pitch, gain in [(0.12, 89, 0.36), (0.36, 93, 0.22), (0.62, 96, 0.15)]:
+        place(mix, decay(stem("celesta", pitch), 0.8), OPENS + offset, gain)
 
-    place(mix, decay(stem("celesta", 84), 0.6), at("handOff"), 0.16)
+    # The fold draws in, and the mark is there.
+    swell(mix, stem, [(p, at("fold", 0.05), g) for p, g in [(72, 0.10), (77, 0.09)]], FORMED - 0.03)
+    place(mix, lowpass(decay(stem("piano", 65), 0.9), 3000), FORMED, 0.36)
+    place(mix, lowpass(decay(stem("piano", 72), 0.9), 3000), FORMED + 0.02, 0.26)
+    place(mix, decay(stem("celesta", 84), 0.6), FORMED, 0.20)
+
     place(mix, lowpass(decay(stem("piano", 77), 1.2), 3200), LANDED, 0.283)
     place(mix, decay(stem("celesta", 89), 0.8), LANDED, 0.18)
     return reverb(mix, 1.6, 4500, 0.35)
 
 
 def far(stem):
-    """The far half before it comes closer: mostly room, then a clearer glow when it answers."""
+    """The other stream, from across the room: mostly reverb, then clearer as it comes near."""
     distant = np.zeros(FRAMES)
-    place(distant, lowpass(decay(stem("celesta", 81), 0.8), 2000), at("otherHalf", 0.02), 0.2)
-    glow = np.zeros(FRAMES)
-    for pitch, gain in [(81, 0.2), (84, 0.16)]:
-        place(glow, lowpass(decay(stem("celesta", pitch), 0.8), 3500), at("otherHalf", FAR_ANSWERS), gain)
-    return reverb(distant, 1.8, 3500, 0.8) + reverb(glow, 1.6, 4500, 0.5)
+    place(distant, lowpass(decay(stem("celesta", 81), 0.8), 2000), at("drift", 0.34), 0.2)
+    near = np.zeros(FRAMES)
+    for offset, pitch, gain in [(0.30, 81, 0.16), (0.72, 84, 0.16)]:
+        place(near, lowpass(decay(stem("celesta", pitch), 0.8), 3500), at("gather", offset), gain)
+    return reverb(distant, 1.8, 3500, 0.8) + reverb(near, 1.6, 4500, 0.5)
 
 
 def background(stem):
     mix = np.zeros(FRAMES)
-    start = at("comingTogether")
+    start = LAUNCH
     for pitch, gain in [(65, 0.3), (69, 0.28), (72, 0.25)]:
         pad = stem("warm_pad", pitch)
         t = seconds(len(pad))
-        envelope = np.where(t < CONTACT - start, (t / (CONTACT - start)) ** 2, np.exp(-(t - CONTACT + start) / 0.9))
+        envelope = np.where(t < OPENS - start, (t / (OPENS - start)) ** 2, np.exp(-(t - OPENS + start) / 0.9))
         place(mix, lowpass(pad * envelope, 2500), start, gain)
     # The harp grows brighter as it climbs, so its gains fall to keep the run a steady rise on a speaker.
     for time, pitch, gain in zip(run_times(), RUN, [0.75, 0.85, 0.9, 0.75, 0.7, 0.3, 0.42, 0.34, 0.27]):
