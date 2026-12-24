@@ -29,8 +29,19 @@ jobs:
       - name: Typecheck
         run: bun run lint
 
-      - name: Model check the sync scheduler
-        run: node scripts/models/sync-scheduler.mjs
-
       - name: Build
         run: bun run build
+
+  sync-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Model check the sync scheduler
+        run: node scripts/models/sync-scheduler.mjs
