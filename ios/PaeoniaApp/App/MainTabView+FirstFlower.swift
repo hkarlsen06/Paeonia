@@ -17,7 +17,10 @@ extension MainTabView {
                 delay: selection.wrappedValue == .us
                     ? DailyPromptCard.momentLength + .milliseconds(500) : .milliseconds(900),
                 isAwaited: { awaitsFirstFlower },
-                isCovered: { PaeoniaAppWindow.isCovered || callCenter?.isInCall == true },
+                isCovered: {
+                    PaeoniaAppWindow.isCovered || callCenter?.isInCall == true
+                        || callCenter?.isOverlayShowingCall == true
+                },
                 bloom: { actions.answeredFirstQuestionTogether(firstFlowerClosesFirstDay) }
             )
         }
