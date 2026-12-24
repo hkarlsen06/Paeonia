@@ -102,7 +102,10 @@ export const legalNo = {
       {
         heading: 'Trygghet og rapporter',
         paragraphs: [
-          'Hvis noe i forholdet føles utrygt, åpner du Deg-fanen, trykker Personvern og trygghet og velger Rapporter og forlat forholdet. Vi viser aldri rapporten til den andre, og vi går gjennom hver rapport innen tre virkedager. Du kan også skrive til support@paeonia.no. Er du i fare, ring 113 eller 112 først.',
+          'Er du i fare, ring politiet på 112 eller ambulanse på 113 først.',
+          'Har du det utrygt i forholdet, kan du snakke med noen før du endrer noe i appen. VO-linjen på 116 006 er gratis og åpen hele døgnet, og du trenger ikke si hva du heter. Er du i et annet land, viser findahelpline.com gratis hjelpetelefoner du kan ringe eller skrive til. En samtale blir liggende under Siste på telefonen, og denne siden i nettleserloggen, til du sletter dem. Hvis noen andre ser på telefonen din, kan du bruke en annen.',
+          'Når du forlater eller rapporterer partneren din, forsvinner chattene og alt annet dere har delt, for dere begge. Hvis du kan få bruk for noe senere, bør du ta vare på det først. Last ned dataene mine gir deg det du selv har lagt inn, men ikke det partneren din har skrevet. Ta skjermbilder av det. Paeonia sier ikke fra til partneren din om skjermbilder av en chat. Partneren får vite det hvis du tar skjermbilde av et bilde eller en video som bare kan ses én gang, eller mens partneren deler skjermen i en samtale.',
+          'For å rapportere partneren din åpner du Deg-fanen, trykker Personvern og trygghet og velger raden for å rapportere og forlate forholdet. Da avsluttes forholdet. Vi viser aldri rapporten til den andre, og vi går gjennom hver rapport innen tre virkedager. Du kan også skrive til support@paeonia.no.',
         ],
       },
       {

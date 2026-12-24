@@ -102,7 +102,10 @@ export const legalEn = {
       {
         heading: 'Safety and reports',
         paragraphs: [
-          'If something in your relationship feels unsafe, open the You tab, tap Privacy and safety, and tap Report and leave. We never show your report to the other person, and we review every report within three working days. You can also email support@paeonia.no. If you are in danger, call your local emergency number first.',
+          'If you are in danger, call your local emergency number first.',
+          'If something in your relationship feels unsafe, you can talk to someone before you change anything in the app. In Norway, VO-linjen on 116 006 is free and open day and night, and you don’t have to say your name. In other countries, findahelpline.com shows free help lines you can call or write to. A call stays in Recents on your phone, and this page in your browser’s history, until you delete them. If someone else looks at your phone, you can use another one.',
+          'When you leave or report your partner, your chats and everything else you share disappear for both of you. If you may need something later, save it first. Download my data gives you what you added, but not what your partner wrote. For that, take screenshots. Paeonia doesn’t tell your partner about screenshots of a chat. It does tell them if you take one of a view-once photo or video, or while they share their screen in a call.',
+          'To report your partner, open the You tab, tap Privacy and safety, and tap the row that says Report and leave. That ends the relationship. We never show your report to the other person, and we review every report within three working days. You can also email support@paeonia.no.',
         ],
       },
       {
