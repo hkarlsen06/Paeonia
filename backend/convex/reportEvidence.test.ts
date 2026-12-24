@@ -380,6 +380,18 @@ describe("an enrolled reporter", () => {
     expect((await stored(s.t)).snapshots).toEqual([]);
   });
 
+  test("someone who left can still report a message, but gets none of its sealed content", async () => {
+    const s = await setup();
+    const message = await sealedMessage(s);
+    const source = () => s.bob.as.query(api.reports.get_report_evidence_source, {
+      p_target_kind: "thread_message", p_target_id: message.id,
+    });
+    expect((await source())?.texts).toHaveLength(1);
+    await s.bob.as.mutation(api.relationship.leave_relationship, operation(2));
+    expect(await source()).toBeNull();
+    expect(await s.bob.as.mutation(api.reports.submit_leave_and_report, args(message.id, operation(3)))).toEqual(expect.any(String));
+  });
+
   test("cannot preview or upload for content they may not read", async () => {
     const s = await setup();
     const message = await sealedMessage(s);

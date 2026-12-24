@@ -2,6 +2,7 @@ import { readerQuery } from "./lib/protectedReader";
 import { v, type ObjectType } from "convex/values";
 import { mutation } from "./lib/functions";
 import { type MutationCtx, type QueryCtx } from "./_generated/server";
+import { canAccessCoupleContent } from "./lib/access";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { requireUserId } from "./lib/auth";
 import { runClientOperation } from "./lib/clientOperations";
@@ -221,7 +222,8 @@ const targetArgs = {
 
 /**
  * The sealed content of a target the reporter may report, for the evidence preview their phone
- * decrypts. Null when they cannot report it. Holds only what their normal reads already return.
+ * decrypts. Null when they cannot report it, or can no longer read the couple's content. Someone
+ * who has left can still report for 30 days, but gets no sealed content here.
  */
 export const get_report_evidence_source = readerQuery("reports:get_report_evidence_source", {
   args: targetArgs,
@@ -230,7 +232,8 @@ export const get_report_evidence_source = readerQuery("reports:get_report_eviden
     const targetKind = args.p_target_kind.trim().toLowerCase();
     const targetId = uuidArg(args.p_target_id);
     const target = await resolveContentReportTarget(ctx, userId, targetKind, targetId, optionalUuidArg(args.p_target_aux_id));
-    if (!target || target.reported_user_id === userId || !(await canReportRelationshipContent(ctx, target.couple_id, userId))) {
+    if (!target || target.reported_user_id === userId || !(await canReportRelationshipContent(ctx, target.couple_id, userId)) ||
+        !(await canAccessCoupleContent(ctx, userId, target.couple_id))) {
       return null;
     }
     return await reportEvidenceSource(ctx, target, targetId);
