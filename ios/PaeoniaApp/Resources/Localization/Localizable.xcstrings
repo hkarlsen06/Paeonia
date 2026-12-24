@@ -69328,6 +69328,24 @@
         }
       }
     },
+    "welcome.subscription" : {
+      "comment" : "Under the headline on the welcome screen, before sign-in and before anyone sets anything up. Two short sentences, one on each line, so at most about 38 characters each. No price and no free trial here: a partner with a code sees this screen too, and some people have used their trial.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One subscription covers both of you. You'll see the price before you pay."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett abonnement gjelder for dere begge. Du ser prisen før du betaler."
+          }
+        }
+      }
+    },
     "welcome.summary" : {
       "comment" : "Headline under the widget picture on the welcome screen, before sign-in. Says what the app does: a drawing you make shows up on your partner's Home Screen widget. \"Their\" means the partner's.",
       "extractionState" : "manual",

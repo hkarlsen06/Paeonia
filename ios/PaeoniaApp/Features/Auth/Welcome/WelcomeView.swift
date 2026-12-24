@@ -100,11 +100,14 @@ struct WelcomeView: View {
                 .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 300)
                 .launchEntrance(order: 1)
 
-            Text(.paywallOneSubscription)
+            // Before anyone sets anything up. No price, because a partner with a code stands here too.
+            Text(.welcomeSubscription)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                // One sentence on each line.
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 320)
                 .padding(.top, PaeoniaSpacing.space8)
                 .launchEntrance(order: 1)
         }
