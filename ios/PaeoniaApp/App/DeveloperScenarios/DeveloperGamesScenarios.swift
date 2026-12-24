@@ -81,7 +81,7 @@
           settings: mine,
           game: Fixture.game(state: .choosingWord, turn: Fixture.partner, roundID: nil)
         )
-      case .drawDrawing, .drawDrawingPartnerGuessing, .drawSavedOffline:
+      case .drawDrawing, .drawDrawingPartnerGuessing, .drawSavedOffline, .drawSendFailed:
         return Fixture.state(
           settings: mine,
           game: Fixture.game(state: .drawing, turn: Fixture.partner),
@@ -269,7 +269,7 @@
         showPartnerGuessScreen(
           in: live, letters: ["U", "M", nil, nil, nil, "L", nil, nil], hintedIndexes: [5], after: .seconds(4)
         )
-      case .drawDrawing, .drawSavedOffline:
+      case .drawDrawing, .drawSavedOffline, .drawSendFailed:
         connection.partnerRole = .watching
         connection.onStart = { simulatePartner(on: $0, role: .watching, canvas: nil) }
       case .drawWaitingForWord:

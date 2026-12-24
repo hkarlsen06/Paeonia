@@ -34,9 +34,9 @@
       }
     }
 
-    /// Puts the scenario's unsent move in the queue before the screen reads it.
+    /// Puts the scenario's unsent move in the queue, with one failed try, before the screen reads it.
     private func seed() async {
-      guard scenario == .drawSavedOffline else { return }
+      guard scenario == .drawSavedOffline || scenario == .drawSendFailed else { return }
       let drawing = DeveloperGamesFixture.umbrella()
       let payload = GameSubmitDrawingPayload(
         gameID: DeveloperGamesFixture.gameID,
@@ -47,14 +47,20 @@
         finalizeOperation: SyncClientOperation(clientID: UUID(), clientSequence: 2)
       )
       guard let data = try? JSONEncoder().encode(payload) else { return }
-      try? await viewModel.dependencies.pendingOperationStore.enqueue(
+      let store = viewModel.dependencies.pendingOperationStore
+      let operation = SyncClientOperation(clientID: UUID(), clientSequence: 3)
+      try? await store.enqueue(
         PendingSyncOperationRequest(
           ownerUserID: DeveloperGamesFixture.me,
-          operation: SyncClientOperation(clientID: UUID(), clientSequence: 3),
+          operation: operation,
           operationKind: .submitGameDrawing,
           idempotencyScope: "game-drawing:developer",
           requestData: data
         )
+      )
+      let failure = URLError(scenario == .drawSavedOffline ? .notConnectedToInternet : .timedOut)
+      try? await store.markRetryableFailure(
+        clientOperationID: operation.id, failure: PendingSyncFailure(failure), nextRetryAt: nil, at: Date()
       )
     }
   }

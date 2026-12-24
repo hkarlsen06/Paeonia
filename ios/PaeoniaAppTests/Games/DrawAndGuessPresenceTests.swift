@@ -120,25 +120,26 @@ struct DrawAndGuessPresenceTests {
         #expect(DrawAndGuessSentStatus.make(partner: .away, guesserFirstSeenAt: seen) == .seen)
         #expect(DrawAndGuessSentStatus.make(partner: .result, guesserFirstSeenAt: seen) == .seen)
         #expect(DrawAndGuessSentStatus.make(partner: .away, guesserFirstSeenAt: nil) == .notSeen)
-        // A drawing still on this phone has not reached the partner, whatever their phone says.
-        let queued = DrawAndGuessSentStatus.make(partner: .watching, guesserFirstSeenAt: nil, isWaitingToSend: true)
-        #expect(queued == .notSeen)
-        // A first look on the server or live watching wins over the drawing still being on this phone.
-        let watchedLive = DrawAndGuessSentStatus.make(
-            partner: .watching,
-            guesserFirstSeenAt: nil,
-            isPartnerWatchingLive: true,
-            isWaitingToSend: true
-        )
-        #expect(watchedLive == .looking)
-        let status = { (partner: DrawAndGuessPartnerPresence) in
-            DrawAndGuessSentStatus.make(partner: partner, guesserFirstSeenAt: seen, isWaitingToSend: true)
-        }
-        #expect(status(.watching) == .looking)
-        #expect(status(.away) == .seen)
         // Still on the last result, or just in the game: the drawing has not been seen.
         #expect(DrawAndGuessSentStatus.make(partner: .result, guesserFirstSeenAt: nil) == .notSeen)
         #expect(DrawAndGuessSentStatus.make(partner: .here, guesserFirstSeenAt: nil) == .notSeen)
+    }
+
+    @Test func aDrawingStillOnThisPhoneIsNeverCalledSeen() {
+        let seen = Date(timeIntervalSince1970: 1)
+        let status = { (partner: DrawAndGuessPartnerPresence, seenAt: Date?, isWatchingLive: Bool) in
+            DrawAndGuessSentStatus.make(
+                partner: partner, guesserFirstSeenAt: seenAt,
+                isPartnerWatchingLive: isWatchingLive, isWaitingToSend: true
+            )
+        }
+        // Without a look at the strokes, "watching" on the partner's phone is about something else.
+        #expect(status(.watching, nil, false) == .notSent)
+        // The partner follows the strokes live, before the finished drawing leaves this phone.
+        #expect(status(.watching, nil, true) == .looking)
+        #expect(status(.watching, seen, false) == .looking)
+        // They saw some of it live and left. The finished drawing is still here.
+        #expect(status(.away, seen, false) == .notSent)
     }
 
     @Test func theDrawerKnowsThePartnerWatchesLiveOnlyAfterSendingThemTheWholeCanvas() {

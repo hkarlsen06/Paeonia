@@ -28033,6 +28033,24 @@
         }
       }
     },
+    "games.drawAndGuess.result.notSent" : {
+      "comment" : "Drawer's status when the finished drawing is still on this phone, for example without a connection. The phone sends it by itself later.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke sendt ennå"
+          }
+        }
+      }
+    },
     "games.drawAndGuess.result.seen" : {
       "comment" : "Line on the drawer's result screen after the partner saw the drawing and left",
       "extractionState" : "manual",
@@ -28047,6 +28065,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ har sett den"
+          }
+        }
+      }
+    },
+    "games.drawAndGuess.result.sending" : {
+      "comment" : "Drawer's status in the moment before the finished drawing reaches the server. It turns into 'Sent to %@' (games.drawAndGuess.result.sent). %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending to %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sender til %@"
           }
         }
       }

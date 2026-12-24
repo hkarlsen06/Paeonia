@@ -85,33 +85,49 @@ nonisolated enum DrawAndGuessSentStatus: Equatable, Sendable {
     /// The partner saw the drawing and has left the guess screen.
     case seen
     case notSeen
+    /// The finished drawing is still on this phone. A partner who saw some of it live and
+    /// left does not have it either.
+    case notSent
 
-    /// Whether the partner has the drawing is separate from whether it has left
-    /// this phone. A first look on the server or live watching shows they have it.
-    ///
     /// - Parameters:
     ///   - guesserFirstSeenAt: The server's record of the partner's first look.
     ///   - isPartnerWatchingLive: The partner has this phone's whole canvas through the live room.
-    ///   - isWaitingToSend: The drawing is still on this phone, so without a first look
-    ///     or live watching the partner can't have it.
+    ///   - isWaitingToSend: The drawing is still on this phone, so the partner is looking at
+    ///     it only while they follow the strokes live.
     static func make(
         partner: DrawAndGuessPartnerPresence,
         guesserFirstSeenAt: Date?,
         isPartnerWatchingLive: Bool = false,
         isWaitingToSend: Bool = false
     ) -> DrawAndGuessSentStatus {
-        let partnerHasIt = guesserFirstSeenAt != nil || isPartnerWatchingLive || !isWaitingToSend
-        if partner == .watching, partnerHasIt {
+        let partnerSeesIt = guesserFirstSeenAt != nil || isPartnerWatchingLive || !isWaitingToSend
+        if partner == .watching, partnerSeesIt {
             return .looking
+        }
+        if isWaitingToSend {
+            return .notSent
         }
         return guesserFirstSeenAt == nil ? .notSeen : .seen
     }
 
-    func line(partnerName: String) -> LocalizedStringResource {
+    /// The line under the title, or nil when the title says it all.
+    func line(partnerName: String) -> LocalizedStringResource? {
         switch self {
         case .looking: .gamesDrawAndGuessResultLooking(partnerName)
         case .seen: .gamesDrawAndGuessResultSeen(partnerName)
         case .notSeen: .gamesDrawAndGuessResultNotSeen(partnerName)
+        case .notSent: nil
+        }
+    }
+}
+
+nonisolated extension GameSendState {
+    /// The drawer's title over the finished drawing.
+    func drawingTitle(partnerName: String) -> LocalizedStringResource {
+        switch self {
+        case .nothingWaiting: .gamesDrawAndGuessResultSent(partnerName)
+        case .sending: .gamesDrawAndGuessResultSending(partnerName)
+        case .heldOnPhone, .failing: .gamesDrawAndGuessResultNotSent
         }
     }
 }

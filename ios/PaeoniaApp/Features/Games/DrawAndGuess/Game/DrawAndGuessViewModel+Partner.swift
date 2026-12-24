@@ -135,13 +135,23 @@ extension DrawAndGuessViewModel {
         ))
     }
 
+    /// Whether the shown round's finished drawing still waits on this phone. Once the server has
+    /// it, a write whose answer got lost no longer counts. After "Keep drawing" the server's copy
+    /// is the old one.
+    var drawingSendState: GameSendState {
+        guard let round, pending.drawings.contains(where: { $0.roundID == round.id }),
+              round.drawingMediaAssetID == nil || pending.hasReopen(roundID: round.id)
+        else { return .nothingWaiting }
+        return sendState
+    }
+
     /// What the drawer's result screen says about the sent drawing.
     var sentStatus: DrawAndGuessSentStatus {
         .make(
             partner: partnerPresence,
             guesserFirstSeenAt: round?.guesserFirstSeenAt,
             isPartnerWatchingLive: live?.hasSentCanvasToPartner == true,
-            isWaitingToSend: sendState.isWaiting
+            isWaitingToSend: drawingSendState.isWaiting
         )
     }
 

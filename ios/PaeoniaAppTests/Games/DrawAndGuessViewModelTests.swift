@@ -110,6 +110,44 @@ struct DrawAndGuessViewModelTests {
         #expect(viewModel.round?.isDrawingSent == true)
     }
 
+    @Test func theDrawerIsToldTheDrawingIsSentOnlyOnceTheServerHasIt() async throws {
+        let env = environment(yourTurn)
+        let viewModel = env.viewModel()
+        await viewModel.reload()
+        await viewModel.chooseWord(try #require(viewModel.choices.first))
+        viewModel.board.canvasDidLayout(side: 320)
+        viewModel.board.replace(with: GameFixture.umbrella())
+        await viewModel.finishDrawing()
+
+        #expect(viewModel.phase == .waitingForGuess)
+        #expect(viewModel.drawingSendState == .sending)
+        #expect(viewModel.sentStatus == .notSent)
+
+        // The try finds no connection, so the drawing stays on the phone.
+        let drawing = try #require(await env.queued(.submitGameDrawing).first)
+        try await env.pending.markRetryableFailure(
+            clientOperationID: drawing.operation.id,
+            failure: PendingSyncFailure(URLError(.notConnectedToInternet)), nextRetryAt: nil, at: GameFixture.now
+        )
+        await viewModel.reload()
+        #expect(viewModel.drawingSendState == .heldOnPhone)
+        #expect(viewModel.sentStatus == .notSent)
+
+        // The server has the drawing. Its answer to this phone got lost, so the write still waits.
+        let roundID = try #require(viewModel.round?.id)
+        await env.cache.saveState(
+            GameFixture.state(
+                settings: GameFixture.settings(),
+                game: GameFixture.game(state: .guessing, turn: GameFixture.partner, roundID: roundID),
+                round: GameFixture.round(id: roundID, state: .guessing, drawer: GameFixture.me, hasDrawing: true)
+            ),
+            ownerUserID: GameFixture.me
+        )
+        await viewModel.reload()
+        #expect(viewModel.drawingSendState == .nothingWaiting)
+        #expect(viewModel.sentStatus == .notSeen)
+    }
+
     @Test func aDraftSurvivesAndIsRestoredWhenTheRoundOpensAgain() async throws {
         let state = GameFixture.state(
             settings: GameFixture.settings(),

@@ -5,7 +5,7 @@
   /// Our drawings in `DeveloperGamesHistoryScenarioView`.
   nonisolated extension DeveloperScenario {
     static let drawAndGuess: [DeveloperScenario] = [
-      drawChooseWord, drawWaitingForWord, drawDrawing, drawDrawingPartnerGuessing, drawSavedOffline,
+      drawChooseWord, drawWaitingForWord, drawDrawing, drawDrawingPartnerGuessing, drawSavedOffline, drawSendFailed,
       drawWaitingForGuess, drawWatchingHints, drawWaitingForDrawing, drawWatchingLive, drawGuessingReplay,
       drawGuessingLongWord, drawRevealSolved, drawRevealBonuses, drawRevealMissed, drawRevealAsDrawer,
       drawRevealPartnerDrawing, drawRevealLoading, drawHistory, drawHistoryEmpty,
@@ -27,6 +27,10 @@
     static let drawSavedOffline = drawRound(
       "draw-saved-offline", "Draw & Guess · drawing sent offline",
       "A queued drawing sends when the connection returns"
+    )
+    static let drawSendFailed = drawRound(
+      "draw-send-failed", "Draw & Guess · drawing could not be sent",
+      "The phone is online and the drawing did not get through: Try again"
     )
     static let drawWaitingForGuess = drawRound(
       "draw-waiting-for-guess", "Draw & Guess · partner is guessing", "The sent drawing and Robin's wrong guesses"

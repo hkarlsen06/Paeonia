@@ -66,6 +66,7 @@ struct DrawAndGuessDrawerResultView: View {
             footer
         } bottom: {
             keepDrawingButton
+            retrySendButton
             if isRevealed {
                 DrawAndGuessContinueButton(
                     viewModel: viewModel, timeline: timeline, title: .gamesDrawAndGuessHandoffContinue,
@@ -74,6 +75,7 @@ struct DrawAndGuessDrawerResultView: View {
             }
         }
         .animation(PaeoniaMotion.stateChange, value: viewModel.isPartnerChoosingNextWord)
+        .animation(PaeoniaMotion.stateChange, value: viewModel.drawingSendState)
         .simultaneousGesture(TapGesture().onEnded { finishNow() })
         .favoriteToolbarItem(
             viewModel.round.map { .gameRound($0.id) },
@@ -155,28 +157,62 @@ extension DrawAndGuessDrawerResultView {
         }
     }
 
+    /// The drawing could not be sent on what may be a working connection.
+    @ViewBuilder
+    private var retrySendButton: some View {
+        if !isRevealed, viewModel.drawingSendState.isFailing {
+            Button {
+                Task { await viewModel.retrySending() }
+            } label: {
+                Text(.commonTryAgain)
+            }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
+            .transition(.opacity)
+            .accessibilityIdentifier("draw.retrySend")
+        }
+    }
+
     // MARK: Status
 
     private var statusRow: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             GameAvatar(player: viewModel.partner, isMe: false, size: 40)
                 .accessibilityValue(Text(viewModel.partnerPresence.isHere ? .gamesPresenceHere : .gamesPresenceAway))
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Text(.gamesDrawAndGuessResultSent(viewModel.partnerName))
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                // The word's slots below say the partner is guessing.
-                if partnerGuess == nil {
-                    Text(viewModel.sentStatus.line(partnerName: viewModel.partnerName))
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
+            if partnerGuess == nil {
+                ZStack(alignment: .leading) {
+                    // Keeps the row's height without a line, so the drawing below stays the
+                    // same size when the drawing is sent.
+                    statusText(line: .gamesDrawAndGuessResultNotSeen(viewModel.partnerName)).hidden()
+                    statusText(line: statusLine)
                 }
+            } else {
+                // The word's slots below say the partner is guessing.
+                statusText(line: nil)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, PaeoniaSpacing.space8)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("draw.result.status")
+    }
+
+    private var statusLine: LocalizedStringResource? {
+        viewModel.drawingSendState.isFailing
+            ? .gamesWaitingToSyncFailedMessage
+            : viewModel.sentStatus.line(partnerName: viewModel.partnerName)
+    }
+
+    private func statusText(line: LocalizedStringResource?) -> some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(viewModel.drawingSendState.drawingTitle(partnerName: viewModel.partnerName))
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(.paeoniaTextPrimary)
+            if let line {
+                Text(line)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+        }
     }
 
     // MARK: Footer
@@ -225,11 +261,15 @@ extension DrawAndGuessDrawerResultView {
                 bloomSeed: viewModel.round?.id.uuidString ?? ""
             )
         } else if !isRevealed {
+            // The partner can't guess a drawing that is still on this phone. The line keeps its room.
+            let isHidden = viewModel.sentStatus == .notSent
             Text(.gamesDrawAndGuessResultNoTries(viewModel.partnerName))
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+                .opacity(isHidden ? 0 : 1)
+                .accessibilityHidden(isHidden)
         }
     }
 
