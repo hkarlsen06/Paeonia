@@ -6,6 +6,7 @@ import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import {
+  countGuesses,
   drawTopicChoices,
   getCoupleGame,
   isGuessed,
@@ -16,7 +17,6 @@ import {
   RESULT_PUSH_DELAY_MS,
   SEALED_SPOT_BYTES,
   SEALED_TOPIC_BYTES,
-  SPOT_ON_DISTANCE,
   spotTableDistance,
   validSpotTable,
   type ConsensioGame,
@@ -29,6 +29,7 @@ import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail, uniqueViolation } from "./lib/errors";
 import { dataEpoch, enqueueGamePush, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
+import { ROUNDS_COUNTED_PER_WRITE } from "./lib/roundTotals";
 import { applyCoupleActivity } from "./lib/streaks";
 import { addMs, nowIso } from "./lib/time";
 
@@ -137,8 +138,6 @@ export const get_consensio = readerQuery("consensio:get_consensio", {
  * Result: `{ rounds, next_before_round_number, records }`. `records` is `{ shared_points, mine,
  * partner }`, each `{ guesses, spot_ons, average_distance }` for that partner as the guesser, with
  * the average rounded to a whole number and null before their first guess.
- * ponytail: the records read every round of the couple. A couple plays a few rounds a day, so a year
- * is about a thousand small rows. Keep running totals on the game row if this gets slow.
  */
 export const get_consensio_history = readerQuery("consensio:get_consensio_history", {
   args: { p_before_round_number: v.optional(v.union(v.null(), v.number())), p_limit: v.number() },
@@ -160,22 +159,17 @@ export async function readConsensioHistory(
     const none = { guesses: 0, spot_ons: 0, average_distance: null };
     return { rounds: [], next_before_round_number: null, records: { shared_points: 0, mine: none, partner: none } };
   }
-  const all = await ctx.db
+  const page = await ctx.db
     .query("consensio_rounds")
-    .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id))
+    .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id).lt("round_number", before))
     .order("desc")
-    .collect();
-  const guessed = all.filter(round => !round.retired_at && isGuessed(round));
-  const page = guessed.filter((round) => round.round_number < before);
+    .filter((q) => q.and(q.eq(q.field("retired_at"), undefined), q.neq(q.field("guessed_at"), undefined)))
+    .take(limit + 1);
 
+  const totals = await countGuesses(ctx, game);
   const records = (guesserId: string) => {
-    const mine = guessed.filter((round) => round.guesser_user_id === guesserId);
-    const total = mine.reduce((sum, round) => sum + (round.distance ?? 0), 0);
-    return {
-      guesses: mine.length,
-      spot_ons: mine.filter((round) => (round.distance ?? Infinity) <= SPOT_ON_DISTANCE).length,
-      average_distance: mine.length > 0 ? Math.round(total / mine.length) : null,
-    };
+    const { guesses, spot_ons, distance } = totals.by_user[guesserId] ?? { guesses: 0, spot_ons: 0, distance: 0 };
+    return { guesses, spot_ons, average_distance: guesses > 0 ? Math.round(distance / guesses) : null };
   };
   const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id ?? "";
   const rounds = page.slice(0, limit).map((round) => roundJson(round, userId));
@@ -441,6 +435,7 @@ export const guess_consensio_spot = readerMutation("consensio:guess_consensio_sp
         await ctx.db.patch(round._id, withUpdatedAt(patch));
         await patchGame(ctx, game, {
           shared_points: game.shared_points + patch.points,
+          round_totals: await countGuesses(ctx, game, ROUNDS_COUNTED_PER_WRITE),
           turn_started_at: now,
           turn_reminder_sent_at: undefined,
         });

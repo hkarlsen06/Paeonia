@@ -11,10 +11,10 @@ import { getByUuid } from "./lib/db";
 import {
   ANSWER_TAG,
   beginTurn,
+  countSolves,
   FIRST_TRY_BONUS_POINTS,
   gameJson,
   getGame,
-  getMovesByCouple,
   getMovesByGame,
   guessTextJson,
   isPersonalBest,
@@ -761,11 +761,11 @@ async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
 }
 
 /**
- * Each partner's numbers, the caller first. It scans the couple's rounds, which is fine for one
- * couple. `solves` counts rounds they solved as the guesser. `first_try_solves` counts the solves
- * that earned the first-try bonus. `average_solve_ms` covers hint-free solves of 10 minutes or
- * less, and `fastest_solve_ms` with `fastest_solve_word` covers every hint-free solve. Both are
- * null with none. `drawings_solved` counts rounds they drew that the partner solved.
+ * Each partner's numbers, the caller first. `solves` counts rounds they solved as the guesser.
+ * `first_try_solves` counts the solves that earned the first-try bonus. `average_solve_ms` covers
+ * hint-free solves of 10 minutes or less, and `fastest_solve_ms` with `fastest_solve_word` covers
+ * every hint-free solve. Both are null with none. `drawings_solved` counts rounds they drew that
+ * the partner solved.
  *
  * Result: `{ partners: [{ user_id, solves, first_try_solves, average_solve_ms, fastest_solve_ms,
  * fastest_solve_word, drawings_solved }] }`.
@@ -777,7 +777,8 @@ export const get_draw_and_guess_records = readerQuery("drawAndGuess:get_draw_and
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const members = await listActiveMembers(ctx, coupleId);
     const ids = [userId, ...members.map((member) => member.user_id).filter((id) => id !== userId)];
-    const moves = await getMovesByCouple(ctx, coupleId);
-    return { partners: ids.map((id) => playerRecords(moves, id)) };
+    const game = await getGame(ctx, coupleId, "draw_and_guess");
+    const totals = game && await countSolves(ctx, game);
+    return { partners: await Promise.all(ids.map((id) => playerRecords(ctx, coupleId, totals, id))) };
   },
 });

@@ -622,13 +622,16 @@
         "metadata": ["round_id", "game_id", "couple_id", "user_id", "locked_at", "reveal_seen_at?", "word_revision?"]
       },
       "games": {
-        "export": "shared hide:word_histories",
+        "export": "shared hide:round_totals,word_histories",
         "personal": ["word_histories?{}.sealed"],
         "metadata": [
           "id", "couple_id", "kind:literal", "state:literal", "turn_user_id", "turn_number:number",
           "current_round_id?", "shared_points:number", "points_by_user{}:number", "turn_started_at",
           "turn_reminder_sent_at?", "version:number", "created_by_user_id", "created_at", "updated_at",
-          "word_histories?{}.revision"
+          "word_histories?{}.revision", "round_totals?.counted_through:number",
+          "round_totals?.by_user{}.solves:number", "round_totals?.by_user{}.first_try_solves:number",
+          "round_totals?.by_user{}.average_solves:number", "round_totals?.by_user{}.average_solves_ms:number",
+          "round_totals?.by_user{}.drawings_solved:number"
         ]
       },
       "game_moves": {
@@ -755,12 +758,14 @@
         ]
       },
       "consensio_games": {
-        "export": "shared select",
+        "export": "shared select hide:round_totals",
         "gated": ["choices[].topic_id", "choices[].subject", "choices[].left_end", "choices[].right_end"],
+        "derived": ["round_totals?.by_user{}.distance:number"],
         "metadata": [
           "id", "couple_id", "turn_user_id", "turn_started_at", "turn_reminder_sent_at?", "choices[].language:literal",
           "shared_points:number", "round_count:number", "version:number", "created_by_user_id", "created_at",
-          "updated_at"
+          "updated_at", "round_totals?.counted_through:number", "round_totals?.by_user{}.guesses:number",
+          "round_totals?.by_user{}.spot_ons:number"
         ]
       },
       "consensio_rounds": {

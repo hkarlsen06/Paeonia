@@ -1,5 +1,5 @@
 import { defineTable } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import enTopics from "../../games/consensio/en.json";
 import nbTopics from "../../games/consensio/nb.json";
 import type { Doc } from "../_generated/dataModel";
@@ -10,6 +10,7 @@ import type { GameBackend } from "./gameRegistry";
 import type { GameLanguage } from "./gameWords";
 import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS, type GamePushKind, type GameWait } from "./games";
 import { isGamePresent } from "./presence";
+import { countRounds, roundTotals, type RoundTotals } from "./roundTotals";
 import { addMs, nowIso } from "./time";
 import { gameLanguage } from "./validators";
 
@@ -38,6 +39,9 @@ const topicChoice = v.object({
   right_end: v.string(),
 });
 
+/** What one partner's guesses add up to. `distance` is the sum over them. */
+const guessCounts = v.object({ guesses: v.number(), spot_ons: v.number(), distance: v.number() });
+
 /** Spread into `defineSchema` in schema.ts. */
 export const consensioTables = {
   // FK: couple_id -> couples cascade. couple_id is unique. The game never ends.
@@ -52,6 +56,8 @@ export const consensioTables = {
     choices: v.array(topicChoice),
     shared_points: v.number(),
     round_count: v.number(),
+    /** By guesser. See lib/roundTotals.ts. */
+    round_totals: roundTotals(guessCounts),
     /** Goes up with every change to the game or its rounds, seen marks included. The phone never takes an older one. */
     version: v.number(),
     created_by_user_id: v.string(),
@@ -214,6 +220,26 @@ export async function newestRounds(ctx: ReaderCtx, gameId: string, count: number
     .order("desc")
     .filter(q => q.eq(q.field("retired_at"), undefined))
     .take(count);
+}
+
+/** What each partner's guesses add up to, by user id. Pass `limit` for totals to store. */
+export async function countGuesses(
+  ctx: ReaderCtx, game: ConsensioGame, limit?: number,
+): Promise<RoundTotals<Infer<typeof guessCounts>>> {
+  return await countRounds(game.round_totals, {
+    after: (number) => ctx.db
+      .query("consensio_rounds")
+      .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id).gt("round_number", number)),
+    isFinished: (round) => round.retired_at !== undefined || isGuessed(round),
+    add: (round, countsOf) => {
+      if (round.retired_at !== undefined) return;
+      const counts = countsOf(round.guesser_user_id);
+      counts.guesses += 1;
+      counts.distance += round.distance ?? 0;
+      if ((round.distance ?? Infinity) <= SPOT_ON_DISTANCE) counts.spot_ons += 1;
+    },
+    zero: { guesses: 0, spot_ons: 0, distance: 0 },
+  }, limit);
 }
 
 /** Patches a game and bumps its version. */

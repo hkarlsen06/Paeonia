@@ -5,6 +5,7 @@ import { getByUuid } from "./db";
 import type { GameBackend } from "./gameRegistry";
 import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
 import { gameDrawingDescription } from "./gameDrawingDescriptions";
+import { countRounds, ROUNDS_COUNTED_PER_WRITE, type RoundTotals } from "./roundTotals";
 import { addMs, nowIso } from "./time";
 
 // Draw & Guess: its tables (games, game_moves, game_guesses),
@@ -69,14 +70,6 @@ export async function getMovesByGame(ctx: ReaderCtx, gameId: string, take: numbe
  */
 export const MAX_ATTEMPTS = 200;
 
-/** Every move of a couple, oldest first by index order. Fine at this scale: one couple plays a few rounds a day. */
-export async function getMovesByCouple(ctx: ReaderCtx, coupleId: string): Promise<GameMove[]> {
-  return await ctx.db
-    .query("game_moves")
-    .withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId))
-    .collect();
-}
-
 /** Every attempt of a round, oldest first. A round holds at most `MAX_ATTEMPTS`. */
 export async function listGuesses(ctx: ReaderCtx, moveId: string): Promise<Doc<"game_guesses">[]> {
   return await ctx.db
@@ -101,7 +94,7 @@ export async function patchMove(ctx: WriterCtx, move: GameMove, patch: Partial<O
   return (await ctx.db.get(move._id))!;
 }
 
-/** Starts a turn for `drawerUserId` with a fresh reminder clock. The phone deals the word choices. */
+/** Starts a turn for `drawerUserId` with a fresh reminder clock, and counts the round that ended. The phone deals the word choices. */
 export async function beginTurn(
   ctx: WriterCtx,
   game: Game,
@@ -115,6 +108,7 @@ export async function beginTurn(
     turn_number: game.turn_number + 1,
     turn_started_at: nowIso(),
     turn_reminder_sent_at: undefined,
+    round_totals: await countSolves(ctx, game, ROUNDS_COUNTED_PER_WRITE),
   });
 }
 
@@ -137,31 +131,60 @@ export function scoreSolve(
   return { speedBonus: speedBonusForSolveMs(solveMs), solveMs };
 }
 
+/** The guesser's fastest solve without hints, the oldest one on a tie. */
+async function fastestSolve(ctx: ReaderCtx, coupleId: string, guesserId: string): Promise<GameMove | null> {
+  // Older solves can omit hints_used. In each range skip untimed solves
+  // and read only the fastest, including a time of zero.
+  const [old, recent] = await Promise.all([undefined, 0].map(hints => ctx.db.query("game_moves")
+    .withIndex("by_couple_state_guesser_hints_time", q => q.eq("couple_id", coupleId).eq("state", "solved")
+      .eq("guesser_user_id", guesserId).eq("hints_used", hints).gt("solve_ms", undefined))
+    .first()));
+  if (!old || !recent) return old ?? recent;
+  return (old.solve_ms! - recent.solve_ms! || old._creationTime - recent._creationTime) < 0 ? old : recent;
+}
+
 /** Whether a solve with no hints beat every earlier hint-free solve by the same guesser. Needs at least one earlier one. */
 export async function isPersonalBest(
   ctx: ReaderCtx, coupleId: string, guesserId: string, solveMs: number,
 ): Promise<boolean> {
-  // Older solves can omit hints_used. In each range skip untimed solves
-  // and read only the fastest, including a time of zero.
-  const fastest = await Promise.all([undefined, 0].map(hints => ctx.db.query("game_moves")
-    .withIndex("by_couple_state_guesser_hints_time", q => q.eq("couple_id", coupleId).eq("state", "solved")
-      .eq("guesser_user_id", guesserId).eq("hints_used", hints).gt("solve_ms", undefined))
-    .first()));
-  const times = fastest.flatMap(move => move?.solve_ms === undefined ? [] : [move.solve_ms]);
-  return times.length > 0 && solveMs < Math.min(...times);
+  const fastest = await fastestSolve(ctx, coupleId, guesserId);
+  return fastest !== null && solveMs < fastest.solve_ms!;
+}
+
+type SolveCounts = NonNullable<Game["round_totals"]>["by_user"][string];
+const NO_SOLVES: SolveCounts = { solves: 0, first_try_solves: 0, average_solves: 0, average_solves_ms: 0, drawings_solved: 0 };
+
+/** What each player's solved rounds add up to, by user id. Pass `limit` for totals to store. */
+export async function countSolves(ctx: ReaderCtx, game: Game, limit?: number): Promise<RoundTotals<SolveCounts>> {
+  return await countRounds(game.round_totals, {
+    after: (number) => ctx.db
+      .query("game_moves")
+      .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id).gt("round_number", number)),
+    isFinished: (move) => move.state === "solved" || move.state === "missed",
+    add: (move, countsOf) => {
+      if (move.state !== "solved") return;
+      countsOf(move.drawer_user_id).drawings_solved += 1;
+      const counts = countsOf(move.guesser_user_id);
+      counts.solves += 1;
+      if ((move.first_try_bonus ?? 0) > 0) counts.first_try_solves += 1;
+      if ((move.hints_used ?? 0) === 0 && move.solve_ms !== undefined && move.solve_ms <= AVERAGE_SOLVE_MAX_MS) {
+        counts.average_solves += 1;
+        counts.average_solves_ms += move.solve_ms;
+      }
+    },
+    zero: NO_SOLVES,
+  }, limit);
 }
 
 /** One player's numbers across the couple's rounds. See `get_draw_and_guess_records`. */
-export function playerRecords(moves: GameMove[], userId: string) {
-  const solves = moves.filter((move) => move.guesser_user_id === userId && move.state === "solved");
-  const timed = solves.filter((move) => (move.hints_used ?? 0) === 0 && move.solve_ms !== undefined);
-  const average = timed.filter((move) => move.solve_ms! <= AVERAGE_SOLVE_MAX_MS);
-  const fastest = timed.reduce<GameMove | null>((best, move) => (best === null || move.solve_ms! < best.solve_ms! ? move : best), null);
+export async function playerRecords(ctx: ReaderCtx, coupleId: string, totals: RoundTotals<SolveCounts> | null, userId: string) {
+  const counts = totals?.by_user[userId] ?? NO_SOLVES;
+  const fastest = await fastestSolve(ctx, coupleId, userId);
   return {
     user_id: userId,
-    solves: solves.length,
-    first_try_solves: solves.filter((move) => (move.first_try_bonus ?? 0) > 0).length,
-    average_solve_ms: average.length === 0 ? null : Math.round(average.reduce((sum, move) => sum + move.solve_ms!, 0) / average.length),
+    solves: counts.solves,
+    first_try_solves: counts.first_try_solves,
+    average_solve_ms: counts.average_solves === 0 ? null : Math.round(counts.average_solves_ms / counts.average_solves),
     fastest_solve_ms: fastest?.solve_ms ?? null,
     fastest_solve_word: null,
     // The sealed word of that round, for the phone to open.
@@ -172,7 +195,7 @@ export function playerRecords(moves: GameMove[], userId: string) {
             round_id: fastest.id, drawer_user_id: fastest.drawer_user_id, sealed_word: fastest.sealed_word,
           },
         }),
-    drawings_solved: moves.filter((move) => move.drawer_user_id === userId && move.state === "solved").length,
+    drawings_solved: counts.drawings_solved,
   };
 }
 

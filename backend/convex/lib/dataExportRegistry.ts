@@ -772,7 +772,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   games: shared("by_couple_id_kind", {
     group: "games",
     about: { en: "Your Draw & Guess game: whose turn it is and the score.", nb: "Tegn og gjett-spillet deres: hvem sin tur det er og stillingen." },
-    hide: ["word_histories"],
+    hide: ["word_histories", "round_totals"],
   }),
   game_moves: shared("by_couple_id", {
     group: "games",
@@ -827,6 +827,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     group: "games",
     about: { en: "Your Consensio game: whose turn it is and the score.", nb: "Consensio-spillet deres: hvem sin tur det er og stillingen." },
     select: consensioGame,
+    hide: ["round_totals"],
   }),
   consensio_rounds: shared("by_couple_id", {
     group: "games",

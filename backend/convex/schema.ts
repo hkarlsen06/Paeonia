@@ -37,6 +37,7 @@ import { piccanteTables } from "./lib/piccante";
 import { consensioTables } from "./lib/consensio";
 import { guessMySpotTables } from "./lib/guessMySpot";
 import { mindMeldTables } from "./lib/mindMeld";
+import { roundTotals } from "./lib/roundTotals";
 import { LETTER_DELIVERY_KINDS, LETTER_STATES } from "./lib/letters";
 
 // Conventions:
@@ -2212,6 +2213,14 @@ export default defineSchema({
     // Always kept: the shared total (word points) and each partner's own total (word points plus the speed bonus).
     shared_points: v.number(),
     points_by_user: v.record(v.string(), v.number()),
+    // See lib/roundTotals.ts. The average covers the solves of `average_solves`, which took `average_solves_ms` together.
+    round_totals: roundTotals(v.object({
+      solves: v.number(),
+      first_try_solves: v.number(),
+      average_solves: v.number(),
+      average_solves_ms: v.number(),
+      drawings_solved: v.number(),
+    })),
     turn_started_at: ts,
     turn_reminder_sent_at: optTs,
     version: v.number(),
