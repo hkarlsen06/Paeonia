@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct EncryptionTrustTests {
     @Test func cloudSecretUnlocksOnlyItsAuthenticatedAccountBackup() throws {

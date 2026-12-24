@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// A verified pair like `EncryptionFixture.makePair()`, with the sessions kept so a test
 /// can unlock a reader again or give it fewer keys.

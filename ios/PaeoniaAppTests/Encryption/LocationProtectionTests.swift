@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 nonisolated struct LocationProtectionTests {
     private typealias Row = [String: Any]

@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 @Suite("PerfBench Wave 1: Concurrency, Crypto & Sync")
 struct Wave1ConcurrencyCryptoBenchmarks {

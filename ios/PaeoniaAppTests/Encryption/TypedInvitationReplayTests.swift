@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Packets the service saved from elsewhere, reflected or rewound. None of
 /// them verifies, and none draws a second answer from an honest phone.

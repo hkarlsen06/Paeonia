@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Alice writes through `MemoryProtection.protect`, the test plays the server by copying the
 /// arguments into the row shape the backend returns, and Bob reads through `reveal`.

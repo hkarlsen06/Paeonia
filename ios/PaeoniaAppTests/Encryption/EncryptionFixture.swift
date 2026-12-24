@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 nonisolated enum EncryptionFixture {
     struct Member {

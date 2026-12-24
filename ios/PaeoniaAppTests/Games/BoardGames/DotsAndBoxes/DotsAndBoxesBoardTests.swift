@@ -1,5 +1,6 @@
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 struct DotsAndBoxesBoardTests {
     private func board(_ moves: [Int]) throws -> DotsAndBoxesBoard {

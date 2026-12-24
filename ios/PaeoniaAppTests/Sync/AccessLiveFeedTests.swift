@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Plays pushed JSON into every subscription the feed opens, and records them.
 final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {

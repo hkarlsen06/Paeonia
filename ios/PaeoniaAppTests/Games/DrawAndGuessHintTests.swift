@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 /// "Show a letter": each hint places a random letter of the answer in its slot
 /// and locks the slot.

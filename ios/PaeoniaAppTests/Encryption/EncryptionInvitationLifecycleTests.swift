@@ -3,6 +3,7 @@ import Security
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct EncryptionInvitationLifecycleTests {
     private typealias Invitation = EncryptionAutomaticInviteTests.Invitation
@@ -256,10 +257,8 @@ struct EncryptionInvitationLifecycleTests {
         let token = try store.share(
             id: UUID(), code: "0ABCDE", expiresAt: expiry, accountHash: pair.own.transcript.transcriptHash
         )
-        let route = PrivateInvitationRoute(
-            id: token.id, inviterID: pair.own.userID, joinerID: pair.peer.userID,
-            expiresAt: expiry.ISO8601Format(.init(includingFractionalSeconds: true))
-        )
+        let route = PrivateInvitationRoute(id: token.id, inviterID: pair.own.userID, joinerID: pair.peer.userID,
+                                           expiresAt: expiry.ISO8601Format(.init(includingFractionalSeconds: true)))
         let before = try storage.invitationNames()
         let bearer = try #require(before.first {
             EncryptionInvitationStore.isBearer($0) && $0.hasSuffix(token.id.encryptionID)

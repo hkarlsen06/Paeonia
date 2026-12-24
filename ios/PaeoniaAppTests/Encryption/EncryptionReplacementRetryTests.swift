@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Partner recovery on the same installation, including across app launches.
 struct EncryptionReplacementRetryTests {

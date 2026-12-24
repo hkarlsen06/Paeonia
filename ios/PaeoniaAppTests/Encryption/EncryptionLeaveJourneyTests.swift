@@ -4,6 +4,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Bob leaves Alice on his phone. The server keeps naming the ended couple in his access
 /// snapshot, while his device directory drops it, so his keys belong to no couple. He gets

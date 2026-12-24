@@ -1,5 +1,6 @@
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 struct LudoBoardTests {
     private func board(_ progress: [Int], next: BoardPlayer = .one) -> LudoBoard {

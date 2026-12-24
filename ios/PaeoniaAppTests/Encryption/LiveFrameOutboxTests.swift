@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Alice's phone sends frames through the outbox, and Bob's takes them. All keys and content are synthetic.
 @MainActor

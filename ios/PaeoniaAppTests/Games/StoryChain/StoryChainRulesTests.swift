@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 /// The Story Chain rules the phone and the server both check. The server tests
 /// the same rules in `backend/convex/lib/storyChain.test.ts`, with the same

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 /// The word rules, the match key, and the "Surprise me" lists.
 struct MindMeldWordTests {

@@ -4,6 +4,7 @@ import Foundation
 import SwiftData
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil))

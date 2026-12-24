@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 private let locationPair = EncryptionFixture.Pair()
 let liveOwnerID = locationPair.alice.id

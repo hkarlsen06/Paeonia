@@ -1,5 +1,6 @@
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 struct LudoTransitionTests {
     // MARK: Fixture games

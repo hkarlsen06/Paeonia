@@ -1,2 +1,166 @@
+// Which source files each module compiles. Every list holds paths from ios/,
+// and `*` stands for the file names of one folder, so a new file in such a
+// folder joins the module by itself. The files stay where they are.
+// docs/ios/architecture.md says what each module is for.
+
 // Lets the app, its extensions and the modules see each other's `package` declarations.
 SWIFT_PACKAGE_NAME = paeonia
+
+// The rules of the games: pure values and functions, no views and no app strings.
+PAEONIA_GAME_RULES_FILES = \
+    PaeoniaApp/Features/Games/BoardGames/Shared/BoardGameRules.swift \
+    PaeoniaApp/Features/Games/BoardGames/ConnectFour/ConnectFourBoard.swift \
+    PaeoniaApp/Features/Games/BoardGames/DotsAndBoxes/DotsAndBoxesBoard.swift \
+    PaeoniaApp/Features/Games/BoardGames/Ludo/LudoBoard.swift \
+    PaeoniaApp/Features/Games/BoardGames/Ludo/LudoTransition.swift \
+    PaeoniaApp/Features/Games/BoardGames/Ludo/LudoRollDecision.swift \
+    PaeoniaApp/Features/Games/BoardGames/UltimateTicTacToe/UltimateTicTacToeBoard.swift \
+    PaeoniaApp/Features/Games/DrawAndGuess/Tiles/*.swift \
+    PaeoniaApp/Features/Games/DrawAndGuess/Words/*.swift \
+    PaeoniaApp/Features/Games/DrawAndGuess/Guess/DrawAndGuessSlots.swift \
+    PaeoniaApp/Features/Games/ExquisiteCorpse/Game/ExquisiteCorpseIDs.swift \
+    PaeoniaApp/Features/Games/ExquisiteCorpse/Game/ExquisiteCorpseIdeaDeck.swift \
+    PaeoniaApp/Features/Games/ExquisiteCorpse/Models/*.swift \
+    PaeoniaApp/Features/Games/Piccante/Models/PiccanteModels.swift \
+    PaeoniaApp/Features/Games/Piccante/Game/PiccantePlayback.swift \
+    PaeoniaApp/Features/Games/StoryChain/Game/StoryChainPendingWork.swift \
+    PaeoniaApp/Features/Games/StoryChain/Game/StoryChainPhase.swift \
+    PaeoniaApp/Features/Games/StoryChain/Game/StoryChainRules.swift \
+    PaeoniaApp/Features/Games/StoryChain/Models/*.swift \
+    PaeoniaApp/Features/Games/Shared/GameText.swift \
+    PaeoniaShared/Encryption/ConsensioRules.swift \
+    PaeoniaShared/Encryption/MindMeldWord.swift
+
+// Calendar days, server timestamps, recurrence and anniversaries, with no clock of their own.
+PAEONIA_DATES_FILES = \
+    PaeoniaShared/UTCTimestamp.swift \
+    PaeoniaShared/LockScreen/LockScreenCalendarDate*.swift \
+    PaeoniaShared/LockScreen/LockScreenDaysTogether.swift \
+    PaeoniaShared/LockScreen/LockScreenPartnerClock.swift \
+    PaeoniaApp/Features/Countdown/Milestones/RelationshipMilestone.swift \
+    PaeoniaApp/Features/DailyChallenge/Streak/StreakMilestones.swift
+
+// End-to-end encryption: keys, invitations, and what each feature seals and opens.
+PAEONIA_CRYPTO_FILES = \
+    PaeoniaShared/ModuleImports/PaeoniaCrypto+Imports.swift \
+    PaeoniaShared/Encryption/Board*.swift \
+    PaeoniaShared/Encryption/Chat*.swift \
+    PaeoniaShared/Encryption/Content*.swift \
+    PaeoniaShared/Encryption/Creation*.swift \
+    PaeoniaShared/Encryption/Daily*.swift \
+    PaeoniaShared/Encryption/Draw*.swift \
+    PaeoniaShared/Encryption/EncryptedMedia.swift \
+    PaeoniaShared/Encryption/EncryptedMediaMetadata.swift \
+    PaeoniaShared/Encryption/EncryptedMediaPlayback.swift \
+    PaeoniaShared/Encryption/EncryptedMediaReadContext.swift \
+    PaeoniaShared/Encryption/EncryptedMediaReference.swift \
+    PaeoniaShared/Encryption/EncryptedMediaStream.swift \
+    PaeoniaShared/Encryption/Encryption*.swift \
+    PaeoniaShared/Encryption/Game*.swift \
+    PaeoniaShared/Encryption/Installation*.swift \
+    PaeoniaShared/Encryption/LetterOccasion.swift \
+    PaeoniaShared/Encryption/Location*.swift \
+    PaeoniaShared/Encryption/Media*.swift \
+    PaeoniaShared/Encryption/Memory*.swift \
+    PaeoniaShared/Encryption/Offline*.swift \
+    PaeoniaShared/Encryption/PaeoniaEncryption*.swift \
+    PaeoniaShared/Encryption/Partner*.swift \
+    PaeoniaShared/Encryption/ProfileProtection.swift \
+    PaeoniaShared/Encryption/Secret*.swift \
+    PaeoniaShared/Encryption/Story*.swift \
+    PaeoniaShared/Encryption/Typed*.swift \
+    PaeoniaShared/Encryption/Widget*.swift \
+    PaeoniaShared/Encryption/Word*.swift \
+    PaeoniaShared/PaeoniaHexString.swift \
+    PaeoniaShared/WidgetCanvasSide.swift
+
+// The Convex client: requests, retries and encrypted media transfer. Sign-in stays outside.
+PAEONIA_BACKEND_FILES = \
+    PaeoniaShared/ModuleImports/PaeoniaBackend+Imports.swift \
+    PaeoniaShared/PaeoniaConvex*.swift \
+    PaeoniaShared/PaeoniaSignedIn.swift \
+    PaeoniaShared/ConvexTokenSchedule.swift \
+    PaeoniaShared/URLSession+Paeonia.swift \
+    PaeoniaApp/Shared/Utilities/PaeoniaFailure.swift \
+    PaeoniaShared/Encryption/PaeoniaConvex*.swift \
+    PaeoniaShared/Encryption/EncryptedMediaDownload.swift \
+    PaeoniaShared/Encryption/EncryptedMediaTransfer.swift \
+    PaeoniaShared/Encryption/ProfileProtection+Client.swift \
+    PaeoniaApp/Services/Sync/NetworkPathSnapshot.swift
+
+// Colors, spacing, type, motion, haptics and the plain building blocks of a screen.
+PAEONIA_DESIGN_FILES = \
+    PaeoniaShared/PaeoniaPalette.swift \
+    PaeoniaApp/Shared/Components/DottedGuide.swift \
+    PaeoniaApp/Shared/Components/GraphicalDatePicker.swift \
+    PaeoniaApp/Shared/Components/PaeoniaFittingNavigationTitle.swift \
+    PaeoniaApp/Shared/Components/PaeoniaWindowTouches.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/DatedView.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerSurface.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCard.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCardSurface.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCornerMark.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaDisclosureRow.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaEmptyStateView.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaFittingScroll.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaGlassMode.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaGlowBackground.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaGroupedList.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaHeartDivider.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaMarkDrawing.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaMarkPaths.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaMultilineTextField.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPetalShower.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPointsCard.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPressSquish.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPressableCardStyle.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaReadableScroll.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaStreakFlameParts.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTabBackdrop.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTextFieldChrome.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTypingDots.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaColors.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaMotion.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaPagedList.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaRadius.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaSpacing.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaTypography.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaZoomTransition.swift \
+    PaeoniaApp/Shared/Utilities/Text+Joined.swift
+
+// Every module file. The app and the widget leave these out and link the modules instead.
+PAEONIA_MODULE_FILES = $(PAEONIA_GAME_RULES_FILES) $(PAEONIA_DATES_FILES) $(PAEONIA_CRYPTO_FILES) $(PAEONIA_BACKEND_FILES) $(PAEONIA_DESIGN_FILES)
+
+// Links every file of a module, used or not, as if the target compiled them itself. Otherwise the
+// linker drops a file nothing names, and with it a conformance that is only looked up at runtime.
+// The widget loads the three modules built from PaeoniaShared this way.
+PAEONIA_WIDGET_MODULE_LINK = -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDates.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaCrypto.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaBackend.a
+PAEONIA_APP_MODULE_LINK = $(PAEONIA_WIDGET_MODULE_LINK) -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaGameRules.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDesign.a
+
+// The folders whose Swift files belong to modules. scripts/check-repo-rules.mjs fails on a file
+// in one of them that no module takes, unless it is listed below because it uses app strings,
+// images or types from the app.
+PAEONIA_MODULE_FOLDERS = PaeoniaShared/Encryption PaeoniaShared/ModuleImports PaeoniaApp/Shared/DesignSystem PaeoniaApp/Shared/DesignSystem/Components
+PAEONIA_APP_ONLY_FILES = \
+    PaeoniaShared/ModuleImports/App+Imports.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaHapticCue.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaHapticPattern.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaHaptics.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaKeyboard.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaLoadingReveal.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaScreenAwake.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBanner.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerCenter.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerIcon.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerLayout.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerSource.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaButtonStyles.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCardEyebrow.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaIllustratedCard.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaLoadFailureView.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPetalShowerHost.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaScreenFrame.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaScreenWave.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaStreakFlame.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaToolbarActions.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaWordmark.swift

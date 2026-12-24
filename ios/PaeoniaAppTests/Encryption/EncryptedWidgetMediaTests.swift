@@ -3,6 +3,8 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaBackend
+@testable import PaeoniaCrypto
 
 struct EncryptedWidgetMediaTests {
     private typealias Row = [String: Any]

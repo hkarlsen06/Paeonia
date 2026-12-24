@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 nonisolated struct DataExportOwnerTests {
     private struct Closed {

@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct WidgetMediaRecoveryTests {
     @Test func preservesTheCanvasPointerAndHistoryCursorWithoutDrawingOrPreviewData() throws {

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct EncryptionSuffixRestoreTests {
     @Test func signedInstallationIDsKeepTheOriginalReceiptEncoding() async throws {

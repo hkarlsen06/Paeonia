@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct EncryptionLifecycleTests {
     @Test func aPinnedDeviceRepublishesTheSameSignedVaultAfterARestore() async throws {

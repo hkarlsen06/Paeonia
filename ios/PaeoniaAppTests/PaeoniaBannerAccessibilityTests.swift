@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaBackend
 
 @MainActor
 struct PaeoniaBannerAccessibilityTests {

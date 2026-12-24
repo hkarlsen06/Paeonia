@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// The service can show each phone a different directory. A substituted key,
 /// session, deployment or expiry never verifies, and a phone that committed

@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 nonisolated struct EncryptionCloudRecoveryTests {
     @Test func approvalAndRepairKeepTheRotatedKeyLocalUntilTheApprovedPhoneSavesIt() async throws {

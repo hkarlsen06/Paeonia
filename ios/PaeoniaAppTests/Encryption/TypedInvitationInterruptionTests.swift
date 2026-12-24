@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Events in the middle of an exchange that the phones can see for themselves,
 /// even when the service keeps the route open.

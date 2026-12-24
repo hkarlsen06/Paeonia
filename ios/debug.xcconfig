@@ -8,6 +8,9 @@
 // Reuse compiled Swift/Clang artifacts across worktrees via Xcode's local LLVM CAS cache.
 COMPILATION_CACHE_ENABLE_CACHING = YES
 
+// The modules compile these files. Each module target takes its own list back.
+EXCLUDED_SOURCE_FILE_NAMES = $(inherited) $(PAEONIA_MODULE_FILES)
+
 // Default Debug optimization for PaeoniaApp; override on the command line (e.g.
 // PAEONIA_APP_SWIFT_OPT=-Osize) to benchmark the Release-optimized app binary with tests.
 PAEONIA_APP_SWIFT_OPT = -Onone

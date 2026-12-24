@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// The server is simulated as in `PiccanteProtectionTests`.
 nonisolated struct GuessMySpotProtectionTests {

@@ -5,7 +5,7 @@
 #
 #   scripts/app-typecheck                  the app files this worktree changed from main
 #   scripts/app-typecheck <file.swift>...  those files
-#   scripts/app-typecheck --all            every file of the app target, in about a minute
+#   scripts/app-typecheck --all            every file of the app target and its modules, in about a minute
 #
 # It needs a build, passed or failed, for the package modules and the asset
 # symbols. A worktree that has never built borrows the newest build of
@@ -23,6 +23,9 @@
 # names. Files you added or deleted count. It generates the String Catalog
 # symbols again, so a key you added works before the next build. A new image
 # or color gets its symbol only at the next build.
+#
+# The app's modules (ios/Modules.xcconfig) compile first, each one whole, because
+# the app needs their interfaces. A module you did not change comes from a cache.
 #
 # It reports errors in the files it checks. A signature you changed can break
 # a file you did not touch, which --all and the build catch. Files outside the
@@ -50,6 +53,7 @@ import os
 import plistlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,6 +72,8 @@ KEPT_ANSWERS = 40
 SHARED_CACHES = ("ModuleCache.noindex", "SDKExplicitPrecompiledModules", "SDKStatCaches.noindex")
 PACKAGE_RESOLVED = "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
+sys.path.insert(0, f"{ROOT}/scripts/lib")
+from ios_modules import modules  # noqa: E402
 
 
 def stop(message):
@@ -337,6 +343,46 @@ def current_string_symbols(sources, directory, always):
             sources[index] = os.path.join(directory, os.path.basename(path))
 
 
+def compiled_modules(arguments):
+    """Compiles the interface of each module this worktree has, and returns the folders that hold them. A folder
+    is named after what the module and the ones before it say, so an unchanged module is compiled once."""
+    flags = []
+    skip = False
+    for argument in without_outputs(arguments):
+        if skip or argument in ("-module-name", "-default-isolation"):
+            skip = not skip
+        elif not argument.endswith(".swift") and argument not in ("-c", "-enable-batch-mode", "-cache-compile-job") \
+                and not argument.startswith("-default-isolation="):
+            flags.append(argument)
+    folders = []
+    digest = hashlib.sha256("\0".join([ROOT, COMPILER, *flags]).encode())
+    for module in modules(ROOT):
+        digest.update("\0".join([module["name"], module["isolation"]]).encode())
+        for path in module["files"]:
+            digest.update(path.encode() + b"\0" + read(path) + b"\0")
+        folder = f"{ANSWERS}/modules/{digest.hexdigest()}"
+        if os.path.exists(f"{folder}/{module['name']}.swiftmodule"):
+            os.utime(folder)
+        else:
+            os.makedirs(f"{ANSWERS}/modules", exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=f"{ANSWERS}/modules") as temporary:
+                output = f"{temporary}/interface"
+                os.mkdir(output)
+                command = ["xcrun", "swiftc", *flags, *(flag for name in folders for flag in ("-I", name)),
+                           "-module-name", module["name"], "-default-isolation", module["isolation"],
+                           "-module-cache-path", MODULE_CACHE, "-whole-module-optimization", "-emit-module",
+                           "-emit-module-path", f"{output}/{module['name']}.swiftmodule", *module["files"]]
+                if subprocess.run(command).returncode:
+                    print(f"app-typecheck: errors in the module {module['name']}")
+                    sys.exit(1)
+                if not os.path.exists(folder):
+                    os.rename(output, folder)
+        folders.append(folder)
+    for old in sorted(glob.glob(f"{ANSWERS}/modules/*"), key=os.path.getmtime)[:-KEPT_ANSWERS]:
+        shutil.rmtree(old, ignore_errors=True)
+    return folders
+
+
 everything = "--all" in sys.argv[1:]
 named = [os.path.abspath(path) for path in sys.argv[1:] if path != "--all"]
 missing_files = [path for path in named if not os.path.isfile(path)]
@@ -371,12 +417,19 @@ sources = [argument for argument in arguments if argument.endswith(".swift")]
 missing = missing_generated_sources(sources)
 if missing:
     stop(f"the last build did not write {len(missing)} generated sources, such as {missing[0]}. {BUILD_ONCE}")
+arguments = [flag for folder in compiled_modules(arguments) for flag in ("-I", folder)] + arguments
+in_modules = {os.path.realpath(path) for module in modules(ROOT) for path in module["files"]}
 in_target = {os.path.realpath(path): path for path in sources}
 if not everything:
     checked = sorted({in_target[os.path.realpath(path)] for path in requested if os.path.realpath(path) in in_target})
-    skipped = sorted(os.path.relpath(path, ROOT) for path in requested if os.path.realpath(path) not in in_target)
+    skipped = sorted(os.path.relpath(path, ROOT) for path in requested if os.path.realpath(path) not in in_target
+                     and os.path.realpath(path) not in in_modules)
     if skipped:
         print("Not files of the app target, so not checked: " + ", ".join(skipped))
+    if not checked and in_modules & {os.path.realpath(path) for path in requested}:
+        print("app-typecheck: no errors in the app's modules. A changed declaration can break the files that use it, "
+              "which --all checks.")
+        sys.exit(0)
     if not checked:
         if named:
             stop("checked nothing. Only a build compiles these files.")

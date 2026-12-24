@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Alice draws and Bob guesses. Each test plays the server by copying what `protect` sent into
 /// the row shape `backend/convex/drawAndGuess.ts` returns, then reads it through `reveal`.

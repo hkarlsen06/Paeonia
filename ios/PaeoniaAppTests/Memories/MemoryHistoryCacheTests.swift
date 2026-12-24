@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct MemoryHistoryCacheTests {
     let owner = UUID()

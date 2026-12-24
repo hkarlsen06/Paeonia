@@ -4,6 +4,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Bob's phone holds Alice's approved note and photo, keeps reading the notes feed and is
 /// sending a photo when Bob signs out. Everything goes, nothing late brings it back, the

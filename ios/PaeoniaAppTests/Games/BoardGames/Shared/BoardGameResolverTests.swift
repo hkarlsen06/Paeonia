@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 /// How the phone shows a game: the server's game with the unsent actions on
 /// top, then the partner's moves that came live.

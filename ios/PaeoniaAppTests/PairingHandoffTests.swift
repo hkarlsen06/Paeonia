@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 @MainActor
 struct PairingHandoffTests {

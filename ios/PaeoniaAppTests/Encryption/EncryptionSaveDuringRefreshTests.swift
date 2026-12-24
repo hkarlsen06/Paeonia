@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Exercise the exact action sent when the system confirmation is accepted.
 /// The screen was visible before the live directory refresh began.

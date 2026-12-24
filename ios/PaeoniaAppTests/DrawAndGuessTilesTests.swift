@@ -1,5 +1,6 @@
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaGameRules
 
 struct DrawAndGuessTilesTests {
     private func letters(_ tiles: [DrawAndGuessTile]) -> [Character] {

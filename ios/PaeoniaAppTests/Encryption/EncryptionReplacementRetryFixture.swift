@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// The approval half of the directory, checked the way `encryption.ts` checks
 /// it, on top of the vault and epoch rows in `RestoreDirectory`.

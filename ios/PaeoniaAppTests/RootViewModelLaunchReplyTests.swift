@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// A signed-in, paired launch whose `identity:launch` reply this phone throws away. The server
 /// answered, so the person stays on Home with the profile this phone checked before.

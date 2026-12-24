@@ -6,6 +6,7 @@ import OSLog
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Run alone with PAEONIA_E2EE_DEVICE_BENCHMARK=1. All identities are ephemeral.
 /// The only filesystem root used by the workloads is the newly created test directory.

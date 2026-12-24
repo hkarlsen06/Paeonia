@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// What a dishonest service can make without the private group: valid points
 /// under a guessed password, forged accounts and extra certified installations.

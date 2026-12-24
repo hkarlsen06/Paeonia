@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// This relay can withhold, replay or rewrite any packet. Only calls
 /// to deliver advance the directory. resolve() relaunches each phone.

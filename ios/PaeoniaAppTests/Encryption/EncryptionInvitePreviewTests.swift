@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import UIKit
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// The inviter's name and photo travel sealed with a key from the private link.
 struct EncryptionInvitePreviewTests {

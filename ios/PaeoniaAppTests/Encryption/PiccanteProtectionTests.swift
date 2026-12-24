@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// The server below is simulated: each test builds the rows the backend projects from what
 /// `protect` sent, so these tests check the phone's half of the protocol.

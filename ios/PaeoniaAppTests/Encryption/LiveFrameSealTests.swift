@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// Alice draws, plays and moves in the app; Bob's phone takes it. All keys and content are synthetic.
 struct LiveFrameSealTests {

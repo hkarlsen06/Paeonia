@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 nonisolated struct DailyProtectionLetterTests {
     typealias Wire = DailyProtectionTests

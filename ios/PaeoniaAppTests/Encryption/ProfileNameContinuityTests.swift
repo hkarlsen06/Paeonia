@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 /// A name sealed before Alice starts over stays authentic but unreadable. Only then may her device
 /// replace that exact revision with the provider's name. A readable name is never replaced.

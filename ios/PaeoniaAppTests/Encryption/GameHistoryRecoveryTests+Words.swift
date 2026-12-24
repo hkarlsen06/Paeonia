@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 nonisolated extension GameHistoryRecoveryTests {
     private func meld(_ me: PaeoniaEncryption, _ partner: PaeoniaEncryption) throws -> Row {

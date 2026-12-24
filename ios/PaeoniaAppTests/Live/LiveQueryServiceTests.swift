@@ -2,6 +2,7 @@
 import Foundation
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct LiveQueryServiceTests {
     private struct Row: Decodable, Sendable, Equatable {

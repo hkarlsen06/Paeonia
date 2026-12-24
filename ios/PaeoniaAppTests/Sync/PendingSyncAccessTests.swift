@@ -3,6 +3,7 @@ import SwiftData
 import Synchronization
 import Testing
 @testable import PaeoniaApp
+@testable import PaeoniaCrypto
 
 struct PendingSyncAccessTests {
     @Test(arguments: [false, true])
