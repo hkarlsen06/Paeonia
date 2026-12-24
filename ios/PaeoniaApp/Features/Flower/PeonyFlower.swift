@@ -113,13 +113,14 @@ nonisolated extension PeonyFlower {
     /// Whether the second person has this petal, counted from the heart.
     func isSecond(_ petal: Int) -> Bool { secondShare(of: petal) > 0.5 }
 
-    /// Between 0 and 1 where the sides meet, so the petals there open together.
+    /// Between 0 and 1 where the sides meet, so the petals there open and grow together. Two
+    /// neighbors that stand too differently cut through each other.
     private func secondShare(of petal: Int) -> Double {
         switch arrangement {
         case .woven:
             petal % 2 == 1 ? 1 : 0
         case .sides:
-            min(max((cos((Double(petal) * PeonyShape.petalTurn + stance.spin) * .pi / 180) + 0.1) / 0.2, 0), 1)
+            min(max((cos((Double(petal) * PeonyShape.petalTurn + stance.spin) * .pi / 180) + 0.6) / 1.2, 0), 1)
         }
     }
 
@@ -150,17 +151,19 @@ nonisolated extension PeonyFlower {
         let open = mix(
             PeonyShape.openness(of: first, ring: ring), PeonyShape.openness(of: second, ring: ring), share)
 
+        let size = mix(first.size, second.size, share)
+
         let azimuth = Double(index) * PeonyShape.petalTurn * .pi / 180
         let bloomed = PeonyShape.bloomed(ring: ring)
         let base = mix(0.045, 0.17, ring) * mix(0.3, bloomed.base, min(open, 1))
         let position = turned.act(
-            SIMD3(cos(azimuth) * base, sin(azimuth) * base, mix(0.02, -0.30, ring)) * half.size)
+            SIMD3(cos(azimuth) * base, sin(azimuth) * base, mix(0.02, -0.30, ring)) * size)
         // Each petal turns a little about its own length, so it tucks under its neighbor.
         let tuck = simd_quatd(
             angle: mix(-16 * mix(0.6, 1, ring), bloomed.tuck, open) * .pi / 180, axis: [0, 1, 0])
         let rotation = turned * simd_quatd(angle: azimuth - .pi / 2, axis: [0, 0, 1]) * tuck
 
-        let length = mix(0.36, 1.20, pow(ring, 0.8)) * mix(0.78, bloomed.length, open) * half.size
+        let length = mix(0.36, 1.20, pow(ring, 0.8)) * mix(0.78, bloomed.length, open) * size
         let halfWidth = length * mix(0.52, 0.56, ring) * (0.92 + 0.16 * roll(9)) * mix(0.70, bloomed.width, open)
         // Lavender is the darker of the two, so its petals start a little paler.
         let tone = mix(0.34, 0.66, ring) + (roll(13) - 0.5) * 0.10 + half.lavender * 0.07
