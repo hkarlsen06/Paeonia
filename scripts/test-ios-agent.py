@@ -488,10 +488,10 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
         self.assertNotIn("weight", json.loads(self.tickets()[0].read_text()))
 
     def test_prebuilt_tests_run_while_a_build_holds_the_queue(self):
-        holder = self.hold()
+        holder = self.hold(FAKE_SLEEP="4")
         self.assertEqual(self.start("test-without-building", tag="tests", FAKE_SLEEP="0.05").wait(timeout=5), 0)
         self.assertEqual(self.start("build-for-testing", tag="compile", FAKE_SLEEP="0.05").wait(timeout=30), 0)
-        self.assertEqual(holder.wait(timeout=5), 0)
+        self.assertEqual(holder.wait(timeout=10), 0)
         self.assertEqual(self.log(), [["start", "holder"], ["start", "tests"], ["end", "tests"], ["end", "holder"],
                                       ["start", "compile"], ["end", "compile"]])
 
@@ -536,7 +536,7 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
                                     FAKE_SLEEP="0.05").wait(timeout=10), 0)
 
     def test_run_waiting_for_a_phone_does_not_hold_up_compiles(self):
-        phone = self.hold("test-without-building", "-destination", PHONE)
+        phone = self.hold("test-without-building", "-destination", PHONE, FAKE_SLEEP="5")
         waiting = self.start("test", "-destination", PHONE, tag="phone-test", FAKE_SLEEP="0.05")
         self.wait_for(lambda: len(self.tickets("device-00008150-000230D82E40401C")) == 2, "the test never queued for the phone")
         self.assertEqual(self.start(tag="compile", FAKE_SLEEP="0.05").wait(timeout=5), 0)
