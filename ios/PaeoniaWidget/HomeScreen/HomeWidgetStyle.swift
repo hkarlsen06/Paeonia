@@ -86,6 +86,7 @@ struct HomeWidgetActionPill: View {
 /// shows numbers or text from the couple.
 struct HomeWidgetUnavailableView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let symbol: String
     let title: LocalizedStringResource
@@ -97,31 +98,33 @@ struct HomeWidgetUnavailableView: View {
         VStack(alignment: .leading, spacing: 6) {
             HomeWidgetHeader(symbol: symbol, title: Text(title))
             Spacer(minLength: 0)
-            Group {
-                if let shortMessage {
-                    ViewThatFits(in: .vertical) {
-                        Text(message)
-                        Text(shortMessage).lineLimit(4).minimumScaleFactor(0.85)
+            // Beside the text and not behind it, so a long message wraps before it reaches the symbol.
+            HStack(alignment: .bottom, spacing: 12) {
+                Group {
+                    if let shortMessage {
+                        ViewThatFits(in: .vertical) {
+                            Text(message)
+                            Text(shortMessage).lineLimit(4).minimumScaleFactor(0.85)
+                        }
+                    } else {
+                        Text(message).lineLimit(4).minimumScaleFactor(0.85)
                     }
-                    // Before the spacer, so the long text gets all the height there is.
-                    .layoutPriority(1)
-                } else {
-                    Text(message).lineLimit(4).minimumScaleFactor(0.85)
+                }
+                .font(family == .systemSmall ? .callout.weight(.semibold) : .title3.weight(.semibold))
+                .foregroundStyle(.paeoniaWidgetTextPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The message needs the whole width of a small widget, and of any widget at the largest text sizes.
+                if family != .systemSmall, !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: symbol)
+                        .font(.system(size: 44, weight: .semibold))
+                        .foregroundStyle(Color.paeoniaWidgetAccentPrimary.paeoniaShade(.soft))
+                        .accessibilityHidden(true)
                 }
             }
-            .font(family == .systemSmall ? .callout.weight(.semibold) : .title3.weight(.semibold))
-            .foregroundStyle(.paeoniaWidgetTextPrimary)
+            // Before the spacer, so the long text gets all the height there is.
+            .layoutPriority(shortMessage == nil ? 0 : 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .bottomTrailing) {
-            // A small widget's message fills it to the corner, so the faded symbol would sit under the text.
-            if family != .systemSmall {
-                Image(systemName: symbol)
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.paeoniaWidgetAccentPrimary.paeoniaShade(.soft))
-                    .accessibilityHidden(true)
-            }
-        }
         .accessibilityElement(children: .combine)
     }
 }

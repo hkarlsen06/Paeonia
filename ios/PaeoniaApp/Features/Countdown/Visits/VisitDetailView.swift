@@ -152,23 +152,7 @@ struct VisitDetailView: View {
         if visit.unreadable == true {
             Text(.visitsPlaceUnavailableHere)
         } else if let place = visit.place {
-            // An HStack, so a long city wraps under the place name and not under the pin.
-            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
-                Image(systemName: "mappin.and.ellipse")
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaOrnament)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                    Text(place.name)
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                    if let detail = place.cityAndCountry {
-                        Text(detail)
-                            .font(PaeoniaTypography.caption)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                    }
-                }
-            }
+            VisitPlaceLabel(place: place)
         }
     }
 
@@ -278,6 +262,45 @@ struct VisitDetailView: View {
 
     private func addItem() {
         Task { await visits.addItem() }
+    }
+}
+
+/// The pin stands beside the place's lines, in the middle of them. Lines that would wrap there go
+/// under the pin instead, on the same center line as the days and the dates.
+private struct VisitPlaceLabel: View {
+    let place: MemoryPlace
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                pin
+                lines(alignment: .leading)
+            }
+            VStack(spacing: PaeoniaSpacing.space4) {
+                pin
+                lines(alignment: .center)
+            }
+        }
+    }
+
+    private var pin: some View {
+        Image(systemName: "mappin.and.ellipse")
+            .font(PaeoniaTypography.bodyEmphasis)
+            .foregroundStyle(.paeoniaOrnament)
+            .accessibilityHidden(true)
+    }
+
+    private func lines(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: PaeoniaSpacing.space2) {
+            Text(place.name)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+            if let detail = place.cityAndCountry {
+                Text(detail)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+        }
     }
 }
 

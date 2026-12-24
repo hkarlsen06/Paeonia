@@ -7,8 +7,8 @@
   nonisolated extension DeveloperScenario {
     static let visits: [DeveloperScenario] = [
       visitNone, visitUpcoming, visitTogether, visitEndedYesterday, visitEnded, visitEndedPartnerAdded,
-      visitEndedOld, visitDetail, visitDetailNone, visitDetailTogetherToday, visitEditor,
-      visitListFull, visitEditorFull, visitRefused,
+      visitEndedOld, visitDetail, visitDetailNone, visitDetailTogetherToday, visitPlaceLong, visitPlaceNameOnly,
+      visitEditor, visitListFull, visitEditorFull, visitRefused,
     ]
 
     static let visitNone = DeveloperScenario(
@@ -47,6 +47,23 @@
       "visit-detail-together-today", "Visit · detail, together today",
       "The phones showed the partners together with no visit saved, so the screen asks how long", .relationship
     ) { _ in DeveloperVisitScreen(content: .detail, visits: CoupleVisits(), isTogetherToday: true) }
+    static let visitPlaceLong = DeveloperScenario(
+      "visit-place-long", "Visit · long place", "The city is too long to stand beside the pin", .relationship
+    ) { _ in
+      DeveloperVisitScreen(
+        content: .detail,
+        visits: DeveloperVisitsFixture.planned(place: MemoryPlace(
+          name: "Llanfairpwllgwyngyll", latitude: 53.221, longitude: -4.200,
+          city: "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch", countryCode: "GB")))
+    }
+    static let visitPlaceNameOnly = DeveloperScenario(
+      "visit-place-name-only", "Visit · place without a city", "The pin stands beside one line", .relationship
+    ) { _ in
+      DeveloperVisitScreen(
+        content: .detail,
+        visits: DeveloperVisitsFixture.planned(place: MemoryPlace(
+          name: "Bryggen", latitude: 60.397, longitude: 5.324, city: nil, countryCode: nil)))
+    }
     static let visitEditor = DeveloperScenario(
       "visit-editor", "Visit · editor", "Planning a new visit", .relationship
     ) { _ in DeveloperVisitScreen(content: .editor, visits: DeveloperVisitsFixture.planned()) }
@@ -130,8 +147,8 @@
     /// A visit in Bergen, by default 12 to 16 days from today, and three things to do there. They are
     /// the couple's own words, so they are in the app's language.
     static func planned(
-      from startOffset: Int = 12, through endOffset: Int = 16, id: UUID = UUID(), now: Date = Date(),
-      calendar: Calendar = .current
+      from startOffset: Int = 12, through endOffset: Int = 16, place: MemoryPlace? = nil, id: UUID = UUID(),
+      now: Date = Date(), calendar: Calendar = .current
     ) -> CoupleVisits {
       let bergen = MemoryPlace(
         name: "Bryggen", latitude: 60.397, longitude: 5.324, city: "Bergen", countryCode: "NO"
@@ -141,7 +158,7 @@
         ? ["Se solnedgangen fra Fløyen", "Lage ramen sammen", "Spise skillingsboller på Bryggen"]
         : ["Watch the sunset from Fløyen", "Cook ramen together", "Eat cinnamon buns at Bryggen"]
       return CoupleVisits(
-        visits: [visit(from: startOffset, to: endOffset, place: bergen, id: id, now: now, calendar: calendar)],
+        visits: [visit(from: startOffset, to: endOffset, place: place ?? bergen, id: id, now: now, calendar: calendar)],
         items: ideas.map { TogetherListItem(id: UUID(), title: $0, isDone: false) }
       )
     }
