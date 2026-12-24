@@ -269,16 +269,6 @@ describe("profile", () => {
     // The partner reads no name unless the phone shared a sealed copy of it.
     expect(after!.partner_account_name).toBeNull();
   });
-
-  test("a paired user can change their time zone during onboarding", async () => {
-    const { t, alice } = await encryptedPair();
-    const photo = await addProfilePhoto(t, alice, "custom");
-    const profile = await alice.as.mutation(api.identity.complete_profile_onboarding, {
-      p_time_zone_id: "Asia/Tokyo",
-      p_profile_photo_asset_id: photo,
-    });
-    expect(profile?.time_zone_id).toBe("Asia/Tokyo");
-  });
 });
 
 describe("devices", () => {

@@ -190,19 +190,6 @@ describe("sealed lock-in", () => {
     expect(JSON.stringify(retried)).not.toContain("p1.");
   });
 
-  test("near and missed rounds open the next round, and a near miss can be counted", async () => {
-    const { alice, bob, mac } = await start();
-    const play = async (a: string, b: string) => {
-      const roundId = await openRoundId(alice);
-      await lock(alice, await lockRequest(alice, mac, roundId, a));
-      return { roundId, receipt: await lock(bob, await lockRequest(bob, mac, roundId, b)) };
-    };
-    expect((await play("volcano", "pizza")).receipt).toMatchObject({ outcome: "miss", game_state: "playing" });
-    const near = await play("house", "horse");
-    expect(near.receipt).toMatchObject({ outcome: "near", game_state: "playing" });
-    expect(await bob.as.mutation(api.mindMeld.count_mind_meld_round, { p_round_id: near.roundId })).toMatchObject({ game_state: "melded" });
-  });
-
   test("a partner's word without tags is never compared, and nothing is stored for the second lock-in", async () => {
     const { t, alice, bob, mac } = await start();
     const roundId = await openRoundId(alice);

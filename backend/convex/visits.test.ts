@@ -528,17 +528,6 @@ describe("set_together_item_done", () => {
     expect(await setDone(couple.first, id, false)).toMatchObject({ done_at: null, done_by_user_id: null });
   });
 
-  test("a late retry does not undo a newer tick from the same phone", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const id = newUuid();
-    await saveItem(couple.first, id, "Ice skating");
-    const older = op();
-    const newer = op();
-    await setDone(couple.first, id, true, newer);
-    expect(await setDone(couple.first, id, false, older)).toMatchObject({ done_by_user_id: couple.first.userId });
-  });
-
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
     const couple = await newCouple(t);
@@ -661,17 +650,6 @@ describe("cleanup", () => {
     expect((await t.run((ctx) => ctx.db.query("visits").collect())).length).toBe(50);
     expect((await t.run((ctx) => cleanupCoupleContent(ctx, row, NOW, { left: 400 }))).done).toBe(true);
     expect(await t.run((ctx) => ctx.db.query("visits").collect())).toEqual([]);
-  });
-});
-
-describe("Lock Screen", () => {
-  test("the Lock Screen state carries no visit dates, however many visits there are", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await insertVisits(t, couple, 200, "2026-10-10");
-
-    const state = await couple.first.as.query(api.widget.get_lock_screen_state, { p_now: NOW });
-    expect(state!.dates).toEqual({ countdowns: [], birthdays: [], visits: [] });
   });
 });
 

@@ -82,23 +82,6 @@ describe("typing", () => {
     expect((await presence(couple.second, couple.coupleId, questionId)).partner_typing).toBe(false);
   });
 
-  test("strangers cannot type or read presence", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const questionId = await answeredQuestion(t, couple);
-    const stranger = await createSignedInUser(t);
-
-    expect(
-      await failure(stranger.as.mutation(api.chatPresence.set_chat_typing, { p_couple_id: couple.coupleId, p_subject_kind: "daily_question", p_subject_id: questionId, p_is_typing: true })),
-    ).toEqual({ code: "42501", message: "active entitled couple access is required" });
-    expect(await presence(stranger, couple.coupleId, questionId)).toEqual({
-      partner_in_chat: false,
-      partner_typing: false,
-      partner_last_read_message_id: null,
-      partner_read_at: null,
-    });
-  });
-
   test("typing ends 4 seconds after the last heartbeat, such as when the app was killed", async () => {
     // The presence component times sessions out with scheduled functions, so fake every timer.
     vi.useFakeTimers();

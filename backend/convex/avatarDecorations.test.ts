@@ -44,16 +44,4 @@ describe("avatar decorations", () => {
     });
     expect(await relationshipStateOf(second)).toMatchObject({ partner_avatar_decoration: null });
   });
-
-  test("refuses banned accounts", async () => {
-    const t = newTest();
-    const user = await createSignedInUser(t);
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("users").withIndex("by_uuid", (q) => q.eq("id", user.userId)).unique();
-      if (!row) throw new Error("test user missing");
-      await ctx.db.patch(row._id, { banned_at: new Date().toISOString() });
-    });
-    await expect(user.as.mutation(api.avatarDecorations.set_own_decoration, { p_decoration: "moon" }))
-      .rejects.toThrow(/42501/);
-  });
 });

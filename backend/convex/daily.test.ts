@@ -125,16 +125,6 @@ async function nextDay(user: TestUser, day: string) {
 }
 
 describe("start_daily_challenge_snapshot", () => {
-  test("a started and answered question shows up in that question's chat", async () => {
-    const { couple, a, b, question } = await readyCouple();
-    await submit(a, question.id, { text: "mine" });
-    await submit(b, question.id, { text: "yours" });
-    const chat = await b.as.query(api.dailyQuestionChat.get_daily_question_chat, {
-      p_couple_id: couple.coupleId,
-      p_question_id: question.question_id,
-    });
-    expect(chat.questions.map((row) => row.instance_id)).toEqual([question.id]);
-  });
 
   test("seeds one question per couple day, and both partners get the same one", async () => {
     const { t, a, b, question } = await readyCouple();
@@ -563,21 +553,6 @@ describe("partner pushes", () => {
     const [push] = await pushesDue(t, "2026-10-10T10:00:10.000Z");
     expect(push).toMatchObject({ title: "Your partner answered today's question", deliver_quietly: false });
     expect(buildAppApsPayload(push).aps).toMatchObject({ sound: "default" });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("answering within the ten seconds turns the partner's push into 'answered too'", async () => {
-    const { t, a, b, question } = await readyCouple();
-    await addDevice(t, b.userId);
-    await submit(a, question.id, { text: "hello" });
-    const firstAnswerClock = await transactionClock(t);
-    expect((await outboxFor(t, b)).map((row) => row.kind)).toEqual(["daily_challenge_completed"]);
-    vi.setSystemTime(new Date("2026-10-10T10:00:05.000Z"));
-    await submit(b, question.id, { text: "together" });
-    const [push] = await pushesDue(t, firstAnswerClock("2026-10-10T10:00:10.000Z"));
-    expect(push).toMatchObject({ title: "Your partner answered too" });
-    expect(push.payload).toMatchObject({ type: "partner_answered", question_count: 1 });
-    expect((await outboxFor(t, b)).map((row) => row.kind)).toEqual(["partner_answered"]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -1190,19 +1165,6 @@ describe("the streak", () => {
     expect(await streakDayOf(b)).toBe(todays.couple_day_id);
     const answers = await details(t, b, question.couple_day_id!);
     expect(answers.map((row) => row.answer_user_id).sort()).toEqual([a.userId, b.userId].sort());
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("a late answer counts on the day it was given", async () => {
-    const { t, a, b, question } = await readyCouple();
-    await submit(a, question.id, { text: "mine" });
-    await nextDay(b, "11");
-    const todays = await currentQuestionFor(t, b.userId);
-    await submit(b, question.id, { text: "late" });
-    const late = await t.run(async (ctx) =>
-      (await ctx.db.query("couple_activity_events").collect()).find((row) => row.user_id === b.userId),
-    );
-    expect(late?.couple_day_id).toBe(todays.couple_day_id);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });

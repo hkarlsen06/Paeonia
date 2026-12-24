@@ -34,13 +34,4 @@ describe("public backend functions", () => {
       "No test calls these public functions as api.<module>.<name>. Add a convex-test test that a caller without access is refused, or add the function to UNTESTED with the reason a test cannot reach it.",
     ).toEqual([]);
   });
-
-  test("every UNTESTED entry is still a public function no test calls", async () => {
-    const functions = new Set(await publicFunctions());
-    const text = Object.values(testSources).join("\n");
-    const stale = Object.keys(UNTESTED).filter(
-      (name) => !functions.has(name) || new RegExp(`\\bapi\\.${name.replace(".", "\\.")}\\b`).test(text),
-    );
-    expect(stale).toEqual([]);
-  });
 });

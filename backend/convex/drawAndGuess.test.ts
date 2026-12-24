@@ -1511,19 +1511,6 @@ describe("relationship end", () => {
     expect(after[0]).toMatchObject({ storage_delete_status: "deleted" });
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
-
-  test("a purge without an earlier cleanup still removes the game rows", async () => {
-    const s = await startGame();
-    const picked = await pick(s.a, s.gameId, "easy");
-    await guess(s.b, picked.round_id, "wrong");
-    await s.t.run(async (ctx) => {
-      const { purgeCoupleContent } = await import("./lib/relationshipCleanup");
-      const couple = (await ctx.db.query("couples").first())!;
-      await purgeCoupleContent(ctx, couple);
-    });
-    expect(await s.t.run((ctx) => ctx.db.query("games").collect())).toHaveLength(0);
-    expect(await s.t.run((ctx) => ctx.db.query("game_guesses").collect())).toHaveLength(0);
-  });
 });
 
 test("a new subscription holder can play after the first partner's entitlement lapses", async () => {

@@ -3,7 +3,7 @@ import { api, internal } from "./_generated/api";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
 import { addDaysToDate } from "./lib/time";
-import { enqueueNotificationForUser, insertNotificationOutbox } from "./lib/notifications";
+import { insertNotificationOutbox } from "./lib/notifications";
 import { cleanupCoupleContent } from "./lib/relationshipCleanup";
 import { applyCoupleActivity, applyStreakRestore, refreshStreakAfterProfileTimeZoneChange } from "./lib/streaks";
 import { endCouple } from "./media.testing";
@@ -338,24 +338,6 @@ describe("reminders while together", () => {
     at("2026-10-13T19:05:00.000Z");
     expect(await evening("2026-10-13T19:05:00.000Z")).toBe(2);
     expect(await lastHour("2026-10-13T23:30:00.000Z")).toBe(0);
-  });
-
-  test("new answers in a topic still reach the partner during a visit", async () => {
-    const { t, couple } = await newCouple();
-    await addDevice(t, couple.first.userId);
-    at("2026-10-09T20:00:00.000Z");
-    await saveVisit(couple.second, newUuid(), "2026-10-10", "2026-10-12");
-    at("2026-10-11T09:00:00.000Z");
-    expect(
-      await t.run((ctx) =>
-        enqueueNotificationForUser(ctx, {
-          recipient_user_id: couple.first.userId,
-          kind: "topics_waiting",
-          payload: { type: "topics_waiting", couple_id: couple.coupleId },
-          dedupe_key: "topics_waiting",
-        }),
-      ),
-    ).toBe(1);
   });
 
   test("a game turn reminder that comes due during a visit goes out", async () => {

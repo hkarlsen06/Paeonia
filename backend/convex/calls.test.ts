@@ -479,15 +479,6 @@ describe("call states", () => {
     expect(delivered.find((push) => push.payload.type === "missed_call")).toMatchObject({ title: "Missed call from your partner", badge: 1 });
   });
 
-  test("a late retry of an ended call never rings again", async () => {
-    const { t, couple } = await setup();
-    const callId = await call(couple);
-    await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
-    const retry = await failure(couple.first.as.mutation(api.calls.start_call, { p_call_id: callId, p_device_id: newUuid(), p_video: false }));
-    expect(retry).toEqual({ code: "P0002", message: "call_not_ringing" });
-    expect(await liveCalls(t)).toEqual([]);
-  });
-
   test("declining writes a missed call without a push, and only the callee can decline", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);

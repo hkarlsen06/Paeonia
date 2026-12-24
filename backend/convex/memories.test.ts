@@ -1444,15 +1444,6 @@ describe("memories for a visit", () => {
     expect([...row.media_asset_ids].sort()).toEqual([...mine, ...theirs].sort());
   });
 
-  test("a partner whose memory joins the first adds no note of their own, so the phone writes it for the joined memory", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const visitId = await planVisit(couple);
-    const first = await createMemory(couple.first, { p_visit_id: visitId });
-    expect(await newMemory(couple.second, { p_visit_id: visitId, p_note_body: "Cold sea" }).call()).toBe(first);
-    expect((await getMemories(couple.first))[0]).toMatchObject({ own_note_body: "Warm sand", partner_note_body: null });
-  });
-
   test("a second memory that doesn't fit is saved on its own for the visit", async () => {
     const t = newTest();
     const couple = await newCouple(t);

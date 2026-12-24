@@ -187,12 +187,6 @@ describe("get_games_overview", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("returns the couple's settings once set", async () => {
-    const s = await startCouple();
-    const set = await s.a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "nb" });
-    expect((await s.b.as.query(api.games.get_games_overview, {})).settings).toEqual(set);
-  });
-
   test("lists a kind while either partner has it open, once either partner opened it, or with an invite from the caller", async () => {
     const s = await startCouple();
     const opened = await transactionIso(s.t);

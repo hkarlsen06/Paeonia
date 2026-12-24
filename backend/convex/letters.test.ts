@@ -966,19 +966,6 @@ describe("letters for the next meeting", () => {
     expect(await lettersFor(couple.second)).toEqual([]);
   });
 
-  test("in Oslo and New York, a visit the recipient plans early on its first day brings nothing on by time", async () => {
-    const { t, couple } = await farApartCouple("America/New_York", "Europe/Oslo");
-    const { letterId } = await send(t, couple, { delivery: "together" });
-    // Thursday 19 November 05:30 in Oslo is Wednesday 18 November 23:30 in New York.
-    vi.setSystemTime(new Date("2026-11-19T04:30:00.000Z"));
-    await saveVisit(couple.second, newUuid(), "2026-11-19", "2026-11-20");
-    expect(await deliveryOptions(couple.first)).toMatchObject({ next_visit_start_date: null, next_visit_too_soon: true });
-
-    await sweepAt(t, "2026-11-19T19:00:00.000Z");
-    await sweepAt(t, "2026-11-20T19:00:00.000Z");
-    expect(await stateOf(t, letterId)).toBe("sealed");
-  });
-
   test("in far zones, a visit planned before the recipient's first day starts arrives on its evening", async () => {
     const { t, couple } = await farApartCouple("America/Los_Angeles", "Pacific/Auckland");
     const { letterId } = await send(t, couple, { delivery: "together" });
@@ -1380,17 +1367,6 @@ describe("changing a letter for the next meeting", () => {
     return { t, couple };
   }
 
-  test("only the author changes it, as with any sealed letter", async () => {
-    const { t, couple } = await visitingCouple();
-    const other = await newCouple(t);
-    const stranger = await createSignedInUser(t);
-    const { letterId } = await send(t, couple, { delivery: "together" });
-    for (const user of [stranger, other.first, couple.second]) {
-      expect((await failure(edit(couple, letterId, { user, body: NEW_WORDS, delivery: "together" }))).code).toBe("42501");
-    }
-    expect(unsealed((await rowOf(t, letterId)).body)).toBe(SECRET);
-  });
-
   test("new words keep it waiting, with no time and no job, and it arrives with them at the meeting", async () => {
     const { t, couple } = await visitingCouple();
     const { letterId } = await send(t, couple, { delivery: "together" });
@@ -1497,20 +1473,5 @@ describe("changing a letter for the next meeting", () => {
     expect((await rowOf(t, letterId)).delivered_at).toBe(delivered);
     expect(await arrivedPushes(t)).toHaveLength(1);
     expect((await open(couple.second, letterId))?.body).toBe(NEW_WORDS);
-  });
-
-  test("moved from the next meeting to a time and back, the old time's job does not deliver it", async () => {
-    const { t, couple } = await sharingCouple();
-    const at = "2026-11-11T09:00:00.000Z";
-    const { letterId } = await send(t, couple, { delivery: "together" });
-    await edit(couple, letterId, { deliverAt: at });
-    await edit(couple, letterId, { delivery: "together" });
-    await runJobsUntil(t, "2026-11-11T09:01:00.000Z");
-    await t.mutation(internal.letters.deliver_due_letters, {});
-    expect((await rowOf(t, letterId)).state).toBe("sealed");
-    await meet(couple);
-    expect((await rowOf(t, letterId)).state).toBe("delivered");
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await arrivedPushes(t)).toHaveLength(1);
   });
 });

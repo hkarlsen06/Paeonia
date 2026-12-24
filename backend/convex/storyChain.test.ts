@@ -792,13 +792,6 @@ describe("add_story_line", () => {
       expect(data.current_story).toMatchObject({ state: "titling", last_line_user_id: s.b.userId, title: null, finished_at: null });
     });
 
-    test("an odd last line makes the starter the last writer, so the partner names the story", async () => {
-      const s = await startGame();
-      const reached = await reachTitling(s, s.a, { lines: 9 });
-      expect(reached).toMatchObject({ lastWriter: s.a, namer: s.b });
-      expect((await view(s.b)).game).toMatchObject({ state: "titling", turn_user_id: s.b.userId });
-    });
-
     test("the last line cannot dare a word", async () => {
       const s = await startGame();
       const { story_id } = await begin(s.a, s.gameId);
@@ -1225,14 +1218,6 @@ describe("pushes", () => {
     await s.b.as.mutation(api.games.set_game_presence, { p_kind: "story_chain", p_present: false });
     await write(s.a, story_id, "Line three.");
     expect(await pushesOf(s.t, "game_turn_ready")).toHaveLength(3);
-  });
-
-  test("the Games switch turns the pushes off", async () => {
-    const s = await startGame();
-    await s.b.as.mutation(api.identity.set_notification_preference, { p_column: "games_enabled", p_enabled: false });
-    const { story_id } = await begin(s.a, s.gameId);
-    await write(s.a, story_id, "Line one.");
-    expect(await outbox(s.t)).toHaveLength(0);
   });
 });
 

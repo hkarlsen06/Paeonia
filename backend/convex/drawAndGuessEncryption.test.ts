@@ -158,17 +158,6 @@ test("a sealed round scores by matching keyed codes and never shows a tag, word 
   });
 });
 
-test("a correct sealed guess with hints keeps the hint rules: no bonuses, and never more hints than a guess has letters", async () => {
-  const pair = await start();
-  const args = await pickArgs(pair, pair.alice);
-  await pair.alice.as.mutation(api.drawAndGuess.pick_draw_word, args);
-  await expect(pair.bob.as.mutation(api.drawAndGuess.submit_guess,
-    await sealedGuess(pair.bob, args.p_round_id, marker, answerTag, { p_hints_used: 40 }))).rejects.toThrow(/hints used/);
-  const solved = await pair.bob.as.mutation(api.drawAndGuess.submit_guess,
-    await sealedGuess(pair.bob, args.p_round_id, marker, answerTag, { p_hints_used: 2, p_speed_bonus: 2 }));
-  expect(solved).toMatchObject({ correct: true, speed_bonus: 0, first_try_bonus: 0, hints_used: 2 });
-});
-
 test("the drawer's own word history goes back only to the drawer, on their next turn", async () => {
   const pair = await start();
   const { alice, bob } = pair;

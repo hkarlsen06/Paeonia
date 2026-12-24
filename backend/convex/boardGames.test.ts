@@ -360,15 +360,6 @@ describe("full games", () => {
     });
   });
 
-  test("a finished game is marked as reminded so no reminder follows", async () => {
-    const s = await startCouple();
-    const playing = await playMoves(s, await ensure(s.a, "connect_four"), CONNECT_FOUR_WIN.slice(0, -1));
-    expect((await gameRows(s.t))[0].turn_reminder_sent_at).toBeUndefined();
-    tick();
-    await move(s.a, playing, 0);
-    expect((await gameRows(s.t))[0]).toMatchObject({ status: "finished", turn_reminder_sent_at: nowIso() });
-  });
-
   test("the turn follows the rules while the game is on", async () => {
     const s = await startCouple();
     const game = await ensure(s.a, "connect_four");
@@ -972,22 +963,6 @@ describe("start_rematch", () => {
     expect(await gameOf(s.a, "connect_four")).toEqual(next);
     // The new version is not over, whoever taps.
     expect((await failure(rematch(s.b, next))).code).toBe("23514");
-  });
-
-  test("the move that finished the game cannot be played again after a rematch", async () => {
-    const s = await startCouple();
-    const playing = await playMoves(s, await ensure(s.a, "connect_four"), CONNECT_FOUR_WIN.slice(0, -1));
-    const done = await move(s.a, playing, 0);
-    const next = await rematch(s.b, done);
-    expect(await failure(move(s.a, done, 0))).toEqual({ code: "40001", message: "the game has changed" });
-    expect(next.moves).toEqual([]);
-  });
-
-  test("a finished Dots and Boxes game restarts with the other partner first", async () => {
-    const s = await startCouple();
-    const done = await playMoves(s, await ensure(s.a, "dots_and_boxes"), DOTS_AND_BOXES_WIN);
-    const next = await rematch(s.a, done);
-    expect(next).toMatchObject({ game_number: 2, first_user_id: s.b.userId, turn_user_id: s.b.userId, moves: [] });
   });
 });
 

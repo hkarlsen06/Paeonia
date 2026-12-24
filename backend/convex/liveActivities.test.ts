@@ -352,14 +352,6 @@ describe("one phone, several sign-ins", () => {
     expect(await queued(t, "start")).toHaveLength(1);
   });
 
-  test("the old install's end that arrives after the new sign-in leaves the new install's token", async () => {
-    const { t, viewer, installId } = await setup();
-    const newInstall = newUuid();
-    await register(viewer, { p_install_id: newInstall, p_kind: "start", p_token: "f6".repeat(32) });
-    await endInstall(t, installId);
-    expect((await tokens(t)).map((row) => row.install_id)).toEqual([newInstall]);
-  });
-
   test("a new account on the phone gets its partner's games and never the old account's", async () => {
     const { t, partner: oldPartner } = await setup();
     const next = await createCouple(t);

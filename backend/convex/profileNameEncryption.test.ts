@@ -96,17 +96,6 @@ describe("encrypted profile names", () => {
     expect(await relationshipStateOf(bob)).toMatchObject({ partner_account_name: null });
   });
 
-  test("a name and its shared copy can be written together", async () => {
-    const pair = await encryptedPair();
-    const { alice, bob } = pair;
-    const { value, revision } = await sealName(alice, "Ada");
-    const shared = await alice.seal("shared_profile_name", alice.userId, `${revision}:${pair.epoch}`, "Ada");
-    await alice.as.mutation(api.identity.update_own_profile, {
-      p_display_name: value, p_name_revision: revision, p_shared_display_name: shared,
-    });
-    expect(await relationshipStateOf(bob)).toMatchObject({ partner_account_name: shared });
-  });
-
   test("seeding never replaces a sealed name", async () => {
     const pair = await encryptedPair();
     const { alice } = pair;

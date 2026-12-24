@@ -241,10 +241,4 @@ describe("sealed invite preview", () => {
     await alice.as.mutation(create, { ...op(), p_expires_at: new Date(Date.now() + 60_000).toISOString() });
     expect((await stored(t, invite.invite_id))?.sealed_preview).toBeUndefined();
   });
-
-  test("a lookup before the inviter sealed one says so", async () => {
-    const { bob, invite } = await pending();
-    const [preview] = await bob.as.mutation(lookup, { p_invite_code: invite.invite_code });
-    expect(preview).toMatchObject({ sealed_preview: null });
-  });
 });

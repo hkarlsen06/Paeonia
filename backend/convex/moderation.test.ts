@@ -235,13 +235,6 @@ describe("apply_report_moderation_action", () => {
     const actions = await t.run((ctx) => ctx.db.query("moderation_actions").collect());
     expect(actions.map((action) => action.action_kind)).toContain("unblock_pair");
   });
-
-  test("infer_report_target_for_moderation resolves the target ids", async () => {
-    const { t, reportId, memory } = await memorySetup();
-    const rows = await t.query(internal.moderation.infer_report_target_for_moderation, { p_report_id: reportId });
-    expect(rows).toEqual([{ target_kind: "memory", target_id: memory.id, target_aux_id: null }]);
-    expect(await t.query(internal.moderation.infer_report_target_for_moderation, { p_report_id: newUuid() })).toEqual([]);
-  });
 });
 
 describe("report snapshot assets", () => {

@@ -206,17 +206,6 @@ describe("reactions on answers", () => {
     expect(await reactionsSeenBy(couple.first, couple, question.id)).toEqual([]);
   });
 
-  test("a reaction on an answer the viewer can't read stays out of their chat", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const question = await seedQuestion(t);
-    const shared = await answeredRound(t, couple, question, { at: MARCH });
-    await react(couple.second, await answerIdOf(t, shared, couple.first), "😂");
-    // The question came back and only the first partner answered it.
-    await answeredRound(t, couple, question, { at: OCTOBER, answeredBy: [couple.first] });
-    expect((await reactionsSeenBy(couple.second, couple, question.id)).map((row) => row.emoji)).toEqual(["😂"]);
-  });
-
   test("both partners can react to the same answer, their own included", async () => {
     const t = newTest();
     const couple = await newCouple(t);

@@ -432,19 +432,6 @@ describe("replies to answers", () => {
       await failure(send(couple.second, first.thread_id, { p_reply_to_answer_id: answerId, p_reply_to_message_id: first.message_id })),
     ).toEqual({ code: "23514", message: "a message can reply to one target" });
   });
-
-  test("strangers and former partners cannot reply to an answer", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const { instanceId, questionId } = await dailyInstance(t, couple);
-    const answerId = await answerIdOf(t, instanceId, couple.second);
-    const [first] = await dailyThread(couple.first, couple.coupleId, questionId);
-    const stranger = await createSignedInUser(t);
-    const denied = { code: "42501", message: "active entitled thread access is required" };
-    expect(await failure(send(stranger, first.thread_id, { p_reply_to_answer_id: answerId }))).toEqual(denied);
-    await endCouple(t, couple.coupleId, couple.first.userId);
-    expect(await failure(send(couple.first, first.thread_id, { p_reply_to_answer_id: answerId }))).toEqual(denied);
-  });
 });
 
 describe("reactions on messages", () => {

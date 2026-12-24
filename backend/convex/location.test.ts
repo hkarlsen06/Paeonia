@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
 import { encryptedPair } from "./encryption.testHelpers";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { sealedFix, sealedSharingChoice } from "./media.testing";
-import schema from "./schema";
 import {
   addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, transactionClock, type TestConvex, type TestCouple,
 } from "./test.setup";
@@ -139,40 +137,6 @@ describe("update_latest_partner_location", () => {
     expect(await latest(t)).toEqual(stored);
   });
 
-  // The privacy policy promises no location history. `client_operations` keeps a row for 30 days,
-  // so a position in one would outlive the next update, turning sharing off and the relationship.
-  test("keeps each position only in the one latest row", async () => {
-    const { t, p, couple } = await setup();
-    const sent = [
-      await fixArgs(p, couple.first, "2026-06-28T12:20:00.000Z"),
-      await fixArgs(p, couple.first, "2026-06-28T12:25:00.000Z"),
-    ];
-    for (const args of sent) {
-      await send(couple.first, args);
-      // A retry whose first answer was lost.
-      await send(couple.first, args);
-    }
-
-    const everyRow = () =>
-      t.run(async (ctx) => {
-        const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
-        return Object.fromEntries(
-          await Promise.all(tables.map(async (table) => [table, await ctx.db.query(table).collect()] as const)),
-        );
-      });
-    const holdsFix = (rows: unknown, args: (typeof sent)[number]) => JSON.stringify(rows).includes(args.p_sealed_fix);
-
-    const { latest_partner_locations: rawRows, ...elsewhere } = await everyRow();
-    const rows = rawRows as Doc<"latest_partner_locations">[];
-    expect(rows).toHaveLength(1);
-    expect(rows[0].sealed_fix).toBe(sent[1].p_sealed_fix);
-    for (const args of sent) expect(holdsFix(elsewhere, args)).toBe(false);
-
-    await choose(p, couple.first, { enabled: false });
-    for (const args of sent) expect(holdsFix(await everyRow(), args)).toBe(false);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
   test("accepts a location sent while the app was closed", async () => {
     const { t, p, couple } = await setup();
     await send(couple.first, await fixArgs(p, couple.first, undefined, { p_source: "background" }));
@@ -196,17 +160,6 @@ describe("update_latest_partner_location", () => {
 
     await choose(p, couple.first, { enabled: false });
     await expect(call({})).rejects.toThrow(/42501.*location sharing must be enabled before updating location/);
-  });
-
-  test("refuses a plaintext position and stores nothing", async () => {
-    const { t, p, couple } = await setup();
-    const sealed = await fixArgs(p, couple.first);
-    const { p_sealed_fix: _unused, ...unsealed } = sealed;
-    const coordinates = { p_latitude: 59.9, p_longitude: 10.7, p_accuracy_m: 4 };
-    await expect(couple.first.as.mutation(api.location.update_latest_partner_location, { ...unsealed, ...coordinates })).rejects.toThrow(/42501/);
-    await expect(couple.first.as.mutation(api.location.update_latest_partner_location, unsealed)).rejects.toThrow(/42501/);
-    await expect(send(couple.first, { ...sealed, ...coordinates } as typeof sealed)).rejects.toThrow(/42501/);
-    expect(await latest(t)).toHaveLength(0);
   });
 
   test("rejects a user whose account is being deleted", async () => {

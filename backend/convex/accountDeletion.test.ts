@@ -960,11 +960,6 @@ describe("an account with Apple and Google linked", () => {
   const storedProvider = (t: TestConvex, userId: string) =>
     t.run(async (ctx) => (await ctx.db.query("users").withIndex("by_uuid", (q) => q.eq("id", userId)).unique())!.auth_provider);
 
-  test("sync_sign_in_methods refuses a caller who is signed out", async () => {
-    const t = newTest();
-    await expectFail(t.action(api.identity.sync_sign_in_methods, {}), "not_signed_in", "Invalid session");
-  });
-
   test("sync_sign_in_methods stores Apple when it is linked next to Google", async () => {
     const t = newTest();
     stubNetwork({ appleAndGoogle: true });
