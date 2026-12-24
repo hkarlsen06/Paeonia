@@ -10,6 +10,7 @@ struct Petal {
     float4 size;
     float4 look;
     float4 fold;
+    float4 tint;
 };
 
 struct Mote {
@@ -89,6 +90,7 @@ struct PetalVertex {
     float4 look [[flat]];
     float3 fill [[flat]];
     float seed [[flat]];
+    float4 tint [[flat]];
     float fold;
 };
 
@@ -134,6 +136,7 @@ vertex PetalVertex arrivalPetalVertex(
     out.look = petal.look;
     out.fill = fills[uint(petal.fold.x)].rgb;
     out.seed = petal.size.z;
+    out.tint = petal.tint;
     out.fold = fold;
     return out;
 }
@@ -157,11 +160,21 @@ vertex ShadowVertex arrivalShadowVertex(
 // MARK: - Petal color
 
 // Shadows in a petal stay red, because the light that reaches them came through other petals.
-static float3 petalRamp(float l) {
-    const float3 stops[6] = {
-        float3(0.27, 0.035, 0.15), float3(0.60, 0.085, 0.31), float3(0.875, 0.235, 0.50),
-        float3(0.957, 0.475, 0.685), float3(0.980, 0.735, 0.850), float3(1.0, 0.925, 0.955)
-    };
+constant float3 pinkStops[6] = {
+    float3(0.27, 0.035, 0.15), float3(0.60, 0.085, 0.31), float3(0.875, 0.235, 0.50),
+    float3(0.957, 0.475, 0.685), float3(0.980, 0.735, 0.850), float3(1.0, 0.925, 0.955)
+};
+// Lavender petals, and the green stem and sepals, are in the couple's own flower (`PeonyFlower.swift`).
+constant float3 lavenderStops[6] = {
+    float3(0.19, 0.045, 0.24), float3(0.36, 0.17, 0.53), float3(0.55, 0.38, 0.80),
+    float3(0.725, 0.600, 0.940), float3(0.850, 0.775, 0.980), float3(0.955, 0.925, 1.0)
+};
+constant float3 greenStops[6] = {
+    float3(0.075, 0.085, 0.075), float3(0.13, 0.22, 0.16), float3(0.24, 0.41, 0.28),
+    float3(0.42, 0.61, 0.42), float3(0.64, 0.79, 0.59), float3(0.87, 0.94, 0.81)
+};
+
+static float3 petalRamp(float l, constant float3 *stops) {
     float x = clamp(l, 0.0, 1.0) * 5;
     int i = min(int(x), 4);
     return mix(stops[i], stops[i + 1], smoothstep(0.0, 1.0, x - i) * 0.5 + (x - i) * 0.5);
@@ -225,14 +238,23 @@ fragment float4 arrivalPetalFragment(
     float value = tone * (0.40 + 0.62 * front) + 0.16 * front + through * 0.14 + rim * 0.05;
     value *= mix(0.30, 1.0, shelter);
     value = value < 0.7 ? value : 0.7 + 0.27 * (1 - exp(-(value - 0.7) / 0.27));
-    float3 color = petalRamp(value);
+    float3 color = petalRamp(value, pinkStops);
+    bool isTinted = any(in.tint > 0);
+    if (isTinted) {
+        color = mix(color, petalRamp(value, lavenderStops), in.tint.x);
+        color = mix(color, petalRamp(value, greenStops), in.tint.y);
+    }
 
     // A soft satin sheen, and warmth where the light comes through.
     float3 halfway = normalize(light + view);
     color += float3(1.0, 0.80, 0.87) * pow(saturate(dot(normal, halfway)), 9) * 0.055 * lit * shelter;
-    color += float3(0.17, 0.02, 0.05) * through * shelter;
+    color += mix(float3(0.17, 0.02, 0.05), float3(0.08, 0.03, 0.16), in.tint.x) * (1 - in.tint.y) * through * shelter;
     float heart = 1 - smoothstep(0.0, 0.55, length(in.world.xy));
     color += float3(0.34, 0.15, 0.04) * scene.light.w * heart * in.look.w * 0.55;
+    if (isTinted) {
+        color = mix(color, float3(dot(color, float3(0.30, 0.59, 0.11))), in.tint.w);
+        color = mix(color, color * 0.42 + float3(0.10, 0.03, 0.08) * (1 - in.tint.w), in.tint.z);
+    }
 
     // Further away sinks into the plum.
     float far = saturate((-in.world.z - 0.7) * 0.28);

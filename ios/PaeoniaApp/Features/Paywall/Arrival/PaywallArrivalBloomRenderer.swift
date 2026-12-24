@@ -7,6 +7,9 @@ nonisolated final class PaywallArrivalBloomRenderer {
     static let colorFormat = MTLPixelFormat.bgra8Unorm
     static let depthFormat = MTLPixelFormat.depth32Float
     static let sampleCount = 4
+    /// The most petals one flower may have. The arrival's has `PaywallArrivalScore.petalCount`, and
+    /// the couple's own (`PeonyFlower`) adds a stem and sepals.
+    static let petalCapacity = 64
 
     private static let shadowSide = 1_024
     private static let framesInFlight = 3
@@ -35,7 +38,7 @@ nonisolated final class PaywallArrivalBloomRenderer {
     init?(device: MTLDevice, library: MTLLibrary) {
         let frames = (0..<Self.framesInFlight).compactMap { _ -> FrameBuffers? in
             guard let petals = device.makeBuffer(
-                length: PaywallArrivalScore.petalCount * MemoryLayout<PaywallArrivalBloom.Petal>.stride),
+                length: Self.petalCapacity * MemoryLayout<PaywallArrivalBloom.Petal>.stride),
                   let motes = device.makeBuffer(
                       length: PaywallArrivalScore.pollenCount * MemoryLayout<PaywallArrivalBloom.Mote>.stride)
             else { return nil }
@@ -115,9 +118,11 @@ private nonisolated extension PaywallArrivalBloomRenderer {
         encoder.setVertexBytes(&scene, length: sceneLength, index: 1)
         encoder.setFragmentBytes(&scene, length: sceneLength, index: 1)
 
-        encoder.setDepthStencilState(ignoresDepth)
-        encoder.setRenderPipelineState(pipelines.backdrop)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        if bloom.isLitFromBehind {
+            encoder.setDepthStencilState(ignoresDepth)
+            encoder.setRenderPipelineState(pipelines.backdrop)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
 
         if !bloom.petals.isEmpty {
             encoder.setRenderPipelineState(pipelines.petals)

@@ -17,6 +17,9 @@ nonisolated struct PaywallArrivalBloom: Sendable {
         var look: SIMD4<Float>
         /// Mark piece, progress into it, swirl on the way in radians, whether it casts a shadow.
         var fold: SIMD4<Float>
+        /// Shares of lavender and of green in place of pink, then how dim and how gray. Only the
+        /// couple's own flower uses them (`PeonyFlower`).
+        var tint: SIMD4<Float> = .zero
 
         var isSoft: Bool { look.y > 0.01 }
     }
@@ -39,6 +42,8 @@ nonisolated struct PaywallArrivalBloom: Sendable {
     var scene: Scene
     var petals: [Petal]
     var motes: [Mote]
+    /// Whether to draw the scene's light behind the petals.
+    var isLitFromBehind = true
 }
 
 private typealias Score = PaywallArrivalScore
