@@ -285,7 +285,9 @@ export const preview_pairing_invite = mutation({
     }
 
     const pairId = await findRelationshipPairId(ctx, userId, invite.created_by_user_id);
-    if ((pairId && (await hasRelationshipBlock(ctx, pairId))) || (await reservedForSomeoneElse(ctx, invite, userId))) {
+    // An invite from a blocked account or one being deleted reads as a code that is gone.
+    if ((pairId && (await hasRelationshipBlock(ctx, pairId))) || (await reservedForSomeoneElse(ctx, invite, userId)) ||
+        !(await isActiveAccount(ctx, invite.created_by_user_id))) {
       await recordAttempt(ctx, userId, prefix, false);
       return [];
     }
@@ -477,6 +479,9 @@ export const accept_pairing_invite = mutation({
       if (invite.status !== "pending") return await refuse("pairing invite is not pending");
       if (invite.expires_at <= nowIso()) return await refuse("pairing invite is expired");
       if (await reservedForSomeoneElse(ctx, invite, userId)) return await refuse("pairing invite is not available");
+      // Blocking an account does not touch its invites, so nobody may join one while the block
+      // stands. The same answer as for a code that is gone.
+      if (!(await isActiveAccount(ctx, invite.created_by_user_id))) return await refuse("pairing invite is not available");
       if ((await hasActiveCouple(ctx, userId)) || (await hasActiveCouple(ctx, invite.created_by_user_id))) {
         return await refuse("one of the users already has an active couple");
       }

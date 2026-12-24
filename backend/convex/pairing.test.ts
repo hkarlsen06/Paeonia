@@ -591,6 +591,23 @@ describe("accept_pairing_invite", () => {
     expect(joined).toEqual({ couple_id: expect.any(String), refusal: null });
   });
 
+  test("nobody joins an invite whose creator is banned, and it works again after the ban is lifted", async () => {
+    const t = newTest();
+    const owner = await inviter(t);
+    const guest = await createSignedInUser(t, {});
+    const { invite_code: code } = await createInvite(owner);
+    await t.mutation(internal.admin.operator_ban_user, { p_user_id: owner.userId, p_reason: "abuse", p_operator: "ops" });
+    expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toEqual([]);
+    expect(await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() })).toEqual({
+      couple_id: null, refusal: "pairing invite is not available",
+    });
+    expect(await t.run((ctx) => ctx.db.query("couples").collect())).toEqual([]);
+
+    await t.mutation(internal.admin.operator_unban_user, { p_user_id: owner.userId, p_operator: "ops" });
+    const joined = await guest.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: code, ...operation() });
+    expect(joined).toEqual({ couple_id: expect.any(String), refusal: null });
+  });
+
   test("an accepted invite cannot be used a second time", async () => {
     const t = newTest();
     const owner = await inviter(t);
