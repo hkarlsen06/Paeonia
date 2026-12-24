@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import PaeoniaApp
@@ -76,14 +77,13 @@ struct WidgetDetailsPublisherTests {
     @Test func aListThisPhoneCouldNotReadIsNotAnEmptyList() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let none = LockScreenSnapshot.Dates(countdowns: [], birthdays: [])
         func knows() async -> Bool {
             // A new cache each time, as after a launch, so it reads the files.
             let dates = await FileCoupleDatesCache(directoryURL: folder.appending(path: "dates"))
                 .savedDates(ownerUserID: owner)
             let visits = await FileVisitsCache(directoryURL: folder.appending(path: "visits"))
                 .savedState(ownerUserID: owner)?.visits
-            return WidgetDetailsPublisher.knowsDates(dates, visits: visits, shown: none)
+            return snapshot(dates, visits).knowsDates
         }
         #expect(await !knows())
         await FileCoupleDatesCache(directoryURL: folder.appending(path: "dates"))
@@ -98,14 +98,43 @@ struct WidgetDetailsPublisherTests {
         #expect(await !knows())
     }
 
+    /// Also when the couple has a countdown that is over. The widget has nothing to show for that one.
     @Test func aCountdownThisPhoneCannotOpenIsNotAnEmptyList() {
-        var dates = CoupleDates()
-        dates.countdowns = [.init(id: UUID(), title: "", targetDate: "2028-02-29", unreadable: true)]
-        let shown = WidgetDetailsPublisher.project(
-            dates: dates, visits: CoupleVisits(), identity: identity, old: nil, now: Date()
+        let over = CustomCountdown(id: UUID(), title: "Our trip", targetDate: "2020-02-29")
+        let unopened = CustomCountdown(id: UUID(), title: "", targetDate: "2090-02-28", unreadable: true)
+        func shown(_ countdowns: [CustomCountdown]) -> (isEmpty: Bool, asksForADate: Bool) {
+            var dates = CoupleDates()
+            dates.countdowns = countdowns
+            let snapshot = self.snapshot(dates, CoupleVisits())
+            let today = LockScreenCalendarDate(containing: Date(), in: .current)
+            return (LockScreenDates.items(in: snapshot.dates, today: today).isEmpty, snapshot.knowsDates)
+        }
+        #expect(shown([]) == (true, true))
+        #expect(shown([over]) == (true, true))
+        #expect(shown([unopened]) == (true, false))
+        #expect(shown([over, unopened]) == (true, false))
+    }
+
+    /// Someone can share their location in Paeonia and have it off for the app in iOS Settings.
+    @Test func onlyAPhoneWithoutLocationAccessIsAskedToTurnItOn() {
+        #expect([.denied, .restricted, .notDetermined].allSatisfy(WidgetDetailsPublisher.needsAccess))
+        #expect(![.authorizedAlways, .authorizedWhenInUse].contains(where: WidgetDetailsPublisher.needsAccess))
+
+        // Both share. The distance is missing because iOS says no, or because one of them has paused.
+        let now = Date()
+        var details = WidgetPrivateDetails(
+            ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now,
+            dates: .init(countdowns: [], birthdays: []), isLocationOff: false, needsLocationAccess: true
         )
-        #expect(shown.isEmpty)
-        #expect(!WidgetDetailsPublisher.knowsDates(dates, visits: CoupleVisits(), shown: shown))
+        #expect(merged(details, now: now).distanceStatus == .unavailable)
+        // The partner still shares, so their weather is only old.
+        #expect(merged(details, now: now).weatherStatus(at: now) == .tooOld)
+        let next = WidgetDetailsPublisher.applying(reading(now, sharesLocation: true), to: details, now: now)
+        #expect(merged(next, now: now).distanceStatus == .unavailable)
+        let day = now.addingTimeInterval(86_400)
+        #expect(merged(details, now: now).redactingExpiredDetails(at: day).distanceStatus == .tooOld)
+        details.needsLocationAccess = false
+        #expect(merged(details, now: now).distanceStatus == .tooOld)
     }
 
     @Test func aBatteryUpdateSaysNothingAboutTheDates() {
@@ -135,6 +164,24 @@ struct WidgetDetailsPublisherTests {
         var off = reading(now, sharesLocation: false)
         off.battery = nil
         #expect(WidgetDetailsPublisher.applying(off, to: next, now: now).isBatteryOff == true)
+    }
+
+    /// What a widget gets after the app has read these lists. Nil is a list it could not read.
+    private func snapshot(_ dates: CoupleDates?, _ visits: CoupleVisits?) -> LockScreenSnapshot {
+        let now = Date()
+        let shown = WidgetDetailsPublisher.project(
+            dates: dates ?? CoupleDates(), visits: visits ?? CoupleVisits(), identity: identity, old: nil, now: now
+        )
+        return merged(WidgetPrivateDetails(
+            ownerID: owner, coupleID: couple, epochID: UUID(), updatedAt: now, dates: shown,
+            knowsDates: dates != nil && visits != nil, hasUnopenedDates: WidgetDetailsPublisher.hasUnopened(dates)
+        ), now: now)
+    }
+
+    private func merged(_ details: WidgetPrivateDetails, now: Date) -> LockScreenSnapshot {
+        var server = LockScreenTestSupport.snapshot()
+        server.coupleID = couple
+        return details.merged(into: LockScreenCache(fetchedAt: now, snapshot: server), owner: owner, now: now).snapshot
     }
 
     private func reading(_ now: Date, sharesLocation: Bool) -> PartnerStatusReading {

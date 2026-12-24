@@ -111,6 +111,7 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
     /// so a widget asks to open Paeonia and never to add a date.
     var knowsDates = false
     var isLocationOff = false
+    var needsLocationAccess = false
     var isBatteryOff = false
 
     /// The partner's clock. It has no name: the widgets call the partner they, them and their.

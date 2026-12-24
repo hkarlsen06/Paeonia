@@ -15,11 +15,15 @@ nonisolated struct WidgetPrivateDetails: Codable, Equatable, Sendable {
     var weather: LockScreenSnapshot.Weather?
     var timeZoneID: String?
     var locationUpdatedAt: Date?
-    // 1.0.2 and older neither write nor read the three below. A missing value means the widget can't tell.
-    /// True when the app has read the couple's lists, so an empty one means they have added nothing.
+    // 1.0.2 and older neither write nor read those below. A missing value means the widget can't tell.
+    /// True when the app has read the couple's lists.
     var knowsDates: Bool?
+    /// True when the couple has a countdown this phone can't open. `dates` is then missing one.
+    var hasUnopenedDates: Bool?
     /// True while one of the two has location sharing switched off.
     var isLocationOff: Bool?
+    /// True while iOS keeps this phone's location from Paeonia, even if the person shares it in the app.
+    var needsLocationAccess: Bool?
     /// True when the server's last answer had no battery, false when it had one. A failed answer says neither.
     var isBatteryOff: Bool?
 
@@ -36,9 +40,10 @@ nonisolated struct WidgetPrivateDetails: Codable, Equatable, Sendable {
         safe.snapshot.privateDetailsExpireAt = updatedAt.addingTimeInterval(86_400)
         safe.snapshot.startedOn = startedOn
         safe.snapshot.dates = dates
-        safe.snapshot.knowsDates = knowsDates ?? false
+        safe.snapshot.knowsDates = knowsDates == true && hasUnopenedDates != true
         safe.snapshot.battery = battery
         safe.snapshot.isLocationOff = isLocationOff ?? false
+        safe.snapshot.needsLocationAccess = needsLocationAccess ?? false
         safe.snapshot.isBatteryOff = isBatteryOff ?? false
         if let time = locationUpdatedAt, (0..<3_600).contains(now.timeIntervalSince(time)) {
             safe.snapshot.locationExpiresAt = time.addingTimeInterval(3_600)
@@ -63,9 +68,10 @@ nonisolated extension LockScreenSnapshot {
         weather == nil && !isLocationOff ? .tooOld : LockScreenWeather(weather, now: now)
     }
 
-    /// "Turn on location" only while one of the two has it off. Otherwise the distance is not updated.
+    /// "Turn on location" only while one of the two has it off, or iOS keeps it from Paeonia on this phone.
+    /// Otherwise the distance is not updated, also during a pause, so the widget never gives a pause away.
     var distanceStatus: LockScreenDistance {
-        distance == nil && !isLocationOff ? .tooOld : LockScreenDistance(distance)
+        distance == nil && !isLocationOff && !needsLocationAccess ? .tooOld : LockScreenDistance(distance)
     }
 }
 

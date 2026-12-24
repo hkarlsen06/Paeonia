@@ -2,7 +2,7 @@ import Foundation
 
 /// The "Distance apart" widget. Under a kilometer the couple counts as together.
 nonisolated enum LockScreenDistance: Equatable, Sendable {
-    /// The partner or this person has location sharing off.
+    /// The partner or this person has location sharing off, or iOS keeps this phone's location from Paeonia.
     case unavailable
     /// The widget has no distance that still counts, and nobody is known to have turned location off.
     case tooOld

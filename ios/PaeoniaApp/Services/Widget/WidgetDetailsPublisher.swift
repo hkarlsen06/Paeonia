@@ -38,8 +38,10 @@ actor WidgetDetailsPublisher {
             ownerID: identity.userID, coupleID: coupleID, epochID: epoch, updatedAt: now,
             startedOn: relationship.startedOn.flatMap(Self.day), dates: calendar,
             battery: old?.battery,
-            knowsDates: Self.knowsDates(dates, visits: visits, shown: calendar),
+            knowsDates: dates != nil && visits != nil,
+            hasUnopenedDates: Self.hasUnopened(dates),
             isLocationOff: visibility.map { !($0.viewerSharingEnabled && $0.partnerSharingEnabled) },
+            needsLocationAccess: Self.needsAccess(CLLocationManager().authorizationStatus),
             isBatteryOff: old?.isBatteryOff
         )
         if let visibility, Self.permitsLocation(visibility, identity: identity, now: now) {
@@ -107,13 +109,14 @@ actor WidgetDetailsPublisher {
 }
 
 extension WidgetDetailsPublisher {
-    /// Whether an empty `shown` means the couple has added nothing. The phone can't tell before it has
-    /// read both lists, or when it can't open a countdown.
-    nonisolated static func knowsDates(
-        _ dates: CoupleDates?, visits: CoupleVisits?, shown: LockScreenSnapshot.Dates
-    ) -> Bool {
-        guard let dates, visits != nil else { return false }
-        return !shown.isEmpty || !dates.countdowns.contains { $0.unreadable == true }
+    /// Whether the couple has a countdown that this phone can't open, so the widgets never see it.
+    nonisolated static func hasUnopened(_ dates: CoupleDates?) -> Bool {
+        dates?.countdowns.contains { $0.unreadable == true } ?? false
+    }
+
+    /// Someone can share their location in Paeonia and still have it off for the app in iOS Settings.
+    nonisolated static func needsAccess(_ status: CLAuthorizationStatus) -> Bool {
+        status != .authorizedAlways && status != .authorizedWhenInUse
     }
 
     /// The partner's battery, and what their phone says about where they are. Nil after a failed answer.
