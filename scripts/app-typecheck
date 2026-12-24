@@ -17,8 +17,10 @@
 # Swift refuses modules from another compiler, and a build from the Xcode
 # app can come from another Xcode than the one the scripts select.
 #
-# It reads the target's files and compiler flags from the project on every
-# run, so files you added or deleted count. It generates the String Catalog
+# Asking Xcode for the target's files and compiler flags takes about 15
+# seconds, so it keeps the answer in ~/Library/Caches/paeonia-app-typecheck
+# for every worktree with the same project, packages, Xcode and Swift file
+# names. Files you added or deleted count. It generates the String Catalog
 # symbols again, so a key you added works before the next build. A new image
 # or color gets its symbol only at the next build.
 #
@@ -31,13 +33,16 @@
 set -euo pipefail
 
 case "${1:-}" in
-  -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 # shellcheck source=lib/paeonia-xcode.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paeonia-xcode.sh"
 
-exec python3 - "$@" <<'PY'
+# --all reads every app file, so it takes one of the slots for heavy work.
+HEAVY=()
+case " $* " in *" --all "*) if command -v ios-agent >/dev/null; then HEAVY=(ios-agent heavy app-typecheck --); fi ;; esac
+exec ${HEAVY[@]+"${HEAVY[@]}"} python3 - "$@" <<'PY'
 import glob
 import hashlib
 import json
@@ -58,6 +63,8 @@ DERIVED_DATA = os.path.expanduser("~/Library/Developer/Xcode/DerivedData")
 # Xcode's own cache of SDK modules for compiles outside a build, shared by every worktree.
 MODULE_CACHE = f"{DERIVED_DATA}/ModuleCache.noindex"
 # Xcode keeps these at the top of DerivedData, shared by every project, unless -derivedDataPath moves them.
+ANSWERS = os.path.expanduser("~/Library/Caches/paeonia-app-typecheck")
+KEPT_ANSWERS = 40
 SHARED_CACHES = ("ModuleCache.noindex", "SDKExplicitPrecompiledModules", "SDKStatCaches.noindex")
 PACKAGE_RESOLVED = "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
@@ -94,10 +101,10 @@ def building():
     """The worktrees the build queue is compiling now, labelled the way ios-agent labels them."""
     try:
         status = subprocess.run(["ios-agent", "status", "--json"], capture_output=True, text=True, timeout=10)
-        queues = json.loads(status.stdout)["queues"].values()
+        tickets = json.loads(status.stdout)["queues"].get("build") or []
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return set()
-    return {ticket["label"] for tickets in queues if tickets for ticket in tickets if ticket["state"] == "running"}
+    return {ticket["label"] for ticket in tickets if ticket["state"] == "running"}
 
 
 def donors(project):
@@ -141,6 +148,50 @@ def target_arguments(options=()):
     stop(f"Xcode gave no compiler arguments for the {SCHEME} scheme")
 
 
+def answer_key(kind):
+    """What Xcode's answer depends on: the project, its settings and packages, the selected Xcode, and the
+    names of the files in the target's folders, which Xcode reads from the disk. Not what the files say."""
+    digest = hashlib.sha256()
+    # The build number changes with every commit and reaches no compiler flag.
+    settings = sorted([path for path in glob.glob(f"{ROOT}/ios/**/*.xcconfig", recursive=True)
+                       if not path.endswith("/BuildNumber.xcconfig")] + glob.glob(f"{ROOT}/{PROJECT}/**/*.xcscheme", recursive=True))
+    for path in (f"{ROOT}/{PROJECT}/project.pbxproj", f"{ROOT}/{PROJECT}/{PACKAGE_RESOLVED}", *settings):
+        digest.update(path[len(ROOT):].encode() + b"\0" + (read(path) or b"missing") + b"\0")
+    names = []
+    for folder, folders, files in os.walk(f"{ROOT}/ios"):
+        folders[:] = [name for name in folders if name not in (".build", "node_modules")]
+        names += [os.path.join(folder, name)[len(ROOT):] for name in files + folders
+                  if name.endswith((".swift", ".xcstrings", ".xcassets", ".intentdefinition", ".mlmodel", ".metal"))]
+    digest.update("\0".join([kind, COMPILER, DEVELOPER, *sorted(names)]).encode())
+    return digest.hexdigest()
+
+
+def remembered(kind, places, ask):
+    """Xcode's answer from an earlier run of any worktree, or a new one from `ask`. The answer is kept with
+    names in place of this worktree's folders, which `places` maps to their paths."""
+    path = f"{ANSWERS}/{answer_key(kind)}.json"
+    try:
+        kept = json.loads(read(path) or b"null")
+    except ValueError:
+        kept = None
+    if kept:
+        os.utime(path)
+        for name, place in places.items():
+            kept = [argument.replace(name, place) for argument in kept]
+        return kept
+    arguments = kept = ask()
+    # The longest path first, because one folder can hold another.
+    for name, place in sorted(places.items(), key=lambda item: -len(item[1])):
+        kept = [argument.replace(place, name) for argument in kept]
+    os.makedirs(ANSWERS, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=ANSWERS, delete=False) as stream:
+        json.dump(kept, stream)
+    os.replace(stream.name, path)
+    for old in sorted(glob.glob(f"{ANSWERS}/*.json"), key=os.path.getmtime)[:-KEPT_ANSWERS]:
+        os.unlink(old)
+    return arguments
+
+
 def borrowed_arguments(candidates, project):
     """Asks Xcode for this worktree's arguments in a throwaway DerivedData folder, then points the build
     paths at the newest candidate that has every generated source. Xcode rewrites the package state of
@@ -156,7 +207,13 @@ def borrowed_arguments(candidates, project):
         (f"{folder}/SourcePackages" for folder, _ in candidates if os.path.isdir(f"{folder}/SourcePackages")), None)
     if not packages_source:
         stop(f"no build of another worktree has resolved packages yet. {BUILD_ONCE}")
-    with tempfile.TemporaryDirectory(prefix="app-typecheck-", dir=real_derived) as derived:
+    derived = f"{real_derived}/app-typecheck-borrowed"
+
+    def ask():
+        with tempfile.TemporaryDirectory(prefix="app-typecheck-", dir=real_derived) as own_derived:
+            return [argument.replace(own_derived, derived) for argument in ask_with_packages(own_derived)]
+
+    def ask_with_packages(derived):
         subprocess.run(["cp", "-c", "-R", packages_source, f"{derived}/SourcePackages"], check=True)
         with open(f"{derived}/SourcePackages/workspace-state.json", "r+") as stream:
             state = stream.read()
@@ -166,8 +223,10 @@ def borrowed_arguments(candidates, project):
             stream.seek(0)
             stream.write(state)
             stream.truncate()
-        arguments = target_arguments(["-derivedDataPath", derived, "-disableAutomaticPackageResolution",
-                                      "-skipPackageUpdates"])
+        return target_arguments(["-derivedDataPath", derived, "-disableAutomaticPackageResolution",
+                                 "-skipPackageUpdates"])
+
+    arguments = remembered("borrowed", {"@ROOT@": ROOT, "@DERIVED@": derived}, ask)
     throwaway = re.compile(
         re.escape(derived)
         + r"(?:(?P<packages>/SourcePackages)(?=/|$)|(?P<cache>/(?:"
@@ -290,6 +349,7 @@ if not everything and not requested:
 BUILD_ONCE = "Run ./scripts/xcode-build-agent.sh once. After that this check takes seconds."
 version = subprocess.run(["xcrun", "swiftc", "--version"], capture_output=True, text=True).stdout
 COMPILER = (re.search(r"swiftlang-[\d.]+", version) or stop("swiftc printed no swiftlang version"))[0]
+DEVELOPER = os.environ["DEVELOPER_DIR"]
 project = os.path.realpath(os.path.join(ROOT, PROJECT))
 own = [folder for folder, built in builds() if built == project]
 donor = None
@@ -302,7 +362,8 @@ if not own:
           f"{os.path.dirname(os.path.dirname(donor[1]))}. An image or color added here does not resolve "
           "until this worktree builds.", flush=True)
 else:
-    indexed = target_arguments()
+    # The folder Xcode names is one of these, and a worktree has one unless its project moved.
+    indexed = remembered("own", {"@ROOT@": ROOT, "@DERIVED@": own[0]}, target_arguments) if len(own) == 1 else target_arguments()
     arguments = next(filter(None, (for_this_compiler(indexed, folder) for folder in own)), None)
     if arguments is None:
         stop(f"this worktree's last build was not made by {COMPILER}, which this check uses. {BUILD_ONCE}")
