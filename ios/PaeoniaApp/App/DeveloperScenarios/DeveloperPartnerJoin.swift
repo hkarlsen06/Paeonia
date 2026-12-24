@@ -29,6 +29,16 @@
       isCheckingKeys = false
     }
 
+    /// What the server says about a new couple. Us hides both portraits until it has answered.
+    static var nobodySharesLocation: LocationVisibilitySnapshot {
+      LocationVisibilitySnapshot(
+        ownerUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID,
+        viewerUserID: DeveloperScenarioFixture.currentUserID, partnerUserID: DeveloperScenarioFixture.partnerUserID,
+        visibilityState: .notSharing, viewerSharingEnabled: false, partnerSharingEnabled: false,
+        partnerLocation: nil, partnerLocationIsStale: false, updatedAt: .now, refreshedAt: .now
+      )
+    }
+
     func handoff(atInvitation: Bool) -> RootPairingHandoff? {
       guard keyCheck != nil else { return nil }
       let session = DeveloperScenarioFixture.currentUserID

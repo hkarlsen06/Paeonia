@@ -408,6 +408,7 @@
     }
 
     func partnerJoins() async {
+      try? await visibilityStore.save(DeveloperPartnerJoin.nobodySharesLocation)
       await store.partnerJoined()
       await rootViewModel.refreshAfterPairingChange()
     }
