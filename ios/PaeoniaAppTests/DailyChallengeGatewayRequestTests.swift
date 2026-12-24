@@ -76,4 +76,16 @@ struct DailyChallengeGatewayRequestTests {
         #expect(keys.count == 2)
         #expect(Set(keys).count == 2)
     }
+
+    @Test func aKnownDayIsReadWithTheLiveFeedsQuery() async throws {
+        let dayID = dailyFixedUUID("A1A1A1A1-0000-0000-0000-00000000000D")
+
+        _ = try await makeGateway().loadSnapshot(coupleDayID: dayID)
+
+        let request = try #require(DailyGatewayStubProtocol.requests.first)
+        #expect(request.path == "/api/query")
+        #expect(request.body["path"] as? String == "daily:get_daily_challenge_snapshot")
+        // The server shares one run only between calls with the same arguments, letter case included.
+        #expect((request.body["args"] as? [String: String]) == ["p_couple_day_id": dayID.uuidString.lowercased()])
+    }
 }

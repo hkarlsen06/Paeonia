@@ -26,3 +26,4 @@ Read the guide for the kind of change. Paths are relative to the repository root
 - Writes go through the pending-operation outbox and `PaeoniaConvexClient`.
 - `LiveQueryService.subscribe` decodes with `PaeoniaConvexClient.decoder`. Pass `Double` for `v.number()` arguments, and omit optional keys instead of passing `nil`.
 - Every open app holds its subscriptions, and each costs server CPU whenever it re-runs, so choose a feed's `activation` deliberately. `.always` is for data that matters on every screen or that a background job reads, such as a tab badge, Home, a notification or a background upload, unless another feed or a touch covers it. Otherwise use `.whileNeeded(topics)` and publish the topics from the screen through `LiveFeedDemand`.
+- An app that opens or comes back sends every open subscription at once. Add a query the first screen can do without to `LiveOpening.waitingPaths`, and it starts a second later.

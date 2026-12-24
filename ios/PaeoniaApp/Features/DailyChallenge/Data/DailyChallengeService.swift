@@ -29,6 +29,8 @@ extension DailyChallengeServicing {
 
 protocol DailyChallengeGateway: Actor {
     func loadTodaySnapshot() async throws -> DailyChallengeRemoteSnapshotRow
+    /// The snapshot of one couple day, or nil when the server doesn't give this person that day.
+    func loadSnapshot(coupleDayID: UUID) async throws -> DailyChallengeRemoteSnapshotRow?
     func startDailyChallenge(operation: SyncClientOperation) async throws -> DailyChallengeRemoteSnapshotRow
     func loadHistoryQuestions() async throws -> [DailyQuestionRow]
     func loadHistoryAnswerDetails() async throws -> [DailyAnswerDetailRow]
@@ -53,6 +55,9 @@ protocol DailyChallengeGateway: Actor {
 }
 
 extension DailyChallengeGateway {
+    /// Test gateways only know today.
+    func loadSnapshot(coupleDayID _: UUID) -> DailyChallengeRemoteSnapshotRow? { nil }
+
     /// Test gateways have no partner to tell.
     func setDailyDraft(instanceID _: UUID, hasDraft _: Bool) {}
 
@@ -100,7 +105,7 @@ actor DailyChallengeService: DailyChallengeServicing {
 
     func loadToday(currentUserID: UUID) async throws -> DailyChallengeLoadResult {
         let liveWritesBefore = liveWrites.count(ownerUserID: currentUserID)
-        let remote = try await gateway.loadTodaySnapshot()
+        let remote = try await loadCurrentSnapshot(currentUserID: currentUserID)
         // Persist the raw row so the view model can seed itself on the next cold
         // launch before this network call returns. A newer live result wins.
         return makeResult(
@@ -112,6 +117,20 @@ actor DailyChallengeService: DailyChallengeServicing {
                 cache: cache
             )
         )
+    }
+
+    /// Asks for the couple day the phone knows with the live feed's own query and arguments, so the
+    /// server runs it once for both. Close to the day's end it asks for today by the server's clock,
+    /// which also covers a phone whose clock is up to an hour slow.
+    private func loadCurrentSnapshot(currentUserID: UUID) async throws -> DailyChallengeRemoteSnapshotRow {
+        let soon = Date().addingTimeInterval(3_600)
+        if let cached = cache.load(ownerUserID: currentUserID),
+           let dayID = cached.coupleDayID, let cachedEnd = cached.endsAt, cachedEnd > soon,
+           let day = try await gateway.loadSnapshot(coupleDayID: dayID),
+           let endsAt = day.endsAt, endsAt > soon {
+            return day
+        }
+        return try await gateway.loadTodaySnapshot()
     }
 
     func startToday(
@@ -216,6 +235,19 @@ actor LiveDailyChallengeGateway: DailyChallengeGateway {
             args: DailyChallengeTodayRequest(dayKey: UUID().uuidString.lowercased())
         )
         return Self.firstOrEmpty(rows)
+    }
+
+    func loadSnapshot(coupleDayID: UUID) async throws -> DailyChallengeRemoteSnapshotRow? {
+        do {
+            let rows: [DailyChallengeRemoteSnapshotRow] = try await client.query(
+                "daily:get_daily_challenge_snapshot",
+                args: DailyChallengeDayRequest(coupleDayID: coupleDayID.uuidString.lowercased())
+            )
+            return rows.first
+        } catch PaeoniaConvexError.server {
+            // The day is not this couple's, such as one saved before a new pairing.
+            return nil
+        }
     }
 
     private static func firstOrEmpty(_ rows: [DailyChallengeRemoteSnapshotRow]) -> DailyChallengeRemoteSnapshotRow {

@@ -44,6 +44,29 @@ extension DailyChallengeLiveTests {
         await feedTask.value
     }
 
+    /// The phone asks for the day it knows, and for today once that day is over, nearly over or refused.
+    @Test(arguments: [
+        (hoursLeft: 5.0, isRefused: false, asksForToday: false),
+        (hoursLeft: 5.0, isRefused: true, asksForToday: true),
+        (hoursLeft: 0.5, isRefused: false, asksForToday: true),
+        (hoursLeft: -1.0, isRefused: false, asksForToday: true),
+    ])
+    func loadingAsksForTheKnownDayUntilItEnds(hoursLeft: Double, isRefused: Bool, asksForToday: Bool) async throws {
+        let known = row(dayID: dayID, endsAt: Date().addingTimeInterval(hoursLeft * 3_600))
+        let today = row(dayID: UUID(), endsAt: Date().addingTimeInterval(86_400), partnerAnswered: true)
+        let cache = LockedSnapshotCache()
+        cache.save(known, ownerUserID: user)
+        let service = DailyChallengeService(
+            gateway: GatedShuffleGateway(response: today, knownDay: isRefused ? nil : known),
+            cache: cache,
+            liveWrites: DailyChallengeLiveWriteClock()
+        )
+
+        _ = try await service.loadToday(currentUserID: user)
+
+        #expect(cache.load(ownerUserID: user) == (asksForToday ? today : known))
+    }
+
     @Test func responseIsSavedWhenNoLiveResultLandedWhileItWasInFlight() async throws {
         let endsAt = Date().addingTimeInterval(3_600)
         let cache = LockedSnapshotCache()

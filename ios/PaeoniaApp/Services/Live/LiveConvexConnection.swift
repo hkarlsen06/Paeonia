@@ -3,6 +3,7 @@ import Combine
 import ClerkKit
 import Foundation
 import Observation
+import UIKit
 
 /// Where the live socket stands. Safe to show as a subtle "connecting" hint.
 nonisolated enum LiveConnectionState: Equatable, Sendable {
@@ -39,6 +40,8 @@ final class LiveConvexConnection {
 
     private(set) var connectionState: LiveConnectionState = .idle
     private(set) var isAuthenticated = false
+    /// Which subscriptions may be open while the app opens.
+    @ObservationIgnored let opening = LiveOpening(demand: .shared)
 
     @ObservationIgnored private var client: ConvexClientWithAuth<String>?
     /// The Clerk user the client last logged in as. The auth provider's logout
@@ -201,11 +204,24 @@ final class LiveConvexConnection {
                 }
             }
         }
+        observe(client)
+        return client
+    }
+
+    private func observe(_ client: ConvexClientWithAuth<String>) {
+        if UIApplication.shared.applicationState == .active {
+            opening.becameActive()
+        }
         observers = [
+            NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+                .sink { [opening] _ in opening.becameActive() },
+            NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
+                .sink { [opening] _ in opening.enteredBackground() },
             client.watchWebSocketState()
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] state in
                     self?.connectionState = state == .connected ? .connected : .connecting
+                    self?.opening.connectionChanged(isConnected: state == .connected)
                 },
             client.authState
                 .receive(on: DispatchQueue.main)
@@ -219,6 +235,5 @@ final class LiveConvexConnection {
                     }
                 },
         ]
-        return client
     }
 }

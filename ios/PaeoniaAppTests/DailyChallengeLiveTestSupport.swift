@@ -119,12 +119,18 @@ final class LockedSnapshotCache: DailyChallengeSnapshotCaching, @unchecked Senda
 /// Holds the shuffle request until a test opens it, like a slow network response.
 actor GatedShuffleGateway: DailyChallengeGateway {
     private let response: DailyChallengeRemoteSnapshotRow
+    private let knownDay: DailyChallengeRemoteSnapshotRow?
     private var started = false
     private var isOpen: Bool
     private var waiter: CheckedContinuation<Void, Never>?
 
-    init(response: DailyChallengeRemoteSnapshotRow, isOpen: Bool = false) {
+    init(
+        response: DailyChallengeRemoteSnapshotRow,
+        knownDay: DailyChallengeRemoteSnapshotRow? = nil,
+        isOpen: Bool = false
+    ) {
         self.response = response
+        self.knownDay = knownDay
         self.isOpen = isOpen
     }
 
@@ -147,6 +153,7 @@ actor GatedShuffleGateway: DailyChallengeGateway {
     }
 
     func loadTodaySnapshot() throws -> DailyChallengeRemoteSnapshotRow { response }
+    func loadSnapshot(coupleDayID _: UUID) -> DailyChallengeRemoteSnapshotRow? { knownDay }
     func startDailyChallenge(operation _: SyncClientOperation) throws -> DailyChallengeRemoteSnapshotRow { response }
     func loadHistoryQuestions() throws -> [DailyQuestionRow] { [] }
     func loadHistoryAnswerDetails() throws -> [DailyAnswerDetailRow] { [] }

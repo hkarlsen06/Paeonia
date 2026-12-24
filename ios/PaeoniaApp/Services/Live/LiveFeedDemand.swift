@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// What the phone needs live data for right now. Screens publish the topics they
 /// show, and the `LiveSyncCoordinator` starts and stops the feeds that serve
@@ -9,6 +10,7 @@ import Foundation
 ///   topics until it publishes another set. A feed runs while any source wants it.
 /// - Touched: a moment (a game push arrived) starts the feeds of a topic for the
 ///   coordinator's linger time, then lets them go.
+@Observable
 final class LiveFeedDemand {
     static let shared = LiveFeedDemand()
 
@@ -27,8 +29,13 @@ final class LiveFeedDemand {
     }
 
     private var topicsBySource: [Source: Set<LiveFeedTopic>] = [:]
-    private var sequence = 0
-    private var sink: (@Sendable (Event) async -> Void)?
+    @ObservationIgnored private var sequence = 0
+    @ObservationIgnored private var sink: (@Sendable (Event) async -> Void)?
+
+    /// What the tab on screen holds. Observable.
+    var visibleTabTopics: Set<LiveFeedTopic> {
+        topicsBySource[.visibleTab] ?? []
+    }
 
     /// Sends events to `sink` from now on, starting with the topics held so far.
     /// A later call replaces the sink.

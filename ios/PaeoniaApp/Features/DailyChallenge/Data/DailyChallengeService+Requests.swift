@@ -8,6 +8,15 @@ nonisolated struct DailyChallengeTodayRequest: Encodable {
     }
 }
 
+/// The live feed sends the same argument, so the server can answer both from one run.
+nonisolated struct DailyChallengeDayRequest: Encodable {
+    let coupleDayID: String
+
+    enum CodingKeys: String, CodingKey {
+        case coupleDayID = "p_couple_day_id"
+    }
+}
+
 /// One page of `daily:get_daily_questions_history` or `daily:get_daily_answer_history_details`.
 nonisolated struct DailyHistoryPageRequest: Encodable {
     /// The `next_before` of the page before, as the server sent it. Nil for the newest page.

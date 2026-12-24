@@ -31,8 +31,14 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
                     return
                 }
 
-                subscription.set(Self.attach(client: client, path: path, args: args, to: subscription))
-                await reportDrops(to: subscription, isCurrent: isCurrent)
+                guard LiveOpening.waits(path) else {
+                    subscription.set(Self.attach(client: client, path: path, args: args, to: subscription))
+                    await reportDrops(to: subscription, isCurrent: isCurrent)
+                    return
+                }
+                async let drops: Void = reportDrops(to: subscription, isCurrent: isCurrent)
+                await attachWhenAllowed(path: path, args: args, to: subscription, isCurrent: isCurrent)
+                await drops
             }
             continuation.onTermination = { _ in
                 task.cancel()
@@ -61,6 +67,33 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
             } else if !wasConnected, isConnected {
                 subscription.redeliverAfterInterruption()
             }
+        }
+    }
+
+    /// Opens and closes a subscription that waits its turn (`LiveOpening`). The consumer's stream
+    /// stays open and quiet in between. Returns when the task is cancelled or the keys changed.
+    @MainActor
+    private func attachWhenAllowed(
+        path: String, args: [String: String], to subscription: Subscription, isCurrent: @Sendable () -> Bool
+    ) async {
+        connection.opening.startWaiting()
+        var isAttached = false
+        for await isAllowed in Observations({ connection.opening.allows(path) }) where isAllowed != isAttached {
+            guard isAllowed else {
+                subscription.detach()
+                isAttached = false
+                continue
+            }
+            // The app may have been away for hours, so check the sign-in and the keys again.
+            guard let client = await connection.authenticatedClient(), !Task.isCancelled else { return }
+            guard isCurrent() else {
+                subscription.continuation.finish()
+                return
+            }
+            // The sign-in can take a while. If the app left meanwhile, the next turn attaches.
+            guard connection.opening.allows(path) else { continue }
+            subscription.set(Self.attach(client: client, path: path, args: args, to: subscription))
+            isAttached = true
         }
     }
 
@@ -114,9 +147,11 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
         }
 
         /// Yields under the lock, so a fresh result and a redelivered one reach
-        /// the consumer in the order they were read.
+        /// the consumer in the order they were read. A subscription that opened again
+        /// often starts with the result the consumer already has, which stays here.
         func deliver(_ data: Data) {
             lock.withLock {
+                guard data != latest else { return }
                 latest = data
                 continuation.yield(.value(data))
             }
@@ -149,6 +184,14 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
                 } else {
                     cancellable = newValue
                 }
+            }
+        }
+
+        /// Closes the subscription and keeps the consumer's stream.
+        func detach() {
+            lock.withLock {
+                cancellable?.cancel()
+                cancellable = nil
             }
         }
 
