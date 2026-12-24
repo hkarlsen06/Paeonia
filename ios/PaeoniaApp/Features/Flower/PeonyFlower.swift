@@ -151,15 +151,17 @@ nonisolated extension PeonyFlower {
             PeonyShape.openness(of: first, ring: ring), PeonyShape.openness(of: second, ring: ring), share)
 
         let azimuth = Double(index) * PeonyShape.petalTurn * .pi / 180
-        let base = mix(0.045, 0.17, ring) * mix(0.3, 1, min(open, 1))
+        let bloomed = PeonyShape.bloomed(ring: ring)
+        let base = mix(0.045, 0.17, ring) * mix(0.3, bloomed.base, min(open, 1))
         let position = turned.act(
             SIMD3(cos(azimuth) * base, sin(azimuth) * base, mix(0.02, -0.30, ring)) * half.size)
         // Each petal turns a little about its own length, so it tucks under its neighbor.
-        let tuck = simd_quatd(angle: -16 * mix(0.6, 1, ring) * .pi / 180, axis: [0, 1, 0])
+        let tuck = simd_quatd(
+            angle: mix(-16 * mix(0.6, 1, ring), bloomed.tuck, open) * .pi / 180, axis: [0, 1, 0])
         let rotation = turned * simd_quatd(angle: azimuth - .pi / 2, axis: [0, 0, 1]) * tuck
 
-        let length = mix(0.36, 1.20, pow(ring, 0.8)) * mix(0.78, 1, open) * half.size
-        let halfWidth = length * mix(0.52, 0.56, ring) * (0.92 + 0.16 * roll(9)) * mix(0.70, 1, open)
+        let length = mix(0.36, 1.20, pow(ring, 0.8)) * mix(0.78, bloomed.length, open) * half.size
+        let halfWidth = length * mix(0.52, 0.56, ring) * (0.92 + 0.16 * roll(9)) * mix(0.70, bloomed.width, open)
         // Lavender is the darker of the two, so its petals start a little paler.
         let tone = mix(0.34, 0.66, ring) + (roll(13) - 0.5) * 0.10 + half.lavender * 0.07
         let shelter = mix(1, 0.55, ring) * mix(0.9, 0.8, open)
@@ -167,7 +169,7 @@ nonisolated extension PeonyFlower {
         return PaywallArrivalBloom.Petal(
             position: SIMD4(SIMD3<Float>(position), 1),
             rotation: SIMD4<Float>(rotation.vector),
-            shape: PeonyShape.petal(ring: ring, open: open, roll: roll),
+            shape: PeonyShape.petal(ring: ring, open: open, bloomed: bloomed, roll: roll),
             size: SIMD4(Float(length), Float(halfWidth), Float(roll(11)), Float(0.4 + 0.6 * roll(12))),
             look: SIMD4(Float(tone), 0, 1, Float(shelter)),
             fold: SIMD4(0, 0, 0, 1),
@@ -208,8 +210,9 @@ nonisolated extension PeonyFlower {
     }
 }
 
-/// The petals' own numbers. The open ones start from the arrival's (`PaywallArrivalBloom`), with
-/// less chance in the angles, so no two petals cut through each other when the flower stands still.
+/// The petals' own numbers. Outside the heart the open ones start from the arrival's
+/// (`PaywallArrivalBloom`), with less chance in the angles and calmer edges, so no two petals cut
+/// through each other when the flower stands still.
 private nonisolated enum PeonyShape {
     static let petalTurn = PaywallArrivalScore.petalTurn
     static let sepalCount = 5
@@ -221,16 +224,55 @@ private nonisolated enum PeonyShape {
         return mix(held, mix(0.36, 1, smooth(ring * 3)) * max(half.opening, 0), half.heart)
     }
 
+    /// How an open petal stands. Tilt, curl and tuck are in degrees.
+    struct Pose {
+        var tilt, curl, cup, tuck: Double
+        /// Shares of what the petal would have for its place in the flower.
+        var width = 1.0, length = 1.0, base = 1.0, ruffle = 1.0
+
+        func moved(toward other: Pose, by share: Double) -> Pose {
+            Pose(
+                tilt: mix(tilt, other.tilt, share), curl: mix(curl, other.curl, share),
+                cup: mix(cup, other.cup, share), tuck: mix(tuck, other.tuck, share),
+                width: mix(width, other.width, share), length: mix(length, other.length, share),
+                base: mix(base, other.base, share), ruffle: mix(ruffle, other.ruffle, share))
+        }
+    }
+
+    /// The petals of the heart, one pose for every tenth of the way out. The first close to a small
+    /// ball, and the next lie round it like cups. They are narrow and stand well out from the axis,
+    /// because a petal wider than the circle it stands on cuts through its neighbors.
+    private static let heart = [
+        Pose(tilt: 11, curl: -62, cup: 0.55, tuck: 0, width: 0.55, length: 1.20, base: 2.35, ruffle: 0.17),
+        Pose(tilt: 46, curl: -88, cup: 0.80, tuck: 0, width: 0.51, length: 1.09, base: 2.50, ruffle: 0.06),
+        Pose(tilt: 48, curl: 6, cup: 0.10, tuck: -6.6, width: 0.50, length: 0.80, base: 1.65, ruffle: 0.48),
+        Pose(tilt: 54, curl: -17, cup: 0.33, tuck: -13, width: 0.63, length: 0.87, base: 0.82, ruffle: 0.27),
+    ]
+
+    static func bloomed(ring: Double) -> Pose {
+        let place = ring * 10, inner = Int(place)
+        guard inner < heart.count else { return outer(ring: ring) }
+        let next = inner + 1 < heart.count ? heart[inner + 1] : outer(ring: Double(heart.count) / 10)
+        return heart[inner].moved(toward: next, by: place - Double(inner))
+    }
+
+    private static func outer(ring: Double) -> Pose {
+        Pose(
+            tilt: mix(12, 84, pow(ring, 0.78)), curl: mix(-14, 10, pow(ring, 0.85)),
+            cup: mix(0.95, 0.20, pow(ring, 0.6)), tuck: -16 * mix(0.6, 1, ring))
+    }
+
     /// In the bud a petal bends all the way round, from the stem to the top, so together they
     /// close to a ball. It opens by unrolling.
-    static func petal(ring: Double, open: Double, roll: (Double) -> Double) -> SIMD4<Float> {
+    static func petal(ring: Double, open: Double, bloomed: Pose, roll: (Double) -> Double) -> SIMD4<Float> {
         let bud = (tilt: mix(66, 84, ring), curl: mix(-140, -152, ring))
-        let bloomed = (tilt: mix(12, 84, pow(ring, 0.78)), curl: mix(-14, 10, pow(ring, 0.85)))
+        // The heart is too tight for chance.
+        let chance = 0.2 * min(1, ring / 0.4)
         return angles(
-            tilt: mix(bud.tilt, bloomed.tilt, open) + (roll(7) - 0.5) * mix(4, 9, ring) * 0.2,
-            curl: mix(bud.curl, bloomed.curl, open) + (roll(8) - 0.5) * mix(6, 16, ring) * 0.2,
-            cup: mix(0.62, mix(0.95, 0.20, pow(ring, 0.6)), open),
-            ruffle: mix(0.35, 1, ring) * mix(0.25, 1, open) * 0.7)
+            tilt: mix(bud.tilt, bloomed.tilt, open) + (roll(7) - 0.5) * mix(4, 9, ring) * chance,
+            curl: mix(bud.curl, bloomed.curl, open) + (roll(8) - 0.5) * mix(6, 16, ring) * chance,
+            cup: mix(0.62, bloomed.cup, open),
+            ruffle: mix(0.35, 1, ring) * mix(0.25, 1, open) * mix(1, bloomed.ruffle, open) * 0.5)
     }
 
     static func angles(tilt: Double, curl: Double, cup: Double, ruffle: Double) -> SIMD4<Float> {
