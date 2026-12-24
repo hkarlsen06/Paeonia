@@ -943,6 +943,51 @@ describe("meld numbers and records", () => {
     await count(s.a, round.id);
     expect((await view(s.a)).stats).toEqual({ melds: 1, fewest_rounds: 2, games: 1 });
   });
+
+  /** Game 1 ends in round 10 on a near miss, and games 2 and 3 meld after it, in 2 rounds and 1. */
+  async function lateNearMiss() {
+    const s = await startGame();
+    await s.t.run(async (ctx) => {
+      const open = await ctx.db.query("mind_meld_rounds").first();
+      await ctx.db.patch(open!._id, { round_number: 10 });
+    });
+    const { round, result } = await playRound(s, "house", "horse");
+    expect(result).toMatchObject({ outcome: "near", game_state: "ended" });
+    await s.a.as.mutation(api.mindMeld.start_mind_meld_game, {});
+    await playRound(s, "ocean", "sushi");
+    await playRound(s, "fish", "fish");
+    await s.a.as.mutation(api.mindMeld.start_mind_meld_game, {});
+    await playRound(s, "sun", "sun");
+    return { s, round };
+  }
+  const numbers = async (s: Setup) => (await history(s.a)).games.map((game) => game.meld_number);
+
+  test("a near miss counted after later games melded moves their numbers and makes the next one a record", async () => {
+    const { s, round } = await lateNearMiss();
+    expect(await numbers(s)).toEqual([2, 1, null]);
+    expect((await view(s.a)).previous).toMatchObject({ meld_number: 1, is_record: false });
+
+    await count(s.b, round.id);
+    expect(await numbers(s)).toEqual([3, 2, 1]);
+    expect(await view(s.a)).toMatchObject({
+      current: { meld_number: 3, is_record: true },
+      previous: { meld_number: 2, is_record: true },
+      stats: { melds: 3, fewest_rounds: 1, games: 3 },
+    });
+  });
+
+  test("games from before the stored totals are counted, and so are the games after them", async () => {
+    const { s, round } = await lateNearMiss();
+    await s.t.run(async (ctx) => {
+      for (const game of await ctx.db.query("mind_meld_games").collect()) await ctx.db.patch(game._id, { before: undefined });
+    });
+    expect(await numbers(s)).toEqual([2, 1, null]);
+    await s.a.as.mutation(api.mindMeld.start_mind_meld_game, {});
+    await count(s.b, round.id);
+    await playRound(s, "moon", "moon");
+    expect(await numbers(s)).toEqual([4, 3, 2, 1]);
+    expect(await view(s.a)).toMatchObject({ current: { is_record: false }, stats: { melds: 4, fewest_rounds: 1, games: 4 } });
+  });
 });
 
 describe("get_mind_meld_history", () => {

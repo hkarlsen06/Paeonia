@@ -49,6 +49,8 @@ export const mindMeldTables = {
     ended_at: v.optional(v.string()),
     /** How many rounds a melded game took, set when it melds. Records and stats read it, so they never read rounds. */
     rounds_taken: v.optional(v.number()),
+    /** The couple's totals over every earlier game, so no read counts them again. Games from before this field lack it. */
+    before: v.optional(v.object({ games: v.number(), melds: v.number(), fewest_rounds: v.optional(v.number()) })),
     /** User id to the time that person first saw the ending. */
     end_seen_by_user: v.record(v.string(), v.string()),
     /** Goes up with every change to the game, its rounds, or its words. The phone never takes an older one. */
@@ -218,16 +220,66 @@ export async function newestGame(ctx: ReaderCtx, coupleId: string): Promise<Mind
     .first();
 }
 
+/** Totals over some of a couple's games. `games` counts finished ones. */
+export type MeldTotals = NonNullable<MindMeldGame["before"]>;
+
+/** The totals with one more meld of `taken` rounds. */
+function withMeld(totals: MeldTotals, taken: number): MeldTotals {
+  return { ...totals, melds: totals.melds + 1, fewest_rounds: Math.min(totals.fewest_rounds ?? taken, taken) };
+}
+
+/** The totals once `game` is counted too. */
+export function totalsAfter(before: MeldTotals, game: MindMeldGame): MeldTotals {
+  if (game.state === "playing") return before;
+  const totals = { ...before, games: before.games + 1 };
+  return game.state === "melded" ? withMeld(totals, game.rounds_taken ?? 0) : totals;
+}
+
+/**
+ * The totals before each of these games of one couple, by game id. Reads nothing when every game
+ * stores its own. Otherwise it counts from the couple's first game to the last one without them,
+ * and only games from before the field lack it, so that range never grows.
+ */
+export async function totalsBefore(ctx: ReaderCtx, coupleId: string, games: MindMeldGame[]): Promise<Map<string, MeldTotals>> {
+  const found = new Map<string, MeldTotals>();
+  let last = -Infinity;
+  for (const game of games) {
+    if (game.before) found.set(game.id, game.before);
+    else last = Math.max(last, game.game_number);
+  }
+  if (last === -Infinity) return found;
+  const earlier = await ctx.db
+    .query("mind_meld_games")
+    .withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", coupleId).lte("game_number", last))
+    .collect();
+  let totals: MeldTotals = { games: 0, melds: 0 };
+  for (const game of earlier) {
+    if (!found.has(game.id)) found.set(game.id, totals);
+    totals = totalsAfter(totals, game);
+  }
+  return found;
+}
+
 /**
  * Patches a game and bumps its version. Bumps the couple's newest game too when that is another
  * game, because the phone compares the newest game's version and a change to an older game (such as
- * a seen mark on `previous`) must not look like old data. Call it once per game per mutation.
+ * a seen mark on `previous`) must not look like old data. An older game that melds late, when a near
+ * miss is counted after the next game began, is added to the stored totals of every later game.
+ * Call it once per game per mutation.
  */
 export async function patchGame(ctx: WriterCtx, game: MindMeldGame, patch: Partial<MindMeldGame> = {}): Promise<void> {
   await ctx.db.patch(game._id, withUpdatedAt({ ...patch, version: game.version + 1 }));
   const newest = await newestGame(ctx, game.couple_id);
   if (newest && newest._id !== game._id) {
     await ctx.db.patch(newest._id, withUpdatedAt({ version: newest.version + 1 }));
+    if (patch.state !== "melded") return;
+    const later = await ctx.db
+      .query("mind_meld_games")
+      .withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", game.couple_id).gt("game_number", game.game_number))
+      .collect();
+    for (const row of later) {
+      if (row.before) await ctx.db.patch(row._id, { before: withMeld(row.before, patch.rounds_taken ?? 0) });
+    }
   }
 }
 

@@ -20,8 +20,11 @@ import {
   patchGame,
   SEALED_WORD_BYTES,
   sealedRoundOutcome,
+  totalsAfter,
+  totalsBefore,
   validWordTags,
   wordTags,
+  type MeldTotals,
   type RoundOutcome,
   type WordTags,
 } from "./lib/mindMeld";
@@ -88,15 +91,25 @@ async function insertRound(ctx: WriterCtx, game: { id: string; couple_id: string
   });
 }
 
-/** Starts game number `previous + 1` with an open round 1. Returns the game id. */
+/**
+ * Starts game number `previous + 1` with an open round 1. Returns the game id. `previous` is finished
+ * by now, but `restart_mind_meld` passes the row it read before ending it, so "playing" counts as ended.
+ */
 export async function insertGame(ctx: WriterCtx, coupleId: string, userId: string, previous: Game | null): Promise<string> {
   const id = newUuid();
   const now = nowIso();
+  const before: MeldTotals = previous
+    ? totalsAfter(
+        (await totalsBefore(ctx, coupleId, [previous])).get(previous.id)!,
+        previous.state === "playing" ? { ...previous, state: "ended" } : previous,
+      )
+    : { games: 0, melds: 0 };
   await ctx.db.insert("mind_meld_games", {
     id,
     couple_id: coupleId,
     game_number: (previous?.game_number ?? 0) + 1,
     state: "playing",
+    before,
     end_seen_by_user: {},
     version: 1,
     created_by_user_id: userId,
@@ -109,37 +122,17 @@ export async function insertGame(ctx: WriterCtx, coupleId: string, userId: strin
 
 // --- Reads ------------------------------------------------------------------
 
-type Overview = {
-  /** Oldest first. */
-  games: Game[];
-  melds: Map<string, { meld_number: number; is_record: boolean }>;
-  stats: { melds: number; fewest_rounds: number | null; games: number };
-};
+/** The couple's numbers, from its newest game. */
+function statsOf(newest: Game | null | undefined, before: Map<string, MeldTotals>) {
+  const totals = newest ? totalsAfter(before.get(newest.id)!, newest) : { games: 0, melds: 0 };
+  return { melds: totals.melds, fewest_rounds: totals.fewest_rounds ?? null, games: totals.games };
+}
 
-/**
- * Every game of the couple, the meld numbers, and the couple's numbers. `games` in the stats counts
- * finished games. A meld took as many rounds as the game's `rounds_taken`, so no round is read.
- * ponytail: reads every game row of the couple on each call. One couple finishes a few games a day,
- * so a year is about a thousand small rows. Keep a counter row on the couple if this gets slow.
- */
-async function loadOverview(ctx: ReaderCtx, coupleId: string): Promise<Overview> {
-  const games = await ctx.db
-    .query("mind_meld_games")
-    .withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", coupleId))
-    .collect();
-  const melds = new Map<string, { meld_number: number; is_record: boolean }>();
-  let fewest: number | null = null;
-  for (const game of games) {
-    if (game.state !== "melded") continue;
-    const taken = game.rounds_taken ?? 0;
-    melds.set(game.id, { meld_number: melds.size + 1, is_record: fewest !== null && taken < fewest });
-    fewest = fewest === null ? taken : Math.min(fewest, taken);
-  }
-  return {
-    games,
-    melds,
-    stats: { melds: melds.size, fewest_rounds: fewest, games: games.filter((game) => game.state !== "playing").length },
-  };
+/** A melded game's place among the couple's melds, and whether it took fewer rounds than every earlier one. */
+function meldOf(game: Game, before: MeldTotals): { meld_number: number | null; is_record: boolean } {
+  if (game.state !== "melded") return { meld_number: null, is_record: false };
+  const { melds, fewest_rounds } = before;
+  return { meld_number: melds + 1, is_record: fewest_rounds !== undefined && (game.rounds_taken ?? 0) < fewest_rounds };
 }
 
 /** The sealed word as stored. Its tags never leave the server. */
@@ -170,10 +163,9 @@ function roundJson(round: Round, words: Word[], userId: string) {
   };
 }
 
-async function gameJson(ctx: ReaderCtx, overview: Overview, game: Game, userId: string) {
+async function gameJson(ctx: ReaderCtx, before: MeldTotals, game: Game, userId: string) {
   const words = await wordsOfGame(ctx, game.id);
   const rounds = await roundsOf(ctx, game.id);
-  const meld = overview.melds.get(game.id);
   return {
     id: game.id,
     game_number: game.game_number,
@@ -183,8 +175,7 @@ async function gameJson(ctx: ReaderCtx, overview: Overview, game: Game, userId: 
     ended_at: game.ended_at ?? null,
     max_rounds: MAX_ROUNDS,
     my_end_seen_at: game.end_seen_by_user[userId] ?? null,
-    meld_number: meld?.meld_number ?? null,
-    is_record: meld?.is_record ?? false,
+    ...meldOf(game, before),
     created_by_user_id: game.created_by_user_id,
     created_at: game.created_at,
     updated_at: game.updated_at,
@@ -210,18 +201,21 @@ export const get_mind_meld = readerQuery("mindMeld:get_mind_meld", {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id ?? null;
-    const overview = await loadOverview(ctx, coupleId);
-    const current = overview.games.at(-1);
-    const before = overview.games.at(-2);
-    const previous = before && before.end_seen_by_user[userId] === undefined ? before : undefined;
+    const [current, older] = await ctx.db
+      .query("mind_meld_games")
+      .withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", coupleId))
+      .order("desc")
+      .take(2);
+    const previous = older && older.end_seen_by_user[userId] === undefined ? older : undefined;
+    const before = await totalsBefore(ctx, coupleId, [current, previous].filter((game) => game !== undefined));
     return {
       user_id: userId,
       partner_user_id: partnerId,
       couple_id: coupleId,
       data_epoch: dataEpoch(),
-      current: current ? await gameJson(ctx, overview, current, userId) : null,
-      previous: previous ? await gameJson(ctx, overview, previous, userId) : null,
-      stats: overview.stats,
+      current: current ? await gameJson(ctx, before.get(current.id)!, current, userId) : null,
+      previous: previous ? await gameJson(ctx, before.get(previous.id)!, previous, userId) : null,
+      stats: statsOf(current, before),
     };
   },
 });
@@ -250,10 +244,17 @@ export async function readMindMeldHistory(
   if (Number.isNaN(before)) fail("23514", "game number cursor must be a number");
   const limit = Math.min(Math.floor(args.p_limit), MAX_HISTORY_PAGE);
 
-  const overview = await loadOverview(ctx, coupleId);
-  const finished = overview.games.filter((game) => game.state !== "playing" && game.game_number < before).reverse();
+  const newest = await newestGame(ctx, coupleId);
+  const finished = await ctx.db
+    .query("mind_meld_games")
+    .withIndex("by_couple_id_game_number", (q) => q.eq("couple_id", coupleId).lt("game_number", before))
+    .order("desc")
+    .filter((q) => q.neq(q.field("state"), "playing"))
+    .take(limit + 1);
+  const page = finished.slice(0, limit);
+  const totals = await totalsBefore(ctx, coupleId, newest ? [newest, ...page] : page);
   const games = await Promise.all(
-    finished.slice(0, limit).map(async (game) => {
+    page.map(async (game) => {
       const [words, rawRounds] = await Promise.all([wordsOfGame(ctx, game.id), roundsOf(ctx, game.id)]);
       const rounds = rawRounds.filter((round) => round.state === "revealed");
       return {
@@ -264,7 +265,7 @@ export async function readMindMeldHistory(
         ended_by_user_id: game.ended_by_user_id ?? null,
         created_at: game.created_at,
         ended_at: game.ended_at ?? null,
-        meld_number: overview.melds.get(game.id)?.meld_number ?? null,
+        meld_number: meldOf(game, totals.get(game.id)!).meld_number,
         rounds: rounds.map((round) => {
           const shown = roundJson(round, words, userId);
           return {
@@ -284,7 +285,7 @@ export async function readMindMeldHistory(
   return {
     games,
     next_before_game_number: finished.length > limit ? games[games.length - 1].game_number : null,
-    stats: overview.stats,
+    stats: statsOf(newest, totals),
   };
 }
 

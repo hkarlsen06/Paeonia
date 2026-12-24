@@ -800,6 +800,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   mind_meld_games: shared("by_couple_id_game_number", {
     group: "games",
+    hide: ["before"],
     about: { en: "Your Mind Meld games.", nb: "Tenk likt-spillene dine." },
   }),
   mind_meld_rounds: shared("by_couple_id", {

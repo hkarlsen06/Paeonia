@@ -706,10 +706,11 @@
         ]
       },
       "mind_meld_games": {
-        "export": "shared",
+        "export": "shared hide:before",
         "metadata": [
           "id", "couple_id", "game_number:number", "state:literal", "end_reason?:literal", "ended_by_user_id?",
-          "ended_at?", "rounds_taken?:number", "end_seen_by_user{}", "version:number", "created_by_user_id",
+          "ended_at?", "rounds_taken?:number", "before?.games:number", "before?.melds:number",
+          "before?.fewest_rounds?:number", "end_seen_by_user{}", "version:number", "created_by_user_id",
           "created_at", "updated_at"
         ]
       },
