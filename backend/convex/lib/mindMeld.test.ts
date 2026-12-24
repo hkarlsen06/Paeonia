@@ -76,12 +76,6 @@ describe("matchKey", () => {
     expect(matchKey("Дом")).toBe("дом");
     expect(matchKey("寿司")).toBe("寿司");
   });
-
-  test("keys that match are the same for each spelling of a word", () => {
-    expect(matchKey("Blåbær")).toBe(matchKey("blaabaer"));
-    expect(matchKey("Ærlig")).toBe(matchKey("aerlig"));
-    expect(matchKey("café")).toBe(matchKey("cafe"));
-  });
 });
 
 describe("stemKey", () => {

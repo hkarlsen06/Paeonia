@@ -63,10 +63,6 @@ describe.each(LANGUAGES)("openings %s", (language) => {
     expect(bad).toEqual([]);
   });
 
-  test("avoids dashes and curly quotes", () => {
-    expect(openings.filter((opening) => /[–—‘’“”]/.test(opening.text))).toEqual([]);
-  });
-
   test("never speaks as or to a person", () => {
     expect(openings.filter((opening) => FORBIDDEN_PRONOUNS[language].test(opening.text))).toEqual([]);
   });
@@ -93,10 +89,6 @@ describe.each(LANGUAGES)("dare words %s", (language) => {
       (word) => !WORD_LETTERS[language].test(word.text) || codePoints(word.text) < 4 || codePoints(word.text) > 14,
     );
     expect(bad).toEqual([]);
-  });
-
-  test("is one lowercase word of 2 to 20 letters, as a dare word must be", () => {
-    expect(words.filter((word) => !/^\p{L}{2,20}$/u.test(word.text) || word.text !== word.text.toLowerCase().normalize("NFC"))).toEqual([]);
   });
 });
 

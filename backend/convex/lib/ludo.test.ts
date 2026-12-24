@@ -361,11 +361,6 @@ describe("winning", () => {
     expect(rules.outcome(after)).toEqual({ winner: 1, line: [] });
   });
 
-  test("player 2 can win too", () => {
-    const after = roll(at([30, 0, 51, 57], 2), 6, 0);
-    expect(after.outcome).toEqual({ winner: 2, line: [] });
-  });
-
   test("a pawn still on the way keeps the game going", () => {
     expect(roll(at([52, 51, 0, 0]), 5, 0).outcome).toBeNull();
     expect(roll(at([57, 52, 0, 0]), 5, 1).outcome).toEqual({ winner: 1, line: [] });

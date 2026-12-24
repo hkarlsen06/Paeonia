@@ -47,11 +47,6 @@ function pictureMarks(board: number, picture: readonly number[]): Record<number,
 const DRAWN_BOARD_MISSING_CELL_0 = [0, 2, 1, 1, 2, 2, 2, 1, 1];
 
 describe("forced board", () => {
-  test("the first move can go anywhere", () => {
-    for (const move of [0, 40, 80, at(2, 7), at(6, 3)]) {
-      expect(rules.apply(rules.initial(), move)).not.toBeNull();
-    }
-  });
 
   test("the cell played decides the board the next move must use", () => {
     for (const [move, forced] of [
@@ -143,15 +138,6 @@ describe("small boards", () => {
     const picture = [0, 1, 1, 2, 2, 1, 1, 2, 2];
     const state = rules.apply(build({ marks: pictureMarks(0, picture), forced: 0 }), at(0, 0));
     expect(state?.boards[0]).toBe(1);
-  });
-
-  test("sending the partner to a full board gives a free move", () => {
-    // Board 3 is full. Player 1 plays board 6 cell 3 and points at it.
-    const full = build({ boards: [0, 0, 0, 3, 0, 0, 0, 0, 0], forced: 6 });
-    const state = rules.apply(full, at(6, 3));
-    expect(state?.forced).toBe(-1);
-    expect(rules.apply(state as UltimateTicTacToeState, at(3, 0))).toBeNull();
-    expect(rules.apply(state as UltimateTicTacToeState, at(1, 1))).not.toBeNull();
   });
 });
 

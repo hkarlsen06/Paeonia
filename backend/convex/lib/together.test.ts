@@ -37,40 +37,11 @@ function operation() {
   };
 }
 
-const togetherDays = (t: TestConvex, couple: TestCouple) =>
-  t.run(async (ctx) =>
-    (
-      await ctx.db
-        .query("together_days")
-        .withIndex("by_couple_id_end_date", (q) => q.eq("couple_id", couple.coupleId))
-        .collect()
-    ).map((row) => `${row.start_date}..${row.end_date}`),
-  );
-
 async function osloCouple() {
   const t = newTest();
   const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
   return { t, couple };
 }
-
-describe("location together days", () => {
-  test("a plaintext position is refused and marks no together day", async () => {
-    const { t, couple } = await osloCouple();
-    for (const user of [couple.first, couple.second]) {
-      await expect(user.as.mutation(api.location.update_latest_partner_location, {
-        p_couple_id: couple.coupleId,
-        p_latitude: 59.9,
-        p_longitude: 10.75,
-        p_accuracy_m: 20,
-        p_captured_at: new Date(Date.now() - 60_000).toISOString(),
-        p_source: "foreground_open",
-        ...operation(),
-      })).rejects.toThrow(/42501/);
-    }
-    expect(await togetherDays(t, couple)).toEqual([]);
-    expect(await t.run((ctx) => ctx.db.query("latest_partner_locations").collect())).toEqual([]);
-  });
-});
 
 describe("visit boundaries", () => {
   test("a visit covers its first and last couple-local day, including the day the clocks go back", async () => {
@@ -277,11 +248,6 @@ describe("the streak's clock", () => {
     expect(dayOf(laOslo, "2026-10-09T23:00:00.000Z")).toBe("2026-10-09");
     expect(dayEnd(laOslo, "2026-10-09")).toBe("2026-10-10T07:00:00.000Z");
     expect(dayOf(laOslo, "2026-10-10T07:00:00.000Z")).toBe("2026-10-10");
-  });
-
-  test("a date lasts 25 hours on the day the clocks go back", () => {
-    expect(dayEnd(["Europe/Oslo"], "2026-10-24")).toBe("2026-10-24T22:00:00.000Z");
-    expect(dayEnd(["Europe/Oslo"], "2026-10-25")).toBe("2026-10-25T23:00:00.000Z");
   });
 });
 

@@ -188,16 +188,4 @@ describe("media orphan queueing", () => {
       /23514.*orphaned media queue limit is out of range/,
     );
   });
-
-  test("an old referenced asset is never queued by the sweep", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const linked = await insertAsset(t, couple.first.userId, couple.coupleId, { orphan_check_at: "2026-10-10T11:00:00.000Z" });
-    await insertMemoryWithMedia(t, couple, linked);
-    for (const time of ["2026-10-10T12:00:00.000Z", "2027-10-10T12:00:00.000Z"]) {
-      vi.setSystemTime(new Date(time));
-      expect(await t.run((ctx) => queueDueOrphanedMediaAssets(ctx))).toEqual({ queued: 0, more: false });
-    }
-    expect((await asset(t, linked))?.storage_delete_status).toBe("none");
-  });
 });

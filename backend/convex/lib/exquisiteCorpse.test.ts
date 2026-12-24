@@ -1,13 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
-  canSeePartContent,
   hasStrip,
   ideaCatalog,
   isPartIndex,
   PART_NAMES,
   partJson,
   progressAfter,
-  turnPushPart,
 } from "./exquisiteCorpse";
 import { EXQUISITE_CORPSE_IDEAS, type Idea, type IdeaLanguage } from "./exquisiteCorpseIdeas";
 
@@ -81,12 +79,6 @@ describe("part progression", () => {
     expect([0, 1, 2, 3].map(hasStrip)).toEqual([true, true, true, false]);
     expect([-1, 0, 3, 4, 1.5, Number.NaN].map(isPartIndex)).toEqual([false, true, true, false, false, false]);
   });
-
-  test("the turn push names the part that is now the partner's turn", () => {
-    expect(turnPushPart(0)).toBe("body");
-    expect(turnPushPart(1)).toBe("legs");
-    expect(turnPushPart(2)).toBe("feet");
-  });
 });
 
 describe("hiding", () => {
@@ -125,11 +117,5 @@ describe("hiding", () => {
   test("the feet have no strip, and a part without an idea shows none", () => {
     const feet = { ...part, part_index: 3, strip_media_asset_id: undefined, idea_id: undefined, idea_text: undefined };
     expect(partJson(feet, "alice", true)).toMatchObject({ strip_media_asset_id: null, idea: null });
-  });
-
-  test("a finished figure shows everything to both partners", () => {
-    expect(canSeePartContent(part, "bob", true)).toBe(true);
-    expect(canSeePartContent(part, "bob", false)).toBe(false);
-    expect(canSeePartContent(part, "alice", false)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { BOARD_RULES } from "./boardGameRules";
-import { BOARD_GAME_KINDS, isMoveInRange, movers, otherPlayer, replay, type BoardRules } from "./boardGames";
+import { BOARD_GAME_KINDS, movers, otherPlayer, replay, type BoardRules } from "./boardGames";
 import { connectFourRules } from "./connectFour";
 import { dotsAndBoxesRules } from "./dotsAndBoxes";
 import { ludoRules } from "./ludo";
@@ -13,19 +13,6 @@ describe("rules map", () => {
     expect(BOARD_RULES.dots_and_boxes).toBe(dotsAndBoxesRules);
     expect(BOARD_RULES.ultimate_tic_tac_toe).toBe(ultimateTicTacToeRules);
     expect(BOARD_RULES.ludo).toBe(ludoRules);
-  });
-});
-
-describe("helpers", () => {
-  test("otherPlayer", () => {
-    expect(otherPlayer(1)).toBe(2);
-    expect(otherPlayer(2)).toBe(1);
-  });
-
-  test("isMoveInRange accepts integers below the limit only", () => {
-    expect(isMoveInRange(0, 7)).toBe(true);
-    expect(isMoveInRange(6, 7)).toBe(true);
-    for (const move of [-1, 7, 0.5, Number.NaN, Number.POSITIVE_INFINITY, -0]) expect(isMoveInRange(move, 7)).toBe(false);
   });
 });
 

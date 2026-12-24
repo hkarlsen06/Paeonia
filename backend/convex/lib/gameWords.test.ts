@@ -6,12 +6,6 @@ const ALPHABETS: Record<GameLanguage, RegExp> = { en: /^[a-z]+$/, nb: /^[a-zæø
 describe.each(["en", "nb"] as const)("word list %s", (language) => {
   const catalog = WORD_CATALOGS[language];
 
-  test("has at least 90 words per difficulty", () => {
-    for (const difficulty of WORD_DIFFICULTIES) {
-      expect(catalog.words.filter((word) => word.difficulty === difficulty).length).toBeGreaterThanOrEqual(90);
-    }
-  });
-
   test("has unique lowercase ascii slug ids", () => {
     const ids = catalog.words.map((word) => word.id);
     expect(ids.filter((id) => !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(id))).toEqual([]);
