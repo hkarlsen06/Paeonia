@@ -462,7 +462,9 @@ extension MainTabView {
     /// Opens a question's chat on the Questions tab at its newest day, from a
     /// notification or the Home unread chats card. A couple has one chat per question.
     func openDailyChat(questionID: UUID) async {
-        var question = await dailyChallengeViewModel.questionForChat(questionID: questionID)
+        var question = await dailyChallengeViewModel.questionForChat(
+            questionID: questionID, coupleID: identity.coupleID
+        )
         if question == nil {
             question = await topicChatQuestion(questionID: questionID)
         }
@@ -470,9 +472,11 @@ extension MainTabView {
     }
 
     /// Opens the chat of the question that one day belongs to, scrolled to that day.
-    func openDailyChat(instanceID: UUID) async {
+    func openDailyChat(instanceID: UUID, questionID: UUID?) async {
         await presentDailyChat(
-            await dailyChallengeViewModel.questionForChat(instanceID: instanceID),
+            await dailyChallengeViewModel.questionForChat(
+                instanceID: instanceID, questionID: questionID, coupleID: identity.coupleID
+            ),
             focusesNewest: false
         )
     }
@@ -498,8 +502,8 @@ extension MainTabView {
         Task { await openDailyChat(questionID: questionID) }
     }
 
-    func startOpeningDailyChat(instanceID: UUID) {
-        Task { await openDailyChat(instanceID: instanceID) }
+    func startOpeningDailyChat(instanceID: UUID, questionID: UUID?) {
+        Task { await openDailyChat(instanceID: instanceID, questionID: questionID) }
     }
 
     private func refreshStillCurrent(for deepLink: PaeoniaDeepLink) async -> Bool {

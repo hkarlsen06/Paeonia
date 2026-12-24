@@ -32,6 +32,8 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
     nonisolated struct Question: Codable, Equatable, Sendable {
         /// The question instance, which the question's chat is keyed on.
         let instanceID: UUID
+        /// Nil from a server or a saved copy that predates it.
+        var questionID: UUID?
         let shortPromptEN: String
         let shortPromptNB: String
         let ownAnswer: Answer
@@ -39,6 +41,7 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
 
         enum CodingKeys: String, CodingKey {
             case instanceID = "instance_id"
+            case questionID = "question_id"
             case shortPromptEN = "short_prompt_en"
             case shortPromptNB = "short_prompt_nb"
             case ownAnswer = "own_answer"

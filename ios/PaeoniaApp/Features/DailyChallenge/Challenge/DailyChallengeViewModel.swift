@@ -119,6 +119,9 @@ final class DailyChallengeViewModel {
     @ObservationIgnored var hasAnswerAwaitingPartner = false
     /// The chat screen to open next, already read from this phone by `prepareChat(for:)`.
     @ObservationIgnored var preparedChat: ThreadChatViewModel?
+    /// The question whose days were just read from the server to find the chat to open.
+    /// `prepareChat(for:)` uses it once.
+    @ObservationIgnored var questionWithFreshRounds: UUID?
 
     init(
         service: (any DailyChallengeServicing)? = nil,

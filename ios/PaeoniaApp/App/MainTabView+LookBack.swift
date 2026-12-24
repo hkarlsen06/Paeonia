@@ -5,7 +5,7 @@ extension MainTabView {
     func openLookBack(_ item: LookBackItem) {
         switch item.destination {
         case let .questionChat(instanceID):
-            startOpeningDailyChat(instanceID: instanceID)
+            startOpeningDailyChat(instanceID: instanceID, questionID: item.question?.questionID)
         case let .drawingHistory(revisionID):
             lookBackDrawingRevisionID = revisionID
             isLookBackDrawingHistoryPresented = true

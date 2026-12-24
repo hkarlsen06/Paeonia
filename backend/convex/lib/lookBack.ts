@@ -45,6 +45,8 @@ export type LookBackItem = {
   on_this_day: boolean;
   question: {
     instance_id: string;
+    /** Lets the app open the chat with one read. Released builds ignore it. */
+    question_id: string;
     short_prompt_en: string;
     short_prompt_nb: string;
     own_answer: LookBackAnswer;
@@ -323,6 +325,7 @@ async function loadQuestion(
     on_this_day: isOnThisDay(day.local_date, frame.today),
     question: {
       instance_id: instance.id,
+      question_id: instance.question_id,
       short_prompt_en: content.en.short_prompt,
       short_prompt_nb: content.nb.short_prompt,
       own_answer: ownSummary,

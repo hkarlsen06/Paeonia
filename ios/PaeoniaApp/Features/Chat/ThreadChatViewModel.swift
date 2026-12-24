@@ -57,6 +57,8 @@ final class ThreadChatViewModel {
     private(set) var loadedRounds: [DailyChallengeQuestion]?
     /// The server has answered in this visit, so its list is up to date.
     var roundsAreConfirmed = false
+    /// The lookup that opened this chat just read the days. Used by the first `load()`.
+    @ObservationIgnored private var skipsNextRoundsRead = false
     /// The page opens on the question's newest day instead of on `question`'s own day.
     private let focusesNewest: Bool
     /// The day the page scrolls to when it opens. Nil means the newest day.
@@ -217,9 +219,15 @@ final class ThreadChatViewModel {
 
     /// Reads this phone's copy of the chat. Called before the screen opens, so its
     /// first frame already shows every message and nothing moves in after it appears.
-    func prepare() async {
+    /// With `roundsWereJustRead`, the saved days came from the server moments ago, so the
+    /// first `load()` doesn't ask for them again.
+    func prepare(roundsWereJustRead: Bool = false) async {
         guard let ownerUserID = participants.currentUserID, isChatAvailable else { return }
         await readStore(ownerUserID: ownerUserID)
+        if roundsWereJustRead, hasLoadedRounds {
+            roundsAreConfirmed = true
+            skipsNextRoundsRead = true
+        }
     }
 
 }
@@ -247,7 +255,9 @@ extension ThreadChatViewModel {
 
         // The days come first, so an earlier day shows before the messages arrive. A failed
         // read keeps the days already on screen.
-        if question != nil, (try? await service.refreshRounds(
+        let skipsRoundsRead = skipsNextRoundsRead
+        skipsNextRoundsRead = false
+        if question != nil, !skipsRoundsRead, (try? await service.refreshRounds(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
             questionID: subject.id

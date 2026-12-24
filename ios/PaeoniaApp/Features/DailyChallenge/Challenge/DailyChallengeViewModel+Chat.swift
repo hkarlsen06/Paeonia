@@ -14,7 +14,9 @@ extension DailyChallengeViewModel {
     func prepareChat(for question: DailyChallengeQuestion, focusesNewest: Bool = false) async {
         let chat = newChatViewModel(question: question, focusesNewest: focusesNewest)
         chat.revealsPartnerAnswer = hasNewPartnerAnswer(question)
-        await chat.prepare()
+        let roundsWereJustRead = questionWithFreshRounds == question.questionID
+        if roundsWereJustRead { questionWithFreshRounds = nil }
+        await chat.prepare(roundsWereJustRead: roundsWereJustRead)
         preparedChat = chat
     }
 
@@ -138,31 +140,52 @@ extension DailyChallengeViewModel {
 
     /// The question's newest day the user can open a chat from, to open the question's
     /// chat when only the question is known: from a message, a notification, or the Home
-    /// card. Today's questions come first, then the question history.
-    func questionForChat(questionID: UUID) async -> DailyChallengeQuestion? {
+    /// card. Today's questions come first, then the question's earlier days.
+    func questionForChat(questionID: UUID, coupleID: UUID?) async -> DailyChallengeQuestion? {
         func newest(in questions: [DailyChallengeQuestion]) -> DailyChallengeQuestion? {
             questions
                 .filter { $0.questionID == questionID && $0.isChatAvailable }
                 .max { ($0.startsAt, $0.id.uuidString) < ($1.startsAt, $1.id.uuidString) }
         }
         if let question = newest(in: snapshot.questions) { return question }
-        guard let currentUserID else { return nil }
-        guard let questions = try? await service.loadHistory(currentUserID: currentUserID) else {
-            return nil
-        }
-        return newest(in: questions)
+        // A topic question has no daily days. Its topic is read instead.
+        guard threadSummary(for: questionID)?.topicKey == nil else { return nil }
+        return await answeredDailyRound(questionID: questionID, coupleID: coupleID, choosing: newest)
     }
 
-    /// The day with this instance id, to open the question's chat on that day. History
-    /// rows cover days the user answered earlier than today.
-    func questionForChat(instanceID: UUID) async -> DailyChallengeQuestion? {
+    /// The day with this instance id, to open the question's chat on that day. `questionID` is
+    /// nil when the server didn't name the question.
+    func questionForChat(instanceID: UUID, questionID: UUID?, coupleID: UUID?) async -> DailyChallengeQuestion? {
         if let question = knownQuestion(instanceID), question.isChatAvailable {
             return question
         }
+        return await answeredDailyRound(questionID: questionID, coupleID: coupleID) { questions in
+            questions.first { $0.id == instanceID && $0.isChatAvailable }
+        }
+    }
+
+    /// The day `choose` picks from those the user answered of one daily question. They come from
+    /// the same read the question's chat shows, so the chat that opens next doesn't ask for them
+    /// again. The whole question history grows with every day together, so it is read only when
+    /// the question or the couple isn't known. Nil when the read fails.
+    private func answeredDailyRound(
+        questionID: UUID?,
+        coupleID: UUID?,
+        choosing choose: ([DailyChallengeQuestion]) -> DailyChallengeQuestion?
+    ) async -> DailyChallengeQuestion? {
         guard let currentUserID else { return nil }
-        guard let questions = try? await service.loadHistory(currentUserID: currentUserID) else {
+        do {
+            if let questionID, let coupleID, let row = try await chatService.refreshRounds(
+                ownerUserID: currentUserID, coupleID: coupleID, questionID: questionID
+            ) {
+                let question = choose(row.rounds().filter { $0.hasOwnAnswer && $0.topicKey == nil })
+                // Only a chat that opens now may skip its own read.
+                if question != nil { questionWithFreshRounds = questionID }
+                return question
+            }
+            return choose(try await service.loadHistory(currentUserID: currentUserID))
+        } catch {
             return nil
         }
-        return questions.first(where: { $0.id == instanceID && $0.isChatAvailable })
     }
 }

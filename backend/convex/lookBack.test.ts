@@ -257,7 +257,7 @@ async function readyCouple(options: { entitled?: boolean } = {}) {
   const t = newTest();
   const [question] = await seedCatalog(t, textQuestions(1));
   const couple = await createCouple(t, options);
-  return { t, couple, versionId: question.versionId };
+  return { t, couple, questionId: question.id, versionId: question.versionId };
 }
 
 // ---- selection ----
@@ -417,7 +417,7 @@ describe("drawings", () => {
 
 describe("question rounds", () => {
   test("returns both answers with the localized short prompts", async () => {
-    const { t, couple, versionId } = await readyCouple();
+    const { t, couple, questionId, versionId } = await readyCouple();
     const instanceId = await insertRound(t, couple, "2026-09-01", versionId);
     const asset = await insertAsset(t, couple, { parentKind: "daily_answer_media", parentId: newUuid(), mediaType: "image" });
     await t.run(async (ctx) => {
@@ -434,6 +434,7 @@ describe("question rounds", () => {
       content_date: "2026-09-01",
       question: {
         instance_id: instanceId,
+        question_id: questionId,
         short_prompt_en: "q_01 short en",
         short_prompt_nb: "q_01 short nb",
         own_answer: { user_id: couple.second.userId, text: "The beach", has_photo: true, has_voice: false, answer_revision: expect.any(String) },
