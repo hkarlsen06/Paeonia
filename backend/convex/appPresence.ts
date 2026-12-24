@@ -16,6 +16,7 @@ import {
   drawingRoom,
   forgetOfflineRoomUser,
   type MemoryPhotoPlace,
+  onlineRoomIds,
   placesInApp,
   setMemoryPhoto,
   setPresent,
@@ -37,7 +38,8 @@ const APP_PRESENCE_TIMEOUT_MS = 30_000;
 
 /**
  * The app room, the drawing room while `drawing`, and the room of `memoryPhoto`. Leaving leaves
- * them all. Returns whether the user was in the app room before.
+ * them all. Returns whether the user was in the app room before. Every open phone calls this every
+ * 12 seconds, so one read of the user's online rooms answers for all of them.
  */
 async function setInApp(
   ctx: WriterCtx,
@@ -47,9 +49,13 @@ async function setInApp(
   drawing = false,
   memoryPhoto: MemoryPhotoPlace | null = null,
 ) {
-  const wasInApp = await setPresent(ctx, appRoom(coupleId), userId, present, APP_PRESENCE_TIMEOUT_MS);
-  await setPresent(ctx, drawingRoom(coupleId), userId, present && drawing, APP_PRESENCE_TIMEOUT_MS);
-  await setMemoryPhoto(ctx, coupleId, userId, present ? memoryPhoto : null, APP_PRESENCE_TIMEOUT_MS);
+  const inApp = appRoom(coupleId);
+  const inDrawing = drawingRoom(coupleId);
+  const rooms = await onlineRoomIds(ctx, userId);
+  const wasInApp = rooms.includes(inApp);
+  await setPresent(ctx, inApp, userId, present, APP_PRESENCE_TIMEOUT_MS, wasInApp);
+  await setPresent(ctx, inDrawing, userId, present && drawing, APP_PRESENCE_TIMEOUT_MS, rooms.includes(inDrawing));
+  await setMemoryPhoto(ctx, coupleId, userId, present ? memoryPhoto : null, APP_PRESENCE_TIMEOUT_MS, rooms);
   return wasInApp;
 }
 

@@ -115,6 +115,8 @@ function chatPlaceOfRoomKey(key: string): ChatPlace | null {
  * `presenceJoin`, so a phone that flips in and out cannot rerun them without end. A heartbeat that
  * keeps the user in the room and a leave are free, and a leave of a user who is not in the room
  * writes nothing.
+ *
+ * A caller that has already read who is online passes `wasPresent`, which saves reading the room.
  */
 export async function setPresent(
   ctx: WriterCtx,
@@ -122,8 +124,9 @@ export async function setPresent(
   userId: string,
   present: boolean,
   timeoutMs: number,
+  wasPresent?: boolean,
 ): Promise<boolean> {
-  const wasPresent = (await onlineUserIds(ctx, roomId)).includes(userId);
+  wasPresent ??= (await onlineUserIds(ctx, roomId)).includes(userId);
   if (present) {
     if (!wasPresent) await consumeRateLimit(ctx, "presenceJoin", userId);
     // The component times a session out 2.5 heartbeat intervals after the last heartbeat.
@@ -166,9 +169,15 @@ export async function onlineUserIds(ctx: ReaderCtx, roomId: string): Promise<str
   return (await presence.listRoom(ctx, roomId, true)).map((row) => row.userId);
 }
 
+/** The ids of the rooms the user is online in, across all their couples. Reads no clock. */
+export async function onlineRoomIds(ctx: ReaderCtx, userId: string): Promise<string[]> {
+  return (await presence.listUser(ctx, userId, true, 1000)).map((row) => row.roomId);
+}
+
 /**
  * Puts the user in the room of the memory photo they look at, and takes them out of the couple's
  * other memory photo rooms, so the partner reads one photo. Null takes them out of all of them.
+ * `onlineRooms` is the user's `onlineRoomIds`, read in the same mutation.
  */
 export async function setMemoryPhoto(
   ctx: WriterCtx,
@@ -176,13 +185,14 @@ export async function setMemoryPhoto(
   userId: string,
   photo: MemoryPhotoPlace | null,
   timeoutMs: number,
+  onlineRooms: string[],
 ): Promise<void> {
   const prefix = memoryPhotoRoomPrefix(coupleId);
   const current = photo === null ? null : memoryPhotoRoom(coupleId, photo);
-  for (const { roomId } of await presence.listUser(ctx, userId, true, 1000)) {
+  for (const roomId of onlineRooms) {
     if (roomId.startsWith(prefix) && roomId !== current) await presence.removeRoomUser(ctx, roomId, userId);
   }
-  if (current !== null) await setPresent(ctx, current, userId, true, timeoutMs);
+  if (current !== null) await setPresent(ctx, current, userId, true, timeoutMs, onlineRooms.includes(current));
 }
 
 /** True while the user has the game screen open. */
