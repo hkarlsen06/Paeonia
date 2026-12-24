@@ -35,7 +35,7 @@ nonisolated extension DailyProtection {
         }
         let when: String
         if delivery == "at" {
-            guard let value = args["p_deliver_at"] as? String, let date = PaeoniaConvexClient.parseISO8601(value) else {
+            guard let value = args["p_deliver_at"] as? String, let date = UTCTimestamp.parse(value) else {
                 throw ContentProtectionError.malformed
             }
             when = String(Int64((date.timeIntervalSince1970 * 1_000).rounded()))

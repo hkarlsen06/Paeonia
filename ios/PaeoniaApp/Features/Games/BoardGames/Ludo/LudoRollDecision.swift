@@ -28,17 +28,6 @@ nonisolated enum LudoHint: Equatable, Sendable {
     case triesLeft(Int)
 }
 
-extension LudoHint {
-    var text: LocalizedStringResource {
-        switch self {
-        case .swipeToRoll: .ludoHintSwipeToRoll
-        case .rollSix: .ludoHintRollSix
-        case .rollAgain: .ludoHintRollAgain
-        case let .triesLeft(tries): .ludoHintTriesLeft(tries)
-        }
-    }
-}
-
 /// The decisions behind the roll, with no view, clock or storage, so tests can
 /// check them directly.
 nonisolated enum LudoRollDecision {
