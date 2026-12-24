@@ -3,17 +3,23 @@ import SwiftUI
 import Synchronization
 
 /// The letter someone writes while their partner is invited, from the invite screen to Us. The
-/// whole journey runs in `Local flow · pairing` with `-paeonia-scenario-partner-joins 1`.
+/// whole journey runs in `Local flow · pairing` with `-paeonia-scenario-partner-joins 1`, where the
+/// letter comes after Share or Copy.
 nonisolated extension DeveloperScenario {
     static let waitingLetter: [DeveloperScenario] = [
-        waitingLetterInvite, waitingLetterWriting, waitingLetterFull, waitingLetterReading,
-        waitingLetterGive, waitingLetterGiveUnfinished, waitingLetterUs, waitingLetterNotSent,
+        waitingLetterInvite, waitingLetterInviteAgain, waitingLetterWriting, waitingLetterFull,
+        waitingLetterUnsaved, waitingLetterReading, waitingLetterGive, waitingLetterGiveUnfinished,
+        waitingLetterUs, waitingLetterMail, waitingLetterNotSent,
     ]
 
     static let waitingLetterInvite = DeveloperScenario(
         "waiting-letter-invite", "Letter while waiting · invite",
         "The invite screen with three sentences in the envelope", .pairing
     ) { _ in DeveloperLocalFlowHost(seed: .pairing, waitingLetter: .sentences(3)) }
+    static let waitingLetterInviteAgain = DeveloperScenario(
+        "waiting-letter-invite-again", "Letter while waiting · second visit",
+        "The invite screen the second time it opens, with nothing written", .pairing
+    ) { _ in DeveloperLocalFlowHost(seed: .pairing, waitingLetter: .secondVisit) }
     static let waitingLetterWriting = DeveloperScenario(
         "waiting-letter-writing", "Letter while waiting · writing",
         "Two sentences in the envelope and one on the paper", .pairing
@@ -22,6 +28,10 @@ nonisolated extension DeveloperScenario {
         "waiting-letter-full", "Letter while waiting · full",
         "All ten sentences are in the envelope", .pairing
     ) { _ in DeveloperWaitingLetterView(seed: .sentences(10)) { .writing($0) } }
+    static let waitingLetterUnsaved = DeveloperScenario(
+        "waiting-letter-unsaved", "Letter while waiting · phone full",
+        "Nothing typed here can be saved", .pairing
+    ) { _ in DeveloperWaitingLetterView(seed: .phoneIsFull) { .writing($0) } }
     static let waitingLetterReading = DeveloperScenario(
         "waiting-letter-reading", "Letter while waiting · reading",
         "Three sentences to change or delete, and one that isn't in the letter yet", .pairing
@@ -29,15 +39,19 @@ nonisolated extension DeveloperScenario {
     static let waitingLetterGive = DeveloperScenario(
         "waiting-letter-give", "Letter while waiting · give",
         "Who joined, and the button that gives the letter", .pairing
-    ) { _ in DeveloperWaitingLetterView(seed: .sentences(3, joined: true)) { .giving($0) } }
+    ) { _ in DeveloperWaitingLetterView(seed: .sentences(3, joinedDaysAgo: 0)) { .giving($0) } }
     static let waitingLetterGiveUnfinished = DeveloperScenario(
         "waiting-letter-give-unfinished", "Letter while waiting · nothing finished",
         "The partner joined before the first sentence was finished", .pairing
-    ) { _ in DeveloperWaitingLetterView(seed: .sentences(0, isWriting: true, joined: true)) { .giving($0) } }
+    ) { _ in DeveloperWaitingLetterView(seed: .sentences(0, isWriting: true, joinedDaysAgo: 0)) { .giving($0) } }
     static let waitingLetterUs = DeveloperScenario(
         "waiting-letter-us", "Letter while waiting · Us",
         "The card on Us after Later", .pairing
-    ) { _ in DeveloperLocalFlowHost(seed: .paired, waitingLetter: .sentences(3, joined: true)) }
+    ) { _ in DeveloperLocalFlowHost(seed: .paired, waitingLetter: .sentences(3, joinedDaysAgo: 0)) }
+    static let waitingLetterMail = DeveloperScenario(
+        "waiting-letter-mail", "Letter while waiting · Mail card",
+        "Two days after Later, a row in the Mail card on Us", .pairing
+    ) { _ in DeveloperLocalFlowHost(seed: .paired, waitingLetter: .sentences(3, joinedDaysAgo: 2)) }
     static let waitingLetterNotSent = DeveloperScenario(
         "waiting-letter-not-sent", "Letter while waiting · not sent",
         "The letter was given and the server can't be reached", .pairing
@@ -48,8 +62,25 @@ nonisolated extension DeveloperScenario {
 struct DeveloperWaitingLetterSeed {
     var letter: WaitingLetter?
     var canSend = true
+    var canSave = true
+    /// The invitation from the last visit.
+    var keptInvite: PairingInvite?
 
     static let empty = DeveloperWaitingLetterSeed()
+
+    static var secondVisit: DeveloperWaitingLetterSeed {
+        guard let joinURL = URL(string: "https://paeonia.no/join/LOVE26") else { return empty }
+        return DeveloperWaitingLetterSeed(keptInvite: PairingInvite(
+            id: DeveloperLocalFlowIDs.pairID, code: "LOVE26", joinURL: joinURL,
+            expiresAt: DeveloperScenarioFixture.now.addingTimeInterval(29 * 86_400)
+        ))
+    }
+
+    static var phoneIsFull: DeveloperWaitingLetterSeed {
+        var seed = sentences(1)
+        seed.canSave = false
+        return seed
+    }
 
     static var notSent: DeveloperWaitingLetterSeed {
         var seed = sentences(3)
@@ -71,7 +102,7 @@ struct DeveloperWaitingLetterSeed {
     }
 
     static func sentences(
-        _ count: Int, isWriting: Bool = false, joined: Bool = false
+        _ count: Int, isWriting: Bool = false, joinedDaysAgo: Int? = nil
     ) -> DeveloperWaitingLetterSeed {
         var letter = WaitingLetter(startedAt: DeveloperScenarioFixture.now)
         letter.sentences = zip(WaitingLetterStart.allCases, endings).prefix(count).map { start, ending in
@@ -80,9 +111,21 @@ struct DeveloperWaitingLetterSeed {
             )
         }
         letter.unfinished = .init(
-            start: letter.nextStart, text: isWriting ? unfinished(after: count) : ""
+            start: letter.nextStart(), text: isWriting ? unfinished(after: count) : ""
         )
-        if joined { letter.stage = .offered(couple: DeveloperScenarioFixture.coupleID) }
+        // Another beginning and other words, to see how a long or a short sentence lies on the paper.
+        if let start = UserDefaults.standard.string(forKey: "paeonia-scenario-letter-start") {
+            letter.unfinished = .init(
+                start: WaitingLetterStart(rawValue: start),
+                text: UserDefaults.standard.string(forKey: "paeonia-scenario-letter-words") ?? ""
+            )
+        }
+        if let joinedDaysAgo {
+            letter = letter.offered(
+                to: DeveloperScenarioFixture.coupleID,
+                on: DeveloperScenarioFixture.now.addingTimeInterval(Double(-joinedDaysAgo) * 86_400)
+            )
+        }
         return DeveloperWaitingLetterSeed(letter: letter)
     }
 
@@ -126,7 +169,7 @@ struct DeveloperWaitingLetterSeed {
     ) -> WaitingLetterModel {
         let canSend = canSend
         return WaitingLetterModel(
-            store: DeveloperWaitingLetterStore(letter),
+            store: DeveloperWaitingLetterStore(letter, canSave: canSave),
             makeGateway: {
                 guard canSend else { throw URLError(.notConnectedToInternet) }
                 return DeveloperMailGateway(letters: [], deliveryOptions: nil)
@@ -142,15 +185,22 @@ struct DeveloperWaitingLetterSeed {
 /// One letter in memory, so no scenario reads or writes the app's own.
 nonisolated final class DeveloperWaitingLetterStore: WaitingLetterStoring {
     private let stored: Mutex<WaitingLetter?>
+    private let canSave: Bool
 
-    init(_ letter: WaitingLetter? = nil) { stored = Mutex(letter) }
+    init(_ letter: WaitingLetter? = nil, canSave: Bool = true) {
+        stored = Mutex(letter)
+        self.canSave = canSave
+    }
 
     func letter(ownerUserID _: UUID) -> WaitingLetter? { stored.withLock(\.self) }
 
-    func update(ownerUserID _: UUID, _ change: (inout WaitingLetter?) -> Void) -> WaitingLetter? {
-        stored.withLock {
-            change(&$0)
-            return $0
+    func update(ownerUserID _: UUID, _ change: (inout WaitingLetter?) -> Void) throws -> WaitingLetter? {
+        try stored.withLock {
+            var changed = $0
+            change(&changed)
+            if !canSave, changed != $0 { throw CocoaError(.fileWriteOutOfSpace) }
+            $0 = changed
+            return changed
         }
     }
 
@@ -197,7 +247,7 @@ private struct DeveloperWaitingLetterView: View {
                         name: DeveloperLocalFlowStore.partnerName ?? "Robin",
                         photoAssetID: DeveloperAvatarFixture.partnerPhoto
                     ),
-                    onLeft: {}, onClose: {}
+                    followsCelebration: true, onLeft: {}, onGoingToUs: {}, onClose: {}
                 )
             }
         }

@@ -62,14 +62,23 @@ extension PairedHomeView {
         }
     }
 
-    var showsWaitingLetter: Bool {
-        waitingLetter.map { $0.coupleToGive != nil || $0.isNotSent } ?? false
+    /// A letter not given yet has its own card the day the partner joins and the day after. Then it
+    /// is a row in the Mail card further down, unless a letter waits there.
+    var waitingLetterPlace: HomeWaitingLetterPlace? {
+        guard let waitingLetter else { return nil }
+        if waitingLetter.isNotSent { return .notSent }
+        guard waitingLetter.coupleToGive != nil else { return nil }
+        return !waitingLetter.isPartnerNew && mail?.waiting.isEmpty == true ? .mailCard : .card
     }
+
+    var showsWaitingLetter: Bool { waitingLetterPlace == .card || waitingLetterPlace == .notSent }
 
     @ViewBuilder
     var waitingLetterCard: some View {
         if let waitingLetter, showsWaitingLetter {
-            HomeWaitingLetterCard(letter: waitingLetter, partnerName: partnerName)
+            HomeWaitingLetterCard(
+                letter: waitingLetter, partnerName: partnerName, sent: mail?.snapshot.sent.letters ?? []
+            )
         }
     }
 
@@ -86,7 +95,10 @@ extension PairedHomeView {
     @ViewBuilder
     var writeMailRow: some View {
         if let mail, mail.waiting.isEmpty {
-            HomeMailCard(mail: mail, partnerName: partnerName)
+            HomeMailCard(
+                mail: mail, partnerName: partnerName,
+                letterToGive: waitingLetterPlace == .mailCard ? waitingLetter : nil
+            )
         }
     }
 

@@ -189,7 +189,7 @@
       let accessService = DeveloperLocalFlowAccessService(store: store)
       let pairingService = DeveloperLocalFlowPairingService(store: store)
       let operationProvider = DeveloperScenarioOperationProvider()
-      let inviteStore = DeveloperScenarioInviteStore()
+      let inviteStore = DeveloperScenarioInviteStore(invite: waitingLetter.keptInvite)
       let pendingOperationStore = InMemoryPendingSyncOperationRepository()
       let avatar = avatarStories.map { DeveloperAvatarFixture.storyDependencies($0) }
       storiesCache = avatar?.cache

@@ -345,7 +345,7 @@ extension PairedHomeView {
             partnerGame: homeGame?.kind,
             lookBack: lookBack?.item,
             firstSteps: firstSteps,
-            waitingLetterIsNotSent: waitingLetter?.isNotSent == true,
+            waitingLetter: waitingLetterPlace,
             dailyCard: dailyChallengeCardState,
             milestoneIsLoading: milestoneIsLoading,
             relationshipStartedOn: relationshipStartedOn,
@@ -376,7 +376,7 @@ private struct HomeCardLayout: Equatable {
     let partnerGame: GameKind?
     let lookBack: LookBackItem?
     let firstSteps: HomeFirstSteps?
-    let waitingLetterIsNotSent: Bool
+    let waitingLetter: HomeWaitingLetterPlace?
     /// The daily card is tall until today's question is answered, then a short row.
     let dailyCard: DailyChallengeCardState
     var milestoneIsLoading: Bool = false

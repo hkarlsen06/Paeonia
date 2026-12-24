@@ -57,7 +57,7 @@ final class UsArrival {
     /// The ring stands in for the card's own outline.
     var drawsOutline: Bool { isActive && !isInterrupted && (!isOpen || opensOntoCard) }
 
-    var isPreparing: Bool { isActive && link == nil }
+    var isPreparing: Bool { isActive && link == nil && !isHolding }
 
     func prepare() {
         isActive = true

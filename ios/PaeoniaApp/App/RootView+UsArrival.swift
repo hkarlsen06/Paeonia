@@ -28,13 +28,18 @@ extension RootView {
                 cancelUsArrival()
                 return
             }
-            usArrival.hold()
-            viewModel.dismissPairingCelebration()
-            if let landing = permissionPrimerCoordinator.firstStepsSpotlight, !landing.isAwaited {
-                landing.isAwaited = true
-            } else {
-                spotlightFirstSteps()
-            }
+            openUsFromCelebration()
+        }
+    }
+
+    /// Takes the celebration away. Us opens behind whatever covers it once it is in place (`openUs`).
+    func openUsFromCelebration() {
+        if usArrival.isActive { usArrival.hold() }
+        viewModel.dismissPairingCelebration()
+        if let landing = permissionPrimerCoordinator.firstStepsSpotlight, !landing.isAwaited {
+            landing.isAwaited = true
+        } else {
+            spotlightFirstSteps()
         }
     }
 
@@ -78,6 +83,11 @@ extension RootView {
         await FirstStepsLanding.nextLayout()
         await FirstStepsLanding.nextLayout()
         guard !Task.isCancelled else { return }
+        // The give screen covers Us then, and fades by itself. There is no heart to open from.
+        guard usArrival.link != nil else {
+            usArrival.finish()
+            return
+        }
         usArrival.open(reduceMotion: reduceMotion)
         do { try await Task.sleep(for: .seconds(UsArrival.pageDelay + UsArrival.pageDuration + 0.05)) } catch { return }
         usArrival.finish()

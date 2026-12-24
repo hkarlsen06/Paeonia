@@ -1,45 +1,73 @@
 import SwiftUI
 
-/// The letter on Us while its author has not given it, and when it was given and could not be
-/// sent. A letter on its way shows nothing.
+/// Where Us shows the letter somebody wrote while they waited for their partner.
+enum HomeWaitingLetterPlace {
+    case card
+    case notSent
+    /// A row in the Mail card.
+    case mailCard
+}
+
+/// The letter on Us for two days while its author has not given it, and when it was given and could
+/// not be sent. A letter on its way shows nothing. After two days it is a row in the Mail card.
 struct HomeWaitingLetterCard: View {
     let letter: WaitingLetterModel
     let partnerName: String
+    /// The letters Mail lists as sent.
+    let sent: [Letter]
 
+    @State private var isReading = false
     @ScaledMetric(relativeTo: .body) private var artWidth: CGFloat = 64
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         PaeoniaCard {
-            if letter.isNotSent {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                    row(title: .waitingLetterHomeNotSentTitle, message: .waitingLetterHomeNotSentMessage) {
-                        MailSealedEnvelope(width: min(artWidth, 100))
-                    }
-                    Button {
-                        letter.sendAgain()
-                    } label: {
-                        Text(.commonTryAgain)
-                    }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
-                    .accessibilityIdentifier("home.waitingLetter.retry")
-                }
-                .narrowsToHomeTiles()
-            } else {
-                Button {
-                    letter.isGiving = true
-                } label: {
-                    row(title: .waitingLetterHomeTitle(partnerName), message: .waitingLetterHomeMessage) {
-                        WaitingLetterEnvelope(width: min(artWidth, 100), slips: letter.sentenceCount)
-                            .padding(.top, WaitingLetterEnvelope.rise(in: min(artWidth, 100)))
-                    }
-                    .narrowsToHomeTiles()
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.paeoniaPressableRow)
-                .accessibilityIdentifier("home.waitingLetter")
-            }
+            if letter.isNotSent { notSent } else { toGive }
         }
+        .sheet(isPresented: $isReading) {
+            WaitingLetterReadingView(letter: letter)
+        }
+    }
+
+    private var notSent: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            Button {
+                isReading = true
+            } label: {
+                row(title: .waitingLetterHomeNotSentTitle, message: .waitingLetterHomeNotSentMessage) {
+                    MailSealedEnvelope(width: min(artWidth, 100))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.paeoniaPressableRow)
+            .accessibilityIdentifier("home.waitingLetter.notSent")
+
+            Button {
+                letter.sendAgain()
+            } label: {
+                Text(.commonTryAgain)
+            }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
+            .accessibilityIdentifier("home.waitingLetter.retry")
+        }
+        .narrowsToHomeTiles()
+        // Its answer can get lost on the way back, and then Mail has it already.
+        .onChange(of: sent.map(\.id), initial: true) { letter.forgetSent(sent) }
+    }
+
+    private var toGive: some View {
+        Button {
+            letter.isGiving = true
+        } label: {
+            row(title: .waitingLetterHomeTitle(partnerName), message: .waitingLetterHomeMessage) {
+                WaitingLetterEnvelope(width: min(artWidth, 100), slips: letter.sentenceCount)
+                    .padding(.top, WaitingLetterEnvelope.rise(in: min(artWidth, 100)))
+            }
+            .narrowsToHomeTiles()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.paeoniaPressableRow)
+        .accessibilityIdentifier("home.waitingLetter")
     }
 
     private func row(

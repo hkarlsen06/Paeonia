@@ -9,6 +9,8 @@ import SwiftUI
 struct HomeMailCard: View {
     let mail: MailViewModel
     let partnerName: String
+    /// The letter this person wrote while they waited for their partner, once its own card is gone.
+    var letterToGive: WaitingLetterModel?
 
     @ScaledMetric(relativeTo: .body) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -34,6 +36,7 @@ struct HomeMailCard: View {
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
         return PaeoniaCard(padding: PaeoniaSpacing.space12) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                letterToGiveRow
                 forLaterRow
                 layout {
                     Button {
@@ -64,28 +67,52 @@ struct HomeMailCard: View {
     private var forLaterRow: some View {
         let count = mail.forLater.count
         if count > 0 {
-            Button {
+            quietRow(count == 1 ? .mailCardLaterOne(partnerName) : .mailCardLaterMany(count, partnerName)) {
                 mail.present()
-            } label: {
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    MailSealedEnvelope(width: 32, isForLater: true)
-                    Text(count == 1 ? .mailCardLaterOne(partnerName) : .mailCardLaterMany(count, partnerName))
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaTextTertiary)
-                        .accessibilityHidden(true)
-                }
-                .paeoniaTapTarget()
+            } icon: {
+                MailSealedEnvelope(width: 32, isForLater: true)
             }
-            .buttonStyle(.paeoniaPressableRow)
             .accessibilityIdentifier("home.mail.forLater")
             Divider()
         }
+    }
+
+    /// It opens the same screen as the card did, where the letter can be read, given or deleted.
+    @ViewBuilder
+    private var letterToGiveRow: some View {
+        if let letterToGive {
+            quietRow(.waitingLetterHomeTitle(partnerName)) {
+                letterToGive.isGiving = true
+            } icon: {
+                WaitingLetterEnvelope(width: 32, slips: letterToGive.sentenceCount)
+                    .padding(.top, WaitingLetterEnvelope.rise(in: 32))
+            }
+            .accessibilityIdentifier("home.mail.waitingLetter")
+            Divider()
+        }
+    }
+
+    private func quietRow(
+        _ title: LocalizedStringResource, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+    ) -> some View {
+        let icon = icon()
+        return Button(action: action) {
+            HStack(spacing: PaeoniaSpacing.space12) {
+                icon
+                Text(title)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextTertiary)
+                    .accessibilityHidden(true)
+            }
+            .paeoniaTapTarget()
+        }
+        .buttonStyle(.paeoniaPressableRow)
     }
 
     private func waitingCard(_ waiting: [Letter]) -> some View {

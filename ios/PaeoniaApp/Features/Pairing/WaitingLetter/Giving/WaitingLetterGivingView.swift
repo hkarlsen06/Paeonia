@@ -12,43 +12,81 @@ struct WaitingLetterGivingView: View {
     let partner: Partner
     /// After the person left someone who wasn't the right one.
     let onLeft: () async -> Void
+    /// Puts Us in place under this screen, which then fades.
+    let onGoingToUs: () async -> Void
     let onClose: () -> Void
 
+    /// Opened by Continue on the celebration, so this screen says who is here and leads on to Us.
+    /// The celebration goes while it is still up.
+    @State private var followsCelebration: Bool
     @State private var pose = WaitingLetterEnvelope.Pose.open
     /// How many slips the envelope closed over. Set once the letter is given.
     @State private var given: Int?
-    @State private var hasFlown = false
+    /// The way from the envelope's place to the portrait, once it flies.
+    @State private var flight: CGSize?
+    @State private var hasArrived = false
+    @State private var showsGiven = false
+    @State private var isGoingToUs = false
+    @State private var hasFaded = false
     @State private var isReading = false
     @State private var isFinishing = false
     @State private var isConfirmingLeave = false
+    @State private var portraitFrame = CGRect.zero
+    @State private var envelopeFrame = CGRect.zero
     @ScaledMetric(relativeTo: .largeTitle) private var portrait: CGFloat = 88
     @ScaledMetric(relativeTo: .body) private var envelopeWidth: CGFloat = 200
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private static let portraitID = "waitingLetter.portrait"
+
+    init(
+        letter: WaitingLetterModel, partner: Partner, followsCelebration: Bool,
+        onLeft: @escaping () async -> Void, onGoingToUs: @escaping () async -> Void, onClose: @escaping () -> Void
+    ) {
+        self.letter = letter
+        self.partner = partner
+        self.onLeft = onLeft
+        self.onGoingToUs = onGoingToUs
+        self.onClose = onClose
+        _followsCelebration = State(initialValue: followsCelebration)
+    }
 
     private var slips: Int { given ?? letter.sentenceCount }
     /// Without a finished sentence there is nothing to give yet.
     private var hasSentences: Bool { slips > 0 }
+    /// The buttons scroll with the page (`OnboardingPage`), so the last of them can be out of sight.
+    private var scrollsActions: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
+    /// The person deleted the letter from here.
+    private var isEmptied: Bool { given == nil && !isFinishing && letter.letter?.hasContent != true }
 
     var body: some View {
-        OnboardingPage(placement: .standalone) {
-            PaeoniaCoupleAvatar(
-                mediaAssetID: partner.photoAssetID, name: partner.name, tint: .paeoniaPartner,
-                size: min(portrait, 120), isCurrentUser: false
-            )
-            .accessibilityHidden(true)
-            .opacity(given == nil ? 1 : 0)
+        ScrollViewReader { scroll in
+            OnboardingPage(placement: .standalone) {
+                who
+                    .id(Self.portraitID)
+                    // The letter goes in behind it.
+                    .zIndex(1)
 
-            header
-                .opacity(given == nil ? 1 : 0)
+                header
+                    .opacity(given == nil ? 1 : 0)
+                    .accessibilityHidden(true, isEnabled: given != nil)
+                    .overlay(alignment: .top) { onItsWay }
 
-            envelope
-        } actions: {
-            actions
-                .opacity(given == nil ? 1 : 0)
-                .disabled(given != nil)
+                envelope
+            } actions: {
+                actions { give(scroll) }
+                    .opacity(given == nil ? 1 : 0)
+                    .disabled(given != nil || isGoingToUs)
+            }
         }
         .animation(PaeoniaMotion.stateChange, value: given)
+        .opacity(hasFaded ? 0 : 1)
+        // Us is in place behind this screen when it fades.
+        .presentationBackground(.clear)
         .interactiveDismissDisabled()
         .sheet(isPresented: $isReading) {
             WaitingLetterReadingView(letter: letter)
@@ -58,18 +96,29 @@ struct WaitingLetterGivingView: View {
                 .environment(bannerCenter)
                 .paeoniaBanner(bannerCenter)
         }
-        .onChange(of: letter.letter?.hasContent == true) { _, hasContent in
-            // The person deleted the letter from here.
-            if !hasContent, given == nil { onClose() }
+        .onChange(of: isEmptied) { _, isEmptied in
+            if isEmptied { goToUs(after: PaeoniaMotion.stateChangeSettled) }
         }
+    }
+
+    private var who: some View {
+        PaeoniaCoupleAvatar(
+            mediaAssetID: partner.photoAssetID, name: partner.name, tint: .paeoniaPartner,
+            size: min(portrait, 120), isCurrentUser: false
+        )
+        .background { WaitingLetterRing(plays: hasArrived && !reduceMotion) }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { portraitFrame = $0 }
+        // The title under it says the name, before the buttons.
+        .accessibilityHidden(true)
     }
 
     private var header: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
-            Text(.waitingLetterGiveTitle(partner.name))
+            Text(title)
                 .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("waitingLetter.give.title")
 
             Text(message)
                 .font(PaeoniaTypography.body)
@@ -80,12 +129,28 @@ struct WaitingLetterGivingView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var title: LocalizedStringResource {
+        followsCelebration ? .waitingLetterGiveJoinedTitle(partner.name) : .waitingLetterGiveTitle(partner.name)
+    }
+
     private var message: LocalizedStringResource {
         switch slips {
         case 0: .waitingLetterGiveMessageUnfinished
+        case _ where followsCelebration: .waitingLetterGiveJoinedMessage
         case 1: .waitingLetterGiveMessageOne
         default: .waitingLetterGiveMessageMany(slips)
         }
+    }
+
+    private var onItsWay: some View {
+        Text(.waitingLetterGiveGiven(partner.name))
+            .font(PaeoniaTypography.collectionHeroTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(showsGiven ? 1 : 0)
+            .accessibilityHidden(!showsGiven)
+            .accessibilityIdentifier("waitingLetter.give.given")
     }
 
     private var envelope: some View {
@@ -100,6 +165,10 @@ struct WaitingLetterGivingView: View {
                         .id(reduceMotion && pose == .sealed)
                         .transition(.opacity)
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { envelopeFrame = $0 }
+                .scaleEffect(flight == nil ? 1 : 0.28)
+                .offset(flight ?? .zero)
+                .opacity(hasArrived ? 0 : 1)
                 .padding(.top, WaitingLetterEnvelope.rise(in: width))
                 .contentShape(Rectangle())
             }
@@ -107,12 +176,11 @@ struct WaitingLetterGivingView: View {
             .allowsHitTesting(given == nil && hasSentences)
             // The button under it says the same in words.
             .accessibilityHidden(true)
-            .offset(y: hasFlown ? -900 : 0)
-            .scaleEffect(hasFlown ? 0.7 : 1)
 
             if hasSentences {
                 underEnvelope
                     .opacity(given == nil ? 1 : 0)
+                    .accessibilityHidden(true, isEnabled: given != nil)
             }
         }
     }
@@ -136,28 +204,55 @@ struct WaitingLetterGivingView: View {
             }
         }
     }
+}
 
-    private var actions: some View {
+// MARK: - The buttons
+
+private extension WaitingLetterGivingView {
+    /// The way out is a footnote in last place, always in sight. Where the buttons scroll it comes
+    /// right before Give instead, and VoiceOver reads it there at every text size, so nobody gives
+    /// the letter before they know that they can say no.
+    func actions(_ give: @escaping () -> Void) -> some View {
         VStack(spacing: PaeoniaSpacing.space4) {
+            if scrollsActions { wrongButton }
+
             Button(action: hasSentences ? give : { isFinishing = true }) {
                 Text(hasSentences ? .waitingLetterGiveButton(partner.name) : .waitingLetterGiveFinish)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
             .padding(.bottom, PaeoniaSpacing.space8)
+            .accessibilitySortPriority(2)
             .accessibilityIdentifier(hasSentences ? "waitingLetter.give" : "waitingLetter.give.finish")
 
-            Button(action: onClose) {
+            Button { goToUs() } label: {
                 Text(.waitingLetterGiveLater)
             }
-            .buttonStyle(PaeoniaQuietButtonStyle())
+            .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isGoingToUs && given == nil))
+            .accessibilitySortPriority(1)
             .accessibilityIdentifier("waitingLetter.give.later")
 
+            if !scrollsActions {
+                wrongButton
+                    .padding(.top, PaeoniaSpacing.space8)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .disabled(letter.isLeaving)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Offered while the partner is new. After that the ordinary way out is in settings.
+    @ViewBuilder
+    var wrongButton: some View {
+        if letter.isPartnerNew {
             Button {
                 isConfirmingLeave = true
             } label: {
                 Text(.waitingLetterGiveWrong)
+                    .font(.footnote)
             }
             .buttonStyle(PaeoniaQuietButtonStyle(isLoading: letter.isLeaving))
+            .accessibilitySortPriority(3)
             .accessibilityIdentifier("waitingLetter.give.wrong")
             .alert(Text(.pairingUnpairConfirmTitle(partner.name)), isPresented: $isConfirmingLeave) {
                 Button(role: .destructive, action: leave) {
@@ -170,25 +265,27 @@ struct WaitingLetterGivingView: View {
                 Text(.waitingLetterGiveWrongMessage(partner.name))
             }
         }
-        .frame(maxWidth: .infinity)
-        .disabled(letter.isLeaving)
     }
-}
 
-private extension WaitingLetterGivingView {
     /// Saves the choice, then closes the envelope and lets it go. The letter is on its way by
     /// then, whatever the animation does.
-    func give() {
+    func give(_ scroll: ScrollViewProxy) {
         let slips = letter.sentenceCount
-        guard given == nil, letter.give() else {
+        guard given == nil else { return }
+        guard letter.give() else {
             bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .waitingLetter)
             return
         }
         given = slips
-        AccessibilityNotification.Announcement(String(localized: .waitingLetterGiveGiven(partner.name))).post()
+        if scrollsActions {
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) {
+                scroll.scrollTo(Self.portraitID, anchor: .top)
+            }
+        }
         Task {
             await sealAndSend()
-            onClose()
+            await sayItIsOnItsWay()
+            goToUs()
         }
     }
 
@@ -196,7 +293,7 @@ private extension WaitingLetterGivingView {
         guard !reduceMotion else {
             withAnimation(PaeoniaMotion.stateChange) { pose = .sealed }
             PaeoniaHaptics.sealPressed()
-            try? await Task.sleep(for: .seconds(0.9))
+            try? await Task.sleep(for: .seconds(0.4))
             return
         }
         withAnimation(.easeInOut(duration: 0.24)) { pose = .filled }
@@ -208,10 +305,43 @@ private extension WaitingLetterGivingView {
         PaeoniaHaptics.sealPressed()
         try? await Task.sleep(for: .seconds(0.55))
         GameSound.send.play(in: .app)
+        withAnimation(.timingCurve(0.5, 0, 0.25, 1, duration: 0.6)) {
+            flight = CGSize(
+                width: portraitFrame.midX - envelopeFrame.midX, height: portraitFrame.midY - envelopeFrame.midY
+            )
+        }
+        try? await Task.sleep(for: .seconds(0.52))
         PaeoniaHaptics.answerSent()
-        withAnimation(.easeIn(duration: 0.42)) { hasFlown = true }
-        try? await Task.sleep(for: .seconds(0.42))
+        hasArrived = true
     }
+
+    /// Long enough to read, and for VoiceOver to say.
+    private func sayItIsOnItsWay() async {
+        withAnimation(PaeoniaMotion.meaningfulMoment) { showsGiven = true }
+        var announcement = AttributedString(String(localized: .waitingLetterGiveGiven(partner.name)))
+        announcement.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(announcement).post()
+        try? await Task.sleep(for: .seconds(usesVoiceOver ? 2.6 : 1.3))
+    }
+
+    /// After the celebration this screen fades from Us. Opened from the card there, it only fades
+    /// once the letter is given, and closes the way it came otherwise.
+    func goToUs(after pause: Duration = .zero) {
+        guard !isGoingToUs else { return }
+        guard followsCelebration || given != nil else { return onClose() }
+        isGoingToUs = true
+        Task {
+            if pause > .zero { try? await Task.sleep(for: pause) }
+            await onGoingToUs()
+            withAnimation(PaeoniaMotion.easeOut(duration: Self.fade)) { hasFaded = true }
+            try? await Task.sleep(for: .seconds(Self.fade))
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { onClose() }
+        }
+    }
+
+    private static var fade: TimeInterval { 0.4 }
 
     func leave() {
         PaeoniaHaptics.destructiveActionConfirmed()
@@ -223,5 +353,33 @@ private extension WaitingLetterGivingView {
             await onLeft()
             onClose()
         }
+    }
+}
+
+/// One soft ring from the partner's picture as the letter goes in behind it.
+private struct WaitingLetterRing: View {
+    let plays: Bool
+
+    private struct Wave {
+        var scale = 1.0
+        var opacity = 0.0
+    }
+
+    var body: some View {
+        Circle()
+            .stroke(.paeoniaPartner, lineWidth: 2)
+            .keyframeAnimator(initialValue: Wave(), trigger: plays) { ring, wave in
+                ring.scaleEffect(wave.scale).opacity(wave.opacity)
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    MoveKeyframe(1)
+                    CubicKeyframe(1.8, duration: 0.9, startVelocity: 1.8, endVelocity: 0)
+                }
+                KeyframeTrack(\.opacity) {
+                    MoveKeyframe(0.7)
+                    LinearKeyframe(0, duration: 0.9, timingCurve: .easeOut)
+                }
+            }
+            .allowsHitTesting(false)
     }
 }

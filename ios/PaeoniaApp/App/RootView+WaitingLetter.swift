@@ -26,7 +26,9 @@ extension RootView {
                     WaitingLetterGivingView(
                         letter: waitingLetter,
                         partner: .init(name: name, photoAssetID: viewModel.currentPartnerProfilePhotoAssetID),
+                        followsCelebration: celebrationOpensUs,
                         onLeft: { await viewModel.refreshAfterPairingChange() },
+                        onGoingToUs: bringUsBehindGiveScreen,
                         onClose: { waitingLetter.isGiving = false }
                     )
                     .environment(bannerCenter)
@@ -46,7 +48,16 @@ extension RootView {
         Binding { waitingLetter?.isGiving == true } set: { waitingLetter?.isGiving = $0 }
     }
 
-    /// Continue on the celebration opened the give screen, so the celebration goes on from there.
+    /// Takes the celebration down while the give screen still covers it, and returns once Us stands
+    /// there instead.
+    private func bringUsBehindGiveScreen() async {
+        guard celebrationOpensUs else { return }
+        prepareUs()
+        openUsFromCelebration()
+        for await isArriving in Observations({ usArrival.isActive }) where !isArriving { return }
+    }
+
+    /// The give screen closed by itself, as when the keys locked. The celebration goes on from there.
     private func goOnToUs() {
         if celebrationOpensUs { dismissPairingCelebration() }
     }
@@ -55,7 +66,10 @@ extension RootView {
         .init(
             owner: viewModel.currentSession.flatMap { UUID(uuidString: $0.id) },
             couple: viewModel.keyedCoupleID,
-            lastEnded: viewModel.route.accessResolution?.snapshot.relationshipState?.endedAt,
+            ended: viewModel.route.accessResolution?.snapshot.relationshipState.flatMap {
+                $0.isActiveRelationship ? nil : .init(couple: $0.coupleID, date: $0.endedAt)
+            },
+            isKnown: viewModel.route.accessResolution != nil,
             isActive: scenePhase == .active
         )
     }
