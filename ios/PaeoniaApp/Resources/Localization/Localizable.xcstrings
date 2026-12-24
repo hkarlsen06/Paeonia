@@ -48953,6 +48953,24 @@
         }
       }
     },
+    "paywall.more" : {
+      "comment" : "VoiceOver label of the down arrow on the paywall. It scrolls to the renewal terms, Restore purchases, Terms and Privacy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show terms and more options"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis vilkår og flere valg"
+          }
+        }
+      }
+    },
     "paywall.oneSubscription" : {
       "comment" : "Short text explaining that one subscription covers both partners.",
       "extractionState" : "manual",
@@ -49399,6 +49417,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Varsler fra Paeonia er slått på for denne enheten."
+          }
+        }
+      }
+    },
+    "paywall.trial.reminder" : {
+      "comment" : "Under the price below the button that starts the free trial, when notifications are allowed. Paeonia sends a push two days before the trial ends.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We'll tell you before your trial ends"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vi sier fra før prøveperioden er over"
+          }
+        }
+      }
+    },
+    "paywall.trial.reminder.needsAlerts" : {
+      "comment" : "Under the price below the button that starts the free trial, when notifications are off or iOS has not asked yet. Paeonia sends a push two days before the trial ends.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With notifications on, we'll tell you before your trial ends"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Med varsler på sier vi fra før prøveperioden er over"
           }
         }
       }

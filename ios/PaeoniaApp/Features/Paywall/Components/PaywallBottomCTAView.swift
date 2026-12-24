@@ -14,6 +14,8 @@ struct PaywallBottomCTAView: View {
     let title: LocalizedStringResource
     /// Billing terms (price, period, trial) shown right under the button that buys.
     let caption: String?
+    /// That Paeonia says when the trial is about to end. Nil without a trial.
+    let trialReminder: LocalizedStringResource?
     let isEnabled: Bool
     let isPurchasing: Bool
     let isLoadingPrices: Bool
@@ -29,7 +31,10 @@ struct PaywallBottomCTAView: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             primaryCTA
-            captionLine
+            VStack(spacing: PaeoniaSpacing.space4) {
+                captionLine
+                trialReminderLine
+            }
             inviteButton
         }
         .padding(.top, PaeoniaSpacing.space16)
@@ -81,6 +86,20 @@ struct PaywallBottomCTAView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .redacted(reason: self.caption == nil ? .placeholder : [])
                 .accessibilityHidden(self.caption == nil)
+        }
+    }
+
+    @ViewBuilder
+    private var trialReminderLine: some View {
+        let isPlaceholder = trialReminder == nil && isLoadingPrices
+        if let reminder = trialReminder ?? (isPlaceholder ? .paywallTrialReminder : nil) {
+            Text(reminder)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .redacted(reason: isPlaceholder ? .placeholder : [])
+                .accessibilityHidden(isPlaceholder)
         }
     }
 

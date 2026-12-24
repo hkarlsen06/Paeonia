@@ -17,6 +17,8 @@ struct PaywallView: View {
     /// Missing in developer scenarios, which then hide the usage switch.
     @Environment(UsageSharingModel.self) private var usageSharing: UsageSharingModel?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     private let reportablePartner: ReportablePartner?
     private let privacySafetyService: (any PrivacySafetyServicing)?
@@ -54,6 +56,10 @@ struct PaywallView: View {
     /// The offer drops in once the prices are in, so they don't swap in halfway
     /// through the drop. A slow App Store only holds it for a moment.
     @State private var isEntranceReady = false
+    /// This phone shows Paeonia's alerts, so the reminder before the trial ends can reach it.
+    @State private var alertsAreOn = false
+    @State private var scrollPosition = ScrollPosition()
+    @State private var isAtTop = true
     @State private var firstDrawing = ImageLoad<PaywallAudience>.loading
 
     init(
@@ -119,6 +125,10 @@ struct PaywallView: View {
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
             isEntranceReady = true
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            alertsAreOn = await PushAuthorizationService().alertsEnabled()
         }
         .task(id: audience == .unpairedWithDrawing) {
             guard audience == .unpairedWithDrawing else { return }
@@ -198,7 +208,11 @@ private extension PaywallView {
                     VStack(spacing: 0) {
                         offerMargin
                         offerContent
-                        offerMargin
+                        if scrollsActions {
+                            offerMargin
+                        } else {
+                            moreButton
+                        }
                     }
                 }
                 .paeoniaOpticallyCentered(in: scrollsActions ? 0 : visibleHeight)
@@ -215,6 +229,24 @@ private extension PaywallView {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        // The arrival's overlay stops taps but not scrolls, which would move the header away from
+        // under the flying mark.
+        .scrollDisabled(arrival != .none)
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top < PaeoniaSpacing.space24
+        } action: { _, isAtTop in
+            self.isAtTop = isAtTop
+        }
+    }
+
+    var moreButton: some View {
+        PaywallMoreButton(isShown: isAtTop) {
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionMorph)) {
+                scrollPosition.scrollTo(edge: .bottom)
+            }
+        }
+        .paywallArrivalHold(!isEntranceReady || arrival != .none)
     }
 
     var offerContent: some View {
@@ -302,6 +334,7 @@ private extension PaywallView {
         return PaywallBottomCTAView(
             title: title,
             caption: selected.billingDisclosure,
+            trialReminder: selected.freeTrial == nil ? nil : PaywallTrialReminder.promise(alertsAreOn: alertsAreOn),
             isEnabled: isEnabled,
             isPurchasing: hasOffer && selected.isPurchasing,
             isLoadingPrices: !hasOffer && selected.isLoading,
@@ -324,6 +357,7 @@ private extension PaywallView {
         PaywallBottomCTAView(
             title: .paywallPairedPaymentFailedButton,
             caption: nil,
+            trialReminder: nil,
             isEnabled: !viewModel.isBusyWithStore,
             isPurchasing: false,
             isLoadingPrices: false,
@@ -435,34 +469,5 @@ private extension PaywallView {
 
         bannerCenter.show(error.bannerContent, for: error.bannerSource)
         viewModel.clearError()
-    }
-}
-
-/// Offers its content the first screen's height, because a scroll view offers none, and takes
-/// the height the content then needs, so an offer taller than the screen scrolls.
-private struct FirstScreenOffer: Layout {
-    let height: CGFloat?
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
-private extension View {
-    /// Laid out, so nothing moves when it shows. `accessibilityHidden` and a clear opacity left
-    /// a held button reachable to UI tests when tried, and `hidden()` did not.
-    func paywallArrivalHold(_ isHeld: Bool) -> some View {
-        ZStack {
-            if isHeld {
-                hidden()
-            } else {
-                transition(.opacity)
-            }
-        }
-        .animation(PaeoniaMotion.stateChange, value: isHeld)
     }
 }

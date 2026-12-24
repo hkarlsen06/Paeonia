@@ -28,6 +28,11 @@ nonisolated struct PaywallPrice: Equatable, Sendable {
 
 /// The server reminds the person before a trial ends, if this phone lets Paeonia send alerts.
 nonisolated enum PaywallTrialReminder {
+    /// Under the price, before the person starts the trial.
+    static func promise(alertsAreOn: Bool) -> LocalizedStringResource {
+        alertsAreOn ? .paywallTrialReminder : .paywallTrialReminderNeedsAlerts
+    }
+
     /// Permission is local to this device. It doesn't guarantee a registered device or delivery.
     static func alertStatus() async -> LocalizedStringResource {
         await PushAuthorizationService().alertsEnabled() ? .paywallTrialAlertsOn : .paywallTrialAlertsOff
