@@ -7,10 +7,8 @@ extension View {
     func paywallArrivalStage(_ player: PaywallArrivalPlayer) -> some View {
         overlayPreferenceValue(PaywallHeaderSlot.self) { slot in
             if player.cue != .none {
-                PaywallArrivalOverlay(run: player.run, slot: slot, takesTouches: player.takesTouches) {
-                    player.skip()
-                }
-                .transition(.opacity)
+                PaywallArrivalOverlay(run: player.run, slot: slot, blocksTouches: player.blocksTouches)
+                    .transition(.opacity)
             }
         }
     }
@@ -19,8 +17,8 @@ extension View {
 private struct PaywallArrivalOverlay: View {
     let run: PaywallArrivalRun?
     let slot: PaywallHeaderSlot.Value
-    let takesTouches: Bool
-    let onTouch: () -> Void
+    /// Until the mark has landed. The arrival can't be skipped, so a touch does nothing.
+    let blocksTouches: Bool
 
     var body: some View {
         GeometryReader { safeArea in
@@ -49,8 +47,8 @@ private struct PaywallArrivalOverlay: View {
             .ignoresSafeArea()
         }
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in onTouch() })
-        .allowsHitTesting(takesTouches)
+        .gesture(DragGesture(minimumDistance: 0))
+        .allowsHitTesting(blocksTouches)
         .accessibilityHidden(true)
     }
 }

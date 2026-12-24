@@ -65,7 +65,7 @@ These moments are deliberate:
 - The heart between the portraits opening into Us when the person who started the couple taps Continue (`UsArrival`), and Us fading in after the joiner's first day.
 - The edge of Just us peeking in, to show the swipe or because the partner opened it.
 
-If one gets in the way of a touch, fix how it handles the touch. Ask the developer before you remove, shrink or shorten one.
+If one gets in the way of a touch, fix how it handles the touch. Ask the developer before you remove, shrink or shorten one. The arrival before the paywall is the one moment a touch can't skip.
 
 Haptics go through `PaeoniaHaptics`, never straight from a feature view. None fires repeatedly while browsing. Key moments, such as pairing, a shared reveal, a saved memory or a milestone, may be stronger than ordinary controls. Never use haptics for streak pressure. Showing a destructive confirmation has no haptic. Celebrate only moments that matter, and without confetti.
 

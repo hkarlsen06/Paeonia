@@ -49,13 +49,14 @@ nonisolated struct PaywallArrivalRun: Equatable, Sendable {
 
 nonisolated enum PaywallArrivalEnd: Equatable, Sendable {
     case landed
-    case skipped
+    /// Reduce Motion or VoiceOver came on. A touch never ends a run.
+    case motionTurnedOff
     case routeLeft
     case backgrounded
 
     var stopsEffects: Bool { self != .landed }
 
-    var fadesOverlay: Bool { self == .skipped || self == .routeLeft }
+    var fadesOverlay: Bool { self == .motionTurnedOff || self == .routeLeft }
 }
 
 nonisolated enum PaywallArrivalState: Equatable, Sendable {
@@ -89,9 +90,8 @@ nonisolated enum PaywallArrivalState: Equatable, Sendable {
         }
     }
 
-    var takesTouches: Bool {
-        if case let .playing(run) = self { run.clock.isRunning } else { false }
-    }
+    /// Until the mark has landed.
+    var blocksTouches: Bool { run?.clock.isRunning == true }
 
     func observed(_ input: PaywallArrivalInput, starting run: PaywallArrivalRun) -> Transition {
         let transition: Transition? = switch self {
@@ -125,7 +125,7 @@ nonisolated enum PaywallArrivalState: Equatable, Sendable {
             return Transition(next: .idle, effect: .end(.backgrounded))
         }
         if case .playing = self, !input.allowsMotion {
-            return Transition(next: .idle, effect: .end(.skipped))
+            return Transition(next: .idle, effect: .end(.motionTurnedOff))
         }
         return nil
     }
@@ -149,7 +149,7 @@ final class PaywallArrivalPlayer {
 
     var cue: PaywallArrivalCue { state.cue }
     var run: PaywallArrivalRun? { state.run }
-    var takesTouches: Bool { state.takesTouches }
+    var blocksTouches: Bool { state.blocksTouches }
 
     func observe(_ input: PaywallArrivalInput) {
         let run = PaywallArrivalRun(id: UUID(), clock: .running(since: .now))
@@ -180,11 +180,6 @@ final class PaywallArrivalPlayer {
         case .handingOff: state = .handingOff(run)
         case .landed: state = .idle
         }
-    }
-
-    func skip() {
-        guard state.takesTouches else { return }
-        end(.skipped)
     }
 
     private func play(_ run: PaywallArrivalRun) {

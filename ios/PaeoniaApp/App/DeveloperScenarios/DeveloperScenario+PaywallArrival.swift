@@ -14,7 +14,7 @@
 
     static let paywallArrivalPlays = DeveloperScenario(
       "paywall-arrival", "Paywall · arrival",
-      "A second in, a peony folds into the mark, which opens into the drawing. Touch to skip", .paywall
+      "A second in, a peony folds into the mark, which opens into the drawing", .paywall
     ) { _ in DeveloperPaywallArrivalScenarioView(still: nil) }
 
     private static func paywallArrivalStill(_ id: String, _ beat: PaywallArrivalBeat) -> DeveloperScenario {
