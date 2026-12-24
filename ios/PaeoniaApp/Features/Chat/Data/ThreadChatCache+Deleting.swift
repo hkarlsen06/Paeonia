@@ -1,6 +1,10 @@
 import Foundation
 
 extension FileThreadChatCache {
+    func forgetSeenPartnerAnswers(ownerUserID: UUID) {
+        updateCore(ownerUserID) { $0.seenPartnerAnswerInstanceIDs = [] }
+    }
+
     @discardableResult
     func markDeleted(ownerUserID: UUID, subjectID: UUID, messageID: UUID, at date: Date) -> [UUID] {
         var mediaAssetIDs: [UUID] = []

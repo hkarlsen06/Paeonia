@@ -67,6 +67,62 @@ struct FirstFlowerTests {
         #expect(model.afterSharing(awaitsFirstFlower: true) == .firstFlower)
     }
 
+    /// Both had answered before midnight and the user reads the partner's answer the next morning, when
+    /// the server no longer sends that question.
+    @Test func anAnswerReadTheNextDayBringsTheFlower() async {
+        let model = await makeModel(rows: [])
+        #expect(model.firstFlower == .notYet)
+
+        model.seenPartnerAnswerIDs = [UUID()]
+        #expect(model.firstFlower == .due)
+        #expect(model.afterSharing(awaitsFirstFlower: true) == .firstFlower)
+        #expect(model.afterSharing(awaitsFirstFlower: false) == .asks)
+    }
+
+    /// An unread answer to a topic question can wait for weeks, so it holds back no asks. The flower
+    /// still opens once it is read.
+    @Test func anUnreadTopicAnswerLetsTheAsksThrough() async throws {
+        let shared = row(answered: true, partnerAnswered: true, canRead: true)
+        let model = await makeModel(rows: [])
+        model.setTopicQuestions(try [#require(question(shared))], topicKey: "travel")
+
+        #expect(model.firstFlower == .notYet)
+        #expect(model.afterSharing(awaitsFirstFlower: true) == .asks)
+
+        model.seenPartnerAnswerIDs = [shared.instanceID]
+        #expect(model.firstFlower == .due)
+    }
+
+    /// An answer read in an earlier couple opens no flower in the next one, whichever way the phone
+    /// got from the one to the other.
+    @Test(arguments: [true, false]) func aNewCoupleStartsWithNoAnswerRead(joined: Bool) async {
+        let user = TestDailyChallengeIDs.currentUser
+        let chat = ChatTestFixture()
+        let cache = InMemoryThreadChatCache()
+        _ = await cache.markPartnerAnswerSeen(ownerUserID: user, instanceID: UUID())
+        let model = await makeModel(rows: [], chatService: ThreadChatService(
+            gateway: chat.gateway, cache: cache, pendingOperationStore: chat.pendingStore))
+        #expect(model.firstFlower == .due)
+
+        let resolution = AccessRouteResolution.paired(coupleID: coupleID, acceptedInvite: joined)
+        let store = TestPairingCelebrationStore()
+        let root = RootViewModel(
+            syncService: TestPaeoniaSyncService(),
+            authService: FlowAuthService(),
+            accessRouteService: ScriptedAccessRouteService([resolution]),
+            accessSnapshotStore: InMemoryAccessSyncSnapshotRepository(),
+            inviteStore: TestPairingInviteStore(),
+            pairingCelebrationStore: store,
+            systemSideEffects: LiveRootSystemSideEffects(chatCache: cache)
+        )
+        root.applyAccessResolution(resolution, for: .test(id: user.uuidString, profileStatus: .complete))
+        root.dismissPairingCelebration()
+
+        #expect(store.awaitsFirstFlower(forCoupleID: coupleID))
+        #expect(await waitUntil { model.firstFlower == .notYet })
+        #expect(await cache.seenPartnerAnswers(ownerUserID: user).isEmpty)
+    }
+
     /// Without a connection the user's answer is still on this phone and the partner's stays locked.
     @Test func anAnswerStillOnThePhoneHoldsTheAsks() async {
         let today = row(partnerAnswered: true)
@@ -91,13 +147,16 @@ struct FirstFlowerTests {
         #expect(stillWaiting == .asks)
     }
 
-    private func makeModel(rows: [DailyQuestionRow]) async -> DailyChallengeViewModel {
+    private func makeModel(
+        rows: [DailyQuestionRow], chatService: (any ThreadChatServicing)? = nil
+    ) async -> DailyChallengeViewModel {
         let model = DailyChallengeViewModel(
             service: RecordingDailyChallengeService(snapshots: [makeDailySnapshot(rows: rows)]),
             operationProvider: FixedDailyChallengeOperationProvider(),
             draftStore: InMemoryDailyChallengeDraftStore(),
             mediaDraftStore: InMemoryDailyAnswerMediaDraftStore(),
-            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(),
+            chatService: chatService
         )
         await model.configure(currentUserID: TestDailyChallengeIDs.currentUser)
         return model

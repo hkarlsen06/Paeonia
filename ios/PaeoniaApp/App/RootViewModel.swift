@@ -361,6 +361,12 @@ extension RootViewModel {
     /// The person who started the couple lands on Home, and their first day is
     /// recorded as finished at once.
     func dismissPairingCelebration() {
+        // The couple's first flower opens once this person has read an answer, so none that they read
+        // in an earlier couple may be left.
+        if isPairingCelebrationPresented, !isReunionCelebration,
+           let ownerUserID = currentSession.flatMap({ UUID(uuidString: $0.id) }) {
+            systemSideEffects.forgetSeenPartnerAnswers(ownerUserID: ownerUserID)
+        }
         celebration.dismiss(currentResolution: route.accessResolution)
         recordFinishedFirstDayIfNeeded()
         recordSeenReunionIfNeeded()

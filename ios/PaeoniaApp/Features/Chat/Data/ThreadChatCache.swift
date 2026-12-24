@@ -57,6 +57,8 @@ protocol ThreadChatCaching: Actor {
         _ change: @Sendable (inout ThreadChatMessage) -> Void
     ) -> ThreadChatMessage?
     func clearAll()
+    /// Empties `seenPartnerAnswers(ownerUserID:)` for a new couple.
+    func forgetSeenPartnerAnswers(ownerUserID: UUID)
     /// Counts purges. A writer that suspends between reading and saving reads this
     /// first, then saves with `saveLiveMessages(_:ownerUserID:subjectID:unlessPurgedSince:)`.
     func purgeGeneration() -> Int

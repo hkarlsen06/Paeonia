@@ -4,17 +4,22 @@ import Foundation
 extension DailyChallengeViewModel {
     enum FirstFlower {
         case notYet
-        /// The two have both answered some question. The user's answer may still be on its way out, or
-        /// the partner's is still to be read.
+        /// The two have both answered a daily question. The user's answer may still be on its way out,
+        /// or the partner's is still to be read. A topic question never counts here, because its answer
+        /// can stay unread for weeks and the asks would wait as long.
         case onItsWay
-        /// The user has read both answers.
+        /// The user has read both answers to some question.
         case due
     }
 
     var firstFlower: FirstFlower {
+        // The server drops a question from today's list at midnight once both have answered it, so an
+        // answer read the next morning is only in `seenPartnerAnswerIDs`. The questions still tell of
+        // an answer read on another phone.
         let questions = snapshot.questions + topicQuestions.values
-        if questions.contains(where: { $0.hasRevealedPartnerAnswer && !hasNewPartnerAnswer($0) }) { return .due }
-        let isOnItsWay = questions.contains { $0.hasPartnerAnswer && ($0.hasOwnAnswer || isSending($0.id)) }
+        if !seenPartnerAnswerIDs.isEmpty
+            || questions.contains(where: { $0.hasRevealedPartnerAnswer && !hasNewPartnerAnswer($0) }) { return .due }
+        let isOnItsWay = snapshot.questions.contains { $0.hasPartnerAnswer && ($0.hasOwnAnswer || isSending($0.id)) }
         return isOnItsWay ? .onItsWay : .notYet
     }
 

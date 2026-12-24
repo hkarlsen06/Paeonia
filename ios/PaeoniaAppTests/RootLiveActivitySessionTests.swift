@@ -139,6 +139,8 @@ private struct LiveActivitySystemSideEffects: RootSystemSideEffecting {
     func endCall() {}
 
     func leaveAppPresence() {}
+
+    func forgetSeenPartnerAnswers(ownerUserID _: UUID) {}
 }
 
 @MainActor

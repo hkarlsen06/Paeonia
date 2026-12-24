@@ -215,6 +215,8 @@
             storedSummaries[ownerUserID] = core.summaries
         }
 
+        func forgetSeenPartnerAnswers(ownerUserID: UUID) { seenAnswers[ownerUserID] = nil }
+
         func clearAll() {
             storedReadMarks = [:]
             seenAnswers = [:]

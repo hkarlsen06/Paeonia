@@ -16,9 +16,13 @@ protocol RootSystemSideEffecting {
     /// Tells the server this person left the app, while requests still carry the sign-in, so the
     /// partner stops seeing them at once instead of 30 seconds later.
     func leaveAppPresence() async
+    /// Forgets which of the partner's answers were read on this phone, for a new couple.
+    func forgetSeenPartnerAnswers(ownerUserID: UUID)
 }
 
 struct LiveRootSystemSideEffects: RootSystemSideEffecting {
+    var chatCache: any ThreadChatCaching = FileThreadChatCache.shared
+
     func resetPushRegistrationState() {
         PushRegistrationFingerprintStore.resetAll()
     }
@@ -55,6 +59,15 @@ struct LiveRootSystemSideEffects: RootSystemSideEffecting {
         await leave.value
         timeout.cancel()
     }
+
+    func forgetSeenPartnerAnswers(ownerUserID: UUID) {
+        Task {
+            await chatCache.forgetSeenPartnerAnswers(ownerUserID: ownerUserID)
+            // Also when there was nothing to forget. A model that read the list before a purge emptied
+            // it still holds the old one.
+            LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+        }
+    }
 }
 
 struct NoOpRootSystemSideEffects: RootSystemSideEffecting {
@@ -65,4 +78,5 @@ struct NoOpRootSystemSideEffects: RootSystemSideEffecting {
     func clearAppBadge() {}
     func endCall() {}
     func leaveAppPresence() {}
+    func forgetSeenPartnerAnswers(ownerUserID _: UUID) {}
 }
