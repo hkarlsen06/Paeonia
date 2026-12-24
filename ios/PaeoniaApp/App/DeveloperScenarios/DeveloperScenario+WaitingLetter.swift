@@ -9,7 +9,7 @@ nonisolated extension DeveloperScenario {
     static let waitingLetter: [DeveloperScenario] = [
         waitingLetterInvite, waitingLetterInviteAgain, waitingLetterWriting, waitingLetterFull,
         waitingLetterUnsaved, waitingLetterReading, waitingLetterGive, waitingLetterGiveUnfinished,
-        waitingLetterUs, waitingLetterMail, waitingLetterNotSent,
+        waitingLetterUs, waitingLetterLateName, waitingLetterMail, waitingLetterNotSent,
     ]
 
     static let waitingLetterInvite = DeveloperScenario(
@@ -47,6 +47,10 @@ nonisolated extension DeveloperScenario {
     static let waitingLetterUs = DeveloperScenario(
         "waiting-letter-us", "Letter while waiting · Us",
         "The card on Us after Later", .pairing
+    ) { _ in DeveloperLocalFlowHost(seed: .paired, waitingLetter: .sentences(3, joinedDaysAgo: 0, hasMet: true)) }
+    static let waitingLetterLateName = DeveloperScenario(
+        "waiting-letter-late-name", "Letter while waiting · the name came late",
+        "The card on Us when the partner's name came after the celebration", .pairing
     ) { _ in DeveloperLocalFlowHost(seed: .paired, waitingLetter: .sentences(3, joinedDaysAgo: 0)) }
     static let waitingLetterMail = DeveloperScenario(
         "waiting-letter-mail", "Letter while waiting · Mail card",
@@ -102,7 +106,7 @@ struct DeveloperWaitingLetterSeed {
     }
 
     static func sentences(
-        _ count: Int, isWriting: Bool = false, joinedDaysAgo: Int? = nil
+        _ count: Int, isWriting: Bool = false, joinedDaysAgo: Int? = nil, hasMet: Bool = false
     ) -> DeveloperWaitingLetterSeed {
         var letter = WaitingLetter(startedAt: DeveloperScenarioFixture.now)
         letter.sentences = zip(WaitingLetterStart.allCases, endings).prefix(count).map { start, ending in
@@ -125,6 +129,7 @@ struct DeveloperWaitingLetterSeed {
                 to: DeveloperScenarioFixture.coupleID,
                 on: DeveloperScenarioFixture.now.addingTimeInterval(Double(-joinedDaysAgo) * 86_400)
             )
+            letter.hasMetPartner = hasMet
         }
         return DeveloperWaitingLetterSeed(letter: letter)
     }

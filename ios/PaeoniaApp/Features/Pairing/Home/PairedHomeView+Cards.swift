@@ -77,7 +77,9 @@ extension PairedHomeView {
     var waitingLetterCard: some View {
         if let waitingLetter, showsWaitingLetter {
             HomeWaitingLetterCard(
-                letter: waitingLetter, partnerName: partnerName, sent: mail?.snapshot.sent.letters ?? []
+                letter: waitingLetter, partnerName: partnerName,
+                greets: waitingLetter.greetsPartner && partnerDisplayName?.trimmedNonEmpty != nil,
+                sent: mail?.snapshot.sent.letters ?? []
             )
         }
     }

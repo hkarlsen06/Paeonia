@@ -25,6 +25,43 @@ extension WaitingLetterTests {
         #expect(!model.isForCouple)
     }
 
+    /// The partner's name came after the celebration, so the card on Us says that they are here.
+    @Test func aPartnerWhoseNameCameLateIsGreetedOnce() async {
+        let model = written()
+        #expect(!model.greetsPartner)
+        model.follow(.init(owner: owner, couple: couple))
+        #expect(model.greetsPartner)
+        model.meetPartner()
+        #expect(!model.greetsPartner)
+
+        // Neither another launch nor the next day says it again.
+        let relaunched = self.model()
+        relaunched.follow(.init(owner: owner, couple: couple))
+        #expect(!relaunched.greetsPartner)
+        #expect(relaunched.coupleToGive == couple)
+
+        // The wrong person joined, and then the right one.
+        #expect(await !relaunched.leaveWrongPerson())
+        relaunched.follow(.init(owner: owner, couple: UUID()))
+        #expect(relaunched.greetsPartner)
+    }
+
+    @Test func theGiveScreenAfterTheCelebrationIsTheGreeting() {
+        let model = written()
+        model.follow(.init(owner: owner, couple: couple))
+        #expect(model.askAfterCelebration())
+        #expect(!model.greetsPartner)
+        #expect(model.coupleToGive == couple)
+    }
+
+    @Test func aPartnerIsNotGreetedDaysLater() {
+        written().follow(.init(owner: owner, couple: couple))
+        let later = model(now: started.addingTimeInterval(3 * 86_400))
+        later.follow(.init(owner: owner, couple: couple))
+        #expect(!later.greetsPartner)
+        #expect(later.coupleToGive == couple)
+    }
+
     @Test func aCoupleWithoutALetterLandsOnTheThingsToTry() {
         let model = model()
         model.follow(.init(owner: owner))

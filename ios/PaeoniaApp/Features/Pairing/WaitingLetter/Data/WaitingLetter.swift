@@ -55,6 +55,8 @@ nonisolated struct WaitingLetter: Codable, Equatable, Sendable {
     var deletesOn: Date?
     /// When this phone saw who joined.
     var offeredOn: Date?
+    /// A screen has told its author that this partner is here. Nil until then.
+    var hasMetPartner: Bool?
     var stage = Stage.waiting
 
     init(id: UUID = UUID(), startedAt: Date) {
@@ -149,6 +151,7 @@ nonisolated extension WaitingLetter {
         var letter = self
         letter.stage = .offered(couple: couple)
         letter.offeredOn = date
+        letter.hasMetPartner = nil
         return letter
     }
 

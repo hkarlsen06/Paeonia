@@ -20,9 +20,11 @@ struct WaitingLetterGivingView: View {
     let onGoingToUs: () async -> Void
     let onClose: () -> Void
 
-    /// Opened by Continue on the celebration, so this screen says who is here and leads on to Us.
-    /// The celebration goes while it is still up.
+    /// Opened by Continue on the celebration, so this screen leads on to Us. The celebration goes
+    /// while it is still up.
     @State private var followsCelebration: Bool
+    /// The first time the person sees who joined, so the title says that they are here.
+    @State private var isMeeting: Bool
     @State private var pose = WaitingLetterEnvelope.Pose.open
     /// How many slips the envelope closed over. Set once the letter is given.
     @State private var given: Int?
@@ -59,6 +61,7 @@ struct WaitingLetterGivingView: View {
         self.onGoingToUs = onGoingToUs
         self.onClose = onClose
         _followsCelebration = State(initialValue: followsCelebration)
+        _isMeeting = State(initialValue: followsCelebration || letter.greetsPartner)
     }
 
     private var slips: Int { given ?? letter.sentenceCount }
@@ -108,6 +111,11 @@ struct WaitingLetterGivingView: View {
             if isEmptied { goToUs(after: PaeoniaMotion.stateChangeSettled) }
         }
         .paeoniaBanner(bannerCenter)
+        .task(id: canSeeWhoJoined) {
+            // The card on Us changes with it, and this screen covers that by then.
+            guard canSeeWhoJoined, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            letter.meetPartner()
+        }
     }
 
     private var who: some View {
@@ -140,14 +148,14 @@ struct WaitingLetterGivingView: View {
 
     private var title: LocalizedStringResource {
         guard let name = partner.name else { return .waitingLetterReadTitle }
-        return followsCelebration ? .waitingLetterGiveJoinedTitle(name) : .waitingLetterGiveTitle(name)
+        return isMeeting ? .waitingLetterGiveJoinedTitle(name) : .waitingLetterGiveTitle(name)
     }
 
     private var message: LocalizedStringResource {
         switch slips {
         case 0: .waitingLetterGiveMessageUnfinished
         case _ where !canSeeWhoJoined: .waitingLetterGiveMessageNoName
-        case _ where followsCelebration: .waitingLetterGiveJoinedMessage
+        case _ where isMeeting: .waitingLetterGiveJoinedMessage
         case 1: .waitingLetterGiveMessageOne
         default: .waitingLetterGiveMessageMany(slips)
         }

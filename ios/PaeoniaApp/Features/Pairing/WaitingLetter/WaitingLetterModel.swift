@@ -299,8 +299,19 @@ extension WaitingLetterModel {
     func askAfterCelebration() -> Bool {
         guard coupleToGive != nil, !hasAskedAfterCelebration else { return false }
         hasAskedAfterCelebration = true
+        meetPartner()
         isGiving = true
         return true
+    }
+
+    /// The celebration was over before the partner's name came, so nothing has said that they are
+    /// here. The card on Us says it, and the give screen the first time it opens from there.
+    var greetsPartner: Bool {
+        coupleToGive != nil && isPartnerNew && letter?.hasMetPartner != true
+    }
+
+    func meetPartner() {
+        if greetsPartner { change { $0.hasMetPartner = true } }
     }
 
     /// The author saw who joined and tapped Give. The send is saved before it goes out, so a
