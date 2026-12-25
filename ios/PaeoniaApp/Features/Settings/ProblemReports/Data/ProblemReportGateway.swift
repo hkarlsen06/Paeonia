@@ -48,7 +48,7 @@ nonisolated struct LiveProblemReportGateway: ProblemReportGatewaying {
             ))
         }
         guard generation == client.encryption.accessGeneration else { throw ContentProtectionError.revoked }
-        let _: SendResponse = try await client.mutation(
+        try await client.mutation(
             "problemReports:send_problem_report",
             args: SendRequest(
                 reportID: reportID,
@@ -86,10 +86,6 @@ nonisolated struct LiveProblemReportGateway: ProblemReportGatewaying {
             try container.encode(diagnostics, forKey: .diagnostics)
             try operation.encode(to: encoder)
         }
-    }
-
-    private struct SendResponse: Decodable {
-        let id: UUID
     }
 }
 
