@@ -7,7 +7,6 @@ import { mutation } from "./lib/functions";
 import {
   canAccessCoupleContent,
   getCurrentEntitledCoupleId,
-  isActiveCoupleMember,
 } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { isApnsToken, MAX_ACTIVE_DEVICES_PER_USER } from "./lib/apns";
@@ -26,7 +25,6 @@ import { btrim, btrimToNull, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import {
   requireWidgetProtection,
-  validWidgetPayloadLength,
   getOrCreateWidgetCanvas,
   insertWidgetDrawingRevision,
   isUsableWidgetPayloadAsset,
@@ -42,56 +40,6 @@ const nullableInt = v.optional(v.union(v.null(), v.number()));
 
 type Revision = Doc<"widget_drawing_revisions">;
 type Asset = Doc<"media_assets">;
-
-/** Port of `assert_widget_drawing_revision_allowed`. */
-async function assertWidgetDrawingRevisionAllowed(
-  ctx: ReaderCtx,
-  userId: string,
-  revision: {
-    id: string;
-    canvas_id: string;
-    author_user_id: string;
-    parent_revision_id?: string;
-    payload_media_asset_id: string;
-    payload_bytes: number;
-  },
-): Promise<void> {
-  const canvas = await getByUuid(ctx, "widget_canvases", revision.canvas_id);
-  if (!canvas || canvas.deleted_at !== undefined || !(await canAccessCoupleContent(ctx, userId, canvas.couple_id))) {
-    fail("42501", "active entitled widget canvas access is required");
-  }
-  if (!(await isActiveCoupleMember(ctx, revision.author_user_id, canvas.couple_id))) {
-    fail("23514", "widget revision author must be an active couple member");
-  }
-  if (revision.parent_revision_id !== undefined) {
-    const parent = await getByUuid(ctx, "widget_drawing_revisions", revision.parent_revision_id);
-    if (parent?.canvas_id !== revision.canvas_id) {
-      fail("23514", "parent widget revision must belong to the same canvas");
-    }
-  }
-  const asset = await getByUuid(ctx, "media_assets", revision.payload_media_asset_id);
-  const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revision.id}/drawing.bin`;
-  if (
-    !asset ||
-    asset.owner_user_id !== revision.author_user_id ||
-    asset.couple_id !== canvas.couple_id ||
-    asset.reserved_parent_kind !== "widget_drawing_revision" ||
-    asset.reserved_parent_id !== revision.id ||
-    asset.bucket !== "widget-drawings" ||
-    asset.storage_path !== expectedPath ||
-    asset.media_type !== "drawing_payload" ||
-    asset.upload_purpose !== "widget_drawing_payload" ||
-    asset.expected_media_type !== "drawing_payload" ||
-    asset.expected_bucket !== "widget-drawings" ||
-    !isUsableMediaAsset(asset) ||
-    asset.upload_finalized_at === undefined ||
-    asset.byte_size !== revision.payload_bytes ||
-    !validWidgetPayloadLength(asset.byte_size) ||
-    asset.sha256 === undefined
-  ) {
-    fail("23514", "widget drawing payload asset is not usable");
-  }
-}
 
 // --- Canvas reads -----------------------------------------------------------
 
@@ -352,14 +300,6 @@ export const submit_widget_drawing_revision = mutation({
           .first();
         if (sameRevision || sameAsset) fail("23505", "widget drawing payload asset was already saved");
 
-        await assertWidgetDrawingRevisionAllowed(ctx, userId, {
-          id: revisionId,
-          canvas_id: canvas.id,
-          author_user_id: userId,
-          parent_revision_id: parentId,
-          payload_media_asset_id: asset.id,
-          payload_bytes: payload.payloadBytes,
-        });
         const { revision, updatedAt } = await insertWidgetDrawingRevision(ctx, canvas, {
           id: revisionId,
           authorUserId: userId,
