@@ -23,9 +23,8 @@ const args = process.argv.slice(2);
 const validateOnly = args.includes("--validate-only");
 const sourceOnly = args.includes("--source-only");
 
-// en-GB lists only its own keywords and takes every other field from en. Norway's
-// storefront searches Norwegian and British English, so en-GB adds a second keyword
-// field there, and Apple does not combine words across locales.
+// en-GB lists only its own keywords and takes every other field from en. The US and Japan show
+// en, nearly every other country shows en-GB, and none show both, so the two may share keywords.
 const SOURCE_LOCALES = ["en", "en-GB", "nb"];
 
 const ASC_FOLDER_MAP = { en: "en-US", "en-GB": "en-GB", nb: "no" };
@@ -77,11 +76,6 @@ function validateMetadata(metadata, locale, fields = FIELDS) {
   return errors;
 }
 
-function keywordOverlap(first, second) {
-  const words = new Set(first.split(","));
-  return second.split(",").filter((keyword) => words.has(keyword));
-}
-
 async function readMetadataJSON(file) {
   try {
     return JSON.parse(await fs.readFile(file, "utf8"));
@@ -125,10 +119,6 @@ async function main() {
       continue;
     }
     validationErrors.push(...validateMetadata(metadata[locale], locale));
-  }
-  const sharedKeywords = keywordOverlap(metadata.en.keywords, metadata["en-GB"].keywords);
-  if (sharedKeywords.length > 0) {
-    validationErrors.push(`[en-GB] keywords repeat en keywords: ${sharedKeywords.join(", ")}`);
   }
 
   if (validationErrors.length > 0) {
