@@ -13,6 +13,7 @@ extension CallEngine {
         let session = CallSession(id: UUID(), direction: .outgoing, phase: .ended(reason))
         center?.session = session
         let linger = session.holdsEndedScreen ? Self.noAnswerLinger : Self.endedLinger
+        clearTask?.cancel()
         clearTask = Task { [weak self] in
             try? await Task.sleep(for: linger)
             guard !Task.isCancelled, let self, run == nil else { return }
