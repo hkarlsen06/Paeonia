@@ -26,7 +26,7 @@ afterEach(async () => {
  * one rule of the outcome: key spelling, stems, a changed, added or removed character, and the
  * 5 character floor of the edit rule.
  */
-export const OUTCOME_VECTORS: [string, string, "match" | "near" | "miss"][] = [
+const OUTCOME_VECTORS: [string, string, "match" | "near" | "miss"][] = [
   ["Ice cream", "ice-cream", "match"],
   ["Blåbær", "blaabaer", "match"],
   ["Café", "cafe", "match"],

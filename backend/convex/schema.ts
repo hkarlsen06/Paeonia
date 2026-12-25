@@ -40,11 +40,10 @@ import { roundTotals } from "./lib/roundTotals";
 import { LETTER_DELIVERY_KINDS, LETTER_STATES } from "./lib/letters";
 
 // Conventions:
-// - Field names match the SQL columns. uuid columns are lowercase strings.
+// - uuid fields are lowercase strings.
 // - Timestamps are ISO-8601 UTC strings, dates are YYYY-MM-DD, bytea is lowercase hex.
-// - Nullable SQL columns are v.optional(...) and are omitted when null.
-// - Partial SQL indexes are full indexes here. Callers filter the rest in code.
-// - "FK" comments list the SQL delete behavior. Convex does not enforce it.
+// - Nullable fields are v.optional(...) and are omitted when null.
+// - "FK" comments list what a delete must do to the row. Convex does not enforce it.
 const uuid = v.string();
 const ts = v.string();
 const date = v.string();
@@ -1270,9 +1269,9 @@ export default defineSchema({
       "thread_message_media",
       "widget_drawing_revision",
       "game_move",
-      "exquisite_corpse_part", // Exquisite corpse
+      "exquisite_corpse_part",
       "story",
-      "guess_my_spot_round", // Guess my spot
+      "guess_my_spot_round",
       "letter",
       "widget_photo",
       "report_snapshot",
@@ -1291,10 +1290,10 @@ export default defineSchema({
       "thread_media",
       "widget_drawing_payload",
       "game_drawing_payload",
-      "exquisite_corpse_drawing", // Exquisite corpse
-      "exquisite_corpse_strip", // Exquisite corpse
+      "exquisite_corpse_drawing",
+      "exquisite_corpse_strip",
       "story_photo",
-      "guess_my_spot_photo", // Guess my spot
+      "guess_my_spot_photo",
       "letter_image",
       "widget_photo",
       "report_snapshot",
@@ -1865,7 +1864,7 @@ export default defineSchema({
     skipped_at: ts,
   }).index("by_couple_id_question_id", ["couple_id", "question_id"]),
 
-  // New in Convex: how far each person has read a thread, for read receipts. One row per
+  // How far each person has read a thread, for read receipts. One row per
   // (thread_id, user_id). FK: thread_id -> conversation_threads cascade; user_id -> users cascade.
   thread_read_states: defineTable({
     thread_id: uuid,
@@ -1878,7 +1877,7 @@ export default defineSchema({
     .index("by_thread_id_user_id", ["thread_id", "user_id"])
     .index("by_user_id", ["user_id"]),
 
-  // New in Convex: when each person first saw the partner's answer to a daily question,
+  // When each person first saw the partner's answer to a daily question,
   // for the "new" mark in the app and the read receipt on the answer. One row per
   // (instance_id, user_id), never moved forward.
   // FK: instance_id -> daily_question_instances cascade; couple_id -> couples cascade; user_id -> users cascade.
@@ -2178,7 +2177,7 @@ export default defineSchema({
     .index("by_user_id", ["user_id"])
     .index("by_drawing_media_asset_id", ["drawing.media_asset_id"]),
 
-  // ---- games (new in Convex, see games.ts and docs/games/draw-and-guess.md) ----
+  // ---- games (see games.ts and docs/games/draw-and-guess.md) ----
   // Every games table has a couple_id index. Relationship cleanup deletes the rows (lib/gameRegistry.ts).
   // game_settings, game_invites, game_plays, game_play_days, game_hidden_waits, and game_seen_waits are shared by every game kind. The presence component keeps who
   // has a game open (lib/presence.ts). games, game_moves and game_guesses

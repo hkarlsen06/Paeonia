@@ -54,7 +54,7 @@ const memoryNoteBody = (ctx: ReaderCtx, protection: TextProtection & { revision:
     kind: "memory_note", object: memoryId, revision: protection.revision, maxCodePoints: MAX_NOTE_CODE_POINTS,
   });
 
-export async function assertMemoryMemberAllowed(
+async function assertMemoryMemberAllowed(
   ctx: ReaderCtx,
   coupleId: string,
   createdByUserId: string,
@@ -75,7 +75,7 @@ export async function assertMemoryMemberAllowed(
   }
 }
 
-export async function assertMemoryNoteAllowed(ctx: ReaderCtx, memoryId: string, userId: string): Promise<void> {
+async function assertMemoryNoteAllowed(ctx: ReaderCtx, memoryId: string, userId: string): Promise<void> {
   const memory = await getByUuid(ctx, "memories", memoryId);
   if (
     !memory ||
@@ -92,7 +92,7 @@ export function memoryMediaAssetIds(link: Pick<Doc<"memory_media">, "media_asset
   return link.motion_media_asset_id === undefined ? [link.media_asset_id] : [link.media_asset_id, link.motion_media_asset_id];
 }
 
-export async function assertMemoryMediaAllowed(
+async function assertMemoryMediaAllowed(
   ctx: ReaderCtx,
   row: { id: string; memory_id: string; media_asset_id: string; motion_media_asset_id?: string; owner_user_id: string },
   preloaded?: {
@@ -181,7 +181,7 @@ export async function insertMemory(
  * Patches a memory: the `touch_updated_at_and_revision` trigger plus the
  * `assert_memory_member_allowed` check on the editor. Returns the patched row.
  */
-export async function patchMemory(
+async function patchMemory(
   ctx: WriterCtx,
   memory: Doc<"memories">,
   patch: {
@@ -208,7 +208,7 @@ export async function touchMemoryForSync(ctx: WriterCtx, memoryId: string): Prom
   if (memory) await ctx.db.patch(memory._id, withUpdatedAt({}));
 }
 
-export async function insertMemoryNote(
+async function insertMemoryNote(
   ctx: WriterCtx,
   row: { memory_id: string; user_id: string; body: string; body_revision?: string },
 ): Promise<Doc<"memory_notes">> {
@@ -230,7 +230,7 @@ export async function insertMemoryNote(
   return (await ctx.db.get(docId))!;
 }
 
-export async function insertMemoryMedia(
+async function insertMemoryMedia(
   ctx: WriterCtx,
   row: {
     id: string;
@@ -323,7 +323,7 @@ async function maxOwnSortOrder(ctx: ReaderCtx, memoryId: string, userId: string)
  * The most photos, videos and voice notes one memory holds, both partners together. A trip with
  * hundreds of photos fits, and `get_memories` can still read a memory in one call.
  */
-export const MAX_MEMORY_MEDIA = 500;
+const MAX_MEMORY_MEDIA = 500;
 
 /** The memory's shown media links. Removed ones are deleted rows, and hidden ones stay out. */
 async function liveMemoryMedia(ctx: ReaderCtx, memoryId: string, limit = MAX_MEMORY_MEDIA) {

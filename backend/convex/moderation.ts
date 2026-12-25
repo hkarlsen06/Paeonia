@@ -33,7 +33,7 @@ type ActionKind = (typeof ACTIONS)[number];
 type ModerationStatus = Doc<"profiles">["moderation_status"];
 
 /** Null when the report has no target row. */
-export async function inferReportTarget(
+async function inferReportTarget(
   ctx: ReaderCtx,
   reportId: string,
 ): Promise<{ target_kind: string; target_id: string | null; target_aux_id: string | null } | null> {

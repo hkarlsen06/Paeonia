@@ -92,7 +92,7 @@ async function insertRound(ctx: WriterCtx, game: { id: string; couple_id: string
  * Starts game number `previous + 1` with an open round 1. Returns the game id. `previous` is finished
  * by now, but `restart_mind_meld` passes the row it read before ending it, so "playing" counts as ended.
  */
-export async function insertGame(ctx: WriterCtx, coupleId: string, userId: string, previous: Game | null): Promise<string> {
+async function insertGame(ctx: WriterCtx, coupleId: string, userId: string, previous: Game | null): Promise<string> {
   const id = newUuid();
   const now = nowIso();
   const before: MeldTotals = previous
