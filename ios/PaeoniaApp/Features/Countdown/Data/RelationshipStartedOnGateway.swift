@@ -26,31 +26,22 @@ actor LiveRelationshipStartedOnGateway: RelationshipStartedOnGateway {
 
         return try await client.mutation(
             "relationship:set_couple_started_on",
-            args: SetRelationshipStartedOnRequest(startedOn: startedOn, operation: operation)
+            args: SetRelationshipStartedOnRequest(startedOn: startedOn, operation: ClientOperationFields(operation))
         )
     }
 }
 
 nonisolated private struct SetRelationshipStartedOnRequest: Encodable {
-    let startedOn: String
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
-
-    init(startedOn: PairingStartDate, operation: SyncClientOperation) {
-        self.startedOn = startedOn.rawValue
-        self.clientOperationID = operation.id
-        self.clientID = operation.clientID
-        self.clientSequence = operation.clientSequence
-        self.localCreatedAt = operation.localCreatedAt
-    }
+    let startedOn: PairingStartDate
+    let operation: ClientOperationFields
 
     enum CodingKeys: String, CodingKey {
         case startedOn = "p_started_on"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(startedOn.rawValue, forKey: .startedOn)
+        try operation.encode(to: encoder)
     }
 }
