@@ -20,20 +20,23 @@ extension DrawAndGuessViewModel {
     /// Starts the round with the typed "Draw your own" word, when it is valid.
     func chooseCustomWord() async {
         guard phase == .chooseWord, let word = customWordValidation.word else { return }
-        await enqueuePick(choice: .custom, word: word, wordID: nil, points: Self.customWordPoints)
-        customWord = ""
+        if await enqueuePick(choice: .custom, word: word, wordID: nil, points: Self.customWordPoints) {
+            customWord = ""
+        }
     }
 
     /// A custom word is worth the same as a medium word.
     static let customWordPoints = 2
 
+    /// Returns false when the pick could not be saved.
+    @discardableResult
     private func enqueuePick(
         choice: DrawAndGuessDifficulty,
         word: String,
         wordID: String?,
         points: Int
-    ) async {
-        guard let game = state?.game else { return }
+    ) async -> Bool {
+        guard let game = state?.game else { return false }
         let payload = GamePickWordPayload(
             gameID: game.id,
             roundID: makeRoundID(),
@@ -45,7 +48,7 @@ extension DrawAndGuessViewModel {
             language: choice == .custom ? nil : state?.settings?.language,
             wordHistory: state?.nextWordHistory
         )
-        await enqueue(.pickDrawWord, scope: "game-pick:\(game.id.uuidString.lowercased())", payload: payload)
+        return await enqueue(.pickDrawWord, scope: "game-pick:\(game.id.uuidString.lowercased())", payload: payload)
     }
 
     // MARK: - Drawing
