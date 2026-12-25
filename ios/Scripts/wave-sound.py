@@ -14,18 +14,11 @@ pull that much later into the file, so the release lands on every wave's launch.
 
     uv run ios/Scripts/wave-sound.py
 """
-import json
-from pathlib import Path
-import subprocess
-import tempfile
-
 import numpy as np
-from scipy import signal
-import soundfile
 
-ROOT = Path(__file__).resolve().parents[2]
+from gs_synth import ROOT, SR, decay, highpass, lowpass, place, render, reverb, seconds
+
 OUTPUT = ROOT / "ios/PaeoniaApp/Resources/GameSounds/GameSoundWave1.caf"
-SR = 44100
 RELEASE = 0.5  # widgetDrawingSend's anticipation
 LENGTH = 2.45
 FRAMES = int(LENGTH * SR)
@@ -44,43 +37,11 @@ NOTES = (
     + [("harp", HARP, p, 72) for p in (65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89)]
     + [("warm_pad", WARM_PAD, p, 70) for p in (65, 69, 72)]
 )
-rng = np.random.default_rng(7)
 
 
 def front_time(share):
     seconds, shares = zip(*FRONT)
     return RELEASE + float(np.interp(share, shares, seconds))
-
-
-def seconds(n):
-    return np.arange(n) / SR
-
-
-def lowpass(x, hz, order=2):
-    return signal.lfilter(*signal.butter(order, hz / (SR / 2)), x)
-
-
-def highpass(x, hz, order=2):
-    return signal.lfilter(*signal.butter(order, hz / (SR / 2), "high"), x)
-
-
-def decay(x, tau):
-    return x * np.exp(-seconds(len(x)) / tau)
-
-
-def place(mix, x, at, gain=1.0):
-    start = int(round(at * SR))
-    n = min(len(x), FRAMES - start)
-    mix[start:start + n] += gain * x[:n]
-
-
-def reverb(x, length, bright, wet):
-    n = int(length * SR)
-    impulse = rng.standard_normal(n) * np.exp(-seconds(n) * 6.9 / length)
-    impulse = highpass(lowpass(impulse, bright), 300)
-    impulse[: int(0.012 * SR)] = 0
-    impulse /= np.sqrt(np.sum(impulse ** 2))
-    return (1 - wet) * x + wet * 0.5 * signal.fftconvolve(x, impulse)[: len(x)]
 
 
 def front(stem):
@@ -111,37 +72,14 @@ def background(stem):
     return lowpass(reverb(mix, 1.8, 5000, 0.5), 3500)
 
 
-def main():
-    with tempfile.TemporaryDirectory() as directory:
-        directory = Path(directory)
-        requests = [
-            {"name": f"{name}_{pitch}", "program": program, "pitch": pitch, "velocity": velocity, "seconds": 3.0}
-            for name, program, pitch, velocity in NOTES
-        ]
-        (directory / "notes.json").write_text(json.dumps(requests))
-        subprocess.run(
-            ["swift", str(Path(__file__).with_name("wave-sound-stems.swift")), str(directory / "notes.json"), str(directory)],
-            check=True,
-        )
-
-        def stem(name, pitch):
-            return soundfile.read(directory / f"{name}_{pitch}.wav")[0]
-
-        mix = front(stem) + BACKGROUND * background(stem)
-        # A phone speaker plays little below this.
-        mix = highpass(mix, 320, 3)
-        t = seconds(FRAMES)
-        mix *= np.clip((LENGTH - t) / 0.35, 0, 1) ** 2
-        mix *= 0.5 / np.max(np.abs(mix))
-        wav = directory / "wave.wav"
-        soundfile.write(wav, mix, SR, subtype="PCM_16")
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "pcm_s16le", "-ac", "1", "-ar", str(SR), str(OUTPUT)],
-            check=True,
-        )
-    subprocess.run(["python3", str(Path(__file__).with_name("normalize-game-sounds.py")), "--write"], check=True)
-    print(f"Wrote {OUTPUT.relative_to(ROOT)}")
+def compose(stem):
+    mix = front(stem) + BACKGROUND * background(stem)
+    # A phone speaker plays little below this.
+    mix = highpass(mix, 320, 3)
+    t = seconds(FRAMES)
+    mix *= np.clip((LENGTH - t) / 0.35, 0, 1) ** 2
+    return mix * (0.5 / np.max(np.abs(mix)))
 
 
 if __name__ == "__main__":
-    main()
+    render(NOTES, 3.0, compose, OUTPUT)
