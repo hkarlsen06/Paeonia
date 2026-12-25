@@ -33,8 +33,7 @@ nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
     init(
         maximumAgeSeconds: TimeInterval? = 24 * 60 * 60,
         baseDelaySeconds: TimeInterval = 3,
-        // Fast initial backoff (1.5-3s, 3-6s, 6-12s...) recovers immediately after a brief
-        // tunnel or flaky cell blip, capping at two minutes while offline.
+        // Exponential backoff stops growing at two minutes.
         maximumDelaySeconds: TimeInterval = 120,
         rateLimitBaseDelaySeconds: TimeInterval = 60,
         maximumTimeouts: Int = 3

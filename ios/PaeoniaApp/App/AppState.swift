@@ -1,4 +1,4 @@
-nonisolated enum AppState: CaseIterable, Equatable {
+nonisolated enum AppState: Equatable {
     case launching
     case unauthenticated
     case onboarding

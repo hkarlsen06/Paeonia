@@ -57,7 +57,6 @@ final class LiveConvexConnection {
     // Shared by every waiting feed, so seven subscriptions make one login attempt per delay.
     @ObservationIgnored private var loginBackoff = LiveLoginBackoff()
     @ObservationIgnored private var nextLoginAttemptAt: ContinuousClock.Instant?
-    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var sleepWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private let bundle: Bundle
 
@@ -96,8 +95,7 @@ final class LiveConvexConnection {
             // launch where a stored session exists and no change event follows,
             // and a socket still logged in as the previous account.
             if let inFlight = activeLoginTask {
-                // Coalesce concurrent feed startups onto the single in-flight login instead of
-                // making 17 waiting feeds sleep 500 ms.
+                // Concurrent feed startups join the login in flight.
                 await inFlight.value
                 continue
             }
@@ -196,12 +194,10 @@ final class LiveConvexConnection {
         authProvider.bind(client: client)
         self.client = client
         connectionState = .connecting
-        if reconnectTask == nil {
-            reconnectTask = Task { @MainActor [weak self] in
-                for await _ in NetworkReconnectSignal.shared.reconnects() {
-                    guard !Task.isCancelled else { return }
-                    self?.wakeOnReconnect()
-                }
+        Task { @MainActor [weak self] in
+            for await _ in NetworkReconnectSignal.shared.reconnects() {
+                guard !Task.isCancelled else { return }
+                self?.wakeOnReconnect()
             }
         }
         observe(client)

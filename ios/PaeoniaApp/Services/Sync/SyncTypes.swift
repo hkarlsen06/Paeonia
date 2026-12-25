@@ -82,38 +82,24 @@ nonisolated struct SyncContext: Sendable {
 nonisolated enum SyncScopeKind: String, Codable, CaseIterable, Sendable {
     case user
     case couple
-    case thread
-    case widgetCanvas = "widget_canvas"
 }
 
 nonisolated enum SyncStreamKey: String, Codable, CaseIterable, Sendable {
     case profile
     case relationship
     case relationshipEvents = "relationship_events"
-    case entitlement
     case pendingOperations = "pending_operations"
-    case settings
-    case notifications
-    case devices
-    case media
-    case daily
     case memories
     /// Local receipt for replaying historical pages once per verified history change. Never a remote feed.
     case historyRefresh = "history_refresh"
     /// Last archive allowed to populate these caches. No key material is stored here.
     case approvedArchive = "approved_archive"
-    case threads
-    case widget
-    case location
-    case reports
-    case privacy
 }
 
 nonisolated enum SyncRecordStatus: String, Codable, CaseIterable, Sendable {
     case clean
     case dirty
     case pendingDelete = "pending_delete"
-    case conflict
 }
 
 nonisolated enum SyncPendingOperationKind: String, Codable, CaseIterable, Sendable {
@@ -236,42 +222,14 @@ nonisolated struct SyncRunResult: Equatable, Sendable {
     let failedStreamKey: SyncStreamKey?
     let errorDescription: String?
 
-    static func coalesced() -> SyncRunResult {
-        SyncRunResult(
-            status: .coalesced,
-            attemptedStreamCount: 0,
-            completedStreamCount: 0,
-            failedStreamKey: nil,
-            errorDescription: nil
-        )
-    }
+    static func coalesced() -> SyncRunResult { empty(.coalesced) }
+    static func skippedNoSession() -> SyncRunResult { empty(.skippedNoSession) }
+    static func skippedInterval() -> SyncRunResult { empty(.skippedInterval) }
+    static func cancelled() -> SyncRunResult { empty(.cancelled) }
 
-    static func skippedNoSession() -> SyncRunResult {
+    private static func empty(_ status: SyncRunStatus) -> SyncRunResult {
         SyncRunResult(
-            status: .skippedNoSession,
-            attemptedStreamCount: 0,
-            completedStreamCount: 0,
-            failedStreamKey: nil,
-            errorDescription: nil
-        )
-    }
-
-    static func skippedInterval() -> SyncRunResult {
-        SyncRunResult(
-            status: .skippedInterval,
-            attemptedStreamCount: 0,
-            completedStreamCount: 0,
-            failedStreamKey: nil,
-            errorDescription: nil
-        )
-    }
-
-    static func cancelled() -> SyncRunResult {
-        SyncRunResult(
-            status: .cancelled,
-            attemptedStreamCount: 0,
-            completedStreamCount: 0,
-            failedStreamKey: nil,
+            status: status, attemptedStreamCount: 0, completedStreamCount: 0, failedStreamKey: nil,
             errorDescription: nil
         )
     }

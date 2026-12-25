@@ -22,8 +22,7 @@ nonisolated enum PaeoniaConvexAuthError: Error {
 /// `backend/convex/auth.config.ts` expects.
 ///
 /// It follows the Clerk session: a new active session logs the client in, and a removed
-/// session logs it out. Clerk's clerk-convex-swift package did this before, with the
-/// session token.
+/// session logs it out.
 /// `logout()` signs out of Clerk, so never call `logout()` on the client.
 @MainActor
 final class PaeoniaConvexAuthProvider: ConvexMobile.AuthProvider {

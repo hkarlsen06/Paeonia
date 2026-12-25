@@ -286,12 +286,7 @@ nonisolated enum LiveFeedOverlap {
     static func timestamp(_ date: Date) -> String {
         // The client encoder rounds to the middle of the millisecond. A plain formatter can print
         // `.122` for a stored `.123`, and the server would then return the same row again.
-        guard let data = try? PaeoniaConvexClient.encoder.encode(date),
-              let text = try? JSONDecoder().decode(String.self, from: data)
-        else {
-            return date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        }
-        return text
+        PaeoniaConvexClient.formatISO8601(date)
     }
 
     /// A server timestamp, such as `2026-11-21T12:00:00.123Z`, or nil when it is not one.
