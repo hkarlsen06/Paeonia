@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { activate, makePeriod, makeVault, paired, replacement, signedItem } from "./encryptionTrust.testing";
 import { sha256Hex } from "./lib/crypto";
-import { gameChatResultId, gameChatSubjectId, type GameChatSource } from "./lib/gameChatSubjects";
+import { gameChatSubjectId, type GameChatSource } from "./lib/gameChatSubjects";
 import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
@@ -358,11 +358,6 @@ test("a relationship purge removes the game conversation links and messages", as
   });
   expect(await t.run(ctx => ctx.db.query("game_threads").collect())).toEqual([]);
   expect(await t.run(ctx => ctx.db.query("thread_messages").collect())).toEqual([]);
-});
-
-test("board subjects have a stable UUID shared with the iOS decoder", async () => {
-  expect(await gameChatResultId({ kind: "ludo", couple_id: "11111111-1111-1111-1111-111111111111", game_number: 7 }))
-    .toBe("0a5acf9e-861c-3e27-12da-85c9e7b1ec89");
 });
 
 test("a kind-scoped chat opens before any games and shares the client UUID recipe", async () => {

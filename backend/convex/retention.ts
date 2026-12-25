@@ -196,7 +196,7 @@ function yearsBefore(now: string, years: number): string {
 }
 
 /** Cases closed before this instant are past their three years. */
-export function closedCaseCutoff(now: string): string {
+function closedCaseCutoff(now: string): string {
   return yearsBefore(now, CASE_RETENTION_YEARS);
 }
 
@@ -204,7 +204,7 @@ export function closedCaseCutoff(now: string): string {
  * Purchases made before this instant are past their three years: the start of the Norwegian
  * calendar year three years before the current one. A purchase from 2026 goes on 1 January 2030.
  */
-export function purchaseRecordCutoff(now: string): string {
+function purchaseRecordCutoff(now: string): string {
   const year = Number(localDateOf(now, "Europe/Oslo").slice(0, 4));
   return startOfLocalDay(`${year - PURCHASE_RETENTION_YEARS}-01-01`, "Europe/Oslo");
 }
@@ -377,7 +377,7 @@ function pruneEndedGrants(status: "expired" | "revoked") {
  */
 function pruneFinishedInvites(status: "accepted" | "revoked" | "expired") {
   return async (ctx: MutationCtx, now: string, page: PageArgs): Promise<Page> => {
-    const cutoff = addDaysToInstant(now, -RETENTION_DAYS);
+    const cutoff = pruneCutoff(now);
     const result = await ctx.db
       .query("pairing_invites")
       .withIndex("by_status_expires_at", (q) => q.eq("status", status).lt("expires_at", cutoff))

@@ -3,8 +3,8 @@ import { api, internal } from "./_generated/api";
 import { provision } from "./encryptionTrust.testing";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
-import { setMediaEnv, uploadAsset } from "./media.testing";
-import { hashPairingInviteCode } from "./pairing";
+import { setMediaEnv } from "./media.testing";
+import { hashPairingInviteCode } from "./lib/inviteCodes";
 import {
   createCouple, createSignedInUser, drainRateLimit, grantLifetime, newTest, relationshipStateOf,
   revokeInvite, transactionClock, type TestConvex, type TestUser,

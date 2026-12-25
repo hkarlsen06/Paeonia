@@ -19,10 +19,6 @@ export const MAX_POINTS = 5000;
 export const FULL_POINTS_METERS = 25;
 /** A guess this far off scores none, about half the way around the earth. */
 export const ZERO_POINTS_METERS = 20_000_000;
-/** The verdicts, by the most metres each allows. Further than `CLOSE_METERS` is "now you know where". */
-export const SPOT_ON_METERS = 1000;
-export const SO_CLOSE_METERS = 25_000;
-export const CLOSE_METERS = 300_000;
 /** The guesser of a round gets one push for a guess and a send made within this long of each other. */
 export const RESULT_PUSH_DELAY_MS = 60_000;
 

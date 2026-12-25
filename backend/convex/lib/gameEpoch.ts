@@ -39,7 +39,7 @@ export async function resumeAfterKeyChange(ctx: WriterCtx, firstNew: Period, own
     }
   }
   const now = nowIso();
-  await resumeFirstDay(ctx, couple, lost, now);
+  await resumeFirstDay(ctx, couple, now);
   if (!previous) return;
   await resumeLocation(ctx, couple, lost, now);
   // Tags are derived from the current epoch, so even two intact archives can't score a cross-epoch guess.

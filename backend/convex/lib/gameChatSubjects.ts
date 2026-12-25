@@ -20,13 +20,6 @@ export function normalizeGameChatSource(source: GameChatSource): GameChatSource 
   return { kind: source.kind, couple_id: uuidArg(source.couple_id), game_number: source.game_number };
 }
 
-/** A board's history uses a couple, kind and number instead of a UUID. Both clients use this key. */
-export async function gameChatResultId(source: GameChatSource): Promise<string> {
-  if ("id" in source) return source.id;
-  const hex = await sha256Hex(`game-chat:${source.couple_id}:${source.kind}:${source.game_number}`);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-
 /** One persistent chat for each game kind in a couple. */
 export async function gameChatSubjectId(coupleId: string, kind: GameChatKind): Promise<string> {
   const hex = await sha256Hex(`game-chat:${uuidArg(coupleId)}:${kind}`);

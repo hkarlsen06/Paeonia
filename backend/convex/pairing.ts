@@ -9,7 +9,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, type ReaderCtx, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, optionalDateArg, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
-import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
+import { findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import { hashPairingInviteCode, locatorByHash, pairingInviteCodeFor, unusedInviteId } from "./lib/inviteCodes";
 import { userHasDirectEntitlement } from "./lib/entitlements";
@@ -18,13 +18,9 @@ import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { addDaysToInstant, nowIso } from "./lib/time";
 import { encryptionAccount } from "./lib/encryption";
-import { signMediaUrl } from "./lib/mediaLinks";
-import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { findRestorableCouple, isActiveAccount, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
 import { canUseLocator, dropInvitePreview, inviteSecret, recordPrivateInvite } from "./lib/privateInvites";
 import { retireTypedSlots } from "./lib/relationshipRecords";
-
-export { hashPairingInviteCode } from "./lib/inviteCodes";
 
 /**
  * Port of `internal.assert_pairing_invite_attempt_allowed`. The SQL counted
@@ -293,10 +289,6 @@ export const preview_pairing_invite = mutation({
     }
     await recordAttempt(ctx, userId, prefix, true);
 
-    const inviter = await ctx.db
-      .query("profiles")
-      .withIndex("by_user_id", (q) => q.eq("user_id", invite.created_by_user_id))
-      .unique();
     const flagged = pairId !== null && (await hasSafetyWarningFor(ctx, pairId, userId));
     // Only the two people of the ended couple ever learn that it can come back.
     const canRestore = pairId !== null && (await findRestorableCouple(ctx, pairId, now)) !== null;

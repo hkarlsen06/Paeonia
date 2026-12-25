@@ -38,7 +38,7 @@ export class DataExportTransport {
     this.add(name, "index", new Blob([data as BlobPart]), data.length);
   }
 
-  addDeflatedBlob(name: string, blob: Blob, _crc: number, size: number) {
+  addDeflatedBlob(name: string, blob: Blob, size: number) {
     this.add(name, "rows", blob, size);
   }
 

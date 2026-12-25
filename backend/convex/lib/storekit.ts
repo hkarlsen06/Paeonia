@@ -176,12 +176,6 @@ export async function patchStorekitTransaction(
   }
 }
 
-/** Write helper for `storekit_transactions` deletes. Replaces `invalidate_trial_reminder_after_storekit_delete`. */
-export async function deleteStorekitTransaction(ctx: WriterCtx, tx: Doc<"storekit_transactions">): Promise<void> {
-  await ctx.db.delete(tx._id);
-  await invalidateSubscriptionTrialReminder(ctx, tx.id);
-}
-
 /**
  * Inserts a transaction, or overwrites every column of the row with the same
  * (environment, transaction_id), like `on conflict ... do update`. Returns the row id.

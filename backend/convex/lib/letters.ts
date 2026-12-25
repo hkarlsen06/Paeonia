@@ -11,7 +11,6 @@ import { addDaysToDate, localDateOf, zonedLocalToUtcMs } from "./time";
  * on it comes.
  */
 export const LETTER_DELIVERY_KINDS = ["now", "at", "morning", "together", "open_when"] as const;
-export type LetterDeliveryKind = (typeof LETTER_DELIVERY_KINDS)[number];
 
 export const LETTER_STATES = ["sealed", "delivered", "opened"] as const;
 export type LetterState = (typeof LETTER_STATES)[number];

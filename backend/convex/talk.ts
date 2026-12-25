@@ -63,7 +63,7 @@ export const ask_to_talk = mutation({
     const now = nowIso();
     const deliverAt = optionalTimestampArg(args.p_deliver_at) ?? now;
     if (deliverAt < now || deliverAt > addMs(now, TALK_LATEST_MS)) return fail("23514", "the time must be within a day");
-    const open = (await openTalksOfCouple(ctx, coupleId, now)).find((message) => message.sender_user_id === userId);
+    const open = (await openTalksOfCouple(ctx, coupleId)).find((message) => message.sender_user_id === userId);
     if (open) return askView(open);
     await consumeRateLimit(ctx, "talkAsk", userId);
 

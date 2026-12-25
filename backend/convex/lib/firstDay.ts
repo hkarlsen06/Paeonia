@@ -197,9 +197,7 @@ async function resumeFirstDayDrawing(ctx: WriterCtx, coupleId: string, archives:
   await ctx.db.patch(canvas._id, { active_revision_id: drawing?.lost ? undefined : drawing?.revision.id, updated_at: now });
 }
 
-export async function resumeFirstDay(
-  ctx: WriterCtx, coupleId: string, _lost: Set<string>, now: string,
-): Promise<void> {
+export async function resumeFirstDay(ctx: WriterCtx, coupleId: string, now: string): Promise<void> {
   const [members, epoch] = await Promise.all([listActiveMembers(ctx, coupleId), currentEncryptionEpoch(ctx, coupleId)]);
   if (!epoch?.accepted_by || members.length !== 2) return;
   const archives = new Map(members.map(({ user_id: owner }) =>

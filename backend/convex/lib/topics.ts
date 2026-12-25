@@ -213,11 +213,6 @@ export async function topicOfQuestion(ctx: ReaderCtx, questionId: string): Promi
   return collection?.kind === "topic" ? collection : null;
 }
 
-/** Whether a topic question waits for `userId`, by the rule of `topicSummary`. */
-export async function hasTopicWaiting(ctx: ReaderCtx, coupleId: string, userId: string): Promise<boolean> {
-  return (await topicsWaitingCount(ctx, coupleId, userId)) > 0;
-}
-
 /** Whether the person has said yes to answering private topics and has not taken it back. */
 export async function hasPrivateTopicsConsent(ctx: ReaderCtx, userId: string): Promise<boolean> {
   return (await findProfile(ctx, userId))?.private_topics_consent_at !== undefined;
@@ -290,11 +285,6 @@ export function topicWaitsForUser(ctx: ReaderCtx, userId: string) {
   };
 }
 
-/** How many topic questions wait for the viewer. */
-export async function topicsWaitingCount(ctx: ReaderCtx, coupleId: string, userId: string): Promise<number> {
-  return (await topicsWaitingQuestionIds(ctx, coupleId, userId)).size;
-}
-
 /**
  * How far back the outbox can hold a topic push that still matters: one queued up to an interval before it
  * is due, plus an interval since it went out, plus room for send retries.
@@ -341,7 +331,7 @@ export async function queueTopicPush(
   actorId: string,
   recipientId: string,
 ): Promise<void> {
-  if (!(await hasTopicWaiting(ctx, coupleId, recipientId))) return;
+  if ((await topicsWaitingQuestionIds(ctx, coupleId, recipientId)).size === 0) return;
   const now = nowIso();
   const recent = await recentTopicPushes(ctx, recipientId, now);
   if (recent.some((row) => pushStatus(row) === "pending")) return;

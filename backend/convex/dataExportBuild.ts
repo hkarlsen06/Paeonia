@@ -470,7 +470,7 @@ export const build_part = internalAction({
       for (const chunk of chunks) {
         const blob = await ctx.storage.get(chunk.storage_id);
         if (!blob) throw new Error(`data file ${chunk.path} is gone from storage`);
-        builder.addDeflatedBlob(chunk.path!, blob, chunk.crc, chunk.size);
+        builder.addDeflatedBlob(chunk.path!, blob, chunk.size);
       }
       const missing = await addMediaFiles(ctx, builder, job.user_id, part.asset_ids);
       // A device manifest already contains a signed reference for every planned file.

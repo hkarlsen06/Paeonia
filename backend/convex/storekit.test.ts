@@ -723,20 +723,6 @@ describe("queue_subscription_trial_reminders", () => {
     );
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
-
-  test("deleting the transaction removes its reminders", async () => {
-    const t = newTest();
-    await seedProducts(t);
-    const one = await trial(t, "trial-one", { expiresInHours: 48.5 });
-    expect(await t.mutation(internal.storekit.queue_subscription_trial_reminders, {})).toBe(1);
-    const { deleteStorekitTransaction } = await import("./lib/storekit");
-    await t.run(async (ctx) => {
-      const tx = await ctx.db.query("storekit_transactions").withIndex("by_uuid", (q) => q.eq("id", one.id)).unique();
-      await deleteStorekitTransaction(ctx, tx!);
-    });
-    expect(await reminders(t)).toHaveLength(0);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
 });
 
 describe("isFreeTrialPayload", () => {

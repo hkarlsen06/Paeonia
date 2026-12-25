@@ -3,7 +3,6 @@ import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { addMs, nowIso } from "./time";
-import { coupleChatThread } from "./threadSubjects";
 import { refreshThreadSummary } from "./threadSummary";
 
 // "Want to talk?": an ask is a row in the couple chat with `talk` set (`talk.ts`). It waits for the
@@ -35,7 +34,7 @@ export function talkOfMessage(message: Doc<"thread_messages">) {
  * The asks still open in the couple chat, found directly through `by_couple_id_talk_state` so
  * answering a call never scans recent chat messages.
  */
-export async function openTalksOfCouple(ctx: ReaderCtx, coupleId: string, _now: string): Promise<Doc<"thread_messages">[]> {
+export async function openTalksOfCouple(ctx: ReaderCtx, coupleId: string): Promise<Doc<"thread_messages">[]> {
   const rows = await ctx.db
     .query("thread_messages")
     .withIndex("by_couple_id_talk_state", (q) => q.eq("couple_id", coupleId).eq("talk.state", "asked"))
@@ -58,7 +57,7 @@ export async function closeTalk(ctx: WriterCtx, message: Doc<"thread_messages">,
 /** A call between the partners connected, so every open ask in their chat is answered. */
 export async function answerOpenTalks(ctx: WriterCtx, coupleId: string): Promise<void> {
   const now = nowIso();
-  for (const message of await openTalksOfCouple(ctx, coupleId, now)) {
+  for (const message of await openTalksOfCouple(ctx, coupleId)) {
     await closeTalk(ctx, message, { ...message.talk!, state: "answered", answer: "call", answered_at: now });
   }
 }

@@ -23,8 +23,8 @@ export async function resetCreations(ctx: WriterCtx, coupleId: string, now: stri
 }
 
 /** The current story leaves the game unfinished, and the turn's player picks a new opening. */
-export async function detachStory(ctx: WriterCtx, story: StoryChainGame, now: string): Promise<boolean> {
-  if (story.state === "choosing_opening") return false;
+export async function detachStory(ctx: WriterCtx, story: StoryChainGame, now: string): Promise<void> {
+  if (story.state === "choosing_opening") return;
   await ctx.db.patch(story._id, {
     state: "choosing_opening",
     current_story_id: undefined,
@@ -34,12 +34,11 @@ export async function detachStory(ctx: WriterCtx, story: StoryChainGame, now: st
     version: story.version + 1,
     updated_at: now,
   });
-  return true;
 }
 
 /** The current figure leaves the game unfinished, and the next number starts from a head. */
-export async function detachFigure(ctx: WriterCtx, figure: CorpseGame, now: string): Promise<boolean> {
-  if (figure.figure_id === undefined) return false;
+export async function detachFigure(ctx: WriterCtx, figure: CorpseGame, now: string): Promise<void> {
+  if (figure.figure_id === undefined) return;
   await ctx.db.patch(figure._id, {
     figure_id: undefined,
     figure_number: figure.figure_number + 1,
@@ -49,5 +48,4 @@ export async function detachFigure(ctx: WriterCtx, figure: CorpseGame, now: stri
     version: figure.version + 1,
     updated_at: now,
   });
-  return true;
 }
