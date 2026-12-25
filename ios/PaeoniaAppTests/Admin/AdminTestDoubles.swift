@@ -1,5 +1,6 @@
 import Foundation
 @testable import PaeoniaApp
+@testable import PaeoniaAdmin
 
 // Test doubles for the admin tests.
 
