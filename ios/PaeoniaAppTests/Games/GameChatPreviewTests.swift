@@ -41,7 +41,7 @@ struct GameChatPreviewTests {
             userID: me, partnerUserID: ExquisiteCorpseDeveloperFixture.partner,
             coupleID: DeveloperScenarioFixture.coupleID, dataEpoch: "", games: [game])
         var dependencies = DeveloperGamesScenarioFactory.dependencies(for: .exquisiteCorpseReveal)
-        dependencies.boardGamesCache = InMemoryBoardGamesCache(state: state, ownerUserID: me)
+        dependencies.boardGamesCache = FileBoardGamesCache.inMemory(state: state, ownerUserID: me)
         let loader = GameChatPreviewLoader(dependencies: dependencies)
         #expect(
             await loader.load(for: .connectFour, userID: me)
@@ -51,7 +51,7 @@ struct GameChatPreviewTests {
     @Test func unseenPiccanteEndingStaysOutOfPreviewsIncludingDuringRematch() async throws {
         let finished = DeveloperPiccanteFixture.state(for: .piccanteResult)
         let end = try #require(finished.game)
-        let cache = InMemoryPiccanteCache(state: finished)
+        let cache = PiccanteCache.inMemory(state: finished)
         var dependencies = DeveloperGamesScenarioFactory.dependencies(for: .piccanteResult)
         dependencies.piccanteCache = cache
         let loader = GameChatPreviewLoader(dependencies: dependencies)
@@ -78,7 +78,7 @@ struct GameChatPreviewTests {
 
     private func loader(_ state: RemoteExquisiteCorpseState) -> GameChatPreviewLoader {
         var dependencies = DeveloperGamesScenarioFactory.dependencies(for: .exquisiteCorpseReveal)
-        dependencies.exquisiteCorpseCache = InMemoryExquisiteCorpseCache(state: state, ownerUserID: me)
+        dependencies.exquisiteCorpseCache = FileExquisiteCorpseCache.inMemory(state: state, ownerUserID: me)
         return GameChatPreviewLoader(dependencies: dependencies)
     }
 }

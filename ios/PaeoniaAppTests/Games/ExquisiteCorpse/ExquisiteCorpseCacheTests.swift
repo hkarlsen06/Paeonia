@@ -10,7 +10,7 @@ struct ExquisiteCorpseCacheTests {
     // MARK: Order of writes
 
     @Test func aLiveWriteBeatsAReadThatStartedBeforeIt() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let live = Fixture.state(version: 5, ideas: [Fixture.idea("a frog")])
 
         let ticket = await cache.beginFetch()
@@ -23,7 +23,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func aReadThatIsNewerByVersionIsSavedAfterALiveWrite() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let newer = Fixture.state(version: 6)
 
         let ticket = await cache.beginFetch()
@@ -35,7 +35,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func anOlderReadThatAnswersLastDoesNotReplaceANewerOne() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let older = Fixture.state(version: 3)
         let newer = Fixture.state(version: 3, ideas: [Fixture.idea("a frog")])
 
@@ -49,7 +49,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func aReadThatWasOnItsWayDuringAPurgeIsNotSaved() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
 
         let ticket = await cache.beginFetch()
         await cache.clearAll()
@@ -62,7 +62,7 @@ struct ExquisiteCorpseCacheTests {
     // MARK: Old states
 
     @Test func anOlderStateIsNeverSaved() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let kept = Fixture.state(version: 5)
         await cache.saveState(kept, ownerUserID: me)
 
@@ -75,7 +75,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func aLateStateWithoutTheRevealSeenTimeNeverReplacesOneWithIt() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         func state(seen: Bool) -> RemoteExquisiteCorpseState {
             Fixture.state(version: 5, recent: [Fixture.figure(1, revealSeen: seen)])
         }
@@ -88,7 +88,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func aStateWithTheRevealSeenTimeReplacesOneWithout() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         func state(seen: Bool) -> RemoteExquisiteCorpseState {
             Fixture.state(version: 5, recent: [Fixture.figure(1, revealSeen: seen)])
         }
@@ -122,7 +122,7 @@ struct ExquisiteCorpseCacheTests {
     // MARK: Other people
 
     @Test func aStateForAnotherPersonIsNeverSaved() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let theirs = Fixture.state(Fixture.state(version: 5), readBy: Fixture.partner)
 
         await cache.saveState(theirs, ownerUserID: me)
@@ -135,7 +135,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func eachPersonReadsOnlyTheirOwnDocument() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         await cache.saveState(Fixture.state(version: 5), ownerUserID: me)
         await cache.saveIdea("idea-a-frog", partID: UUID(), ownerUserID: me)
 
@@ -147,7 +147,7 @@ struct ExquisiteCorpseCacheTests {
     // MARK: Fetching through the gateway
 
     @Test func fetchingCachesTheStateOfTheOwner() async throws {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let gateway = ScriptedExquisiteCorpseGateway()
         let state = Fixture.state(version: 4)
         gateway.setStateToLoad(state)
@@ -159,7 +159,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func fetchingAnswerForAnotherPersonIsNotCached() async throws {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let gateway = ScriptedExquisiteCorpseGateway()
         gateway.setStateToLoad(Fixture.state(Fixture.state(version: 4), readBy: Fixture.partner))
 
@@ -170,7 +170,7 @@ struct ExquisiteCorpseCacheTests {
     }
 
     @Test func aFailedFetchThrowsAndKeepsWhatWasCached() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let kept = Fixture.state(version: 4)
         await cache.saveState(kept, ownerUserID: me)
         let gateway = ScriptedExquisiteCorpseGateway()
@@ -191,7 +191,7 @@ struct ExquisiteCorpseCacheContentTests {
     // MARK: Ideas
 
     @Test func theIdeaOnTheChipIsKeptPerPartAndCanBeRemoved() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let head = UUID()
         let legs = UUID()
 
@@ -209,7 +209,7 @@ struct ExquisiteCorpseCacheContentTests {
     // MARK: Notices and refusals
 
     @Test func aNoticeIsKeptOnceAndForgottenWhenTaken() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
 
         await cache.recordNotice(.partRejected, ownerUserID: me)
         await cache.recordNotice(.partRejected, ownerUserID: me)
@@ -220,7 +220,7 @@ struct ExquisiteCorpseCacheContentTests {
     }
 
     @Test func clearingForgetsEverything() async {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         await cache.saveState(Fixture.state(version: 5), ownerUserID: me)
         await cache.saveIdea("head-robot", partID: UUID(), ownerUserID: me)
         await cache.recordNotice(.partRejected, ownerUserID: me)

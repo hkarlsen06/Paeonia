@@ -62,8 +62,8 @@ struct StoryChainTestEnvironment {
     /// Presence and invites go through the shared Games gateway.
     let gateway = ScriptedGamesGateway()
     let storyGateway = ScriptedStoryChainDataGateway()
-    let cache: InMemoryStoryChainCache
-    let gamesCache: InMemoryGamesCache
+    let cache: FileStoryChainCache
+    let gamesCache: FileGamesCache
     let pending = InMemoryPendingSyncOperationRepository()
     let operations = DeveloperScenarioOperationProvider()
     let clock = SimClock(start: GameFixture.now)
@@ -75,8 +75,8 @@ struct StoryChainTestEnvironment {
         settings: RemoteGameSettings? = Fixture.settings(),
         presence: [RemoteGamePresence] = []
     ) {
-        cache = InMemoryStoryChainCache(state: state, ownerUserID: Fixture.me)
-        gamesCache = InMemoryGamesCache(
+        cache = FileStoryChainCache.inMemory(state: state, ownerUserID: Fixture.me)
+        gamesCache = FileGamesCache.inMemory(
             overview: RemoteGamesOverview(
                 userID: Fixture.me,
                 partnerUserID: Fixture.partner,

@@ -86,7 +86,7 @@
         }
         static func configure(_ dependencies: inout GamesDependencies, for scenario: DeveloperScenario) {
             let state = state(for: scenario)
-            dependencies.piccanteCache = InMemoryPiccanteCache(state: state)
+            dependencies.piccanteCache = PiccanteCache.inMemory(state: state)
             dependencies.piccanteGateway = DeveloperPiccanteGateway(state: state)
         }
     }

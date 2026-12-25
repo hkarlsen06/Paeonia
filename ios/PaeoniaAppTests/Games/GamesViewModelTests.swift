@@ -94,7 +94,7 @@ struct GamesViewModelTests {
     ) -> GamesViewModel {
         var dependencies = env.dependencies()
         let mine = savedMark ? RemoteBoardGameMark(drawing: "", updatedAt: GameFixture.now) : nil
-        dependencies.boardGamesCache = InMemoryBoardGamesCache(
+        dependencies.boardGamesCache = FileBoardGamesCache.inMemory(
             marks: RemoteBoardGameMarks(userID: GameFixture.me, mine: mine, partner: nil),
             ownerUserID: GameFixture.me
         )
@@ -265,7 +265,7 @@ struct GamesViewModelTests {
     }
 
     @Test func aLateOverviewReadNeverHidesNewerSettingsOrReturnsAfterAPurge() async {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         let beforeSetup = overview(nil)
         let afterSetup = overview(GameFixture.settings())
 

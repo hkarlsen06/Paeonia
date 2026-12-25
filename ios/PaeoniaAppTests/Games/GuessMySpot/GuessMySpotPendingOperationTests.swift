@@ -116,7 +116,7 @@ actor RecordingImageCache: MemoryMediaImageCacheWriting {
 /// does, and that the photo is never lost before the server has it.
 struct GuessMySpotPendingOperationTests {
     let gateway = ScriptedGuessMySpotGateway()
-    let cache = InMemoryGuessMySpotCache()
+    let cache = FileGuessMySpotCache.inMemory()
     let pending = InMemoryPendingSyncOperationRepository()
     let photos = InMemoryGuessMySpotPhotoStore()
     let imageCache = RecordingImageCache()

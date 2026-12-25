@@ -23,7 +23,7 @@ struct BoardGamesLocalCacheTests {
     }
 
     @Test func theLiveMarksWinOverAReadThatStartedBeforeThem() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
         let ticket = await cache.beginMarksFetch()
 
         await cache.saveMarks(marks("bmV3"), ownerUserID: me)
@@ -34,7 +34,7 @@ struct BoardGamesLocalCacheTests {
     }
 
     @Test func aClearedMarkIsKept() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
         await cache.saveMarks(marks("bmV3", partner: "cGFydG5lcg=="), ownerUserID: me)
 
         await cache.saveMarks(marks(nil, partner: "cGFydG5lcg=="), ownerUserID: me)
@@ -47,7 +47,7 @@ struct BoardGamesLocalCacheTests {
     @Test func fetchingTheMarksCachesThem() async throws {
         let gateway = ScriptedBoardGamesGateway()
         gateway.setMarksToLoad(marks("bmV3"))
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
 
         let cached = try await cache.fetchMarks(from: gateway, ownerUserID: me)
 
@@ -58,7 +58,7 @@ struct BoardGamesLocalCacheTests {
     // MARK: What stays local
 
     @Test func theShownPositionIsKeptPerKindAndPerPerson() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
         let first = BoardGameShownPosition(gameNumber: 1, moveCount: 4)
         let second = BoardGameShownPosition(gameNumber: 2, moveCount: 0)
 
@@ -74,7 +74,7 @@ struct BoardGamesLocalCacheTests {
     }
 
     @Test func aNoticeIsTakenOnce() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
 
         await cache.recordNotice(.moveRejected(.connectFour), ownerUserID: me)
         await cache.recordNotice(.moveRejected(.connectFour), ownerUserID: me)
@@ -84,7 +84,7 @@ struct BoardGamesLocalCacheTests {
     }
 
     @Test func aNoticeWaitsForTheBoardOfItsOwnGame() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
 
         await cache.recordNotice(.moveRejected(.dotsAndBoxes), ownerUserID: me)
 

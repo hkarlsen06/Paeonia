@@ -240,7 +240,7 @@ struct GamesQueueHardeningTests {
     }
 
     @Test func aLateStateWithoutTheSeenMarkNeverReplacesOneWithIt() async {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         func solved(seen: Bool) -> RemoteDrawAndGuessState {
             GameFixture.state(
                 settings: GameFixture.settings(),

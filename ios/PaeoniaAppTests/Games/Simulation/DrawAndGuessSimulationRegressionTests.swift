@@ -153,7 +153,7 @@ struct DrawAndGuessSimulationRegressionTests {
     /// state, so the solved round looked drawingless and the drawer's phone sent
     /// the board a second time.
     @Test func aLateOlderStateNeverReplacesANewerOne() async {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         func state(hasDrawing: Bool, attempts: [(text: String, correct: Bool)]) -> RemoteDrawAndGuessState {
             GameFixture.state(
                 settings: GameFixture.settings(),
@@ -212,7 +212,7 @@ struct DrawAndGuessSimulationRegressionTests {
     /// after it began, so the round looked drawingless and the drawer's phone
     /// sent the board a second time.
     @Test func aReadNewerThanALateLiveWriteIsKept() async {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         func solved(hasDrawing: Bool) -> RemoteDrawAndGuessState {
             GameFixture.state(
                 settings: GameFixture.settings(),

@@ -236,8 +236,8 @@
       }
     }
 
-    static func cache(for scenario: DeveloperScenario) -> InMemoryGuessMySpotCache {
-      InMemoryGuessMySpotCache(
+    static func cache(for scenario: DeveloperScenario) -> FileGuessMySpotCache {
+      FileGuessMySpotCache.inMemory(
         state: state(for: scenario),
         history: scenario == .guessMySpotHistory ? history() : nil,
         ownerUserID: Fixture.me

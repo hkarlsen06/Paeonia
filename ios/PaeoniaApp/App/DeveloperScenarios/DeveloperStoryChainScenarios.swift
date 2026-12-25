@@ -53,7 +53,7 @@
     static func makeLive(
       for scenario: DeveloperScenario,
       coupleID: UUID,
-      cache: InMemoryStoryChainCache
+      cache: FileStoryChainCache
     ) -> WidgetLiveDrawing {
       let connection = DeveloperGameLiveConnection(coupleID: coupleID, ticketProvider: { _ in nil })
       let live = WidgetLiveDrawing(
@@ -107,13 +107,13 @@
     private typealias Fixture = DeveloperStoryChainFixture
 
     private weak var connection: WidgetLiveConnection?
-    private let cache: InMemoryStoryChainCache
+    private let cache: FileStoryChainCache
     private var draft = ""
     private let number = 8
     private let storyID = Fixture.storyID(Fixture.storyNumber)
     private let lineID = Fixture.lineID(story: Fixture.storyNumber, number: 8)
 
-    init(connection: WidgetLiveConnection, cache: InMemoryStoryChainCache) {
+    init(connection: WidgetLiveConnection, cache: FileStoryChainCache) {
       self.connection = connection
       self.cache = cache
     }

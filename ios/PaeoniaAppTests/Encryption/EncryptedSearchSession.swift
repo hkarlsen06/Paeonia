@@ -35,7 +35,7 @@ enum EncryptedSearchSession {
         let loader = SearchLocalContentLoader(
             chatService: service, snapshotCache: InMemoryDailyChallengeSnapshotCache(),
             topicsCache: FileTopicsCache(directoryURL: files.appending(path: "topics")),
-            storyChainCache: InMemoryStoryChainCache()
+            storyChainCache: FileStoryChainCache.inMemory()
         )
         let privateQuery = "private" + UUID().encryptionID.suffix(12)
         await cache.saveSummaries([reply(to: story, body: privateQuery)], ownerUserID: identity.userID)

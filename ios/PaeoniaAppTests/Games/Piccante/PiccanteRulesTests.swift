@@ -144,7 +144,7 @@ struct PiccanteResolverTests {
         #expect(resolved.game?.version == game.version + 1)
         #expect(resolved.game?.phase == .choosing)
         #expect(resolved.game?.turnUserID == nil)
-        let cache = InMemoryPiccanteCache(state: state)
+        let cache = PiccanteCache.inMemory(state: state)
         var seenState = state
         seenState.unseenResult = nil
         await cache.saveState(seenState, ownerUserID: state.userID)

@@ -18,7 +18,7 @@ struct StoryChainCacheTests {
     }
 
     private func eachCache(_ body: (any StoryChainCaching) async throws -> Void) async rethrows {
-        try await body(InMemoryStoryChainCache())
+        try await body(FileStoryChainCache.inMemory())
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         try await body(FileStoryChainCache(directoryURL: directory))

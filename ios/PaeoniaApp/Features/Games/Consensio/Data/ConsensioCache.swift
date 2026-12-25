@@ -62,7 +62,6 @@ extension ConsensioCaching {
     }
 }
 
-/// Rules shared by the file and in-memory caches.
 nonisolated extension ConsensioLocalDocument {
     private static let maxRefusedMoves = 20
 
@@ -92,6 +91,22 @@ actor FileConsensioCache: ConsensioCaching {
 
     init(directoryURL: URL = FileConsensioCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 1)
+    }
+
+    private init(store: GamesDocumentStore<ConsensioLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    nonisolated static func inMemory(
+        state: RemoteConsensioState? = nil,
+        history: RemoteConsensioHistoryPage? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileConsensioCache {
+        FileConsensioCache(store: GamesDocumentStore(
+            inMemory: ConsensioLocalDocument(state: state, history: history),
+            ownerUserID: ownerUserID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -147,63 +162,5 @@ actor FileConsensioCache: ConsensioCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
-    }
-}
-
-/// For tests and the developer scenarios.
-actor InMemoryConsensioCache: ConsensioCaching {
-    private var documents: [UUID: ConsensioLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-
-    init(state: RemoteConsensioState? = nil, history: RemoteConsensioHistoryPage? = nil, ownerUserID: UUID? = nil) {
-        guard let ownerUserID, state != nil || history != nil else { return }
-        documents[ownerUserID] = ConsensioLocalDocument(state: state, history: history)
-    }
-
-    func document(ownerUserID: UUID) -> ConsensioLocalDocument {
-        documents[ownerUserID] ?? ConsensioLocalDocument()
-    }
-
-    func saveState(_ state: RemoteConsensioState, ownerUserID: UUID) {
-        guard state.userID == ownerUserID,
-              documents[ownerUserID, default: ConsensioLocalDocument()].accept(state)
-        else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    func saveFetchedState(_ state: RemoteConsensioState, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard state.userID == ownerUserID else { return false }
-        var document = documents[ownerUserID, default: ConsensioLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func saveHistoryFirstPage(_ page: RemoteConsensioHistoryPage, ownerUserID: UUID) {
-        documents[ownerUserID, default: ConsensioLocalDocument()].history = page
-    }
-
-    func recordRefusedMove(_ refused: ConsensioRefusedMove, ownerUserID: UUID) {
-        documents[ownerUserID, default: ConsensioLocalDocument()].record(refused)
-    }
-
-    func takeRefusedMoves(ownerUserID: UUID) -> [ConsensioRefusedMove] {
-        let refused = documents[ownerUserID]?.refusedMoves ?? []
-        documents[ownerUserID]?.refusedMoves = []
-        return refused
-    }
-
-    func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: ConsensioLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        documents = [:]
     }
 }

@@ -84,12 +84,12 @@
     static func configure(_ dependencies: inout GamesDependencies, for scenario: DeveloperScenario) {
       guard scenario.isExquisiteCorpseHub || scenario.isExquisiteCorpseScreen else { return }
       typealias Fixture = ExquisiteCorpseDeveloperFixture
-      dependencies.cache = InMemoryGamesCache(
+      dependencies.cache = FileGamesCache.inMemory(
         state: DeveloperGamesScenarioFactory.state(for: scenario),
         overview: Fixture.overview(partnerIsHere: partnerIsHere(in: scenario)),
         ownerUserID: Fixture.me
       )
-      let cache = InMemoryExquisiteCorpseCache(state: state(for: scenario), ownerUserID: Fixture.me)
+      let cache = FileExquisiteCorpseCache.inMemory(state: state(for: scenario), ownerUserID: Fixture.me)
       dependencies.exquisiteCorpseCache = cache
       dependencies.favorites = Fixture.favoritesStore()
       dependencies.exquisiteCorpseGateway = ExquisiteCorpseDeveloperGateway(

@@ -251,17 +251,17 @@ final class ScriptedMindMeldGateway: MindMeldGateway, @unchecked Sendable {
 @MainActor
 struct MindMeldTestEnvironment {
     let gateway = ScriptedMindMeldGateway()
-    let cache: InMemoryMindMeldCache
+    let cache: FileMindMeldCache
     let gamesGateway = ScriptedGamesGateway()
-    let gamesCache: InMemoryGamesCache
+    let gamesCache: FileGamesCache
     let pending = InMemoryPendingSyncOperationRepository()
     let operations = DeveloperScenarioOperationProvider()
 
     /// The server state the cache starts with. The scripted gateway answers reads with
     /// the same state, so a refresh keeps it.
     init(state: RemoteMindMeldState?) {
-        cache = InMemoryMindMeldCache(state: state, ownerUserID: GameFixture.me)
-        gamesCache = InMemoryGamesCache(ownerUserID: GameFixture.me)
+        cache = FileMindMeldCache.inMemory(state: state, ownerUserID: GameFixture.me)
+        gamesCache = FileGamesCache.inMemory(ownerUserID: GameFixture.me)
         gateway.setStateToLoad(state)
     }
 

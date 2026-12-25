@@ -46,7 +46,7 @@
     static func configure(_ dependencies: inout GamesDependencies, for scenario: DeveloperScenario) {
       guard scenario == .gamesHubQuiet else { return }
       typealias Fixture = ExquisiteCorpseDeveloperFixture
-      dependencies.exquisiteCorpseCache = InMemoryExquisiteCorpseCache(
+      dependencies.exquisiteCorpseCache = FileExquisiteCorpseCache.inMemory(
         state: Fixture.partnerBodyTurn(), ownerUserID: Fixture.me
       )
       for index in 0..<ExquisiteCorpsePartKind.allCases.count {

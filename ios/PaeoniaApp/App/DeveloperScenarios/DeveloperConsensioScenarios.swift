@@ -182,8 +182,8 @@
       )
     }
 
-    static func cache(for scenario: DeveloperScenario) -> InMemoryConsensioCache {
-      InMemoryConsensioCache(
+    static func cache(for scenario: DeveloperScenario) -> FileConsensioCache {
+      FileConsensioCache.inMemory(
         state: state(for: scenario),
         history: scenario == .consensioHistory ? historyPage() : nil,
         ownerUserID: Fixture.me

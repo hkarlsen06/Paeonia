@@ -24,8 +24,8 @@ final class CorpseSimPhone: SimulatedPhone {
     let canvasSide: CGFloat
 
     // What a force quit keeps.
-    let overviewCache: InMemoryGamesCache
-    let corpseCache = InMemoryExquisiteCorpseCache()
+    let overviewCache: FileGamesCache
+    let corpseCache = FileExquisiteCorpseCache.inMemory()
     let pending = SimPendingStore(gameKinds: CorpseSimPhone.queuedKinds)
     let drawingStore = InMemoryGameDrawingStore()
     let operations: SimOperationProvider
@@ -82,7 +82,7 @@ final class CorpseSimPhone: SimulatedPhone {
         self.canvasSide = canvasSide
         network = SimNetwork(name: name, log: log, random: random)
         operations = SimOperationProvider(clock: clock)
-        overviewCache = InMemoryGamesCache(overview: server.overview(for: userID), ownerUserID: userID)
+        overviewCache = FileGamesCache.inMemory(overview: server.overview(for: userID), ownerUserID: userID)
         let reporter = CorpseEnqueueReporter(phone: self)
         let pending = pending
         Task {

@@ -77,7 +77,7 @@ final class ScriptedConsensioGateway: ConsensioGateway, @unchecked Sendable {
 /// and that nothing the person did is lost.
 struct ConsensioPendingOperationTests {
     let gateway = ScriptedConsensioGateway()
-    let cache = InMemoryConsensioCache()
+    let cache = FileConsensioCache.inMemory()
     let pending = InMemoryPendingSyncOperationRepository()
     let roundID = UUID()
 

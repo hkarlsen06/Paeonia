@@ -24,7 +24,7 @@ struct PiccantePendingOperationTests {
                                 operation: SyncClientOperation(clientID: first.clientID, clientSequence: 2,
                                                                localCreatedAt: Date(timeIntervalSince1970: 100)))
         let handler = PiccantePendingOperationHandler(operationKind: .piccanteBite,
-            gateway: RejectingPiccanteGateway(state: state), cache: InMemoryPiccanteCache(state: state))
+            gateway: RejectingPiccanteGateway(state: state), cache: PiccanteCache.inMemory(state: state))
         #expect(try await handler.send(bite, context: syncContext(pending)) == .retry(after: nil))
     }
 
@@ -36,7 +36,7 @@ struct PiccantePendingOperationTests {
         let game = try #require(initial.game)
         let environment = GamesTestEnvironment(state: nil)
         var dependencies = environment.dependencies()
-        dependencies.piccanteCache = InMemoryPiccanteCache(state: initial)
+        dependencies.piccanteCache = PiccanteCache.inMemory(state: initial)
         let clientID = UUID()
         for (sequence, action, time) in [(Int64(1), PiccanteAction.choose, 200.0), (2, .hide, 100.0)] {
             let payload = PiccanteMove(action: action, gameID: game.id, gameNumber: game.gameNumber,
@@ -65,7 +65,7 @@ struct PiccantePendingOperationTests {
         server.game?.phase = .choosing
         server.game?.turnUserID = nil
         let gateway = RematchRacePiccanteGateway(state: server)
-        let cache = InMemoryPiccanteCache(state: finished)
+        let cache = PiccanteCache.inMemory(state: finished)
         let rematch = PiccanteMove(action: .rematch, gameID: old.id, gameNumber: old.gameNumber,
                                   expectedVersion: old.version)
         let operation = try snapshot(.piccanteRematch, rematch, owner: server.userID)
@@ -82,7 +82,7 @@ struct PiccantePendingOperationTests {
     @Test func refusedHideRestoresSelectionAfterResolvingAuthoritativeState() async throws {
         let state = DeveloperPiccanteFixture.state(for: .piccanteHide)
         let game = try #require(state.game)
-        let cache = InMemoryPiccanteCache(state: state)
+        let cache = PiccanteCache.inMemory(state: state)
         await cache.refuse(PiccanteMove(action: .hide, gameID: game.id, gameNumber: game.gameNumber,
             expectedVersion: game.version, tile: 5, note: "A kiss"), ownerUserID: state.userID)
         var dependencies = GamesTestEnvironment(state: nil).dependencies()

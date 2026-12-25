@@ -10,13 +10,13 @@ struct BoardGamePendingOperationTests {
 
     private let me = Fixture.me
     private let gateway = ScriptedBoardGamesGateway()
-    private let cache: InMemoryBoardGamesCache
+    private let cache: FileBoardGamesCache
     private let pending = InMemoryPendingSyncOperationRepository()
     /// The game on this phone before the action. The server holds it after one move.
     private let game = Fixture.game()
 
     init() {
-        cache = InMemoryBoardGamesCache(state: Fixture.state(game), ownerUserID: Fixture.me)
+        cache = FileBoardGamesCache.inMemory(state: Fixture.state(game), ownerUserID: Fixture.me)
         gateway.setStateToLoad(Fixture.state(Fixture.game(moves: [3])))
     }
 
@@ -71,7 +71,7 @@ struct BoardGamePendingOperationTests {
     }
 
     @Test func aMoveWithNoCachedGamesIsReadBackBeforeItLeavesTheQueue() async throws {
-        let emptyCache = InMemoryBoardGamesCache()
+        let emptyCache = FileBoardGamesCache.inMemory()
         let handler = BoardGameMovePendingOperationHandler(gateway: gateway, cache: emptyCache)
         let queued = try snapshot(.boardGameMove, Fixture.move(3, on: game), operation: Fixture.operation(sequence: 1))
 
@@ -84,7 +84,7 @@ struct BoardGamePendingOperationTests {
 
     @Test func aFailedReadBackKeepsAMoveWithNoCachedGamesInTheQueue() async throws {
         gateway.fail("loadBoardGames")
-        let handler = BoardGameMovePendingOperationHandler(gateway: gateway, cache: InMemoryBoardGamesCache())
+        let handler = BoardGameMovePendingOperationHandler(gateway: gateway, cache: FileBoardGamesCache.inMemory())
         let queued = try snapshot(.boardGameMove, Fixture.move(3, on: game), operation: Fixture.operation(sequence: 1))
 
         let result = try await handler.send(queued, context: syncContext(pending))

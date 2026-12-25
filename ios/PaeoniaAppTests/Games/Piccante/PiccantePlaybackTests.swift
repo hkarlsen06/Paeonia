@@ -24,8 +24,8 @@ struct PiccantePlaybackTests {
         let second = RemotePiccanteState(
             userID: first.partnerUserID, coupleID: first.coupleID, partnerUserID: first.userID,
             dataEpoch: first.dataEpoch, game: first.game, unseenResult: nil)
-        let firstCache = InMemoryPiccanteCache(state: first)
-        let secondCache = InMemoryPiccanteCache(state: second)
+        let firstCache = PiccanteCache.inMemory(state: first)
+        let secondCache = PiccanteCache.inMemory(state: second)
         let firstModel = model(first, cache: firstCache)
         let secondModel = model(second, cache: secondCache)
         defer { firstModel.stop(markResultSeen: false); secondModel.stop(markResultSeen: false) }
@@ -75,7 +75,7 @@ struct PiccantePlaybackTests {
 
     @Test func cachedBitesReplayWhileTheClockRequestIsStalled() async throws {
         let state = DeveloperPiccanteFixture.state(for: .piccanteBiting)
-        let cache = InMemoryPiccanteCache(state: state)
+        let cache = PiccanteCache.inMemory(state: state)
         await cache.saveShown(.init(number: 1, bites: 0), ownerUserID: state.userID)
         let model = model(state, cache: cache)
         model.playbackClock = nil
@@ -86,7 +86,7 @@ struct PiccantePlaybackTests {
         #expect(model.shownBites > 0)
     }
 
-    private func model(_ state: RemotePiccanteState, cache: InMemoryPiccanteCache) -> PiccanteViewModel {
+    private func model(_ state: RemotePiccanteState, cache: PiccanteCache) -> PiccanteViewModel {
         var dependencies = GamesTestEnvironment(state: nil).dependencies()
         dependencies.piccanteCache = cache
         let model = PiccanteViewModel(dependencies: dependencies)

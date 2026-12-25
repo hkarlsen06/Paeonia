@@ -11,7 +11,7 @@ struct GuessMySpotMapTests {
     // MARK: Deleting
 
     @Test func onlyTheSenderDeletesARoundBothHaveSeen() async throws {
-        let cache = InMemoryGuessMySpotCache()
+        let cache = FileGuessMySpotCache.inMemory()
         let pending = InMemoryPendingSyncOperationRepository()
         let mine = round(sender: GameFixture.me, canDelete: true)
         let theirs = round(sender: GameFixture.partner, canDelete: true)

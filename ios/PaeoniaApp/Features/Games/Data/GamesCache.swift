@@ -107,7 +107,6 @@ extension GamesCaching {
     }
 }
 
-/// Rules shared by the file and in-memory caches.
 nonisolated extension GamesLocalDocument {
     func persisted() -> Self {
         clearingPresence(overview: true).clearingPresence(overview: false)
@@ -184,6 +183,27 @@ actor FileGamesCache: GamesCaching {
 
     init(directoryURL: URL = FileGamesCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 6)
+    }
+
+    private init(store: GamesDocumentStore<GamesLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    /// With a `state` and no `overview`, the overview is the one that state implies,
+    /// so a test that passes one Draw & Guess state shows a hub that matches it.
+    nonisolated static func inMemory(
+        state: RemoteDrawAndGuessState? = nil,
+        overview: RemoteGamesOverview? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileGamesCache {
+        FileGamesCache(store: GamesDocumentStore(
+            inMemory: GamesLocalDocument(
+                overview: overview ?? state.map { RemoteGamesOverview(drawAndGuess: $0) },
+                state: state
+            ),
+            ownerUserID: ownerUserID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -274,107 +294,6 @@ actor FileGamesCache: GamesCaching {
         order.overrideFetches()
         overviewOrder.overrideFetches()
         store.clear()
-    }
-}
-
-/// For tests and the developer scenarios.
-actor InMemoryGamesCache: GamesCaching {
-    private var documents: [UUID: GamesLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-    private var overviewOrder = GamesStateWriteOrder()
-
-    /// With a `state` and no `overview`, the overview is the one that state implies,
-    /// so a test that passes one Draw & Guess state shows the same hub as before.
-    init(
-        state: RemoteDrawAndGuessState? = nil,
-        overview: RemoteGamesOverview? = nil,
-        ownerUserID: UUID? = nil
-    ) {
-        guard let ownerUserID else { return }
-        let overview = overview ?? state.map { RemoteGamesOverview(drawAndGuess: $0) }
-        guard state != nil || overview != nil else { return }
-        documents[ownerUserID] = GamesLocalDocument(overview: overview, state: state)
-    }
-
-    func document(ownerUserID: UUID) -> GamesLocalDocument {
-        documents[ownerUserID] ?? GamesLocalDocument()
-    }
-
-    func saveOverview(_ overview: RemoteGamesOverview, ownerUserID: UUID) {
-        guard overview.userID == ownerUserID else { return }
-        overviewOrder.overrideFetches()
-        documents[ownerUserID, default: GamesLocalDocument()].overview = overview
-    }
-
-    func beginOverviewFetch() -> Int {
-        overviewOrder.ticket()
-    }
-
-    func saveFetchedOverview(_ overview: RemoteGamesOverview, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard overview.userID == ownerUserID else { return false }
-        let kept = documents[ownerUserID]?.overview
-        let acceptsPresence = overviewOrder.acceptFetch(ticket)
-        guard acceptsPresence || overview.hasNewerSettings(than: kept) else { return false }
-        let overview = acceptsPresence ? overview : overview.clearingPresence()
-        documents[ownerUserID, default: GamesLocalDocument()].overview = overview
-        return true
-    }
-
-    func saveState(_ state: RemoteDrawAndGuessState, ownerUserID: UUID) {
-        guard documents[ownerUserID, default: GamesLocalDocument()].accept(state) else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    func saveFetchedState(_ state: RemoteDrawAndGuessState, ownerUserID: UUID, ticket: Int) -> Bool {
-        var document = documents[ownerUserID, default: GamesLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state) else { return false }
-        let acceptsPresence = order.acceptFetch(ticket)
-        guard acceptsPresence || isNewer else { return false }
-        if !acceptsPresence { document = document.clearingPresence(overview: false) }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: GamesLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
-    }
-
-    func saveHints(_ slotIndexes: [Int], roundID: UUID, ownerUserID: UUID) {
-        documents[ownerUserID, default: GamesLocalDocument()].saveHints(slotIndexes, roundID: roundID)
-    }
-
-    func saveHistoryFirstPage(_ page: RemoteDrawAndGuessHistoryPage, ownerUserID: UUID) {
-        documents[ownerUserID, default: GamesLocalDocument()].saveHistoryFirstPage(page)
-    }
-
-    func saveRecords(_ records: RemoteDrawAndGuessRecords, ownerUserID: UUID) {
-        documents[ownerUserID, default: GamesLocalDocument()].saveRecords(records)
-    }
-
-    func recordNotice(_ notice: GameStoredNotice, ownerUserID: UUID) {
-        documents[ownerUserID, default: GamesLocalDocument()].record(notice)
-    }
-
-    func takeNotices(ownerUserID: UUID) -> [GameStoredNotice] {
-        let notices = documents[ownerUserID]?.notices ?? []
-        documents[ownerUserID]?.notices = []
-        return notices
-    }
-
-    func clearPresence(ownerUserID: UUID, overview: Bool) {
-        if overview { overviewOrder.overrideFetches() } else { order.overrideFetches() }
-        documents[ownerUserID] = document(ownerUserID: ownerUserID).clearingPresence(overview: overview)
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        overviewOrder.overrideFetches()
-        documents = [:]
     }
 }
 

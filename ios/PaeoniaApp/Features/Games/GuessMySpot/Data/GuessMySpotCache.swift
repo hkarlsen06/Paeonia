@@ -66,7 +66,6 @@ extension GuessMySpotCaching {
     }
 }
 
-/// Rules shared by the file and in-memory caches.
 nonisolated extension GuessMySpotLocalDocument {
     private static let maxRefusedMoves = 20
 
@@ -97,6 +96,22 @@ actor FileGuessMySpotCache: GuessMySpotCaching {
 
     init(directoryURL: URL = FileGuessMySpotCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 1)
+    }
+
+    private init(store: GamesDocumentStore<GuessMySpotLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    nonisolated static func inMemory(
+        state: RemoteGuessMySpotState? = nil,
+        history: RemoteGuessMySpotHistory? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileGuessMySpotCache {
+        FileGuessMySpotCache(store: GamesDocumentStore(
+            inMemory: GuessMySpotLocalDocument(state: state, history: history),
+            ownerUserID: ownerUserID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -159,76 +174,6 @@ actor FileGuessMySpotCache: GuessMySpotCaching {
         order.overrideFetches()
         purges += 1
         store.clear()
-    }
-}
-
-/// For tests and the developer scenarios.
-actor InMemoryGuessMySpotCache: GuessMySpotCaching {
-    private var documents: [UUID: GuessMySpotLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-    private var purges = 0
-
-    init(state: RemoteGuessMySpotState? = nil, history: RemoteGuessMySpotHistory? = nil, ownerUserID: UUID? = nil) {
-        guard let ownerUserID, state != nil || history != nil else { return }
-        documents[ownerUserID] = GuessMySpotLocalDocument(state: state, history: history)
-    }
-
-    func document(ownerUserID: UUID) -> GuessMySpotLocalDocument {
-        documents[ownerUserID] ?? GuessMySpotLocalDocument()
-    }
-
-    func saveState(_ state: RemoteGuessMySpotState, ownerUserID: UUID) {
-        guard state.userID == ownerUserID,
-              documents[ownerUserID, default: GuessMySpotLocalDocument()].accept(state)
-        else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    func saveFetchedState(_ state: RemoteGuessMySpotState, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard state.userID == ownerUserID else { return false }
-        var document = documents[ownerUserID, default: GuessMySpotLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func historyTicket() -> Int {
-        purges
-    }
-
-    func saveHistory(_ history: RemoteGuessMySpotHistory, ownerUserID: UUID, ticket: Int) {
-        guard ticket == purges else { return }
-        documents[ownerUserID, default: GuessMySpotLocalDocument()].history = history
-    }
-
-    func updatePhotoDescription(_ edit: MediaAlternativeEdit, ownerUserID: UUID, ticket: Int) {
-        guard ticket == purges else { return }
-        order.overrideFetches()
-        documents[ownerUserID, default: GuessMySpotLocalDocument()]
-            .updatePhotoDescription(edit, ownerUserID: ownerUserID)
-    }
-
-    func recordRefusedMove(_ refused: GuessMySpotRefusedMove, ownerUserID: UUID) {
-        documents[ownerUserID, default: GuessMySpotLocalDocument()].record(refused)
-    }
-
-    func forgetRefusedMove(roundID: UUID, ownerUserID: UUID) {
-        documents[ownerUserID]?.refusedMoves.removeAll { $0.roundID == roundID }
-    }
-
-    func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: GuessMySpotLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        purges += 1
-        documents = [:]
     }
 }
 

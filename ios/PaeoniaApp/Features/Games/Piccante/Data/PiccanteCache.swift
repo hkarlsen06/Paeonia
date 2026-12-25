@@ -57,6 +57,22 @@ actor PiccanteCache: PiccanteCaching {
     init(directoryURL: URL = GamesDocumentStore<PiccanteDocument>.defaultDirectoryURL(named: "PiccanteCache")) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 1)
     }
+
+    private init(store: GamesDocumentStore<PiccanteDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    /// The owner is the state's person.
+    nonisolated static func inMemory(state: RemotePiccanteState? = nil) -> PiccanteCache {
+        PiccanteCache(store: GamesDocumentStore(
+            inMemory: PiccanteDocument(
+                state: state,
+                lastFinished: state?.unseenResult ?? (state?.game?.phase == .finished ? state?.game : nil)
+            ),
+            ownerUserID: state?.userID
+        ))
+    }
     func document(ownerUserID: UUID) -> PiccanteDocument { store.document(ownerUserID: ownerUserID) }
     func saveState(_ state: RemotePiccanteState, ownerUserID: UUID) {
         guard state.userID == ownerUserID else { return }
@@ -112,46 +128,5 @@ nonisolated struct PiccanteLiveFeed: LiveFeed {
             guard !Task.isCancelled else { return }
             LocalStoreChanges.post(.games, ownerUserID: session.userID)
         }
-    }
-}
-
-actor InMemoryPiccanteCache: PiccanteCaching {
-    private var documents: [UUID: PiccanteDocument] = [:]
-    private var order = GamesStateWriteOrder()
-    init(state: RemotePiccanteState? = nil) {
-        if let state {
-            documents[state.userID] = PiccanteDocument(
-                state: state, lastFinished: state.unseenResult ?? (state.game?.phase == .finished ? state.game : nil))
-        }
-    }
-    func document(ownerUserID: UUID) -> PiccanteDocument { documents[ownerUserID] ?? PiccanteDocument() }
-    func saveState(_ state: RemotePiccanteState, ownerUserID: UUID) {
-        guard state.userID == ownerUserID, documents[ownerUserID, default: PiccanteDocument()].accept(state)
-        else { return }
-        order.overrideFetches()
-    }
-    func beginFetch() -> Int { order.ticket() }
-    func saveFetchedState(_ state: RemotePiccanteState, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard state.userID == ownerUserID else { return false }
-        var document = documents[ownerUserID, default: PiccanteDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-    func saveShown(_ shown: PiccanteShownPosition, ownerUserID: UUID) {
-        documents[ownerUserID, default: PiccanteDocument()].shown = shown
-    }
-    func recordRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: PiccanteDocument()].refusals.append(operationID)
-        return documents[ownerUserID]?.refusals.count { $0 == operationID } ?? 0
-    }
-    func refuse(_ move: PiccanteMove, ownerUserID: UUID) {
-        documents[ownerUserID, default: PiccanteDocument()].refusedMoves.append(move)
-    }
-    func takeRefused(ownerUserID: UUID) -> [PiccanteMove] {
-        let moves = documents[ownerUserID]?.refusedMoves ?? []
-        documents[ownerUserID]?.refusedMoves = []
-        return moves
     }
 }

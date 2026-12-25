@@ -20,7 +20,7 @@ final class SimPhone: SimulatedPhone {
     let canvasSide: CGFloat
 
     // What a force quit keeps.
-    let cache = InMemoryGamesCache()
+    let cache = FileGamesCache.inMemory()
     let pending = SimPendingStore()
     let drawingStore = InMemoryGameDrawingStore()
     let operations: SimOperationProvider

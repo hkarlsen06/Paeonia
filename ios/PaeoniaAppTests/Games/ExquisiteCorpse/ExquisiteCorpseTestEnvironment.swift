@@ -164,8 +164,8 @@ final class ExquisiteCorpseTestEnvironment {
     /// The shared calls: presence and invites.
     let gamesGateway = ScriptedGamesGateway()
     let transfer = CorpseViewTransfer()
-    let cache: InMemoryExquisiteCorpseCache
-    let gamesCache: InMemoryGamesCache
+    let cache: FileExquisiteCorpseCache
+    let gamesCache: FileGamesCache
     let pending = InMemoryPendingSyncOperationRepository()
     let drawingStore = InMemoryGameDrawingStore()
     let operations = DeveloperScenarioOperationProvider()
@@ -174,8 +174,8 @@ final class ExquisiteCorpseTestEnvironment {
     let clock = CorpseClock()
 
     init(state: RemoteExquisiteCorpseState?, lastInviteAt: Date? = nil) {
-        cache = InMemoryExquisiteCorpseCache(state: state, ownerUserID: ExquisiteCorpseFixture.me)
-        gamesCache = InMemoryGamesCache(
+        cache = FileExquisiteCorpseCache.inMemory(state: state, ownerUserID: ExquisiteCorpseFixture.me)
+        gamesCache = FileGamesCache.inMemory(
             overview: Self.overview(lastInviteAt: lastInviteAt),
             ownerUserID: ExquisiteCorpseFixture.me
         )

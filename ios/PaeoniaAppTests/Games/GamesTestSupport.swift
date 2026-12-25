@@ -363,12 +363,12 @@ final class ScriptedDrawingTransfer: GameDrawingTransferring, @unchecked Sendabl
 struct GamesTestEnvironment {
     let gateway = ScriptedGamesGateway()
     let transfer = ScriptedDrawingTransfer()
-    let cache: InMemoryGamesCache
+    let cache: FileGamesCache
     let pending = InMemoryPendingSyncOperationRepository()
     let drawingStore = InMemoryGameDrawingStore()
     let operations = DeveloperScenarioOperationProvider()
     init(state: RemoteDrawAndGuessState?) {
-        cache = InMemoryGamesCache(state: state, ownerUserID: GameFixture.me)
+        cache = FileGamesCache.inMemory(state: state, ownerUserID: GameFixture.me)
     }
 
     /// `favorites` holds this person's stars. A test that needs starred rounds passes a `FavoritesStore.preloaded`.

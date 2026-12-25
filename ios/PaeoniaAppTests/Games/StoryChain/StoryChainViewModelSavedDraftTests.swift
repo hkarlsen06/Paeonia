@@ -77,7 +77,7 @@ struct StoryChainViewModelSavedDraftTests {
         #expect(viewModel.draft.isEmpty)
     }
 
-    @Test func aRefusedLineComesBackIntoTheComposer() async {
+    @Test func aRefusedLineComesBackIntoTheComposer() async throws {
         let environment = Env.myTurnAfterPartner()
         let viewModel = environment.viewModel()
         await viewModel.reload()
@@ -92,7 +92,7 @@ struct StoryChainViewModelSavedDraftTests {
                 at: Date()
             )
         }
-        await environment.cache.rescueLines(["Someone knocked."], ownerUserID: Fixture.me)
+        try await environment.cache.rescueLines(["Someone knocked."], ownerUserID: Fixture.me)
         await viewModel.reload()
 
         #expect(viewModel.phase == .writing)
@@ -101,22 +101,22 @@ struct StoryChainViewModelSavedDraftTests {
         #expect(await environment.cache.document(ownerUserID: Fixture.me).rescuedLines.isEmpty)
     }
 
-    @Test func rescuedWordsJoinWhatIsAlreadyBeingTyped() async {
+    @Test func rescuedWordsJoinWhatIsAlreadyBeingTyped() async throws {
         let environment = Env.myTurnAfterPartner()
         let viewModel = environment.viewModel()
         await viewModel.reload()
         viewModel.draft = "A new start."
 
-        await environment.cache.rescueLines(["The old line."], ownerUserID: Fixture.me)
+        try await environment.cache.rescueLines(["The old line."], ownerUserID: Fixture.me)
         await viewModel.reload()
 
         let joined = await waitUntil { viewModel.draft == "A new start. The old line." }
         #expect(joined)
     }
 
-    @Test func rescuedWordsWaitForTheNextTurnToWrite() async {
+    @Test func rescuedWordsWaitForTheNextTurnToWrite() async throws {
         let environment = Env.waitingOnPartner()
-        await environment.cache.rescueLines(["The old line."], ownerUserID: Fixture.me)
+        try await environment.cache.rescueLines(["The old line."], ownerUserID: Fixture.me)
         let viewModel = environment.viewModel()
 
         await viewModel.reload()

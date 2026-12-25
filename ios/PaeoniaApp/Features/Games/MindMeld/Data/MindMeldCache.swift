@@ -61,7 +61,6 @@ extension MindMeldCaching {
     }
 }
 
-/// Rules shared by the file and in-memory caches.
 nonisolated extension MindMeldLocalDocument {
     private static let maxRefusedWords = 20
 
@@ -92,6 +91,21 @@ actor FileMindMeldCache: MindMeldCaching {
 
     init(directoryURL: URL = FileMindMeldCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 2)
+    }
+
+    private init(store: GamesDocumentStore<MindMeldLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    nonisolated static func inMemory(
+        state: RemoteMindMeldState? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileMindMeldCache {
+        FileMindMeldCache(store: GamesDocumentStore(
+            inMemory: MindMeldLocalDocument(state: state),
+            ownerUserID: ownerUserID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -147,63 +161,5 @@ actor FileMindMeldCache: MindMeldCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
-    }
-}
-
-/// For tests and the developer scenarios.
-actor InMemoryMindMeldCache: MindMeldCaching {
-    private var documents: [UUID: MindMeldLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-
-    init(state: RemoteMindMeldState? = nil, ownerUserID: UUID? = nil) {
-        guard let state, let ownerUserID else { return }
-        documents[ownerUserID] = MindMeldLocalDocument(state: state)
-    }
-
-    func document(ownerUserID: UUID) -> MindMeldLocalDocument {
-        documents[ownerUserID] ?? MindMeldLocalDocument()
-    }
-
-    func saveState(_ state: RemoteMindMeldState, ownerUserID: UUID) {
-        guard state.userID == ownerUserID,
-              documents[ownerUserID, default: MindMeldLocalDocument()].accept(state)
-        else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    func saveFetchedState(_ state: RemoteMindMeldState, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard state.userID == ownerUserID else { return false }
-        var document = documents[ownerUserID, default: MindMeldLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func saveHistoryFirstPage(_ page: RemoteMindMeldHistoryPage, ownerUserID: UUID) {
-        documents[ownerUserID, default: MindMeldLocalDocument()].history = page
-    }
-
-    func recordRefusedWord(_ refused: MindMeldRefusedWord, ownerUserID: UUID) {
-        documents[ownerUserID, default: MindMeldLocalDocument()].record(refused)
-    }
-
-    func takeRefusedWords(ownerUserID: UUID) -> [MindMeldRefusedWord] {
-        let words = documents[ownerUserID]?.refusedWords ?? []
-        documents[ownerUserID]?.refusedWords = []
-        return words
-    }
-
-    func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: MindMeldLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        documents = [:]
     }
 }

@@ -19,6 +19,8 @@ nonisolated struct GamesDocumentNotWritten: Error {}
 ///
 /// A person's file is read and decoded once. The decoded document stays in
 /// memory, and a write encodes it again only when the document changed.
+///
+/// A store made with `init(inMemory:ownerUserID:)` never reads or writes a file.
 nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
     private struct Envelope: Codable {
         let schemaVersion: Int
@@ -26,7 +28,8 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
         let document: Document
     }
 
-    private let directoryURL: URL
+    /// Nil for a store that only lives in memory.
+    private let directoryURL: URL?
     /// Bump when a stored type gains a required field. A file with another
     /// version reads as empty.
     private let schemaVersion: Int
@@ -37,6 +40,16 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
     init(directoryURL: URL, schemaVersion: Int) {
         self.directoryURL = directoryURL
         self.schemaVersion = schemaVersion
+    }
+
+    /// Keeps documents in memory only, for tests and the developer scenarios. It
+    /// starts with `document` when there is an owner for it.
+    init(inMemory document: Document = Document(), ownerUserID: UUID? = nil) {
+        directoryURL = nil
+        schemaVersion = 0
+        if let ownerUserID {
+            loaded[ownerUserID] = document
+        }
     }
 
     /// The directory the app keeps `name` in.
@@ -93,12 +106,13 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
     mutating func clear() {
         loaded = [:]
         unwritten = []
-        guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
+        guard let directoryURL, FileManager.default.fileExists(atPath: directoryURL.path) else { return }
         try? FileManager.default.removeItem(at: directoryURL)
     }
 
     private func readFile(ownerUserID: UUID) -> Document? {
-        guard let data = try? Data(contentsOf: fileURL(for: ownerUserID)),
+        guard let fileURL = fileURL(for: ownerUserID),
+              let data = try? Data(contentsOf: fileURL),
               let envelope = try? PaeoniaConvexClient.decoder.decode(Envelope.self, from: data),
               envelope.schemaVersion == schemaVersion,
               envelope.ownerUserID == ownerUserID
@@ -109,18 +123,20 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
     }
 
     /// Returns false when the file could not be written, for example on a full disk.
+    /// A store in memory has no file to write.
     private func writeFile(_ document: Document, ownerUserID: UUID) -> Bool {
+        guard let fileURL = fileURL(for: ownerUserID) else { return true }
         let envelope = Envelope(schemaVersion: schemaVersion, ownerUserID: ownerUserID, document: document.persisted())
         do {
             let data = try PaeoniaConvexClient.encoder.encode(envelope)
-            try AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
+            try AppStoragePrivacy.write(data, to: fileURL)
             return true
         } catch {
             return false
         }
     }
 
-    private func fileURL(for ownerUserID: UUID) -> URL {
-        directoryURL.appendingPathComponent(ownerUserID.uuidString.lowercased() + ".json", isDirectory: false)
+    private func fileURL(for ownerUserID: UUID) -> URL? {
+        directoryURL?.appendingPathComponent(ownerUserID.uuidString.lowercased() + ".json", isDirectory: false)
     }
 }

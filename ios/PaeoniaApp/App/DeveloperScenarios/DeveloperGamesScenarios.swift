@@ -187,12 +187,12 @@
       let isLoading = scenario == .drawRevealLoading
       let drawingStore = seededDrawingStore(isLoading: isLoading)
       let drawState = state(for: scenario)
-      let cache = InMemoryGamesCache(
+      let cache = FileGamesCache.inMemory(
         state: drawState,
         overview: overview(for: scenario, drawAndGuess: drawState),
         ownerUserID: DeveloperGamesFixture.me
       )
-      let storyChainCache = InMemoryStoryChainCache(
+      let storyChainCache = FileStoryChainCache.inMemory(
         state: DeveloperStoryChainScenarios.state(for: scenario),
         ownerUserID: DeveloperGamesFixture.me
       )
@@ -339,7 +339,7 @@
     /// "Our drawings" answers with no rounds and empty records.
     var historyIsEmpty = false
     /// The scenario's cache, where "Not now" is kept like the server keeps it.
-    var cache: InMemoryGamesCache?
+    var cache: FileGamesCache?
 
     func setSettings(playStyle: GamePlayStyle, language: GameLanguage) throws -> RemoteGameSettings {
       RemoteGameSettings(

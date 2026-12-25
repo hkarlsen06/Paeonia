@@ -78,7 +78,7 @@ struct GameDrawingDescriptionTests {
 
     @Test
     func queuedCreatureCorrectionCannotPopulateAnUnfinishedPartProjection() async throws {
-        let cache = InMemoryExquisiteCorpseCache()
+        let cache = FileExquisiteCorpseCache.inMemory()
         let state = ExquisiteCorpseFixture.partnerBodyTurn()
         let head = try #require(state.currentFigure?.parts.first)
         let owner = ExquisiteCorpseFixture.me

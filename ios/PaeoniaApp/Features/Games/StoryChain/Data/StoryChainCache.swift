@@ -65,7 +65,7 @@ extension StoryChainCaching {
     }
 }
 
-// MARK: - Rules shared by the file and in-memory caches
+// MARK: - Rules
 
 nonisolated extension StoryChainLocalDocument {
     /// Takes a state from the server unless it is older than the one kept.
@@ -106,6 +106,22 @@ actor FileStoryChainCache: StoryChainCaching {
 
     init(directoryURL: URL = FileStoryChainCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 3)
+    }
+
+    private init(store: GamesDocumentStore<StoryChainLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    /// With a `state`, the owner is the state's person unless `ownerUserID` says otherwise.
+    nonisolated static func inMemory(
+        state: RemoteStoryChainState? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileStoryChainCache {
+        FileStoryChainCache(store: GamesDocumentStore(
+            inMemory: StoryChainLocalDocument(state: state),
+            ownerUserID: ownerUserID ?? state?.userID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -168,73 +184,5 @@ actor FileStoryChainCache: StoryChainCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
-    }
-}
-
-// MARK: - In memory
-
-/// For tests and the developer scenarios.
-actor InMemoryStoryChainCache: StoryChainCaching {
-    private var documents: [UUID: StoryChainLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-
-    /// With a `state`, the owner is the state's person unless `ownerUserID` says otherwise.
-    init(state: RemoteStoryChainState? = nil, ownerUserID: UUID? = nil) {
-        guard let state else { return }
-        var document = StoryChainLocalDocument()
-        _ = document.accept(state)
-        documents[ownerUserID ?? state.userID] = document
-    }
-
-    func document(ownerUserID: UUID) -> StoryChainLocalDocument {
-        documents[ownerUserID] ?? StoryChainLocalDocument()
-    }
-
-    func saveState(_ state: RemoteStoryChainState, ownerUserID: UUID) {
-        guard documents[ownerUserID, default: StoryChainLocalDocument()].accept(state) else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    func saveFetchedState(_ state: RemoteStoryChainState, ownerUserID: UUID, ticket: Int) -> Bool {
-        var document = documents[ownerUserID, default: StoryChainLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func saveHistoryFirstPage(_ page: RemoteStoryChainHistoryPage, ownerUserID: UUID) {
-        documents[ownerUserID, default: StoryChainLocalDocument()].historyFirstPage = page
-    }
-
-    func recordNotice(_ notice: GameStoredNotice, ownerUserID: UUID) {
-        documents[ownerUserID, default: StoryChainLocalDocument()].record(notice)
-    }
-
-    func saveDraft(_ draft: String?, ownerUserID: UUID) {
-        documents[ownerUserID, default: StoryChainLocalDocument()].draft = draft
-    }
-
-    func rescueLines(_ lines: [String], ownerUserID: UUID) {
-        documents[ownerUserID, default: StoryChainLocalDocument()].rescuedLines += lines
-    }
-
-    func takeRescuedLines(into composerText: String, ownerUserID: UUID) -> String? {
-        documents[ownerUserID, default: StoryChainLocalDocument()].takeRescuedLines(into: composerText)
-    }
-
-    func takeNotices(ownerUserID: UUID) -> [GameStoredNotice] {
-        let notices = documents[ownerUserID]?.notices ?? []
-        documents[ownerUserID]?.notices = []
-        return notices
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        documents = [:]
     }
 }

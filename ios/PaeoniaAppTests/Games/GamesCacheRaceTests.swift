@@ -8,7 +8,7 @@ struct GamesCacheRaceTests {
     private let environment = GamesTestEnvironment(state: nil)
 
     @Test func anOlderOneShotReadNeverOverwritesALiveWrite() async {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         let older = GameFixture.state(
             settings: GameFixture.settings(),
             game: GameFixture.game(state: .drawing, turn: GameFixture.me)
@@ -28,7 +28,7 @@ struct GamesCacheRaceTests {
     }
 
     @Test func aDrawingTakenBackIsNewerThanTheSentStateBecauseTheGameVersionWentUp() async {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         let sent = GameFixture.state(
             settings: GameFixture.settings(),
             game: GameFixture.game(state: .guessing, turn: GameFixture.partner, version: 9),
@@ -50,7 +50,7 @@ struct GamesCacheRaceTests {
     }
 
     @Test func aOneShotReadWithNoLiveWriteInBetweenIsSaved() async throws {
-        let cache = InMemoryGamesCache()
+        let cache = FileGamesCache.inMemory()
         let state = GameFixture.state(
             settings: GameFixture.settings(),
             game: GameFixture.game(state: .drawing, turn: GameFixture.me)

@@ -355,8 +355,8 @@
       )
     }
 
-    static func cache(for scenario: DeveloperScenario) -> InMemoryBoardGamesCache {
-      InMemoryBoardGamesCache(state: boardGames(for: scenario), ownerUserID: DeveloperGamesFixture.me)
+    static func cache(for scenario: DeveloperScenario) -> FileBoardGamesCache {
+      FileBoardGamesCache.inMemory(state: boardGames(for: scenario), ownerUserID: DeveloperGamesFixture.me)
     }
 
     /// The overview for a board game scenario: the Draw & Guess one, plus a

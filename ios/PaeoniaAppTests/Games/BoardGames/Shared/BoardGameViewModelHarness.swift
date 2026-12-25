@@ -78,7 +78,7 @@ struct BoardGameHarness {
     let partner = Fixture.partner
     let env = GamesTestEnvironment(state: nil)
     let gateway = ScriptedBoardGamesGateway()
-    let cache = InMemoryBoardGamesCache()
+    let cache = FileBoardGamesCache.inMemory()
     let sleeps = BoardGameSleepRecorder()
 
     // MARK: Games

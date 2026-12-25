@@ -15,7 +15,7 @@ struct BoardGamesCacheTests {
     // MARK: Live writes
 
     @Test func anOlderLiveStateIsIgnored() async {
-        let cache = InMemoryBoardGamesCache(
+        let cache = FileBoardGamesCache.inMemory(
             state: Fixture.state(Fixture.game(moves: [3, 4])),
             ownerUserID: me
         )
@@ -28,7 +28,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aGameWithAnotherIDReplacesTheKeptOne() async {
-        let cache = InMemoryBoardGamesCache(
+        let cache = FileBoardGamesCache.inMemory(
             state: Fixture.state(Fixture.game(moves: [3, 4])),
             ownerUserID: me
         )
@@ -40,7 +40,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func eachKindOfGameKeepsItsOwnNewestVersion() async {
-        let cache = InMemoryBoardGamesCache(
+        let cache = FileBoardGamesCache.inMemory(
             state: Fixture.state(
                 Fixture.game(kind: .connectFour, moves: [3, 4]),
                 Fixture.game(kind: .dotsAndBoxes, id: Fixture.otherGameID)
@@ -65,7 +65,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aLiveStateWithoutAGameDoesNotRemoveIt() async {
-        let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
+        let cache = FileBoardGamesCache.inMemory(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
 
         await cache.saveState(Fixture.state(), ownerUserID: me)
 
@@ -73,7 +73,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aStateFromAnotherDataEpochReplacesNewerAndMissingGames() async {
-        let cache = InMemoryBoardGamesCache(
+        let cache = FileBoardGamesCache.inMemory(
             state: Fixture.state(
                 Fixture.game(kind: .connectFour, moves: [3, 4]),
                 Fixture.game(kind: .ultimateTicTacToe, id: Fixture.otherGameID, moves: [40])
@@ -90,7 +90,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aStateOfAnotherCoupleReplacesTheKeptState() async {
-        let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game(moves: [3, 4])), ownerUserID: me)
+        let cache = FileBoardGamesCache.inMemory(state: Fixture.state(Fixture.game(moves: [3, 4])), ownerUserID: me)
         let newCouple = RemoteBoardGames(
             userID: me,
             partnerUserID: nil,
@@ -105,7 +105,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func theAnswerToAMoveReplacesTheGameUnlessTheCachedOneIsNewer() async {
-        let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
+        let cache = FileBoardGamesCache.inMemory(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
 
         await cache.saveGame(Fixture.game(moves: [3, 4]), ownerUserID: me)
         #expect(await kept(cache)?.moves == [3, 4])
@@ -115,7 +115,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func anAnswerWithNothingCachedIsNotKept() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
 
         await cache.saveGame(Fixture.game(moves: [3]), ownerUserID: me)
 
@@ -125,7 +125,7 @@ struct BoardGamesCacheTests {
     // MARK: One-shot reads
 
     @Test func aReadThatStartedBeforeALiveWriteDoesNotReplaceIt() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
         let ticket = await cache.beginFetch()
         // The same version, but the live write no longer has the hidden photo,
         // such as when its memory was hidden.
@@ -140,7 +140,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aReadThatIsNewerIsSavedEvenAfterALiveWrite() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
         let ticket = await cache.beginFetch()
         await cache.saveState(Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
 
@@ -155,7 +155,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aReadThatStartedLaterBeatsOneThatStartedEarlier() async {
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
         let first = await cache.beginFetch()
         let second = await cache.beginFetch()
         let late = Fixture.state(Fixture.game(kind: .dotsAndBoxes, moves: [0], photo: UUID()))
@@ -167,7 +167,7 @@ struct BoardGamesCacheTests {
     }
 
     @Test func aReadThatStartedBeforeAPurgeIsNotSaved() async {
-        let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
+        let cache = FileBoardGamesCache.inMemory(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
         let ticket = await cache.beginFetch()
 
         await cache.clearAll()
@@ -184,7 +184,7 @@ struct BoardGamesCacheTests {
     @Test func fetchingTheStateCachesWhatTheServerSays() async throws {
         let gateway = ScriptedBoardGamesGateway()
         gateway.setStateToLoad(Fixture.state(Fixture.game(moves: [3])))
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
 
         let cached = try await cache.fetchState(from: gateway, ownerUserID: me)
 
@@ -195,7 +195,7 @@ struct BoardGamesCacheTests {
     @Test func fetchingTheStateForAnotherPersonCachesNothing() async throws {
         let gateway = ScriptedBoardGamesGateway()
         gateway.setStateToLoad(Fixture.state(Fixture.game(moves: [3]), user: Fixture.partner))
-        let cache = InMemoryBoardGamesCache()
+        let cache = FileBoardGamesCache.inMemory()
 
         let cached = try await cache.fetchState(from: gateway, ownerUserID: me)
 
@@ -207,7 +207,7 @@ struct BoardGamesCacheTests {
         let gateway = ScriptedBoardGamesGateway()
         gateway.fail("loadBoardGames")
         gateway.setStateToLoad(Fixture.state(Fixture.game()))
-        let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
+        let cache = FileBoardGamesCache.inMemory(state: Fixture.state(Fixture.game(moves: [3])), ownerUserID: me)
 
         await #expect(throws: ScriptedBoardGamesGateway.Failure.self) {
             try await cache.fetchState(from: gateway, ownerUserID: me)

@@ -295,8 +295,8 @@ func finishedStoryChainStory(
 @MainActor
 struct StoryChainDataEnvironment {
     let gateway = ScriptedStoryChainDataGateway()
-    let cache: InMemoryStoryChainCache
-    let gamesCache = InMemoryGamesCache()
+    let cache: FileStoryChainCache
+    let gamesCache = FileGamesCache.inMemory()
     let pending: any PendingSyncOperationPersisting
     let operations = DeveloperScenarioOperationProvider()
     let clientID = UUID()
@@ -305,7 +305,7 @@ struct StoryChainDataEnvironment {
         state: RemoteStoryChainState? = nil,
         pending: any PendingSyncOperationPersisting = InMemoryPendingSyncOperationRepository()
     ) {
-        cache = InMemoryStoryChainCache(state: state, ownerUserID: StoryChainFixture.me)
+        cache = FileStoryChainCache.inMemory(state: state, ownerUserID: StoryChainFixture.me)
         self.pending = pending
         // The server answers the read that follows each move it takes.
         gateway.setStateToLoad(storyChainStateAfterAMove())

@@ -13,7 +13,7 @@ struct SearchLocalContentTests {
     private let threadID = UUID()
     private let chatCache = InMemoryThreadChatCache()
     private let snapshotCache = InMemoryDailyChallengeSnapshotCache()
-    private let storyChainCache = InMemoryStoryChainCache()
+    private let storyChainCache = FileStoryChainCache.inMemory()
     private let topicsDirectory = FileManager.default.temporaryDirectory
         .appendingPathComponent("SearchLocalContentTests-\(UUID().uuidString)", isDirectory: true)
 

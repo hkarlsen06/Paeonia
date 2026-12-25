@@ -321,7 +321,7 @@ final class ScriptedCorpseDrawingTransfer: GameDrawingTransferring, @unchecked S
 struct ExquisiteCorpseDataEnvironment {
     let gateway = ScriptedExquisiteCorpseGateway()
     let transfer = ScriptedCorpseDrawingTransfer()
-    let cache = InMemoryExquisiteCorpseCache()
+    let cache = FileExquisiteCorpseCache.inMemory()
     let pending = InMemoryPendingSyncOperationRepository()
     let drawingStore = InMemoryGameDrawingStore()
 

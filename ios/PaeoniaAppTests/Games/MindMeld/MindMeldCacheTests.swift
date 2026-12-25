@@ -27,7 +27,7 @@ struct MindMeldCacheTests {
         let v1 = game
         let v2 = fixtures.moved(v1, version: 2)
         let v3 = fixtures.moved(v1, version: 3)
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
 
         await cache.saveState(state(v2), ownerUserID: me)
         await cache.saveState(state(v1), ownerUserID: me)
@@ -44,7 +44,7 @@ struct MindMeldCacheTests {
         let current = game
         let withPrevious = state(current, previous: old)
         let withoutPrevious = state(current)
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
 
         // This person saw the earlier game's ending, and then a late state arrived.
         await cache.saveState(withoutPrevious, ownerUserID: me)
@@ -57,7 +57,7 @@ struct MindMeldCacheTests {
     @Test func aOneShotReadThatStartedBeforeALiveWriteIsRefused() async {
         let v1 = game
         let v2 = fixtures.moved(v1, version: 2)
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
         await cache.saveState(state(v1), ownerUserID: me)
 
         let ticket = await cache.beginFetch()
@@ -72,7 +72,7 @@ struct MindMeldCacheTests {
     @Test func aOneShotReadThatIsNewerIsKeptEvenAfterALiveWrite() async {
         let v1 = game
         let v2 = fixtures.moved(v1, version: 2)
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
 
         // The read saw the move, and the live write that landed meanwhile did not.
         let ticket = await cache.beginFetch()
@@ -85,7 +85,7 @@ struct MindMeldCacheTests {
     }
 
     @Test func aLaterReadBeatsAnEarlierOne() async {
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
         let first = await cache.beginFetch()
         let second = await cache.beginFetch()
         let v1 = game
@@ -98,7 +98,7 @@ struct MindMeldCacheTests {
     }
 
     @Test func aStateOfAnotherPersonIsNotKept() async throws {
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
         let ticket = await cache.beginFetch()
 
         await cache.saveState(state(game), ownerUserID: GameFixture.partner)
@@ -112,7 +112,7 @@ struct MindMeldCacheTests {
     @Test func readingTheServerCachesTheAnswerForThePersonItIsFor() async throws {
         let gateway = ScriptedMindMeldGateway()
         gateway.setStateToLoad(state(game))
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
 
         let forMe = try await cache.fetchState(from: gateway, ownerUserID: me)
         let forPartner = try await cache.fetchState(from: gateway, ownerUserID: GameFixture.partner)
@@ -167,7 +167,7 @@ struct MindMeldCacheTests {
     }
 
     @Test func refusedWordsAreTakenOnceAndEachRoundKeepsTheLatest() async {
-        let cache = InMemoryMindMeldCache()
+        let cache = FileMindMeldCache.inMemory()
         let round = UUID()
         await cache.recordRefusedWord(MindMeldRefusedWord(roundID: round, word: "one"), ownerUserID: me)
         await cache.recordRefusedWord(MindMeldRefusedWord(roundID: round, word: "two"), ownerUserID: me)

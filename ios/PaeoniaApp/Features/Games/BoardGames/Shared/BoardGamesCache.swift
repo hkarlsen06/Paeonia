@@ -105,7 +105,6 @@ extension BoardGamesCaching {
     }
 }
 
-/// Rules shared by the file and in-memory caches.
 nonisolated extension BoardGamesLocalDocument {
     /// Takes games from the server unless a game is older than the one kept.
     /// A game of a kind the server does not mention stays, because games are
@@ -180,6 +179,22 @@ actor FileBoardGamesCache: BoardGamesCaching {
 
     init(directoryURL: URL = FileBoardGamesCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 2)
+    }
+
+    private init(store: GamesDocumentStore<BoardGamesLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    nonisolated static func inMemory(
+        state: RemoteBoardGames? = nil,
+        marks: RemoteBoardGameMarks? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileBoardGamesCache {
+        FileBoardGamesCache(store: GamesDocumentStore(
+            inMemory: BoardGamesLocalDocument(state: state, marks: marks),
+            ownerUserID: ownerUserID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -260,87 +275,5 @@ actor FileBoardGamesCache: BoardGamesCaching {
         order.overrideFetches()
         marksOrder.overrideFetches()
         store.clear()
-    }
-}
-
-/// For tests and the developer scenarios.
-actor InMemoryBoardGamesCache: BoardGamesCaching {
-    private var documents: [UUID: BoardGamesLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-    private var marksOrder = GamesStateWriteOrder()
-
-    init(state: RemoteBoardGames? = nil, marks: RemoteBoardGameMarks? = nil, ownerUserID: UUID? = nil) {
-        if let ownerUserID {
-            documents[ownerUserID] = BoardGamesLocalDocument(state: state, marks: marks)
-        }
-    }
-
-    func document(ownerUserID: UUID) -> BoardGamesLocalDocument {
-        documents[ownerUserID] ?? BoardGamesLocalDocument()
-    }
-
-    func saveState(_ state: RemoteBoardGames, ownerUserID: UUID) {
-        guard documents[ownerUserID, default: BoardGamesLocalDocument()].accept(state) else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    func saveFetchedState(_ state: RemoteBoardGames, ownerUserID: UUID, ticket: Int) -> Bool {
-        var document = documents[ownerUserID, default: BoardGamesLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func saveGame(_ game: RemoteBoardGame, ownerUserID: UUID) {
-        guard documents[ownerUserID, default: BoardGamesLocalDocument()].accept(game) else { return }
-        order.overrideFetches()
-    }
-
-    func saveMarks(_ marks: RemoteBoardGameMarks, ownerUserID: UUID) {
-        marksOrder.overrideFetches()
-        documents[ownerUserID, default: BoardGamesLocalDocument()].marks = marks
-    }
-
-    func beginMarksFetch() -> Int {
-        marksOrder.ticket()
-    }
-
-    func saveFetchedMarks(_ marks: RemoteBoardGameMarks, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard marksOrder.acceptFetch(ticket) else { return false }
-        documents[ownerUserID, default: BoardGamesLocalDocument()].marks = marks
-        return true
-    }
-
-    func markShown(_ position: BoardGameShownPosition, kind: GameKind, ownerUserID: UUID) {
-        documents[ownerUserID, default: BoardGamesLocalDocument()].shown[kind.rawValue] = position
-    }
-
-    func saveLudoRoll(_ roll: LudoSavedRoll, ownerUserID: UUID) {
-        documents[ownerUserID, default: BoardGamesLocalDocument()].ludoRoll = roll
-    }
-
-    func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: BoardGamesLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
-    }
-
-    func recordNotice(_ notice: BoardGameStoredNotice, ownerUserID: UUID) {
-        documents[ownerUserID, default: BoardGamesLocalDocument()].record(notice)
-    }
-
-    func takeNotices(kind: GameKind, ownerUserID: UUID) -> [BoardGameStoredNotice] {
-        let notices = (documents[ownerUserID]?.notices ?? []).filter { $0.kind == kind }
-        documents[ownerUserID]?.notices.removeAll { $0.kind == kind }
-        return notices
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        marksOrder.overrideFetches()
-        documents = [:]
     }
 }

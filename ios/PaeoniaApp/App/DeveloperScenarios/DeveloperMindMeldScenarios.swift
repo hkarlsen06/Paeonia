@@ -133,8 +133,8 @@
 
     // MARK: Dependencies
 
-    static func cache(for scenario: DeveloperScenario) -> InMemoryMindMeldCache {
-      InMemoryMindMeldCache(state: state(for: scenario), ownerUserID: Fixture.me)
+    static func cache(for scenario: DeveloperScenario) -> FileMindMeldCache {
+      FileMindMeldCache.inMemory(state: state(for: scenario), ownerUserID: Fixture.me)
     }
 
     /// The shared overview for the hub scenario where Robin is in both games. Draw &

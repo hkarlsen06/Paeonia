@@ -73,7 +73,6 @@ extension ExquisiteCorpseCaching {
     }
 }
 
-/// Rules shared by the file and in-memory caches.
 nonisolated extension ExquisiteCorpseLocalDocument {
     private static let maxIdeas = 20
 
@@ -112,6 +111,21 @@ actor FileExquisiteCorpseCache: ExquisiteCorpseCaching {
 
     init(directoryURL: URL = FileExquisiteCorpseCache.defaultDirectoryURL()) {
         store = GamesDocumentStore(directoryURL: directoryURL, schemaVersion: 2)
+    }
+
+    private init(store: GamesDocumentStore<ExquisiteCorpseLocalDocument>) {
+        self.store = store
+    }
+
+    /// Keeps nothing on disk, for tests and the developer scenarios.
+    nonisolated static func inMemory(
+        state: RemoteExquisiteCorpseState? = nil,
+        ownerUserID: UUID? = nil
+    ) -> FileExquisiteCorpseCache {
+        FileExquisiteCorpseCache(store: GamesDocumentStore(
+            inMemory: ExquisiteCorpseLocalDocument(state: state),
+            ownerUserID: ownerUserID
+        ))
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
@@ -176,74 +190,6 @@ actor FileExquisiteCorpseCache: ExquisiteCorpseCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
-    }
-}
-
-/// For tests and the developer scenarios.
-actor InMemoryExquisiteCorpseCache: ExquisiteCorpseCaching {
-    private var documents: [UUID: ExquisiteCorpseLocalDocument] = [:]
-    private var order = GamesStateWriteOrder()
-
-    init(state: RemoteExquisiteCorpseState? = nil, ownerUserID: UUID? = nil) {
-        guard let ownerUserID, let state else { return }
-        documents[ownerUserID] = ExquisiteCorpseLocalDocument(state: state)
-    }
-
-    func document(ownerUserID: UUID) -> ExquisiteCorpseLocalDocument {
-        documents[ownerUserID] ?? ExquisiteCorpseLocalDocument()
-    }
-
-    func saveState(_ state: RemoteExquisiteCorpseState, ownerUserID: UUID) {
-        guard state.userID == ownerUserID,
-              documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].accept(state)
-        else { return }
-        order.overrideFetches()
-    }
-
-    func beginFetch() -> Int {
-        order.ticket()
-    }
-
-    @discardableResult
-    func saveFetchedState(_ state: RemoteExquisiteCorpseState, ownerUserID: UUID, ticket: Int) -> Bool {
-        guard state.userID == ownerUserID else { return false }
-        var document = documents[ownerUserID, default: ExquisiteCorpseLocalDocument()]
-        let isNewer = document.state.map { $0.isOlder(than: state) } ?? false
-        guard document.accept(state), order.acceptFetch(ticket) || isNewer else { return false }
-        documents[ownerUserID] = document
-        return true
-    }
-
-    func saveHistoryFirstPage(_ page: RemoteExquisiteCorpseHistoryPage, ownerUserID: UUID) {
-        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].history = page
-    }
-
-    func recordSettledReveal(figureID: UUID, ownerUserID: UUID) {
-        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].lastSettledRevealFigureID = figureID
-    }
-
-    func saveIdea(_ ideaID: String?, partID: UUID, ownerUserID: UUID) {
-        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].saveIdea(ideaID, partID: partID)
-    }
-
-    func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].unexplainedRefusals
-            .recordRefusal(of: operationID)
-    }
-
-    func recordNotice(_ notice: ExquisiteCorpseStoredNotice, ownerUserID: UUID) {
-        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].record(notice)
-    }
-
-    func takeNotices(ownerUserID: UUID) -> [ExquisiteCorpseStoredNotice] {
-        let notices = documents[ownerUserID]?.notices ?? []
-        documents[ownerUserID]?.notices = []
-        return notices
-    }
-
-    func clearAll() {
-        order.overrideFetches()
-        documents = [:]
     }
 }
 

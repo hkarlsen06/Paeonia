@@ -19,30 +19,30 @@ struct GamesDependencies {
     // a default that works offline, so a test that builds `GamesDependencies`
     // memberwise does not change when a game adds a field.
     var storyChainGateway: any StoryChainGateway = UnavailableGamesGateway()
-    var storyChainCache: any StoryChainCaching = InMemoryStoryChainCache()
+    var storyChainCache: any StoryChainCaching = FileStoryChainCache.inMemory()
     /// Builds the Story Chain relay room for the couple, or nil when there is none.
     var makeStoryChainLive: @MainActor (UUID) -> WidgetLiveDrawing? = { _ in nil }
 
     // Mind Meld
     var mindMeldGateway: any MindMeldGateway = UnavailableGamesGateway()
-    var mindMeldCache: any MindMeldCaching = InMemoryMindMeldCache()
+    var mindMeldCache: any MindMeldCaching = FileMindMeldCache.inMemory()
     /// The Mind Meld relay room for the couple: presence and typing only.
     var makeMindMeldLive: @MainActor (UUID) -> WidgetLiveDrawing? = { _ in nil }
 
     // Piccante
     var piccanteGateway: any PiccanteGateway = UnavailableGamesGateway()
-    var piccanteCache: any PiccanteCaching = InMemoryPiccanteCache()
+    var piccanteCache: any PiccanteCaching = PiccanteCache.inMemory()
     var makePiccanteLive: @MainActor (UUID) -> WidgetLiveDrawing? = { _ in nil }
 
     // Consensio
     var consensioGateway: any ConsensioGateway = UnavailableGamesGateway()
-    var consensioCache: any ConsensioCaching = InMemoryConsensioCache()
+    var consensioCache: any ConsensioCaching = FileConsensioCache.inMemory()
     /// The Consensio relay room for the couple: presence, roles and the live guess pin.
     var makeConsensioLive: @MainActor (UUID) -> WidgetLiveDrawing? = { _ in nil }
 
     // Guess my spot
     var guessMySpotGateway: any GuessMySpotGateway = UnavailableGamesGateway()
-    var guessMySpotCache: any GuessMySpotCaching = InMemoryGuessMySpotCache()
+    var guessMySpotCache: any GuessMySpotCaching = FileGuessMySpotCache.inMemory()
     /// The stripped photos of sends that have not reached the server.
     var guessMySpotPhotos: any GuessMySpotPhotoStoring = InMemoryGuessMySpotPhotoStore()
     var guessMySpotPlaceNamer: any GuessMySpotPlaceNaming = FixedGuessMySpotPlaceNamer()
@@ -53,12 +53,12 @@ struct GamesDependencies {
 
     // Exquisite corpse
     var exquisiteCorpseGateway: any ExquisiteCorpseGateway = UnavailableExquisiteCorpseGateway()
-    var exquisiteCorpseCache: any ExquisiteCorpseCaching = InMemoryExquisiteCorpseCache()
+    var exquisiteCorpseCache: any ExquisiteCorpseCaching = FileExquisiteCorpseCache.inMemory()
     /// Builds Exquisite corpse's live room for the couple, or nil when there is none.
     var makeExquisiteCorpseLive: @MainActor (UUID) -> WidgetLiveDrawing? = { _ in nil }
     // Board games
     var boardGamesGateway: any BoardGamesGateway = UnavailableBoardGamesGateway()
-    var boardGamesCache: any BoardGamesCaching = InMemoryBoardGamesCache()
+    var boardGamesCache: any BoardGamesCaching = FileBoardGamesCache.inMemory()
     /// Builds a board game's relay room for the couple, or nil when there is none.
     /// Every board game sends its moves through it. Ludo also sends live rolls and
     /// Ultimate Tic-Tac-Toe the cell a player picked.

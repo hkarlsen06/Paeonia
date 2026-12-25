@@ -61,7 +61,7 @@ struct ChatHistoryCacheTests {
             let loader = SearchLocalContentLoader(
                 chatService: service, snapshotCache: InMemoryDailyChallengeSnapshotCache(),
                 topicsCache: FileTopicsCache(directoryURL: directory.appending(path: "topics")),
-                storyChainCache: InMemoryStoryChainCache()
+                storyChainCache: FileStoryChainCache.inMemory()
             )
             let story = Story(
                 id: subject, authorUserID: fixture.pair.alice.id,
