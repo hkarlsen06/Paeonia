@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension EnvironmentValues {
-    @Entry var partnerOverlayContentScrolls = false
-}
-
 extension View {
     /// A canvas or a prompt is a fixed part of the layout only while the whole column fits.
     /// Apply inside the pinned bars so they still protect their controls when the column scrolls.

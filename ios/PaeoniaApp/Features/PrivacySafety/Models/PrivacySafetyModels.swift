@@ -48,19 +48,6 @@ nonisolated enum PrivacyRequestSubmissionOutcome: Equatable, Sendable {
     }
 }
 
-nonisolated enum PrivacyReportReason: String, CaseIterable, Codable, Hashable, Sendable {
-    case harassment
-    case abuse
-    case threat
-    case sexualContent = "sexual_content"
-    case hate
-    case privacy
-    case impersonation
-    case selfHarm = "self_harm"
-    case spam
-    case other
-}
-
 /// The existing reporting RPC accepts several kinds of relationship content. Keep
 /// that wire detail here so every entry point still opens the same report-and-leave
 /// flow while preserving the specific content the user reported.

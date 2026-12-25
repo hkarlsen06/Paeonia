@@ -37,6 +37,7 @@ PAEONIA_DATES_FILES = \
     PaeoniaShared/LockScreen/LockScreenCalendarDate*.swift \
     PaeoniaShared/LockScreen/LockScreenDaysTogether.swift \
     PaeoniaShared/LockScreen/LockScreenPartnerClock.swift \
+    PaeoniaApp/Services/Pairing/PairingStartDate.swift \
     PaeoniaApp/Features/Countdown/Milestones/RelationshipMilestone.swift \
     PaeoniaApp/Features/DailyChallenge/Streak/StreakMilestones.swift
 
@@ -83,6 +84,9 @@ PAEONIA_BACKEND_FILES = \
     PaeoniaShared/ConvexTokenSchedule.swift \
     PaeoniaShared/URLSession+Paeonia.swift \
     PaeoniaApp/Shared/Utilities/PaeoniaFailure.swift \
+    PaeoniaApp/Services/Auth/AuthProvider.swift \
+    PaeoniaApp/Features/PrivacySafety/Models/PrivacyReportReason.swift \
+    PaeoniaApp/Features/Settings/ProblemReports/Data/ProblemReportStatus.swift \
     PaeoniaShared/Encryption/PaeoniaConvex*.swift \
     PaeoniaShared/Encryption/EncryptedMediaDownload.swift \
     PaeoniaShared/Encryption/EncryptedMediaTransfer.swift \
@@ -130,14 +134,51 @@ PAEONIA_DESIGN_FILES = \
     PaeoniaApp/Shared/DesignSystem/PaeoniaZoomTransition.swift \
     PaeoniaApp/Shared/Utilities/Text+Joined.swift
 
+// What the screens of every feature share and that needs app strings: buttons, bars, load failures,
+// notices and the partner's avatar.
+PAEONIA_SCREENS_FILES = \
+    PaeoniaApp/Features/Calls/PartnerOverlayRegion.swift \
+    PaeoniaApp/Features/Onboarding/OnboardingBottomBarFade.swift \
+    PaeoniaApp/Features/Presence/PresenceToolbarItem.swift \
+    PaeoniaApp/Features/PrivacySafety/Components/PrivacyReportReason+Title.swift \
+    PaeoniaApp/Features/PrivacySafety/Components/PrivacySafetyMultilineField.swift \
+    PaeoniaApp/Features/Settings/Components/SettingsActionRow.swift \
+    PaeoniaApp/Shared/Components/PaeoniaSupportLink.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaKeyboard.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaLoadingReveal.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerLayout.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaButtonStyles.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaLoadFailureView.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaNotice.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaScreenScroll.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaToolbarActions.swift \
+    PaeoniaApp/Shared/Utilities/TrimmedNonEmpty.swift \
+    PaeoniaShared/ModuleImports/PaeoniaScreens+Imports.swift
+
+// The admin feature, screens included.
+PAEONIA_ADMIN_FILES = \
+    PaeoniaApp/Features/Admin/AdminAccessModel.swift \
+    PaeoniaApp/Features/Admin/AdminHubView.swift \
+    PaeoniaApp/Features/Admin/AdminNotice.swift \
+    PaeoniaApp/Features/Admin/Cases/*.swift \
+    PaeoniaApp/Features/Admin/Data/*.swift \
+    PaeoniaApp/Features/Admin/Detail/*.swift \
+    PaeoniaApp/Features/Admin/Log/*.swift \
+    PaeoniaApp/Features/Admin/Users/*.swift \
+    PaeoniaShared/ModuleImports/PaeoniaAdmin+Imports.swift
+
+// Modules with screens also list the app's string catalog, so Xcode gives them the string symbols. The app
+// still compiles the catalog and ships it, and the symbols look the text up there.
+PAEONIA_STRINGS_FILE = PaeoniaApp/Resources/Localization/Localizable.xcstrings
+
 // Every module file. The app and the widget leave these out and link the modules instead.
-PAEONIA_MODULE_FILES = $(PAEONIA_GAME_RULES_FILES) $(PAEONIA_DATES_FILES) $(PAEONIA_CRYPTO_FILES) $(PAEONIA_BACKEND_FILES) $(PAEONIA_DESIGN_FILES)
+PAEONIA_MODULE_FILES = $(PAEONIA_GAME_RULES_FILES) $(PAEONIA_DATES_FILES) $(PAEONIA_CRYPTO_FILES) $(PAEONIA_BACKEND_FILES) $(PAEONIA_DESIGN_FILES) $(PAEONIA_SCREENS_FILES) $(PAEONIA_ADMIN_FILES)
 
 // Links every file of a module, used or not, as if the target compiled them itself. Otherwise the
 // linker drops a file nothing names, and with it a conformance that is only looked up at runtime.
 // The widget loads the three modules built from PaeoniaShared this way.
 PAEONIA_WIDGET_MODULE_LINK = -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDates.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaCrypto.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaBackend.a
-PAEONIA_APP_MODULE_LINK = $(PAEONIA_WIDGET_MODULE_LINK) -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaGameRules.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDesign.a
+PAEONIA_APP_MODULE_LINK = $(PAEONIA_WIDGET_MODULE_LINK) -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaGameRules.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDesign.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaScreens.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaAdmin.a
 
 // The folders whose Swift files belong to modules. scripts/check-repo-rules.mjs fails on a file
 // in one of them that no module takes, unless it is listed below because it uses app strings,
@@ -148,21 +189,16 @@ PAEONIA_APP_ONLY_FILES = \
     PaeoniaApp/Shared/DesignSystem/PaeoniaHapticCue.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaHapticPattern.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaHaptics.swift \
-    PaeoniaApp/Shared/DesignSystem/PaeoniaKeyboard.swift \
-    PaeoniaApp/Shared/DesignSystem/PaeoniaLoadingReveal.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaScreenAwake.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBanner.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerCenter.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerCenter+Notices.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerIcon.swift \
-    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerLayout.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaBannerSource.swift \
-    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaButtonStyles.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaCardEyebrow.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaIllustratedCard.swift \
-    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaLoadFailureView.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPetalShowerHost.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaScreenFrame.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaScreenWave.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaStreakFlame.swift \
-    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaToolbarActions.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaWordmark.swift

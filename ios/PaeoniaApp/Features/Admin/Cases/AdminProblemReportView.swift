@@ -4,9 +4,9 @@ import SwiftUI
 /// phone. The admin sets the status and writes a reply the person reads in the app, which also
 /// sends them a push.
 struct AdminProblemReportView: View {
-    let report: AdminProblemReport
-    let gateway: any AdminGateway
-    let onChanged: @MainActor () async -> Void
+    package let report: AdminProblemReport
+    package let gateway: any AdminGateway
+    package let onChanged: @MainActor () async -> Void
 
     @State private var status: ProblemReportStatus
     @State private var reply: String
@@ -14,11 +14,15 @@ struct AdminProblemReportView: View {
     @State private var screenshotFailure: PaeoniaFailure?
     @State private var screenshotAttempt = 0
     @State private var isSaving = false
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.noticeHost) private var notices
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isReplyFocused: Bool
 
-    init(report: AdminProblemReport, gateway: any AdminGateway, onChanged: @escaping @MainActor () async -> Void) {
+    package init(
+        report: AdminProblemReport,
+        gateway: any AdminGateway,
+        onChanged: @escaping @MainActor () async -> Void
+    ) {
         self.report = report
         self.gateway = gateway
         self.onChanged = onChanged
@@ -32,7 +36,7 @@ struct AdminProblemReportView: View {
         status != report.status || (!trimmedReply.isEmpty && trimmedReply != report.reply)
     }
 
-    var body: some View {
+    package var body: some View {
         List {
             Group {
                 personSection
@@ -223,10 +227,10 @@ struct AdminProblemReportView: View {
                 reply: newReply
             )
         } catch {
-            if let notice = AdminNotice(problemReportError: error) { bannerCenter.show(notice.banner) }
+            if let notice = AdminNotice(problemReportError: error) { notices?.show(notice.message) }
             return
         }
-        bannerCenter.show(AdminNotice.problemReportSaved.banner)
+        notices?.show(AdminNotice.problemReportSaved.message)
         await onChanged()
         dismiss()
     }

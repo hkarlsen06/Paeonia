@@ -3,14 +3,14 @@ import SwiftUI
 /// The newest bans and unbans, with who did them and why.
 struct AdminAuditLogView: View {
     @State private var viewModel: AdminAuditLogViewModel
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.noticeHost) private var notices
 
     @MainActor
-    init(gateway: any AdminGateway) {
+    package init(gateway: any AdminGateway) {
         _viewModel = State(initialValue: AdminAuditLogViewModel(gateway: gateway))
     }
 
-    var body: some View {
+    package var body: some View {
         List {
             Section {
                 ForEach(viewModel.entries) { entry in
@@ -44,7 +44,7 @@ struct AdminAuditLogView: View {
             guard let notice else {
                 return
             }
-            bannerCenter.show(notice.banner)
+            notices?.show(notice.message)
             viewModel.dismissNotice()
         }
     }

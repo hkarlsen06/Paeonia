@@ -5,20 +5,20 @@ import UIKit
 /// waited longest first. A report or request row opens the person it is about, where an admin can
 /// ban them, and a swipe or a long press marks it as handled. A problem report row opens the
 /// report, where the admin sets its status and replies.
-struct AdminOpenCasesView: View {
+package struct AdminOpenCasesView: View {
     private let gateway: any AdminGateway
     @State private var viewModel: AdminOpenCasesViewModel
     /// The case the admin asked to mark as handled, while the confirmation is up.
     @State private var caseToClose: AdminOpenCase?
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.noticeHost) private var notices
 
     @MainActor
-    init(gateway: any AdminGateway) {
+    package init(gateway: any AdminGateway) {
         self.gateway = gateway
         _viewModel = State(initialValue: AdminOpenCasesViewModel(gateway: gateway))
     }
 
-    var body: some View {
+    package var body: some View {
         List {
             Group {
                 if !viewModel.reports.isEmpty {
@@ -48,7 +48,7 @@ struct AdminOpenCasesView: View {
             guard let notice else {
                 return
             }
-            bannerCenter.show(notice.banner)
+            notices?.show(notice.message)
             viewModel.dismissNotice()
         }
         .alert(

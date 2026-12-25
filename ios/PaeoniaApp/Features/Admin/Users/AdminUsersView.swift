@@ -4,15 +4,15 @@ import SwiftUI
 struct AdminUsersView: View {
     private let gateway: any AdminGateway
     @State private var viewModel: AdminUsersViewModel
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.noticeHost) private var notices
 
     @MainActor
-    init(bannedOnly: Bool, gateway: any AdminGateway) {
+    package init(bannedOnly: Bool, gateway: any AdminGateway) {
         self.gateway = gateway
         _viewModel = State(initialValue: AdminUsersViewModel(bannedOnly: bannedOnly, gateway: gateway))
     }
 
-    var body: some View {
+    package var body: some View {
         @Bindable var viewModel = viewModel
 
         // Banned users are listed without a search, so only the full list gets the field.
@@ -65,7 +65,7 @@ struct AdminUsersView: View {
             guard let notice else {
                 return
             }
-            bannerCenter.show(notice.banner)
+            notices?.show(notice.message)
             viewModel.dismissNotice()
         }
     }

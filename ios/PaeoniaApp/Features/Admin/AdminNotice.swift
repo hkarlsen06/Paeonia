@@ -14,7 +14,7 @@ nonisolated enum AdminFailure: Equatable, Sendable {
     case caseNotFound
     case other
 
-    init(_ error: any Error) {
+    package init(_ error: any Error) {
         if error.isCancellation {
             self = .cancelled
             return
@@ -39,7 +39,7 @@ nonisolated enum AdminFailure: Equatable, Sendable {
     }
 }
 
-/// A message for the shared banner.
+/// What the admin is told after a call.
 nonisolated enum AdminNotice: Equatable, Sendable {
     case loadFailed
     case notAdmin
@@ -57,7 +57,7 @@ nonisolated enum AdminNotice: Equatable, Sendable {
     case problemReportSaved
 
     /// The notice for a failed read. Nil when the screen just went away.
-    init?(loadError error: any Error) {
+    package init?(loadError error: any Error) {
         switch AdminFailure(error) {
         case .cancelled: return nil
         case .notAdmin: self = .notAdmin
@@ -67,7 +67,7 @@ nonisolated enum AdminNotice: Equatable, Sendable {
     }
 
     /// The notice for a report or correction request that could not be marked as handled.
-    init?(closeError error: any Error) {
+    package init?(closeError error: any Error) {
         switch AdminFailure(error) {
         case .cancelled: return nil
         case .notAdmin: self = .notAdmin
@@ -77,7 +77,7 @@ nonisolated enum AdminNotice: Equatable, Sendable {
     }
 
     /// The notice for a problem report whose status or reply could not be saved.
-    init?(problemReportError error: any Error) {
+    package init?(problemReportError error: any Error) {
         switch AdminFailure(error) {
         case .cancelled: return nil
         case .notAdmin: self = .notAdmin
@@ -86,7 +86,7 @@ nonisolated enum AdminNotice: Equatable, Sendable {
         }
     }
 
-    init?(banError error: any Error) {
+    package init?(banError error: any Error) {
         switch AdminFailure(error) {
         case .cancelled: return nil
         case .notAdmin: self = .notAdmin
@@ -97,7 +97,7 @@ nonisolated enum AdminNotice: Equatable, Sendable {
         }
     }
 
-    init?(unbanError error: any Error) {
+    package init?(unbanError error: any Error) {
         switch AdminFailure(error) {
         case .cancelled: return nil
         case .notAdmin: self = .notAdmin
@@ -108,19 +108,19 @@ nonisolated enum AdminNotice: Equatable, Sendable {
 }
 
 extension AdminNotice {
-    var banner: PaeoniaBannerContent {
+    package var message: PaeoniaNotice {
         switch self {
         case .loadFailed: .error(message: String(localized: .adminErrorLoadFailed))
         case .notAdmin: .error(message: String(localized: .adminErrorNotAdmin))
         // Only a phone without a connection is told to check it.
         case .banFailed(.offline):
-            .error(message: String(localized: .adminErrorBanFailed), timing: .untilOnline)
+            .error(message: String(localized: .adminErrorBanFailed), isUntilOnline: true)
         case .unbanFailed(.offline):
-            .error(message: String(localized: .adminErrorUnbanFailed), timing: .untilOnline)
+            .error(message: String(localized: .adminErrorUnbanFailed), isUntilOnline: true)
         case .closeFailed(.offline):
-            .error(message: String(localized: .adminErrorMarkHandledFailed), timing: .untilOnline)
+            .error(message: String(localized: .adminErrorMarkHandledFailed), isUntilOnline: true)
         case .problemReportSaveFailed(.offline):
-            .error(message: String(localized: .commonOfflineMessage), timing: .untilOnline)
+            .error(message: String(localized: .commonOfflineMessage), isUntilOnline: true)
         case .banFailed(.other), .unbanFailed(.other), .closeFailed(.other), .problemReportSaveFailed(.other):
             .error(message: String(localized: .commonActionFailedMessage))
         case .caseNotFound: .error(message: String(localized: .adminErrorCaseNotFound))

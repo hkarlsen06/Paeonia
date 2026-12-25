@@ -36,6 +36,8 @@
 		2A2D100400202FEA000000A7 /* libPaeoniaBackend.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D100400022FEA000000A7 /* libPaeoniaBackend.a */; };
 		2A2D100500102FEA000000A7 /* libPaeoniaDesign.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D100500022FEA000000A7 /* libPaeoniaDesign.a */; };
 		2A2D100500202FEA000000A7 /* libPaeoniaDesign.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D100500022FEA000000A7 /* libPaeoniaDesign.a */; };
+		2A2D100600102FEA000000A7 /* libPaeoniaScreens.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D100600022FEA000000A7 /* libPaeoniaScreens.a */; };
+		2A2D100700102FEA000000A7 /* libPaeoniaAdmin.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D100700022FEA000000A7 /* libPaeoniaAdmin.a */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -193,6 +195,97 @@
 			remoteGlobalIDString = 2A2D100500012FEA000000A7;
 			remoteInfo = PaeoniaDesign;
 		};
+		2A2D100401622FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100400012FEA000000A7;
+			remoteInfo = PaeoniaBackend;
+		};
+		2A2D100301622FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100300012FEA000000A7;
+			remoteInfo = PaeoniaCrypto;
+		};
+		2A2D100201622FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100200012FEA000000A7;
+			remoteInfo = PaeoniaDates;
+		};
+		2A2D100501622FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100500012FEA000000A7;
+			remoteInfo = PaeoniaDesign;
+		};
+		2A2D100101622FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100100012FEA000000A7;
+			remoteInfo = PaeoniaGameRules;
+		};
+		2A2D100600122FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100600012FEA000000A7;
+			remoteInfo = PaeoniaScreens;
+		};
+		2A2D100601722FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100600012FEA000000A7;
+			remoteInfo = PaeoniaScreens;
+		};
+		2A2D100401722FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100400012FEA000000A7;
+			remoteInfo = PaeoniaBackend;
+		};
+		2A2D100301722FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100300012FEA000000A7;
+			remoteInfo = PaeoniaCrypto;
+		};
+		2A2D100201722FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100200012FEA000000A7;
+			remoteInfo = PaeoniaDates;
+		};
+		2A2D100501722FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100500012FEA000000A7;
+			remoteInfo = PaeoniaDesign;
+		};
+		2A2D100101722FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100100012FEA000000A7;
+			remoteInfo = PaeoniaGameRules;
+		};
+		2A2D100700122FEA000000A7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D100700012FEA000000A7;
+			remoteInfo = PaeoniaAdmin;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -237,6 +330,8 @@
 		2A2D100300022FEA000000A7 /* libPaeoniaCrypto.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libPaeoniaCrypto.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A2D100400022FEA000000A7 /* libPaeoniaBackend.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libPaeoniaBackend.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A2D100500022FEA000000A7 /* libPaeoniaDesign.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libPaeoniaDesign.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		2A2D100600022FEA000000A7 /* libPaeoniaScreens.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libPaeoniaScreens.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		2A2D100700022FEA000000A7 /* libPaeoniaAdmin.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libPaeoniaAdmin.a; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -369,6 +464,8 @@
 				2A2D100300102FEA000000A7 /* libPaeoniaCrypto.a in Frameworks */,
 				2A2D100400102FEA000000A7 /* libPaeoniaBackend.a in Frameworks */,
 				2A2D100500102FEA000000A7 /* libPaeoniaDesign.a in Frameworks */,
+				2A2D100600102FEA000000A7 /* libPaeoniaScreens.a in Frameworks */,
+				2A2D100700102FEA000000A7 /* libPaeoniaAdmin.a in Frameworks */,
 			);
 		};
 		2A2D03402FDD045E00A7BE1A /* Frameworks */ = {
@@ -449,6 +546,8 @@
 				2A2D100300022FEA000000A7 /* libPaeoniaCrypto.a */,
 				2A2D100400022FEA000000A7 /* libPaeoniaBackend.a */,
 				2A2D100500022FEA000000A7 /* libPaeoniaDesign.a */,
+				2A2D100600022FEA000000A7 /* libPaeoniaScreens.a */,
+				2A2D100700022FEA000000A7 /* libPaeoniaAdmin.a */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -489,6 +588,8 @@
 				2A2D100300112FEA000000A7 /* PBXTargetDependency */,
 				2A2D100400112FEA000000A7 /* PBXTargetDependency */,
 				2A2D100500112FEA000000A7 /* PBXTargetDependency */,
+				2A2D100600112FEA000000A7 /* PBXTargetDependency */,
+				2A2D100700112FEA000000A7 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* PaeoniaApp */,
@@ -738,6 +839,57 @@
 			productReference = 2A2D100500022FEA000000A7 /* libPaeoniaDesign.a */;
 			productType = "com.apple.product-type.library.static";
 		};
+		2A2D100600012FEA000000A7 /* PaeoniaScreens */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A2D100600042FEA000000A7 /* Build configuration list for PBXNativeTarget "PaeoniaScreens" */;
+			buildPhases = (
+				2A2D100600032FEA000000A7 /* Sources */,
+				2A2D100600072FEA000000A7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2A2D100401612FEA000000A7 /* PBXTargetDependency */,
+				2A2D100301612FEA000000A7 /* PBXTargetDependency */,
+				2A2D100201612FEA000000A7 /* PBXTargetDependency */,
+				2A2D100501612FEA000000A7 /* PBXTargetDependency */,
+				2A2D100101612FEA000000A7 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000010 /* PaeoniaApp */,
+				2A2D06052FE2000000A7BE1A /* PaeoniaShared */,
+			);
+			name = PaeoniaScreens;
+			productName = PaeoniaScreens;
+			productReference = 2A2D100600022FEA000000A7 /* libPaeoniaScreens.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		2A2D100700012FEA000000A7 /* PaeoniaAdmin */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A2D100700042FEA000000A7 /* Build configuration list for PBXNativeTarget "PaeoniaAdmin" */;
+			buildPhases = (
+				2A2D100700032FEA000000A7 /* Sources */,
+				2A2D100700072FEA000000A7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2A2D100601712FEA000000A7 /* PBXTargetDependency */,
+				2A2D100401712FEA000000A7 /* PBXTargetDependency */,
+				2A2D100301712FEA000000A7 /* PBXTargetDependency */,
+				2A2D100201712FEA000000A7 /* PBXTargetDependency */,
+				2A2D100501712FEA000000A7 /* PBXTargetDependency */,
+				2A2D100101712FEA000000A7 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000010 /* PaeoniaApp */,
+				2A2D06052FE2000000A7BE1A /* PaeoniaShared */,
+			);
+			name = PaeoniaAdmin;
+			productName = PaeoniaAdmin;
+			productReference = 2A2D100700022FEA000000A7 /* libPaeoniaAdmin.a */;
+			productType = "com.apple.product-type.library.static";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -806,6 +958,8 @@
 				2A2D100300012FEA000000A7 /* PaeoniaCrypto */,
 				2A2D100400012FEA000000A7 /* PaeoniaBackend */,
 				2A2D100500012FEA000000A7 /* PaeoniaDesign */,
+				2A2D100600012FEA000000A7 /* PaeoniaScreens */,
+				2A2D100700012FEA000000A7 /* PaeoniaAdmin */,
 			);
 		};
 /* End PBXProject section */
@@ -842,6 +996,16 @@
 			);
 		};
 		2A2D0D092FE9000000A7BE1A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		2A2D100600072FEA000000A7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		2A2D100700072FEA000000A7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -942,6 +1106,16 @@
 			);
 		};
 		2A2D100500032FEA000000A7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		2A2D100600032FEA000000A7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		2A2D100700032FEA000000A7 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
@@ -1058,6 +1232,71 @@
 			isa = PBXTargetDependency;
 			target = 2A2D100500012FEA000000A7 /* PaeoniaDesign */;
 			targetProxy = 2A2D100500222FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100401612FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100400012FEA000000A7 /* PaeoniaBackend */;
+			targetProxy = 2A2D100401622FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100301612FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100300012FEA000000A7 /* PaeoniaCrypto */;
+			targetProxy = 2A2D100301622FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100201612FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100200012FEA000000A7 /* PaeoniaDates */;
+			targetProxy = 2A2D100201622FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100501612FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100500012FEA000000A7 /* PaeoniaDesign */;
+			targetProxy = 2A2D100501622FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100101612FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100100012FEA000000A7 /* PaeoniaGameRules */;
+			targetProxy = 2A2D100101622FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100600112FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100600012FEA000000A7 /* PaeoniaScreens */;
+			targetProxy = 2A2D100600122FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100601712FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100600012FEA000000A7 /* PaeoniaScreens */;
+			targetProxy = 2A2D100601722FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100401712FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100400012FEA000000A7 /* PaeoniaBackend */;
+			targetProxy = 2A2D100401722FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100301712FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100300012FEA000000A7 /* PaeoniaCrypto */;
+			targetProxy = 2A2D100301722FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100201712FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100200012FEA000000A7 /* PaeoniaDates */;
+			targetProxy = 2A2D100201722FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100501712FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100500012FEA000000A7 /* PaeoniaDesign */;
+			targetProxy = 2A2D100501722FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100101712FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100100012FEA000000A7 /* PaeoniaGameRules */;
+			targetProxy = 2A2D100101722FEA000000A7 /* PBXContainerItemProxy */;
+		};
+		2A2D100700112FEA000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D100700012FEA000000A7 /* PaeoniaAdmin */;
+			targetProxy = 2A2D100700122FEA000000A7 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1797,6 +2036,92 @@
 			};
 			name = Release;
 		};
+		2A2D100600052FEA000000A7 /* Debug configuration for PBXNativeTarget "PaeoniaScreens" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A02FDE100000A7BE1A /* debug.xcconfig */;
+			buildSettings = {
+				EXCLUDED_SOURCE_FILE_NAMES = "*";
+				INCLUDED_SOURCE_FILE_NAMES = "$(PAEONIA_SCREENS_FILES) $(PAEONIA_STRINGS_FILE)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "$(PAEONIA_APP_SWIFT_OPT)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				UNLOCALIZED_RESOURCES_FOLDER_PATH = "$(TARGET_NAME).unused";
+			};
+			name = Debug;
+		};
+		2A2D100600062FEA000000A7 /* Release configuration for PBXNativeTarget "PaeoniaScreens" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A12FDE100000A7BE1A /* release.xcconfig */;
+			buildSettings = {
+				EXCLUDED_SOURCE_FILE_NAMES = "*";
+				INCLUDED_SOURCE_FILE_NAMES = "$(PAEONIA_SCREENS_FILES) $(PAEONIA_STRINGS_FILE)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_LTO = YES_THIN;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				UNLOCALIZED_RESOURCES_FOLDER_PATH = "$(TARGET_NAME).unused";
+			};
+			name = Release;
+		};
+		2A2D100700052FEA000000A7 /* Debug configuration for PBXNativeTarget "PaeoniaAdmin" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A02FDE100000A7BE1A /* debug.xcconfig */;
+			buildSettings = {
+				EXCLUDED_SOURCE_FILE_NAMES = "*";
+				INCLUDED_SOURCE_FILE_NAMES = "$(PAEONIA_ADMIN_FILES) $(PAEONIA_STRINGS_FILE)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "$(PAEONIA_APP_SWIFT_OPT)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				UNLOCALIZED_RESOURCES_FOLDER_PATH = "$(TARGET_NAME).unused";
+			};
+			name = Debug;
+		};
+		2A2D100700062FEA000000A7 /* Release configuration for PBXNativeTarget "PaeoniaAdmin" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A12FDE100000A7BE1A /* release.xcconfig */;
+			buildSettings = {
+				EXCLUDED_SOURCE_FILE_NAMES = "*";
+				INCLUDED_SOURCE_FILE_NAMES = "$(PAEONIA_ADMIN_FILES) $(PAEONIA_STRINGS_FILE)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_LTO = YES_THIN;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				UNLOCALIZED_RESOURCES_FOLDER_PATH = "$(TARGET_NAME).unused";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1901,6 +2226,22 @@
 			buildConfigurations = (
 				2A2D100500052FEA000000A7 /* Debug configuration for PBXNativeTarget "PaeoniaDesign" */,
 				2A2D100500062FEA000000A7 /* Release configuration for PBXNativeTarget "PaeoniaDesign" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		2A2D100600042FEA000000A7 /* Build configuration list for PBXNativeTarget "PaeoniaScreens" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A2D100600052FEA000000A7 /* Debug configuration for PBXNativeTarget "PaeoniaScreens" */,
+				2A2D100600062FEA000000A7 /* Release configuration for PBXNativeTarget "PaeoniaScreens" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		2A2D100700042FEA000000A7 /* Build configuration list for PBXNativeTarget "PaeoniaAdmin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A2D100700052FEA000000A7 /* Debug configuration for PBXNativeTarget "PaeoniaAdmin" */,
+				2A2D100700062FEA000000A7 /* Release configuration for PBXNativeTarget "PaeoniaAdmin" */,
 			);
 			defaultConfigurationName = Release;
 		};

@@ -42,33 +42,6 @@ extension PrivacyRequestStatus {
     }
 }
 
-extension PrivacyReportReason {
-    var title: LocalizedStringResource {
-        switch self {
-        case .harassment:
-            .reportAndLeaveReasonHarassment
-        case .abuse:
-            .reportAndLeaveReasonAbuse
-        case .threat:
-            .reportAndLeaveReasonThreat
-        case .sexualContent:
-            .reportAndLeaveReasonSexualContent
-        case .hate:
-            .reportAndLeaveReasonHate
-        case .privacy:
-            .reportAndLeaveReasonPrivacy
-        case .impersonation:
-            .reportAndLeaveReasonImpersonation
-        case .selfHarm:
-            .reportAndLeaveReasonSelfHarm
-        case .spam:
-            .reportAndLeaveReasonSpam
-        case .other:
-            .reportAndLeaveReasonOther
-        }
-    }
-}
-
 extension PrivacyReportTarget {
     /// Identify the selected item without putting its contents on the form or in the alert.
     var summary: String {

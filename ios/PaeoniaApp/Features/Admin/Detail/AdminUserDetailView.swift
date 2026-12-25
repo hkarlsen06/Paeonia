@@ -7,10 +7,10 @@ struct AdminUserDetailView: View {
     @State private var viewModel: AdminUserDetailViewModel
     @State private var isBanning = false
     @State private var isConfirmingUnban = false
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.noticeHost) private var notices
 
     @MainActor
-    init(
+    package init(
         userID: UUID,
         gateway: any AdminGateway,
         onChanged: @escaping @MainActor () async -> Void = {}
@@ -22,7 +22,7 @@ struct AdminUserDetailView: View {
         )
     }
 
-    var body: some View {
+    package var body: some View {
         List {
             if let user = viewModel.user {
                 header(user)
@@ -54,7 +54,7 @@ struct AdminUserDetailView: View {
             guard let notice else {
                 return
             }
-            bannerCenter.show(notice.banner)
+            notices?.show(notice.message)
             viewModel.dismissNotice()
         }
         .sheet(isPresented: $isBanning) {

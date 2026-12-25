@@ -28,20 +28,10 @@ struct PresenceToolbarSlot: View {
     }
 }
 
-struct PresenceToolbarItem: ToolbarContent {
-    @Environment(\.callBubbleSource) private var overlay
+extension CallOverlayModel: PartnerOverlayHost {
+    var regions: any PartnerRegionTracking { surroundings }
+    var toolbarAvatarPlace: AnyView { AnyView(PresenceToolbarSlot()) }
 
-    var body: some ToolbarContent {
-        if let edge = overlay?.toolbarAvatarEdge {
-            ToolbarItem(placement: edge == .leading ? .topBarLeading : .topBarTrailing) {
-                PresenceToolbarSlot()
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-    }
-}
-
-extension CallOverlayModel {
     /// Where the front tab's bar has the avatar now, in the window.
     var toolbarAvatarSlot: CGRect? {
         guard let edge = toolbarAvatarEdge else { return nil }

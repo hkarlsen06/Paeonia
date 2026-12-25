@@ -17,12 +17,14 @@
 
   struct DeveloperAdminScenarioView<Content: View>: View {
     @ViewBuilder let content: (any AdminGateway) -> Content
+    @State private var bannerCenter = PaeoniaBannerCenter()
 
     var body: some View {
       NavigationStack {
         content(DeveloperAdminGateway())
       }
-      .environment(PaeoniaBannerCenter())
+      .environment(bannerCenter)
+      .environment(\.noticeHost, bannerCenter)
     }
   }
 

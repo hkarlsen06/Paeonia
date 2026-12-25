@@ -24,7 +24,10 @@ extension EnvironmentValues {
     /// on the app's screens can stop until it leaves.
     @Entry var callScreenCoversApp = false
     /// Read at the point of use, so dragging the call does not relayout the whole app.
-    @Entry var callBubbleSource: CallOverlayModel?
+    var callBubbleSource: CallOverlayModel? {
+        get { partnerOverlayHost as? CallOverlayModel }
+        set { partnerOverlayHost = newValue }
+    }
 }
 
 #if DEBUG

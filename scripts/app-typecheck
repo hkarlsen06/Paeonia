@@ -343,9 +343,10 @@ def current_string_symbols(sources, directory, always):
             sources[index] = os.path.join(directory, os.path.basename(path))
 
 
-def compiled_modules(arguments):
+def compiled_modules(arguments, symbols):
     """Compiles the interface of each module this worktree has, and returns the folders that hold them. A folder
-    is named after what the module and the ones before it say, so an unchanged module is compiled once."""
+    is named after what the module and the ones before it say, so an unchanged module is compiled once. `symbols`
+    are the String Catalog symbols, which a module with screens compiles too, as in Xcode."""
     flags = []
     skip = False
     for argument in without_outputs(arguments):
@@ -358,8 +359,9 @@ def compiled_modules(arguments):
     digest = hashlib.sha256("\0".join([ROOT, COMPILER, *flags]).encode())
     for module in modules(ROOT):
         digest.update("\0".join([module["name"], module["isolation"]]).encode())
-        for path in module["files"]:
-            digest.update(path.encode() + b"\0" + read(path) + b"\0")
+        files = [*module["files"], *(symbols if module["strings"] else [])]
+        for path in files:
+            digest.update((os.path.basename(path) if path in symbols else path).encode() + b"\0" + read(path) + b"\0")
         folder = f"{ANSWERS}/modules/{digest.hexdigest()}"
         if os.path.exists(f"{folder}/{module['name']}.swiftmodule"):
             os.utime(folder)
@@ -372,7 +374,7 @@ def compiled_modules(arguments):
                 command = ["xcrun", "swiftc", *(flag for name in folders for flag in ("-I", name)), *flags,
                            "-module-name", module["name"], "-default-isolation", module["isolation"],
                            "-module-cache-path", MODULE_CACHE, "-whole-module-optimization", "-emit-module",
-                           "-emit-module-path", f"{output}/{module['name']}.swiftmodule", *module["files"]]
+                           "-emit-module-path", f"{output}/{module['name']}.swiftmodule", *files]
                 if subprocess.run(command).returncode:
                     print(f"app-typecheck: errors in the module {module['name']}")
                     sys.exit(1)
@@ -418,7 +420,11 @@ sources = [argument for argument in arguments if argument.endswith(".swift")]
 missing = missing_generated_sources(sources)
 if missing:
     stop(f"the last build did not write {len(missing)} generated sources, such as {missing[0]}. {BUILD_ONCE}")
-arguments = [flag for folder in compiled_modules(arguments) for flag in ("-I", folder)] + arguments
+generated = tempfile.TemporaryDirectory()
+current = list(sources)
+current_string_symbols(current, generated.name, always=donor is not None)
+symbols = [path for path in current if os.path.basename(path) == "GeneratedStringSymbols_Localizable.swift"]
+arguments = [flag for folder in compiled_modules(arguments, symbols) for flag in ("-I", folder)] + arguments
 in_modules = {os.path.realpath(path) for module in modules(ROOT) for path in module["files"]}
 in_target = {os.path.realpath(path): path for path in sources}
 if not everything:
@@ -438,8 +444,7 @@ if not everything:
         sys.exit(0)
 command = frontend_command(arguments, set(sources))
 with tempfile.TemporaryDirectory() as temporary:
-    current_string_symbols(sources, temporary, always=donor is not None)
-    for option, paths in (("-filelist", sources), ("-primary-filelist", [] if everything else checked)):
+    for option, paths in (("-filelist", current), ("-primary-filelist", [] if everything else checked)):
         if paths:
             file_list = os.path.join(temporary, option.strip("-"))
             with open(file_list, "w") as stream:

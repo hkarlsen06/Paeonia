@@ -125,6 +125,7 @@ struct RootView: View {
         followingRootBanners(on: presentingFirstDayEnding(on:
             presentingWhileClosedQuestion(on: followingWaitingLetter(on: rootContent))))
             .environment(bannerCenter)
+            .environment(\.noticeHost, bannerCenter)
             .environment(\.supportUserID, viewModel.currentSession.flatMap { UUID(uuidString: $0.id) })
             // Developer flows skip the usage question and switch.
             .environment(allowsSystemIntegrations ? usageSharing : nil)

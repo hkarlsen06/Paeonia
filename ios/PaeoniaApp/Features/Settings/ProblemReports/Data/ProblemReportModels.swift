@@ -2,13 +2,6 @@ import Foundation
 
 /// Where a problem report stands (`problem_reports.status` in `backend/convex/schema.ts`).
 /// `submitted` and `investigating` still wait for the developer.
-nonisolated enum ProblemReportStatus: String, Codable, Sendable, CaseIterable {
-    case submitted
-    case investigating
-    case solved
-    case skipped
-}
-
 /// One report `problemReports:list_my_problem_reports` returns.
 nonisolated struct ProblemReport: Decodable, Equatable, Identifiable, Sendable {
     let id: UUID

@@ -3,18 +3,18 @@ import SwiftUI
 /// Where the admin writes why a user is banned. Continue opens a confirmation that
 /// says what the ban does, and the ban only goes through from there.
 struct AdminBanReasonSheet: View {
-    let userName: String
-    let isWorking: Bool
+    package let userName: String
+    package let isWorking: Bool
     /// Returns true when the ban went through, which closes the sheet.
     let onBan: (String) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.noticeHost) private var notices
     @State private var reason = ""
     @State private var isConfirming = false
     @FocusState private var isReasonFocused: Bool
 
-    var body: some View {
+    package var body: some View {
         NavigationStack {
             ScrollView {
                 form
@@ -49,7 +49,7 @@ struct AdminBanReasonSheet: View {
             }
         }
         // The sheet covers the app's banner, so it mounts the shared one itself.
-        .paeoniaBanner(bannerCenter)
+        .showsNotices()
         .presentationDetents([.large])
         .presentationBackground(.paeoniaBackgroundPrimary)
         .interactiveDismissDisabled(isWorking)

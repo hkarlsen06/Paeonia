@@ -3,3 +3,7 @@
 @_exported import PaeoniaDates
 @_exported import PaeoniaDesign
 @_exported import PaeoniaGameRules
+#if !WIDGET_EXTENSION
+@_exported import PaeoniaAdmin
+@_exported import PaeoniaScreens
+#endif
