@@ -90,10 +90,6 @@ actor PartnerAvatarSharingService: PartnerAvatarSharing {
 nonisolated enum PartnerAvatarSharingServiceFactory {
     static let shared: (any PartnerAvatarSharing)? = makeLive()
 
-    static func makeDefault() -> (any PartnerAvatarSharing)? {
-        shared
-    }
-
     private static func makeLive() -> (any PartnerAvatarSharing)? {
         guard let imageProvider = ProfilePhotoImageProviderFactory.shared else {
             return nil

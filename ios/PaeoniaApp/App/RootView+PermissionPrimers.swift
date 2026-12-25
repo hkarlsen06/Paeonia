@@ -75,15 +75,19 @@ extension RootView {
         Task { @MainActor in
             guard interaction == AppInteraction.generation else { return }
             await offerPrimer(after: share, identity: identity)
-            // The authorization status read can outlive the paired identity.
-            // Never let that stale result resurrect a primer after unpair/sign-out.
-            if !isCurrentStableIdentity(identity),
-               permissionPrimerCoordinator.presentedIdentity == identity {
-                permissionPrimerCoordinator.dismiss()
-            }
-            if permissionPrimerCoordinator.presentedPrimer != nil {
-                primerShownThisVisit = true
-            }
+            settlePrimerOffer(for: identity)
+        }
+    }
+
+    private func settlePrimerOffer(for identity: LocationIdentity) {
+        // The authorization status read can outlive the paired identity.
+        // Never let that stale result resurrect a primer after unpair/sign-out.
+        if !isCurrentStableIdentity(identity),
+           permissionPrimerCoordinator.presentedIdentity == identity {
+            permissionPrimerCoordinator.dismiss()
+        }
+        if permissionPrimerCoordinator.presentedPrimer != nil {
+            primerShownThisVisit = true
         }
     }
 
@@ -124,13 +128,7 @@ extension RootView {
                 closesFirstDay: closesFirstDay,
                 pushAuthorization: pushAuthorization
             )
-            if !isCurrentStableIdentity(identity),
-               permissionPrimerCoordinator.presentedIdentity == identity {
-                permissionPrimerCoordinator.dismiss()
-            }
-            if permissionPrimerCoordinator.presentedPrimer != nil {
-                primerShownThisVisit = true
-            }
+            settlePrimerOffer(for: identity)
         }
     }
 

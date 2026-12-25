@@ -11,10 +11,6 @@ enum RootNotice: Equatable {
     case relationshipEndedAcknowledgeFailed(PaeoniaFailure)
 }
 
-enum RootPresentedDestination: Equatable {
-    case widgetDrawing
-}
-
 /// The root's routing state. `RootViewModel` derives the visible `AppState`,
 /// the auth route, and the current relationship from it.
 enum RootRoute: Equatable {

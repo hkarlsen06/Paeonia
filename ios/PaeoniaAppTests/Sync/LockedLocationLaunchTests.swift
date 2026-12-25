@@ -36,7 +36,7 @@ struct LockedLocationLaunchTests {
         // A session that had already started before a re-lock must also
         // stay out of the ordinary runOnce and paired-presentation paths.
         model.hasStartedSync = true
-        await model.syncAfterLocalLocationChange()
+        await model.syncAfterLocalChange()
         await model.synchronizePairedPresentationData()
         #expect(await sync.configuredSessions.isEmpty)
         #expect(await sync.startCallCount == 0)

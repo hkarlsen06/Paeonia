@@ -120,25 +120,6 @@ extension MainTabView {
         )
     }
 
-    /// Counts the Us tab badge again now, then again each time an unseen story
-    /// leaves Home, until the stories or the partner change and the task restarts.
-    func refreshStoryBadge() async {
-        while !Task.isCancelled {
-            let now = Date()
-            storyBadgeDate = now
-            guard let expiry = StoryTimeline.nextUnseenExpiry(
-                storiesViewModel.stories,
-                partner: identity.partnerUserID,
-                at: now
-            ) else { return }
-            do {
-                try await Task.sleep(for: .seconds(expiry.timeIntervalSince(now)))
-            } catch {
-                return
-            }
-        }
-    }
-
     var memoriesTab: some View {
         NavigationStack(path: $memoriesPath) {
             MemoriesScreen(
@@ -398,7 +379,7 @@ extension MainTabView {
     }
 }
 
-/// What the Us tab badge counts from. A change restarts `refreshStoryBadge()`.
+/// What the Us tab badge counts from. A change restarts `MainTabStoryBadgeObserver`'s task.
 struct StoryBadgeKey: Equatable {
     let stories: [Story]
     let partner: UUID?

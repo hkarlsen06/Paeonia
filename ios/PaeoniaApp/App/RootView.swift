@@ -116,7 +116,7 @@ struct RootView: View {
         self.widgetCanvasSync = widgetCanvasSync ?? WidgetCanvasSyncServiceFactory.makeDefault()
         self.pushAuthorization = pushAuthorization ?? PushAuthorizationService()
         self.widgetPushRegistration = widgetPushRegistration ?? WidgetPushRegistrationServiceFactory.makeDefault()
-        self.partnerAvatarSharing = partnerAvatarSharing ?? PartnerAvatarSharingServiceFactory.makeDefault()
+        self.partnerAvatarSharing = partnerAvatarSharing ?? PartnerAvatarSharingServiceFactory.shared
         self.featureDependencies = featureDependencies ?? RootFeatureDependencies()
         self.allowsSystemIntegrations = allowsSystemIntegrations
     }
@@ -130,7 +130,7 @@ struct RootView: View {
             .environment(allowsSystemIntegrations ? usageSharing : nil)
             .task {
                 locationViewModel.setLocalChangeSyncHandler {
-                    await viewModel.syncAfterLocalLocationChange()
+                    await viewModel.syncAfterLocalChange()
                 }
                 await viewModel.start(deferringSyncUntilLaunchCompletes: true)
             }
@@ -312,7 +312,7 @@ extension RootView {
     var widgetDrawingPresented: Binding<Bool> {
         Binding(
             get: {
-                viewModel.presentedDestination == .widgetDrawing
+                viewModel.isShowingWidgetDrawing
             },
             set: { isPresented in
                 if !isPresented {

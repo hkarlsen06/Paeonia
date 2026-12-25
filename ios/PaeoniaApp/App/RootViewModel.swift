@@ -68,7 +68,7 @@ final class RootViewModel {
     /// Set when Paeonia data deletion succeeded but Apple could not revoke the
     /// Sign in with Apple authorization automatically.
     var requiresManualAppleRevocation = false
-    private(set) var presentedDestination: RootPresentedDestination?
+    private(set) var isShowingWidgetDrawing = false
     /// The "Download my data" screen, opened by the notification that says the download is ready.
     var isShowingDataExport = false
     /// The selected paired tab. Owned here (rather than in the tab view) so that
@@ -243,7 +243,7 @@ final class RootViewModel {
     }
 
     func dismissPresentedDestination() {
-        presentedDestination = nil
+        isShowingWidgetDrawing = false
     }
 
     /// Selects the Us tab and presents the widget drawing destination as one
@@ -251,7 +251,7 @@ final class RootViewModel {
     /// rule in one place for every caller (direct tap and deferred deep link).
     private func presentWidgetDrawing() {
         selectedMainTab = .us
-        presentedDestination = .widgetDrawing
+        isShowingWidgetDrawing = true
     }
 
     /// Marks the pairing celebration intro as claimed so a SwiftUI view recreation

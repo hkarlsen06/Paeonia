@@ -68,8 +68,8 @@ struct MainTabActions {
 
 /// The tabs' long-lived view models. `MainTabView` keeps one in `@State`, and
 /// the models are built on first use. A SwiftUI view initializer runs on every
-/// parent update, so building them there would make and throw away four view
-/// models each time.
+/// parent update, so building them there would make and throw away all of them
+/// each time.
 final class MainTabModels {
     private let dependencies: RootFeatureDependencies
     private let siriContext: SiriAppContext
@@ -119,8 +119,7 @@ final class MainTabModels {
     let threadChatBridge = ThreadChatContext.ActionBridge()
     private var settingsModel: SettingsViewModel?
 
-    /// Built for the first signed-in user it is asked for, like the
-    /// `SettingsView` state that held it before.
+    /// Built for the first signed-in user it is asked for.
     func settings(userID: UUID?) -> SettingsViewModel {
         if let settingsModel {
             return settingsModel
