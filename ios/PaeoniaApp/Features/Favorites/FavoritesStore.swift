@@ -154,6 +154,8 @@ final class FavoritesStore {
     func setFavorite(_ favorited: Bool, target: FavoriteTarget) async {
         guard let userID = ownerUserID, isFavorite(target) != favorited else { return }
         let change = Change(favorited: favorited, createdAt: now())
+        // An earlier change can still wait to be sent, and stays when this one can't be saved.
+        let earlierChange = pendingChanges[target]
         savingChanges[target] = change
         pendingChanges[target] = change
         defer { savingChanges[target] = nil }
@@ -170,7 +172,7 @@ final class FavoritesStore {
                 )
             )
         } catch {
-            pendingChanges[target] = nil
+            pendingChanges[target] = earlierChange
             notice = .couldNotSave
             return
         }
