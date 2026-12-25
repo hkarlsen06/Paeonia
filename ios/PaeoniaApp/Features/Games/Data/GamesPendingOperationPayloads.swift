@@ -128,35 +128,21 @@ nonisolated struct DrawAndGuessPendingWork: Equatable, Sendable {
         ownerUserID: UUID
     ) async -> DrawAndGuessPendingWork? {
         var work = DrawAndGuessPendingWork()
-        let decoder = JSONDecoder()
-        /// The payloads of one kind that are still in flight, oldest first.
-        func read<Payload: Decodable>(
-            _ kind: SyncPendingOperationKind,
-            isMove: Bool = true
-        ) async throws -> [Payload] {
-            let operations = try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
-            if isMove, operations.contains(where: \.failedWhileOnline) {
-                work.lastSendFailedWhileOnline = true
-            }
-            if isMove, operations.contains(where: \.hasFailedAttempt) {
-                work.hasFailedMoveAttempt = true
-            }
-            return operations.compactMap { operation in
-                operation.requestData.flatMap { try? decoder.decode(Payload.self, from: $0) }
-            }
-        }
+        var queue = GamesQueueReader(store: store, ownerUserID: ownerUserID)
         do {
-            work.pick = try await read(.pickDrawWord).last
-            work.drawings = try await read(.submitGameDrawing)
-            work.guesses = try await read(.submitGameGuess)
-            work.giveUps = try await read(.giveUpGameRound)
-            work.reopens = try await read(.reopenGameDrawing)
-            work.resultsSeen = try await read(.markGameRoundResultSeen, isMove: false)
+            work.pick = try await queue.read(.pickDrawWord).last
+            work.drawings = try await queue.read(.submitGameDrawing)
+            work.guesses = try await queue.read(.submitGameGuess)
+            work.giveUps = try await queue.read(.giveUpGameRound)
+            work.reopens = try await queue.read(.reopenGameDrawing)
+            work.resultsSeen = try await queue.read(.markGameRoundResultSeen, isMove: false)
         } catch {
             // A failed read keeps the screen as it is. Treating it as an empty
             // queue would make a queued move look lost.
             return nil
         }
+        work.lastSendFailedWhileOnline = queue.lastSendFailedWhileOnline
+        work.hasFailedMoveAttempt = queue.hasFailedMoveAttempt
         return work
     }
 }

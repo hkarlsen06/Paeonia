@@ -40,37 +40,23 @@ nonisolated extension MindMeldPendingWork {
         ownerUserID: UUID
     ) async -> MindMeldPendingWork? {
         var work = MindMeldPendingWork()
-        let decoder = JSONDecoder()
-        /// The payloads of one kind that are still in flight, oldest first.
-        func read<Payload: Decodable>(
-            _ kind: SyncPendingOperationKind,
-            isMove: Bool = true
-        ) async throws -> [Payload] {
-            let operations = try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
-            if isMove, operations.contains(where: \.failedWhileOnline) {
-                work.lastSendFailedWhileOnline = true
-            }
-            if isMove, operations.contains(where: \.hasFailedAttempt) {
-                work.hasFailedMoveAttempt = true
-            }
-            return operations.compactMap { operation in
-                operation.requestData.flatMap { try? decoder.decode(Payload.self, from: $0) }
-            }
-        }
+        var queue = GamesQueueReader(store: store, ownerUserID: ownerUserID)
         do {
-            let locks: [MindMeldLockPayload] = try await read(.lockMindMeldWord)
+            let locks: [MindMeldLockPayload] = try await queue.read(.lockMindMeldWord)
             for lock in locks {
                 work.lockedWords[lock.roundID] = lock.word
             }
-            let counts: [MindMeldCountPayload] = try await read(.countMindMeldRound)
+            let counts: [MindMeldCountPayload] = try await queue.read(.countMindMeldRound)
             work.countedRounds = Set(counts.map(\.roundID))
-            let revealsSeen: [MindMeldRevealSeenPayload] = try await read(.markMindMeldRevealSeen, isMove: false)
+            let revealsSeen: [MindMeldRevealSeenPayload] = try await queue.read(.markMindMeldRevealSeen, isMove: false)
             work.seenReveals = Set(revealsSeen.map(\.roundID))
-            let endsSeen: [MindMeldEndSeenPayload] = try await read(.markMindMeldEndSeen, isMove: false)
+            let endsSeen: [MindMeldEndSeenPayload] = try await queue.read(.markMindMeldEndSeen, isMove: false)
             work.seenEnds = Set(endsSeen.map(\.gameID))
         } catch {
             return nil
         }
+        work.lastSendFailedWhileOnline = queue.lastSendFailedWhileOnline
+        work.hasFailedMoveAttempt = queue.hasFailedMoveAttempt
         return work
     }
 }

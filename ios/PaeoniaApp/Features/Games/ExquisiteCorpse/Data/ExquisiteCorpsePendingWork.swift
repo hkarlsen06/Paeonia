@@ -125,31 +125,17 @@ nonisolated struct ExquisiteCorpsePendingWork: Equatable, Sendable {
         ownerUserID: UUID
     ) async -> ExquisiteCorpsePendingWork? {
         var work = ExquisiteCorpsePendingWork()
-        let decoder = JSONDecoder()
-        /// The payloads of one kind that are still in flight, oldest first.
-        func read<Payload: Decodable>(
-            _ kind: SyncPendingOperationKind,
-            isMove: Bool = true
-        ) async throws -> [Payload] {
-            let operations = try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
-            if isMove, operations.contains(where: \.failedWhileOnline) {
-                work.lastSendFailedWhileOnline = true
-            }
-            if isMove, operations.contains(where: \.hasFailedAttempt) {
-                work.hasFailedMoveAttempt = true
-            }
-            return operations.compactMap { operation in
-                operation.requestData.flatMap { try? decoder.decode(Payload.self, from: $0) }
-            }
-        }
+        var queue = GamesQueueReader(store: store, ownerUserID: ownerUserID)
         do {
-            work.parts = try await read(.exquisiteCorpseSubmitPart)
-            work.revealsSeen = try await read(.exquisiteCorpseRevealSeen, isMove: false)
+            work.parts = try await queue.read(.exquisiteCorpseSubmitPart)
+            work.revealsSeen = try await queue.read(.exquisiteCorpseRevealSeen, isMove: false)
         } catch {
             // A failed read keeps the screen as it is. Treating it as an empty
             // queue would make a queued move look lost.
             return nil
         }
+        work.lastSendFailedWhileOnline = queue.lastSendFailedWhileOnline
+        work.hasFailedMoveAttempt = queue.hasFailedMoveAttempt
         return work
     }
 }

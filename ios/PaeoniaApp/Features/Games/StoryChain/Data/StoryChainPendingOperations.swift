@@ -21,32 +21,18 @@ nonisolated extension StoryChainPendingWork {
         ownerUserID: UUID
     ) async -> StoryChainPendingWork? {
         var work = StoryChainPendingWork()
-        let decoder = JSONDecoder()
-        /// The payloads of one kind that are still in flight, oldest first.
-        func read<Payload: Decodable>(
-            _ kind: SyncPendingOperationKind,
-            isMove: Bool = true
-        ) async throws -> [Payload] {
-            let operations = try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
-            if isMove, operations.contains(where: \.failedWhileOnline) {
-                work.lastSendFailedWhileOnline = true
-            }
-            if isMove, operations.contains(where: \.hasFailedAttempt) {
-                work.hasFailedMoveAttempt = true
-            }
-            return operations.compactMap { operation in
-                operation.requestData.flatMap { try? decoder.decode(Payload.self, from: $0) }
-            }
-        }
+        var queue = GamesQueueReader(store: store, ownerUserID: ownerUserID)
         do {
-            work.starts = try await read(.storyChainStartStory)
-            work.lines = try await read(.storyChainAddLine)
-            work.names = try await read(.storyChainNameStory)
-            let seen: [StoryChainSeenPayload] = try await read(.storyChainMarkSeen, isMove: false)
+            work.starts = try await queue.read(.storyChainStartStory)
+            work.lines = try await queue.read(.storyChainAddLine)
+            work.names = try await queue.read(.storyChainNameStory)
+            let seen: [StoryChainSeenPayload] = try await queue.read(.storyChainMarkSeen, isMove: false)
             work.seenStoryIDs = Set(seen.map(\.storyID))
         } catch {
             return nil
         }
+        work.lastSendFailedWhileOnline = queue.lastSendFailedWhileOnline
+        work.hasFailedMoveAttempt = queue.hasFailedMoveAttempt
         return work
     }
 }

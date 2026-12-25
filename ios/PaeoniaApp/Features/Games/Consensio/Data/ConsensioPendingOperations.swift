@@ -54,30 +54,20 @@ nonisolated extension ConsensioPendingWork {
         ownerUserID: UUID
     ) async -> ConsensioPendingWork? {
         var work = ConsensioPendingWork()
-        let decoder = JSONDecoder()
-        func read<Payload: Decodable>(_ kind: SyncPendingOperationKind, isMove: Bool = true) async throws -> [Payload] {
-            let operations = try await store.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
-            if isMove, operations.contains(where: \.failedWhileOnline) {
-                work.lastSendFailedWhileOnline = true
-            }
-            if isMove, operations.contains(where: \.hasFailedAttempt) {
-                work.hasFailedMoveAttempt = true
-            }
-            return operations.compactMap { operation in
-                operation.requestData.flatMap { try? decoder.decode(Payload.self, from: $0) }
-            }
-        }
+        var queue = GamesQueueReader(store: store, ownerUserID: ownerUserID)
         do {
-            work.placements = try await read(.placeConsensioSpot)
-            let guesses: [ConsensioGuessPayload] = try await read(.guessConsensioSpot)
+            work.placements = try await queue.read(.placeConsensioSpot)
+            let guesses: [ConsensioGuessPayload] = try await queue.read(.guessConsensioSpot)
             for guess in guesses {
                 work.guesses[guess.roundID] = guess.guess
             }
-            let seen: [ConsensioRevealSeenPayload] = try await read(.markConsensioRevealSeen, isMove: false)
+            let seen: [ConsensioRevealSeenPayload] = try await queue.read(.markConsensioRevealSeen, isMove: false)
             work.seenReveals = Set(seen.map(\.roundID))
         } catch {
             return nil
         }
+        work.lastSendFailedWhileOnline = queue.lastSendFailedWhileOnline
+        work.hasFailedMoveAttempt = queue.hasFailedMoveAttempt
         return work
     }
 }
