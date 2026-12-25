@@ -5,11 +5,6 @@ import WidgetKit
 struct YourMoveLockScreenView: View {
     let entry: LockScreenEntry
 
-    /// Opens the waiting game. With no known game, the widget opens the app.
-    private var url: URL? {
-        LockScreenURL.game(path: entry.snapshot.flatMap { LockScreenYourMove($0.games).gamePath })
-    }
-
     var body: some View {
         if let games = entry.snapshot?.games {
             let move = LockScreenYourMove(games)
@@ -43,7 +38,7 @@ struct YourMoveLockScreenView: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(accessibilityLabel(for: move)))
-            .widgetURL(url)
+            .widgetURL(LockScreenURL.game(path: move.gamePath))
         } else {
             LockScreenUnavailableView(symbol: "die.face.5", title: .widgetLockScreenYourMoveName)
         }

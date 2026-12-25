@@ -103,7 +103,6 @@ enum PaeoniaWidgetStore {
 private struct PaeoniaWidgetCurrentPayload: Decodable {
     let schemaVersion: Int
     let createdAt: Date?
-    let renderedAt: Date?
     let rendererVersion: Int
     let privacyMode: PaeoniaWidgetPrivacyMode
     let isRedacted: Bool

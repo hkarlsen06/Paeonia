@@ -10,7 +10,7 @@ extension Notification.Name {
 
 /// Calls Convex functions over the HTTP API (`/api/query`, `/api/mutation`, `/api/action`).
 ///
-/// Arguments and results use the same JSON conventions the Supabase RPCs used:
+/// Arguments and results share one JSON format:
 /// snake_case keys come from each type's `CodingKeys`, and dates are ISO-8601
 /// strings with fractional seconds. Reads are queries, writes are mutations, and
 /// the few StoreKit calls are actions.
