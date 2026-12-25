@@ -106,6 +106,9 @@ nonisolated struct PaeoniaStoreKitUploadRequest: Encodable, Equatable {
     let productId: String
     let environment: String
     let priceDisplay: String?
+    /// Only for a purchase without an account token. It shows the server that this is the phone Apple
+    /// signed the transaction for.
+    let deviceVerificationId: String?
 }
 
 nonisolated struct PaeoniaStoreKitUploadResponse: Decodable, Equatable {

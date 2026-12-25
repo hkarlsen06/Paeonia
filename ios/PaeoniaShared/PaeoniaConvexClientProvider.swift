@@ -25,6 +25,10 @@ package nonisolated final class PaeoniaConvexClientProvider: Sendable {
         }
     }
 
+    package init(client: PaeoniaConvexClient) {
+        clientResult = .success(client)
+    }
+
     package func client() throws -> PaeoniaConvexClient {
         try clientResult.get()
     }

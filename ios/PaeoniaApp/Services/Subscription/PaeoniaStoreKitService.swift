@@ -117,7 +117,9 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
     /// Asks the App Store for this Apple ID's subscriptions and sends each one to
     /// the server. A subscription bought with another Paeonia account is sent too,
-    /// because the server moves it here when that account was deleted. Returns
+    /// because the server moves it here when that account was deleted. One bought
+    /// outside the app, such as an offer code redeemed in the App Store, names no
+    /// Paeonia account, and the first account that sends it keeps it. Returns
     /// `false` when there is nothing to restore. Throws
     /// `.purchaseLinkedToAnotherAccount` when the only subscription belongs to a
     /// different Paeonia account, and `.cancelled` when the user closes the App
@@ -143,7 +145,8 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
                 continue
             }
 
-            guard transaction.appAccountToken != nil else {
+            let deviceVerificationID = Self.deviceVerificationID(toClaim: transaction)
+            guard transaction.appAccountToken != nil || deviceVerificationID != nil else {
                 continue
             }
 
@@ -152,7 +155,8 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
                 try await confirm(
                     transaction: transaction,
                     jwsRepresentation: result.jwsRepresentation,
-                    priceDisplay: displayPrice
+                    priceDisplay: displayPrice,
+                    deviceVerificationID: deviceVerificationID
                 )
             } catch PaeoniaPurchaseError.purchaseLinkedToAnotherAccount where transaction.appAccountToken != token {
                 foundAnotherAccountsPurchase = true
@@ -306,6 +310,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
         do {
             let token = try await configuredAppAccountToken()
+            // One that names no account must not go to whoever happens to be signed in when it arrives.
             guard transaction.appAccountToken == token else {
                 return
             }
@@ -385,6 +390,13 @@ extension PaeoniaStoreKitService {
         return token
     }
 
+    /// The id that shows the server that a purchase naming no account was signed for this phone. Nil
+    /// for one that names an account, and for one that someone else shares with this person.
+    private static func deviceVerificationID(toClaim transaction: Transaction) -> UUID? {
+        guard transaction.appAccountToken == nil, transaction.ownershipType == .purchased else { return nil }
+        return AppStore.deviceVerificationID
+    }
+
     private func productDisplayPrice(for productID: String) -> String? {
         products.first { $0.id == productID }?.displayPrice
     }
@@ -392,7 +404,8 @@ extension PaeoniaStoreKitService {
     private func confirm(
         transaction: Transaction,
         jwsRepresentation: String,
-        priceDisplay: String?
+        priceDisplay: String?,
+        deviceVerificationID: UUID? = nil
     ) async throws {
         do {
             let client = try clientProvider.client()
@@ -402,7 +415,8 @@ extension PaeoniaStoreKitService {
                 originalTransactionId: String(transaction.originalID),
                 productId: transaction.productID,
                 environment: environmentName(for: transaction),
-                priceDisplay: priceDisplay
+                priceDisplay: priceDisplay,
+                deviceVerificationId: deviceVerificationID?.uuidString
             )
 
             let _: PaeoniaStoreKitUploadResponse = try await client.action(
