@@ -6,9 +6,6 @@ import { SEALED_TEXT_BYTES } from "./lib/drawAndGuess";
 import { op, setMediaEnv } from "./media.testing";
 import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
 import type { TestUser } from "./test.setup";
-import { WORD_CATALOGS } from "./lib/gameWords";
-import appEnglish from "../../ios/PaeoniaApp/Features/Games/DrawAndGuess/Words/draw-and-guess-words-en.json";
-import appNorwegian from "../../ios/PaeoniaApp/Features/Games/DrawAndGuess/Words/draw-and-guess-words-nb.json";
 
 beforeEach(() => {
   setMediaEnv();
@@ -204,9 +201,4 @@ test("a drawer sends a protected drawing, and the finished round projects sealed
     .toMatchObject({ word: null, sealed_word: args.p_sealed_word });
   expect(await storedRows(pair)).not.toContain(marker);
   await t.finishAllScheduledFunctions(vi.runAllTimers);
-});
-
-test("the app's bundled word lists are the server's, because the drawer's phone now picks the words", () => {
-  expect(appEnglish).toEqual(WORD_CATALOGS.en);
-  expect(appNorwegian).toEqual(WORD_CATALOGS.nb);
 });

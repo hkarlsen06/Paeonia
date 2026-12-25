@@ -37,7 +37,7 @@ package nonisolated struct DrawAndGuessWordHistory: Codable, Equatable, Sendable
 }
 
 /// The three choices of a turn, picked on the drawer's phone from the bundled catalog
-/// (`PaeoniaApp/Features/Games/DrawAndGuess/Words`, a copy of `backend/games/words`).
+/// (`PaeoniaApp/Features/Games/DrawAndGuess/Words`).
 nonisolated enum DrawGuessWords {
     struct Entry: Decodable, Sendable {
         package let id: String

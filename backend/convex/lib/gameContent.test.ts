@@ -1,14 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { TOPIC_CATALOGS } from "./consensio";
 import { EXQUISITE_CORPSE_IDEAS } from "./exquisiteCorpseIdeas";
-import { WORD_CATALOGS } from "./gameWords";
+import enWords from "../../../ios/PaeoniaApp/Features/Games/DrawAndGuess/Words/draw-and-guess-words-en.json";
+import nbWords from "../../../ios/PaeoniaApp/Features/Games/DrawAndGuess/Words/draw-and-guess-words-nb.json";
 import { STORY_OPENINGS, STORY_WORDS } from "./storyChain";
 
 /** Words that must never reach a player. Add a word here when a native speaker finds one in a list. */
 const DENIED_WORDS = ["pakkis"];
 
 const LISTS: Record<string, unknown> = {
-  "Draw & Guess words": WORD_CATALOGS,
+  "Draw & Guess words": { en: enWords, nb: nbWords },
   "Consensio topics": TOPIC_CATALOGS,
   "Story Chain openings": STORY_OPENINGS,
   "Story Chain dare words": STORY_WORDS,

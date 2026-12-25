@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { WORD_CATALOGS, WORD_DIFFICULTIES, type GameLanguage } from "./gameWords";
+import enWords from "../../../ios/PaeoniaApp/Features/Games/DrawAndGuess/Words/draw-and-guess-words-en.json";
+import nbWords from "../../../ios/PaeoniaApp/Features/Games/DrawAndGuess/Words/draw-and-guess-words-nb.json";
+import type { GameLanguage } from "./gameWords";
+
+/** The app's lists, which the phones pick from. */
+const WORD_CATALOGS = { en: enWords, nb: nbWords };
 
 const ALPHABETS: Record<GameLanguage, RegExp> = { en: /^[a-z]+$/, nb: /^[a-zæøå]+$/ };
 
@@ -22,7 +27,7 @@ describe.each(["en", "nb"] as const)("word list %s", (language) => {
         parts.some((part) => !ALPHABETS[language].test(part)) ||
         [...letters].length < 3 ||
         [...letters].length > 14 ||
-        !WORD_DIFFICULTIES.includes(word.difficulty)
+        !["easy", "medium", "hard"].includes(word.difficulty)
       );
     });
     expect(bad).toEqual([]);
