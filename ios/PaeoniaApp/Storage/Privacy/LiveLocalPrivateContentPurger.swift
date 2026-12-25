@@ -401,7 +401,6 @@ extension LiveLocalPrivateContentPurger {
     }
 
     nonisolated static func removeTemporaryVoiceFiles(in temporaryDirectory: URL) {
-        let prefixes = ["daily-voice-", "daily-voice-play-"]
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: temporaryDirectory,
             includingPropertiesForKeys: nil
@@ -409,7 +408,7 @@ extension LiveLocalPrivateContentPurger {
             return
         }
 
-        for url in urls where prefixes.contains(where: url.lastPathComponent.hasPrefix) {
+        for url in urls where url.lastPathComponent.hasPrefix("daily-voice-") {
             try? FileManager.default.removeItem(at: url)
         }
     }
