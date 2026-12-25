@@ -93,7 +93,7 @@ struct LookBackViewModelTests {
         let cache = MemoryLookBackCache()
         let model = LookBackViewModel(service: service, cache: cache)
         let read = Task { await model.configure(userID: LookBackIDs.user, coupleID: nil) }
-        await lookBackWaitUntil { service.startedCount == 1 }
+        #expect(await waitUntil { service.startedCount == 1 })
         cache.clearAll()
         service.finish(read: 0, with: lookBackResponse(lookBackMemoryItem()))
         await read.value
@@ -106,7 +106,7 @@ struct LookBackViewModelTests {
         let cache = MemoryLookBackCache()
         let model = LookBackViewModel(service: service, cache: cache)
         let read = Task { await model.configure(userID: LookBackIDs.user, coupleID: nil) }
-        await lookBackWaitUntil { service.startedCount == 1 }
+        #expect(await waitUntil { service.startedCount == 1 })
         read.cancel()
         service.finish(read: 0, with: lookBackResponse(lookBackMemoryItem()))
         await read.value
@@ -118,9 +118,9 @@ struct LookBackViewModelTests {
         let service = GatedLookBackService()
         let model = LookBackViewModel(service: service, cache: MemoryLookBackCache())
         let older = Task { await model.configure(userID: LookBackIDs.user, coupleID: nil) }
-        await lookBackWaitUntil { service.startedCount == 1 }
+        #expect(await waitUntil { service.startedCount == 1 })
         let newer = Task { await model.refresh() }
-        await lookBackWaitUntil { service.startedCount == 2 }
+        #expect(await waitUntil { service.startedCount == 2 })
         service.finish(read: 1, with: lookBackResponse(lookBackMemoryItem(title: "New")))
         await newer.value
         service.finish(read: 0, with: lookBackResponse(lookBackMemoryItem(title: "Old")))
@@ -137,7 +137,7 @@ struct LookBackViewModelTests {
         // Let the observer subscribe before the change is posted.
         try? await Task.sleep(for: .milliseconds(50))
         LocalStoreChanges.post(.memories, ownerUserID: LookBackIDs.user)
-        await lookBackWaitUntil { model.item == nil }
+        #expect(await waitUntil { model.item == nil })
         observing.cancel()
         #expect(model.item == nil)
         #expect(setup.cache.load(ownerUserID: LookBackIDs.user, coupleID: nil)?.item == nil)

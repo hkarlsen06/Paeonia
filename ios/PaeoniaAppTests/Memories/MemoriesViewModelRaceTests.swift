@@ -3,8 +3,8 @@ import Testing
 import UIKit
 @testable import PaeoniaApp
 
-/// Saves that overlap, retries after a failed upload, slow reads, and the partner
-/// changing or deleting a memory while this person works on it.
+/// Saves that overlap, slow reads, and the partner changing or deleting a memory
+/// while this person works on it.
 @MainActor
 struct MemoriesViewModelRaceTests {
     @Test func aSecondSaveWhileTheFirstIsSavingIsRefused() async throws {
@@ -161,17 +161,12 @@ struct MemoriesViewModelRaceTests {
     }
 
     private func visitMemoryRow(memoryID: UUID, coupleID: UUID, by owner: UUID, visitID: UUID) -> MemoryRemoteRow {
-        let at = Date(timeIntervalSince1970: 50)
-        return MemoryRemoteRow(
-            memoryID: memoryID, coupleID: coupleID, title: "Trip", memoryDate: "2026-07-01", place: nil,
-            createdByUserID: owner, lastEditedByUserID: owner, revision: 1, moderationStatus: .visible,
-            deletedAt: nil, createdAt: at, updatedAt: at, syncUpdatedAt: at,
-            ownNoteID: nil, ownNoteBody: nil, ownNoteRevision: nil, ownNoteUpdatedAt: nil, ownNoteDeletedAt: nil,
-            ownNoteModerationStatus: nil, partnerNoteID: nil, partnerNoteUserID: nil, partnerNoteBody: nil,
-            partnerNoteRevision: nil, partnerNoteUpdatedAt: nil, partnerNoteDeletedAt: nil,
-            partnerNoteModerationStatus: nil, memoryMediaIDs: [], mediaAssetIDs: [], memoryMediaStates: [],
-            threadID: nil, visitID: visitID
+        var row = MemoryRemoteRow.fixture(
+            ownerUserID: owner, memoryID: memoryID, coupleID: coupleID, title: "Trip", memoryDate: "2026-07-01",
+            syncUpdatedAt: Date(timeIntervalSince1970: 50)
         )
+        row.visitID = visitID
+        return row
     }
 
     @Test func deletingAMemoryThePartnerAlreadyDeletedIsQuiet() async throws {
@@ -238,19 +233,11 @@ struct MemoriesViewModelRaceTests {
 
     // MARK: - Environment
 
-    private func makeEnvironment(
-        imageProvider: (any MemoryMediaImageProviding)? = nil,
-        photoSaver: any PhotoLibrarySaving = MemoryTestPhotoSaver(result: .saved),
-        draftStore: (any MemoryDraftStoring)? = nil
-    ) -> MemoriesTestEnvironment {
-        makeMemoriesTestEnvironment(
-            imageProvider: imageProvider,
-            photoSaver: photoSaver,
-            draftStore: draftStore
-        )
+    private func makeEnvironment() -> MemoriesTestEnvironment {
+        makeMemoriesTestEnvironment(imageProvider: nil, photoSaver: MemoryTestPhotoSaver(), draftStore: nil)
     }
 
-    private func makeImageData(color: UIColor = .systemPink) -> Data {
-        makeMemoryTestImageData(color: color)
+    private func makeImageData() -> Data {
+        makeMemoryTestImageData(color: .systemPink)
     }
 }

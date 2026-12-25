@@ -49,15 +49,6 @@ func makeMemoryTestImageData(color: UIColor) -> Data {
 }
 
 @MainActor
-func waitForMemoryTestCondition(_ condition: @MainActor () -> Bool, timeout: Duration = .seconds(1)) async {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while ContinuousClock.now < deadline {
-        if condition() { return }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-}
-
-@MainActor
 final class MemoryTestOperationProvider: SyncClientOperationProviding {
     private var sequence: Int64 = 0
     private let clientID = UUID()
@@ -86,17 +77,13 @@ actor MemoryTestMediaUploader {
         let mimeType: String
     }
 
-    private let shouldFail: Bool
     /// 1-based upload calls that fail.
     private let failingCalls: Set<Int>
-    private let delay: Duration?
     private(set) var uploadCount = 0
     private(set) var calls: [Call] = []
 
-    init(shouldFail: Bool = false, failingCalls: Set<Int> = [], delay: Duration? = nil) {
-        self.shouldFail = shouldFail
+    init(failingCalls: Set<Int> = []) {
         self.failingCalls = failingCalls
-        self.delay = delay
     }
 
     func uploadMedia(
@@ -105,16 +92,13 @@ actor MemoryTestMediaUploader {
         coupleID: UUID,
         reserveOperation: SyncClientOperation,
         finalizeOperation: SyncClientOperation
-    ) async throws -> MemoryMediaUploadResult {
+    ) throws -> MemoryMediaUploadResult {
         uploadCount += 1
         let call = uploadCount
         calls.append(Call(
             mediaAssetID: media.mediaAssetID, reserveOperationID: reserveOperation.id, mimeType: media.mimeType
         ))
-        if let delay {
-            try await Task.sleep(for: delay)
-        }
-        if shouldFail || failingCalls.contains(call) {
+        if failingCalls.contains(call) {
             throw MediaUploadError.finalizeFailed
         }
         return MemoryMediaUploadResult(memoryMediaID: memoryMediaID, mediaAssetID: media.mediaAssetID ?? UUID())
@@ -124,22 +108,16 @@ actor MemoryTestMediaUploader {
 extension MemoryTestMediaUploader: MemoryMediaUploading {}
 
 nonisolated final class MemoryTestPhotoSaver: PhotoLibrarySaving, @unchecked Sendable {
-    var result: PhotoLibrarySaveResult
-
-    init(result: PhotoLibrarySaveResult) {
-        self.result = result
-    }
-
     func saveImage(_ data: Data) -> PhotoLibrarySaveResult {
-        result
+        .saved
     }
 
     func saveVideo(fileURL: URL) -> PhotoLibrarySaveResult {
-        result
+        .saved
     }
 
     func saveLivePhoto(_ data: Data, clipURL: URL) -> PhotoLibrarySaveResult {
-        result
+        .saved
     }
 }
 

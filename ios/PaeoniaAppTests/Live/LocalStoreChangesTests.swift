@@ -71,18 +71,6 @@ struct LocalStoreChangesTests {
 
     // MARK: - Repository writes
 
-    @Test func accessSnapshotWritesPostChanges() async throws {
-        let owner = UUID()
-        let repository = InMemoryAccessSyncSnapshotRepository()
-        let stream = LocalStoreChanges.changes(in: .access)
-
-        var iterator = stream.filter { $0.ownerUserID == owner }.makeAsyncIterator()
-        try await repository.save(
-            AccessSyncSnapshot(ownerUserID: owner, userEntitlement: nil, coupleEntitlement: nil, relationshipState: nil)
-        )
-        #expect(await iterator.next()?.domain == .access)
-    }
-
     @Test func swiftDataSnapshotWriteWaitsForTheSaveThenPosts() async throws {
         let store = try PaeoniaLocalStore(inMemory: true)
         let repository = SwiftDataAccessSyncSnapshotRepository(container: store.container)

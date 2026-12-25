@@ -4,7 +4,6 @@ import Testing
 
 @MainActor
 struct LocationMapViewModelSharingTests {
-    @MainActor
     @Test
     func deniedPermissionDoesNotEnableSharingOrQueueOperation() async throws {
         let ownerUserID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
@@ -15,7 +14,7 @@ struct LocationMapViewModelSharingTests {
             visibilityStore: visibilityStore,
             ownLocationStore: InMemoryOwnLocationSnapshotRepository(),
             pendingOperationStore: pendingStore,
-            operationProvider: FixedOperationProvider(),
+            operationProvider: UniqueOperationProvider(),
             locationCapture: StubLocationCapture(error: ForegroundLocationCaptureError.authorizationDenied)
         )
         await viewModel.configure(identity: LocationIdentity(currentUserID: ownerUserID, coupleID: coupleID))
@@ -33,7 +32,6 @@ struct LocationMapViewModelSharingTests {
         #expect(readyOperations.isEmpty)
     }
 
-    @MainActor
     @Test
     func turningSharingOffCancelsQueuedLocationUploads() async throws {
         let ownerUserID = locationTestUUID("11111111-1111-1111-1111-111111111111")
@@ -138,7 +136,7 @@ struct LocationMapViewModelSharingTests {
     func repeatedShareTapDoesNotStartCompetingLocationRequests() async throws {
         let ownerUserID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
         let coupleID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
-        let locationCapture = SuspendedLocationCapture()
+        let locationCapture = ControlledLocationCapture(authorizationState: .authorized)
         let viewModel = LocationMapViewModel(
             visibilityStore: InMemoryLocationVisibilityRepository(),
             ownLocationStore: InMemoryOwnLocationSnapshotRepository(),
@@ -157,17 +155,14 @@ struct LocationMapViewModelSharingTests {
         #expect(locationCapture.requestCount == 1)
 
         locationCapture.finish(
-            with: LocationPoint(
-                latitude: 59.91,
-                longitude: 10.75,
-                capturedAt: Date(timeIntervalSince1970: 100)
+            with: .success(
+                LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: Date(timeIntervalSince1970: 100))
             )
         )
         await firstRequest.value
         #expect(viewModel.notice == nil)
     }
 
-    @MainActor
     @Test
     func foregroundRefreshIsThrottledButManualRefreshAlwaysWrites() async throws {
         let ownerUserID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
@@ -219,7 +214,7 @@ struct LocationMapViewModelSharingTests {
             visibilityState: .disabled, viewerSharingEnabled: false, partnerSharingEnabled: true,
             partnerLocation: nil, partnerLocationIsStale: false, updatedAt: Date(), refreshedAt: Date()
         ))
-        let locationCapture = SuspendedLocationCapture()
+        let locationCapture = ControlledLocationCapture(authorizationState: .authorized)
         let viewModel = LocationMapViewModel(
             visibilityStore: visibilityStore,
             ownLocationStore: InMemoryOwnLocationSnapshotRepository(),
@@ -236,7 +231,9 @@ struct LocationMapViewModelSharingTests {
         let recording = Task { await shown.record(viewModel) }
         let sharing = Task { await viewModel.setSharingEnabled(true) }
         await locationCapture.waitUntilRequested()
-        locationCapture.finish(with: LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: Date()))
+        locationCapture.finish(
+            with: .success(LocationPoint(latitude: 59.91, longitude: 10.75, capturedAt: Date()))
+        )
         await sharing.value
         for _ in 0..<100 { await Task.yield() }
         recording.cancel()

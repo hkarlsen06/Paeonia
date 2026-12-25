@@ -536,8 +536,6 @@ actor ScriptedMemoryGateway: MemoryGateway {
     private(set) var hides: [HideMemoryOperationPayload] = []
     private(set) var attaches: [AttachMemoryMediaOperationPayload] = []
     private(set) var creates: [CreateMemoryOperationPayload] = []
-    /// The id `createMemory` answers with, when the server added the new memory to another one.
-    private let joinedMemoryID: UUID?
 
     init(
         rows: [MemoryRemoteRow],
@@ -546,11 +544,9 @@ actor ScriptedMemoryGateway: MemoryGateway {
         hideFailures: [PaeoniaConvexError] = [],
         noteFailures: [PaeoniaConvexError] = [],
         removeFailures: [PaeoniaConvexError] = [],
-        placeFailures: [PaeoniaConvexError] = [],
-        joinedMemoryID: UUID? = nil
+        placeFailures: [PaeoniaConvexError] = []
     ) {
         self.rows = rows
-        self.joinedMemoryID = joinedMemoryID
         self.createFailures = createFailures
         self.updateFailures = updateFailures
         self.hideFailures = hideFailures
@@ -567,7 +563,7 @@ actor ScriptedMemoryGateway: MemoryGateway {
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {
         creates.append(payload)
         if !createFailures.isEmpty { throw createFailures.removeFirst() }
-        return joinedMemoryID ?? payload.memoryID
+        return payload.memoryID
     }
 
     func updateMemory(

@@ -97,22 +97,6 @@ actor IdentitySwitchVisibilityStore: LocationVisibilitySnapshotPersisting {
 }
 
 @MainActor
-final class FixedOperationProvider: SyncClientOperationProviding {
-    private var sequence: Int64 = 0
-    private let clientID = locationTestUUID("99999999-9999-9999-9999-999999999999")
-
-    func makeOperation() -> SyncClientOperation {
-        sequence += 1
-        return SyncClientOperation(
-            id: locationTestUUID("88888888-8888-8888-8888-888888888888"),
-            clientID: clientID,
-            clientSequence: sequence,
-            localCreatedAt: Date(timeIntervalSince1970: TimeInterval(sequence))
-        )
-    }
-}
-
-@MainActor
 final class UniqueOperationProvider: SyncClientOperationProviding {
     private var sequence: Int64 = 0
     private let clientID = locationTestUUID("99999999-9999-9999-9999-999999999999")
@@ -137,15 +121,6 @@ func queuedLocationWriteIDs(
         .map(\.operation.id)
 }
 
-func locationWriteCount(
-    _ store: InMemoryPendingSyncOperationRepository,
-    ownerUserID: UUID
-) async throws -> Int {
-    try await store.readyOperations(ownerUserID: ownerUserID, limit: 100, now: Date())
-        .filter { $0.operationKind == .updateLatestPartnerLocation }
-        .count
-}
-
 @MainActor
 final class StubLocationCapture: ForegroundLocationCapturing {
     private let location: LocationPoint?
@@ -166,31 +141,6 @@ final class StubLocationCapture: ForegroundLocationCapturing {
             return location
         }
         throw error ?? ForegroundLocationCaptureError.unavailable
-    }
-}
-
-@MainActor
-final class SuspendedLocationCapture: ForegroundLocationCapturing {
-    let authorizationState: ForegroundLocationAuthorizationState = .authorized
-    private var continuation: CheckedContinuation<LocationPoint, Never>?
-    private(set) var requestCount = 0
-
-    func captureCurrentLocation() async throws -> LocationPoint {
-        requestCount += 1
-        return await withCheckedContinuation { continuation in
-            self.continuation = continuation
-        }
-    }
-
-    func waitUntilRequested() async {
-        while continuation == nil {
-            await Task.yield()
-        }
-    }
-
-    func finish(with location: LocationPoint) {
-        continuation?.resume(returning: location)
-        continuation = nil
     }
 }
 
@@ -281,8 +231,7 @@ func visibilitySnapshot(
     ownerUserID: UUID = locationTestUUID("11111111-1111-1111-1111-111111111111"),
     coupleID: UUID = locationTestUUID("22222222-2222-2222-2222-222222222222"),
     visibilityState: PartnerLocationVisibilityState,
-    partnerLocationIsStale: Bool,
-    partnerLocationCapturedAt: Date = Date(timeIntervalSince1970: 200)
+    partnerLocationIsStale: Bool
 ) throws -> LocationVisibilitySnapshot {
     LocationVisibilitySnapshot(
         ownerUserID: ownerUserID,
@@ -296,7 +245,7 @@ func visibilitySnapshot(
             latitude: 69.96,
             longitude: 23.27,
             accuracyMeters: 20,
-            capturedAt: partnerLocationCapturedAt,
+            capturedAt: Date(timeIntervalSince1970: 200),
             updatedAt: Date(timeIntervalSince1970: 201)
         ),
         partnerLocationIsStale: partnerLocationIsStale,

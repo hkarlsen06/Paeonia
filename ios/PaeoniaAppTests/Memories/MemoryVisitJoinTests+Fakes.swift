@@ -53,9 +53,9 @@ actor VisitJoinServer: MemoryGateway {
         notes[me] = (body, 1)
     }
 
-    func useEncryptedJoin(place: MemoryPlace? = nil) {
+    func useEncryptedJoin() {
         encryptedJoin = true
-        self.place = place
+        place = nil
     }
 
     /// Runs `hook` inside the next read of the memories, before the read answers.

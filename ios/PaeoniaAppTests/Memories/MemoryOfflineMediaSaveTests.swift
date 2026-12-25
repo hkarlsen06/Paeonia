@@ -128,7 +128,7 @@ struct MemoryOfflineMediaSaveTests {
 
     private func makeEnvironment() -> MemoriesTestEnvironment {
         makeMemoriesTestEnvironment(
-            imageProvider: nil, photoSaver: MemoryTestPhotoSaver(result: .saved), draftStore: nil
+            imageProvider: nil, photoSaver: MemoryTestPhotoSaver(), draftStore: nil
         )
     }
 

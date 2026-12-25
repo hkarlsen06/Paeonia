@@ -42,7 +42,7 @@ struct MemoriesViewModelTests {
             title: "Trip",
             date: "2026-06-30",
             note: "First",
-            newMedia: MemoryDraftMedia.photos([makeImageData()]),
+            newMedia: MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)]),
             removedMedia: [],
             place: record.snapshot.place
         ))
@@ -175,7 +175,9 @@ struct MemoriesViewModelTests {
         let store = makeIsolatedMemoryDraftStore()
         let env = makeEnvironment(draftStore: store)
         await env.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)
-        env.viewModel.updateDraft(MemoryDraft(title: "Trip", media: MemoryDraftMedia.photos([makeImageData()])))
+        env.viewModel.updateDraft(MemoryDraft(
+            title: "Trip", media: MemoryDraftMedia.photos([makeMemoryTestImageData(color: .systemPink)])
+        ))
 
         let saved = await env.viewModel.createMemory(
             title: "Trip",
@@ -203,7 +205,7 @@ struct MemoriesViewModelTests {
         #expect(try store.draft(for: env.userID)?.title == "Trip")
 
         var withPhoto = env.viewModel.draft
-        withPhoto.media = [MemoryDraftMedia(content: .photo(makeImageData()))]
+        withPhoto.media = [MemoryDraftMedia(content: .photo(makeMemoryTestImageData(color: .systemPink)))]
         env.viewModel.updateDraft(withPhoto)
         #expect(try store.draft(for: env.userID)?.media.count == 1)
     }
@@ -225,16 +227,8 @@ struct MemoriesViewModelTests {
     private func makeEnvironment(draftStore: (any MemoryDraftStoring)? = nil) -> MemoriesTestEnvironment {
         makeMemoriesTestEnvironment(
             imageProvider: nil,
-            photoSaver: MemoryTestPhotoSaver(result: .saved),
+            photoSaver: MemoryTestPhotoSaver(),
             draftStore: draftStore
         )
-    }
-
-    private func makeImageData(color: UIColor = .systemPink) -> Data {
-        makeMemoryTestImageData(color: color)
-    }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async {
-        await waitForMemoryTestCondition(condition)
     }
 }

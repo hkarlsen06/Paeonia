@@ -85,7 +85,7 @@ extension MemoryDataLayerTests {
     ) async throws {
         try await fixture.repository.saveRemote(
             [
-                remoteRow(
+                .fixture(
                     ownerUserID: fixture.ownerUserID,
                     memoryID: fixture.memoryID,
                     coupleID: fixture.coupleID,
@@ -169,48 +169,6 @@ extension MemoryDataLayerTests {
             clientID: try fixedUUID("99999999-9999-9999-9999-999999999999"),
             clientSequence: sequence,
             localCreatedAt: Date(timeIntervalSince1970: TimeInterval(100 + sequence))
-        )
-    }
-
-    func remoteRow(
-        ownerUserID: UUID,
-        memoryID: UUID,
-        coupleID: UUID,
-        title: String,
-        revision: Int = 1,
-        syncUpdatedAt: Date
-    ) -> MemoryRemoteRow {
-        MemoryRemoteRow(
-            memoryID: memoryID,
-            coupleID: coupleID,
-            title: title,
-            memoryDate: "2026-06-30",
-            place: nil,
-            createdByUserID: ownerUserID,
-            lastEditedByUserID: ownerUserID,
-            revision: revision,
-            moderationStatus: .visible,
-            deletedAt: nil,
-            createdAt: Date(timeIntervalSince1970: 50),
-            updatedAt: syncUpdatedAt,
-            syncUpdatedAt: syncUpdatedAt,
-            ownNoteID: nil,
-            ownNoteBody: nil,
-            ownNoteRevision: nil,
-            ownNoteUpdatedAt: nil,
-            ownNoteDeletedAt: nil,
-            ownNoteModerationStatus: nil,
-            partnerNoteID: nil,
-            partnerNoteUserID: nil,
-            partnerNoteBody: nil,
-            partnerNoteRevision: nil,
-            partnerNoteUpdatedAt: nil,
-            partnerNoteDeletedAt: nil,
-            partnerNoteModerationStatus: nil,
-            memoryMediaIDs: [],
-            mediaAssetIDs: [],
-            memoryMediaStates: [],
-            threadID: nil
         )
     }
 

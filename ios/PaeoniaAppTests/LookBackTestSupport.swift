@@ -77,7 +77,6 @@ func lookBackResponse(
 nonisolated final class StubLookBackService: LookBackServing, @unchecked Sendable {
     let lock = NSLock()
     var results: [Result<LookBackResponse, Error>]
-    private(set) var requestTimes: [Date] = []
 
     init(_ results: [Result<LookBackResponse, Error>]) {
         self.results = results
@@ -86,7 +85,6 @@ nonisolated final class StubLookBackService: LookBackServing, @unchecked Sendabl
     // swiftlint:disable:next async_without_await
     func fetch(now: Date) async throws -> LookBackResponse {
         let next = lock.withLock { () -> Result<LookBackResponse, Error> in
-            requestTimes.append(now)
             return results.count > 1 ? results.removeFirst() : results[0]
         }
         return try next.get()
@@ -113,14 +111,6 @@ nonisolated final class GatedLookBackService: LookBackServing, @unchecked Sendab
     func finish(read index: Int, with response: LookBackResponse) {
         let continuation = lock.withLock { waiting[index] }
         continuation.resume(returning: response)
-    }
-}
-
-/// Lets other tasks run until `condition` holds.
-@MainActor
-func lookBackWaitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<2_000 where !condition() {
-        try? await Task.sleep(for: .milliseconds(1))
     }
 }
 

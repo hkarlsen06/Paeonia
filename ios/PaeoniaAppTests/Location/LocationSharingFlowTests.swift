@@ -5,8 +5,8 @@ import Testing
 /// Sharing choices racing a GPS fix, queued location uploads, and the live feed.
 @MainActor
 struct LocationSharingFlowTests {
-    private let ownerUserID = flowUUID("11111111-1111-1111-1111-111111111111")
-    private let coupleID = flowUUID("22222222-2222-2222-2222-222222222222")
+    private let ownerUserID = locationTestUUID("11111111-1111-1111-1111-111111111111")
+    private let coupleID = locationTestUUID("22222222-2222-2222-2222-222222222222")
 
     /// Turning sharing off while a refresh waits for a GPS fix used to be
     /// dropped silently (the switch snapped back on), and the refresh then
@@ -134,7 +134,7 @@ struct LocationSharingFlowTests {
     /// must go too, or they would override the server after the next sign-in.
     @Test func purgeForgetsOnlyThatUsersUnconfirmedChoices() {
         let ledger = PendingSharingChoiceLedger()
-        let otherUserID = flowUUID("44444444-4444-4444-4444-444444444444")
+        let otherUserID = locationTestUUID("44444444-4444-4444-4444-444444444444")
         let ownKey = LocalLocationVisibilitySnapshot.storageKey(ownerUserID: ownerUserID, coupleID: coupleID)
         let otherKey = LocalLocationVisibilitySnapshot.storageKey(ownerUserID: otherUserID, coupleID: coupleID)
         ledger.withChoices { choices in
@@ -185,7 +185,7 @@ struct LocationSharingFlowTests {
             visibilityStore: visibilityStore,
             ownLocationStore: ownLocationStore,
             pendingOperationStore: pendingStore,
-            operationProvider: FlowOperationProvider(),
+            operationProvider: UniqueOperationProvider(),
             locationCapture: capture
         )
     }
@@ -194,18 +194,18 @@ struct LocationSharingFlowTests {
 /// A location capture the test answers by hand. `immediateResult` answers at
 /// once; otherwise the request waits for `finish(with:)`.
 @MainActor
-private final class ControlledLocationCapture: ForegroundLocationCapturing {
+final class ControlledLocationCapture: ForegroundLocationCapturing {
     var authorizationState: ForegroundLocationAuthorizationState
-    /// What iOS reports once the system prompt was answered.
-    var authorizationAfterRequest: ForegroundLocationAuthorizationState?
     var immediateResult: Result<LocationPoint, any Error>?
     private var continuation: CheckedContinuation<LocationPoint, any Error>?
+    private(set) var requestCount = 0
 
     init(authorizationState: ForegroundLocationAuthorizationState) {
         self.authorizationState = authorizationState
     }
 
     func captureCurrentLocation() async throws -> LocationPoint {
+        requestCount += 1
         if let immediateResult {
             return try immediateResult.get()
         }
@@ -221,33 +221,9 @@ private final class ControlledLocationCapture: ForegroundLocationCapturing {
     }
 
     func finish(with result: Result<LocationPoint, any Error>) {
-        if let authorizationAfterRequest {
-            authorizationState = authorizationAfterRequest
-        }
         continuation?.resume(with: result)
         continuation = nil
     }
-}
-
-private final class FlowOperationProvider: SyncClientOperationProviding {
-    private var sequence: Int64 = 0
-
-    func makeOperation() -> SyncClientOperation {
-        sequence += 1
-        return SyncClientOperation(
-            id: UUID(),
-            clientID: flowUUID("99999999-9999-9999-9999-999999999999"),
-            clientSequence: sequence,
-            localCreatedAt: Date(timeIntervalSince1970: TimeInterval(sequence))
-        )
-    }
-}
-
-private func flowUUID(_ rawValue: String) -> UUID {
-    guard let uuid = UUID(uuidString: rawValue) else {
-        preconditionFailure("Invalid test UUID: \(rawValue)")
-    }
-    return uuid
 }
 
 extension LocationSharingFlowTests {
@@ -313,7 +289,7 @@ extension LocationSharingFlowTests {
             ownerUserID: ownerUserID,
             coupleID: coupleID,
             viewerUserID: ownerUserID,
-            partnerUserID: flowUUID("33333333-3333-3333-3333-333333333333"),
+            partnerUserID: locationTestUUID("33333333-3333-3333-3333-333333333333"),
             visibilityState: .visible,
             viewerSharingEnabled: true,
             partnerSharingEnabled: true,

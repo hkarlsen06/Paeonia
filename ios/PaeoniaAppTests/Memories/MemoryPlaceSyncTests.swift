@@ -198,7 +198,7 @@ struct MemoriesViewModelPlaceTests {
     private func makeEnvironment() -> MemoriesTestEnvironment {
         makeMemoriesTestEnvironment(
             imageProvider: nil,
-            photoSaver: MemoryTestPhotoSaver(result: .saved),
+            photoSaver: MemoryTestPhotoSaver(),
             draftStore: nil
         )
     }

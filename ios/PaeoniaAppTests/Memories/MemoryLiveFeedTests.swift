@@ -159,12 +159,11 @@ struct MemoryLiveFeedTests {
     private static let thirdID = UUID(uuidString: "55555555-5555-5555-5555-555555555555") ?? UUID()
 
     private static func makeEnvironment(
-        coupleID: UUID? = coupleID,
         readAgainAfter: Duration = .seconds(LiveFeedOverlap.window)
     ) -> Environment {
         let memoryStore = InMemoryMemoryRecordRepository()
         let stateStore = InMemorySyncStateRepository()
-        let keys = LivePageKeys(owner: userID, partner: UUID(), couple: coupleID ?? Self.coupleID)
+        let keys = LivePageKeys(owner: userID, partner: UUID(), couple: coupleID)
         let transport = MemoryPushTransport(keys: keys)
         return Environment(
             feed: MemoryLiveFeed(

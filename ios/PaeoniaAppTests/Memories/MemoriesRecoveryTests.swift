@@ -120,9 +120,8 @@ struct MemoriesRecoveryTests {
         )
         let record = try #require(env.model.timeline.flatMap(\.memories).first)
         await env.service.failRemoval(call: 2)
-        var change = edit(record, title: "Lake", note: "First")
-        change = MemoryEdit(
-            base: record, title: change.title, date: change.date, note: change.note,
+        let change = MemoryEdit(
+            base: record, title: "Lake", date: record.snapshot.memoryDate, note: "First",
             newMedia: [], removedMedia: record.snapshot.media, place: record.snapshot.place
         )
         let result = await env.model.saveEdits(change)

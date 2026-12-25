@@ -119,7 +119,7 @@ struct LocationMapViewModelTests {
 
         await viewModel.promptForCurrentLocation()
 
-        #expect(try await locationWriteCount(pendingStore, ownerUserID: ownerUserID) == 1)
+        #expect(try await queuedLocationWriteIDs(pendingStore, ownerUserID: ownerUserID).count == 1)
     }
 
     @Test
