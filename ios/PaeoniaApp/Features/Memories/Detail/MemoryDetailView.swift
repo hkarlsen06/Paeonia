@@ -151,7 +151,7 @@ struct MemoryDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let body = visibleBody(of: record.snapshot.partnerNote) {
+            if let body = record.snapshot.partnerNote?.visibleBody {
                 noteBlock(title: .memoriesDetailPartnerNote, body: body)
             }
 
@@ -244,7 +244,7 @@ struct MemoryDetailView: View {
     /// The person's own note, or a quiet prompt to add one when they haven't yet.
     @ViewBuilder
     private func yourNoteSection(for record: MemoryRecord) -> some View {
-        if let body = visibleBody(of: record.snapshot.ownNote) {
+        if let body = record.snapshot.ownNote?.visibleBody {
             noteBlock(title: .memoriesDetailYourNote, body: body)
         } else {
             // Plain, so the icon starts on the same edge as the notes' text.
@@ -327,26 +327,14 @@ extension MemoryDetailView {
     /// Opens the full-screen viewer on the tapped photo, with every photo of the memory
     /// to swipe through. Each page loads the full-resolution photo itself; the carousel
     /// only holds smaller copies. A video plays in its own viewer, so it is left out.
-    private func presentImageViewer(_ initialMediaAssetID: UUID?, preview: UIImage, mediaItems: [MemoryMediaSnapshot]) {
-        guard let initialMediaAssetID else { return }
-        let provider = mediaImageProvider
+    private func presentImageViewer(_ initialMediaAssetID: UUID, preview: UIImage, mediaItems: [MemoryMediaSnapshot]) {
         let items = mediaItems.filter { !$0.isVideo }.map { media in
-            let mediaAssetID = media.mediaAssetID
-            return PaeoniaImageViewerItem(
-                id: mediaAssetID, loadingPreview: mediaAssetID == initialMediaAssetID ? preview : nil,
-                accessibilityText: PhotoDescription.label(media.accessibilityText),
-                saveDataLoader: { await provider?.imageData(for: mediaAssetID, context: media.mediaContext) },
-                livePhotoClip: media.motionAssetID.map {
-                    MemoryLivePhotoMotion.clip(for: $0, context: media.mediaContext)
-                }
-            ) {
-                guard let data = await provider?.imageData(
-                    for: mediaAssetID, context: media.mediaContext
-                ) else { return nil }
-                return await MemoryImageDecoding.downsample(
-                    data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
-                )
-            }
+            PaeoniaImageViewerItem(
+                memoryPhoto: media.mediaAssetID, motionAssetID: media.motionAssetID, context: media.mediaContext,
+                accessibilityText: media.accessibilityText,
+                loadingPreview: media.mediaAssetID == initialMediaAssetID ? preview : nil,
+                provider: mediaImageProvider
+            )
         }
         imageViewerSelection = PaeoniaImageViewerSelection(items: items, initialItemID: initialMediaAssetID.uuidString)
     }
@@ -368,9 +356,10 @@ extension MemoryDetailView {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Group {
                 if let place = record.snapshot.place {
-                    Text(verbatim: "\(dayStartUTC(for: record).formatted(MemoryDateStyle.long)) · \(place.nameAndCity)")
+                    let day = record.snapshot.displayDate.formatted(MemoryDateStyle.long)
+                    Text(verbatim: "\(day) · \(place.nameAndCity)")
                 } else {
-                    Text(dayStartUTC(for: record), format: MemoryDateStyle.long)
+                    Text(record.snapshot.displayDate, format: MemoryDateStyle.long)
                 }
             }
             .font(.subheadline.weight(.medium))
@@ -446,14 +435,6 @@ extension MemoryDetailView {
 
     private func visibleMedia(for record: MemoryRecord) -> [MemoryMediaSnapshot] {
         record.snapshot.media.filter(\.isVisible).sortedForMemoryDisplay()
-    }
-
-    private func visibleBody(of note: MemoryNoteSnapshot?) -> String? {
-        note?.visibleBody
-    }
-
-    private func dayStartUTC(for record: MemoryRecord) -> Date {
-        MemoryTimeline.parseLocalDate(record.snapshot.memoryDate) ?? record.snapshot.createdAt
     }
 }
 

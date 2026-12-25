@@ -68,7 +68,7 @@ struct MemoryCardView: View {
 
     private var textContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            Text(dayStartUTC, format: MemoryDateStyle.short)
+            Text(record.snapshot.displayDate, format: MemoryDateStyle.short)
                 .font(PaeoniaTypography.caption.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
@@ -144,7 +144,7 @@ struct MemoryCardView: View {
         let title = record.snapshot.isUnavailable
             ? String(localized: .memoriesUnavailableHere)
             : record.snapshot.title?.trimmedNonEmpty
-        var parts = [title, dayStartUTC.formatted(MemoryDateStyle.short)].compactMap { $0 }
+        var parts = [title, record.snapshot.displayDate.formatted(MemoryDateStyle.short)].compactMap { $0 }
         if let preview = notePreview {
             parts.append(preview)
         }
@@ -175,10 +175,6 @@ struct MemoryCardView: View {
 
     private var reactionTarget: ReactionTarget {
         .memory(record.snapshot.memoryID)
-    }
-
-    private var dayStartUTC: Date {
-        MemoryTimeline.parseLocalDate(record.snapshot.memoryDate) ?? record.snapshot.createdAt
     }
 
     private var media: [MemoryMediaSnapshot] {

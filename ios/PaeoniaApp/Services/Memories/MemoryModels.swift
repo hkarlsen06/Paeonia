@@ -260,6 +260,9 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
     /// What the memory's call left, on a memory of a call.
     let call: MemoryCall?
 
+    /// Midnight UTC of the memory's day, or when it was saved if the date is malformed.
+    var displayDate: Date { MemoryTimeline.parseLocalDate(memoryDate) ?? createdAt }
+
     init(
         ownerUserID: UUID,
         memoryID: UUID,

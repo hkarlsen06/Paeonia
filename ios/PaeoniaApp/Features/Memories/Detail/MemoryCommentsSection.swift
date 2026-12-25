@@ -137,14 +137,13 @@ extension ThreadChatHeader {
     /// the card shows pictures only.
     init(memory record: MemoryRecord) {
         let snapshot = record.snapshot
-        let date = MemoryTimeline.parseLocalDate(snapshot.memoryDate) ?? snapshot.createdAt
         let own = snapshot.ownNote?.visibleBody.map { ThreadChatNote(isOwn: true, body: $0) }
         let partner = snapshot.partnerNote?.visibleBody.map { ThreadChatNote(isOwn: false, body: $0) }
         let photo = snapshot.media.filter { $0.isVisible && !$0.isVideo }.sortedForMemoryDisplay().first
         self.init(
             eyebrow: String(localized: .chatHeaderMemory),
             title: snapshot.title ?? "",
-            detail: date.formatted(MemoryDateStyle.long),
+            detail: snapshot.displayDate.formatted(MemoryDateStyle.long),
             media: photo?.media, mediaContext: photo?.mediaContext ?? .init(.memory),
             notes: [own, partner].compactMap(\.self)
         )

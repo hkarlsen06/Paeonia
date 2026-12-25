@@ -8,6 +8,28 @@ nonisolated enum MemoryMediaImageProviderFactory {
     static let shared: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared
 }
 
+extension PaeoniaImageViewerItem {
+    /// A full-screen page that loads the full-resolution photo itself. `loadingPreview` is only a
+    /// thumbnail, which looks soft when zoomed.
+    init(
+        memoryPhoto mediaAssetID: UUID, motionAssetID: UUID?, context: MediaReadContext, accessibilityText: String?,
+        loadingPreview: UIImage?, provider: (any MemoryMediaImageProviding)?
+    ) {
+        self.init(
+            id: mediaAssetID, loadingPreview: loadingPreview,
+            accessibilityText: PhotoDescription.label(accessibilityText),
+            saveDataLoader: { await provider?.imageData(for: mediaAssetID, context: context) },
+            livePhotoClip: motionAssetID.map { MemoryLivePhotoMotion.clip(for: $0, context: context) },
+            imageLoader: {
+                guard let data = await provider?.imageData(for: mediaAssetID, context: context) else { return nil }
+                return await MemoryImageDecoding.downsample(
+                    data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
+                )
+            }
+        )
+    }
+}
+
 extension EnvironmentValues {
     /// An offline scene can supply its own attachments without giving the scene an account.
     @Entry var attachmentImageProvider: (any MemoryMediaImageProviding)?
@@ -37,7 +59,7 @@ struct MemoryMediaImageView: View {
     /// How far the Live and video badges sit from the frame's edges.
     let badgeInsets: EdgeInsets
     let allowsViewing: Bool
-    let onTapImage: ((UUID?, UIImage) -> Void)?
+    let onTapImage: ((UUID, UIImage) -> Void)?
 
     @State private var load = ImageLoad<UUID?>.loading
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
@@ -58,7 +80,7 @@ struct MemoryMediaImageView: View {
             bottom: PaeoniaSpacing.space8, trailing: PaeoniaSpacing.space8
         ),
         allowsViewing: Bool = true,
-        onTapImage: ((UUID?, UIImage) -> Void)? = nil
+        onTapImage: ((UUID, UIImage) -> Void)? = nil
     ) {
         self.media = media
         self.context = media?.isVideo == true ? context.video : context
@@ -247,8 +269,6 @@ struct MemoryMediaImageView: View {
     }
 
     private func handleTap() {
-        guard allowsViewing else { return }
-
         if isVideo, let mediaAssetID, image != nil {
             let video = PaeoniaImageViewerItem(id: mediaAssetID.uuidString, accessibilityText: accessibilityText) {
                 guard let cache = VideoFileCache.shared else { throw VideoFileCacheError.unavailable }
@@ -269,24 +289,12 @@ struct MemoryMediaImageView: View {
         if let onTapImage {
             onTapImage(mediaAssetID, image)
         } else if let provider {
-            // The viewer loads the full-resolution photo itself. `image` is only a
-            // thumbnail, which looks soft when zoomed.
             imageViewerSelection = PaeoniaImageViewerSelection(
                 items: [
                     PaeoniaImageViewerItem(
-                        id: mediaAssetID, loadingPreview: image,
-                        accessibilityText: PhotoDescription.label(accessibilityText),
-                        saveDataLoader: { await provider.imageData(for: mediaAssetID, context: context) },
-                        livePhotoClip: motionAssetID.map { MemoryLivePhotoMotion.clip(for: $0, context: context) },
-                        imageLoader: {
-                            guard let data = await provider.imageData(
-                                for: mediaAssetID, context: context
-                            ) else { return nil }
-                            return await MemoryImageDecoding.downsample(
-                                data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
-                            )
-                        }
-                    )
+                        memoryPhoto: mediaAssetID, motionAssetID: motionAssetID, context: context,
+                        accessibilityText: accessibilityText, loadingPreview: image, provider: provider
+                    ),
                 ],
                 initialItemID: mediaAssetID.uuidString
             )
