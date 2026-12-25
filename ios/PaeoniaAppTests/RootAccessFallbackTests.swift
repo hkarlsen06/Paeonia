@@ -66,6 +66,26 @@ struct RootAccessFallbackTests {
         await phone.close(model)
     }
 
+    /// The server's answer to a session restore can be on its way since before the partner joined.
+    @Test(arguments: Before.allCases, [true, false])
+    func anAnswerFromBeforeThePairingDeletesNothing(before: Before, asksAgainOffline: Bool) async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        var restore: Task<Void, Never>?
+        let model = try await phone.joined(after: before) {
+            restore = await phone.restores(in: $0, answering: phone.ended(.forgotten))
+        }
+        let words = try await phone.writeSomething()
+
+        if asksAgainOffline { await phone.server.goOffline() }
+        await phone.auth.releaseRestore()
+        await restore?.value
+        phone.followLetter(in: model)
+        #expect(model.state == .paired)
+        #expect(try await phone.has(words))
+        await phone.close(model)
+    }
+
     /// Changing the day they got together writes into the saved state, which is still the old one.
     @Test(arguments: Before.allCases)
     func aStartDateSetRightAfterPairingDeletesNothing(before: Before) async throws {

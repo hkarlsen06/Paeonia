@@ -169,11 +169,11 @@ actor FlowAuthService: AuthServicing {
     /// What `savedSession()` returns: the copy saved on this phone.
     private let storedSession: AuthSession?
     /// The access state the launch call returns with the session.
-    private let launchAccess: RemoteAccessSnapshot?
+    private var launchAccess: RemoteAccessSnapshot?
     private let restoreError: (any Error)?
     /// What the server says about the account once its session has ended.
     private let accountDeleted: Bool
-    private let gatesRestore: Bool
+    private var gatesRestore: Bool
     private var restoreStarted = false
     private var restoreWaiters: [CheckedContinuation<Void, Never>] = []
     private var restoreRelease: CheckedContinuation<Void, Never>?
@@ -223,6 +223,12 @@ actor FlowAuthService: AuthServicing {
 
     func savedSession() async -> AuthSession? {
         storedSession
+    }
+
+    /// The next restore waits for `releaseRestore` and then returns `access`, as the server saw it when asked.
+    func holdRestore(answering access: RemoteAccessSnapshot) {
+        launchAccess = access
+        gatesRestore = true
     }
 
     /// Returns once `restoreSession` is waiting for `releaseRestore`.

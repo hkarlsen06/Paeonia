@@ -67,6 +67,39 @@ struct CurrentCoupleTests {
         await phone.close(last)
     }
 
+    /// The server's answer to a session restore can be on its way since before the former couple ended.
+    /// What told the phone of the next couple may have been asked before that or after.
+    @Test(arguments: [true, false])
+    func anOldAnswerThatNamesTheFormerCoupleDeletesNothing(otherWasAskedFirst: Bool) async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        _ = try await phone.heldByACouple()
+        await phone.server.answer(phone.paired)
+        let model = phone.launch(opensSaved: true)
+        await model.start()
+        #expect(model.keyedCoupleID == phone.couple)
+
+        let next = UUID()
+        await phone.server.answer(phone.pairedWith(next))
+        await phone.server.holdAnswers(true)
+        var other: Task<Void, Never>?
+        if otherWasAskedFirst {
+            other = Task { await model.refreshAfterPairingChange() }
+            #expect(await waitUntil { @MainActor in model.route.isResolvingAccess })
+        }
+        let restore = await phone.restores(in: model, answering: phone.paired)
+        await phone.server.holdAnswers(false)
+        if let other { await other.value } else { await model.refreshAfterPairingChange() }
+        #expect(model.keyedCoupleID == next)
+        let things = try await phone.makeThings(for: next)
+
+        await phone.auth.releaseRestore()
+        await restore.value
+        #expect(model.keyedCoupleID == next)
+        #expect(try await phone.kinds(of: things).isSuperset(of: Belongings.Kind.kept))
+        await phone.close(model)
+    }
+
     /// The person waits for the next partner with this phone in their hand, and writes meanwhile.
     @Test func whatWasMadeWhileWaitingForTheNextCoupleStays() async throws {
         let phone = try PairingPhone()

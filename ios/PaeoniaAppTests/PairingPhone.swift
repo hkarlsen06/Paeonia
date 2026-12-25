@@ -25,6 +25,7 @@ final class PairingPhone {
     let chats: FileThreadChatCache
     let drawings: FileGameDrawingStore
     let effects = CountingSideEffects()
+    private(set) var auth = FlowAuthService()
     private let root = URL.temporaryDirectory.appending(path: "RootAccessFallback-\(UUID().uuidString)")
     private let widgets = WidgetCanvasTestEnvironment()
     let fixture: LivePurgeFixture
@@ -66,12 +67,13 @@ final class PairingPhone {
             feeds: [AccessLiveFeed(snapshotStore: saved)], live: LiveQueryService(transport: socket)
         )
         let session = AuthSession.test(id: owner.uuidString, profileStatus: .complete)
+        auth = FlowAuthService(restoredSession: session, storedSession: opensSaved ? session : nil)
         return RootViewModel(
             syncService: PaeoniaSyncService(
                 streams: [RecordingSyncStream(streamKey: .relationship)], stateStore: InMemorySyncStateRepository(),
                 pendingOperationStore: queue, localPrivacyPurger: purger ?? fixture.purger, liveSync: feeds
             ),
-            authService: FlowAuthService(restoredSession: session, storedSession: opensSaved ? session : nil),
+            authService: auth,
             accessRouteService: RemoteAccessRouteService(gateway: server), accessSnapshotStore: saved,
             inviteStore: TestPairingInviteStore(), pairingCelebrationStore: TestPairingCelebrationStore(),
             systemSideEffects: effects, liveSync: feeds, deviceOwnerStore: owners,
@@ -86,8 +88,10 @@ final class PairingPhone {
     }
 
     /// A running app whose feed saved `before`, and which then heard from the server that the
-    /// partner joined. The feed has nothing to say about that yet.
-    func joined(after before: RootAccessFallbackTests.Before) async throws -> RootViewModel {
+    /// partner joined. The feed has nothing to say about that yet. `whileUnpaired` runs right before that.
+    func joined(
+        after before: RootAccessFallbackTests.Before, whileUnpaired: ((RootViewModel) async -> Void)? = nil
+    ) async throws -> RootViewModel {
         let earlier = switch before {
         case .neverPaired: access(nil)
         case .endedWithSomeoneElse: access(state(UUID(), .ended, .endedNoticeSeen, endedAt: 1_790_000_000))
@@ -102,11 +106,21 @@ final class PairingPhone {
         try #require(model.state != .unpaired)
         try await feedSaves(earlier)
         try #require(await waitUntil { @MainActor in model.state == .unpaired })
+        await whileUnpaired?(model)
 
         await server.answer(paired)
         await model.refreshAfterPairingChange()
         try #require(model.state == .paired)
         return model
+    }
+
+    /// Restores the session, as the app does whenever the keys open. The server answers `access` now, and
+    /// that reaches the phone at `auth.releaseRestore`.
+    func restores(in model: RootViewModel, answering access: RemoteAccessSnapshot) async -> Task<Void, Never> {
+        await auth.holdRestore(answering: access)
+        let restore = Task { await model.refreshAuthRoute() }
+        await auth.waitForRestore()
+        return restore
     }
 
     /// Pushes `access` through the feed until the phone has saved it.

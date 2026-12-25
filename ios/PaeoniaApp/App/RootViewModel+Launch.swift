@@ -48,13 +48,17 @@ extension RootViewModel {
 
     /// Restores the session at launch, or when no session is on screen.
     func refreshAuthRoute() async {
+        let asked = (accessResolutionGeneration, route)
         let result = await restoreRetryingKeyChange()
         // A key change also cancels the unlock that asked, and the one that replaces it asks
         // again. A failure cut off that way says nothing about the session.
         if case .failure = result, Task.isCancelled { return }
         do {
             let restored = try result.get()
-            await apply(AuthRoute(session: restored?.session), launchAccess: restored?.access)
+            // Another answer came in meanwhile, and this one can be from before it, such as from before
+            // a pairing. Without `launchAccess` the server is asked again.
+            let isLatest = asked == (accessResolutionGeneration, route)
+            await apply(AuthRoute(session: restored?.session), launchAccess: isLatest ? restored?.access : nil)
             if restored == nil { await removeDataOfEndedSession() }
             // Clerk may have dropped the session of an account deleted elsewhere before this launch.
             if restored == nil, !isWorking, await authService.accountWasDeleted(), currentSession == nil, !isWorking {
