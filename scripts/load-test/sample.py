@@ -175,10 +175,10 @@ class FunctionLog(threading.Thread):
                         row["ms"].append(round(float(entry.get("executionTime", 0)) * 1000, 1))
                         error = str(entry.get("error") or "")
                         if error:
+                            code = re.search(r"\b(53300|42501|40001|23505|23514|22023|P0001|55P03)\b", error)
                             kind = ("timeout" if re.search(r"timed out|time out", error) else
                                     "overloaded" if "Too many concurrent" in error else
-                                    (re.search(r"\b(53300|42501|40001|23505|23514|22023|P0001|55P03)\b", error) or [None, "other"])[1]
-                                    if re.search(r"\b(53300|42501|40001|23505|23514|22023|P0001|55P03)\b", error) else "other")
+                                    code[1] if code else "other")
                             row["err"][kind] = row["err"].get(kind, 0) + 1
             except Exception:
                 self.read_errors += 1
@@ -263,7 +263,7 @@ def main():
             row["functions"] = log.take()
             # The watchdog emails on both, so the load stops on them too.
             stalled = sum(f["err"].get("timeout", 0) + f["err"].get("overloaded", 0)
-                          for f in row["functions"].values() if isinstance(f, dict) and "err" in f)
+                          for f in row["functions"].values())
             if stalled:
                 row["alarm"] = f"{stalled} function runs timed out or were turned away"
             row["log_read_errors"] = log.read_errors

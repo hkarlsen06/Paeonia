@@ -65,12 +65,11 @@ extension Pair {
         let id: UUID
         let kind: String
         let status: String
-        let first: UUID
         let turn: UUID?
         let moves: [Int]
         let version: Int
         enum CodingKeys: String, CodingKey {
-            case id, kind, status, moves, version, first = "first_user_id", turn = "turn_user_id"
+            case id, kind, status, moves, version, turn = "turn_user_id"
         }
     }
 

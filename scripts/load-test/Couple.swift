@@ -216,7 +216,6 @@ nonisolated struct Loose: Decodable, @unchecked Sendable {
 final class Device {
     let slot: Int
     let couple: Int
-    let person: Int
     let userID: UUID
     let name: String
     let home: URL
@@ -234,7 +233,6 @@ final class Device {
     init(_ person: Couple.Config.Person, slot: Int, config: Couple.Config, broker: Broker) throws {
         self.slot = slot
         couple = config.couple
-        self.person = person.person
         userID = person.id
         name = person.name
         home = config.home.appending(path: person.id.encryptionID)
@@ -298,7 +296,7 @@ final class Device {
 
     private func record(_ label: String, _ start: ContinuousClock.Instant, _ error: (any Error)?) {
         let elapsed = start.duration(to: .now)
-        let ms = Double(elapsed.components.seconds) * 1_000 + Double(elapsed.components.attoseconds) / 1e15
+        let ms = elapsed.seconds * 1_000
         var row: [String: Any] = ["k": "call", "c": couple, "d": slot, "p": label, "ms": (ms * 10).rounded() / 10]
         if let error { row["err"] = Log.describe(error) }
         Log.event(row)

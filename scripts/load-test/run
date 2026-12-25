@@ -180,14 +180,6 @@ class Load:
 
     # Accounts
 
-    def legacy_flag(self):
-        """The flag's value, or "absent". The names come from `env list`, so a failed read stops the run."""
-        try:
-            names = {line.split("=", 1)[0] for line in self.hosted.cli("env", "list").splitlines()}
-            return self.hosted.env_get("PAEONIA_LEGACY_UNENROLLED") if "PAEONIA_LEGACY_UNENROLLED" in names else "absent"
-        except subprocess.CalledProcessError:
-            raise Stopped("could not read the hosted environment") from None
-
     def person(self, couple, slot):
         account = self.clerk.create(f"Load {couple:02d}{'ab'[slot]}", self.made)
         account["index"] = len(self.made) - 1
@@ -259,7 +251,7 @@ class Load:
         return ok and process.returncode == 0
 
     def prepare(self, n):
-        """Accounts, grant, pairing and history for one couple. Returns it once ready to run."""
+        """Makes the couple's two accounts and its state directory."""
         couple = {"n": n, "home": WORK / "state" / self.results.dir.name / f"c{n:02d}"}
         couple["home"].mkdir(parents=True)
         couple["people"] = [self.person(n, 0), self.person(n, 1)]
@@ -365,10 +357,7 @@ class Load:
 
     def main(self):
         args = self.args
-        flag = self.legacy_flag()
-        self.results.note(f"results in {self.results.dir}; PAEONIA_LEGACY_UNENROLLED is {flag}")
-        if flag != "absent":
-            raise Stopped("the legacy flag is set, so unenrolled plaintext would be accepted")
+        self.results.note(f"results in {self.results.dir}")
         steps = [int(x) for x in args.steps.split(",")]
         total = max(steps)
         self.sampler()

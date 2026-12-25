@@ -56,7 +56,7 @@ def classify(path):
     for name, paths in CLASSES:
         if paths and path in paths:
             return name
-    if ":get_" in path or path.endswith(("_state", "list_favorites")) or path.startswith("daily:get"):
+    if ":get_" in path:
         return "HTTP query"
     return "other write"
 

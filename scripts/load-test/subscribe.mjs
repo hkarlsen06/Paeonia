@@ -110,12 +110,12 @@ class Phone {
 
   appWide() {
     const c = this.couple;
-    const day = { stop: this.watch("daily:get_today_daily_challenge_snapshot", { p_day_key: crypto.randomUUID() }, (rows) => {
+    const stopDay = this.watch("daily:get_today_daily_challenge_snapshot", { p_day_key: crypto.randomUUID() }, (rows) => {
       const id = rows?.[0]?.couple_day_id;
       if (id && !this.dayFeed) this.dayFeed = this.watch("daily:get_daily_challenge_snapshot", { p_couple_day_id: id });
-    }) };
+    });
     return [
-      day.stop,
+      stopDay,
       () => this.dayFeed?.(),
       this.watch("access:get_access_snapshot", {}),
       this.watch("relationship:get_relationship_sync_events", { p_limit: 100 }),
