@@ -29,20 +29,9 @@ nonisolated extension IncomingRing {
         self.callID = callID
         self.callerUserID = callerUserID
         callerName = (payload["caller_name"] as? String)?.trimmedNonEmpty
-        ringExpiresAt = Self.date(payload["ring_expires_at"]) ?? now + Self.defaultRingDuration
+        ringExpiresAt = (payload["ring_expires_at"] as? String).flatMap(PaeoniaConvexClient.parseISO8601)
+            ?? now + Self.defaultRingDuration
         isVideo = payload["video"] as? Bool ?? false
-    }
-
-    private static func date(_ value: Any?) -> Date? {
-        if let text = value as? String {
-            return (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
-                ?? (try? Date(text, strategy: Date.ISO8601FormatStyle()))
-        }
-        // Milliseconds since 1970, as JavaScript counts them.
-        if let milliseconds = value as? Double {
-            return Date(timeIntervalSince1970: milliseconds / 1_000)
-        }
-        return nil
     }
 }
 
