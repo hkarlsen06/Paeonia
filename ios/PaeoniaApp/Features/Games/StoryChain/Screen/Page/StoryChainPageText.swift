@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// - Drawing. A custom `TextRenderer` draws the paragraph. The line in
 ///   `content.arrivingLineID` writes itself in word by word, and the partner's
-///   draft ends the paragraph with a blinking caret.
+///   draft ends the paragraph with a blinking `StoryChainCaret`.
 /// - Taps. The renderer records where each line sits. A tap calls `onTapLine`
 ///   with the line and a rectangle around the tapped row, in this view's own
 ///   coordinate space, for a popover to point at.
@@ -32,8 +32,6 @@ struct StoryChainPageText: View {
         let date: Date
     }
 
-    /// While only the caret blinks, the page redraws this often. The write-in redraws on every frame.
-    private static let caretFrameInterval: TimeInterval = 1.0 / 20
     /// Each word's tick is barely there, so a long line patters instead of clatters.
     private static let wordTickIntensity = 0.2
 
@@ -45,11 +43,11 @@ struct StoryChainPageText: View {
             .font(StoryChainPageStyle.bodyFont)
             .lineSpacing(StoryChainPageStyle.lineSpacing)
         let arriving = isArriving
-        TimelineView(.animation(
-            minimumInterval: arriving ? nil : Self.caretFrameInterval,
-            paused: !arriving && (content.ghost == nil || reduceMotion)
-        )) { context in
+        TimelineView(.animation(paused: !arriving)) { context in
             paragraph.textRenderer(renderer(at: context.date))
+        }
+        .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+            if content.ghost != nil { StoryChainCaret(layouts: layouts) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,7 +81,6 @@ struct StoryChainPageText: View {
             arrival: arrival(at: date),
             timing: Self.timing,
             reduceMotion: reduceMotion,
-            caretOpacity: reduceMotion ? 1 : StoryChainCaret.opacity(at: date),
             frames: frames
         )
     }

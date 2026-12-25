@@ -1,22 +1,48 @@
 import SwiftUI
 
-/// The blink of the caret after the partner's draft. One blink a second.
-nonisolated enum StoryChainCaret {
-    static let period: TimeInterval = 1
+/// The blinking caret after the partner's draft. It lies over its place in the text, so a blink
+/// does not draw the story again.
+struct StoryChainCaret: View {
+    let layouts: Text.LayoutKey.Value
 
-    /// The caret's opacity at a moment: on for a while, a quick fade, off for a
-    /// while, a quick fade back.
-    static func opacity(at date: Date) -> Double {
-        let time = date.timeIntervalSinceReferenceDate
-        let phase = (time / period).truncatingRemainder(dividingBy: 1)
-        let wave = 0.5 + 0.9 * cos(phase * 2 * .pi)
-        return min(max(wave, 0), 1)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The caret redraws this often while it blinks.
+    private static let frameInterval: TimeInterval = 1.0 / 20
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let text = layouts.first, let place = Self.place(in: text.layout) {
+                let origin = proxy[text.origin]
+                TimelineView(.animation(minimumInterval: Self.frameInterval, paused: reduceMotion)) { context in
+                    StoryChainParagraphSegment(string: StoryChainParagraph.caret, role: .caret).styledText
+                        .font(StoryChainPageStyle.bodyFont)
+                        .fixedSize()
+                        .opacity(reduceMotion ? 1 : Self.opacity(at: context.date))
+                }
+                .position(x: origin.x + place.midX, y: origin.y + place.midY)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private static func place(in layout: Text.Layout) -> CGRect? {
+        for line in layout.reversed() {
+            for run in line where run[StoryChainCaretTag.self] != nil { return run.typographicBounds.rect }
+        }
+        return nil
+    }
+
+    /// One blink a second: on for a while, a quick fade, off for a while, a quick fade back.
+    private static func opacity(at date: Date) -> Double {
+        let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+        return min(max(0.5 + 0.9 * cos(phase * 2 * .pi), 0), 1)
     }
 }
 
 /// Draws the story paragraph. It draws every run as SwiftUI would, except the
 /// line that is arriving, whose words rise and sharpen one by one, and the
-/// caret, which blinks. It also records where each line sits, for taps.
+/// caret, which `StoryChainCaret` draws. It also records where each line sits, for taps.
 ///
 /// The renderer is a value that SwiftUI makes again on every change. The view
 /// owns `frames` and passes the same box each time.
@@ -32,7 +58,6 @@ nonisolated struct StoryChainPageRenderer: TextRenderer {
     var arrival: Arrival?
     var timing: StoryChainArrivalTiming
     var reduceMotion: Bool
-    var caretOpacity: Double
     let frames: StoryChainLineFrames
 
     /// Leave room for the rise and blur without widening the paragraph's drawing proposal.
@@ -55,10 +80,7 @@ nonisolated struct StoryChainPageRenderer: TextRenderer {
     private func drawRow(_ row: Text.Layout.Line, in ctx: inout GraphicsContext) -> [UUID: CGRect] {
         var rects: [UUID: CGRect] = [:]
         for run in row {
-            if run[StoryChainCaretTag.self] != nil {
-                drawCaret(run, in: &ctx)
-                continue
-            }
+            if run[StoryChainCaretTag.self] != nil { continue }
             guard let tag = run[StoryChainLineTag.self] else {
                 ctx.draw(run)
                 continue
@@ -95,13 +117,6 @@ nonisolated struct StoryChainPageRenderer: TextRenderer {
             faded.translateBy(x: 0, y: timing.rise * remaining)
             faded.addFilter(.blur(radius: timing.blur * remaining))
         }
-        faded.draw(run)
-    }
-
-    private func drawCaret(_ run: Text.Layout.Run, in ctx: inout GraphicsContext) {
-        guard caretOpacity > 0 else { return }
-        var faded = ctx
-        faded.opacity = caretOpacity
         faded.draw(run)
     }
 }

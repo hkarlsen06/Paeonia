@@ -38,12 +38,22 @@ struct StoryChainPageDareRangeTests {
     }
 
     @Test func theDaredWordSplitsOutOfALongerWord() {
-        let segments = StoryChainParagraph.segments(for: line("Han fant gårdshunden i går.", dare: "hund"))
+        let segments = StoryChainParagraph.segments(for: line("Han fant gårdshunden i går.", dare: "hund"), splitsWords: true)
 
         #expect(segments.map(\.string) == ["Han ", "fant ", "gårds", "hund", "en ", "i ", "går. "])
         #expect(segments.map(\.isDared) == [false, false, false, true, false, false, false])
         // The three pieces of the long word are the same word.
         #expect(segments[2...4].allSatisfy { $0.wordIndex == 2 })
         #expect(segments.allSatisfy { $0.wordCount == 5 })
+    }
+
+    /// Every piece is styled again for each letter the partner types, so only a line that writes itself in
+    /// has a piece per word.
+    @Test func onlyTheArrivingLineSplitsIntoWords() {
+        let still = line("Han fant gårdshunden i går.", dare: "hund")
+        let arriving = line("Den sov.")
+        let page = StoryChainPageContent(lines: [still, arriving], arrivingLineID: arriving.id)
+
+        #expect(StoryChainParagraph.segments(for: page).map(\.string) == ["Han fant gårds", "hund", "en i går. ", "Den ", "sov. "])
     }
 }

@@ -9,7 +9,7 @@ nonisolated struct StoryChainLineTag: TextAttribute {
     let wordCount: Int
 }
 
-/// Marks the caret after the partner's draft, so the renderer can blink it.
+/// Marks the caret after the partner's draft. The text keeps its place and `StoryChainCaret` draws it.
 nonisolated struct StoryChainCaretTag: TextAttribute {}
 
 /// One piece of the paragraph with one style. A word that holds the dared word
@@ -36,7 +36,7 @@ struct StoryChainParagraphSegment: Equatable {
 /// Builds the story as one flowing paragraph: the opening, then every line with a
 /// space after it, then the partner's draft and its caret.
 enum StoryChainParagraph {
-    /// The caret is a thin vertical bar. The renderer draws it with a blinking opacity.
+    /// The caret is a thin vertical bar.
     static let caret = "|"
 
     /// The pieces of the paragraph in reading order.
@@ -46,7 +46,7 @@ enum StoryChainParagraph {
             result.append(StoryChainParagraphSegment(string: opening + " ", role: .opening))
         }
         for line in content.lines {
-            result.append(contentsOf: segments(for: line))
+            result.append(contentsOf: segments(for: line, splitsWords: line.id == content.arrivingLineID))
         }
         if let ghost = content.ghost {
             if !ghost.text.isEmpty {
@@ -66,10 +66,11 @@ enum StoryChainParagraph {
         return result
     }
 
-    /// The pieces of one line. Its last word keeps the space that follows the line.
-    static func segments(for line: StoryChainPageLine) -> [StoryChainParagraphSegment] {
+    /// The pieces of one line. Its last word keeps the space that follows the line. Only a line that
+    /// writes itself in needs `splitsWords`. Every piece costs time each time the partner types a letter.
+    static func segments(for line: StoryChainPageLine, splitsWords: Bool) -> [StoryChainParagraphSegment] {
         let characters = Array(line.text + " ")
-        let words = StoryChainWords.ranges(in: characters)
+        let words = splitsWords ? StoryChainWords.ranges(in: characters) : [0..<characters.count]
         let dared = StoryChainDareRange.characterRange(of: line.usedDare, in: line.text)
         var result: [StoryChainParagraphSegment] = []
         for (index, word) in words.enumerated() {
