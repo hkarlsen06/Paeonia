@@ -164,7 +164,8 @@ extension LocalPrivacyPurgeTests {
         let fixture = try LivePurgeFixture(
             widgetCanvas: WidgetCanvasTestEnvironment().makeService(),
             memoryMediaURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("LocalPrivacyPurgeTests-\(UUID().uuidString)", isDirectory: true)
+                .appendingPathComponent("LocalPrivacyPurgeTests-\(UUID().uuidString)", isDirectory: true),
+            webCache: .shared
         )
 
         #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)

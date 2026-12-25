@@ -39,6 +39,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let mediaUploads: EncryptedMediaUploadStore
     private let waitingLetters: any WaitingLetterStoring
     private let forgetPartnerContact: @Sendable () async -> Void
+    private let webCache: URLCache
 
     init(
         widgetSync: any WidgetCanvasSyncing = WidgetCanvasSyncServiceFactory.shared,
@@ -77,7 +78,8 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         offlineApprovals: OfflineApprovalStore = .shared,
         mediaUploads: EncryptedMediaUploadStore = .shared,
         waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
-        forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget
+        forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget,
+        webCache: URLCache = .shared
     ) {
         self.widgetSync = widgetSync
         self.widgetCanvas = widgetCanvas
@@ -116,6 +118,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.mediaUploads = mediaUploads
         self.waitingLetters = waitingLetters
         self.forgetPartnerContact = forgetPartnerContact
+        self.webCache = webCache
     }
 }
 
@@ -329,7 +332,7 @@ extension LiveLocalPrivateContentPurger {
     private func removeCachedFiles(scope: LocalPrivacyPurgeScope) async throws {
         // Earlier builds sent backend calls and media downloads through URLSession.shared,
         // which kept the responses here on disk.
-        URLCache.shared.removeAllCachedResponses()
+        webCache.removeAllCachedResponses()
         let urls = privateFileURLs(for: scope)
         var failure: (any Error)?
         do {

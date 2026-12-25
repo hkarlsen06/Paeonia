@@ -207,7 +207,8 @@ private final class LeavePhone {
                 widgetSync: NoOpWidgetCanvasSync(), widgetCanvas: widgets.makeService(sharedDefaults: defaults),
                 partnerAvatar: nil, dailyAnswerMediaCache: nil, memoryMediaCache: nil, videoFileCache: nil,
                 profilePhotoCache: nil, temporaryDirectory: root, encryption: encryption, offlineApprovals: approvals,
-                mediaUploads: EncryptedMediaUploadStore(directory: root.appending(path: "EncryptedMediaUploads"))
+                mediaUploads: EncryptedMediaUploadStore(directory: root.appending(path: "EncryptedMediaUploads")),
+                webCache: .own
             ), sealing: sealing),
             entityIndex: FakeSpotlightIndex(),
             retryStore: UserDefaultsLocalPrivacyPurgeRetryStore(defaults: defaults),

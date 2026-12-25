@@ -276,7 +276,8 @@ struct LivePurgeFixture {
          recapCache: any RecapCaching = FileRecapCache.shared,
          partnerNameNotifications: PartnerNameNotifications = .shared,
          waitingLetters: any WaitingLetterStoring = WaitingLetterStore.shared,
-         forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget) throws {
+         forgetPartnerContact: @escaping @Sendable () async -> Void = PartnerContact.forget,
+         webCache: URLCache = .own) throws {
         let client = PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://privacy-purge.invalid")),
             session: URLSession(configuration: .ephemeral),
@@ -298,7 +299,8 @@ struct LivePurgeFixture {
             recapCache: recapCache,
             partnerNameNotifications: partnerNameNotifications,
             waitingLetters: waitingLetters,
-            forgetPartnerContact: forgetPartnerContact
+            forgetPartnerContact: forgetPartnerContact,
+            webCache: webCache
         )
         purger = LocalPrivacyPurgeService(
             recordStore: SwiftDataLocalPrivacyRecordStore(container: localStore.container),
@@ -306,6 +308,17 @@ struct LivePurgeFixture {
             entityIndex: FakeSpotlightIndex(),
             retryStore: ledger,
             automaticallyRetry: false
+        )
+    }
+}
+
+extension URLCache {
+    /// Suites that purge run at the same time. In the system's cache they would empty what
+    /// `everyPurgeRemovesPrivateResponsesFromTheSystemWebCache` just put there.
+    static var own: URLCache {
+        URLCache(
+            memoryCapacity: 0, diskCapacity: 0,
+            directory: .temporaryDirectory.appending(path: "WebCache-\(UUID().uuidString)")
         )
     }
 }
