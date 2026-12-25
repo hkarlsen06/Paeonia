@@ -79,13 +79,6 @@ export async function requireUserIdIncludingDeleted(ctx: QueryCtx): Promise<stri
   return user.id;
 }
 
-/** True when the signed-in Clerk user's Paeonia account is banned. */
-export async function isCurrentUserBanned(ctx: QueryCtx): Promise<boolean> {
-  const identity = await ctx.auth.getUserIdentity();
-  const user = identity ? await findUserByClerkSubject(ctx, identity.subject) : null;
-  return user?.banned_at !== undefined;
-}
-
 /** The signed-in user's Paeonia uuid, or null when signed out, not yet provisioned, deleted, or banned. */
 export async function getCurrentUserId(ctx: QueryCtx): Promise<string | null> {
   const identity = await ctx.auth.getUserIdentity();

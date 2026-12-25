@@ -79,84 +79,7 @@ function grantRow(grant: Doc<"entitlement_grants">, now: string): EntitlementRow
   };
 }
 
-/** Transaction statuses that can grant access. Only the newest rows of these decide whether a user is entitled. */
-const LIVE_STATUSES = ["active", "grace"] as const;
 const OTHER_STATUSES = ["billing_retry", "expired", "revoked", "refunded"] as const;
-
-async function listLiveGrantingRows(
-  ctx: ReaderCtx,
-  userId: string,
-  now: string,
-): Promise<EntitlementRow[]> {
-  const [activeTxs, graceTxs, activeGrants] = await Promise.all([
-    ctx.db
-      .query("storekit_transactions")
-      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
-      .order("desc")
-      .take(2),
-    ctx.db
-      .query("storekit_transactions")
-      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "grace"))
-      .order("desc")
-      .take(2),
-    ctx.db
-      .query("entitlement_grants")
-      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
-      .collect(),
-  ]);
-  return [
-    ...activeTxs.map(storekitRow),
-    ...graceTxs.map(storekitRow),
-    ...activeGrants.map((grant) => grantRow(grant, now)),
-  ];
-}
-
-async function listNonLiveRows(
-  ctx: ReaderCtx,
-  userId: string,
-  now: string,
-): Promise<EntitlementRow[]> {
-  const [otherTxLists, expiredGrants, revokedGrants] = await Promise.all([
-    Promise.all(
-      OTHER_STATUSES.map((status) =>
-        ctx.db
-          .query("storekit_transactions")
-          .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", status))
-          .order("desc")
-          .take(1),
-      ),
-    ),
-    ctx.db
-      .query("entitlement_grants")
-      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "expired"))
-      .collect(),
-    ctx.db
-      .query("entitlement_grants")
-      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "revoked"))
-      .collect(),
-  ]);
-  const transactions = otherTxLists.flat();
-  const grants = [...expiredGrants, ...revokedGrants];
-  return [...transactions.map(storekitRow), ...grants.map((grant) => grantRow(grant, now))];
-}
-
-/**
- * The rows of the SQL `user_entitlements` view that can decide `resolveUserEntitlement`, for one user:
- * the newest StoreKit transactions of each status plus the entitlement grants. A renewal is a new
- * transaction, so a long subscriber has many expired ones and this reads a few of them.
- * Within a status the row with the latest end wins, so an older row is never the best one.
- */
-export async function listUserEntitlements(
-  ctx: ReaderCtx,
-  userId: string,
-  now: string = nowIso(),
-): Promise<EntitlementRow[]> {
-  const [live, nonLive] = await Promise.all([
-    listLiveGrantingRows(ctx, userId, now),
-    listNonLiveRows(ctx, userId, now),
-  ]);
-  return [...live, ...nonLive];
-}
 
 function grantsAccess(row: EntitlementRow, now: string): boolean {
   const end = row.current_period_end;
@@ -169,7 +92,7 @@ function grantsAccess(row: EntitlementRow, now: string): boolean {
   return row.status === "active" && end !== null && end > now;
 }
 
-function statusRank(status: string): number {
+export function statusRank(status: string | null): number {
   switch (status) {
     case "lifetime":
       return 0;

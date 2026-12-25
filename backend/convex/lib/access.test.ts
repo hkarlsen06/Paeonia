@@ -2,15 +2,12 @@ import { describe, expect, test } from "vitest";
 import { createCouple, createSignedInUser, grantLifetime, newTest } from "../test.setup";
 import {
   canAccessCoupleContent,
-  canAccessVisibleMemory,
   findRelationshipPairId,
   getCurrentEntitledCoupleId,
   getEntitledCoupleIdForUser,
   getOrCreateRelationshipPair,
   hasRelationshipBlock,
   isActiveCoupleMember,
-  isActiveEntitledCoupleMember,
-  isCouplePairMember,
   resolveCurrentCoupleEntitlement,
   resolveUserEntitlement,
   userHasDirectEntitlement,
@@ -176,7 +173,6 @@ describe("couple access", () => {
     const result = await t.run(async (ctx) => ({
       firstMember: await isActiveCoupleMember(ctx, couple.first.userId, couple.coupleId),
       secondMember: await isActiveCoupleMember(ctx, couple.second.userId, couple.coupleId),
-      secondEntitled: await isActiveEntitledCoupleMember(ctx, couple.second.userId, couple.coupleId),
       canAccess: await canAccessCoupleContent(ctx, couple.second.userId, couple.coupleId),
       current: await getCurrentEntitledCoupleId(ctx, couple.second.userId),
       forUser: await getEntitledCoupleIdForUser(ctx, couple.second.userId),
@@ -184,7 +180,6 @@ describe("couple access", () => {
     expect(result).toEqual({
       firstMember: true,
       secondMember: true,
-      secondEntitled: true,
       canAccess: true,
       current: couple.coupleId,
       forUser: couple.coupleId,
@@ -234,7 +229,7 @@ describe("couple access", () => {
     expect(await t.run((ctx) => resolveCurrentCoupleEntitlement(ctx, nobody.userId))).toBeNull();
   });
 
-  test("ended couples and former members lose active access but keep pair membership", async () => {
+  test("ended couples and former members lose active access", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     await t.run(async (ctx) => {
@@ -248,41 +243,9 @@ describe("couple access", () => {
     });
     const result = await t.run(async (ctx) => ({
       leftActive: await isActiveCoupleMember(ctx, couple.second.userId, couple.coupleId),
-      leftPair: await isCouplePairMember(ctx, couple.second.userId, couple.pairId),
       stillActive: await isActiveCoupleMember(ctx, couple.first.userId, couple.coupleId),
-      outsiderPair: await isCouplePairMember(ctx, newUuid(), couple.pairId),
     }));
-    expect(result).toEqual({ leftActive: false, leftPair: true, stillActive: true, outsiderPair: false });
-  });
-
-  test("visible memories need access and a visible, undeleted row", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const outsider = await createSignedInUser(t);
-    const memoryId = newUuid();
-    const hiddenId = newUuid();
-    await t.run(async (ctx) => {
-      const now = new Date().toISOString();
-      const base = {
-        couple_id: couple.coupleId,
-        title: "Trip",
-        memory_date: "2026-01-01",
-        created_by_user_id: couple.first.userId,
-        last_edited_by_user_id: couple.first.userId,
-        revision: 1,
-        created_at: now,
-        updated_at: now,
-      };
-      await ctx.db.insert("memories", { ...base, id: memoryId, moderation_status: "visible" });
-      await ctx.db.insert("memories", { ...base, id: hiddenId, moderation_status: "hidden" });
-    });
-    const result = await t.run(async (ctx) => ({
-      member: await canAccessVisibleMemory(ctx, couple.second.userId, memoryId),
-      outsider: await canAccessVisibleMemory(ctx, outsider.userId, memoryId),
-      hidden: await canAccessVisibleMemory(ctx, couple.second.userId, hiddenId),
-      missing: await canAccessVisibleMemory(ctx, couple.second.userId, newUuid()),
-    }));
-    expect(result).toEqual({ member: true, outsider: false, hidden: false, missing: false });
+    expect(result).toEqual({ leftActive: false, stillActive: true });
   });
 });
 

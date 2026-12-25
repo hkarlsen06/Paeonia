@@ -6,6 +6,7 @@ import {
   compareByPeriodAndUpdate,
   resolveDirectAccess,
   resolveUserEntitlement,
+  statusRank,
   type ResolvedEntitlement,
 } from "./entitlements";
 import { fail } from "./errors";
@@ -77,8 +78,8 @@ async function firstEntitledMember(
   return await firstEntitledInMembers(ctx, members);
 }
 
-/** Port of `internal.is_active_entitled_couple_member`. */
-export async function isActiveEntitledCoupleMember(
+/** Port of `internal.can_access_couple_content`. */
+export async function canAccessCoupleContent(
   ctx: ReaderCtx,
   userId: string,
   coupleId: string,
@@ -88,52 +89,6 @@ export async function isActiveEntitledCoupleMember(
     return false;
   }
   return (await firstEntitledInMembers(ctx, members)) !== null;
-}
-
-/** Port of `internal.can_access_couple_content`. */
-export async function canAccessCoupleContent(
-  ctx: ReaderCtx,
-  userId: string,
-  coupleId: string,
-): Promise<boolean> {
-  return await isActiveEntitledCoupleMember(ctx, userId, coupleId);
-}
-
-/** Port of `internal.can_access_visible_memory`. */
-export async function canAccessVisibleMemory(
-  ctx: ReaderCtx,
-  userId: string,
-  memoryId: string,
-): Promise<boolean> {
-  const memory = await getByUuid(ctx, "memories", memoryId);
-  return (
-    memory !== null &&
-    memory.deleted_at === undefined &&
-    memory.moderation_status === "visible" &&
-    (await canAccessCoupleContent(ctx, userId, memory.couple_id))
-  );
-}
-
-/** Port of `internal.is_couple_pair_member`. Former members (left, ended) still count. */
-export async function isCouplePairMember(
-  ctx: ReaderCtx,
-  userId: string,
-  pairId: string,
-): Promise<boolean> {
-  const couples = await ctx.db
-    .query("couples")
-    .withIndex("by_pair_id_status", (q) => q.eq("pair_id", pairId))
-    .collect();
-  for (const couple of couples) {
-    const member = await ctx.db
-      .query("couple_members")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id).eq("user_id", userId))
-      .unique();
-    if (member) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /** The newest active couple that `userId` actively belongs to, or null. */
@@ -211,10 +166,6 @@ export type CoupleEntitlement = {
   access_ends_at: string | null;
   updated_at: string | null;
 };
-
-function statusRank(status: string | null): number {
-  return status === "lifetime" ? 0 : status === "active" ? 1 : status === "grace" ? 2 : 3;
-}
 
 /** Port of `internal.resolve_current_couple_entitlement`. Returns null when the user has no active couple. */
 export async function resolveCurrentCoupleEntitlement(
