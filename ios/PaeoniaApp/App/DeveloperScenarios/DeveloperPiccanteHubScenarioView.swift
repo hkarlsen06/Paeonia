@@ -5,8 +5,7 @@
         @State private var hub: PiccanteHubModel
 
         init() {
-            var dependencies = DeveloperGamesScenarioFactory.dependencies(for: .piccanteResult)
-            DeveloperPiccanteFixture.configure(&dependencies, for: .piccanteResult)
+            let dependencies = DeveloperGamesScenarioFactory.dependencies(for: .piccanteResult)
             let hub = PiccanteHubModel(dependencies: dependencies)
             hub.configure(participants: DeveloperGamesFixture.participants)
             _hub = State(initialValue: hub)

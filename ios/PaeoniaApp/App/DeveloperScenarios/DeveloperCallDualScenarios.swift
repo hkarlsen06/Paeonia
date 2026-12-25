@@ -387,10 +387,7 @@
   @MainActor
   enum DeveloperCallStills {
     static func image(for video: CallStageVideo, in session: CallSession?) -> UIImage? {
-      image(for: video, in: session, cut: session?.frameAspectRatio(of: video))
-    }
-
-    static func image(for video: CallStageVideo, in session: CallSession?, cut shape: CGFloat?) -> UIImage? {
+      let shape = session?.frameAspectRatio(of: video)
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
       // Until the person turns it, a picture from a phone lying on its side has its app sideways.
       let screenTurn = session?.partnerScreenTurn ?? CallSharedScreenTurn()

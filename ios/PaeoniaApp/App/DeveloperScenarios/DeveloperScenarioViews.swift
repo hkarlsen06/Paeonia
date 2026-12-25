@@ -120,7 +120,7 @@
     @State private var reloadID = UUID()
 
     var body: some View {
-      scenarioContent
+      scenario.makeView()
         .id(reloadID)
         // The menu opens a scenario in a cover, which draws above the app root's host.
         .modifier(PaeoniaPetalShowerHost())
@@ -172,10 +172,6 @@
       .foregroundStyle(.paeoniaTextPrimary)
       .padding(.top, PaeoniaSpacing.space8)
       .padding(.trailing, PaeoniaSpacing.space8)
-    }
-
-    private var scenarioContent: some View {
-      scenario.makeView()
     }
   }
 

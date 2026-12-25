@@ -56,9 +56,7 @@
     init(state: State) {
       self.state = state
       DeveloperMemoriesMapFixture.seedPhotos()
-      let records = state == .empty
-        ? DeveloperMemoriesMapFixture.records(withPlaces: false)
-        : DeveloperMemoriesMapFixture.records(withPlaces: true)
+      let records = DeveloperMemoriesMapFixture.records(withPlaces: state != .empty)
       _viewModel = SwiftUI.State(
         initialValue: MemoriesViewModel(
           memoryService: DeveloperScenarioMemoryDataService(records: records),

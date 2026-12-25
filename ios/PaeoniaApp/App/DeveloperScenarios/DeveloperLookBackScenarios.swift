@@ -14,18 +14,10 @@
   private struct DeveloperLookBackScenarioView: View {
     private static let me = UUID()
     private static let robin = UUID()
-    private static let calendar = Calendar(identifier: .gregorian)
-
-    private static func day(daysAgo: Int) -> String {
-      let date = calendar.date(byAdding: .day, value: -daysAgo, to: Date()) ?? Date()
-      let parts = calendar.dateComponents([.year, .month, .day], from: date)
-      return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
-
     private static let items: [LookBackItem] = [
       LookBackItem(
         kind: .drawing,
-        contentDate: day(daysAgo: 14),
+        contentDate: DeveloperRecapFixture.day(-14),
         onThisDay: false,
         question: nil,
         drawing: .init(revisionID: UUID(), mediaAssetID: UUID(), authorUserID: me, canvasSide: nil),
@@ -33,7 +25,7 @@
       ),
       LookBackItem(
         kind: .question,
-        contentDate: day(daysAgo: 365),
+        contentDate: DeveloperRecapFixture.day(-365),
         onThisDay: true,
         question: .init(
           instanceID: UUID(),
@@ -47,7 +39,7 @@
       ),
       LookBackItem(
         kind: .memory,
-        contentDate: day(daysAgo: 60),
+        contentDate: DeveloperRecapFixture.day(-60),
         onThisDay: false,
         question: nil,
         drawing: nil,

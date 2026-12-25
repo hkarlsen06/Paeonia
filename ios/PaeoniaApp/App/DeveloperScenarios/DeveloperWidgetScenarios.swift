@@ -14,6 +14,12 @@
                                           daily: DeveloperLocalFlowSnapshotCache())
     )
 
+    private let identity = WidgetSyncIdentity(
+      currentUserID: DeveloperScenarioFixture.currentUserID,
+      currentDisplayName: "Alex",
+      partnerDisplayName: "Robin"
+    )
+
     private var historyContext: ThreadChatContext {
       var context = ThreadChatContext(coupleID: DeveloperScenarioFixture.coupleID)
       context.participants.currentUserID = DeveloperScenarioFixture.currentUserID
@@ -27,11 +33,7 @@
         WidgetDrawingHistoryView(
           viewModel: WidgetDrawingHistoryViewModel(
             gateway: NoOpWidgetCanvasGateway(),
-            identity: WidgetSyncIdentity(
-              currentUserID: DeveloperScenarioFixture.currentUserID,
-              currentDisplayName: "Alex",
-              partnerDisplayName: "Robin"
-            )
+            identity: identity
           ),
           thumbnailLoader: NoOpWidgetRevisionThumbnailLoader()
         )
@@ -39,11 +41,7 @@
         WidgetDrawingHistoryView(
           viewModel: WidgetDrawingHistoryViewModel(
             gateway: DeveloperWidgetHistoryGateway(focused: scenario == .widgetHistoryFocused),
-            identity: WidgetSyncIdentity(
-              currentUserID: DeveloperScenarioFixture.currentUserID,
-              currentDisplayName: "Alex",
-              partnerDisplayName: "Robin"
-            )
+            identity: identity
           ),
           thumbnailLoader: NoOpWidgetRevisionThumbnailLoader(),
           initialRevisionID: scenario == .widgetHistoryFocused ? DeveloperWidgetHistoryGateway.focusID : nil
@@ -69,11 +67,7 @@
             ),
             historyViewModel: WidgetDrawingHistoryViewModel(
               gateway: NoOpWidgetCanvasGateway(),
-              identity: WidgetSyncIdentity(
-                currentUserID: DeveloperScenarioFixture.currentUserID,
-                currentDisplayName: "Alex",
-                partnerDisplayName: "Robin"
-              )
+              identity: identity
             ),
             historyThumbnailLoader: NoOpWidgetRevisionThumbnailLoader()
           )

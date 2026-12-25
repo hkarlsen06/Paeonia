@@ -16,7 +16,6 @@
         dependencies: DeveloperGamesScenarioFactory.dependencies(for: scenario),
         participants: DeveloperGamesFixture.participants
       )
-      // The scenario host lets the viewer see the replay play once.
       _viewModel = State(initialValue: viewModel)
     }
 

@@ -66,7 +66,7 @@ extension MainTabView {
         case let .question(id):
             startOpeningDailyChat(questionID: id)
         case let .storyChain(id):
-            Task { await openStoryChainStory(id) }
+            Task { await openGameScreen(.storyChainHistoryDetail(id)) }
         case .story, .widgetDrawing:
             break
         case let .drawAndGuessRound(id):
@@ -74,10 +74,6 @@ extension MainTabView {
         case let .exquisiteCorpseFigure(id):
             Task { await openGameScreen(.exquisiteCorpseHistoryDetail(id)) }
         }
-    }
-
-    private func openStoryChainStory(_ id: UUID) async {
-        await openGameScreen(.storyChainHistoryDetail(id))
     }
 
     private func openGameScreen(_ destination: GamesDestination) async {

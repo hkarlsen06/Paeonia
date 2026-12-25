@@ -124,10 +124,10 @@
       return DailyChallengeViewModel(
         service: service,
         operationProvider: operationProvider,
-        draftStore: DeveloperScenarioDailyDraftStore(),
-        mediaDraftStore: DeveloperScenarioMediaDraftStore(),
+        draftStore: DeveloperLocalFlowDailyDraftStore(),
+        mediaDraftStore: DeveloperLocalFlowMediaDraftStore(),
         pendingOperationStore: pendingOperationStore,
-        snapshotCache: DeveloperScenarioSnapshotCache(),
+        snapshotCache: DeveloperLocalFlowSnapshotCache(),
         now: { DeveloperScenarioFixture.now }
       )
     }
@@ -170,7 +170,7 @@
         ownLocationStore: InMemoryOwnLocationSnapshotRepository(),
         pendingOperationStore: InMemoryPendingSyncOperationRepository(),
         operationProvider: operationProvider,
-        locationCapture: DeveloperScenarioLocationCapture()
+        locationCapture: DeveloperLocalFlowLocationCapture()
       )
     }
 
@@ -336,47 +336,6 @@
     }
   }
 
-  @MainActor
-  private final class DeveloperScenarioDailyDraftStore: DailyChallengeDraftStoring {
-    private var storage: [UUID: [UUID: DailyAnswerDraft]] = [:]
-
-    func drafts(for userID: UUID) -> [UUID: DailyAnswerDraft] {
-      storage[userID] ?? [:]
-    }
-
-    func setDraft(_ draft: DailyAnswerDraft, for instanceID: UUID, userID: UUID) {
-      storage[userID, default: [:]][instanceID] = draft.hasContent ? draft : nil
-    }
-
-    func clearDraft(for instanceID: UUID, userID: UUID) {
-      storage[userID]?[instanceID] = nil
-    }
-  }
-
-  private final class DeveloperScenarioMediaDraftStore:
-    DailyAnswerMediaDraftStoring,
-    @unchecked Sendable
-  {
-    private let lock = NSLock()
-    private var storage: [UUID: Data] = [:]
-
-    func writeStagedMedia(_ data: Data, instanceID: UUID) throws {
-      lock.withLock { storage[instanceID] = data }
-    }
-
-    func stagedMediaData(instanceID: UUID) -> Data? {
-      lock.withLock { storage[instanceID] }
-    }
-
-    func removeStagedMedia(instanceID: UUID) {
-      lock.withLock { storage[instanceID] = nil }
-    }
-
-    func clearAll() {
-      lock.withLock { storage.removeAll() }
-    }
-  }
-
   extension DeveloperPairedScenarioHost {
     /// The root loads the location model in the app. Here only the You tab reads it before the map does.
     fileprivate func prepareTabs() async {
@@ -428,20 +387,6 @@
       default:
         .us
       }
-    }
-  }
-
-  private struct DeveloperScenarioSnapshotCache: DailyChallengeSnapshotCaching {
-    func load(ownerUserID _: UUID) -> DailyChallengeRemoteSnapshotRow? { nil }
-    func save(_: DailyChallengeRemoteSnapshotRow, ownerUserID _: UUID) {}
-    func clearAll() {}
-  }
-
-  @MainActor
-  private final class DeveloperScenarioLocationCapture: ForegroundLocationCapturing {
-    // swiftlint:disable:next async_without_await
-    func captureCurrentLocation() async throws -> LocationPoint {
-      throw ForegroundLocationCaptureError.unavailable
     }
   }
 #endif
