@@ -401,9 +401,7 @@ nonisolated struct DailyChallengeQuestion: Identifiable, Equatable, Hashable, Se
     }
 
     /// The most recent answer time on this question — the later of the user's and the
-    /// partner's answer — falling back to the day's start when neither is set. The
-    /// shared sort key for the read overviews (the Questions tab's single list and the
-    /// history's within-day order), so both read most-recent-first the same way.
+    /// partner's answer — falling back to the day's start when neither is set.
     var latestAnswerDate: Date {
         [ownAnswer?.answeredAt, partnerAnswer?.answeredAt]
             .compactMap { $0 }

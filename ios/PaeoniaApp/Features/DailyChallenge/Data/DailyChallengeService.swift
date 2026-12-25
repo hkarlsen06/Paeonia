@@ -8,8 +8,8 @@ nonisolated struct DailyChallengeLoadResult: Equatable, Sendable {
 protocol DailyChallengeServicing: Actor {
     func loadToday(currentUserID: UUID) async throws -> DailyChallengeLoadResult
     func startToday(currentUserID: UUID, operation: SyncClientOperation) async throws -> DailyChallengeLoadResult
-    /// Every daily question the current user has answered, across all days, as a flat
-    /// chronological list. The caller groups it by day for the history overview.
+    /// Every daily question the current user has answered, across all days, in no
+    /// particular order.
     func loadHistory(currentUserID: UUID) async throws -> [DailyChallengeQuestion]
     func loadStreak() async throws -> CoupleStreak
     func shuffleQuestion(
@@ -255,13 +255,7 @@ actor LiveDailyChallengeGateway: DailyChallengeGateway {
     }
 
     func loadHistoryQuestions() async throws -> [DailyQuestionRow] {
-        let rows: [DailyQuestionRow] = try await allHistoryPages("daily:get_daily_questions_history")
-        // Pages go by this person's own answers, and a row's day is when the exchange finished,
-        // so a later page can hold a later day. Newest day first, keeping the server's order within a day.
-        return rows.enumerated()
-            .sorted { ($0.element.effectiveLocalDate ?? $0.element.localDate, $1.offset)
-                > ($1.element.effectiveLocalDate ?? $1.element.localDate, $0.offset) }
-            .map(\.element)
+        try await allHistoryPages("daily:get_daily_questions_history")
     }
 
     func loadHistoryAnswerDetails() async throws -> [DailyAnswerDetailRow] {

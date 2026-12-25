@@ -54,22 +54,4 @@ nonisolated enum QuestionsTabRow: Identifiable, Equatable, Sendable {
         case .conversation(let conversation): conversation.id
         }
     }
-
-    /// The row's place in the timeline: a question's latest answer, when a memory was added
-    /// or a story posted.
-    var sortDate: Date {
-        switch self {
-        case .question(let question): question.latestAnswerDate
-        case .conversation(let conversation): conversation.startedAt
-        }
-    }
-
-    /// Handled rows use their historical timestamp, then a stable UUID tie-break.
-    static func timelineOrder(_ lhs: Self, _ rhs: Self) -> Bool {
-        if lhs.sortDate != rhs.sortDate {
-            return lhs.sortDate > rhs.sortDate
-        }
-        return lhs.id.uuidString < rhs.id.uuidString
-    }
-
 }

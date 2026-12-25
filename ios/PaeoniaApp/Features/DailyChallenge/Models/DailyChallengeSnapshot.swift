@@ -111,8 +111,8 @@ nonisolated struct DailyChallengeSnapshot: Equatable, Sendable {
     /// Whole days from a couple-local date to `todayLocalDate`.
     private func daysBeforeToday(_ localDate: String) -> Int {
         guard
-            let start = DailyChallengeHistory.parseLocalDate(localDate),
-            let end = DailyChallengeHistory.parseLocalDate(todayLocalDate)
+            let start = MemoryTimeline.parseLocalDate(localDate),
+            let end = MemoryTimeline.parseLocalDate(todayLocalDate)
         else { return 0 }
         return max(0, Int((end.timeIntervalSince(start) / 86_400).rounded()))
     }

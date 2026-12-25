@@ -28,11 +28,11 @@ struct DailyChallengeHistoryViewModelTests {
         await service.finish(call: 0, with: .success([older]))
         await olderLoad.value
 
-        guard case let .content(days) = viewModel.state else {
+        guard case let .content(questions) = viewModel.state else {
             Issue.record("Expected content state, got \(viewModel.state)")
             return
         }
-        #expect(days.map(\.localDate) == [Self.day2])
+        #expect(questions.map(\.localDate) == [Self.day2])
     }
 
     @MainActor
@@ -80,11 +80,11 @@ struct DailyChallengeHistoryViewModelTests {
         await service.finish(call: 1, with: .success([makeQuestion(localDate: Self.day1)]))
         await reload.value
 
-        guard case let .content(days) = viewModel.state else {
+        guard case let .content(questions) = viewModel.state else {
             Issue.record("Expected content state, got \(viewModel.state)")
             return
         }
-        #expect(days.map(\.localDate) == [Self.day1])
+        #expect(questions.map(\.localDate) == [Self.day1])
     }
 
     @MainActor
@@ -106,11 +106,11 @@ struct DailyChallengeHistoryViewModelTests {
         await service.finish(call: 0, with: .success([makeQuestion(localDate: Self.day1)]))
         await olderLoad.value
 
-        guard case let .content(days) = viewModel.state else {
+        guard case let .content(questions) = viewModel.state else {
             Issue.record("Expected content state, got \(viewModel.state)")
             return
         }
-        #expect(days.map(\.localDate) == [Self.day1])
+        #expect(questions.map(\.localDate) == [Self.day1])
     }
 
     @MainActor
@@ -134,7 +134,7 @@ private enum HistoryTestIDs {
 
 /// A question the current user answered on `localDate`.
 private func makeQuestion(localDate: String) -> DailyChallengeQuestion {
-    let ownAnsweredAt = DailyChallengeHistory.parseLocalDate(localDate)?.addingTimeInterval(43_200)
+    let ownAnsweredAt = MemoryTimeline.parseLocalDate(localDate)?.addingTimeInterval(43_200)
     return DailyChallengeQuestion(
         id: UUID(),
         coupleDayID: UUID(),

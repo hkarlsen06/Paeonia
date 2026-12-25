@@ -5,14 +5,14 @@ import OSLog
 #endif
 
 /// Loads the couple's answered-question history for the earlier-days section of the
-/// Questions tab. It groups the questions into days and keeps the last good content
-/// visible across a failed refresh, so a blip never blanks the section. Chat previews
-/// and unread marks come from `DailyChallengeViewModel`, which the rows read directly.
+/// Questions tab. It keeps the last good content visible across a failed refresh, so a
+/// blip never blanks the section. Chat previews and unread marks come from
+/// `DailyChallengeViewModel`, which the rows read directly.
 @Observable
 final class DailyChallengeHistoryViewModel {
     enum ViewState: Equatable {
         case loading
-        case content([DailyChallengeHistoryDay])
+        case content([DailyChallengeQuestion])
         case empty
         case failed(PaeoniaFailure)
     }
@@ -53,13 +53,10 @@ final class DailyChallengeHistoryViewModel {
         }
     }
 
-    /// The loaded rounds, before a screen chooses its shared date groups.
+    /// The loaded rounds, in no particular order.
     var questions: [DailyChallengeQuestion] {
-        guard case .content(let days) = state else { return [] }
-        return days.flatMap(\.rows).compactMap { row in
-            guard case .question(let question) = row else { return nil }
-            return question
-        }
+        guard case .content(let questions) = state else { return [] }
+        return questions
     }
 
     /// Loads (or reloads) the history. The first load drives the loading → content /
@@ -85,8 +82,7 @@ final class DailyChallengeHistoryViewModel {
             let questions = try await service.loadHistory(currentUserID: currentUserID)
             guard loadNumber > lastAppliedLoad else { return }
             lastAppliedLoad = loadNumber
-            let days = DailyChallengeHistory.grouped(questions)
-            state = days.isEmpty ? .empty : .content(days)
+            state = questions.isEmpty ? .empty : .content(questions)
         } catch {
             guard !error.isCancellation else { return }
             guard loadNumber > lastAppliedLoad else { return }
