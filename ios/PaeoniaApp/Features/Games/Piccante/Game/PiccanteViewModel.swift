@@ -39,7 +39,6 @@ final class PiccanteViewModel {
     @ObservationIgnored var deferredResult: Int?
     @ObservationIgnored var localInviteSentAt: Date?
     @ObservationIgnored var lastHeartbeatLift: Int?
-    @ObservationIgnored var lastMove: PiccanteMove?
     @ObservationIgnored var reloadGate = GameReloadGate()
     @ObservationIgnored var playbackClockTask: Task<Void, Never>?
     @ObservationIgnored var playbackClock: PiccantePlaybackClock?
@@ -97,7 +96,6 @@ final class PiccanteViewModel {
             partnerSelected = nil
             note = ""
             deferredResult = nil
-            lastMove = nil
         }
         self.participants = participants
     }

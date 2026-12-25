@@ -36,7 +36,6 @@ extension PiccanteViewModel {
                     operation: operation, operationKind: action.pendingKind,
                     idempotencyScope: "piccante:\(game.id):\(game.gameNumber):\(action.rawValue):\(game.version)",
                     requestData: try JSONEncoder().encode(move)))
-            lastMove = move
             if action == .seen || action == .rematch { deferredResult = game.gameNumber }
             if action == .hide {
                 note = ""

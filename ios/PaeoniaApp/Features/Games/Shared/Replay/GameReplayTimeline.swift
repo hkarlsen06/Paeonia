@@ -40,7 +40,7 @@ nonisolated struct GameReplayTimeline: Sendable {
         var end: TimeInterval { start + length }
     }
 
-    init(drawing: PKDrawing, maxPause: TimeInterval = Self.maxPause) {
+    init(drawing: PKDrawing) {
         let timed = Self.onOriginalTimeLine(drawing)
         let origin = timed.first?.start ?? 0
         var latestEnd = origin
@@ -48,8 +48,8 @@ nonisolated struct GameReplayTimeline: Sendable {
         var items: [Item] = []
         for entry in timed {
             let pause = entry.start - latestEnd
-            if pause > maxPause {
-                removedPause += pause - maxPause
+            if pause > Self.maxPause {
+                removedPause += pause - Self.maxPause
             }
             let start = entry.start - origin - removedPause
             items.append(Item(
@@ -83,7 +83,7 @@ nonisolated struct GameReplayTimeline: Sendable {
         return GameReplayTimeline(items: fittedItems, duration: duration, id: id)
     }
 
-    /// What `drawing(at:)` holds, split for a surface that draws the finished
+    /// What a replay shows at a time, split for a surface that draws the finished
     /// strokes only when one more finishes.
     struct Progress {
         /// How many strokes are done. Time only moves forward between restarts,

@@ -9,7 +9,6 @@ nonisolated struct PiccanteDocument: GamesPersistedDocument {
     var shown: PiccanteShownPosition?
     var lastFinished: RemotePiccanteGame?
     var refusedMoves: [PiccanteMove] = []
-    var refused = false
     var refusals: [UUID] = []
 }
 protocol PiccanteCaching: Actor {

@@ -11,11 +11,9 @@ struct PiccanteBox: View {
     let select: (Int) -> Void
     var canSelect = false
     var showsOwnChili = true
-    var showsSniff = true
     var revealsBurn: Bool?
     var burnShake = 0
     var currentUserID: UUID?
-    var tileIdentifierPrefix = "piccante.tile"
 
     private var lastPartnerBite: PiccanteBite? {
         guard let currentUserID, selected == nil, game.phase == .biting else { return nil }
@@ -47,7 +45,7 @@ struct PiccanteBox: View {
                         isBurned: burnIsVisible && game.phase == .finished && game.bites.last?.tile == tile,
                         isSelected: selected == tile, isPartnerSelected: partnerSelected == tile,
                         isPending: pendingTile == tile,
-                        sniff: showsSniff && game.mySniff?.tile == tile ? game.mySniff : nil,
+                        sniff: game.mySniff?.tile == tile ? game.mySniff : nil,
                         lastBiter: lastPartnerBite?.tile == tile ? lastPartnerBite.map { player($0.userID) } : nil,
                         burnShake: burnShake)
                         .contentShape(Rectangle())
@@ -56,7 +54,7 @@ struct PiccanteBox: View {
                 .disabled(!canSelect || eaten.contains { $0.tile == tile })
                 .accessibilityLabel(label(tile))
                 .accessibilityAddTraits(selected == tile ? [.isSelected] : [])
-                .accessibilityIdentifier("\(tileIdentifierPrefix).\(tile)")
+                .accessibilityIdentifier("piccante.tile.\(tile)")
             }
         }
         .padding(PaeoniaSpacing.space12)
@@ -94,7 +92,7 @@ struct PiccanteBox: View {
         if let lastPartnerBite, lastPartnerBite.tile == tile {
             words.append(String(localized: .piccantePartnerLastBite(player(lastPartnerBite.userID).name)))
         }
-        if showsSniff, let sniff = game.mySniff, sniff.tile == tile, !eaten.contains(where: { $0.tile == tile }) {
+        if let sniff = game.mySniff, sniff.tile == tile, !eaten.contains(where: { $0.tile == tile }) {
             words.append(String(localized: sniff.hasChili ? .piccanteSniffMarkedHot : .piccanteSniffMarkedSafe))
         }
         if showsOwnChili && game.myChili == tile { words.append(String(localized: .piccanteYourChili)) }
