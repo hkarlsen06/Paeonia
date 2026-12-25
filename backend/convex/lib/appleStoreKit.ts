@@ -31,10 +31,17 @@ export interface AppleTransactionInfo {
   offerDiscountType?: string;
   type?: "Auto-Renewable Subscription" | "Non-Consumable" | "Consumable" | "Non-Renewing Subscription";
   signedDate?: number;
+  /** `PURCHASED` for the buyer, and something else for a person the buyer shares it with. */
+  inAppOwnershipType?: string;
+  /** Only in a transaction StoreKit hands the app. See `isSignedForDevice` in `appleNotificationVerifier.ts`. */
+  deviceVerification?: string;
+  deviceVerificationNonce?: string;
 }
 
 export interface AppleRenewalInfo {
   originalTransactionId: string;
+  /** The account token the next renewal will carry. */
+  appAccountToken?: string;
   autoRenewProductId?: string;
   autoRenewStatus?: number;
   expirationIntent?: number;
@@ -259,6 +266,46 @@ export async function verifyTransactionWithApple(
   // Apple's error bodies can include request detail clients should not see.
   console.error("[appleStoreKit] transaction verification failed", lastError);
   throw new ClientFacingError("Apple could not verify this purchase", "apple_verification_failed");
+}
+
+/**
+ * The account token Apple knows for the subscription of a transaction that carries none: the one its
+ * next renewal gets, or the one from its first purchase. Null when Apple knows none, and an error
+ * when it did not answer, because the subscription may then be tied to an account after all.
+ */
+export async function accountTokenOfSubscription(verified: VerifiedAppleTransaction): Promise<string | null> {
+  const { transactionInfo, renewalInfo } = verified;
+  if (!renewalInfo) throw new ClientFacingError("Apple could not verify this purchase", "apple_verification_failed");
+  if (renewalInfo.appAccountToken) return renewalInfo.appAccountToken;
+  if (transactionInfo.transactionId === transactionInfo.originalTransactionId) return null;
+  const first = await verifyTransactionWithApple(transactionInfo.originalTransactionId, transactionInfo.environment);
+  return first.transactionInfo.appAccountToken ?? null;
+}
+
+/**
+ * Puts `token` on a subscription that Apple sold without one, so its later renewals carry it. Apple
+ * would replace a token that is already there, so this asks first and leaves that one alone.
+ * https://developer.apple.com/documentation/appstoreserverapi/set-app-account-token
+ */
+export async function giveSubscriptionToken(
+  originalTransactionId: string,
+  environment: AppleEnvironment,
+  token: string,
+): Promise<void> {
+  const current = await fetchAppleTransaction(originalTransactionId, environment);
+  if (!current.ok) throw new Error(current.error);
+  if (!current.value.renewalInfo) throw new Error("Apple did not say which token the next renewal gets");
+  if (current.value.renewalInfo.appAccountToken) return;
+  const baseUrl = environment === "Sandbox" ? APPLE_SANDBOX_URL : APPLE_PRODUCTION_URL;
+  const response = await fetchWithTimeout(
+    `${baseUrl}/inApps/v1/transactions/${encodeURIComponent(originalTransactionId)}/appAccountToken`,
+    {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${await generateAppleJWT()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ appAccountToken: token }),
+    },
+  );
+  if (!response.ok) throw new Error(await appleErrorMessage(response));
 }
 
 /**

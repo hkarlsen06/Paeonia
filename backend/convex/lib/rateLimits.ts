@@ -133,8 +133,9 @@ export const LIMITS = {
   appStoreApi: { rate: 3000, period: HOUR, capacity: 300 },
   // Verifications of one subscription whose account token no live account holds, keyed by its
   // environment and original transaction id. That is a subscription whose buyer deleted their
-  // account and signed up again (`adoptOrphanedSubscription`). The new account verifies it a few
-  // times a day like any other, and accounts that replay one such transaction share this budget.
+  // account and signed up again (`adoptOrphanedSubscription`), or one bought outside the app, which
+  // has no token. The account verifies it a few times a day like any other, and accounts that replay
+  // one such transaction share this budget.
   orphanedPurchaseVerify: { rate: 10, period: HOUR, capacity: 5 },
   // One bucket for the whole server for `POST /apple/server-notifications`, which anyone can call.
   // Each body shaped like Apple's starts a Node action that checks its signature. Apple sends a few

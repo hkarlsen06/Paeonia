@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { makeChain, removeChains, signJws, type Chain } from "../appleChain.testHelpers";
-import { verifyAppleNotificationEnvelope, verifyAppleJws } from "./appleNotificationVerifier";
+import { isSignedForDevice, verifyAppleNotificationEnvelope, verifyAppleJws } from "./appleNotificationVerifier";
 
 let apple: Chain;
 let impostor: Chain;
@@ -36,6 +36,18 @@ function notification(chain: Chain, data: Record<string, unknown> = {}, override
 }
 
 const options = (roots: Buffer[], appAppleIdRaw = "") => ({ roots, bundleId, appAppleIdRaw });
+
+test("a transaction StoreKit signed is valid on that phone only", () => {
+  // From StoreKit's local test store on a simulator, with the id as the app sends it.
+  const phone = "7A68009D-41C9-403B-BF21-EB88AE41AA80";
+  const signed = {
+    deviceVerificationNonce: "8a22aab1-7079-401d-8f52-ecb2fa86e5e2",
+    deviceVerification: "S/nhesnNDtDIXhZRwPImR//NbV3H3qLqcfQDF5MlbzTRsZq/8VS3udV9BD1tsgBk",
+  };
+  expect(isSignedForDevice(signed, phone)).toBe(true);
+  expect(isSignedForDevice(signed, "7A68009D-41C9-403B-BF21-EB88AE41AA81")).toBe(false);
+  expect(isSignedForDevice({}, phone)).toBe(false);
+});
 
 describe("verifyAppleJws", () => {
   test("rejects a chain from an untrusted root", () => {

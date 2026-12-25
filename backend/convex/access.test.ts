@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { generateKeyPairSync, verify } from "node:crypto";
+import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testHelpers";
@@ -97,6 +97,7 @@ type UploadBody = {
   productId: string;
   environment: "xcode" | "sandbox" | "production";
   priceDisplay?: string;
+  deviceVerificationId?: string;
 };
 
 /** What StoreKit hands the app: the transaction signed by Apple's chain, or by `chain`. */
@@ -136,6 +137,26 @@ async function transactions(t: TestConvex) {
 /** Gives the user their whole `purchaseVerify` budget back, for a test that calls more than it holds. */
 async function refillPurchaseVerify(t: TestConvex, user: TestUser) {
   await t.run((ctx) => resetRateLimit(ctx, "purchaseVerify", user.userId));
+}
+
+/** Finishes `user`'s account deletion the way the deletion drain leaves it. */
+async function deleteAccount(t: TestConvex, user: TestUser) {
+  await t.run(async (ctx) => {
+    const now = new Date().toISOString();
+    await ctx.db.insert("account_deletion_jobs", {
+      id: newUuid(),
+      request_id: newUuid(),
+      user_id: user.userId,
+      auth_provider: "apple",
+      status: "completed",
+      provider_revocation_status: "not_required",
+      completed_at: now,
+      created_at: now,
+      updated_at: now,
+    });
+    const tokens = await ctx.db.query("app_account_tokens").withIndex("by_user_id", (q) => q.eq("user_id", user.userId)).collect();
+    for (const row of tokens) await ctx.db.delete(row._id);
+  });
 }
 
 describe("app account token", () => {
@@ -321,26 +342,6 @@ describe("verify_purchase", () => {
     );
     expect(await transactions(t)).toHaveLength(0);
   });
-
-  /** Finishes `user`'s account deletion the way the deletion drain leaves it. */
-  async function deleteAccount(t: TestConvex, user: TestUser) {
-    await t.run(async (ctx) => {
-      const now = new Date().toISOString();
-      await ctx.db.insert("account_deletion_jobs", {
-        id: newUuid(),
-        request_id: newUuid(),
-        user_id: user.userId,
-        auth_provider: "apple",
-        status: "completed",
-        provider_revocation_status: "not_required",
-        completed_at: now,
-        created_at: now,
-        updated_at: now,
-      });
-      const tokens = await ctx.db.query("app_account_tokens").withIndex("by_user_id", (q) => q.eq("user_id", user.userId)).collect();
-      for (const row of tokens) await ctx.db.delete(row._id);
-    });
-  }
 
   test("a subscription from a deleted account moves to the account that sends it", async () => {
     const { t, user: deleted, token: oldToken } = await setup();
@@ -565,6 +566,166 @@ describe("verify_purchase", () => {
     await expect(
       t.withIdentity({ subject: "user_unprovisioned", issuer: "https://clerk.test" }).action(api.access.verify_purchase, uploadBody(info)),
     ).rejects.toMatchObject({ data: { code: "not_signed_in", message: "Invalid session" } });
+  });
+});
+
+describe("verify_purchase without an account token", () => {
+  const TOKEN_URL = "https://api.storekit-sandbox.itunes.apple.com/inApps/v1/transactions/2000000000001/appAccountToken";
+  /** What Apple says about the next renewal of a subscription that has no account token. */
+  const renewal = { originalTransactionId: "2000000000001", autoRenewStatus: 1 };
+
+  /** An offer code redeemed in the App Store, as StoreKit hands it to the phone with this id. */
+  function redeemed(phone: string, overrides: Record<string, unknown> = {}) {
+    const deviceVerificationNonce = newUuid();
+    return transactionInfo(undefined, {
+      offerType: 3,
+      inAppOwnershipType: "PURCHASED",
+      deviceVerificationNonce,
+      deviceVerification: createHash("sha384").update(deviceVerificationNonce + phone).digest("base64"),
+      ...overrides,
+    });
+  }
+
+  const claim = (user: TestUser, phone: string, overrides: Record<string, unknown> = {}) =>
+    user.as.action(
+      api.access.verify_purchase,
+      // The app sends the id as Swift writes a UUID.
+      uploadBody(redeemed(phone, overrides), { deviceVerificationId: phone.toUpperCase() }),
+    );
+
+  const isLinkedToAnotherAccount = { data: { code: "purchase_linked_to_another_account" } };
+  const tokensGivenToApple = () =>
+    fetchMock.mock.calls
+      .filter(([, init]) => init?.method === "PUT")
+      .map(([url, init]) => ({ url, body: JSON.parse(String(init?.body)) }));
+
+  /** Someone whose first purchase is a code, and Apple's answer about it. */
+  async function redeemedSetup() {
+    const { t, user, token } = await setup();
+    appleReturns(transactionInfo(undefined), renewal);
+    return { t, user, token, phone: newUuid() };
+  }
+
+  test("a code redeemed in the App Store lets its buyer in, and Apple learns whose it is", async () => {
+    const { t, user, token, phone } = await redeemedSetup();
+    expect(await claim(user, phone)).toMatchObject({ entitled: true });
+    expect(await transactions(t)).toMatchObject([{ user_id: user.userId, status: "active" }]);
+    expect((await user.as.query(api.access.get_access_snapshot, {}))[0].user_entitlement).toMatchObject({ is_entitled: true });
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(tokensGivenToApple()).toEqual([{ url: TOKEN_URL, body: { appAccountToken: token } }]);
+    // The id of the phone is checked and dropped.
+    const stored = await t.run(async (ctx) => JSON.stringify([
+      await ctx.db.query("storekit_payloads").collect(),
+      await ctx.db.query("storekit_transactions").collect(),
+    ]));
+    expect(stored.toLowerCase()).not.toContain(phone);
+  });
+
+  test("a signed transaction alone claims nothing", async () => {
+    const { t, user: thief, phone } = await redeemedSetup();
+    const stolen = redeemed(phone);
+    const send = (info: Record<string, unknown>, deviceVerificationId?: string) =>
+      thief.as.action(api.access.verify_purchase, uploadBody(info, deviceVerificationId === undefined ? {} : { deviceVerificationId }));
+
+    await expect(send(stolen)).rejects.toMatchObject({ data: { code: "app_account_token_missing" } });
+    // The thief's own phone, and a copy that Apple's server signed for no phone.
+    await expect(send(stolen, newUuid())).rejects.toMatchObject({ data: { code: "invalid_transaction" } });
+    await expect(send({ ...stolen, deviceVerification: undefined }, phone)).rejects.toMatchObject({ data: { code: "invalid_transaction" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await transactions(t)).toHaveLength(0);
+  });
+
+  test("a subscription someone shares with this person is not theirs", async () => {
+    const { t, user, phone } = await redeemedSetup();
+    await expect(claim(user, phone, { inAppOwnershipType: "FAMILY_SHARED" })).rejects.toMatchObject({
+      data: { code: "app_account_token_missing" },
+    });
+    expect(await transactions(t)).toHaveLength(0);
+  });
+
+  test("the first account keeps it on every phone, and no other account gets it", async () => {
+    const { t, user, phone } = await redeemedSetup();
+    const second = await createSignedInUser(t);
+    const results = await Promise.allSettled([claim(user, phone), claim(second, phone)]);
+    expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const [holder, refused] = results[0].status === "fulfilled" ? [user, second] : [second, user];
+
+    const otherPhone = newUuid();
+    expect(await claim(holder, otherPhone)).toMatchObject({ entitled: true });
+    for (const id of [phone, otherPhone]) {
+      await expect(claim(refused, id)).rejects.toMatchObject(isLinkedToAnotherAccount);
+      // Neither does a later period of the same subscription.
+      await expect(claim(refused, id, { transactionId: "2000000000002" })).rejects.toMatchObject(isLinkedToAnotherAccount);
+    }
+    expect((await transactions(t)).map((row) => row.user_id)).toEqual([holder.userId]);
+  });
+
+  test("a code redeemed for a subscription bought in the app stays with the account that bought it", async () => {
+    const { t, user: buyer, token, phone } = await redeemedSetup();
+    const bought = transactionInfo(token);
+    appleReturns(bought, { ...renewal, appAccountToken: token });
+    await buyer.as.action(api.access.verify_purchase, uploadBody(bought));
+
+    const stranger = await createSignedInUser(t);
+    const later = { transactionId: "2000000000002" };
+    appleReturns(transactionInfo(undefined, later), renewal);
+    await expect(claim(stranger, phone, later)).rejects.toMatchObject(isLinkedToAnotherAccount);
+    expect(await claim(buyer, phone, later)).toMatchObject({ entitled: true });
+    expect((await transactions(t)).map((row) => row.user_id)).toEqual([buyer.userId, buyer.userId]);
+  });
+
+  test("an account Apple knows for the subscription decides, also when this server never saw it", async () => {
+    const { t, user, phone } = await redeemedSetup();
+    const buyersToken = await tokenFor(await createSignedInUser(t));
+    const later = { transactionId: "2000000000002" };
+    const answers = (firstToken: string | undefined, renewalToken: string | undefined) =>
+      fetchMock.mockImplementation(async (url) =>
+        url.includes("/inApps/v1/subscriptions/")
+          ? jsonResponse(200, { data: [{ lastTransactions: [{ signedRenewalInfo: jws({ ...renewal, appAccountToken: renewalToken }) }] }] })
+          : jsonResponse(200, { signedTransactionInfo: jws(url.endsWith("2000000000001") ? transactionInfo(firstToken) : transactionInfo(undefined, later)) }),
+      );
+    // Someone else's account, and the token of an account that no longer exists.
+    for (const token of [buyersToken, newUuid()]) {
+      answers(token, undefined);
+      await expect(claim(user, phone, later)).rejects.toMatchObject(isLinkedToAnotherAccount);
+      answers(undefined, token);
+      await expect(claim(user, phone, later)).rejects.toMatchObject(isLinkedToAnotherAccount);
+      await refillPurchaseVerify(t, user);
+    }
+    // No answer about the next renewal can hide such a token.
+    appleReturns(transactionInfo(undefined));
+    await expect(claim(user, phone)).rejects.toMatchObject({ data: { code: "apple_verification_failed" } });
+    expect(await transactions(t)).toHaveLength(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(tokensGivenToApple()).toEqual([]);
+  });
+
+  test("a token Apple got meanwhile is never replaced", async () => {
+    const { t, user, phone } = await redeemedSetup();
+    await claim(user, phone);
+    appleReturns(transactionInfo(undefined), { ...renewal, appAccountToken: newUuid() });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(tokensGivenToApple()).toEqual([]);
+  });
+
+  test("after the buyer deletes their account, only their phone moves it to a new one", async () => {
+    const { t, user: deleted, phone } = await redeemedSetup();
+    await claim(deleted, phone);
+    await deleteAccount(t, deleted);
+    const next = await createSignedInUser(t);
+    await expect(next.as.action(api.access.verify_purchase, uploadBody(redeemed(phone)))).rejects.toMatchObject({
+      data: { code: "app_account_token_missing" },
+    });
+    expect(await claim(next, phone)).toMatchObject({ entitled: true });
+    expect((await transactions(t)).map((row) => row.user_id)).toEqual([next.userId]);
+  });
+
+  test("a purchase refunded before the app sends it opens nothing", async () => {
+    const { t, user, phone } = await redeemedSetup();
+    appleReturns(transactionInfo(undefined, { revocationDate: NOW.getTime() - 1, revocationReason: 0 }), renewal);
+    expect(await claim(user, phone)).toMatchObject({ entitled: false, subscription: { status: "revoked" } });
+    expect(await transactions(t)).toMatchObject([{ user_id: user.userId, status: "revoked" }]);
   });
 });
 

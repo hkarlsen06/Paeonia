@@ -4,7 +4,7 @@ import { api, internal } from "./_generated/api";
 import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testHelpers";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
-import { seedProducts } from "./storekit.testHelpers";
+import { seedProducts, storekitArgs } from "./storekit.testHelpers";
 import { createCouple, createSignedInUser, newTest, rateLimitValue, type TestConvex, type TestUser } from "./test.setup";
 
 let apple: Chain;
@@ -235,6 +235,38 @@ describe("POST /apple/server-notifications", () => {
     const [restoration] = await t.run((ctx) => ctx.db.query("streak_restorations").collect());
     expect(restoration.status).toBe("refunded");
     expect(await t.run((ctx) => ctx.db.query("storekit_transactions").collect())).toHaveLength(0);
+  });
+
+  test("a subscription sold without an account token follows the account that claimed it", async () => {
+    const { t, user } = await setup();
+    const rows = () => t.run((ctx) => ctx.db.query("storekit_transactions").collect());
+    const send = (type: string, overrides: Record<string, unknown> = {}) =>
+      post(t, { signedPayload: signedNotification(transactionPayload(undefined, overrides), { notificationType: type }) });
+    vi.useFakeTimers();
+    try {
+      // Apple tells the server about the code before its buyer opens the app.
+      expect(await send("SUBSCRIBED")).toEqual({ status: 200, body: { received: true, duplicate: false, processed: false } });
+      expect(await rows()).toEqual([]);
+
+      const claimed = { ...storekitArgs({ userId: user.userId, token: null, transactionId: "2000000000001" }), p_allow_missing_token: true };
+      expect(await t.mutation(internal.storekit.record_verified_storekit_transaction, claimed)).toMatchObject({ ok: true });
+      const renewal = { transactionId: "2000000000002", expiresDate: Date.now() + 60 * day };
+      expect((await send("DID_RENEW", renewal)).body).toMatchObject({ processed: true });
+      expect(await rows()).toMatchObject([
+        { user_id: user.userId, status: "active" },
+        { user_id: user.userId, status: "active", transaction_id: "2000000000002" },
+      ]);
+
+      await send("REFUND");
+      await send("REVOKE", renewal);
+      expect((await rows()).map((row) => row.status)).toEqual(["refunded", "revoked"]);
+      expect((await user.as.query(api.access.get_access_snapshot, {}))[0].user_entitlement).toMatchObject({ is_entitled: false });
+      // Another subscription without a token is still nobody's.
+      expect((await send("SUBSCRIBED", { transactionId: "9", originalTransactionId: "9" })).body).toMatchObject({ processed: false });
+      expect(await rows()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("acknowledges notifications it cannot attribute", async () => {

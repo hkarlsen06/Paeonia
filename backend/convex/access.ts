@@ -6,6 +6,7 @@ import { readAccessSnapshot } from "./lib/accessSnapshot";
 import {
   type AppleRenewalInfo,
   type AppleTransactionInfo,
+  accountTokenOfSubscription,
   appleBundleId,
   assertAppleEnvironmentConfigured,
   autoRenewOff,
@@ -94,7 +95,7 @@ const purchaseArgs = {
   environment: storekitEnvironment,
 };
 
-type PurchaseArgs = ObjectType<typeof purchaseArgs> & { priceDisplay?: string };
+type PurchaseArgs = ObjectType<typeof purchaseArgs> & { priceDisplay?: string; deviceVerificationId?: string };
 
 const MAX_PRICE_DISPLAY_LENGTH = 64;
 
@@ -148,6 +149,8 @@ const MAX_UPLOADED_JWS_LENGTH = 16_384;
  * The upload must carry Apple's signature for this app, match the call's product, original
  * transaction and environment, and carry this user's account token (or one they may adopt) before
  * the action asks Apple, so a caller without a real purchase of their own never spends the app's key.
+ * A subscription without a token, such as an offer code redeemed in the App Store, must instead be
+ * signed for the phone that sends it, whose Apple Account must be the buyer's.
  */
 async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs, purchase: PurchaseKind) {
   assertAppleEnvironmentConfigured();
@@ -167,6 +170,7 @@ async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs, pur
   await ctx.runMutation(internal.access.take_purchase_verification, { user_id: userId });
   const uploaded: Partial<AppleTransactionInfo> | null = await ctx.runAction(internal.storekitNode.verify_transaction, {
     jws: args.jws,
+    deviceVerificationId: args.deviceVerificationId,
   });
   if (!uploaded || uploaded.transactionId !== args.transactionId) {
     return fail("invalid_transaction", "Apple did not sign this transaction");
@@ -184,15 +188,17 @@ async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs, pur
   if (!ACCEPTED_PRODUCTS[purchase].has(args.productId)) {
     return fail("invalid_transaction", "Apple product is not supported");
   }
+  const fromBuyersPhone = args.deviceVerificationId !== undefined && uploaded.inAppOwnershipType === "PURCHASED";
   await ctx.runMutation(internal.storekit.take_app_store_request, {
     user_id: userId,
     app_account_token: stringOrNull(uploaded.appAccountToken),
+    from_buyers_phone: fromBuyersPhone,
     environment: args.environment,
     original_transaction_id: args.originalTransactionId,
     purchase,
   });
   const verified = await verifyTransactionWithApple(args.transactionId, appleEnvironment);
-  return { userId, uploaded, verified };
+  return { userId, uploaded, verified, fromBuyersPhone };
 }
 
 /** `verifyUploadedTransaction` has matched the upload with the request and its product, so this compares Apple's answer with the upload. */
@@ -240,16 +246,19 @@ async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<Su
   if (args.priceDisplay !== undefined && args.priceDisplay.length > MAX_PRICE_DISPLAY_LENGTH) {
     return fail("invalid_request", "priceDisplay is too long");
   }
-  const { userId, uploaded, verified } = await verifyUploadedTransaction(ctx, args, "subscription");
+  const { userId, uploaded, verified, fromBuyersPhone } = await verifyUploadedTransaction(ctx, args, "subscription");
   const { transactionInfo, renewalInfo } = verified;
   assertValidSubscription(transactionInfo, renewalInfo, uploaded);
+  const appAccountToken =
+    transactionInfo.appAccountToken ?? (fromBuyersPhone ? await accountTokenOfSubscription(verified) : null);
 
   const { status, expiresAt } = determineSubscription(transactionInfo, renewalInfo);
   let result: Record<string, unknown>;
   try {
     result = await ctx.runMutation(internal.storekit.record_verified_storekit_transaction, {
       p_user_id: userId,
-      p_app_account_token: transactionInfo.appAccountToken ?? null,
+      p_app_account_token: appAccountToken,
+      p_allow_missing_token: fromBuyersPhone,
       p_apple_product_id: transactionInfo.productId,
       p_environment: toDatabaseEnvironment(transactionInfo.environment),
       p_original_transaction_id: transactionInfo.originalTransactionId,
@@ -328,6 +337,10 @@ async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promi
  * is the signed-in user. `jws` is the signed transaction from StoreKit, and the
  * other transaction fields must match what Apple returns for `transactionId`.
  *
+ * `deviceVerificationId` is `AppStore.deviceVerificationID`, which the app sends only for a purchase
+ * without an account token. It shows that the caller holds the phone Apple signed the transaction
+ * for. It is checked and dropped, never stored or logged.
+ *
  * Returns `{ entitled, subscription }`. Fails with `not_signed_in`,
  * `invalid_request`, `transaction_mismatch`, `invalid_transaction`,
  * `app_account_token_missing`, `purchase_linked_to_another_account`,
@@ -336,7 +349,7 @@ async function runRedeemStreakRestore(ctx: ActionCtx, args: PurchaseArgs): Promi
  * `unexpected`. The message is written for the app to show or log.
  */
 export const verify_purchase = action({
-  args: { ...purchaseArgs, priceDisplay: v.optional(v.string()) },
+  args: { ...purchaseArgs, priceDisplay: v.optional(v.string()), deviceVerificationId: v.optional(v.string()) },
   handler: async (ctx, args): Promise<SubscriptionResult> => {
     try {
       return await runVerifyPurchase(ctx, args);

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { httpAction, internalMutation } from "./_generated/server";
+import { httpAction, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { listActiveMembers, userHasDirectEntitlement } from "./lib/access";
 import {
   type AppleRenewalInfo,
@@ -11,6 +11,7 @@ import {
   revocationReason,
   stringOrNull,
   determineSubscription,
+  giveSubscriptionToken,
   hasAppleJwsShape,
   toDatabaseEnvironment,
   autoRenewOff,
@@ -50,22 +51,26 @@ const nullableBoolean = v.optional(v.union(v.null(), v.boolean()));
  * shared bucket on a purchase that cannot be theirs. A token no account holds is a subscription
  * whose buyer deleted their account, which a new account of theirs may adopt
  * (`adoptOrphanedSubscription`). It passes only when that adoption can succeed, and every account
- * that sends one such transaction shares its `orphanedPurchaseVerify` budget. A streak restore is
- * bought on the spot with the buyer's own token, so one with no owner is refused.
+ * that sends one such transaction shares its `orphanedPurchaseVerify` budget. A subscription without
+ * a token, such as an offer code redeemed in the App Store, passes the same way, but only from the
+ * buyer's own phone, and also when this server never saw it. A streak restore is bought on the spot
+ * with the buyer's own token, so one with no owner is refused.
  */
 export const take_app_store_request = internalMutation({
   args: {
     user_id: v.string(),
     app_account_token: v.union(v.null(), v.string()),
+    from_buyers_phone: v.optional(v.boolean()),
     environment: v.union(v.literal("sandbox"), v.literal("production")),
     original_transaction_id: v.string(),
     purchase: v.union(v.literal("subscription"), v.literal("streak_restore")),
   },
   handler: async (ctx, args): Promise<null> => {
-    if (args.app_account_token === null) {
+    const token = args.app_account_token;
+    if (token === null && args.from_buyers_phone !== true) {
       return fail("app_account_token_missing", "Apple transaction is missing appAccountToken");
     }
-    const owner = await findAppAccountTokenOwner(ctx, uuidArg(args.app_account_token));
+    const owner = token === null ? null : await findAppAccountTokenOwner(ctx, uuidArg(token));
     if (owner !== null && owner !== args.user_id) {
       return fail("purchase_linked_to_another_account", "Apple transaction belongs to a different user");
     }
@@ -74,7 +79,7 @@ export const take_app_store_request = internalMutation({
         args.purchase === "subscription"
           ? await orphanedSubscriptionState(ctx, args.user_id, args.environment, args.original_transaction_id)
           : "unknown";
-      if (state === "unknown") {
+      if (state === "unknown" && token !== null) {
         return fail("purchase_linked_to_another_account", "Apple appAccountToken is not registered");
       }
       if (state === "held") {
@@ -93,6 +98,7 @@ export const record_verified_storekit_transaction = internalMutation({
   args: {
     p_user_id: nullableString,
     p_app_account_token: nullableString,
+    p_allow_missing_token: nullableBoolean,
     p_apple_product_id: nullableString,
     p_environment: v.string(),
     p_original_transaction_id: v.string(),
@@ -152,6 +158,42 @@ export const record_storekit_server_notification = internalMutation({
     p_payload_json: v.optional(v.any()),
   },
   handler: async (ctx, args) => await recordStorekitServerNotification(ctx, args),
+});
+
+/** The account token of a user, or null when their account is gone. */
+export const app_account_token_of = internalQuery({
+  args: { user_id: v.string() },
+  handler: async (ctx, args): Promise<string | null> => {
+    const row = await ctx.db
+      .query("app_account_tokens")
+      .withIndex("by_user_id", (q) => q.eq("user_id", args.user_id))
+      .unique();
+    return row?.token ?? null;
+  },
+});
+
+/**
+ * Tells Apple which account holds a subscription it sold without an account token. The stored rows
+ * already decide whose it is, so a failure is only logged, and the next notification that still has
+ * no token tries again.
+ */
+export const give_subscription_token = internalAction({
+  args: {
+    user_id: v.string(),
+    environment: v.union(v.literal("sandbox"), v.literal("production")),
+    original_transaction_id: v.string(),
+  },
+  handler: async (ctx, args): Promise<null> => {
+    const token: string | null = await ctx.runQuery(internal.storekit.app_account_token_of, { user_id: args.user_id });
+    if (token === null) return null;
+    try {
+      const environment = args.environment === "production" ? "Production" : "Sandbox";
+      await giveSubscriptionToken(args.original_transaction_id, environment, token);
+    } catch (error) {
+      console.error("[give_subscription_token]", error);
+    }
+    return null;
+  },
 });
 
 /** Keeps the restored streak and flags the purchase. */

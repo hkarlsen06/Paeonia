@@ -1,3 +1,4 @@
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { sha256Hex } from "./crypto";
 import type { ReaderCtx, WriterCtx } from "./db";
@@ -205,6 +206,12 @@ export function isFreeTrialPayload(payloadJson: unknown): boolean {
 export type VerifiedTransactionInput = {
   p_user_id?: string | null;
   p_app_account_token?: string | null;
+  /**
+   * Accepts a purchase that carries no account token, such as an offer code redeemed in the App
+   * Store. True only when the caller knows whose it is from something else: the buyer's own phone, or
+   * an earlier period of the same subscription.
+   */
+  p_allow_missing_token?: boolean | null;
   p_apple_product_id?: string | null;
   p_environment: string;
   p_original_transaction_id: string;
@@ -278,10 +285,11 @@ async function earlierOwnersAreGone(ctx: ReaderCtx, rows: Doc<"storekit_transact
 }
 
 /**
- * Whether `userId` may adopt the subscription of a token no account holds. `adoptable` when this
- * server recorded it before and every earlier owner other than `userId` is gone, `unknown` when it
- * never recorded it, and `held` when a live account holds it. `verify_purchase` checks it before it
- * asks Apple, so only an adoption that can succeed costs a request.
+ * Whether `userId` may take a subscription that names no live account: its token belongs to no one,
+ * or it has none. `adoptable` when this server recorded it before and every earlier owner other than
+ * `userId` is gone, `unknown` when it never recorded it, and `held` when a live account holds it.
+ * `verify_purchase` checks it before it asks Apple, so only an adoption that can succeed costs a
+ * request.
  */
 export async function orphanedSubscriptionState(
   ctx: ReaderCtx,
@@ -299,14 +307,20 @@ export async function orphanedSubscriptionState(
  * the old subscription, and StoreKit hands it to the new account with the old
  * token. When every earlier owner of the subscription is gone, it moves to
  * `userId`. A subscription a live account still holds stays with that account.
+ * One without a token goes to the first account that proves it here, and this
+ * check and the write share a transaction, so two accounts never both get it.
  */
 async function adoptOrphanedSubscription(
   ctx: WriterCtx,
   userId: string,
   environment: StorekitEnvironment,
   originalTransactionId: string,
+  token: string | null,
 ): Promise<StorekitRecordResult | null> {
   const rows = await subscriptionRows(ctx, environment, originalTransactionId);
+  if (rows.length === 0 && token !== null) {
+    return recordFailure("Apple appAccountToken is not registered", 403);
+  }
   if (!(await earlierOwnersAreGone(ctx, rows, userId))) {
     return recordFailure("Apple transaction belongs to a different user", 403);
   }
@@ -341,7 +355,10 @@ export async function recordVerifiedStorekitTransaction(
   input: VerifiedTransactionInput,
 ): Promise<StorekitRecordResult> {
   const userId = input.p_user_id ? uuidArg(input.p_user_id) : null;
-  const checked = await checkAppAccountToken(ctx, userId, input.p_app_account_token);
+  const checked =
+    userId && !input.p_app_account_token && input.p_allow_missing_token === true
+      ? { userId, token: null, orphaned: true }
+      : await checkAppAccountToken(ctx, userId, input.p_app_account_token);
   if ("failure" in checked) {
     return checked.failure;
   }
@@ -353,7 +370,13 @@ export async function recordVerifiedStorekitTransaction(
 
   const environment = assertEnvironment(input.p_environment);
   if (checked.orphaned) {
-    const refused = await adoptOrphanedSubscription(ctx, checked.userId, environment, input.p_original_transaction_id);
+    const refused = await adoptOrphanedSubscription(
+      ctx,
+      checked.userId,
+      environment,
+      input.p_original_transaction_id,
+      checked.token,
+    );
     if (refused) {
       return refused;
     }
@@ -388,7 +411,7 @@ export async function recordVerifiedStorekitTransaction(
     user_id: checked.userId,
     product_id: product.id,
     environment,
-    app_account_token: checked.token,
+    app_account_token: checked.token ?? undefined,
     original_transaction_id: input.p_original_transaction_id,
     transaction_id: input.p_transaction_id,
     web_order_line_item_id: input.p_web_order_line_item_id ?? undefined,
@@ -403,6 +426,13 @@ export async function recordVerifiedStorekitTransaction(
     signed_at: signedAt ?? existing?.signed_at,
     raw_payload_id: payloadId,
   });
+  if (checked.token === null && environment !== "xcode") {
+    await ctx.scheduler.runAfter(0, internal.storekit.give_subscription_token, {
+      user_id: checked.userId,
+      environment,
+      original_transaction_id: input.p_original_transaction_id,
+    });
+  }
 
   return { ok: true, productId: product.id, payloadId, transactionId };
 }
@@ -606,6 +636,8 @@ export async function recordStorekitServerNotification(
   const result = await recordVerifiedStorekitTransaction(ctx, {
     p_user_id: resolvedUserId,
     p_app_account_token: appAccountToken,
+    // Without a token, the owner above came from another period of this subscription.
+    p_allow_missing_token: true,
     p_apple_product_id: input.p_apple_product_id,
     p_environment: environment,
     p_original_transaction_id: input.p_original_transaction_id,

@@ -4,7 +4,7 @@
 // chain) against Apple's root certificates. Port of the checks that
 // `@apple/app-store-server-library` SignedDataVerifier runs with online
 // checks off, written against node:crypto so no dependency is needed.
-import { verify as verifySignature, X509Certificate } from "node:crypto";
+import { createHash, verify as verifySignature, X509Certificate } from "node:crypto";
 
 export const APPLE_ROOT_CA_URLS = [
   "https://www.apple.com/certificateauthority/AppleRootCA-G2.cer",
@@ -100,6 +100,21 @@ export function verifyAppleJws(jws: string, roots: Buffer[]): Record<string, any
     return reject("signature does not match");
   }
   return payload;
+}
+
+/**
+ * Whether StoreKit signed `transaction` for the phone whose `AppStore.deviceVerificationID` is
+ * `deviceVerificationId`. Apple signs the hash, and the id is in no transaction, so someone who only
+ * got hold of a signed transaction cannot pass.
+ * https://developer.apple.com/documentation/storekit/transaction/deviceverification
+ */
+export function isSignedForDevice(transaction: Record<string, any>, deviceVerificationId: string): boolean {
+  const { deviceVerification, deviceVerificationNonce } = transaction;
+  if (typeof deviceVerification !== "string" || typeof deviceVerificationNonce !== "string") return false;
+  const digest = createHash("sha384")
+    .update(deviceVerificationNonce.toLowerCase() + deviceVerificationId.toLowerCase())
+    .digest("base64");
+  return deviceVerification === digest;
 }
 
 /** Port of `SignedDataVerifier.verifyAndDecodeNotification`. */

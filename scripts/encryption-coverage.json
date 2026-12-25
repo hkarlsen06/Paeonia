@@ -1240,7 +1240,7 @@
     },
     "access.verify_purchase": {
       "kind": "action",
-      "secret": ["jws"],
+      "secret": ["jws", "deviceVerificationId?"],
       "metadata": [
         "transactionId", "originalTransactionId", "productId", "environment:literal(production,sandbox,xcode)",
         "priceDisplay?"
