@@ -449,13 +449,7 @@ extension LocationUpdateController: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        let point = LocationPoint(
-            latitude: location.coordinate.latitude,
-            longitude: location.coordinate.longitude,
-            accuracyMeters: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
-            capturedAt: location.timestamp,
-            updatedAt: nil
-        )
+        let point = LocationPoint(location)
         Task { @MainActor in
             await deliver(point)
         }

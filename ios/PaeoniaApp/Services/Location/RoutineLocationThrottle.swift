@@ -24,9 +24,7 @@ nonisolated enum RoutineLocationThrottle {
 
     static func shouldSend(
         lastSent: LocationPoint?,
-        current: LocationPoint,
-        minimumInterval: TimeInterval = minimumInterval,
-        minimumDistanceMeters: CLLocationDistance = minimumDistanceMeters
+        current: LocationPoint
     ) -> Bool {
         guard let lastSent else {
             return true

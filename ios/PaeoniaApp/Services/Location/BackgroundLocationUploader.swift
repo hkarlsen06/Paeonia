@@ -101,15 +101,7 @@ struct BackgroundLocationUploader {
         ownerUserID: UUID,
         coupleID: UUID
     ) async {
-        let sentLocation = response.map {
-            LocationPoint(
-                latitude: $0.latitude,
-                longitude: $0.longitude,
-                accuracyMeters: $0.accuracyMeters,
-                capturedAt: $0.capturedAt,
-                updatedAt: $0.updatedAt
-            )
-        } ?? location
+        let sentLocation = response?.point ?? location
         // Sharing may have been turned off, or local data cleared, while this
         // was sending. Both already removed the stored location.
         guard await sharingState(ownerUserID: ownerUserID, coupleID: coupleID) == .on else {

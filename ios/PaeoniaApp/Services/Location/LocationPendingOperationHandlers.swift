@@ -116,10 +116,7 @@ nonisolated struct LatestLocationPendingOperationHandler: PendingSyncOperationHa
         OwnLocationSnapshot(
             ownerUserID: response.userID,
             coupleID: response.coupleID,
-            location: LocationPoint(
-                latitude: response.latitude, longitude: response.longitude, accuracyMeters: response.accuracyMeters,
-                capturedAt: response.capturedAt, updatedAt: response.updatedAt
-            ),
+            location: response.point,
             source: source,
             pendingOperationID: nil,
             updatedAt: response.updatedAt

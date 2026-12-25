@@ -204,7 +204,7 @@ private final class NewerLocationRequest: NSObject, CLLocationManagerDelegate {
     }
 }
 
-private nonisolated extension LocationPoint {
+nonisolated extension LocationPoint {
     init(_ location: CLLocation) {
         self.init(
             latitude: location.coordinate.latitude,

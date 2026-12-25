@@ -206,6 +206,13 @@ nonisolated struct LatestPartnerLocationUpdateResponse: Decodable, Equatable, Se
     /// Computed by the authenticated response transform. Never taken from the server.
     var meetingConfirmation: [String: String]?
 
+    var point: LocationPoint {
+        LocationPoint(
+            latitude: latitude, longitude: longitude, accuracyMeters: accuracyMeters,
+            capturedAt: capturedAt, updatedAt: updatedAt
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case clientOperationID = "client_operation_id"
         case meetingConfirmation = "meeting_confirmation"
