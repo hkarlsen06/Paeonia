@@ -1,27 +1,7 @@
 import Foundation
 
-/// Who wrote a line and when, for the popover that opens on a tap.
-nonisolated struct StoryChainLineInfo: Equatable, Sendable {
-    let authorName: String
-    let isMine: Bool
-    let createdAt: Date
-    /// The word this line had to use, when the previous line dared the writer.
-    let usedDare: String?
-}
-
 // The page: the story as the page draws it, and the lines that write themselves in.
 extension StoryChainViewModel {
-    func lineInfo(for lineID: UUID) -> StoryChainLineInfo? {
-        page.lines.first { $0.id == lineID }.map { line in
-            StoryChainLineInfo(
-                authorName: line.authorName,
-                isMine: line.isMine,
-                createdAt: line.createdAt,
-                usedDare: line.usedDare
-            )
-        }
-    }
-
     /// The page tells the view model that the line finished writing itself in.
     func arrivalFinished(lineID: UUID) {
         guard arrivingLineID == lineID else { return }
@@ -35,7 +15,11 @@ extension StoryChainViewModel {
         guard let userID = currentUserID, let story else {
             return StoryChainPageContent(opening: nil, lines: [], ghost: nil, arrivingLineID: nil)
         }
-        var lines = pageLines(of: story.story, userID: userID)
+        var lines = story.story.pageContent(
+            currentUserID: userID,
+            youName: participants.currentName,
+            partnerName: participants.partnerName
+        ).lines
         // A line the partner sent live shows before Convex has it. The same line
         // from Convex then replaces it with the same id, so nothing moves.
         if let sent = liveSentLine {
@@ -54,19 +38,6 @@ extension StoryChainViewModel {
             ghost: partnerGhost,
             arrivingLineID: arrivingLineID
         )
-    }
-
-    private func pageLines(of story: RemoteStoryChainStory, userID: UUID) -> [StoryChainPageLine] {
-        story.lines.enumerated().map { index, line in
-            pageLine(
-                id: line.id,
-                number: line.number,
-                text: line.text,
-                isMine: line.authorUserID == userID,
-                previousDare: index > 0 ? story.lines[index - 1].dareWord : nil,
-                createdAt: line.createdAt
-            )
-        }
     }
 
     private func pageLine( // swiftlint:disable:this function_parameter_count

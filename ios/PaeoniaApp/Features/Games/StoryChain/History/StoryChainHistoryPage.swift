@@ -1,8 +1,8 @@
 import Foundation
 
 extension RemoteStoryChainStory {
-    /// The story as the page draws it, for a finished story outside the game
-    /// screen. `youName` is the name for my own lines.
+    /// The story as the page draws it, without the live line and draft the game
+    /// screen adds. `youName` is the name for my own lines.
     nonisolated func pageContent(currentUserID: UUID?, youName: String, partnerName: String) -> StoryChainPageContent {
         var previousDare: String?
         var pageLines: [StoryChainPageLine] = []

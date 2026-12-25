@@ -187,18 +187,15 @@ struct StoryChainStoryView: View {
         }
     }
 
-    @ViewBuilder
     private func lineInfo(for line: StoryChainPageLine) -> some View {
-        if let info = viewModel.lineInfo(for: line.id) {
-            let participants = viewModel.participants
-            StoryChainLineInfoPopover(
-                name: info.isMine ? String(localized: .storyChainPageYou) : info.authorName,
-                isMine: info.isMine,
-                mediaAssetID: info.isMine ? participants.currentPhotoAssetID : participants.partnerPhotoAssetID,
-                createdAt: info.createdAt,
-                usedDare: info.usedDare
-            )
-        }
+        let participants = viewModel.participants
+        return StoryChainLineInfoPopover(
+            name: line.isMine ? String(localized: .storyChainPageYou) : line.authorName,
+            isMine: line.isMine,
+            mediaAssetID: line.isMine ? participants.currentPhotoAssetID : participants.partnerPhotoAssetID,
+            createdAt: line.createdAt,
+            usedDare: line.usedDare
+        )
     }
 
     // MARK: Composer bar
