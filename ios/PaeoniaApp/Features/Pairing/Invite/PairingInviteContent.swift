@@ -309,14 +309,15 @@ private extension PairingInviteContent {
         #if DEBUG
         if sampleScan != nil { return }
         #endif
-        for delay in [5, 20, 60] {
+        for delay in [0, 5, 20, 60] {
+            guard (try? await Task.sleep(for: .seconds(delay))) != nil else { return }
             do {
                 try await PrivatePairingInvites.publishPreview(
                     for: invite, ownerID: ownerID, name: ownName, photoAssetID: ownPhotoAssetID
                 )
                 return
             } catch {
-                guard (try? await Task.sleep(for: .seconds(delay))) != nil else { return }
+                continue
             }
         }
     }
