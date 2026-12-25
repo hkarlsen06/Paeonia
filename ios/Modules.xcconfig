@@ -94,7 +94,6 @@ PAEONIA_DESIGN_FILES = \
     PaeoniaShared/PaeoniaPalette.swift \
     PaeoniaApp/Shared/Components/DottedGuide.swift \
     PaeoniaApp/Shared/Components/GraphicalDatePicker.swift \
-    PaeoniaApp/Shared/Components/PaeoniaFittingNavigationTitle.swift \
     PaeoniaApp/Shared/Components/PaeoniaWindowTouches.swift \
     PaeoniaApp/Shared/DesignSystem/Components/DatedView.swift \
     PaeoniaApp/Shared/DesignSystem/Components/MinuteView.swift \

@@ -83,7 +83,7 @@ Confirmations, such as clear canvas, delete account and leave relationship, use 
 
 ## Wordmark
 
-Show `Paeonia` as a standalone app name with `PaeoniaWordmark`, and with the tagline through `PaeoniaBrandLockup`. A target that cannot import them copies the mark-left, serif, semibold treatment. Inside a sentence, `Paeonia` takes the surrounding style.
+Show `Paeonia` as a standalone app name with `PaeoniaWordmark`. A target that cannot import it copies the mark-left, serif, semibold treatment. Inside a sentence, `Paeonia` takes the surrounding style.
 
 ## Accessibility
 

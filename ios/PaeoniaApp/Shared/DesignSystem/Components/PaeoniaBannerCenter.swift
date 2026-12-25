@@ -85,9 +85,6 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
         self.isTappable = isTappable || action != nil
         self.systemImage = systemImage
         self.action = action
-        self.appEntityIdentifier = nil
-        self.chat = nil
-        self.deepLink = nil
         self.timing = timing
     }
 
@@ -426,7 +423,7 @@ final class PaeoniaBannerCenter {
     }
 }
 
-private extension String {
+extension String {
     var nilIfBlank: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed

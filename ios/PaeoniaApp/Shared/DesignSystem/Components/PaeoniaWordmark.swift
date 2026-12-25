@@ -50,38 +50,3 @@ struct PaeoniaWordmark: View {
         .accessibilityLabel(Text(.appTitle))
     }
 }
-
-struct PaeoniaBrandLockup: View {
-    var body: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
-            PaeoniaWordmark()
-
-            VStack(spacing: PaeoniaSpacing.space4) {
-                Text(.appTagline)
-                    .font(PaeoniaTypography.wordmarkTagline)
-                    .foregroundStyle(.paeoniaTextPrimary)
-
-                Text(.appTaglineSubtitle)
-                    .font(PaeoniaTypography.wordmarkSubtitle)
-                    .foregroundStyle(.paeoniaTextSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-#if DEBUG
-#Preview {
-    VStack(spacing: PaeoniaSpacing.space32) {
-        PaeoniaBrandLockup()
-            .environment(\.locale, Locale(identifier: "en"))
-        PaeoniaBrandLockup()
-            .environment(\.locale, Locale(identifier: "nb"))
-    }
-    .padding()
-    .background(.paeoniaBackgroundPrimary)
-    .preferredColorScheme(.dark)
-}
-#endif

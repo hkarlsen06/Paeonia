@@ -108,7 +108,8 @@ struct WidgetDrawingView: View {
             GameMetrics.isWide(proxy.size) ? GameMetrics.sideColumnWidth(in: proxy) : nil
         } action: { sideColumnWidth = $0 }
         .background(.paeoniaBackgroundSecondary)
-        .paeoniaFittingNavigationTitle(title.map { Text($0) } ?? Text(verbatim: ""))
+        .navigationTitle(title.map { Text($0) } ?? Text(verbatim: ""))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .preferredColorScheme(.dark)
