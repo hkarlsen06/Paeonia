@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import { acceptance, creation, makePeriod, makeVault, provision, replacement } from "./encryptionTrust.testing";
 import { getByUuid } from "./lib/db";
-import { newUuid } from "./lib/ids";
 import { failure, op } from "./media.testing";
 import { createSignedInUser, grantLifetime, newTest, revokeInvite, type TestUser } from "./test.setup";
 

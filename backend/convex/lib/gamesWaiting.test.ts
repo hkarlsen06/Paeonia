@@ -9,9 +9,8 @@ import { enrollPair } from "../encryption.testHelpers";
 import { op, setMediaEnv, uploadAsset } from "../media.testing";
 import { begin, name as nameStory, write as writeLine } from "../storyChain.testHelpers";
 import { deliverDuePushes } from "../push.testing";
-import { addDevice, createCouple, newTest, type TestConvex, type TestCouple, type TestUser } from "../test.setup";
+import { addDevice, createCouple, newTest, type TestConvex, type TestCouple } from "../test.setup";
 import { gamesWaitingFor } from "./gameRegistry";
-import { newUuid } from "./ids";
 
 const START = Date.parse("2026-10-10T12:00:00.000Z");
 

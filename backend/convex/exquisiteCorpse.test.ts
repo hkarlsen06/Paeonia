@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FunctionArgs } from "convex/server";
 import { api, internal } from "./_generated/api";
-import { encryptedPair, enrollPair } from "./encryption.testHelpers";
+import { enrollPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { EXQUISITE_CORPSE_IDEAS } from "./lib/exquisiteCorpseIdeas";
 import { endCouple, failure, op, photo, sealedReservation, setMediaEnv, uploadAsset } from "./media.testing";

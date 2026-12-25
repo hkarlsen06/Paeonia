@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { sealedCouple, sealedMemory, sealedReservation, sealedThreadSend } from "../media.testing";
-import { createCouple, createSignedInUser, drainRateLimit, grantLifetime, newTest } from "../test.setup";
+import { createSignedInUser, drainRateLimit, grantLifetime, newTest } from "../test.setup";
 import { newUuid } from "./ids";
 import { consumeRateLimit, LIMITS, rateLimiter, type RateLimitName } from "./rateLimits";
 

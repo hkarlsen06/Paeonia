@@ -6,7 +6,7 @@ import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { failure, op, setMediaEnv, uploadAsset, widgetPayloadArgs } from "./media.testing";
 import { sealedReaction } from "./sealedChat.testHelpers";
-import { createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();

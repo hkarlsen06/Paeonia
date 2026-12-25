@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { enrollPair, unsealed } from "./encryption.testHelpers";
-import { sha256Hex } from "./lib/crypto";
-import { answerDetails, currentQuestionFor, dailyQuestionsFor, insertAnswerAsset, seedCatalog, textQuestions } from "./daily.setup";
+import { answerDetails, currentQuestionFor, dailyQuestionsFor, seedCatalog, textQuestions } from "./daily.setup";
 import { buildAppApsPayload } from "./lib/apns";
 import { updateDailyAnswerText } from "./lib/dailyAnswers";
 import { attachProtectedFile, sealedAnswerPayload } from "./dailyEncryption.testHelpers";
@@ -1146,9 +1145,6 @@ describe("reset_daily_challenge_for_testing", () => {
     expect(state.instances).toHaveLength(1);
     expect(state.instances[0].status).toBe("active");
     expect(state.instances.map((row) => row.id)).not.toContain(before.id);
-    await expect(t.mutation(internal.daily.reset_daily_challenge_for_testing, { p_couple_id: null })).rejects.toThrow(
-      /22023.*p_couple_id is required/,
-    );
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });

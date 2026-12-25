@@ -1,4 +1,3 @@
-import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";

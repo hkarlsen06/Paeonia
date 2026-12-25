@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { refreshFinishedAt } from "./lib/dailyQuestions";
@@ -60,14 +60,6 @@ export async function inferReportTarget(
     target_aux_id: target.message_media_asset_id ?? null,
   };
 }
-
-export const infer_report_target_for_moderation = internalQuery({
-  args: { p_report_id: v.string() },
-  handler: async (ctx, args) => {
-    const target = await inferReportTarget(ctx, uuidArg(args.p_report_id));
-    return target ? [target] : [];
-  },
-});
 
 /** What `apply_report_moderation_action` needs to know about one moderated row. */
 type LoadedTarget = {

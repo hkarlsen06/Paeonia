@@ -1,4 +1,4 @@
-import { v, type GenericId, type VId, type VLiteral, type VUnion, type Validator } from "convex/values";
+import { v, type VLiteral, type VUnion, type Validator } from "convex/values";
 
 /** `v.union(v.literal(...))` with the literal types preserved. */
 export function literals<const T extends readonly [string, string, ...string[]]>(
@@ -150,7 +150,6 @@ export const gameKind = literals(...GAME_KINDS);
 export const liveActivityDelivery = literals("ring", "alert", "now", "quiet");
 export const gamePlayStyle = literals("together", "against");
 export const gameLanguage = literals("en", "nb");
-export const wordDifficulty = literals("easy", "medium", "hard");
 /**
  * What a person can favorite. Each kind has a loader in `lib/favorites.ts`, so adding a kind means
  * adding a name here and one loader there.

@@ -1,10 +1,10 @@
 import type { Doc } from "../_generated/dataModel";
 import { hasRelationshipBlock, listActiveMembers } from "./access";
-import { isVisibleAnswer, visibleAnswersOf } from "./dailyQuestions";
+import { visibleAnswersOf } from "./dailyQuestions";
 import { requireOwnerDescriptor } from "./dataExportProtection";
 import { getByUuid, type ReaderCtx } from "./db";
 import { refuseEncryption, sealedHeader } from "./encryption";
-import { hasStrip, isPartIndex } from "./exquisiteCorpse";
+import { isPartIndex } from "./exquisiteCorpse";
 import { canReadMediaAsset } from "./mediaAssets";
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { piccanteObject } from "./piccanteProtection";

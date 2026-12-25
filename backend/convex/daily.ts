@@ -407,11 +407,8 @@ export const get_daily_answer_history_details = readerQuery("daily:get_daily_ans
 
 /** Wipes today's answers, skips, and instances for a couple and seeds a fresh question. Run with `npx convex run`. */
 export const reset_daily_challenge_for_testing = internalMutation({
-  args: { p_couple_id: nullableString },
+  args: { p_couple_id: v.string() },
   handler: async (ctx, args) => {
-    if (args.p_couple_id === null || args.p_couple_id === undefined) {
-      return fail("22023", "p_couple_id is required");
-    }
     return await resetDailyChallengeForCouple(ctx, uuidArg(args.p_couple_id));
   },
 });

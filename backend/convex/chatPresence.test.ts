@@ -6,7 +6,7 @@ import { gameChatSubjectId } from "./lib/gameChatSubjects";
 import { chatOpenRoom, chatTypingRoom, removePresenceRooms, setPresent } from "./lib/presence";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { encryptedPair } from "./encryption.testHelpers";
-import { failure, op } from "./media.testing";
+import { failure } from "./media.testing";
 import { sealedSend } from "./sealedChat.testHelpers";
 import { createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple } from "./test.setup";
 

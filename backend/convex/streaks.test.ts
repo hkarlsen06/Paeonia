@@ -14,7 +14,6 @@ import {
   documentsReadByCronRun,
   newTest,
   type TestConvex,
-  type TestUser,
 } from "./test.setup";
 
 const CLIENT_ID = newUuid();

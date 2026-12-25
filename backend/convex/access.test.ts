@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { generateKeyPairSync, verify } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testHelpers";
 import { newUuid } from "./lib/ids";
 import { seedProducts } from "./storekit.testHelpers";

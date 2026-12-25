@@ -2,7 +2,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
-import { addMs, nowIso } from "./time";
+import { nowIso } from "./time";
 import { refreshThreadSummary } from "./threadSummary";
 
 // "Want to talk?": an ask is a row in the couple chat with `talk` set (`talk.ts`). It waits for the

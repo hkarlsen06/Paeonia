@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { newUuid } from "./lib/ids";
-import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { tombstoneReportTargets } from "./lib/reports";
 import { makeAsset, makeChatMessage, makeDailyAnswer, makeMemory, operation } from "./reports.fixtures";
 import { createCouple, newTest, transactionIso, type TestConvex, type TestCouple } from "./test.setup";

@@ -29,7 +29,6 @@ import {
   threadKind,
   locationPermission,
   locationSource,
-  wordDifficulty,
 } from "./lib/validators";
 import { gameChatSource } from "./lib/gameChatSubjects";
 import { LUDO_COLORS } from "./lib/ludo";
