@@ -14,7 +14,6 @@ struct ReportAndLeaveView: View {
     @State private var isConfirmingSubmission = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
-    @MainActor
     @FocusState private var isNoteFocused: Bool
 
     init(

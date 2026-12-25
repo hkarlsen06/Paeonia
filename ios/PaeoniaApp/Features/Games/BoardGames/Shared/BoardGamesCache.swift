@@ -35,10 +35,6 @@ nonisolated struct BoardGamesLocalDocument: GamesPersistedDocument {
     var unexplainedRefusals: [UUID] = []
     /// The die this person rolled in Ludo and has not played yet.
     var ludoRoll: LudoSavedRoll?
-
-    func shownPosition(of kind: GameKind) -> BoardGameShownPosition? {
-        shown[kind.rawValue]
-    }
 }
 
 /// The board games cache. The live feeds write `state` and `marks`, and the

@@ -13,7 +13,6 @@ package nonisolated struct LockScreenDaysTogether: Equatable, Sendable {
     let previousMilestone: Int
     package let nextMilestone: Int
 
-    /// 0 right after a milestone, 1 on the day before the next one.
     package var progress: Double {
         Double(days - previousMilestone) / Double(nextMilestone - previousMilestone)
     }

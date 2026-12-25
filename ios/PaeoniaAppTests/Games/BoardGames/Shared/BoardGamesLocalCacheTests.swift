@@ -67,9 +67,9 @@ struct BoardGamesLocalCacheTests {
         await cache.markShown(second, kind: .connectFour, ownerUserID: me)
 
         let document = await cache.document(ownerUserID: me)
-        #expect(document.shownPosition(of: .connectFour) == second)
-        #expect(document.shownPosition(of: .dotsAndBoxes) == first)
-        #expect(document.shownPosition(of: .ultimateTicTacToe) == nil)
+        #expect(document.shown[GameKind.connectFour.rawValue] == second)
+        #expect(document.shown[GameKind.dotsAndBoxes.rawValue] == first)
+        #expect(document.shown[GameKind.ultimateTicTacToe.rawValue] == nil)
         #expect(await cache.document(ownerUserID: Fixture.partner).shown.isEmpty)
     }
 
@@ -115,7 +115,7 @@ struct BoardGamesLocalCacheTests {
         let document = await reader.document(ownerUserID: me)
         #expect(document.state == state)
         #expect(document.marks == marks("bmV3"))
-        #expect(document.shownPosition(of: .connectFour) == position)
+        #expect(document.shown[GameKind.connectFour.rawValue] == position)
         #expect(document.notices == [.moveRejected(.connectFour)])
         #expect(await reader.document(ownerUserID: Fixture.partner) == BoardGamesLocalDocument())
     }

@@ -60,7 +60,7 @@ enum EncryptedSearchSession {
     private static func search(
         _ loader: SearchLocalContentLoader, story: Story, owner: UUID, couple: UUID, privateQuery: String
     ) async throws {
-        let model = SearchViewModel.live()
+        let model = SearchViewModel()
         defer { model.end() }
         await model.begin {
             await loader.load(ownerUserID: owner, coupleID: couple, memories: [], stories: [story])

@@ -38,8 +38,6 @@ final class SearchViewModel {
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var loadRevision = 0
 
-    init() {}
-
     /// Clears the last search, types `query` in, and loads what the phone searches. Call it when
     /// the screen opens.
     func begin(query: String = "", loadContent: @MainActor () async -> SearchLocalContent) async {
@@ -132,12 +130,5 @@ final class SearchViewModel {
     private static func contains(_ words: [String], _ result: SearchResult) -> Bool {
         let text = [result.title, result.detail, result.label].compactMap(\.self).joined(separator: "\n")
         return SearchText.containsEveryWord(words, in: text)
-    }
-}
-
-extension SearchViewModel {
-    /// The production model. It needs no connection, because nothing it searches leaves the phone.
-    static func live() -> SearchViewModel {
-        SearchViewModel()
     }
 }

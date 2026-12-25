@@ -141,10 +141,7 @@ nonisolated struct MailSnapshot: Codable, Equatable, Sendable {
     }
 
     subscript(tab: MailboxTab) -> MailPage {
-        get { tab == .received ? received : sent }
-        set {
-            if tab == .received { received = newValue } else { sent = newValue }
-        }
+        tab == .received ? received : sent
     }
 
     /// Every letter the snapshot holds, each once.

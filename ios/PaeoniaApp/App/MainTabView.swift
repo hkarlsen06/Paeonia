@@ -100,7 +100,7 @@ final class MainTabModels {
     lazy var mail = dependencies.mailViewModel ?? MailViewModel()
     lazy var avatarStyling = dependencies.avatarStylingModel ?? AvatarStylingModel()
     lazy var mapTiles = dependencies.homeMapTiles ?? HomeMapTileStatus()
-    lazy var search = SearchViewModel.live()
+    lazy var search = SearchViewModel()
     /// The memories' comments and the stories' replies the partner wrote in and the user has not read.
     lazy var chatSummaries = ThreadChatSummaries(service: dailyChallenge.chatService)
     lazy var reactions = dependencies.reactionStore ?? ReactionStore()

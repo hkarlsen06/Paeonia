@@ -5,8 +5,8 @@ import Observation
 final class PrivacySafetyViewModel {
     enum Notice: Equatable {
         case loadFailed
-        case requestSubmitted(PrivacyRequestKind)
-        case requestAlreadyActive(PrivacyRequestKind)
+        case requestSubmitted
+        case requestAlreadyActive
         case requestFailed(PaeoniaFailure)
         case correctionDetailsRequired
     }
@@ -76,7 +76,7 @@ final class PrivacySafetyViewModel {
 
     @discardableResult
     func submitRequest(kind: PrivacyRequestKind, requesterNote: String? = nil) async -> Bool {
-        if kind == .correction, !Self.hasText(requesterNote) {
+        if !Self.hasText(requesterNote) {
             notice = .correctionDetailsRequired
             return false
         }
@@ -100,9 +100,9 @@ final class PrivacySafetyViewModel {
 
             switch outcome {
             case .created:
-                notice = .requestSubmitted(kind)
+                notice = .requestSubmitted
             case .alreadyActive:
-                notice = .requestAlreadyActive(kind)
+                notice = .requestAlreadyActive
             }
             return true
         } catch is CancellationError {
