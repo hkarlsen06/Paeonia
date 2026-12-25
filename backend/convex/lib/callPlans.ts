@@ -161,7 +161,7 @@ export async function createPlanFromTalk(
 ): Promise<void> {
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
-  await ctx.db.insert("call_plans", {
+  const docId = await ctx.db.insert("call_plans", {
     id,
     couple_id: message.couple_id,
     ...oneOffTimingAt(Date.parse(plannedFor), timeZone),
@@ -172,8 +172,7 @@ export async function createPlanFromTalk(
     created_at: now,
     updated_at: now,
   });
-  const plan = await ctx.db.query("call_plans").withIndex("by_uuid", (q) => q.eq("id", id)).unique();
-  if (plan) await scheduleNext(ctx, plan);
+  await scheduleNext(ctx, (await ctx.db.get(docId))!);
 }
 
 /**

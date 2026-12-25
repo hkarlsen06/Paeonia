@@ -1,6 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { MAX_ACTIVE_DEVICES_PER_USER } from "./apns";
-import type { ReaderCtx } from "./db";
+import { getByUuid, type ReaderCtx } from "./db";
 import { fail } from "./errors";
 import {
   addDaysToDate,
@@ -223,10 +223,7 @@ export async function getCoupleDayStreakQualifiedAt(
   coupleId: string,
   coupleDayId: string | null | undefined,
 ): Promise<string | null> {
-  const couple = await ctx.db
-    .query("couples")
-    .withIndex("by_uuid", (q) => q.eq("id", coupleId))
-    .unique();
+  const couple = await getByUuid(ctx, "couples", coupleId);
   if (!couple || couple.status !== "active" || !coupleDayId) {
     return null;
   }

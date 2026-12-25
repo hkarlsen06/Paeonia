@@ -234,7 +234,7 @@ function gamePushStep(payload: Record<string, unknown>, language: "en" | "nb") {
   return steps && typeof step === "string" && Object.hasOwn(steps, step) ? steps[step] : null;
 }
 
-const GAME_PUSH_KINDS: readonly string[] = ["game_turn_ready", "game_result", "game_invite", "game_turn_reminder"];
+export const GAME_PUSH_KINDS: readonly string[] = ["game_turn_ready", "game_result", "game_invite", "game_turn_reminder"];
 
 /**
  * What a reaction was on: "to your story", which ends the title of its push. Names no content. A

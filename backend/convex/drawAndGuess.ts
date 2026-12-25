@@ -135,13 +135,7 @@ export const get_draw_and_guess = readerQuery("drawAndGuess:get_draw_and_guess",
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const settings = await getGameSettings(ctx, coupleId);
     const game = await getGame(ctx, coupleId, "draw_and_guess");
-    const partner = (
-      await ctx.db
-        .query("couple_members")
-        .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
-        .collect()
-    ).find((member) => member.user_id !== userId);
-    const partnerId = partner?.user_id ?? null;
+    const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id ?? null;
 
     const invite = await ctx.db
       .query("game_invites")
@@ -524,9 +518,8 @@ export const submit_guess = readerMutation("drawAndGuess:submit_guess", {
         }
         if (move.attempt_count >= MAX_ATTEMPTS) fail("23514", "this round takes no more guesses");
         const firstAttempt = move.attempt_count === 0;
-        const guessId = sealedGuessId;
         await ctx.db.insert("game_guesses", {
-          id: guessId,
+          id: sealedGuessId,
           move_id: move.id,
           couple_id: move.couple_id,
           user_id: userId,
@@ -537,7 +530,7 @@ export const submit_guess = readerMutation("drawAndGuess:submit_guess", {
         if (!correct) {
           await patchMove(ctx, move, { attempt_count: move.attempt_count + 1 });
           return {
-            guess_id: guessId,
+            guess_id: sealedGuessId,
             correct,
             round_state: move.state,
             points: 0,
@@ -586,7 +579,7 @@ export const submit_guess = readerMutation("drawAndGuess:submit_guess", {
           skipIfPresent: true,
         });
         return {
-          guess_id: guessId,
+          guess_id: sealedGuessId,
           correct,
           round_state: "solved" as const,
           points: move.points,
@@ -699,13 +692,11 @@ export const get_draw_and_guess_history = readerQuery("drawAndGuess:get_draw_and
       }
     } else {
       const game = await getGame(ctx, coupleId, "draw_and_guess");
-      const moves = game
-        ? ctx.db
-            .query("game_moves")
-            .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id).lt("round_number", before))
-            .order("desc")
-        : null;
-      if (moves) {
+      if (game) {
+        const moves = ctx.db
+          .query("game_moves")
+          .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id).lt("round_number", before))
+          .order("desc");
         for await (const move of moves) {
           if (take(move)) break;
         }

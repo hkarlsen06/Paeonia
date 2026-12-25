@@ -206,7 +206,7 @@ export async function addSeenStates(ctx: ReaderCtx, currentUserId: string, rows:
   );
 }
 
-function compareStrings(a: string, b: string): number {
+export function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 

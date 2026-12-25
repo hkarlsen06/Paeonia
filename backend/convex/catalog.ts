@@ -6,6 +6,7 @@ import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, omitNulls, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail } from "./lib/errors";
 import { newUuid, timestampArg } from "./lib/ids";
+import { charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import { rebuildTopicCatalogs, topicCatalogIsCurrent } from "./lib/topicCatalog";
 import { literals } from "./lib/validators";
@@ -332,10 +333,6 @@ async function compareCatalog(
 }
 
 // ---- apply ----
-
-function charLength(value: string): number {
-  return Array.from(value).length;
-}
 
 function assertLocalization(prompt: string, shortPrompt: string): void {
   const promptLength = charLength(prompt.replace(/^ +| +$/g, ""));

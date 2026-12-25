@@ -17,6 +17,7 @@ import { applyCoupleActivity } from "./streaks";
 import { addMs, nowIso } from "./time";
 import { touchQuestionThread } from "./threadSummary";
 import {
+  activeInstancesOfDay,
   ensureDailyQuestion,
   instanceDay,
   instancesOfDay,
@@ -166,10 +167,7 @@ export async function getDailyAnswerDetails(
     const access = new CoupleAccessCache(ctx, userId);
     if (!(await access.canAccess(day.couple_id))) return [];
   }
-  const instances = await ctx.db
-    .query("daily_question_instances")
-    .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id).eq("status", "active"))
-    .collect();
+  const instances = await activeInstancesOfDay(ctx, day.id);
   const groups = await Promise.all(
     instances.map(async (instance) => {
       const answers = await visibleAnswersOf(ctx, instance.id);
@@ -672,10 +670,7 @@ export async function resetDailyChallengeForCouple(ctx: WriterCtx, coupleId: str
 
   const mediaAssetIds: string[] = [];
   for (const day of days) {
-    const instances = await ctx.db
-      .query("daily_question_instances")
-      .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id))
-      .collect();
+    const instances = await instancesOfDay(ctx, day.id);
 
     // 1. The chats of the day's questions. A chat spans every day its question came back on,
     // so this test reset removes all of it.

@@ -276,10 +276,7 @@ function excerpt(text: string | null): string | null {
 }
 
 async function answerSummary(ctx: ReaderCtx, row: DailyAnswerDetailRow): Promise<LookBackAnswer> {
-  const assets =
-    row.media_asset_ids.length > 0
-      ? await Promise.all(row.media_asset_ids.map((assetId) => getByUuid(ctx, "media_assets", assetId)))
-      : [];
+  const assets = await Promise.all(row.media_asset_ids.map((assetId) => getByUuid(ctx, "media_assets", assetId)));
   let hasPhoto = false;
   let hasVoice = false;
   for (const asset of assets) {

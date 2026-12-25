@@ -135,11 +135,6 @@ function meldOf(game: Game, before: MeldTotals): { meld_number: number | null; i
   return { meld_number: melds + 1, is_record: fewest_rounds !== undefined && (game.rounds_taken ?? 0) < fewest_rounds };
 }
 
-/** The sealed word as stored. Its tags never leave the server. */
-function wordOf(word: Word): string | null {
-  return word.sealed_word ?? null;
-}
-
 /** The partner's sealed word comes only with a revealed round, with the revision the phone needs to open it. */
 function roundJson(round: Round, words: Word[], userId: string) {
   const mine = words.find((word) => word.round_id === round.id && word.user_id === userId);
@@ -151,12 +146,12 @@ function roundJson(round: Round, words: Word[], userId: string) {
     state: round.state,
     outcome: round.outcome ?? null,
     counted_by_user_id: round.counted_by_user_id ?? null,
-    my_word: mine ? wordOf(mine) : null,
+    my_word: mine?.sealed_word ?? null,
     ...(mine?.word_revision ? { my_word_revision: mine.word_revision } : {}),
     my_locked_at: mine?.locked_at ?? null,
     partner_locked: theirs !== undefined,
     partner_locked_at: theirs?.locked_at ?? null,
-    partner_word: revealed && theirs ? wordOf(theirs) : null,
+    partner_word: revealed ? (theirs?.sealed_word ?? null) : null,
     ...(revealed && theirs?.word_revision ? { partner_word_revision: theirs.word_revision } : {}),
     revealed_at: round.revealed_at ?? null,
     my_reveal_seen_at: mine?.reveal_seen_at ?? null,

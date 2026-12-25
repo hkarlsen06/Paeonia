@@ -581,7 +581,7 @@ async function recordOutcome(ctx: WriterCtx, outcome: SendOutcome): Promise<void
           last_error: undefined,
           next_attempt_at: undefined,
         }
-      : { failed_at: now, last_error: cleanError(outcome.error), next_attempt_at: undefined },
+      : { failed_at: now, last_error: safeDeliveryError(outcome.error), next_attempt_at: undefined },
   );
 }
 
@@ -595,17 +595,13 @@ async function retryOrFail(ctx: WriterCtx, push: QueuedPush, error: string): Pro
     return;
   }
   const backoff = FIRST_RETRY_MS * 2 ** Math.max(0, attempts - 1);
-  await ctx.db.patch(row._id, { next_attempt_at: addMs(nowIso(), backoff), last_error: cleanError(error) });
+  await ctx.db.patch(row._id, { next_attempt_at: addMs(nowIso(), backoff), last_error: safeDeliveryError(error) });
 }
 
 async function failRow(ctx: WriterCtx, push: QueuedPush, error: string): Promise<void> {
   if (push.kind === "liveactivity") await releaseEndedActivityToken(ctx, push.outbox_id);
   const row = await pendingRow(ctx, PUSH_OUTBOX[push.kind], push.outbox_id);
-  if (row) await ctx.db.patch(row._id, { failed_at: nowIso(), last_error: cleanError(error), next_attempt_at: undefined });
-}
-
-function cleanError(error: string): string {
-  return safeDeliveryError(error);
+  if (row) await ctx.db.patch(row._id, { failed_at: nowIso(), last_error: safeDeliveryError(error), next_attempt_at: undefined });
 }
 
 function errorText(error: unknown): string {

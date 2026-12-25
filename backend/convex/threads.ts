@@ -409,7 +409,7 @@ export const send_thread_message = mutation({
       answerId: optionalUuidArg(args.p_reply_to_answer_id),
     };
     const thread = await getByUuid(ctx, "conversation_threads", threadId);
-    if (!thread || thread.deleted_at !== undefined || thread.moderation_status !== "visible" || !(await canAccessCoupleContent(ctx, userId, thread.couple_id))) {
+    if (!thread || !(await canWriteInThread(ctx, userId, thread))) {
       return fail("42501", "active entitled thread access is required");
     }
     if ([reply.messageId, reply.answerId, reply.gameResultSource].filter(target => target !== undefined).length > 1) {
@@ -462,14 +462,7 @@ export const edit_thread_message = mutation({
     const message = await getByUuid(ctx, "thread_messages", uuidArg(args.p_message_id));
     if (!message || message.sender_user_id !== userId) fail("42501", "only the sender can edit a message");
     const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
-    if (
-      !thread ||
-      thread.deleted_at !== undefined ||
-      thread.moderation_status !== "visible" ||
-      !(await canAccessCoupleContent(ctx, userId, thread.couple_id))
-    ) {
-      fail("42501", "active entitled thread access is required");
-    }
+    if (!(await canWriteInThread(ctx, userId, thread))) fail("42501", "active entitled thread access is required");
     if (message.deleted_at !== undefined || message.moderation_status !== "visible") {
       fail("23514", "message is not available");
     }

@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
-import { QuestionContentReader, optionLabels } from "./dailyQuestions";
+import { compareStrings, QuestionContentReader, optionLabels } from "./dailyQuestions";
 import { stableStringify } from "./json";
 
 /**
@@ -17,10 +17,6 @@ import { stableStringify } from "./json";
 
 export type TopicCatalogRow = Omit<Doc<"topic_catalog">, "_id" | "_creationTime">;
 export type TopicCatalogQuestion = TopicCatalogRow["questions"][number];
-
-function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 /**
  * What the topic reads show for a collection, or null when the topic is not shown: not an active

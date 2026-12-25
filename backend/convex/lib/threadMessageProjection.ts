@@ -96,13 +96,7 @@ async function callDetailOfMessage(
     if (photoMediaAssetIds.length >= MAX_CALL_CARD_PHOTOS) break;
   }
 
-  let dailyQuestion: {
-    instance_id: string;
-    question_id: string;
-    short_prompt_en: string;
-    short_prompt_nb: string;
-    both_answered: boolean;
-  } | null = null;
+  let dailyQuestion: CallMessageDetail["daily_question"];
   if (message.call.daily_question_instance_id !== undefined) {
     const instance = await getByUuid(ctx, "daily_question_instances", message.call.daily_question_instance_id);
     if (instance && instance.couple_id === thread.couple_id && instance.status !== "shuffled") {
@@ -128,7 +122,7 @@ async function callDetailOfMessage(
     ...(memoryId !== null ? { memory_id: memoryId } : {}),
     ...(photoMediaAssetIds.length > 0 ? { photo_media_asset_ids: photoMediaAssetIds } : {}),
     ...(games.length > 0 ? { games } : {}),
-    ...(dailyQuestion !== null ? { daily_question: dailyQuestion } : {}),
+    ...(dailyQuestion !== undefined ? { daily_question: dailyQuestion } : {}),
   };
 }
 

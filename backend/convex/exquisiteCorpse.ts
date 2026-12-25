@@ -242,7 +242,6 @@ export const submit_exquisite_corpse_part = readerMutation("exquisiteCorpse:subm
         if (await getByUuid(ctx, "exquisite_corpse_parts", partId)) uniqueViolation("exquisite_corpse_parts_pkey");
 
         const partnerId = await requirePartnerId(ctx, game.couple_id, userId);
-        const idea = ideaId !== undefined && ideaText !== undefined ? { id: ideaId, text: ideaText } : null;
 
         const now = nowIso();
         if (partIndex === 0) {
@@ -266,8 +265,8 @@ export const submit_exquisite_corpse_part = readerMutation("exquisiteCorpse:subm
           drawer_user_id: userId,
           drawing_media_asset_id: drawingId,
           strip_media_asset_id: stripId,
-          idea_id: idea?.id,
-          idea_text: idea?.text,
+          idea_id: ideaId,
+          idea_text: ideaText,
           ...(ideaText !== undefined && { idea_revision: revision }),
           created_at: now,
         });

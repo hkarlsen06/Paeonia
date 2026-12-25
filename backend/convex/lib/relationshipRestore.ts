@@ -88,10 +88,7 @@ export async function standingRestoreRequest(
 
 /** False for a banned person and for one whose account deletion started. */
 export async function isActiveAccount(ctx: ReaderCtx, userId: string): Promise<boolean> {
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_uuid", (q) => q.eq("id", userId))
-    .unique();
+  const user = await getByUuid(ctx, "users", userId);
   if (!user || user.banned_at !== undefined) return false;
   const deletion = await ctx.db
     .query("account_deletion_jobs")

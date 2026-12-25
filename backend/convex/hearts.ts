@@ -43,10 +43,7 @@ export const send_hearts = mutation({
       fail("23514", `hearts count must be between 1 and ${MAX_HEARTS_PER_SEND}`);
     }
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const members = await listActiveMembers(ctx, coupleId);
-    if (!members.some((member) => member.user_id !== userId)) {
-      fail("42501", "an active partner is required to send hearts");
-    }
+    if (!(await partnerOf(ctx, coupleId, userId))) fail("42501", "an active partner is required to send hearts");
 
     return await runClientOperation(
       ctx,

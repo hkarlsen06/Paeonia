@@ -170,8 +170,6 @@ export async function patchStorekitTransaction(
   // A renewal change also drops the trial reminder, so the next cron run queues it only while renewal is on.
   if (statusChanged || expiryChanged || renewalChanged) {
     await invalidateSubscriptionTrialReminder(ctx, tx.id);
-  }
-  if (renewalChanged || statusChanged || expiryChanged) {
     await invalidateAccessEndingPushes(ctx, tx.user_id);
   }
 }

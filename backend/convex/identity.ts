@@ -25,11 +25,9 @@ import { findProfile, ownProfileRow, ownProfileSummaryRow, updateProfile } from 
 import { findCurrentCouple } from "./lib/access";
 import { isEnvelope, requireLostName, sealedNamePatch, shareProfileName, sharedNameFor } from "./lib/profileNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
+import { btrim, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 
-/** Postgres `btrim`: trims spaces only. */
-const btrim = (value: string) => value.replace(/^ +| +$/g, "");
-const charLength = (value: string) => Array.from(value).length;
 const optionalText = v.optional(v.union(v.null(), v.string()));
 
 async function requireActiveProfile(ctx: MutationCtx, userId: string) {
@@ -49,7 +47,7 @@ export const ensure_current_user = mutation({
     // ensureCurrentUser refuses accounts with a pending or finished deletion.
     const { userId } = await ensureCurrentUserWithStatus(ctx);
     const profile = await findProfile(ctx, userId);
-    return profile ? await ownProfileRow(ctx, profile) : null;
+    return profile ? ownProfileRow(profile) : null;
   },
 });
 
@@ -66,7 +64,7 @@ export const launch = mutation({
     const { userId, isBanned } = await ensureCurrentUserWithStatus(ctx);
     const profile = await findProfile(ctx, userId);
     return {
-      profile: profile ? await ownProfileRow(ctx, profile) : null,
+      profile: profile ? ownProfileRow(profile) : null,
       access: await readAccessSnapshot(ctx, { userId, isBanned, ownProfile: profile }),
     };
   },
@@ -91,7 +89,7 @@ export const complete_profile_onboarding = mutation({
       onboarding_completed_at: now,
       ...(photoId ? { profile_photo_asset_id: photoId } : {}),
     });
-    return await ownProfileRow(ctx, updated);
+    return ownProfileRow(updated);
   },
 });
 
@@ -127,7 +125,7 @@ export const update_own_profile = mutation({
       ...name,
       profile_photo_asset_id: photoId,
     });
-    return [await ownProfileSummaryRow(ctx, updated)];
+    return [ownProfileSummaryRow(updated)];
   },
 });
 
@@ -144,17 +142,15 @@ export const set_profile_name = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const profile = await requireActiveProfile(ctx, userId);
-    const name = await sealedNamePatch(ctx, userId, {
-      name: args.p_display_name, revision: args.p_name_revision, shared: args.p_shared_display_name,
-    });
-    if (profile.sealed_display_name === name.sealed_display_name) return [await ownProfileSummaryRow(ctx, profile)];
+    const name = await nameFromArgs(ctx, userId, args);
+    if (profile.sealed_display_name === name.sealed_display_name) return [ownProfileSummaryRow(profile)];
     if (args.p_replaces_revision !== undefined) {
       if (args.p_if_absent) fail("23514", "a name is either seeded or replaced");
       await requireLostName(ctx, profile, args.p_replaces_revision);
     } else if (args.p_if_absent && isEnvelope(profile.sealed_display_name) && profile.name_revision) {
-      return [await ownProfileSummaryRow(ctx, profile)];
+      return [ownProfileSummaryRow(profile)];
     }
-    return [await ownProfileSummaryRow(ctx, await updateProfile(ctx, profile, name))];
+    return [ownProfileSummaryRow(await updateProfile(ctx, profile, name))];
   },
 });
 
@@ -167,7 +163,7 @@ export const get_profile_name_share = query({
     if (!profile || profile.deleted_at !== undefined) return null;
     const couple = await findCurrentCouple(ctx, userId);
     const shared = couple ? await sharedNameFor(ctx, profile, couple.id) : { name: null };
-    return { ...await ownProfileSummaryRow(ctx, profile), couple_id: couple?.id ?? null, shared: shared.name !== null };
+    return { ...ownProfileSummaryRow(profile), couple_id: couple?.id ?? null, shared: shared.name !== null };
   },
 });
 
@@ -195,7 +191,7 @@ export const set_own_provider_profile_photo = mutation({
       provider_profile_photo_asset_id: photoId,
       provider_profile_photo_source: "google",
     });
-    return [await ownProfileSummaryRow(ctx, updated)];
+    return [ownProfileSummaryRow(updated)];
   },
 });
 

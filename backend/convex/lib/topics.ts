@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
-import { isLive, isVisibleAnswer, type QuestionRowContent, visibleAnswersOf } from "./dailyQuestions";
+import { compareStrings, isLive, isVisibleAnswer, type QuestionRowContent, visibleAnswersOf } from "./dailyQuestions";
 import { fail } from "./errors";
 import { enqueueNotificationForUser } from "./notifications";
 import { findProfile } from "./profiles";
@@ -47,10 +47,6 @@ export type TopicSummary = {
 export type Topic = Doc<"topic_catalog">;
 
 export type TopicQuestion = Topic["questions"][number];
-
-function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 /** Active topics with both names, in shelf order. */
 export async function activeTopics(ctx: ReaderCtx): Promise<Topic[]> {

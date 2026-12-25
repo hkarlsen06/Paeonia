@@ -7,7 +7,6 @@ import { letterDeepLink, memoryDeepLink, storyDeepLink } from "./deepLinks";
 import { isJsonObject, jsonbByteLength } from "./json";
 import { lettersEnabled } from "./letters";
 import { newUuid } from "./ids";
-import { notificationAlertBody, notificationLocaleLanguage } from "./notificationCopy";
 import { addMs, nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
 import { wakePushDrain } from "./pushDrain";
@@ -366,13 +365,10 @@ export async function enqueueNotificationForUser(
       push_token_hash: device.push_token_hash,
       apns_environment: device.apns_environment,
       kind,
-      redaction_level: "generic",
       payload: args.payload,
       dedupe_key: dedupeBase === "" ? null : `${dedupeBase}:${device.id}`,
       apns_push_type: pushType,
       apns_collapse_id: collapseId === "" ? null : collapseId,
-      title: null,
-      body: null,
       scheduled_for: args.scheduled_for ?? null,
     });
     if (inserted) queued += 1;
@@ -697,7 +693,7 @@ export async function enqueueLetterNotification(
 
 /**
  * Port of `internal.enqueue_widget_update_alert`. Queues a visible "new drawing"
- * alert for the partner (the title is the author's name). Returns rows queued.
+ * alert for the partner. Returns rows queued.
  */
 export async function enqueueWidgetUpdateAlert(
   ctx: WriterCtx,
@@ -736,8 +732,6 @@ export async function enqueueWidgetUpdateAlert(
       dedupe_key: `widget_updated_alert:${args.revision_id}:${device.id}`,
       apns_push_type: "alert",
       apns_collapse_id: `widget-alert:${args.couple_id}`,
-      title: notificationLocaleLanguage(device.locale) === "nb" ? "Partneren din" : "Your partner",
-      body: notificationAlertBody("widget_updated", {}, device.locale),
       scheduled_for: nowIso(),
     });
     if (inserted) queued += 1;

@@ -117,7 +117,7 @@ const child = (
 ): ChildExport => ({ kind: "child", parent, parentKey, field, index, ...spec });
 const excluded = (reason: string): ExcludedExport => ({ kind: "excluded", reason });
 
-const isRecord = (value: unknown): value is Row => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Row => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Drops the fields of `row` that name `keys`, for rows that cannot be shared with the other partner. */
 function without(row: Row, keys: readonly string[]): Row {
@@ -868,7 +868,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   board_games: shared("by_couple_id_kind", {
     group: "games",
     about: BOARD_GAME_SHARED_ABOUT,
-    select: (row) => boardGame(row),
+    select: boardGame,
   }),
   board_game_history: shared("by_couple_id_kind_game_number", {
     group: "games",

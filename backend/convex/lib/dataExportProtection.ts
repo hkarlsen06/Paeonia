@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import { getByUuid, type ReaderCtx } from "./db";
+import { isRecord } from "./dataExportRegistry";
 import type { ExportScope } from "./dataExportScope";
 import { refuseEncryption, sealedHeader } from "./encryption";
 import { encryptedMediaExtension, encryptedMediaType } from "./mediaEncryption";
@@ -127,10 +128,6 @@ const retired: Record<string, string[]> = {
   ],
 };
 
-function record(value: unknown): value is Row {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** A guesser's own signed guess is the only release of another author's gated spot in self-service. */
 function releasedSpot(row: Row, userId: string, placer: string): boolean {
   if (row.placer_user_id !== placer || row.guesser_user_id !== userId ||
@@ -206,22 +203,22 @@ function eligibleEnvelope(value: unknown, userId: string, kind: string, scope: E
 // fields of the requester's own hide and withhold any plaintext from the transport.
 function piccante(row: Row, userId: string, scope: ExportScope, missing: string[]) {
   const state = row.state;
-  if (!record(state) || !Array.isArray(state.chilis) || !Array.isArray(state.sniffs)) return refuseEncryption();
+  if (!isRecord(state) || !Array.isArray(state.chilis) || !Array.isArray(state.sniffs)) return refuseEncryption();
   state.chilis = state.chilis.flatMap((entry) => {
-    if (!record(entry) || entry.user_id !== userId) return [];
+    if (!isRecord(entry) || entry.user_id !== userId) return [];
     const hide = entry.sealed;
     if (hide === undefined) {
       if (entry.tile !== undefined) missing.push("state.chilis.tile");
       if (entry.note !== undefined) missing.push("state.chilis.note");
       return [];
     }
-    if (!record(hide) || !eligibleEnvelope(hide.chili, userId, "piccante_chili", scope, row)
+    if (!isRecord(hide) || !eligibleEnvelope(hide.chili, userId, "piccante_chili", scope, row)
         || !eligibleEnvelope(hide.note, userId, "piccante_note", scope, row)) return refuseEncryption();
     const { revision, chili, note } = hide;
     return [{ user_id: userId, sealed: { revision, chili, note } }];
   });
   state.sniffs = state.sniffs.flatMap((entry) => {
-    if (!record(entry) || entry.user_id !== userId) return [];
+    if (!isRecord(entry) || entry.user_id !== userId) return [];
     if (state.sealed === true) return [{ user_id: userId, tile: entry.tile }];
     missing.push("state.sniffs");
     return [];
@@ -239,7 +236,7 @@ function protectNotification(row: Row) {
     delete row.body;
   }
   if (row.payload !== undefined) {
-    const payload = record(row.payload) && typeof row.kind === "string" ? privatePushPayload(row.kind, row.payload) : null;
+    const payload = isRecord(row.payload) && typeof row.kind === "string" ? privatePushPayload(row.kind, row.payload) : null;
     if (payload) row.payload = payload;
     else delete row.payload;
   }
@@ -297,7 +294,7 @@ export function protectExportRow(table: string, row: Row, userId: string, scope:
   for (const [path, kind] of Object.entries(sealed[table] ?? {})) {
     const [field, inner] = path.split(".");
     const target = inner ? row[field!] : row;
-    if (!record(target)) continue;
+    if (!isRecord(target)) continue;
     const name = inner ?? field!;
     if (target[name] === undefined || eligibleEnvelope(target[name], userId, kind, scope, row, target)) continue;
     delete target[name];
@@ -311,7 +308,7 @@ export function protectExportRow(table: string, row: Row, userId: string, scope:
   }
   if (table === "story_chain_stories" && Array.isArray(row.lines)) {
     for (const line of row.lines) {
-      if (!record(line)) return refuseEncryption();
+      if (!isRecord(line)) return refuseEncryption();
       const fields = { text: "story_line", dare_word: "story_dare", dare_word_id: "story_dare_id" };
       for (const [name, kind] of Object.entries(fields)) {
         if (line[name] === undefined) continue;
@@ -323,7 +320,7 @@ export function protectExportRow(table: string, row: Row, userId: string, scope:
       }
     }
   }
-  const drawing = table === "widget_drawing_revisions" ? row : table === "first_day_drafts" && record(row.drawing) ? row.drawing : null;
+  const drawing = table === "widget_drawing_revisions" ? row : table === "first_day_drafts" && isRecord(row.drawing) ? row.drawing : null;
   if (drawing) {
     delete drawing.stroke_count;
     delete drawing.point_count;
@@ -332,10 +329,10 @@ export function protectExportRow(table: string, row: Row, userId: string, scope:
   if (drawing?.bounds !== undefined) {
     const bounds = drawing.bounds;
     // Materialization can precede the owner's grant. Only the author receives either form.
-    const personal = table === "first_day_drafts" || (record(bounds) && typeof bounds.sealed === "string"
+    const personal = table === "first_day_drafts" || (isRecord(bounds) && typeof bounds.sealed === "string"
       && bounds.sealed.startsWith("p1.") && sealedHeader(bounds.sealed).audience === "p");
     const kind = personal ? "widget_draft_bounds" : "widget_bounds";
-    if (record(bounds) && eligibleEnvelope(bounds.sealed, userId, kind, scope, row)) {
+    if (isRecord(bounds) && eligibleEnvelope(bounds.sealed, userId, kind, scope, row)) {
       drawing.bounds = { sealed: bounds.sealed };
       if (bounds.accessibilityText !== undefined) {
         if (eligibleEnvelope(bounds.accessibilityText, userId, "media_description", scope, row)) {

@@ -4,7 +4,7 @@
 // chain) against Apple's root certificates. Port of the checks that
 // `@apple/app-store-server-library` SignedDataVerifier runs with online
 // checks off, written against node:crypto so no dependency is needed.
-import { createPublicKey, verify as verifySignature, X509Certificate } from "node:crypto";
+import { verify as verifySignature, X509Certificate } from "node:crypto";
 
 export const APPLE_ROOT_CA_URLS = [
   "https://www.apple.com/certificateauthority/AppleRootCA-G2.cer",
@@ -92,11 +92,10 @@ export function verifyAppleJws(jws: string, roots: Buffer[]): Record<string, any
     return reject("leaf certificate does not carry the Apple signing marker");
   }
 
-  const key = createPublicKey(leaf.publicKey.export({ type: "spki", format: "pem" }));
   const signature = Buffer.from(encodedSignature, "base64url");
   const valid =
     signature.length === 64 &&
-    verifySignature("sha256", Buffer.from(`${encodedHeader}.${encodedPayload}`), { key, dsaEncoding: "ieee-p1363" }, signature);
+    verifySignature("sha256", Buffer.from(`${encodedHeader}.${encodedPayload}`), { key: leaf.publicKey, dsaEncoding: "ieee-p1363" }, signature);
   if (!valid) {
     return reject("signature does not match");
   }

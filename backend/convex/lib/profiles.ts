@@ -86,11 +86,11 @@ function profileSummaryRow(profile: Doc<"profiles">) {
   };
 }
 
-export async function ownProfileRow(_ctx: ReaderCtx, profile: Doc<"profiles">) {
+export function ownProfileRow(profile: Doc<"profiles">) {
   return { ...profileRow(profile), ...ownSealedName(profile) };
 }
 
-export async function ownProfileSummaryRow(_ctx: ReaderCtx, profile: Doc<"profiles">) {
+export function ownProfileSummaryRow(profile: Doc<"profiles">) {
   return { ...profileSummaryRow(profile), ...ownSealedName(profile) };
 }
 

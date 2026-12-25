@@ -180,8 +180,7 @@ export const get_widget_canvas = readerQuery("widget:get_widget_canvas", {
     const revision = await getByUuid(ctx, "widget_drawing_revisions", canvas.active_revision_id);
     const asset = revision ? await getByUuid(ctx, "media_assets", revision.payload_media_asset_id) : null;
     const visible = payloadIsVisible(revision, asset, userId);
-    const columns = revision ? payloadColumns(revision, asset, visible) : null;
-    const { payload_media_asset_id, ...rest } = columns ?? payloadColumns({} as Revision, null, false);
+    const { payload_media_asset_id, ...rest } = payloadColumns(revision ?? ({} as Revision), asset, visible);
     return [
       {
         canvas_id: canvas.id,
@@ -428,8 +427,8 @@ export const register_widget_push_device = mutation({
       .filter((device) => device.user_id === userId)
       .sort((a, b) => (a.updated_at !== b.updated_at ? (a.updated_at < b.updated_at ? 1 : -1) : a.id < b.id ? -1 : 1))[0];
 
+    checkWidgetDeviceColumns(locale, timeZone, appVersion);
     if (mine) {
-      checkWidgetDeviceColumns(locale, timeZone, appVersion);
       await ctx.db.patch(
         mine._id,
         withTouch(mine, {
@@ -445,7 +444,6 @@ export const register_widget_push_device = mutation({
       return mine.id;
     }
 
-    checkWidgetDeviceColumns(locale, timeZone, appVersion);
     await consumeRateLimit(ctx, "pushDeviceRegister", userId);
     const now = nowIso();
     const id = newUuid();
