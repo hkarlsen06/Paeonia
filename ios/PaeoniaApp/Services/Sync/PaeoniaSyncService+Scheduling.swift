@@ -165,7 +165,7 @@ extension PaeoniaSyncService {
                 return lastResult ?? .skippedInterval()
             }
 
-            let result = await performRunWithTimeout(reason: nextReason, session: session)
+            let result = await runPipeline(reason: nextReason, session: session)
             lastResult = result
 
             if Task.isCancelled {
@@ -284,7 +284,7 @@ extension PaeoniaSyncService {
             retryDates.append(nextRetryAt)
         }
 
-        if result.status == .failed || result.status == .timedOut {
+        if result.status == .failed {
             retryDates.append(now.addingTimeInterval(failedRunRetryDelay))
         }
 

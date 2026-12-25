@@ -13,7 +13,6 @@ actor PaeoniaSyncService: PaeoniaSyncing {
     let pendingOperationStore: any PendingSyncOperationPersisting
     private let localPrivacyPurger: any LocalPrivacyPurging
     let minimumForegroundSyncInterval: TimeInterval
-    let syncTimeout: Duration
     let failedRunRetryDelay: TimeInterval
     private let liveSync: (any LiveSyncCoordinating)?
     private let networkPaths: @Sendable () -> AsyncStream<NetworkPathSnapshot>
@@ -43,7 +42,6 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         localPrivacyPurger: (any LocalPrivacyPurging)? = nil,
         pendingOperationHandlers: [any PendingSyncOperationHandling] = [],
         minimumForegroundSyncInterval: TimeInterval = 60,
-        syncTimeout: Duration = .seconds(30),
         failedRunRetryDelay: TimeInterval = 5,
         liveSync: (any LiveSyncCoordinating)? = nil,
         networkPaths: @escaping @Sendable () -> AsyncStream<NetworkPathSnapshot> = NetworkPathSnapshot.updates
@@ -86,7 +84,6 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         self.pendingOperationStore = resolvedPendingOperationStore
         self.localPrivacyPurger = resolvedLocalPrivacyPurger
         self.minimumForegroundSyncInterval = minimumForegroundSyncInterval
-        self.syncTimeout = syncTimeout
         self.failedRunRetryDelay = failedRunRetryDelay
         self.liveSync = liveSync
         self.networkPaths = networkPaths

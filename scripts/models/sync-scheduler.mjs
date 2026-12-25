@@ -167,7 +167,7 @@ function successors(s, v, bounds) {
   s.tasks.forEach((task, index) => {
     if (task.kind === "drain") {
       if (task.at === "loop") {
-        // A new scheduledTask starts: drainSyncRuns' generation guard, then performRunWithTimeout.
+        // A new scheduledTask starts: drainSyncRuns' generation guard, then runPipeline.
         step(`drain(${task.reason}): start a run`, (t) => {
           const me = t.tasks[index];
           if (!ownsRun(me, t, v)) finishDrain(t, index, v);
@@ -284,7 +284,7 @@ function successors(s, v, bounds) {
       t.started = true;
       t.followUp = null;
       t.lock = "run";
-      // runOnce reaches performRunWithTimeout without suspending, so its pipeline exists at once.
+      // runOnce reaches runPipeline without suspending, so its pipeline exists at once.
       t.tasks.push({ ...newDrain(t, "runOnce", "localChange"), at: "push" });
     });
   }

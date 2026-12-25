@@ -67,8 +67,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         batchSize: Int = 25,
         retryPolicy: PendingSyncOperationRetryPolicy = PendingSyncOperationRetryPolicy(),
         // Photo and voice uploads run inside a send, so this is long, and a handler that
-        // uploads more states its own. The sync run has no timeout of its own while this
-        // stream drains.
+        // uploads more states its own. The sync run has no timeout of its own.
         operationTimeout: Duration = UploadTimeLimit.minimum,
         foregroundStint: @escaping @Sendable () async -> Int? = { @MainActor in AppForeground.stint() },
         beginBackgroundTime: @escaping BeginBackgroundTime = { @MainActor in

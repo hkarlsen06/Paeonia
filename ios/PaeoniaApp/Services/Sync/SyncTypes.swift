@@ -211,7 +211,6 @@ nonisolated enum SyncRunStatus: Equatable, Sendable {
     case skippedNoSession
     case skippedInterval
     case cancelled
-    case timedOut
 }
 
 nonisolated struct SyncRunResult: Equatable, Sendable {
