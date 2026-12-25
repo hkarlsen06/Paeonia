@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated enum StoryProtection {
+nonisolated enum StoryProtection: RowReading {
     private typealias Row = [String: Any]
 
     static func handles(_ path: String) -> Bool {
@@ -177,12 +177,5 @@ nonisolated enum StoryProtection {
         guard !text.isEmpty, text.count <= (note ? 60 : 100), text.unicodeScalars.count <= (note ? 120 : 200) else {
             throw ContentProtectionError.malformed
         }
-    }
-
-    private static func id(_ row: Row, _ field: String) throws -> UUID {
-        guard let string = row[field] as? String, let id = UUID(uuidString: string) else {
-            throw ContentProtectionError.malformed
-        }
-        return id
     }
 }

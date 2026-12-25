@@ -4,7 +4,7 @@ import Foundation
 /// dice, turns, colors and tallies stay readable to the server, because it
 /// replays the rules. A stake is sealed by the starter for one game number of
 /// one game row, and a mark by its owner for their own user id.
-nonisolated enum BoardProtection {
+nonisolated enum BoardProtection: RowReading {
     typealias Row = [String: Any]
 
     enum Route: String, CaseIterable {
@@ -226,22 +226,8 @@ nonisolated enum BoardProtection {
         }
     }
 
-    private static func id(_ row: Row, _ key: String) throws -> UUID {
-        guard let result = try UUID(uuidString: string(row, key)) else { throw ContentProtectionError.malformed }
-        return result
-    }
-
-    private static func string(_ row: Row, _ key: String) throws -> String {
-        guard let result = row[key] as? String else { throw ContentProtectionError.malformed }
-        return result
-    }
-
     private static func number(_ row: Row, _ key: String) throws -> Int {
         guard let result = row[key] as? Int else { throw ContentProtectionError.malformed }
         return result
-    }
-
-    private static func present(_ row: Row, _ key: String) -> Bool {
-        row[key] != nil && !(row[key] is NSNull)
     }
 }

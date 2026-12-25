@@ -3,7 +3,7 @@ import Foundation
 /// Draw & Guess words and guesses travel only as `p1` envelopes. The server decides a guess by
 /// comparing two keyed codes, and the drawer's phone picks the three choices
 /// (`DrawGuessProtection+Words.swift`). The server side is `backend/convex/drawAndGuess.ts`.
-nonisolated enum DrawGuessProtection {
+nonisolated enum DrawGuessProtection: RowReading {
     typealias Row = [String: Any]
 
     private enum Route: String {
@@ -354,23 +354,6 @@ nonisolated extension DrawGuessProtection {
         let length = text.utf8.count
         guard length <= sealedTextBytes else { throw ContentProtectionError.malformed }
         return text + String(repeating: " ", count: sealedTextBytes - length)
-    }
-
-    private static func row(_ value: Any?) throws -> Row {
-        guard let row = value as? Row else { throw ContentProtectionError.malformed }
-        return row
-    }
-
-    private static func rows(_ value: Any?) throws -> [Row] {
-        guard let rows = value as? [Row] else { throw ContentProtectionError.malformed }
-        return rows
-    }
-
-    private static func id(_ value: Any?) throws -> UUID {
-        guard let string = value as? String, let result = UUID(uuidString: string) else {
-            throw ContentProtectionError.malformed
-        }
-        return result
     }
 
     private static func number(_ value: Any?) throws -> Int {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The HTTP client and live feeds use the same projections. A hidden row must carry no content.
-nonisolated enum DailyProtection {
+nonisolated enum DailyProtection: RowReading {
     typealias Row = [String: Any]
 
     enum Route: String {
@@ -66,23 +66,6 @@ nonisolated enum DailyProtection {
         case .submit, .submitTopic, .saveDraft, .grant:
             break
         }
-    }
-
-    static func row(_ value: Any?) throws -> Row {
-        guard let row = value as? Row else { throw ContentProtectionError.malformed }
-        return row
-    }
-
-    static func rows(_ value: Any?) throws -> [Row] {
-        guard let rows = value as? [Row] else { throw ContentProtectionError.malformed }
-        return rows
-    }
-
-    static func id(_ value: Any?) throws -> UUID {
-        guard let string = value as? String, let result = UUID(uuidString: string) else {
-            throw ContentProtectionError.malformed
-        }
-        return result
     }
 
     static func optionalString(_ value: Any?) throws -> String? {

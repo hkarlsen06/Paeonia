@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Both HTTP and subscription rows use the same checks before they can enter a chat cache.
-package nonisolated enum ChatProtection {
+package nonisolated enum ChatProtection: RowReading {
     package typealias Row = [String: Any]
     private static let sendRoutes = [
         "threads:send_thread_message": ("thread", "p_thread_id"),
@@ -312,11 +312,6 @@ nonisolated extension ChatProtection {
 
     package static func digest(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).paeoniaHexString
-    }
-
-    package static func id(_ value: Any?) throws -> UUID {
-        guard let raw = value as? String, let id = UUID(uuidString: raw) else { throw ContentProtectionError.malformed }
-        return id
     }
 
     private static func token(_ value: Any?) throws -> String {

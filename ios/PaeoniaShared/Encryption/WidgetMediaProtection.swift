@@ -129,7 +129,7 @@ package nonisolated struct SealedWidgetBounds: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated enum WidgetMediaProtection {
+nonisolated enum WidgetMediaProtection: RowReading {
     private typealias Row = [String: Any]
 
     static func handles(_ path: String) -> Bool {
@@ -308,12 +308,5 @@ nonisolated enum WidgetMediaProtection {
         guard let value, !(value is NSNull) else { return nil }
         guard let row = value as? Row else { throw ContentProtectionError.malformed }
         return row
-    }
-
-    private static func id(_ value: Any?) throws -> UUID {
-        guard let text = value as? String, let id = UUID(uuidString: text) else {
-            throw ContentProtectionError.malformed
-        }
-        return id
     }
 }

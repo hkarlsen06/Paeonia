@@ -61,6 +61,7 @@ PAEONIA_CRYPTO_FILES = \
     PaeoniaShared/Encryption/LetterOccasion.swift \
     PaeoniaShared/Encryption/Location*.swift \
     PaeoniaShared/Encryption/Media*.swift \
+    PaeoniaShared/Encryption/RowReading.swift \
     PaeoniaShared/Encryption/Memory*.swift \
     PaeoniaShared/Encryption/Offline*.swift \
     PaeoniaShared/Encryption/PaeoniaEncryption*.swift \

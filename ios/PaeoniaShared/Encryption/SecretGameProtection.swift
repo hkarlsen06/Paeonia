@@ -3,7 +3,7 @@ import Foundation
 
 /// Piccante and Guess my spot keep hidden choices, places and guesses sealed on the wire, and
 /// hand the game screens plain rows.
-nonisolated enum SecretGameProtection {
+nonisolated enum SecretGameProtection: RowReading {
     typealias Row = [String: Any]
 
     static let conversation = "gameConversations:get_game_conversation"
@@ -39,22 +39,6 @@ nonisolated enum SecretGameProtection {
     }
 
     // MARK: - Shared readers
-
-    static func row(_ raw: Any?) throws -> Row {
-        guard let value = raw as? Row else { throw ContentProtectionError.malformed }
-        return value
-    }
-
-    static func id(_ value: Any?) throws -> UUID {
-        guard let text = value as? String, let result = UUID(uuidString: text) else {
-            throw ContentProtectionError.malformed
-        }
-        return result
-    }
-
-    static func absent(_ value: Any?) -> Bool {
-        value == nil || value is NSNull
-    }
 
     static func integer(_ value: Any?, in range: ClosedRange<Int>) throws -> Int {
         guard let numeric = value as? NSNumber, CFGetTypeID(numeric) != CFBooleanGetTypeID(),

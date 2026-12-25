@@ -6,7 +6,7 @@ import Foundation
 /// verified. A nickname is personal to the person who chose it (`partner_nickname`, object couple).
 /// Bootstrap reads (launch, access) show no name while keys are locked or the pair is unverified,
 /// never ciphertext and never a plaintext value the server supplies.
-package nonisolated enum ProfileProtection {
+package nonisolated enum ProfileProtection: RowReading {
     package typealias Row = [String: Any]
 
     private static let profilePaths: Set<String> = [
@@ -254,13 +254,6 @@ package nonisolated enum ProfileProtection {
         if let rows = value as? [Row] { return try rows.map(transform) }
         if let row = value as? Row { return try transform(row) }
         throw ContentProtectionError.malformed
-    }
-
-    private static func id(_ row: Row, _ field: String) throws -> UUID {
-        guard let string = row[field] as? String, let id = UUID(uuidString: string) else {
-            throw ContentProtectionError.malformed
-        }
-        return id
     }
 
     private static func optionalID(_ value: Any?) throws -> UUID? {

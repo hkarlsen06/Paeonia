@@ -1,7 +1,7 @@
 import Foundation
 
 /// The same authenticated positions feed the map, meeting checks and local weather lookup.
-package nonisolated enum LocationProtection {
+package nonisolated enum LocationProtection: RowReading {
     package typealias Row = [String: Any]
 
     package static func handles(_ path: String) -> Bool {
@@ -52,21 +52,9 @@ package nonisolated enum LocationProtection {
         }
     }
 
-    package static func row(_ raw: Any?) throws -> Row {
-        guard let value = raw as? Row else { throw ContentProtectionError.malformed }
-        return value
-    }
-
     private static func rows(_ raw: Any) throws -> [Row] {
         guard let values = raw as? [Row], values.count <= 1 else { throw ContentProtectionError.malformed }
         return values
-    }
-
-    package static func id(_ value: Any?) throws -> UUID {
-        guard let text = value as? String, let result = UUID(uuidString: text) else {
-            throw ContentProtectionError.malformed
-        }
-        return result
     }
 
     package static func milliseconds(_ value: Any?) throws -> Int64 {
@@ -74,10 +62,6 @@ package nonisolated enum LocationProtection {
             throw ContentProtectionError.malformed
         }
         return Int64((date.timeIntervalSince1970 * 1_000).rounded())
-    }
-
-    static func absent(_ value: Any?) -> Bool {
-        value == nil || value is NSNull
     }
 
     package static func number(_ value: Any?, in range: ClosedRange<Double>) throws -> Double {

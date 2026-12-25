@@ -3,7 +3,7 @@ import Foundation
 /// Memories, their notes, places and photo descriptions, and the plans beside them: countdowns,
 /// visits, the together list and call plans. Each field is sealed for its own kind, row and
 /// operation before it leaves the phone, and opened only for the row the server says it belongs to.
-nonisolated enum MemoryProtection {
+nonisolated enum MemoryProtection: RowReading {
     typealias Row = [String: Any]
 
     static let memoryPaths: Set<String> = [
@@ -148,13 +148,6 @@ nonisolated extension MemoryProtection {
         let identity = try encryption.requireIdentity()
         guard let partner = identity.partnerID else { throw ContentProtectionError.unverified }
         return [identity.userID, partner]
-    }
-
-    package static func id(_ row: Row, _ field: String) throws -> UUID {
-        guard let string = row[field] as? String, let id = UUID(uuidString: string) else {
-            throw ContentProtectionError.malformed
-        }
-        return id
     }
 
     static func requireCouple(_ row: Row, _ encryption: PaeoniaEncryption) throws {

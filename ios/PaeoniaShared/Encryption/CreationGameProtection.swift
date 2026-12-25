@@ -3,7 +3,7 @@ import Foundation
 
 /// The HTTP gateway and the live feed use the same bindings. Game chat also
 /// opens finished stories and creatures through the single-item readers.
-nonisolated enum CreationGameProtection {
+nonisolated enum CreationGameProtection: RowReading {
     typealias Row = [String: Any]
 
     enum Route: String {
@@ -171,20 +171,6 @@ nonisolated enum CreationGameProtection {
             try field.validate(text)
             return text
         }
-    }
-
-    static func id(_ row: Row, _ key: String) throws -> UUID {
-        guard let result = try UUID(uuidString: string(row, key)) else { throw ContentProtectionError.malformed }
-        return result
-    }
-
-    static func string(_ row: Row, _ key: String) throws -> String {
-        guard let result = row[key] as? String else { throw ContentProtectionError.malformed }
-        return result
-    }
-
-    static func present(_ row: Row, _ key: String) -> Bool {
-        row[key] != nil && !(row[key] is NSNull)
     }
 
     static func verifyState(_ row: Row, _ encryption: PaeoniaEncryption) throws {

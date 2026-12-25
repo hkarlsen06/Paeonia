@@ -4,7 +4,7 @@ import Foundation
 /// leave the phone, and opens them in reads and write receipts. The server
 /// scores with keyed tags only this couple can make, and never sees a word, a
 /// topic, a spot or a guess.
-nonisolated enum WordGameProtection {
+nonisolated enum WordGameProtection: RowReading {
     typealias Row = [String: Any]
     /// The server's `SEALED_WORD_BYTES`: a sealed word is padded to it, so its length never shows.
     static let sealedWordBytes = 128
@@ -254,13 +254,6 @@ nonisolated enum WordGameProtection {
             trimmed.removeLast()
         }
         return String(trimmed)
-    }
-
-    static func id(_ value: Any?) throws -> UUID {
-        guard let text = value as? String, let id = UUID(uuidString: text) else {
-            throw ContentProtectionError.malformed
-        }
-        return id
     }
 
     static func whole(_ value: Any?) throws -> Int {
