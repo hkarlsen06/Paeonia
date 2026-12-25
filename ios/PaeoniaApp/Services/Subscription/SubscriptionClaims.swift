@@ -78,7 +78,7 @@ final class SubscriptionClaims: SubscriptionClaiming {
                 guard notes.allowClaim(by: claimant.account, now: .now),
                       let (transaction, jws) = await unclaimedSubscription() else { continue }
                 let letIn = await send(transaction, jws: jws, for: claimant, stage: stage)
-                // One that did not go out gets the next look, such as when the server gave no answer.
+                // One that did not go out gets the next look, such as when something was open over the paywall.
                 if stage.isSent { return letIn }
             }
             return false
@@ -132,7 +132,9 @@ final class SubscriptionClaims: SubscriptionClaiming {
         return await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
             // The paywall can stand on something saved, so ask again now.
             guard let access = try? await LiveAccessGateway(client: client).loadAccessSnapshot(),
-                  claimant.hasNoAccess(in: access), stage.send()
+                  claimant.hasNoAccess(in: access),
+                  // Letting the person in would close what they have open, such as a report they are writing.
+                  !PaeoniaAppWindow.isCovered, stage.send()
             else { return false }
             // Before it goes out, so a claim that is cut off counts too.
             notes.noteClaim(by: claimant.account, now: .now)

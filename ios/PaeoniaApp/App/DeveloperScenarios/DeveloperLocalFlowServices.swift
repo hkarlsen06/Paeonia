@@ -10,7 +10,7 @@
     }
 
     func claim(for _: SubscriptionClaimant) async -> Bool {
-      guard (try? await Task.sleep(for: .seconds(3))) != nil else { return false }
+      guard (try? await Task.sleep(for: .seconds(3))) != nil, !PaeoniaAppWindow.isCovered else { return false }
       await store.grantEntitlement()
       return true
     }

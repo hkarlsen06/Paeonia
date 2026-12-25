@@ -4,6 +4,7 @@ import OSLog
 import StoreKit
 import StoreKitTest
 import Testing
+import UIKit
 @testable import PaeoniaApp
 
 /// The paywall's own claims (`SubscriptionClaims`).
@@ -247,6 +248,31 @@ extension PurchaseWithoutAccountTests {
     }
 
     // MARK: Meeting what the person does
+
+    @Test func nothingIsSentWhileSomethingIsOpenOverThePaywall() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        let app = try #require(PaeoniaAppWindow.rootViewController)
+        app.present(UIAlertController(title: "Delete account?", message: nil, preferredStyle: .alert), animated: false)
+        defer { app.dismiss(animated: false) }
+        #expect(PaeoniaAppWindow.isCovered)
+        shop.server.hold(Self.access)
+        let claimant = try shop.claimant()
+        let claim = Task { await shop.relaunchedClaims(looks: [.zero, .zero]).claim(for: claimant) }
+        #expect(await waitUntil { @MainActor in shop.server.asks(Self.access) == 1 })
+        shop.server.release()
+        shop.server.hold(Self.access)
+
+        // The first look found it and left it alone. The next one comes after the person closed it.
+        #expect(await waitUntil { @MainActor in shop.server.asks(Self.access) == 2 })
+        #expect(shop.server.uploads.isEmpty)
+        app.dismiss(animated: false)
+        #expect(await waitUntil { @MainActor in !PaeoniaAppWindow.isCovered })
+        shop.server.release()
+        #expect(await claim.value)
+        #expect(shop.server.uploads.count == 1)
+    }
 
     @Test func leavingBeforeItIsSentCallsItOff() async throws {
         let shop = try PurchaseShop()
