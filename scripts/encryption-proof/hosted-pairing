@@ -221,7 +221,7 @@ def main():
         unenrolled_refused(accounts)
         passed.append("an unenrolled account was refused a plaintext name")
     except (Failed, TimeoutError) as error:
-        print(f"Stopped at: {error or 'timeout'}")
+        print(f"Stopped at: {str(error) or 'timeout'}")
     except SystemExit as error:
         # A Clerk request failed. Its message starts with the endpoint and status.
         print(f"Stopped at: {str(error)[:160]}")
