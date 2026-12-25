@@ -1,6 +1,6 @@
 # Data protection impact assessment
 
-GDPR Art. 35. Version 1 was written on 18 November 2026, before launch. Version 2, 21 November 2026, adds the measures from the privacy review that day. Version 3, 22 November 2026, adds the weather where the partner is, the partner's battery and the widget photo. Version 4, 25 November 2026, moves the weather lookup from the phone to the server. Version 5, the same day, shows the partner when the person was last in the app, and lets a person report a problem to the developer from the app. Version 6, 9 December 2026, closes the open point on development copies of the data. Version 7, 10 December 2026, moves the server from one.com in Leipzig to Gigahost in Sandefjord, Norway. Version 8, 14 December 2026, assesses the end-to-end encrypted build meant as the first public release. This revision covers 1.0.0, build 20261219.1323. The controller signed version 7 on 11 December 2026. It remains the signed assessment until the controller signs version 8.
+GDPR Art. 35. Version 1 was written on 18 November 2026, before launch. Version 2, 21 November 2026, adds the measures from the privacy review that day. Version 3, 22 November 2026, adds the weather where the partner is, the partner's battery and the widget photo. Version 4, 25 November 2026, moves the weather lookup from the phone to the server. Version 5, the same day, shows the partner when the person was last in the app, and lets a person report a problem to the developer from the app. Version 6, 9 December 2026, closes the open point on development copies of the data. Version 7, 10 December 2026, moves the server from one.com in Leipzig to Gigahost in Sandefjord, Norway. Version 8, 14 December 2026, assesses the end-to-end encrypted build meant as the first public release. This revision covers 1.0.0, build 20261219.1323. Version 9, 25 December 2026, covers the first release after 1.0.2. The partner's opened answer to the daily question stands on the Us tab until the next question, and the person can hide it. The widgets keep the couple's dates for up to 14 days instead of 24 hours. Someone whose partner has not joined yet can write a letter that stays encrypted on that phone until they give it. The conclusion is unchanged. The controller signed version 7 on 11 December 2026. It remains the signed assessment until the controller signs a later version.
 
 The controller is Hjalmar Karlsen, Storgata 61, 0182 Oslo, Norway, contact@paeonia.no. He runs Paeonia as a private person. Paeonia has no data protection officer. Art. 37 asks for one only where sensitive data is processed on a large scale, and Paeonia has no users yet.
 
@@ -192,7 +192,7 @@ Review this assessment once a year, and before any change that stores location h
 - **Independent security review.** Have someone outside the project review the encryption before any wider claim than this assessment makes.
 - **Terms and notices.** The English and Bokmål terms carry the same 16 December 2026 date that Paeonia records at sign-in. Approval of a key conveys no acceptance of new terms.
 
-## Controller approval for version 8
+## Controller approval for version 9
 
 Controller: Hjalmar Karlsen
 
