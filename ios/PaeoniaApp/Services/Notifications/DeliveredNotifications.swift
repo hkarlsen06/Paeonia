@@ -55,14 +55,6 @@ nonisolated enum DeliveredNotifications {
         return uuid(userInfo["message_id"])
     }
 
-    /// The sender took this message back, so its alert must not stay on the lock screen.
-    static func clearMessage(_ messageID: UUID) async {
-        await remove { userInfo in
-            (userInfo["type"] as? String) == "thread_message_sent"
-                && (uuid(userInfo["message_id"]) == messageID)
-        }
-    }
-
     /// The Memories timeline shows these memories.
     static func clearMemories(shownMemoryIDs: Set<UUID>) async {
         guard !shownMemoryIDs.isEmpty else { return }

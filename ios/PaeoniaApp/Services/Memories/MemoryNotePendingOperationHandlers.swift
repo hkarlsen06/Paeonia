@@ -118,7 +118,8 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: PendingSyncOperation
         do {
             try await gateway.deleteMemoryNote(payload, operation: operation.operation)
         } catch where refresh.isMemoryConflict(error) {
-            return try await keepNoteChangedSinceTheDelete(operation, context: context)
+            // A note that changed since the delete is kept.
+            return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
         } catch {
             return try await refresh.settleRejectedWrite(
                 error, memoryID: payload.memoryID, operation,
@@ -126,14 +127,5 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: PendingSyncOperation
             )
         }
         return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
-    }
-
-    private func keepNoteChangedSinceTheDelete(
-        _ operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> PendingSyncOperationSendResult {
-        try await MemoryPendingOperationRefresh.succeeded(
-            operation, gateway: gateway, memoryStore: memoryStore, context: context
-        )
     }
 }

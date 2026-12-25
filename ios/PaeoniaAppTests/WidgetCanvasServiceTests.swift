@@ -354,3 +354,12 @@ private final class SuspendingFirstWidgetRasterizer: WidgetDrawingRasterizing {
         firstRenderContinuation = nil
     }
 }
+
+extension WidgetCanvasService {
+    func saveDrawing(_ drawingData: Data, canvasSize: CGSize, authorName: String?, createdAt: Date) async throws {
+        try await saveDescribedDrawing(
+            drawingData, canvasSize: canvasSize, authorName: authorName, createdAt: createdAt,
+            revisionID: nil, accessibilityText: nil, publicationID: UUID()
+        )
+    }
+}

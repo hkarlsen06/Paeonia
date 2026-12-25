@@ -76,26 +76,6 @@ nonisolated struct MemoryUploadMedia: Sendable, Equatable {
 nonisolated struct MemoryMediaUploadResult: Equatable, Sendable {
     let memoryMediaID: UUID
     let mediaAssetID: UUID
-
-    func optimisticSnapshot(
-        ownerUserID: UUID,
-        kind: MemoryMediaKind = .image,
-        durationMs: Int? = nil,
-        sortOrder: Int,
-        updatedAt: Date = Date(),
-        accessibilityText: String? = nil
-    ) -> MemoryMediaSnapshot {
-        MemoryMediaSnapshot(
-            memoryMediaID: memoryMediaID,
-            mediaAssetID: mediaAssetID,
-            ownerUserID: ownerUserID,
-            kind: kind,
-            durationMs: durationMs,
-            sortOrder: sortOrder,
-            updatedAt: updatedAt,
-            accessibilityText: accessibilityText
-        )
-    }
 }
 
 nonisolated protocol MemoryMediaUploading: Sendable {

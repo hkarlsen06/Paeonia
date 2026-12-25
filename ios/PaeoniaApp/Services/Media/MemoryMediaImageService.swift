@@ -59,9 +59,6 @@ actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
     }
 
     func clearAll() {
-        guard FileManager.default.fileExists(atPath: directoryURL.path) else {
-            return
-        }
         try? FileManager.default.removeItem(at: directoryURL)
     }
 

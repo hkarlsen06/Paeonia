@@ -32,10 +32,12 @@ struct WidgetCanvasUploadServiceTests {
         let service = WidgetCanvasUploadService(
             gateway: gateway,
             operationFactory: WidgetCanvasOperationFactorySpy(),
+            pendingStore: WidgetPendingUploadStore(defaults: UserDefaults(suiteName: UUID().uuidString)),
             localStore: WidgetCanvasServiceSpy()
         )
 
-        try await service.upload(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
+        try await service.uploadPending(Self.samplePayload)
 
         #expect(gateway.getOrCreateCount == 1)
 
@@ -81,10 +83,12 @@ struct WidgetCanvasUploadServiceTests {
         let service = WidgetCanvasUploadService(
             gateway: gateway,
             operationFactory: WidgetCanvasOperationFactorySpy(),
+            pendingStore: WidgetPendingUploadStore(defaults: UserDefaults(suiteName: UUID().uuidString)),
             localStore: WidgetCanvasServiceSpy()
         )
 
-        try await service.upload(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
+        try await service.uploadPending(Self.samplePayload)
 
         // First submit conflicts, second submit lands.
         #expect(gateway.submitCalls.count == 2)

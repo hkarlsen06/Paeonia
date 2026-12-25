@@ -107,7 +107,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             return .newData
         }
         // A pause on location sharing just ended. Send where the phone is now.
-        if (userInfo["type"] as? String) == "location_pause_ended" {
+        if type == "location_pause_ended" {
             await LocationUpdateController.shared.shareAfterPauseEnded()
             return .newData
         }
@@ -117,7 +117,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             await clearTakenBackMessage(deletedMessageID)
             return .newData
         }
-        if (userInfo["type"] as? String) == "badge_update" {
+        if type == "badge_update" {
             await DeliveredNotifications.reconcile()
             return .newData
         }
@@ -138,7 +138,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     }
 
     nonisolated private func clearTakenBackMessage(_ messageID: UUID) async {
-        await DeliveredNotifications.clearMessage(messageID)
+        await DeliveredNotifications.clearMessages([messageID])
         guard let ownerUserID = identityStore.load().currentUserID else { return }
         await ThreadChatServiceFactory.makeDefault().applyRemoteDeletion(ownerUserID: ownerUserID, messageID: messageID)
     }

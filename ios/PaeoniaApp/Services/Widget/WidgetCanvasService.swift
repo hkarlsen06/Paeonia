@@ -40,10 +40,6 @@ nonisolated enum WidgetCanvasError: Error, Equatable {
 /// Manages the local-first widget drawing lifecycle: persisting the canonical
 /// drawing, rendering widget previews, publishing the App Group payload, and
 /// keeping private content off the Home Screen when a session ends.
-///
-/// Remote sync (uploading the canonical `.pkdrawing` payload and propagating a
-/// partner's revision) is a separate concern handled by the sync layer once it
-/// exists; this service owns only the on-device surface.
 actor WidgetCanvasService: WidgetCanvasSyncStore {
     nonisolated static let shared = WidgetCanvasService()
 
@@ -127,24 +123,6 @@ actor WidgetCanvasService: WidgetCanvasSyncStore {
             return nil
         }
         return payload
-    }
-
-    func saveDrawing(
-        _ drawingData: Data,
-        canvasSize: CGSize,
-        authorName: String?,
-        createdAt: Date
-    ) async throws {
-        try await publish(
-            WidgetCanvasPublication(
-                drawingData: drawingData,
-                canvasSize: canvasSize,
-                authorName: authorName,
-                createdAt: createdAt,
-                serverRevisionID: nil,
-                localPublicationID: UUID()
-            )
-        )
     }
 
     func saveDescribedDrawing(

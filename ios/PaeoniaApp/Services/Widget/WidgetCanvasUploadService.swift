@@ -204,12 +204,6 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
         return .delivered
     }
 
-    /// Uploads with fresh IDs and keeps no progress. Retries go through
-    /// `uploadPending`, which saves progress with the pending marker.
-    func upload(_ payload: WidgetDrawingUploadPayload) async throws {
-        _ = try await upload(payload, resumingFrom: nil) { _ in }
-    }
-
     /// Runs reserve, upload, finalize, and submit, skipping the steps `saved`
     /// already finished. Every ID and request is saved through `persist` before
     /// it is sent, so a retry after a lost response replays the same operation.

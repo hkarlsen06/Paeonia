@@ -234,11 +234,6 @@ nonisolated struct KeychainLiveActivityInstallStore: LiveActivityInstallStore {
         }
         Self.cachedStates.withLock { $0[service] = state }
     }
-
-    func delete() {
-        _ = Self.cachedStates.withLock { $0.removeValue(forKey: service) }
-        SecItemDelete(query as CFDictionary)
-    }
 }
 
 nonisolated struct ConvexLiveActivityTokenServer: LiveActivityTokenServer {

@@ -43,10 +43,6 @@ nonisolated final class PurgeableImageCache: @unchecked Sendable {
         }
     }
 
-    func remove(forKey key: String) {
-        cache.removeObject(forKey: key as NSString)
-    }
-
     func removeVariants(of asset: UUID) {
         lock.withLock {
             let id = asset.encryptionID

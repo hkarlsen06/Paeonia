@@ -86,17 +86,11 @@ nonisolated final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, Dai
         let key = CacheKey(directoryPath: normalizedDirectoryPath, instanceID: instanceID)
         Self.cache.withLock { $0.remove(key) }
         let url = fileURL(for: instanceID)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return
-        }
         try? FileManager.default.removeItem(at: url)
     }
 
     func clearAll() {
         Self.cache.withLock { $0.removeDirectory(normalizedDirectoryPath) }
-        guard FileManager.default.fileExists(atPath: directoryURL.path) else {
-            return
-        }
         try? FileManager.default.removeItem(at: directoryURL)
     }
 

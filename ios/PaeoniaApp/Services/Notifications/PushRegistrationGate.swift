@@ -41,8 +41,7 @@ nonisolated enum PushRegistrationGate {
     static func shouldSend(
         current: String,
         lastSent: PushRegistrationRecord?,
-        now: Date,
-        heartbeatInterval: TimeInterval = heartbeatInterval
+        now: Date
     ) -> Bool {
         guard let lastSent else {
             return true
