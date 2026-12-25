@@ -224,6 +224,13 @@ export const marketingNo = {
         answers: ['Paeonia fungerer på iPhone og iPad. Begge trenger iOS 27.1 eller iPadOS 27.1 eller nyere.'],
       },
       {
+        question: 'Hva koster det?',
+        answers: [
+          'I Norge koster Paeonia 39 kr i måneden eller 249 kr i året. Andre land har egne priser, og appen viser din før du betaler.',
+          'De første 14 dagene er gratis for begge abonnementene hvis du ikke har hatt en gratis prøveperiode før. Etterpå fornyes abonnementet til du sier det opp.',
+        ],
+      },
+      {
         question: 'Må begge betale?',
         answers: [
           'Nei. Ett abonnement dekker dere begge og gir tilgang til alt. Paeonia har ingen gratisversjon.',

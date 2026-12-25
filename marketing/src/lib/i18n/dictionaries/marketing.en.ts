@@ -224,6 +224,13 @@ export const marketingEn = {
         answers: ['Paeonia works on iPhone and iPad. You each need iOS 27.1 or iPadOS 27.1 or later.'],
       },
       {
+        question: 'What does it cost?',
+        answers: [
+          'In the US, $2.99 a month or $19.99 a year. Other countries have their own prices, and the app shows yours before you pay.',
+          "The first 14 days are free on both plans if you haven't had a free trial before. After that, the subscription renews until you cancel.",
+        ],
+      },
+      {
         question: 'Do we both pay?',
         answers: [
           'No. One subscription covers you both and includes every feature. Paeonia has no free version.',
