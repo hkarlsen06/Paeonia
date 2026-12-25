@@ -92,9 +92,8 @@ extension CorpseSimPhone {
 
 /// What may leave a phone: a strip holds nothing above the fold.
 enum CorpseSimFold {
-    /// How far above the fold a point may be. `TEST_RUNNER_CORPSE_SIM_FOLD_TOLERANCE` widens it.
-    static let tolerance: CGFloat = ProcessInfo.processInfo.environment["CORPSE_SIM_FOLD_TOLERANCE"]
-        .flatMap(Double.init).map { CGFloat($0) } ?? 0.5
+    /// How far above the fold a point may be.
+    static let tolerance: CGFloat = 0.5
 
     /// A description of the stroke that reaches above the fold, or nil when the drawing is clean.
     static func leak(in drawing: PKDrawing) -> String? {

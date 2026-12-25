@@ -5,7 +5,7 @@ import PencilKit
 /// Strokes for the drawer on a canvas of `side` points, placed relative to the
 /// fold at 88% of the height.
 enum CorpseSimStrokes {
-    enum Zone: CaseIterable {
+    enum Zone {
         /// Ends above the fold, so none of it reaches the strip.
         case above
         /// Starts above the fold and ends below it.

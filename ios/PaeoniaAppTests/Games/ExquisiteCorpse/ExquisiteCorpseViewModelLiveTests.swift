@@ -10,11 +10,6 @@ import UIKit
 struct ExquisiteCorpseViewModelLiveTests {
     private typealias Fixture = ExquisiteCorpseFixture
 
-    /// A drawing with the strokes of all of them, so a test can add to what is on the canvas.
-    private func combined(_ drawings: PKDrawing...) -> PKDrawing {
-        PKDrawing(strokes: drawings.flatMap(\.strokes))
-    }
-
     private func strips(in messages: [ExquisiteCorpseLiveMessage]) -> [(partID: UUID, drawing: PKDrawing)] {
         messages.compactMap { message in
             guard case let .strip(partID, encoded) = message,

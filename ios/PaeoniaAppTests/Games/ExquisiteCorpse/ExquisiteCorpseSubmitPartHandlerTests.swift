@@ -18,7 +18,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
         operation: SyncClientOperation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
     ) async throws -> PendingSyncOperationSendResult {
         try await environment.submitHandler().send(
-            try corpseSnapshot(.exquisiteCorpseSubmitPart, payload, operation: operation),
+            try snapshot(.exquisiteCorpseSubmitPart, payload, owner: Fixture.me, operation: operation),
             context: environment.context()
         )
     }
@@ -121,18 +121,18 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(draft(of: head) == drawingBytes)
         #expect(await environment.cache.takeNotices(ownerUserID: Fixture.me) == [.partRejected])
     }
 
     @Test func aPayloadThatCannotBeReadIsDropped() async throws {
         let result = try await environment.submitHandler().send(
-            try corpseSnapshot(.exquisiteCorpseSubmitPart, "not a part"),
+            try snapshot(.exquisiteCorpseSubmitPart, "not a part", owner: Fixture.me),
             context: environment.context()
         )
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(environment.gateway.calls.isEmpty)
     }
 
@@ -151,7 +151,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(draft(of: head) == drawingBytes)
         #expect(await environment.cache.takeNotices(ownerUserID: Fixture.me) == [.partRejected])
         // The idea stays, so the restored canvas shows the same chip.
@@ -166,7 +166,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(draft(of: head) == drawingBytes)
         #expect(await environment.cache.takeNotices(ownerUserID: Fixture.me) == [.partRejected])
         #expect(await environment.cache.document(ownerUserID: Fixture.me).ideas[head.partID] == nil)
@@ -179,7 +179,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(await environment.cache.document(ownerUserID: Fixture.me).ideas[head.partID] == "idea-a-grandma")
     }
 
@@ -187,7 +187,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
         environment.gateway.setSubmitError(URLError(.notConnectedToInternet))
         let head = Fixture.distinctPart()
         let handler = environment.submitHandler()
-        let snapshot = try corpseSnapshot(.exquisiteCorpseSubmitPart, head)
+        let snapshot = try snapshot(.exquisiteCorpseSubmitPart, head, owner: Fixture.me)
 
         for _ in 0..<5 {
             let error = await corpseThrownError { try await handler.send(snapshot, context: environment.context()) }
@@ -216,7 +216,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
         environment.gateway.setSubmitError(Fixture.refusal("XX000", "something we do not know"))
         let head = Fixture.distinctPart()
         let handler = environment.submitHandler()
-        let snapshot = try corpseSnapshot(.exquisiteCorpseSubmitPart, head)
+        let snapshot = try snapshot(.exquisiteCorpseSubmitPart, head, owner: Fixture.me)
 
         for _ in 0..<2 {
             let error = await corpseThrownError { try await handler.send(snapshot, context: environment.context()) }
@@ -227,7 +227,7 @@ struct ExquisiteCorpseSubmitPartHandlerTests {
 
         let third = try await handler.send(snapshot, context: environment.context())
 
-        expectCorpseTerminalFailure(third)
+        expectTerminalFailure(third)
         #expect(draft(of: head) == drawingBytes)
         #expect(await environment.cache.takeNotices(ownerUserID: Fixture.me) == [.partRejected])
     }
@@ -252,7 +252,7 @@ extension ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head, operation: operation)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         let queued = await environment.queued(.exquisiteCorpseSubmitPart).filter { $0.operation.id != operation.id }
         let replacement = try #require(queued.first)
         let renewed = try #require(
@@ -291,7 +291,7 @@ extension ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head, operation: operation)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(await environment.queued(.exquisiteCorpseSubmitPart).map(\.operation.id) == [operation.id])
         #expect(draft(of: head) == drawingBytes)
         #expect(await environment.cache.takeNotices(ownerUserID: Fixture.me) == [.partRejected])
@@ -305,7 +305,7 @@ extension ExquisiteCorpseSubmitPartHandlerTests {
 
         let result = try await send(head, operation: operation)
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(await environment.queued(.exquisiteCorpseSubmitPart).count == 2)
         #expect(draft(of: head) == nil)
     }

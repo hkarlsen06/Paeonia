@@ -11,19 +11,11 @@ struct BoardGamePendingWorkTests {
     private let pending = InMemoryPendingSyncOperationRepository()
     private let game = Fixture.game()
 
-    /// Puts an action in the pending operations and returns its operation.
-    @discardableResult
-    private func enqueue(_ action: BoardGamePendingAction, sequence: Int64) async throws -> SyncClientOperation {
-        let operation = Fixture.operation(sequence: sequence)
-        try await pending.enqueue(BoardGamePendingWork.request(for: action, ownerUserID: me, operation: operation))
-        return operation
-    }
-
     @Test func theQueueReadsBackMovesAndRematchesInTheOrderTheyWereMade() async throws {
         let finished = Fixture.game(moves: Fixture.connectFourWin, finished: true, winner: me)
-        try await enqueue(.rematch(Fixture.rematch(of: finished)), sequence: 3)
-        try await enqueue(.move(Fixture.move(5, on: game)), sequence: 2)
-        try await enqueue(.move(Fixture.move(4, on: game)), sequence: 1)
+        try await Fixture.enqueue(.rematch(Fixture.rematch(of: finished)), sequence: 3, in: pending)
+        try await Fixture.enqueue(.move(Fixture.move(5, on: game)), sequence: 2, in: pending)
+        try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
 
         let actions = try #require(await BoardGamePendingWork.load(from: pending, ownerUserID: me))
 
@@ -41,14 +33,13 @@ struct BoardGamePendingWorkTests {
             clientSequence: 9,
             localCreatedAt: Fixture.now.addingTimeInterval(-60)
         )
-        try await enqueue(.move(Fixture.move(5, on: game)), sequence: 1)
+        try await Fixture.enqueue(.move(Fixture.move(5, on: game)), sequence: 1, in: pending)
         try await pending.enqueue(
             BoardGamePendingWork.request(for: .move(Fixture.move(4, on: game)), ownerUserID: me, operation: later)
         )
 
         let actions = try #require(await BoardGamePendingWork.load(from: pending, ownerUserID: me))
 
-        #expect(actions.map(\.kind) == [.connectFour, .connectFour])
         #expect(actions == [.move(Fixture.move(5, on: game)), .move(Fixture.move(4, on: game))])
     }
 
@@ -76,7 +67,7 @@ struct BoardGamePendingWorkTests {
                 requestData: Data("not json".utf8)
             )
         )
-        try await enqueue(.move(Fixture.move(5, on: game)), sequence: 2)
+        try await Fixture.enqueue(.move(Fixture.move(5, on: game)), sequence: 2, in: pending)
 
         let actions = await BoardGamePendingWork.load(from: pending, ownerUserID: me)
 
@@ -92,14 +83,14 @@ struct BoardGamePendingWorkTests {
     }
 
     @Test func aFirstSendIsNotAFailure() async throws {
-        try await enqueue(.move(Fixture.move(4, on: game)), sequence: 1)
+        try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
 
         #expect(await !hasFailedAttempt())
         #expect(await !failedWhileOnline())
     }
 
     @Test func aWaitBehindAnEarlierActionIsAnAttemptButNotAFailureWhileOnline() async throws {
-        let waiting = try await enqueue(.move(Fixture.move(4, on: game)), sequence: 1)
+        let waiting = try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
 
         // The drain records a wait behind an earlier action as "Retry later".
         try await pending.markSending(clientOperationID: waiting.id, at: Fixture.now)
@@ -115,7 +106,7 @@ struct BoardGamePendingWorkTests {
     }
 
     @Test func aTryThatReachedTheServerAndFailedIsAFailureWhileOnline() async throws {
-        let refused = try await enqueue(.move(Fixture.move(4, on: game)), sequence: 1)
+        let refused = try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
 
         try await pending.markSending(clientOperationID: refused.id, at: Fixture.now)
         try await pending.markRetryableFailure(
@@ -130,7 +121,7 @@ struct BoardGamePendingWorkTests {
     }
 
     @Test func aLostConnectionIsNotAFailureWhileOnline() async throws {
-        let offline = try await enqueue(.move(Fixture.move(4, on: game)), sequence: 1)
+        let offline = try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
 
         try await pending.markSending(clientOperationID: offline.id, at: Fixture.now)
         try await pending.markRetryableFailure(
@@ -145,7 +136,7 @@ struct BoardGamePendingWorkTests {
     }
 
     @Test func aFailureOfOneGameDoesNotShowOnAnother() async throws {
-        let refused = try await enqueue(.move(Fixture.move(4, on: game)), sequence: 1)
+        let refused = try await Fixture.enqueue(.move(Fixture.move(4, on: game)), sequence: 1, in: pending)
         try await pending.markSending(clientOperationID: refused.id, at: Fixture.now)
         try await pending.markRetryableFailure(
             clientOperationID: refused.id,

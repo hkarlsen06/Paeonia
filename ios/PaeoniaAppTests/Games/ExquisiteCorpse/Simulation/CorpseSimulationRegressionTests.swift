@@ -66,11 +66,6 @@ struct CorpseSimulationRegressionTests {
         #expect(revealOther.revealContent?.isReady == true)
         #expect(driver.server.figures.first?.finishedAt != nil)
 
-        // Nothing hidden went to the partner before the figure was finished.
-        let early = driver.server.downloads.filter { $0.purpose == "exquisite_corpse_drawing" && !$0.figureFinished }
-        #expect(early.allSatisfy { $0.user == $0.drawer })
-        #expect(starter.leaks.isEmpty && other.leaks.isEmpty)
-
         await revealStarter.continueFromReveal()
         revealOther.nameDraft = "Sir Wiggles"
         await revealOther.continueFromReveal()

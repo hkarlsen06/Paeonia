@@ -86,7 +86,6 @@ struct ExquisiteCorpseQueuedPartTests {
         #expect(resolution.phase == .reveal)
         #expect(resolution.figure == earlier)
         #expect(resolution.turnPhase == .waitingToSync)
-        #expect(resolution.turnPhase != .reveal)
     }
 
     @Test func aQueuedPartTheServerAlreadyHasIsIgnored() {

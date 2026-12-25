@@ -12,11 +12,6 @@ struct ExquisiteCorpseViewModelDoneTests {
 
     private var foldY: CGFloat { ExquisiteCorpseFold.foldY() }
 
-    /// A drawing with the strokes of all of them, so a test can add to what is on the canvas.
-    private func combined(_ drawings: PKDrawing...) -> PKDrawing {
-        PKDrawing(strokes: drawings.flatMap(\.strokes))
-    }
-
     // MARK: Done
 
     @Test func doneQueuesOneSubmitWithTheFigureAndPartIds() async throws {

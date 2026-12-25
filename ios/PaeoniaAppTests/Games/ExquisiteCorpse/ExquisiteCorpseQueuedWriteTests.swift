@@ -48,7 +48,9 @@ struct ExquisiteCorpseQueuedWriteTests {
         try await environment.enqueue(.exquisiteCorpseSubmitPart, Fixture.queuedPart(figure: 1, partIndex: 3))
 
         let result = try await environment.revealSeenHandler().send(
-            try corpseSnapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1), operation: makeOperation(2)),
+            try snapshot(
+                .exquisiteCorpseRevealSeen, revealSeen(figure: 1), owner: Fixture.me, operation: makeOperation(2)
+            ),
             context: environment.context()
         )
 
@@ -60,7 +62,9 @@ struct ExquisiteCorpseQueuedWriteTests {
         try await environment.enqueue(.exquisiteCorpseSubmitPart, Fixture.queuedPart(figure: 2, partIndex: 0))
 
         let result = try await environment.revealSeenHandler().send(
-            try corpseSnapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1), operation: makeOperation(2)),
+            try snapshot(
+                .exquisiteCorpseRevealSeen, revealSeen(figure: 1), owner: Fixture.me, operation: makeOperation(2)
+            ),
             context: environment.context()
         )
 
@@ -70,7 +74,7 @@ struct ExquisiteCorpseQueuedWriteTests {
 
     @Test func theServersStateIsReadAfterTheMark() async throws {
         let result = try await environment.revealSeenHandler().send(
-            try corpseSnapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1)),
+            try snapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1), owner: Fixture.me),
             context: environment.context()
         )
 
@@ -83,7 +87,7 @@ struct ExquisiteCorpseQueuedWriteTests {
         environment.gateway.setStateToLoad(nil)
 
         let result = try await environment.revealSeenHandler().send(
-            try corpseSnapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1)),
+            try snapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1), owner: Fixture.me),
             context: environment.context()
         )
 
@@ -98,17 +102,17 @@ struct ExquisiteCorpseQueuedWriteTests {
         environment.gateway.setRevealSeenError(Fixture.refusal("23514", "the creature is not finished yet"))
 
         let result = try await environment.revealSeenHandler().send(
-            try corpseSnapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1)),
+            try snapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1), owner: Fixture.me),
             context: environment.context()
         )
 
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         #expect(await environment.cache.takeNotices(ownerUserID: Fixture.me).isEmpty)
     }
 
     @Test func anyOtherErrorKeepsTheMarkInTheQueue() async throws {
         let handler = environment.revealSeenHandler()
-        let snapshot = try corpseSnapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1))
+        let snapshot = try snapshot(.exquisiteCorpseRevealSeen, revealSeen(figure: 1), owner: Fixture.me)
 
         let errors: [any Error] = [
             Fixture.refusal("42501", "active entitled game access is required"),

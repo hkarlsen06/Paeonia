@@ -7,6 +7,15 @@ import UIKit
 // What the view model tests run on: every dependency in memory, a relay room that
 // keeps what it sends, and states for the turns a person can be in.
 
+/// A drawing with the strokes of all of them, so a test can add to what is on the canvas.
+func combined(_ drawings: PKDrawing...) -> PKDrawing {
+    PKDrawing(strokes: drawings.flatMap(\.strokes))
+}
+
+func base64(_ drawing: PKDrawing) -> String {
+    drawing.dataRepresentation().base64EncodedString()
+}
+
 // MARK: - Live room
 
 /// A relay connection that keeps what the room sends instead of opening a socket,
@@ -164,22 +173,10 @@ final class ExquisiteCorpseTestEnvironment {
     let room: WidgetLiveDrawing
     let clock = CorpseClock()
 
-    /// - Parameters:
-    ///   - hasSettings: The couple has picked a game language.
-    ///   - partnerPresent: The shared overview says the partner has the game open.
-    init(
-        state: RemoteExquisiteCorpseState?,
-        hasSettings: Bool = true,
-        partnerPresent: Bool = false,
-        lastInviteAt: Date? = nil
-    ) {
+    init(state: RemoteExquisiteCorpseState?, lastInviteAt: Date? = nil) {
         cache = InMemoryExquisiteCorpseCache(state: state, ownerUserID: ExquisiteCorpseFixture.me)
         gamesCache = InMemoryGamesCache(
-            overview: Self.overview(
-                hasSettings: hasSettings,
-                partnerPresent: partnerPresent,
-                lastInviteAt: lastInviteAt
-            ),
+            overview: Self.overview(lastInviteAt: lastInviteAt),
             ownerUserID: ExquisiteCorpseFixture.me
         )
         room = WidgetLiveDrawing(
@@ -190,30 +187,25 @@ final class ExquisiteCorpseTestEnvironment {
         )
     }
 
-    static func overview(
-        hasSettings: Bool,
-        partnerPresent: Bool,
-        lastInviteAt: Date?
-    ) -> RemoteGamesOverview {
+    static func overview(lastInviteAt: Date?) -> RemoteGamesOverview {
         let fixture = ExquisiteCorpseFixture.self
-        let hasPresence = partnerPresent || lastInviteAt != nil
         return RemoteGamesOverview(
             userID: fixture.me,
             partnerUserID: fixture.partner,
             coupleID: fixture.couple,
-            settings: hasSettings ? RemoteGameSettings(
+            settings: RemoteGameSettings(
                 coupleID: fixture.couple,
                 playStyle: .together,
                 language: .en,
                 updatedByUserID: fixture.me,
                 createdAt: fixture.now,
                 updatedAt: fixture.now
-            ) : nil,
-            presence: hasPresence ? [
+            ),
+            presence: lastInviteAt != nil ? [
                 RemoteGamePresence(
                     kind: .exquisiteCorpse,
                     myPresent: false,
-                    partnerPresent: partnerPresent,
+                    partnerPresent: false,
                     lastInviteAt: lastInviteAt
                 ),
             ] : []
@@ -236,15 +228,12 @@ final class ExquisiteCorpseTestEnvironment {
         )
     }
 
-    func viewModel(
-        heartbeat: Duration = .seconds(3_600),
-        withRoom: Bool = true
-    ) -> ExquisiteCorpseViewModel {
+    func viewModel() -> ExquisiteCorpseViewModel {
         let clock = clock
         return ExquisiteCorpseViewModel(
-            dependencies: dependencies(withRoom: withRoom),
+            dependencies: dependencies(),
             participants: Self.participants,
-            heartbeatInterval: heartbeat,
+            heartbeatInterval: .seconds(3_600),
             tickInterval: .seconds(3_600),
             monotonicNow: { clock.now }
         )
@@ -363,9 +352,7 @@ extension ExquisiteCorpseFixture {
     ]
 
     /// Figure 1: the partner drew the head and it is `me`'s turn for the body.
-    static func myBodyTurn(
-        ideas: [RemoteExquisiteCorpseIdea] = ExquisiteCorpseFixture.ideas
-    ) -> RemoteExquisiteCorpseState {
+    static func myBodyTurn() -> RemoteExquisiteCorpseState {
         state(
             game: game(figure: 1, partIndex: 1, turn: me),
             current: figure(1, parts: 1),
@@ -374,15 +361,12 @@ extension ExquisiteCorpseFixture {
     }
 
     /// Figure 2 starts with `me`, so the head is `me`'s. There is no figure yet.
-    static func myHeadTurn(figure number: Int = 2, ideas: [RemoteExquisiteCorpseIdea] = ExquisiteCorpseFixture.ideas)
-        -> RemoteExquisiteCorpseState {
+    static func myHeadTurn(figure number: Int = 2) -> RemoteExquisiteCorpseState {
         state(game: game(figure: number, partIndex: 0, turn: me), ideas: ideas)
     }
 
     /// Figure 2: `me` drew the head, the partner the body, and the legs are `me`'s.
-    static func myLegsTurn(
-        ideas: [RemoteExquisiteCorpseIdea] = ExquisiteCorpseFixture.ideas
-    ) -> RemoteExquisiteCorpseState {
+    static func myLegsTurn() -> RemoteExquisiteCorpseState {
         state(
             game: game(figure: 2, partIndex: 2, turn: me),
             current: figure(2, parts: 2),
@@ -390,9 +374,7 @@ extension ExquisiteCorpseFixture {
         )
     }
 
-    static func myFeetTurn(
-        ideas: [RemoteExquisiteCorpseIdea] = ExquisiteCorpseFixture.ideas
-    ) -> RemoteExquisiteCorpseState {
+    static func myFeetTurn() -> RemoteExquisiteCorpseState {
         state(
             game: game(figure: 1, partIndex: 3, turn: me),
             current: figure(1, parts: 3),

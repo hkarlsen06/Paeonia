@@ -44,21 +44,6 @@ struct BoardGamePendingOperationTests {
         return try await rematchHandler.send(queued, context: syncContext(pending))
     }
 
-    /// Puts an action in the pending operations and returns its operation.
-    @discardableResult
-    private func enqueue(_ action: BoardGamePendingAction, sequence: Int64) async throws -> SyncClientOperation {
-        let operation = Fixture.operation(sequence: sequence)
-        try await pending.enqueue(BoardGamePendingWork.request(for: action, ownerUserID: me, operation: operation))
-        return operation
-    }
-
-    private func expectTerminalFailure(_ result: PendingSyncOperationSendResult) {
-        guard case .terminalFailure = result else {
-            Issue.record("Expected a terminal failure, got \(result)")
-            return
-        }
-    }
-
     private func notices() async -> [BoardGameStoredNotice] {
         await cache.takeNotices(kind: .connectFour, ownerUserID: me)
     }
@@ -201,7 +186,7 @@ struct BoardGamePendingOperationTests {
     // MARK: Order
 
     @Test func aMoveWaitsForAnEarlierMoveOfTheSameGame() async throws {
-        try await enqueue(.move(Fixture.move(2, on: game)), sequence: 1)
+        try await Fixture.enqueue(.move(Fixture.move(2, on: game)), sequence: 1, in: pending)
 
         let result = try await sendMove(as: Fixture.operation(sequence: 2))
 
@@ -210,7 +195,7 @@ struct BoardGamePendingOperationTests {
     }
 
     @Test func aMoveWaitsForAnEarlierRematchOfTheSameGame() async throws {
-        try await enqueue(.rematch(Fixture.rematch(of: game)), sequence: 1)
+        try await Fixture.enqueue(.rematch(Fixture.rematch(of: game)), sequence: 1, in: pending)
 
         let result = try await sendMove(as: Fixture.operation(sequence: 2))
 
@@ -219,7 +204,7 @@ struct BoardGamePendingOperationTests {
     }
 
     @Test func aRematchWaitsForTheMoveThatEndedTheGame() async throws {
-        try await enqueue(.move(Fixture.move(2, on: game)), sequence: 1)
+        try await Fixture.enqueue(.move(Fixture.move(2, on: game)), sequence: 1, in: pending)
 
         let result = try await sendRematch(as: Fixture.operation(sequence: 2))
 
@@ -229,7 +214,7 @@ struct BoardGamePendingOperationTests {
 
     @Test func anEarlierActionOfAnotherKindOfGameHoldsNothingBack() async throws {
         let dotsAndBoxes = Fixture.game(kind: .dotsAndBoxes, id: Fixture.otherGameID)
-        try await enqueue(.move(Fixture.move(0, on: dotsAndBoxes)), sequence: 1)
+        try await Fixture.enqueue(.move(Fixture.move(0, on: dotsAndBoxes)), sequence: 1, in: pending)
 
         let result = try await sendMove(as: Fixture.operation(sequence: 2))
 
@@ -237,8 +222,8 @@ struct BoardGamePendingOperationTests {
     }
 
     @Test func theEarliestActionGoesFirstAndNeverWaitsForItself() async throws {
-        let first = try await enqueue(.move(Fixture.move(3, on: game)), sequence: 1)
-        try await enqueue(.move(Fixture.move(2, on: game)), sequence: 2)
+        let first = try await Fixture.enqueue(.move(Fixture.move(3, on: game)), sequence: 1, in: pending)
+        try await Fixture.enqueue(.move(Fixture.move(2, on: game)), sequence: 2, in: pending)
 
         let result = try await sendMove(as: first)
 
@@ -247,7 +232,7 @@ struct BoardGamePendingOperationTests {
     }
 
     @Test func anEarlierMoveThatWasDroppedHoldsNothingBack() async throws {
-        let earlier = try await enqueue(.move(Fixture.move(2, on: game)), sequence: 1)
+        let earlier = try await Fixture.enqueue(.move(Fixture.move(2, on: game)), sequence: 1, in: pending)
         try await pending.markTerminalFailure(
             clientOperationID: earlier.id,
             errorDescription: "dropped",

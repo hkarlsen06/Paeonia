@@ -89,7 +89,7 @@ func corpseThrownError<Value>(_ work: () async throws -> Value) async -> (any Er
 }
 
 /// Records an issue unless the write stopped for good.
-func expectCorpseTerminalFailure(_ result: PendingSyncOperationSendResult) {
+func expectTerminalFailure(_ result: PendingSyncOperationSendResult) {
     guard case .terminalFailure = result else {
         Issue.record("Expected a terminal failure, got \(result)")
         return
@@ -114,8 +114,17 @@ final class ScriptedExquisiteCorpseGateway: ExquisiteCorpseGateway, @unchecked S
         var operationID: UUID
     }
 
+    struct HistoryRequest: Equatable {
+        var starredOnly: Bool
+        var beforeFigureNumber: Int?
+    }
+
     private struct Record {
         var calls: [String] = []
+        var figures: [RemoteExquisiteCorpseFigure]?
+        var starred: Set<UUID> = []
+        var requests: [HistoryRequest] = []
+        var isFailing = false
         var submitted: [SubmittedPart] = []
         var revealSeen: [UUID] = []
         var submitError: (any Error)?
@@ -137,6 +146,23 @@ final class ScriptedExquisiteCorpseGateway: ExquisiteCorpseGateway, @unchecked S
     var calls: [String] { read(\.calls) }
     var submitted: [SubmittedPart] { read(\.submitted) }
     var revealSeen: [UUID] { read(\.revealSeen) }
+
+    var requests: [HistoryRequest] { read(\.requests) }
+
+    /// The figures the history and figure reads answer from. Without any, both reads fail.
+    func setFigures(_ figures: [RemoteExquisiteCorpseFigure]) {
+        write { $0.figures = figures }
+    }
+
+    /// The figures this person favorited, which the "starred only" read returns.
+    func setStarred(_ ids: Set<UUID>) {
+        write { $0.starred = ids }
+    }
+
+    /// Makes the history and figure reads fail.
+    func setFailing(_ failing: Bool) {
+        write { $0.isFailing = failing }
+    }
 
     func setSubmitError(_ error: (any Error)?) {
         write { $0.submitError = error }
@@ -211,17 +237,28 @@ final class ScriptedExquisiteCorpseGateway: ExquisiteCorpseGateway, @unchecked S
     }
 
     func loadExquisiteCorpseHistory(
-        starredOnly _: Bool,
-        beforeFigureNumber _: Int?,
-        limit _: Int
+        starredOnly: Bool,
+        beforeFigureNumber: Int?,
+        limit: Int
     ) async throws -> RemoteExquisiteCorpseHistoryPage {
         begin("history")
-        throw Failure()
+        write { $0.requests.append(HistoryRequest(starredOnly: starredOnly, beforeFigureNumber: beforeFigureNumber)) }
+        let record = read(\.self)
+        guard !record.isFailing, let figures = record.figures else { throw Failure() }
+        return ExquisiteCorpseDeveloperFixture.historyPage(
+            from: figures,
+            starred: record.starred,
+            starredOnly: starredOnly,
+            before: beforeFigureNumber,
+            limit: limit
+        )
     }
 
-    func loadExquisiteCorpseFigure(figureID _: UUID) async throws -> RemoteExquisiteCorpseFigure? {
+    func loadExquisiteCorpseFigure(figureID: UUID) async throws -> RemoteExquisiteCorpseFigure? {
         begin("figure")
-        throw Failure()
+        let record = read(\.self)
+        guard !record.isFailing, let figures = record.figures else { throw Failure() }
+        return figures.first { $0.id == figureID }
     }
 }
 
@@ -334,26 +371,4 @@ struct ExquisiteCorpseDataEnvironment {
     func queued(_ kind: SyncPendingOperationKind) async -> [PendingSyncOperationSnapshot] {
         (try? await pending.inFlightOperations(ownerUserID: ExquisiteCorpseFixture.me, kind: kind)) ?? []
     }
-}
-
-/// A queued write as the drain hands it to a handler.
-func corpseSnapshot(
-    _ kind: SyncPendingOperationKind,
-    _ payload: some Encodable,
-    operation: SyncClientOperation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
-) throws -> PendingSyncOperationSnapshot {
-    PendingSyncOperationSnapshot(
-        ownerUserID: ExquisiteCorpseFixture.me,
-        operation: operation,
-        operationKind: kind,
-        idempotencyScope: "exquisite-corpse",
-        requestHash: nil,
-        requestData: try JSONEncoder().encode(payload),
-        status: .queued,
-        attemptCount: 0,
-        lastAttemptAt: nil,
-        nextRetryAt: nil,
-        lastError: nil,
-        completedAt: nil
-    )
 }

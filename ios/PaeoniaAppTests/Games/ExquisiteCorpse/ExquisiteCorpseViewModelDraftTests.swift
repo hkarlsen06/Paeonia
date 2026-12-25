@@ -11,15 +11,6 @@ import UIKit
 struct ExquisiteCorpseViewModelDraftTests {
     private typealias Fixture = ExquisiteCorpseFixture
 
-    private func base64(_ drawing: PKDrawing) -> String {
-        drawing.dataRepresentation().base64EncodedString()
-    }
-
-    /// A drawing with the strokes of all of them, so a test can add to what is on the canvas.
-    private func combined(_ drawings: PKDrawing...) -> PKDrawing {
-        PKDrawing(strokes: drawings.flatMap(\.strokes))
-    }
-
     @Test func theChipOnScreenWhenDoneIsTappedStaysWithThePart() async throws {
         let withChip = ExquisiteCorpseTestEnvironment(state: Fixture.myBodyTurn())
         let withChipViewModel = await withChip.loadedViewModel()
@@ -109,7 +100,7 @@ struct ExquisiteCorpseViewModelDraftTests {
             pendingOperationStore: env.pending
         )
         let result = try await handler.send(queued, context: context)
-        expectCorpseTerminalFailure(result)
+        expectTerminalFailure(result)
         try await env.pending.markTerminalFailure(
             clientOperationID: queued.operation.id,
             errorDescription: "refused",

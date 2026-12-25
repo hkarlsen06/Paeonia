@@ -2,101 +2,13 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-// The protocol is async, and this stand-in answers without awaiting.
-// swiftlint:disable async_without_await
-
-/// Answers "Our creatures" pages from a list and records every request. A class with a
-/// lock, so tests read its record without `await`. Every other call fails.
-final class ScriptedCorpseHistoryGateway: ExquisiteCorpseGateway, @unchecked Sendable {
-    struct Failure: Error {}
-
-    struct Request: Equatable {
-        var starredOnly: Bool
-        var beforeFigureNumber: Int?
-    }
-
-    private let lock = NSLock()
-    private var figures: [RemoteExquisiteCorpseFigure] = []
-    private var starred: Set<UUID> = []
-    private var recordedRequests: [Request] = []
-    private var isFailing = false
-
-    var requests: [Request] { lock.withLock { recordedRequests } }
-
-    func setFigures(_ figures: [RemoteExquisiteCorpseFigure]) {
-        lock.withLock { self.figures = figures }
-    }
-
-    /// The figures this person favorited, which the "starred only" read returns.
-    func setStarred(_ ids: Set<UUID>) {
-        lock.withLock { starred = ids }
-    }
-
-    func setFailing(_ failing: Bool) {
-        lock.withLock { isFailing = failing }
-    }
-
-    func loadExquisiteCorpseHistory(
-        starredOnly: Bool,
-        beforeFigureNumber: Int?,
-        limit: Int
-    ) async throws -> RemoteExquisiteCorpseHistoryPage {
-        let (figures, starred, failing) = lock.withLock {
-            recordedRequests.append(
-                Request(starredOnly: starredOnly, beforeFigureNumber: beforeFigureNumber)
-            )
-            return (self.figures, self.starred, isFailing)
-        }
-        if failing { throw Failure() }
-        return ExquisiteCorpseDeveloperFixture.historyPage(
-            from: figures,
-            starred: starred,
-            starredOnly: starredOnly,
-            before: beforeFigureNumber,
-            limit: limit
-        )
-    }
-
-    func loadExquisiteCorpseFigure(figureID: UUID) async throws -> RemoteExquisiteCorpseFigure? {
-        let (figures, failing) = lock.withLock { (self.figures, isFailing) }
-        if failing { throw Failure() }
-        return figures.first { $0.id == figureID }
-    }
-
-    func ensureExquisiteCorpseGame() async throws -> RemoteExquisiteCorpseEnsureResult {
-        throw Failure()
-    }
-
-    func loadExquisiteCorpse() async throws -> RemoteExquisiteCorpseState {
-        throw Failure()
-    }
-
-    func submitExquisiteCorpsePart(
-        _: ExquisiteCorpseSubmitPartPayload,
-        drawingAssetID _: UUID,
-        stripAssetID _: UUID?,
-        operation _: SyncClientOperation
-    ) async throws -> RemoteExquisiteCorpseSubmitPartResult {
-        throw Failure()
-    }
-
-    func markExquisiteCorpseRevealSeen(
-        figureID _: UUID,
-        name _: String?
-    ) async throws -> RemoteExquisiteCorpseRevealSeenResult {
-        throw Failure()
-    }
-}
-
-// swiftlint:enable async_without_await
-
 /// "Our creatures": paging, the filters, the cache and the favorites.
 @MainActor
 struct ExquisiteCorpseHistoryTests {
     private typealias Fixture = ExquisiteCorpseFixture
 
     private let environment = ExquisiteCorpseTestEnvironment(state: nil)
-    private let gateway = ScriptedCorpseHistoryGateway()
+    private let gateway = ScriptedExquisiteCorpseGateway()
     /// Creatures 10, 7 and 4 are starred.
     private let starredIDs = Set([10, 7, 4].map(Fixture.figureID))
     private let favorites: FavoritesStore

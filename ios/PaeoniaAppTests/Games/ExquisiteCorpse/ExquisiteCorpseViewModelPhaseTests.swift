@@ -10,10 +10,6 @@ import Testing
 struct ExquisiteCorpseViewModelPhaseTests {
     private typealias Fixture = ExquisiteCorpseFixture
 
-    private func base64(_ drawing: PKDrawing) -> String {
-        drawing.dataRepresentation().base64EncodedString()
-    }
-
     /// A view model that watches the partner draw the body of figure 2.
     private func watchingTheBody() async -> (env: ExquisiteCorpseTestEnvironment, viewModel: ExquisiteCorpseViewModel) {
         let env = ExquisiteCorpseTestEnvironment(state: Fixture.partnerBodyTurn())

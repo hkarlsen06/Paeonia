@@ -96,7 +96,8 @@ struct GameDrawingPublicationTests {
         let handler = ExquisiteCorpseSubmitPartHandler(gateway: environment.gateway,
             transfer: environment.transfer, cache: environment.cache, drawingStore: reopened)
         let result = try await handler.send(
-            try corpseSnapshot(.exquisiteCorpseSubmitPart, payload), context: environment.context())
+            try snapshot(.exquisiteCorpseSubmitPart, payload, owner: ExquisiteCorpseFixture.me),
+            context: environment.context())
         #expect(result == .succeeded)
         if let backgroundTicket { store.saveDraft(newer, ownerUserID: owner, roundID: part, ticket: backgroundTicket) }
         if change == .matching {

@@ -227,6 +227,16 @@ enum BoardGameDataFixture {
         )
     }
 
+    /// Puts an action of `me` in the pending operations and returns its operation.
+    @discardableResult
+    static func enqueue(
+        _ action: BoardGamePendingAction, sequence: Int64, in pending: InMemoryPendingSyncOperationRepository
+    ) async throws -> SyncClientOperation {
+        let operation = operation(sequence: sequence)
+        try await pending.enqueue(BoardGamePendingWork.request(for: action, ownerUserID: me, operation: operation))
+        return operation
+    }
+
     /// An operation at a place in the queue. Equal times are ordered by the sequence.
     static func operation(sequence: Int64) -> SyncClientOperation {
         SyncClientOperation(clientID: UUID(), clientSequence: sequence, localCreatedAt: now)

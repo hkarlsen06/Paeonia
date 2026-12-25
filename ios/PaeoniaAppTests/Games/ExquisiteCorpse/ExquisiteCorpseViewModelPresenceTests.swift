@@ -10,11 +10,8 @@ struct ExquisiteCorpseViewModelPresenceTests {
 
     private var now: Date { Env.now }
 
-    private func environment(
-        partnerPresent: Bool = false,
-        lastInviteAt: Date? = nil
-    ) -> Env {
-        Env(state: Fixture.partnerBodyTurn(), partnerPresent: partnerPresent, lastInviteAt: lastInviteAt)
+    private func environment(lastInviteAt: Date? = nil) -> Env {
+        Env(state: Fixture.partnerBodyTurn(), lastInviteAt: lastInviteAt)
     }
 
     // MARK: Invite
