@@ -55,46 +55,6 @@ export type DailyAnswerDetailRow = {
   media_asset_ids: string[];
 };
 
-/** Remembers `can_access_couple_content` for one viewer during a read. */
-export class CoupleAccessCache {
-  private cache = new Map<string, boolean>();
-
-  constructor(
-    private ctx: ReaderCtx,
-    readonly userId: string,
-  ) {}
-
-  async canAccess(coupleId: string): Promise<boolean> {
-    let allowed = this.cache.get(coupleId);
-    if (allowed === undefined) {
-      allowed = await canAccessCoupleContent(this.ctx, this.userId, coupleId);
-      this.cache.set(coupleId, allowed);
-    }
-    return allowed;
-  }
-}
-
-async function viewerHasVisibleAnswer(ctx: ReaderCtx, userId: string, instanceId: string): Promise<boolean> {
-  const answer = await ctx.db
-    .query("daily_question_answers")
-    .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instanceId).eq("user_id", userId))
-    .unique();
-  return isVisibleAnswer(answer);
-}
-
-/** Port of `internal.can_view_daily_answer` for an answer row the caller already loaded. */
-export async function canViewDailyAnswer(
-  ctx: ReaderCtx,
-  access: CoupleAccessCache,
-  answer: Doc<"daily_question_answers">,
-  day: Doc<"couple_days">,
-): Promise<boolean> {
-  if (!isVisibleAnswer(answer) || !(await access.canAccess(day.couple_id))) {
-    return false;
-  }
-  return answer.user_id === access.userId || (await viewerHasVisibleAnswer(ctx, access.userId, answer.instance_id));
-}
-
 async function visibleMediaAssetIds(ctx: ReaderCtx, answerId: string): Promise<string[]> {
   const links = await ctx.db
     .query("daily_answer_media")
@@ -162,10 +122,7 @@ export async function getDailyAnswerDetails(
 ): Promise<DailyAnswerDetailRow[]> {
   const day = await getByUuid(ctx, "couple_days", coupleDayId);
   if (!day) return [];
-  if (!options?.trustedAccess) {
-    const access = new CoupleAccessCache(ctx, userId);
-    if (!(await access.canAccess(day.couple_id))) return [];
-  }
+  if (!options?.trustedAccess && !(await canAccessCoupleContent(ctx, userId, day.couple_id))) return [];
   const instances = await activeInstancesOfDay(ctx, day.id);
   const groups = await Promise.all(
     instances.map(async (instance) => {
@@ -229,8 +186,7 @@ export async function getDailyAnswerHistoryDetails(
   coupleId: string,
   before: string | undefined,
 ): Promise<HistoryPage<DailyAnswerDetailRow>> {
-  const access = new CoupleAccessCache(ctx, userId);
-  if (!(await access.canAccess(coupleId))) return { rows: [], next_before: null };
+  if (!(await canAccessCoupleContent(ctx, userId, coupleId))) return { rows: [], next_before: null };
   const { answers: ownAnswers, nextBefore } = await ownAnswerPage(ctx, userId, before);
   const groups = await Promise.all(
     ownAnswers.map(async (ownAnswer) => {
