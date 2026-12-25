@@ -135,7 +135,7 @@ export const get_games_overview = query({
       couple_id: coupleId,
       user_id: userId,
     });
-    const [settings, members, invites, plays, open, hiddenKinds, playDays, anchor] = await Promise.all([
+    const [settings, members, invites, { plays, open }, hiddenKinds, playDays, anchor] = await Promise.all([
       getGameSettings(ctx, coupleId),
       listActiveMembers(ctx, coupleId),
       ctx.db
@@ -145,9 +145,11 @@ export const get_games_overview = query({
       ctx.db
         .query("game_plays")
         .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId))
-        .collect(),
-      // Each game's own room, so a partner who starts typing in a chat does not rerun all of this.
-      gameRoomUsers(ctx, coupleId),
+        .collect()
+        // Each game's own room, so a partner who starts typing in a chat does not rerun all of this.
+        // Each room is a call into the component. `set_game_presence` writes the play in the
+        // transaction that joins the room, so a game without one has nobody in it.
+        .then(async (plays) => ({ plays, open: await gameRoomUsers(ctx, coupleId, plays.map((play) => play.kind)) })),
       hiddenKindsPromise,
       ctx.db
         .query("game_play_days")
