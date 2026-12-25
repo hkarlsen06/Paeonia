@@ -22,6 +22,9 @@ final class PaywallViewModel {
     /// purchase, a restore and leaving the relationship never overlap.
     private(set) var runningAction: PaywallAction?
     private(set) var error: PaywallError?
+    /// The last purchase or restore found that a claim had already let the person in, so nothing was
+    /// bought.
+    private(set) var claimLetPersonIn = false
 
     /// Last fully resolved eligibility snapshot. Keep it in place while StoreKit
     /// refreshes so an already-presented paywall never flips between trial and
@@ -32,18 +35,24 @@ final class PaywallViewModel {
     private let firstPresentationDeadline: Duration
 
     private let storeKitService: any PaeoniaStoreKitServicing
+    /// Missing in tests and scenarios that bring their own StoreKit.
+    private let claims: (any SubscriptionClaiming)?
+    /// How many actions the person has started, so a claim that ends after one leaves the way in to it.
+    @ObservationIgnored private var startedActions = 0
     private let pairingService: (any PairingServicing)?
     private let operationProvider: any SyncClientOperationProviding
 
     init(
         userID: String?,
         storeKitService: (any PaeoniaStoreKitServicing)? = nil,
+        claims: (any SubscriptionClaiming)? = nil,
         pairingService: (any PairingServicing)? = nil,
         operationProvider: (any SyncClientOperationProviding)? = nil,
         firstPresentationDeadline: Duration = .seconds(5)
     ) {
         self.firstPresentationDeadline = firstPresentationDeadline
         self.storeKitService = storeKitService ?? PaeoniaStoreKitService.shared
+        self.claims = claims ?? (storeKitService == nil ? SubscriptionClaims.shared : nil)
         self.pairingService = pairingService ?? (try? RemotePairingService.live())
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
 
@@ -111,9 +120,9 @@ final class PaywallViewModel {
             return false
         }
 
-        runningAction = .purchasing
-        error = nil
+        start(.purchasing)
         defer { runningAction = nil }
+        if await claimLetsPersonIn() { return true }
 
         do {
             // `false` means the user closed the App Store sheet, so say nothing.
@@ -133,9 +142,9 @@ final class PaywallViewModel {
             return false
         }
 
-        runningAction = .restoring
-        error = nil
+        start(.restoring)
         defer { runningAction = nil }
+        if await claimLetsPersonIn() { return true }
 
         do {
             let restored = try await storeKitService.restorePurchases()
@@ -153,6 +162,26 @@ final class PaywallViewModel {
         }
     }
 
+    /// Tries to let the person in without a tap (`SubscriptionClaiming`). `false` when it did not, or
+    /// when they started something themselves meanwhile, which then lets them in. It never sets `error`.
+    func claimSubscription(for claimant: SubscriptionClaimant) async -> Bool {
+        guard runningAction == nil, let claims else { return false }
+        let actions = startedActions
+        let letIn = await claims.claim(for: claimant)
+        return letIn && actions == startedActions && !Task.isCancelled
+    }
+
+    private func start(_ action: PaywallAction) {
+        startedActions += 1
+        runningAction = action
+        error = nil
+    }
+
+    private func claimLetsPersonIn() async -> Bool {
+        claimLetPersonIn = await claims?.settle() ?? false
+        return claimLetPersonIn
+    }
+
     /// Ends the current pairing. Used from the paired paywall footer, where a
     /// couple is linked but no one has an active subscription. On success the root
     /// re-resolves access and the user lands back in the unpaired flow.
@@ -166,8 +195,7 @@ final class PaywallViewModel {
             return false
         }
 
-        runningAction = .leavingRelationship
-        error = nil
+        start(.leavingRelationship)
         defer { runningAction = nil }
 
         do {

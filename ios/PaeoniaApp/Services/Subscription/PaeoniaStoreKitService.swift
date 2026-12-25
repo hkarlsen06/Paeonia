@@ -392,12 +392,12 @@ extension PaeoniaStoreKitService {
 
     /// The id that shows the server that a purchase naming no account was signed for this phone. Nil
     /// for one that names an account, and for one that someone else shares with this person.
-    private static func deviceVerificationID(toClaim transaction: Transaction) -> UUID? {
+    static func deviceVerificationID(toClaim transaction: Transaction) -> UUID? {
         guard transaction.appAccountToken == nil, transaction.ownershipType == .purchased else { return nil }
         return AppStore.deviceVerificationID
     }
 
-    private func productDisplayPrice(for productID: String) -> String? {
+    func productDisplayPrice(for productID: String) -> String? {
         products.first { $0.id == productID }?.displayPrice
     }
 
@@ -408,24 +408,34 @@ extension PaeoniaStoreKitService {
         deviceVerificationID: UUID? = nil
     ) async throws {
         do {
-            let client = try clientProvider.client()
-            let request = PaeoniaStoreKitUploadRequest(
-                jws: jwsRepresentation,
-                transactionId: String(transaction.id),
-                originalTransactionId: String(transaction.originalID),
-                productId: transaction.productID,
-                environment: environmentName(for: transaction),
+            _ = try await upload(
+                transaction: transaction,
+                jwsRepresentation: jwsRepresentation,
                 priceDisplay: priceDisplay,
-                deviceVerificationId: deviceVerificationID?.uuidString
-            )
-
-            let _: PaeoniaStoreKitUploadResponse = try await client.action(
-                "access:verify_purchase",
-                args: request
+                deviceVerificationID: deviceVerificationID
             )
         } catch let error as PaeoniaConvexError {
             throw Self.purchaseError(from: error)
         }
+    }
+
+    /// Sends a subscription to the server, with the server's own error when it says no.
+    func upload(
+        transaction: Transaction,
+        jwsRepresentation: String,
+        priceDisplay: String?,
+        deviceVerificationID: UUID?
+    ) async throws -> PaeoniaStoreKitUploadResponse {
+        let request = PaeoniaStoreKitUploadRequest(
+            jws: jwsRepresentation,
+            transactionId: String(transaction.id),
+            originalTransactionId: String(transaction.originalID),
+            productId: transaction.productID,
+            environment: environmentName(for: transaction),
+            priceDisplay: priceDisplay,
+            deviceVerificationId: deviceVerificationID?.uuidString
+        )
+        return try await clientProvider.client().action("access:verify_purchase", args: request)
     }
 
     private func confirmStreakRestore(

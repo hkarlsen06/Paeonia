@@ -11,6 +11,8 @@ struct PaywallView: View {
     private let presentationOverride: PaywallPresentationOverride?
     /// The root is checking access after a purchase.
     private let isCheckingAccess: Bool
+    /// Who may be let in without a tap. Nil while the root sees a reason not to.
+    private let claimant: SubscriptionClaimant?
     private let arrival: PaywallArrivalCue
     private let loadFirstDrawing: @MainActor () async -> UIImage?
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -67,6 +69,7 @@ struct PaywallView: View {
         audience: PaywallAudience,
         reportablePartner: ReportablePartner? = nil,
         isCheckingAccess: Bool = false,
+        claimant: SubscriptionClaimant? = nil,
         arrival: PaywallArrivalCue = .none,
         loadFirstDrawing: @escaping @MainActor () async -> UIImage? = { nil },
         onPurchaseConfirmed: @escaping () -> Void,
@@ -90,6 +93,7 @@ struct PaywallView: View {
         _privacyRequests = State(initialValue: PrivacySafetyViewModel(service: privacySafetyService))
         self.presentationOverride = presentationOverride
         self.isCheckingAccess = isCheckingAccess
+        self.claimant = claimant
         self.arrival = arrival
         self.loadFirstDrawing = loadFirstDrawing
         self.audience = audience
@@ -121,6 +125,11 @@ struct PaywallView: View {
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
             isEntranceReady = true
+        }
+        // Also when the person comes back, maybe from redeeming a code in the App Store.
+        .task(id: claimantInView) {
+            guard let claimantInView, await viewModel.claimSubscription(for: claimantInView) else { return }
+            startOpening(then: onPurchaseConfirmed)
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -178,6 +187,13 @@ struct PaywallView: View {
 }
 
 private extension PaywallView {
+    /// Only while the paywall is what the person sees, and never while they type or paste a partner's code.
+    var claimantInView: SubscriptionClaimant? {
+        let isCovered = isEnteringInviteCode || isCheckingLinkCode || isShowingPrivacy
+            || isManagingSubscription || isConfirmingUnpair
+        return scenePhase == .active && arrival == .none && !isCovered ? claimant : nil
+    }
+
     // MARK: - Offer
 
     var actionInProgress: Bool {
@@ -406,7 +422,7 @@ private extension PaywallView {
             }
             if didPurchase {
                 startOpening(then: onPurchaseConfirmed)
-                if offeredTrial, presentationOverride == nil {
+                if offeredTrial, presentationOverride == nil, !viewModel.claimLetPersonIn {
                     let status = await PaywallTrialReminder.alertStatus()
                     bannerCenter.showNews(.info(message: String(localized: status)))
                 }

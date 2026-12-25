@@ -153,6 +153,8 @@
 
   nonisolated enum DeveloperLocalFlowSeed: String, Sendable {
     case fresh, onboarding, paywall, pairing
+    /// On the paywall, with an offer code redeemed in the App Store before the app opened.
+    case redeemedCode
     /// Unpaired, and a former partner used the invite and asked to bring back what they had.
     case restoreRequested
     case paired
@@ -273,6 +275,7 @@
       let paywallViewModel = PaywallViewModel(
         userID: DeveloperScenarioFixture.currentUserID.uuidString,
         storeKitService: storeKitService,
+        claims: seed == .redeemedCode ? DeveloperSubscriptionClaims(store: store) : nil,
         pairingService: pairingService,
         operationProvider: operationProvider
       )

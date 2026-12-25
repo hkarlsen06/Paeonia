@@ -7,7 +7,8 @@
     static let app: [DeveloperScenario] = [
       welcome, signIn, signInInvite, onboardingEmpty, onboardingPrefilled, onboardingUsage,
       relationshipEnded, accountClosed, deletingAccount,
-      localFlowFresh, localFlowOnboarding, localFlowPaywall, localFlowPairing, localFlowRestoreRequest, localFlowPaired,
+      localFlowFresh, localFlowOnboarding, localFlowPaywall, localFlowRedeemedCode, localFlowPairing,
+      localFlowRestoreRequest, localFlowPaired,
       localFlowGameConversation, localFlowGameChatDrawing, localFlowGameChatBoard, localFlowGameChatFinishedRuns,
       localFlowCall, localFlowIncomingCall,
       avatarStoriesNew, avatarStoriesSeen, avatarStoriesEmpty, storyViewerPartner, storyViewerPartnerChat,
@@ -133,6 +134,10 @@
     )
     static let localFlowPaywall = localFlow(
       "local-flow-paywall", "Local flow · paywall", "Simulate a purchase, then continue into pairing", seed: .paywall
+    )
+    static let localFlowRedeemedCode = localFlow(
+      "local-flow-redeemed-code", "Local flow · redeemed code",
+      "Paeonia opens by itself for someone who redeemed an offer code in the App Store", seed: .redeemedCode
     )
     static let localFlowPairing = localFlow(
       "local-flow-pairing", "Local flow · pairing",

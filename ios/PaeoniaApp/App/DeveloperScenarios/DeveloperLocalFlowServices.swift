@@ -1,6 +1,23 @@
 #if DEBUG
   import Foundation
 
+  /// The App Store and the server for a redeemed code. The server takes as long as asking Apple does.
+  final class DeveloperSubscriptionClaims: SubscriptionClaiming {
+    private let store: DeveloperLocalFlowStore
+
+    init(store: DeveloperLocalFlowStore) {
+      self.store = store
+    }
+
+    func claim(for _: SubscriptionClaimant) async -> Bool {
+      guard (try? await Task.sleep(for: .seconds(3))) != nil else { return false }
+      await store.grantEntitlement()
+      return true
+    }
+
+    func settle() -> Bool { false }
+  }
+
   actor DeveloperLocalFlowStore {
     // A private invitation can be verified before either profile has a name.
     nonisolated static let partnerName: String? = ProcessInfo.processInfo.arguments
@@ -31,7 +48,7 @@
         session = Self.session(provider: .apple, complete: false)
         isEntitled = false
         isPaired = false
-      case .paywall:
+      case .paywall, .redeemedCode:
         session = Self.session(provider: .apple, complete: true)
         isEntitled = false
         isPaired = false

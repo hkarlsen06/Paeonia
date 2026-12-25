@@ -57,6 +57,7 @@ extension RootView {
             audience: paywallAudience,
             reportablePartner: ReportablePartner(viewModel.route.accessResolution?.snapshot.relationshipState),
             isCheckingAccess: viewModel.route.isResolvingAccess,
+            claimant: subscriptionClaimant,
             arrival: paywallArrival.cue,
             loadFirstDrawing: { await viewModel.welcomeFlow.firstDrawingImage() },
             onPurchaseConfirmed: subscriptionChanged,
@@ -66,6 +67,16 @@ extension RootView {
             onDeleteAccount: deleteAccount,
             viewModel: featureDependencies.paywallViewModel,
             presentationOverride: featureDependencies.paywallPresentationOverride
+        )
+    }
+
+    /// The account the paywall may let in without a tap. Nil while something covers the paywall, while a
+    /// sign-out or another account action runs, and while a partner's link or code is on its way in.
+    private var subscriptionClaimant: SubscriptionClaimant? {
+        guard isLaunchIntroComplete, !AppLockModel.shared.isCovering, !viewModel.isWorking else { return nil }
+        return SubscriptionClaimant(
+            route: viewModel.route,
+            isJoiningPartner: pendingJoinInvite != nil || isRecoveringInvite || inviteFeedback != nil
         )
     }
 
