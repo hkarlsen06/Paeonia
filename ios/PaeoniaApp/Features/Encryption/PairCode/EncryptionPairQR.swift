@@ -31,13 +31,11 @@ nonisolated struct EncryptionPairQR: Equatable, Sendable, CustomStringConvertibl
     }
 
     private enum Format: Int {
-        case code = 4
         case comparison = 5
         case invitation = 9
 
         var prefix: String {
             switch self {
-            case .code: "PAEONIA PAIR CONFIRMATION V1: "
             case .comparison: "PAEONIA QR2:"
             case .invitation: "PAEONIA INVITE1:"
             }
@@ -45,7 +43,6 @@ nonisolated struct EncryptionPairQR: Equatable, Sendable, CustomStringConvertibl
 
         var dataWords: Int {
             switch self {
-            case .code: 64
             case .comparison: 86
             case .invitation: 182
             }
@@ -62,15 +59,6 @@ nonisolated struct EncryptionPairQR: Equatable, Sendable, CustomStringConvertibl
         let body = value.replacingOccurrences(of: "://connect/", with: ",")
         let checksum = Data(SHA256.hash(data: Data(body.utf8)).prefix(9)).base64EncodedString()
         return format.prefix + checksum + body
-    }
-
-    init?(code: String) {
-        let digits = code.replacingOccurrences(of: " ", with: "")
-        guard digits.utf8.count == EncryptionCode.length,
-              digits.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) }),
-              code == digits || code == EncryptionCode.grouped(digits) else { return nil }
-        format = .code
-        value = digits
     }
 
     init?(payload: String) {
@@ -92,11 +80,6 @@ nonisolated struct EncryptionPairQR: Equatable, Sendable, CustomStringConvertibl
         return .code(invitation)
     }
 
-    func read(_ symbol: Symbol) -> Scan {
-        guard format == .code, let digits = Self.decode(symbol, as: .code) else { return .invalid }
-        return digits == value ? .ownCode : .code(digits)
-    }
-
     static func read(_ symbol: Symbol, comparison: PartnerComparison) -> Scan {
         guard let payload = decode(symbol, as: .comparison) else { return .invalid }
         if comparison.isOwnQR(payload) { return .ownCode }
@@ -110,7 +93,6 @@ nonisolated struct EncryptionPairQR: Equatable, Sendable, CustomStringConvertibl
               descriptor.errorCorrectionLevel == .levelM else { return nil }
         let value = String(message.dropFirst(format.prefix.count))
         let candidate = switch format {
-        case .code: Self(code: value)
         case .comparison: Self(payload: value)
         case .invitation:
             Self(invitation: String(value.dropFirst(12)).replacingOccurrences(of: ",", with: "://connect/"))
@@ -143,7 +125,7 @@ nonisolated struct EncryptionPairQR: Equatable, Sendable, CustomStringConvertibl
     }
 
     /// Vision can omit a NUL and the bytes after it from the decoded text. Compare the whole
-    /// corrected segment too. Versions 4, 5 and 9 use four bits for byte mode,
+    /// corrected segment too. Versions 5 and 9 use four bits for byte mode,
     /// eight for length, four zero bits and alternating pad words as needed.
     private var codewords: Data {
         let bytes = Array(message.utf8)

@@ -20,7 +20,7 @@ extension EncryptionPairQRTests {
         #expect(EncryptionPairQR.read(symbol, comparison: reader) == .invalid)
         let comparison = try scan(payload: writer.makeQR())
         #expect(EncryptionPairQR.readInvitation(comparison) == .invalid)
-        #expect(EncryptionPairQR.readInvitation(try scan("0123456789ABCDEF0123456789ABCDEF")) == .invalid)
+        #expect(EncryptionPairQR.readInvitation(try unrelatedQR(typedCodeText)) == .invalid)
     }
 
     @Test func anInvitationNeedsTheEntireCanonicalPrivateLink() throws {

@@ -7,74 +7,19 @@ import Vision
 @testable import PaeoniaApp
 
 struct EncryptionPairQRTests {
-    private let ownCode = "0123456789ABCDEF0123456789ABCDEF"
-    private let otherCode = "FEDCBA9876543210FEDCBA9876543210"
-
-    @Test func bothDirectionsSurviveAnImageAndTheRealPairCheck() throws {
-        let alice = try PersonalArchive.fresh(userID: UUID()).account
-        let bob = try PersonalArchive.fresh(userID: UUID()).account
-        let couple = UUID()
-        let first = VerifiedPair(coupleID: couple, own: alice, peer: bob, epochs: [])
-        let second = VerifiedPair(coupleID: couple, own: bob, peer: alice, epochs: [])
-        for pair in [first, second] {
-            let local = try pair.code(from: pair.own.userID)
-            let remote = try pair.code(from: pair.peer.userID)
-            let reader = try #require(EncryptionPairQR(code: local))
-            let observation = try scan(remote)
-            let expected = remote.replacingOccurrences(of: " ", with: "")
-            #expect(observation.message == "PAEONIA PAIR CONFIRMATION V1: " + expected)
-            #expect(reader.read(try scan(local)) == .ownCode)
-            guard case let .code(scanned) = reader.read(observation) else {
-                Issue.record("The other phone's code did not decode.")
-                return
-            }
-            #expect(scanned == expected)
-            try pair.confirm(scanned)
-            let different = VerifiedPair(coupleID: UUID(), own: pair.own, peer: pair.peer, epochs: [])
-            let replacement = try PersonalArchive.fresh(userID: pair.peer.userID, replacing: pair.peer).account
-            let updated = VerifiedPair(coupleID: couple, own: pair.own, peer: replacement, epochs: [])
-            // A different agreement between the same keys retains these fingerprints.
-            // The separate epoch signatures still have to match the relationship.
-            try different.confirm(scanned)
-            #expect(throws: ContentProtectionError.unverified) { try updated.confirm(scanned) }
-        }
-    }
-
-    @Test func malformedDisplayCodesAreNeverRepairedOrTruncated() {
-        for malformed in [
-            "", String(ownCode.dropLast()), ownCode + "A", ownCode.lowercased(), " " + ownCode,
-            ownCode.replacingOccurrences(of: "0", with: "O"), ownCode.replacingOccurrences(of: "1", with: "１"),
-        ] {
-            #expect(EncryptionPairQR(code: malformed) == nil)
-        }
-    }
-
-    @Test func otherPurposesVersionsAndHiddenBytesCannotFillTheField() throws {
-        let reader = try #require(EncryptionPairQR(code: ownCode))
-        let prefix = "PAEONIA PAIR CONFIRMATION V1: "
-        for text in [
-            otherCode, TransferCode().display, "PAEONIA DEVICE APPROVAL V1: " + otherCode,
-            "https://example.invalid/" + otherCode, "PAEONIA PAIR CONFIRMATION V2: " + otherCode,
-            prefix + otherCode.dropLast(), prefix + otherCode + "A", prefix + otherCode.lowercased(),
-            prefix + EncryptionCode.grouped(otherCode), prefix + otherCode + "\0x",
-        ] {
-            let observation = try unrelatedQR(text)
-            #expect(reader.read(observation) == .invalid)
-        }
-    }
+    /// The code people read to each other, in the QR text the app no longer draws or reads.
+    let typedCodeText = "PAEONIA PAIR CONFIRMATION V1: 0123456789ABCDEF0123456789ABCDEF"
 
     @Test func onlyTheOtherPhoneReadsTheCurrentComparisonInEitherDirection() throws {
         let (first, second) = try comparisons()
-        let legacy = try #require(EncryptionPairQR(code: ownCode))
         for (reader, writer) in [(first, second), (second, first)] {
             let payload = writer.makeQR()
             let symbol = try scan(payload: payload)
             #expect(symbol.message == "PAEONIA QR2:" + payload)
             #expect(EncryptionPairQR.read(symbol, comparison: reader) == .code(payload))
             #expect(EncryptionPairQR.read(symbol, comparison: writer) == .ownCode)
-            #expect(legacy.read(symbol) == .invalid)
         }
-        #expect(try EncryptionPairQR.read(scan(otherCode), comparison: first) == .invalid)
+        #expect(try EncryptionPairQR.read(unrelatedQR(typedCodeText), comparison: first) == .invalid)
         let expired = second.makeQR(now: Date(timeIntervalSinceNow: -600))
         #expect(try EncryptionPairQR.read(scan(payload: expired), comparison: first) == .invalid)
         let (_, stranger) = try comparisons()
@@ -299,11 +244,6 @@ extension EncryptionPairQRTests {
 
     func scan(payload: String) throws -> EncryptionPairQR.Symbol {
         let image = try #require(EncryptionPairQR(payload: payload)?.image())
-        return try decode(image)
-    }
-
-    func scan(_ code: String) throws -> EncryptionPairQR.Symbol {
-        let image = try #require(EncryptionPairQR(code: code)?.image())
         return try decode(image)
     }
 
