@@ -20,31 +20,19 @@ export async function readAccessSnapshot(
   ctx: QueryCtx,
   preloaded?: { userId: string; isBanned: boolean; ownProfile?: Doc<"profiles"> | null },
 ) {
-  let userId: string;
-  if (preloaded) {
-    if (preloaded.isBanned) {
-      return {
-        account_status: "banned",
-        user_entitlement: null,
-        couple_entitlement: null,
-        relationship_state: null,
-        restore_request: null,
-      };
-    }
-    userId = preloaded.userId;
-  } else {
-    const resolved = await resolveCurrentUserForSnapshot(ctx);
-    if (resolved.status === "banned") {
-      return {
-        account_status: "banned",
-        user_entitlement: null,
-        couple_entitlement: null,
-        relationship_state: null,
-        restore_request: null,
-      };
-    }
-    userId = resolved.userId;
+  const viewer = preloaded
+    ? { status: preloaded.isBanned ? ("banned" as const) : ("active" as const), userId: preloaded.userId }
+    : await resolveCurrentUserForSnapshot(ctx);
+  if (viewer.status === "banned") {
+    return {
+      account_status: "banned",
+      user_entitlement: null,
+      couple_entitlement: null,
+      relationship_state: null,
+      restore_request: null,
+    };
   }
+  const { userId } = viewer;
 
   const [own, memberships, restoreRequest] = await Promise.all([
     resolveUserEntitlement(ctx, userId),
