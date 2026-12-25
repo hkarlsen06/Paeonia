@@ -90,7 +90,6 @@ enum PaeoniaHaptics {
         impact(.rigid, intensity: 0.75)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
             impact(.soft, intensity: 0.6)
         }
     }
@@ -164,9 +163,6 @@ enum PaeoniaHaptics {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(70))
-            guard !Task.isCancelled else {
-                return
-            }
 
             impact(.soft, intensity: 0.5)
         }
@@ -224,9 +220,6 @@ enum PaeoniaHaptics {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else {
-                return
-            }
 
             impact(.soft, intensity: 0.5)
         }
@@ -237,15 +230,9 @@ enum PaeoniaHaptics {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(70))
-            guard !Task.isCancelled else {
-                return
-            }
 
             impact(.soft, intensity: 0.55)
             try? await Task.sleep(for: .milliseconds(45))
-            guard !Task.isCancelled else {
-                return
-            }
 
             notify(.success)
         }
@@ -292,9 +279,6 @@ enum PaeoniaHaptics {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled else {
-                return
-            }
 
             impact(.soft)
         }
@@ -307,9 +291,6 @@ enum PaeoniaHaptics {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(110))
-            guard !Task.isCancelled else {
-                return
-            }
 
             impact(.medium, intensity: 0.6)
         }
