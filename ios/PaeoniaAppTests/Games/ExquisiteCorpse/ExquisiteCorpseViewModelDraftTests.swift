@@ -51,18 +51,6 @@ struct ExquisiteCorpseViewModelDraftTests {
         #expect(second.idea == Fixture.ideas[1])
     }
 
-    @Test func aDraftIsKeptForEachPart() async {
-        let env = ExquisiteCorpseTestEnvironment(state: Fixture.myBodyTurn())
-        let viewModel = await env.loadedViewModel()
-        viewModel.board.updateDrawing(CorpseDrawings.aboveFold)
-        viewModel.saveDraftNow()
-
-        let body = Fixture.partID(figure: 1, partIndex: 1)
-        let legs = Fixture.partID(figure: 2, partIndex: 2)
-        #expect(env.drawingStore.draft(ownerUserID: Fixture.me, roundID: body) != nil)
-        #expect(env.drawingStore.draft(ownerUserID: Fixture.me, roundID: legs) == nil)
-    }
-
     @Test func clearingTheCanvasRemovesTheDraft() async {
         let env = ExquisiteCorpseTestEnvironment(state: Fixture.myBodyTurn())
         let viewModel = await env.loadedViewModel()

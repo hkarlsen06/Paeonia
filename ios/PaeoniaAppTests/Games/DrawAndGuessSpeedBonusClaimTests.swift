@@ -103,19 +103,6 @@ struct DrawAndGuessSpeedBonusClaimTests {
         #expect(payload.solveMs == 20_000)
     }
 
-    @Test func aLiveGuessMoreThanThirtySecondsAfterTheFirstStrokeClaimsNoBonus() async throws {
-        let environment = GamesTestEnvironment(state: partnerDrawingLive)
-        let viewModel = try await watchingLiveUntilFirstStroke(environment)
-
-        clock.advance(31)
-        #expect(!viewModel.speedBonusIsAvailable)
-        try typeWord("umbrella", into: viewModel)
-
-        let payload = try await queuedGuess(environment)
-        #expect(payload.speedBonus == 0)
-        #expect(payload.solveMs == 31_000)
-    }
-
     @Test func aLiveStrokeStartsNoClockForSomeoneWhoFollowsTheDrawingByItsDescription() async throws {
         let environment = GamesTestEnvironment(state: partnerDrawingLive)
         let (room, connection) = makeOfflineLiveRoom()

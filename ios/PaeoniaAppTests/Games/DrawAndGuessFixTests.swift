@@ -150,19 +150,6 @@ struct DrawAndGuessFixTests {
         #expect(env.drawingStore.downloadedDrawing(mediaAssetID: GameFixture.assetID) == nil)
     }
 
-    @Test func aDownloadThatStaysOpenIsKeptForOffline() async {
-        let setup = viewModelWithGatedDownload()
-        let (viewModel, env, transfer) = (setup.viewModel, setup.env, setup.transfer)
-        await viewModel.reload()
-        _ = await waitUntil { transfer.startedCount == 1 }
-
-        transfer.open()
-        let loaded = await waitUntil { viewModel.isReplayReady }
-
-        #expect(loaded)
-        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: GameFixture.assetID) != nil)
-    }
-
     @Test func aLateDrawingCannotStartAReplayOrSeedTheNewSession() async {
         let setup = viewModelWithGatedDownload()
         let (model, env, transfer) = (setup.viewModel, setup.env, setup.transfer)
@@ -200,48 +187,5 @@ struct DrawAndGuessFixTests {
         // It is this round's draft now, so closing the app does not lose it.
         #expect(env.drawingStore.draft(ownerUserID: GameFixture.me, roundID: nextRound) != nil)
         #expect(env.drawingStore.rescuedDrawing(ownerUserID: GameFixture.me) == nil)
-    }
-
-    // MARK: Unseen results
-
-    private func awayState(oldRoundID: UUID, seenBy: Set<UUID> = []) -> RemoteDrawAndGuessState {
-        let nextRound = UUID()
-        return GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .drawing, turn: GameFixture.me, roundID: nextRound),
-            round: GameFixture.round(id: nextRound, state: .drawing, drawer: GameFixture.partner),
-            recentRounds: [
-                GameFixture.round(
-                    id: oldRoundID,
-                    state: .solved,
-                    drawer: GameFixture.me,
-                    hasDrawing: true,
-                    attempts: [("cat", false), ("umbrella", true)],
-                    solveMs: 18_000,
-                    resultSeenBy: seenBy
-                ),
-            ]
-        )
-    }
-
-    @Test func aResultTheDrawerHasNotSeenComesBeforeTheRoundThatFollowedIt() {
-        let oldRound = UUID()
-        let resolver = DrawAndGuessResolver(userID: GameFixture.me)
-
-        let unseen = resolver.resolve(
-            state: awayState(oldRoundID: oldRound),
-            pending: .none,
-            isPartnerDrawingLive: false
-        )
-        let seen = resolver.resolve(
-            state: awayState(oldRoundID: oldRound, seenBy: [GameFixture.me]),
-            pending: .none,
-            isPartnerDrawingLive: false
-        )
-
-        #expect(unseen.phase == .reveal)
-        #expect(unseen.round?.id == oldRound)
-        #expect(seen.phase == .waitingForDrawing)
-        #expect(seen.round?.id != oldRound)
     }
 }

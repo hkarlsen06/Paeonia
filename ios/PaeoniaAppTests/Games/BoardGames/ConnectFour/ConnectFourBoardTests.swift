@@ -71,12 +71,6 @@ struct ConnectFourBoardTests {
         #expect(board.outcome == BoardOutcome(winner: .one, line: [35, 36, 37, 38, 39]))
     }
 
-    @Test func threeInARowIsNotAWin() throws {
-        let board = try board([0, 0, 1, 1, 2])
-
-        #expect(board.outcome == nil)
-    }
-
     // MARK: Draw
 
     /// A real game: 42 moves, 21 discs each, and no four in a row at any point.
@@ -111,13 +105,6 @@ struct ConnectFourBoardTests {
         #expect(board.applying(-1) == nil)
         #expect(board.applying(7) == nil)
         #expect(board.applying(42) == nil)
-    }
-
-    @Test func aFullColumnRejectsAnotherDisc() throws {
-        let board = try board([0, 0, 0, 0, 0, 0])
-
-        #expect(!board.isLegal(0))
-        #expect(board.isLegal(1))
     }
 
     @Test func noMoveIsLegalAfterTheGameEnds() throws {

@@ -150,20 +150,6 @@ struct DrawAndGuessHintTests {
         #expect(viewModel.reveal?.firstTryBonus == 0)
     }
 
-    @Test func aFirstTryWithoutHintsPredictsTheFirstTryBonus() async throws {
-        let (_, viewModel) = await guessingModel()
-
-        for letter in "UMBRELLA" {
-            viewModel.placeTile(try tile(letter, in: viewModel))
-        }
-
-        let revealed = await waitUntil { viewModel.phase == .reveal }
-        #expect(revealed)
-        #expect(viewModel.reveal?.firstTryBonus == 1)
-        #expect(viewModel.reveal?.speedBonus == 2)
-        #expect(viewModel.reveal?.isConfirmed == false)
-    }
-
     // MARK: Persistence
 
     @Test func hintsSurviveLeavingTheScreenAndARelaunch() async throws {

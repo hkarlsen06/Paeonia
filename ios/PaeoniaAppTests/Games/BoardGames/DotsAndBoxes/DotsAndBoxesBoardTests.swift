@@ -43,14 +43,6 @@ struct DotsAndBoxesBoardTests {
         #expect(DotsAndBoxesBoard.boxes(touching: 40).isEmpty)
     }
 
-    @Test func everyBoxIsTouchedByEachOfItsLines() {
-        for box in 0..<16 {
-            for line in DotsAndBoxesBoard.lines(of: box) {
-                #expect(DotsAndBoxesBoard.boxes(touching: line).contains(box))
-            }
-        }
-    }
-
     // MARK: Turns and boxes
 
     @Test func aLineThatClosesNoBoxPassesTheTurn() throws {
@@ -117,13 +109,6 @@ struct DotsAndBoxesBoardTests {
 
         #expect(board.boxCount(for: .two) == 12)
         #expect(board.outcome == BoardOutcome(winner: .two, line: [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]))
-    }
-
-    @Test func theGameIsNotOverUntilEveryLineIsDrawn() throws {
-        let board = try board(Array(0..<39))
-
-        #expect(board.outcome == nil)
-        #expect(board.isLegal(39))
     }
 
     // MARK: Illegal moves

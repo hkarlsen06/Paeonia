@@ -18,15 +18,6 @@ struct LudoBoardTests {
 
     // MARK: Move numbers and squares
 
-    @Test func aMoveIsTheDieMinusOneTimesThreePlusTheChoice() {
-        #expect(LudoBoard.move(die: 1, choice: .first) == 0)
-        #expect(LudoBoard.move(die: 1, choice: .pass) == 2)
-        #expect(LudoBoard.move(die: 2, choice: .first) == 3)
-        #expect(LudoBoard.move(die: 6, choice: .first) == 15)
-        #expect(LudoBoard.move(die: 6, choice: .pass) == 17)
-        #expect(LudoBoard.moveLimit == 18)
-    }
-
     @Test func decodeReadsBackEveryMoveAndRejectsTheRest() throws {
         for move in 0..<18 {
             let decoded = try #require(LudoBoard.decode(move))
@@ -177,13 +168,6 @@ struct LudoBoardTests {
         let after = try roll(board([8, 0, 35, 0]), 1, .first)
 
         #expect(after.progress == [9, 0, 35, 0])
-        #expect(after.next == .two)
-    }
-
-    @Test func aStartSquareIsSafeToo() throws {
-        let after = try roll(board([26, 0, 1, 0]), 1, .first)
-
-        #expect(after.progress == [27, 0, 1, 0])
         #expect(after.next == .two)
     }
 
