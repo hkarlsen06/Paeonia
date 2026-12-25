@@ -11,17 +11,8 @@ extension DailyChatRoundsTests {
         return ThreadChatProjection.answerRowPrefix + detail.answerID.uuidString
     }
 
-    private func round(
-        _ question: DailyChallengeQuestion,
-        seenByPartner: Bool = false
-    ) -> DailyChatRound {
-        var round = DailyChatRound(question: question, participants: participants, chatIsOpen: true)
-        round = DailyChatRound(
-            instanceID: round.instanceID, prompt: round.prompt, startsAt: round.startsAt, answers: round.answers,
-            ownAnswerSeenByPartner: seenByPartner, waiting: round.waiting, match: round.match,
-            mediaKind: round.mediaKind
-        )
-        return round
+    private func round(_ question: DailyChallengeQuestion) -> DailyChatRound {
+        DailyChatRound(question: question, participants: participants, chatIsOpen: true)
     }
 
     private func input(

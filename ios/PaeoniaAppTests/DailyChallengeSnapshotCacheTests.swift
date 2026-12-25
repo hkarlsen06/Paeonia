@@ -4,19 +4,10 @@ import Testing
 
 // MARK: - Fixtures
 
-private func fixedUUID(_ string: String) -> UUID {
-    UUID(uuidString: string) ?? UUID()
-}
-
 private enum CacheTestIDs {
-    static let ownerUserID = fixedUUID("aaaa0000-0000-0000-0000-000000000000")
-    static let otherUserID = fixedUUID("bbbb0000-0000-0000-0000-000000000000")
-    static let coupleID = fixedUUID("cccc0000-0000-0000-0000-000000000000")
-    static let coupleDay = fixedUUID("dddd0000-0000-0000-0000-000000000000")
-    static let startsAt = Date(timeIntervalSince1970: 1_782_432_000)
-    /// Far in the future, so the view model (which drops a day once its end passes)
-    /// never treats the cached fixture day as ended.
-    static let endsAt = Date(timeIntervalSince1970: 4_102_444_800)
+    static let ownerUserID = dailyFixedUUID("aaaa0000-0000-0000-0000-000000000000")
+    static let otherUserID = dailyFixedUUID("bbbb0000-0000-0000-0000-000000000000")
+    static let coupleDay = dailyFixedUUID("dddd0000-0000-0000-0000-000000000000")
     static let generatedAt = Date(timeIntervalSince1970: 1_782_450_000)
     static let answerDate = Date(timeIntervalSince1970: 1_782_455_000)
 }
@@ -24,31 +15,6 @@ private enum CacheTestIDs {
 /// Builds a minimal `DailyChallengeRemoteSnapshotRow` with one question and one
 /// answer for use across multiple cache tests.
 private func sampleSnapshotRow() -> DailyChallengeRemoteSnapshotRow {
-    let questionRow = DailyQuestionRow(
-        coupleDayID: CacheTestIDs.coupleDay,
-        coupleID: CacheTestIDs.coupleID,
-        localDate: "2026-06-27",
-        effectiveLocalDate: nil,
-        startsAt: CacheTestIDs.startsAt,
-        endsAt: CacheTestIDs.endsAt,
-        instanceID: fixedUUID("eeee0000-0000-0000-0000-000000000000"),
-        instanceStatus: "active",
-        questionID: fixedUUID("ffff0000-0000-0000-0000-000000000000"),
-        questionVersionID: fixedUUID("1111aaaa-0000-0000-0000-000000000000"),
-        questionKey: "small_moment_today",
-        promptEN: "What small moment made you think of us today?",
-        shortPromptEN: "A small moment today",
-        promptNB: "Hvilket lite øyeblikk fikk deg til å tenke på oss i dag?",
-        shortPromptNB: "Et lite øyeblikk",
-        answerKinds: [.text],
-        ownAnswerID: nil,
-        ownAnsweredAt: nil,
-        partnerAnswerID: nil,
-        partnerAnsweredAt: nil,
-        canViewPartnerAnswer: false,
-        isCurrentDay: true
-    )
-
     let streakRow = CoupleStreakRow(
         currentCount: 7,
         longestCount: 12,
@@ -59,7 +25,7 @@ private func sampleSnapshotRow() -> DailyChallengeRemoteSnapshotRow {
     )
 
     return DailyChallengeRemoteSnapshotRow(
-        questions: [questionRow],
+        questions: [dailyQuestionRow()],
         answerDetails: [],
         streak: streakRow,
         generatedAt: CacheTestIDs.generatedAt
@@ -202,15 +168,12 @@ struct DailyChallengeViewModelSeedTests {
         // The network service blocks until `loadProbe.release()` is called, so
         // we can observe the view model state between the cache seed and the
         // network return.
-        let loadProbe = DailyChallengeViewModelSeedProbe()
-        let networkSnapshot = makeSeedTestSnapshot(ownerUserID: CacheTestIDs.ownerUserID)
-        let service = BlockingDailyChallengeService(
-            snapshot: networkSnapshot,
-            probe: loadProbe
-        )
+        let loadProbe = DailyChallengeSyncNudgeProbe()
+        let networkSnapshot = makeDailySnapshot(rows: [dailyQuestionRow()])
+        let service = RecordingDailyChallengeService(snapshots: [networkSnapshot], loadProbe: loadProbe)
         let viewModel = DailyChallengeViewModel(
             service: service,
-            operationProvider: FixedSeedOperationProvider(),
+            operationProvider: FixedDailyChallengeOperationProvider(),
             snapshotCache: cache
         )
 
@@ -248,7 +211,7 @@ struct DailyChallengeViewModelSeedTests {
         )
         let viewModel = DailyChallengeViewModel(
             service: service,
-            operationProvider: FixedSeedOperationProvider(),
+            operationProvider: FixedDailyChallengeOperationProvider(),
             snapshotCache: cache
         )
 
@@ -259,56 +222,5 @@ struct DailyChallengeViewModelSeedTests {
         // Empty because the cache has no entry for otherUserID, and the service
         // returns an empty snapshot.
         #expect(!viewModel.snapshot.hasAnyQuestions)
-    }
-}
-
-// MARK: - Private test helpers
-
-/// Builds a minimal snapshot with today's question for `ownerUserID`, for use in
-/// seed tests.
-private func makeSeedTestSnapshot(ownerUserID: UUID) -> DailyChallengeSnapshot {
-    let row = DailyQuestionRow(
-        coupleDayID: CacheTestIDs.coupleDay,
-        coupleID: CacheTestIDs.coupleID,
-        localDate: "2026-06-27",
-        effectiveLocalDate: nil,
-        startsAt: CacheTestIDs.startsAt,
-        endsAt: CacheTestIDs.endsAt,
-        instanceID: UUID(),
-        instanceStatus: "active",
-        questionID: UUID(),
-        questionVersionID: UUID(),
-        questionKey: "small_moment_today",
-        promptEN: "What small moment made you think of us today?",
-        shortPromptEN: "A small moment today",
-        promptNB: "Prompt NB",
-        shortPromptNB: "Short NB",
-        answerKinds: [.text],
-        ownAnswerID: nil,
-        ownAnsweredAt: nil,
-        partnerAnswerID: nil,
-        partnerAnsweredAt: nil,
-        canViewPartnerAnswer: false,
-        isCurrentDay: true
-    )
-    return DailyChallengeSnapshot.make(
-        currentUserID: ownerUserID,
-        rows: [row],
-        answerDetails: [],
-        locale: Locale(identifier: "en_US"),
-        refreshedAt: CacheTestIDs.generatedAt
-    )
-}
-
-/// A minimal `SyncClientOperationProviding` for tests that don't exercise queuing.
-@MainActor
-private final class FixedSeedOperationProvider: SyncClientOperationProviding {
-    func makeOperation() -> SyncClientOperation {
-        SyncClientOperation(
-            id: UUID(),
-            clientID: UUID(),
-            clientSequence: 1,
-            localCreatedAt: CacheTestIDs.generatedAt
-        )
     }
 }

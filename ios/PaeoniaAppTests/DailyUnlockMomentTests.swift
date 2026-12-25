@@ -18,21 +18,19 @@ private func row(
     shortPrompt: String = "A small moment today",
     coupleDay: UUID = IDs.today,
     isCurrentDay: Bool = true,
-    startsAt: Date = IDs.dayStart,
     answerKinds: [DailyChallengeAnswerKind] = [.text],
     ownAnswerID: UUID? = nil,
     partnerAnswerID: UUID? = nil,
-    canViewPartnerAnswer: Bool = false,
-    instanceID: UUID = UUID()
+    canViewPartnerAnswer: Bool = false
 ) -> DailyQuestionRow {
     DailyQuestionRow(
         coupleDayID: coupleDay,
         coupleID: IDs.couple,
         localDate: isCurrentDay ? "2026-06-27" : "2026-06-26",
         effectiveLocalDate: nil,
-        startsAt: startsAt,
+        startsAt: IDs.dayStart,
         endsAt: IDs.dayEnd,
-        instanceID: instanceID,
+        instanceID: UUID(),
         instanceStatus: "active",
         questionID: UUID(),
         questionVersionID: UUID(),

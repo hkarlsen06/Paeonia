@@ -134,19 +134,8 @@ private enum HistoryTestIDs {
 
 /// A question the current user answered on `localDate`.
 private func makeQuestion(localDate: String) -> DailyChallengeQuestion {
-    makeQuestion(
-        localDate: localDate,
-        ownAnsweredAt: DailyChallengeHistory.parseLocalDate(localDate)?.addingTimeInterval(43_200),
-        partnerAnsweredAt: nil
-    )
-}
-
-private func makeQuestion(
-    localDate: String,
-    ownAnsweredAt: Date?,
-    partnerAnsweredAt: Date?
-) -> DailyChallengeQuestion {
-    DailyChallengeQuestion(
+    let ownAnsweredAt = DailyChallengeHistory.parseLocalDate(localDate)?.addingTimeInterval(43_200)
+    return DailyChallengeQuestion(
         id: UUID(),
         coupleDayID: UUID(),
         coupleID: UUID(),
@@ -162,7 +151,7 @@ private func makeQuestion(
         shortPrompt: "A small moment today",
         answerKinds: [.text],
         ownAnswer: ownAnsweredAt.map { DailyQuestionAnswerSummary(id: UUID(), answeredAt: $0) },
-        partnerAnswer: partnerAnsweredAt.map { DailyQuestionAnswerSummary(id: UUID(), answeredAt: $0) },
+        partnerAnswer: nil,
         canViewPartnerAnswer: false,
         ownAnswerDetail: nil,
         partnerAnswerDetail: nil,

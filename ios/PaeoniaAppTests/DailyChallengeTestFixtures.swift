@@ -107,9 +107,7 @@ func dailyQuestionRow(
     endsAt: Date = TestDailyChallengeIDs.endsAt,
     instanceID: UUID = UUID(),
     questionVersionID: UUID = UUID(),
-    status: String = "active",
     answerKinds: [DailyChallengeAnswerKind] = [.text],
-    promptEN: String = "What small moment made you think of us today?",
     ownAnswerID: UUID? = nil,
     ownAnsweredAt: Date? = nil,
     partnerAnswerID: UUID? = nil,
@@ -125,11 +123,11 @@ func dailyQuestionRow(
         startsAt: startsAt,
         endsAt: endsAt,
         instanceID: instanceID,
-        instanceStatus: status,
+        instanceStatus: "active",
         questionID: UUID(),
         questionVersionID: questionVersionID,
         questionKey: "small_moment_today",
-        promptEN: promptEN,
+        promptEN: "What small moment made you think of us today?",
         shortPromptEN: "A small moment today",
         promptNB: "Hvilket lite oyeblikk fikk deg til a tenke pa oss i dag?",
         shortPromptNB: "Et lite oyeblikk fra i dag",
@@ -147,10 +145,8 @@ func dailyAnswerDetail(
     answerUserID: UUID = TestDailyChallengeIDs.currentUser,
     answerID: UUID,
     isOwnAnswer: Bool,
-    canViewAnswer: Bool = true,
     textBody: String? = nil,
-    selectedUserID: UUID? = nil,
-    mediaAssetIDs: [UUID] = []
+    selectedUserID: UUID? = nil
 ) -> DailyAnswerDetailRow {
     DailyAnswerDetailRow(
         coupleDayID: TestDailyChallengeIDs.coupleDay,
@@ -159,10 +155,10 @@ func dailyAnswerDetail(
         answerID: answerID,
         answeredAt: TestDailyChallengeIDs.answerDate,
         isOwnAnswer: isOwnAnswer,
-        canViewAnswer: canViewAnswer,
+        canViewAnswer: true,
         textBody: textBody,
         selectedUserID: selectedUserID,
-        mediaAssetIDs: mediaAssetIDs
+        mediaAssetIDs: []
     )
 }
 

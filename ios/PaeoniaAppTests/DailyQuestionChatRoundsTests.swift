@@ -3,21 +3,21 @@ import Testing
 @testable import PaeoniaApp
 
 /// A couple has one chat per question, and the page stacks every day the question came up.
-/// These tests cover how those days are found, merged, laid out, and scrolled to.
+/// These tests cover how those days are found, merged, and laid out.
 @MainActor
 struct DailyChatRoundsTests {
     let me = UUID()
     let partner = UUID()
     let questionID = UUID()
 
-    func answer(by userID: UUID, at seconds: TimeInterval, text: String? = "Hi") -> DailyQuestionAnswerDetail {
+    func answer(by userID: UUID, at seconds: TimeInterval) -> DailyQuestionAnswerDetail {
         DailyQuestionAnswerDetail(
             answerUserID: userID,
             answerID: UUID(),
             answeredAt: Date(timeIntervalSince1970: seconds),
             isOwnAnswer: userID == me,
             canViewAnswer: true,
-            textBody: text,
+            textBody: "Hi",
             selectedUserID: nil,
             mediaAssetIDs: []
         )
@@ -30,8 +30,7 @@ struct DailyChatRoundsTests {
         ownAt: TimeInterval?,
         partnerAt: TimeInterval?,
         partnerReadable: Bool = true,
-        sharedRound: Bool = false,
-        kinds: [DailyChallengeAnswerKind] = [.text]
+        sharedRound: Bool = false
     ) -> DailyChallengeQuestion {
         let own = ownAt.map { answer(by: me, at: $0) }
         let theirs = partnerAt.map { answer(by: partner, at: $0) }
@@ -49,7 +48,7 @@ struct DailyChatRoundsTests {
             questionKey: "rounds.test",
             prompt: "What made you smile?",
             shortPrompt: "A smile",
-            answerKinds: kinds,
+            answerKinds: [.text],
             ownAnswer: own.map { DailyQuestionAnswerSummary(id: $0.answerID, answeredAt: $0.answeredAt) },
             partnerAnswer: theirs.map { DailyQuestionAnswerSummary(id: $0.answerID, answeredAt: $0.answeredAt) },
             canViewPartnerAnswer: partnerReadable && own != nil && theirs != nil,
@@ -124,8 +123,6 @@ struct DailyChatRoundsTests {
         #expect(!DailyChatRounds.isChatAvailable([alone]))
         #expect(DailyChatRounds.isChatAvailable([shared, alone]))
     }
-
-    // MARK: - Opening scroll
 
     func message(at seconds: TimeInterval) -> ThreadChatMessage {
         ThreadChatMessage(
