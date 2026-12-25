@@ -292,25 +292,6 @@ test.each([true, false])("a missed sweep still catches only the abandoned screen
   expect(await t.run(ctx => ctx.db.system.get(request.p_storage_id as never))).not.toBeNull();
 });
 
-test("finishing a pre-upgrade 24-hour page cannot mark earlier uploads as checked", async () => {
-  const t = newTest();
-  const upload = () => t.run(ctx => ctx.storage.store(new Blob(["same bytes"])));
-  const old = await upload();
-  vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
-  await upload();
-  await upload();
-  vi.setSystemTime(new Date("2026-12-16T18:00:00Z"));
-  const windowEnd = Date.parse("2026-12-16T15:00:00Z");
-  const page = await t.run(ctx => sweepOrphanStorage(ctx, windowEnd, 1, null));
-  expect(page.removed).toBe(1);
-  expect(await t.mutation(internal.media.sweep_orphan_blobs, {
-    window_end: windowEnd, limit: 1, cursor: page.continueCursor!,
-  })).toBe(1);
-  expect(await t.run(ctx => ctx.db.system.get(old))).not.toBeNull();
-  await t.mutation(internal.media.sweep_orphan_storage, {});
-  expect(await t.run(ctx => ctx.db.system.get(old))).toBeNull();
-});
-
 test("a lost blob page is retried across missed windows without skipping uploads made during recovery", async () => {
   const { t, alice, request } = await pendingScreenshot();
   await alice.as.mutation(api.media.finalize_media_upload, { ...request, p_support_disclosure: true });
@@ -371,7 +352,7 @@ test("a backlog of due assets and interrupted uploads drains within the same swe
   expect(new Set(remaining.map(row => row._id))).toEqual(new Set(assets.map(row => row.storage_id)));
 });
 
-test("a pre-upgrade continuation reaches an interrupted upload behind many full export parts", async () => {
+test("a continuation reaches an interrupted upload behind many full export parts", async () => {
   const t = newTest({ enforceLimits: true });
   await t.run(ctx => ctx.storage.store(new Blob(["first"])));
   const asset_ids = Array.from({ length: PART_MAX_FILES }, () => newUuid());
@@ -387,9 +368,10 @@ test("a pre-upgrade continuation reaches an interrupted upload behind many full 
   const last = await t.run(ctx => ctx.storage.store(new Blob(["last"])));
   vi.setSystemTime(new Date("2026-12-13T18:00:00Z"));
   const window_end = Date.parse("2026-12-13T15:00:00Z");
-  const page = await t.run(ctx => sweepOrphanStorage(ctx, window_end, 1, null));
+  const window_start = window_end - 86_400_000;
+  const page = await t.run(ctx => sweepOrphanStorage(ctx, window_end, 1, null, window_start));
   await t.mutation(internal.media.sweep_orphan_blobs, {
-    window_end, limit: 500, cursor: page.continueCursor!,
+    window_start, window_end, limit: 500, cursor: page.continueCursor!,
   });
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(await t.run(ctx => ctx.db.system.get(last))).toBeNull();

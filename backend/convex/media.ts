@@ -1038,15 +1038,14 @@ export async function deleteQueuedMediaStorage(
 
 /**
  * Removes one page of unclaimed uploads created in [windowStart, windowEnd).
- * Old continuations use the original 24-hour window and may ask for larger
- * pages than fit alongside the reference checks.
+ * `limit` may ask for larger pages than fit alongside the reference checks.
  */
 export async function sweepOrphanStorage(
   ctx: MutationCtx,
   windowEnd: number,
   limit: number,
   cursor: string | null,
-  windowStart = windowEnd - ORPHAN_BLOB_WINDOW_MS,
+  windowStart: number,
 ): Promise<{ removed: number; continueCursor: string | null }> {
   const page = await ctx.db.system
     .query("_storage")
@@ -1066,20 +1065,19 @@ export async function sweepOrphanStorage(
 // Keep both bounds fixed while paging. Advance only with the last page, so
 // a failed chain leaves the same starting point for the next cron tick.
 async function scanUnclaimedBlobs(
-  ctx: MutationCtx, windowEnd: number, limit: number, cursor: string | null, start?: number,
+  ctx: MutationCtx, windowEnd: number, limit: number, continuation?: { cursor: string; start: number },
 ): Promise<number> {
   const progress = await ctx.db.query("media_sweep_progress").unique();
-  // Start at the oldest file until a scan finishes. Pre-upgrade cursors
-  // have no start bound and cannot advance the checkpoint.
+  // Start at the oldest file until a scan finishes.
   const checkpoint = progress?.scan_from ?? 0;
-  const from = cursor === null ? Math.min(windowEnd - ORPHAN_BLOB_WINDOW_MS, checkpoint) : start;
-  const page = await sweepOrphanStorage(ctx, windowEnd, limit, cursor, from);
+  const from = continuation?.start ?? Math.min(windowEnd - ORPHAN_BLOB_WINDOW_MS, checkpoint);
+  const page = await sweepOrphanStorage(ctx, windowEnd, limit, continuation?.cursor ?? null, from);
   if (page.continueCursor !== null) {
     const next = await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, {
       window_start: from, window_end: windowEnd, limit, cursor: page.continueCursor,
     });
     await recordChainPage(ctx, "orphan_blob_sweep", next);
-  } else if (from !== undefined && from <= checkpoint && checkpoint < windowEnd) {
+  } else if (from <= checkpoint && checkpoint < windowEnd) {
     if (progress) await ctx.db.patch(progress._id, { scan_from: windowEnd });
     else await ctx.db.insert("media_sweep_progress", { scan_from: windowEnd });
   }
@@ -1136,15 +1134,15 @@ export const sweep_orphan_storage = internalMutation({
     }
     if (args.continued || (await chainIsRunning(ctx, "orphan_blob_sweep"))) return { queued, blobs: 0 };
     const windowEnd = Date.now() - ORPHAN_BLOB_MIN_AGE_MS;
-    const blobs = await scanUnclaimedBlobs(ctx, windowEnd, limit, null);
+    const blobs = await scanUnclaimedBlobs(ctx, windowEnd, limit);
     return { queued, blobs };
   },
 });
 
 /** Continue the exact range selected by the first page. */
 export const sweep_orphan_blobs = internalMutation({
-  args: { window_start: v.optional(v.number()), window_end: v.number(), limit: v.number(), cursor: v.string() },
-  handler: async (ctx, args) => scanUnclaimedBlobs(ctx, args.window_end, args.limit, args.cursor, args.window_start),
+  args: { window_start: v.number(), window_end: v.number(), limit: v.number(), cursor: v.string() },
+  handler: async (ctx, args) => scanUnclaimedBlobs(ctx, args.window_end, args.limit, { cursor: args.cursor, start: args.window_start }),
 });
 
 /**
