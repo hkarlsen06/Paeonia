@@ -7,7 +7,6 @@ struct DailyPhotoAnswerComposer: View {
     let imageData: Data?
     var isPreparing = false
     var isCompact = false
-    var previewHeight: CGFloat = 170
     let onPick: (Data) -> Void
     var onPickFailed: () -> Void = {}
     let onRemove: () -> Void
@@ -72,7 +71,7 @@ struct DailyPhotoAnswerComposer: View {
         } label: {
             Rectangle()
                 .fill(colors.control)
-                .frame(width: isCompact ? 44 : nil, height: isCompact ? 44 : previewHeight)
+                .frame(width: isCompact ? 44 : nil, height: isCompact ? 44 : 170)
                 .overlay {
                     if let image {
                         Image(uiImage: image).resizable().scaledToFill()

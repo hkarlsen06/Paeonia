@@ -1,13 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Shared provider for revealed answer images, created once. Nil when the Convex
-/// client can't be configured (previews/tests), in which case images show a quiet
-/// placeholder instead of loading.
-nonisolated enum DailyAnswerMediaImageProviderFactory {
-    static let shared: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageService.shared
-}
-
 /// A small pill row for choosing which kind to answer with, shown only when a
 /// question genuinely accepts more than one (e.g. photo or text).
 struct DailyAnswerKindPicker: View {
@@ -69,7 +62,7 @@ struct DailySendingAnswerView: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             mediaPreview
             if mediaData != nil {
-                DailyMediaAccessibilityText(text: mediaAccessibilityText, isVoice: mediaKind == .voice)
+                MediaAlternativeReadout(text: mediaAccessibilityText, isVoice: mediaKind == .voice)
             }
 
             if let partnerChoiceName {
@@ -136,9 +129,8 @@ struct DailyAnswerImageView: View {
 
     let mediaAssetID: UUID?
     let context: MediaReadContext
-    var provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared
-    var height: CGFloat = defaultHeight
-    var allowsViewing = true
+    private let provider = DailyAnswerMediaImageService.shared
+    private let height = defaultHeight
 
     private let authoredDescription: String?
 
@@ -151,16 +143,10 @@ struct DailyAnswerImageView: View {
     init(
         mediaAssetID: UUID?,
         context: MediaReadContext,
-        provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared,
-        height: CGFloat = defaultHeight,
-        allowsViewing: Bool = true,
         authoredDescription: String? = nil
     ) {
         self.mediaAssetID = mediaAssetID
         self.context = context
-        self.provider = provider
-        self.height = height
-        self.allowsViewing = allowsViewing
         self.authoredDescription = authoredDescription
         // A photo shown before is in the first frame, with no placeholder in between.
         let key = Self.cacheKey(for: mediaAssetID, context: context, height: height)
@@ -212,7 +198,7 @@ struct DailyAnswerImageView: View {
                 }
             }
             .accessibilityLabel(Text(verbatim: accessibilityLabel))
-            .accessibilityAddTraits((image != nil && allowsViewing) || didFail ? .isButton : [])
+            .accessibilityAddTraits(image != nil || didFail ? .isButton : [])
             .paeoniaImageViewer(selection: $imageViewerSelection)
     }
 
@@ -265,15 +251,13 @@ struct DailyAnswerImageView: View {
     /// first frame. The chat waits on this before it plays a photo answer's reveal.
     static func preload(
         _ mediaAssetID: UUID,
-        context: MediaReadContext,
-        provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared,
-        height: CGFloat = defaultHeight
+        context: MediaReadContext
     ) async {
-        guard let provider,
-              let key = cacheKey(for: mediaAssetID, context: context, height: height),
+        guard let provider = DailyAnswerMediaImageService.shared,
+              let key = cacheKey(for: mediaAssetID, context: context, height: defaultHeight),
               PaeoniaImageMemoryCache.image(forKey: key) == nil
         else { return }
-        _ = await loadIntoMemory(mediaAssetID, context: context, provider: provider, height: height)
+        _ = await loadIntoMemory(mediaAssetID, context: context, provider: provider, height: defaultHeight)
     }
 
     private static func loadIntoMemory(
@@ -297,7 +281,7 @@ struct DailyAnswerImageView: View {
     /// Opens the viewer immediately with the shown preview and upgrades to a
     /// zoom-sized copy in the background.
     private func presentImageViewer() {
-        guard allowsViewing, let image else { return }
+        guard let image else { return }
         guard let mediaAssetID, let provider else {
             imageViewerSelection = PaeoniaImageViewerSelection(image: image)
             return

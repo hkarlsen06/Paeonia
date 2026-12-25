@@ -92,13 +92,8 @@ extension DailyChallengeAnswerKind {
 
 /// A half-written daily answer kept on the device so a partly-finished reply isn't
 /// lost when the answering screen is closed and reopened — or the app is relaunched.
-///
-/// Today this carries in-progress text. It is the single shape every answer kind
-/// flows through, so it grows to hold a partner pick and staged photo/voice as
-/// those kinds are added; the draft store is versioned so new fields persist
-/// without disturbing older saved drafts.
 nonisolated struct DailyAnswerDraft: Codable, Equatable, Sendable {
-    var text: String
+    var text = ""
     /// The person picked for a partner-choice question (one of the two partners).
     var partnerChoiceUserID: UUID?
     /// Which kind the user is answering with, for questions that accept more than one
@@ -109,20 +104,6 @@ nonisolated struct DailyAnswerDraft: Codable, Equatable, Sendable {
     var media: DailyAnswerMediaDraft?
     /// The option picked for a pick-one-of-two question.
     var optionChoice: DailyAnswerOption?
-
-    init(
-        text: String = "",
-        partnerChoiceUserID: UUID? = nil,
-        selectedKind: DailyChallengeAnswerKind? = nil,
-        media: DailyAnswerMediaDraft? = nil,
-        optionChoice: DailyAnswerOption? = nil
-    ) {
-        self.text = text
-        self.partnerChoiceUserID = partnerChoiceUserID
-        self.selectedKind = selectedKind
-        self.media = media
-        self.optionChoice = optionChoice
-    }
 
     /// Whether the draft holds anything worth keeping. The store drops a draft once
     /// this is false, which is how clearing a field removes it from disk. The
@@ -200,22 +181,6 @@ nonisolated struct DailyChallengeParticipants: Equatable, Sendable {
     var partnerUserID: UUID?
     var partnerDisplayName: String?
     var partnerProfilePhotoAssetID: UUID?
-
-    init(
-        currentUserID: UUID? = nil,
-        currentDisplayName: String? = nil,
-        currentProfilePhotoAssetID: UUID? = nil,
-        partnerUserID: UUID? = nil,
-        partnerDisplayName: String? = nil,
-        partnerProfilePhotoAssetID: UUID? = nil
-    ) {
-        self.currentUserID = currentUserID
-        self.currentDisplayName = currentDisplayName
-        self.currentProfilePhotoAssetID = currentProfilePhotoAssetID
-        self.partnerUserID = partnerUserID
-        self.partnerDisplayName = partnerDisplayName
-        self.partnerProfilePhotoAssetID = partnerProfilePhotoAssetID
-    }
 
     struct Option: Identifiable, Equatable, Sendable {
         let id: UUID

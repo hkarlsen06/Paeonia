@@ -78,9 +78,7 @@ actor DailyChallengeService: DailyChallengeServicing {
     private let gateway: any DailyChallengeGateway
     private let locale: Locale
     /// Injected so tests can supply an in-memory stand-in; the live path uses
-    /// `FileDailyChallengeSnapshotCache.live()` by default. The cache is an
-    /// implementation detail of the live service — it is not part of the
-    /// `DailyChallengeServicing` protocol, which stays unchanged.
+    /// `FileDailyChallengeSnapshotCache.live()` by default.
     private let cache: any DailyChallengeSnapshotCaching
     private let liveWrites: DailyChallengeLiveWriteClock
 
@@ -108,15 +106,12 @@ actor DailyChallengeService: DailyChallengeServicing {
         let remote = try await loadCurrentSnapshot(currentUserID: currentUserID)
         // Persist the raw row so the view model can seed itself on the next cold
         // launch before this network call returns. A newer live result wins.
-        return makeResult(
-            currentUserID: currentUserID,
-            remote: liveWrites.saveResponse(
-                remote,
-                ownerUserID: currentUserID,
-                since: liveWritesBefore,
-                cache: cache
-            )
-        )
+        return liveWrites.saveResponse(
+            remote,
+            ownerUserID: currentUserID,
+            since: liveWritesBefore,
+            cache: cache
+        ).loadResult(currentUserID: currentUserID, locale: locale)
     }
 
     /// Asks for the couple day the phone knows with the live feed's own query and arguments, so the
@@ -139,15 +134,12 @@ actor DailyChallengeService: DailyChallengeServicing {
     ) async throws -> DailyChallengeLoadResult {
         let liveWritesBefore = liveWrites.count(ownerUserID: currentUserID)
         let remote = try await gateway.startDailyChallenge(operation: operation)
-        return makeResult(
-            currentUserID: currentUserID,
-            remote: liveWrites.saveResponse(
-                remote,
-                ownerUserID: currentUserID,
-                since: liveWritesBefore,
-                cache: cache
-            )
-        )
+        return liveWrites.saveResponse(
+            remote,
+            ownerUserID: currentUserID,
+            since: liveWritesBefore,
+            cache: cache
+        ).loadResult(currentUserID: currentUserID, locale: locale)
     }
 
     /// Reads the couple's full answered-question history in two parallel calls — the
@@ -192,28 +184,16 @@ actor DailyChallengeService: DailyChallengeServicing {
             }
             throw error
         }
-        return makeResult(
-            currentUserID: currentUserID,
-            remote: liveWrites.saveResponse(
-                remote,
-                ownerUserID: currentUserID,
-                since: liveWritesBefore,
-                cache: cache
-            )
-        )
+        return liveWrites.saveResponse(
+            remote,
+            ownerUserID: currentUserID,
+            since: liveWritesBefore,
+            cache: cache
+        ).loadResult(currentUserID: currentUserID, locale: locale)
     }
 
     func reportDraft(instanceID: UUID, hasDraft: Bool) async throws {
         try await gateway.setDailyDraft(instanceID: instanceID, hasDraft: hasDraft)
-    }
-
-    private func makeResult(
-        currentUserID: UUID,
-        remote: DailyChallengeRemoteSnapshotRow
-    ) -> DailyChallengeLoadResult {
-        // Delegates to the shared helper on the row itself so the row→domain
-        // mapping is defined in exactly one place (DailyChallengeRemoteRows.swift).
-        remote.loadResult(currentUserID: currentUserID, locale: locale)
     }
 }
 

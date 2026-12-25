@@ -75,7 +75,8 @@ struct VisitMemoryPromptTests {
     @Test func theCardAsksAboutTheVisitThatEndedLast() throws {
         let earlier = Visit(id: UUID(), startDate: "2026-09-25", endDate: "2026-09-27")
         let current = VisitMemoryPrompt.current(
-            visits: [visit, earlier], memories: [], viewerID: viewer, today: try day("2026-10-07")
+            visits: [visit, earlier], memories: [], viewerID: viewer, today: try day("2026-10-07"),
+            waitingForViewer: false
         )
         #expect(current == .startMemory(visit))
     }
@@ -85,7 +86,6 @@ struct VisitMemoryPromptTests {
         let partners = memory(photosBy: [partner], visitID: earlier.id)
         let (visits, today) = ([visit, earlier], try day("2026-10-07"))
 
-        let first = VisitMemoryPrompt.current(visits: visits, memories: [partners], viewerID: viewer, today: today)
         let waiting = VisitMemoryPrompt.current(
             visits: visits, memories: [partners], viewerID: viewer, today: today, waitingForViewer: true
         )
@@ -94,7 +94,6 @@ struct VisitMemoryPromptTests {
         )
 
         let expected = VisitMemoryPrompt.addYourPhotos(earlier, memoryID: partners.memoryID, partnerAddedPhotos: true)
-        #expect(first == expected)
         #expect(waiting == expected)
         #expect(asking == .startMemory(visit))
     }

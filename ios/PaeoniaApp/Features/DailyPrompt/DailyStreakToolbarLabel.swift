@@ -103,7 +103,6 @@ struct StreakPillState: Equatable {
     var displayCount: Int { isPaused ? restorableCount : count }
 
     /// A paired surface keeps the streak discoverable even before the first day.
-    /// `.hidden` remains available for previews and surfaces without streak data.
     var isVisible: Bool { isAvailable }
 
     /// Zero is a cooled-down streak, while a paused streak is broken. Both use the

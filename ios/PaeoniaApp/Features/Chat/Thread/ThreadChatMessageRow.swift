@@ -213,7 +213,7 @@ struct ThreadChatMessageRow: View {
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
-            DailyMediaAccessibilityText(
+            MediaAlternativeReadout(
                 text: message.voice?.transcript, isVoice: true,
                 editingTarget: mediaEditingTarget(message: message, assetID: message.voice?.mediaAssetID)
             )
@@ -306,7 +306,7 @@ extension ThreadChatMessageRow {
                     )
                 })
                 .buttonStyle(.paeoniaPressableCard)
-                DailyMediaAccessibilityText(
+                MediaAlternativeReadout(
                     text: attachment.accessibilityText, isVoice: false,
                     editingTarget: mediaEditingTarget(message: message, assetID: attachment.mediaAssetID)
                 )

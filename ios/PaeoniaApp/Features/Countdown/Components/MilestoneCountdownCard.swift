@@ -247,10 +247,7 @@ struct MilestoneCountdownCard: View {
     }
 
     private func presentEditor() {
-        selectedDate = startedOn
-            .flatMap { try? PairingStartDate(rawValue: $0) }
-            .flatMap { $0.date() }
-            ?? Date()
+        selectedDate = Date()
         isEditorPresented = true
     }
 }

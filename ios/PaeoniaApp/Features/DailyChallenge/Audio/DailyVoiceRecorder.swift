@@ -90,9 +90,9 @@ final class DailyVoiceRecorder {
             .appendingPathComponent("daily-voice-\(UUID().uuidString).m4a")
 
         do {
-            try await Self.activateRecordingSession()
+            try await DailyVoiceAudioSession.configureForRecording()
             guard phase == .starting else {
-                deactivateSession()
+                DailyVoiceAudioSession.deactivate()
                 return
             }
 
@@ -166,7 +166,7 @@ final class DailyVoiceRecorder {
     func reset() {
         if phase == .recording {
             recorder?.stop()
-            deactivateSession()
+            DailyVoiceAudioSession.deactivate()
         }
         recorder = nil
         tickTask?.cancel()
@@ -186,7 +186,7 @@ final class DailyVoiceRecorder {
         recorder = nil
         tickTask?.cancel()
         tickTask = nil
-        deactivateSession()
+        DailyVoiceAudioSession.deactivate()
 
         let captured = min(max(duration, elapsed), maxDuration)
         let durationMs = Int((captured * 1_000).rounded())
@@ -210,7 +210,7 @@ final class DailyVoiceRecorder {
     /// release the audio session so the user's music can resume.
     private func abortStart(removing url: URL) {
         try? FileManager.default.removeItem(at: url)
-        deactivateSession()
+        DailyVoiceAudioSession.deactivate()
         setback = .startFailed
         phase = .idle
     }
@@ -230,19 +230,6 @@ final class DailyVoiceRecorder {
                 }
             }
         }
-    }
-
-    /// Configures and activates shared audio session without blocking the main
-    /// thread on synchronous activation.
-    nonisolated private static func activateRecordingSession() async throws {
-        try await DailyVoiceAudioSession.configureForRecording()
-    }
-
-    /// Before iOS 27, deactivating the session blocks its caller, so the helper
-    /// runs it on a background task. Nothing waits for it, because the recorder
-    /// has already stopped.
-    private func deactivateSession() {
-        DailyVoiceAudioSession.deactivate()
     }
 
     private func discardRecordedFile() {

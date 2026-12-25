@@ -44,18 +44,6 @@ nonisolated enum VisitMemoryPrompt: Equatable, Sendable {
         self = .addYourPhotos(visit, memoryID: memory.memoryID, partnerAddedPhotos: !photos.isEmpty)
     }
 
-    /// What the Us tab asks first: the partner's photos that wait for the viewer, from the visit
-    /// that ended last among those, or else the ask about the visit that ended last.
-    static func current(
-        visits: [Visit],
-        memories: [MemorySnapshot],
-        viewerID: UUID,
-        today: LockScreenCalendarDate
-    ) -> Self? {
-        let all = prompts(visits: visits, memories: memories, viewerID: viewerID, today: today)
-        return all.first(where: \.waitsForViewer) ?? all.first
-    }
-
     /// The prompt of one kind, from the visit that ended last among those that have one. The Us
     /// tab shows a prompt that waits for the viewer among its first cards and the others under its
     /// tiles, so two visits can each have a card, and one visit never has two.

@@ -226,9 +226,7 @@ package nonisolated struct RelationshipMilestoneCalculator {
         }
         // The smallest multiple of the stride that is today or still ahead.
         let stride = Self.dayMilestoneStride
-        var threshold = max(1, Int((Double(elapsedDays) / Double(stride)).rounded(.up))) * stride
-        if threshold < elapsedDays { threshold += stride }
-        return threshold
+        return Int((Double(elapsedDays) / Double(stride)).rounded(.up)) * stride
     }
 
     // MARK: - Helpers

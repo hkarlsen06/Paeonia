@@ -18,7 +18,7 @@ struct DailyAnswerContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else if detail.canViewAnswer, let mediaAssetID = detail.mediaAssetIDs.first {
                 answerMedia(mediaAssetID)
-                DailyMediaAccessibilityText(
+                MediaAlternativeReadout(
                     text: detail.mediaAccessibilityText, isVoice: mediaKind == .voice,
                     editingTarget: detail.isOwnAnswer && detail.answerUserID == participants.currentUserID
                         ? .daily(answerID: detail.answerID) : nil

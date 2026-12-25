@@ -57,11 +57,11 @@ final class DailyVoicePlayer {
             Task { @MainActor [weak self] in
                 let builtPlayer: AVAudioPlayer?
                 if let staged {
-                    async let session: Void = Self.activatePlaybackSession()
+                    async let session: Void = DailyVoiceAudioSession.configureForPlayback()
                     builtPlayer = await Self.preparePlayerOffMain(data: staged)
                     await session
                 } else {
-                    await Self.activatePlaybackSession()
+                    await DailyVoiceAudioSession.configureForPlayback()
                     builtPlayer = nil
                 }
                 // The view may have gone, or the clip been stopped, while the session
@@ -101,12 +101,6 @@ final class DailyVoicePlayer {
         }
         player.prepareToPlay()
         return player
-    }
-
-    /// Configures and activates playback without blocking the main thread on
-    /// synchronous activation.
-    nonisolated private static func activatePlaybackSession() async {
-        await DailyVoiceAudioSession.configureForPlayback()
     }
 
     func pause() {
@@ -189,9 +183,6 @@ enum DailyVoiceSource: Equatable {
 struct DailyVoicePlaybackView: View {
     let source: DailyVoiceSource
     var fallbackDurationMs: Int?
-    var fetch: (UUID, MediaReadContext) async -> Data? = {
-        await DailyAnswerMediaImageProviderFactory.shared?.imageData(for: $0, context: $1)
-    }
 
     @Environment(\.dailyAnswerComposerColors) private var colors
     @Environment(\.threadChatMenu) private var threadChatMenu
@@ -342,29 +333,25 @@ struct DailyVoicePlaybackView: View {
         case let .data(bytes):
             data = bytes
         case let .mediaAsset(id, context):
-            data = await fetch(id, context)
+            data = await DailyAnswerMediaImageService.shared?.imageData(for: id, context: context)
         }
 
         // The view left or the source changed while downloading. The next load owns the state.
         guard !Task.isCancelled else { return }
 
-        if let data, !data.isEmpty {
-            if let fallbackDurationMs, fallbackDurationMs > 0 {
-                player.stage(data: data, fallbackDuration: Double(fallbackDurationMs) / 1_000)
-                loadState = .loaded
-                if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
-                    Self.loadedAssetIDs.insert(key.id)
-                }
-            } else if player.load(data: data) {
-                loadState = .loaded
-                if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
-                    Self.loadedAssetIDs.insert(key.id)
-                }
-            } else {
-                loadState = .failed
-            }
-        } else {
+        guard let data, !data.isEmpty else {
             loadState = .failed
+            return
+        }
+        if let fallbackDurationMs, fallbackDurationMs > 0 {
+            player.stage(data: data, fallbackDuration: Double(fallbackDurationMs) / 1_000)
+        } else if !player.load(data: data) {
+            loadState = .failed
+            return
+        }
+        loadState = .loaded
+        if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
+            Self.loadedAssetIDs.insert(key.id)
         }
     }
 }
