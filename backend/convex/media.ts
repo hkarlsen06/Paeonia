@@ -952,23 +952,20 @@ async function deleteOldExpiredReservations(ctx: MutationCtx, now: string, limit
 /**
  * Port of `claim_media_storage_deletes` plus the Edge Function loop. Deletes the
  * blob of every queued asset that nothing live references. A `pending` asset starts
- * a round of `maxAttempts` tries, `retryAfterMs` apart, and `storage_delete_attempts`
+ * a round of `STORAGE_DELETE_MAX_ATTEMPTS` tries, `STORAGE_DELETE_RETRY_MS` apart, and `storage_delete_attempts`
  * counts the tries of that round. A round that runs out, or an asset something still shows, is
  * left `failed`, and `sweep_orphan_storage` looks at it again 6 hours later.
  */
 export async function deleteQueuedMediaStorage(
   ctx: MutationCtx,
-  options: { now: string; limit: number; retryAfterMs: number; maxAttempts: number },
+  options: { now: string; limit: number },
 ): Promise<{ claimed: number; deleted: number; failed: number }> {
-  const { now, limit, retryAfterMs, maxAttempts } = options;
+  const { now, limit } = options;
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) fail("23514", "storage delete claim limit is out of range");
-  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 25) {
-    fail("23514", "storage delete max attempts is out of range");
-  }
-  const retryBefore = addMs(now, -retryAfterMs);
+  const retryBefore = addMs(now, -STORAGE_DELETE_RETRY_MS);
   const picked: MediaAsset[] = [];
   for (const status of ["pending", "retrying"] as const) {
-    // A retrying row waits `retryAfterMs` from its last update, and the index is ordered by that update.
+    // A retrying row waits `STORAGE_DELETE_RETRY_MS` from its last update, and the index is ordered by that update.
     const queued = await ctx.db
       .query("media_assets")
       .withIndex("by_storage_delete_status_updated_at", (q) =>
@@ -980,7 +977,7 @@ export async function deleteQueuedMediaStorage(
     for (const asset of queued) {
       if (picked.length >= limit) break;
       // A row that can never be deleted leaves the queue, so the next run reads fresh rows.
-      const spent = status === "retrying" && asset.storage_delete_attempts >= maxAttempts;
+      const spent = status === "retrying" && asset.storage_delete_attempts >= STORAGE_DELETE_MAX_ATTEMPTS;
       if (spent || (await mediaAssetHasLiveReference(ctx, asset.id))) {
         await ctx.db.patch(
           asset._id,
@@ -1033,10 +1030,10 @@ export async function deleteQueuedMediaStorage(
       await ctx.db.patch(
         asset._id,
         withUpdatedAt({
-          storage_delete_status: attempts >= maxAttempts ? ("failed" as const) : ("retrying" as const),
+          storage_delete_status: attempts >= STORAGE_DELETE_MAX_ATTEMPTS ? ("failed" as const) : ("retrying" as const),
           storage_delete_attempts: attempts,
           last_storage_delete_error: message === "" ? undefined : message,
-          ...(attempts >= maxAttempts ? { orphan_check_at: orphanCheckAfterFailedDelete(now) } : {}),
+          ...(attempts >= STORAGE_DELETE_MAX_ATTEMPTS ? { orphan_check_at: orphanCheckAfterFailedDelete(now) } : {}),
         }),
       );
     }
@@ -1096,11 +1093,7 @@ async function scanUnclaimedBlobs(
 
 /** The 5 minute job. Expires stale reservations, then deletes queued blobs. */
 export const cleanup_media_storage = internalMutation({
-  args: {
-    limit: v.optional(v.number()),
-    max_attempts: v.optional(v.number()),
-    retry_after_ms: v.optional(v.number()),
-  },
+  args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const now = nowIso();
     const limit = args.limit ?? CLEANUP_LIMIT;
@@ -1108,12 +1101,7 @@ export const cleanup_media_storage = internalMutation({
     if (expired === limit && !(await chainIsRunning(ctx, "pending_upload_expiry"))) {
       await recordChainPage(ctx, "pending_upload_expiry", await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.expire_pending_uploads, { limit }));
     }
-    const storage = await deleteQueuedMediaStorage(ctx, {
-      now,
-      limit,
-      retryAfterMs: args.retry_after_ms ?? STORAGE_DELETE_RETRY_MS,
-      maxAttempts: args.max_attempts ?? STORAGE_DELETE_MAX_ATTEMPTS,
-    });
+    const storage = await deleteQueuedMediaStorage(ctx, { now, limit });
     const removed = await deleteOldExpiredReservations(ctx, now, limit);
     return { expired, ...storage, removed };
   },

@@ -321,9 +321,7 @@ export const remind_streak_partners = internalMutation({
   handler: async (ctx, args): Promise<number> => {
     const state = await ctx.db.get(args.state_id);
     if (!state) return 0;
-    const queued = await remindPartners(ctx, state, args.p_now, args.reminder, (userId, deadline) =>
-      reminderDue(ctx, args.reminder, userId, deadline, args.p_now),
-    );
+    const queued = await remindPartners(ctx, state, args.p_now, args.reminder);
     if (args.reminder === "evening") await scheduleEveningReminder(ctx, state.couple_id, args.p_now, true);
     return queued;
   },
@@ -342,7 +340,6 @@ async function remindPartners(
   state: Doc<"streak_states">,
   now: string,
   reminder: StreakReminder,
-  isDue: (userId: string, deadline: string) => Promise<boolean>,
 ): Promise<number> {
   const deadline = state.next_activity_deadline_at;
   const couple = await getByUuid(ctx, "couples", state.couple_id);
@@ -360,7 +357,7 @@ async function remindPartners(
   let contributed: Set<string> | null = null;
   let queued = 0;
   for (const member of members) {
-    if (!(await isDue(member.user_id, deadline))) continue;
+    if (!(await reminderDue(ctx, reminder, member.user_id, deadline, now))) continue;
     contributed ??= await contributorsToday(ctx, state.couple_id, members, now);
     if (contributed.has(member.user_id)) continue;
     if (

@@ -471,12 +471,9 @@ const STORAGE_DELETE_MAX_ATTEMPTS = 5;
 /** A round of tries that ran out starts again this long after its last try. */
 const STORAGE_DELETE_ROUND_GAP_MS = 6 * 3_600_000;
 
-function checkClaimWindow(limit: number, maxAttempts: number): void {
+function checkClaimWindow(limit: number): void {
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
     fail("23514", "report snapshot storage delete limit is out of range");
-  }
-  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 25) {
-    fail("23514", "report snapshot storage delete max attempts is out of range");
   }
 }
 
@@ -484,17 +481,16 @@ function checkClaimWindow(limit: number, maxAttempts: number): void {
  * Collapses `claim_report_snapshot_storage_deletes`,
  * `mark_report_snapshot_storage_deleted` and `..._delete_failed`. Convex deletes
  * the blob inside the mutation, so claim, delete, and mark share one transaction.
- * A round has `maxAttempts` tries, `STORAGE_DELETE_RETRY_MS` apart. A `failed` row starts a
+ * A round has `STORAGE_DELETE_MAX_ATTEMPTS` tries, `STORAGE_DELETE_RETRY_MS` apart. A `failed` row starts a
  * new round `STORAGE_DELETE_ROUND_GAP_MS` after its last try, so an expired snapshot is
  * never kept for good.
  */
 export const delete_expired_report_snapshot_storage = internalMutation({
-  args: { p_now: v.optional(v.string()), p_limit: v.optional(v.number()), p_max_attempts: v.optional(v.number()) },
+  args: { p_now: v.optional(v.string()), p_limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
     const limit = args.p_limit ?? 100;
-    const maxAttempts = args.p_max_attempts ?? STORAGE_DELETE_MAX_ATTEMPTS;
-    checkClaimWindow(limit, maxAttempts);
+    checkClaimWindow(limit);
     const retryBefore = addMs(now, -STORAGE_DELETE_RETRY_MS);
     const newRoundBefore = addMs(now, -STORAGE_DELETE_ROUND_GAP_MS);
 
@@ -511,7 +507,7 @@ export const delete_expired_report_snapshot_storage = internalMutation({
       due.push(
         ...rows.filter(
           (row) =>
-            (status === "failed" || row.storage_delete_attempts < maxAttempts) &&
+            (status === "failed" || row.storage_delete_attempts < STORAGE_DELETE_MAX_ATTEMPTS) &&
             (status !== "retrying" || row.updated_at <= retryBefore) &&
             (status !== "failed" || row.updated_at <= newRoundBefore),
         ),
@@ -554,7 +550,7 @@ export const delete_expired_report_snapshot_storage = internalMutation({
         await ctx.db.patch(
           asset._id,
           withUpdatedAt({
-            storage_delete_status: attempts >= maxAttempts ? ("failed" as const) : ("retrying" as const),
+            storage_delete_status: attempts >= STORAGE_DELETE_MAX_ATTEMPTS ? ("failed" as const) : ("retrying" as const),
             storage_delete_attempts: attempts,
             last_storage_delete_error: (error instanceof Error ? error.message : String(error)).slice(0, 4000),
           }),

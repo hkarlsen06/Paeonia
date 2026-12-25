@@ -58,12 +58,6 @@ const FIRST_RETRY_MS = 10_000;
  */
 const CLAIM_LEASE_MS = 15 * 60_000;
 
-/** `substring(btrim(text) for max)` that turns an empty result into undefined. */
-function cleanText(value: string | null | undefined, max: number): string | undefined {
-  const text = (value ?? "").trim();
-  return text === "" ? undefined : Array.from(text).slice(0, max).join("");
-}
-
 /** The row when it is neither sent nor failed. */
 async function pendingRow<T extends OutboxTable>(
   ctx: WriterCtx,
@@ -583,7 +577,7 @@ async function recordOutcome(ctx: WriterCtx, outcome: SendOutcome): Promise<void
     outcome.status === "sent"
       ? {
           sent_at: now,
-          provider_message_id: cleanText(outcome.provider_message_id, Infinity),
+          provider_message_id: outcome.provider_message_id?.trim() || undefined,
           last_error: undefined,
           next_attempt_at: undefined,
         }

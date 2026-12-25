@@ -122,7 +122,7 @@ async function firstShowable(candidates: Candidate[], hash: number, tried: Set<s
 
 /**
  * The one look-back item for `today` (the couple-local date), or null. Prefers content from this month and
- * day in an earlier year. The caller passes the viewer's couple, and this checks access again.
+ * day in an earlier year. The caller checks that the viewer has access to the couple.
  */
 export async function pickLookBack(
   ctx: ReaderCtx,
@@ -130,9 +130,7 @@ export async function pickLookBack(
   coupleId: string,
   today: string,
   timeZone: string,
-  options?: { trustedAccess?: boolean },
 ): Promise<LookBackItem | null> {
-  if (!options?.trustedAccess && !(await canAccessCoupleContent(ctx, userId, coupleId))) return null;
   const frame: Frame = {
     ctx,
     userId,

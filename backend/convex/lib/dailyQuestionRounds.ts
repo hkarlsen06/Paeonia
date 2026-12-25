@@ -1,6 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx } from "./db";
-import { getByUuid } from "./db";
 import { instanceDay, isLive, type DailyQuestionRow, type LoadedDailyQuestion, visibleAnswersOf } from "./dailyQuestions";
 
 /**
@@ -38,9 +37,7 @@ export async function loadQuestionRounds(
   ctx: ReaderCtx,
   coupleId: string,
   questionId: string,
-  loaded: LoadedDailyQuestion[] = [],
   loadedByInstanceId?: Map<string, LoadedDailyQuestion>,
-  dayCache?: Map<string, Promise<Doc<"couple_days"> | null>>,
 ): Promise<QuestionRound[]> {
   const instances = await ctx.db
     .query("daily_question_instances")
@@ -48,27 +45,13 @@ export async function loadQuestionRounds(
     .collect();
   const liveInstances = instances.filter(isLive);
   if (liveInstances.length === 0) return [];
-  const lookup =
-    loadedByInstanceId ??
-    (loaded.length > 0 ? new Map(loaded.map((item) => [item.instance.id, item])) : undefined);
-  const getDay = (instance: Doc<"daily_question_instances">) => {
-    const dayId = instance.couple_day_id ?? instance.started_couple_day_id;
-    if (dayId === undefined) return Promise.resolve(null);
-    if (!dayCache) return instanceDay(ctx, instance);
-    let pending = dayCache.get(dayId);
-    if (!pending) {
-      pending = getByUuid(ctx, "couple_days", dayId);
-      dayCache.set(dayId, pending);
-    }
-    return pending;
-  };
   const maybeRounds = await Promise.all(
     liveInstances.map(async (instance) => {
-      const known = lookup?.get(instance.id);
+      const known = loadedByInstanceId?.get(instance.id);
       if (known) {
         return known.answers.length > 0 ? { day: known.day, instance, answers: known.answers } : null;
       }
-      const [day, answers] = await Promise.all([getDay(instance), visibleAnswersOf(ctx, instance.id)]);
+      const [day, answers] = await Promise.all([instanceDay(ctx, instance), visibleAnswersOf(ctx, instance.id)]);
       if (!day || answers.length === 0) return null;
       return { day, instance, answers };
     }),
@@ -102,7 +85,7 @@ export async function addRoundInfo(
   const loadedByInstanceId = new Map(loaded.map((item) => [item.instance.id, item]));
   const uniqueQuestionIds = [...new Set(rows.map((row) => row.question_id))];
   const loadedRounds = await Promise.all(
-    uniqueQuestionIds.map((questionId) => loadQuestionRounds(ctx, coupleId, questionId, loaded, loadedByInstanceId)),
+    uniqueQuestionIds.map((questionId) => loadQuestionRounds(ctx, coupleId, questionId, loadedByInstanceId)),
   );
   const rounds = new Map<string, QuestionRound[]>();
   for (let i = 0; i < uniqueQuestionIds.length; i += 1) {

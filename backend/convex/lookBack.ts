@@ -24,9 +24,7 @@ export const get_look_back = readerQuery("lookBack:get_look_back", {
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const day = await coupleDayAt(ctx, coupleId, timestampArg(args.p_now));
     return {
-      item: await pickLookBack(ctx, userId, coupleId, day.local_date, day.anchor_time_zone_id, {
-        trustedAccess: true,
-      }),
+      item: await pickLookBack(ctx, userId, coupleId, day.local_date, day.anchor_time_zone_id),
       ends_at: day.ends_at,
     };
   },

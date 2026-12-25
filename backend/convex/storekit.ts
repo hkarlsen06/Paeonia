@@ -198,34 +198,20 @@ const EXPIRY_BATCH = 50;
 /** The wait between expiry runs of one backlog, so they stay under the server's write limit. */
 const EXPIRY_GAP_MS = 1000;
 
-function compareNullsFirst(a: string | undefined, b: string | undefined): number {
-  if (a === b) return 0;
-  if (a === undefined) return -1;
-  if (b === undefined) return 1;
-  return a < b ? -1 : 1;
-}
-
 /**
  * Port of `internal.expire_stale_entitlements`. Moves lapsed StoreKit transactions on (`LAPSES`),
  * expires lapsed grants, and tells the members of a couple that lost its last entitlement. The SQL
  * schedule never ran it. In Convex the `expire-stale-entitlements` cron runs it, because queries
  * cannot write and would otherwise report a lapsed row as entitled until the next write.
- * Each run handles at most `p_limit` transactions and as many grants (default 50), and a handled
+ * Each run handles at most `EXPIRY_BATCH` transactions and as many grants, and a handled
  * row no longer matches. Every affected person costs a dozen reads to find their couple, so a run
  * that found a full batch runs again a second later until the backlog is gone. A cron start skips
  * while that chain still runs.
  */
 export const expire_stale_entitlements = internalMutation({
-  args: { p_now: nullableString, p_limit: v.optional(v.union(v.null(), v.number())), p_chained: v.optional(v.boolean()) },
+  args: { p_now: nullableString, p_chained: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const now = args.p_now === undefined ? nowIso() : args.p_now === null ? null : timestampArg(args.p_now);
-    if (now === null) {
-      return fail("23514", "entitlement expiry timestamp is required");
-    }
-    const limit = args.p_limit === undefined ? EXPIRY_BATCH : args.p_limit;
-    if (limit === null || limit < 1 || limit > 500) {
-      return fail("23514", "entitlement expiry limit is out of range");
-    }
+    const now = args.p_now ? timestampArg(args.p_now) : nowIso();
     if (!args.p_chained && (await chainIsRunning(ctx, "entitlement_expiry"))) {
       return [{ storekit_transactions_expired: 0, storekit_transactions_in_billing_retry: 0, entitlement_grants_expired: 0 }];
     }
@@ -237,39 +223,34 @@ export const expire_stale_entitlements = internalMutation({
       const rows = await ctx.db
         .query("storekit_transactions")
         .withIndex("by_status_expires_at", (q) => q.eq("status", lapse.status).gt("expires_at", "").lte("expires_at", cutoff))
-        .take(limit);
-      if (rows.length === limit) more = true;
+        .take(EXPIRY_BATCH);
+      if (rows.length === EXPIRY_BATCH) more = true;
       lapsedTransactions.push(...rows.map((tx) => ({ tx, lapse })));
     }
-    if (lapsedTransactions.length > limit) more = true;
-    lapsedTransactions.sort(
-      (a, b) => compareNullsFirst(a.tx.expires_at, b.tx.expires_at) || compareNullsFirst(a.tx.id, b.tx.id),
-    );
+    if (lapsedTransactions.length > EXPIRY_BATCH) more = true;
+    lapsedTransactions.sort((a, b) => (a.tx.expires_at! < b.tx.expires_at! ? -1 : a.tx.expires_at! > b.tx.expires_at! ? 1 : 0));
     const affectedUserIds = new Set<string>();
     let transactionsExpired = 0;
     let transactionsInBillingRetry = 0;
-    for (const { tx, lapse } of lapsedTransactions.slice(0, limit)) {
+    for (const { tx, lapse } of lapsedTransactions.slice(0, EXPIRY_BATCH)) {
       await patchStorekitTransaction(ctx, tx, { status: lapse.next });
       if (lapse.next === "expired") transactionsExpired += 1;
       else transactionsInBillingRetry += 1;
       if (lapse.endsAccess) affectedUserIds.add(tx.user_id);
     }
 
-    const expiredGrants = (
-      await ctx.db
-        .query("entitlement_grants")
-        .withIndex("by_status_expires_at", (q) => q.eq("status", "active").gt("expires_at", "").lte("expires_at", now))
-        .take(limit)
-    ).sort((a, b) => compareNullsFirst(a.expires_at, b.expires_at) || compareNullsFirst(a.id, b.id));
+    const expiredGrants = await ctx.db
+      .query("entitlement_grants")
+      .withIndex("by_status_expires_at", (q) => q.eq("status", "active").gt("expires_at", "").lte("expires_at", now))
+      .take(EXPIRY_BATCH);
     for (const grant of expiredGrants) {
       await ctx.db.patch(grant._id, withUpdatedAt({ status: "expired" as const }));
       affectedUserIds.add(grant.user_id);
     }
-    if (expiredGrants.length === limit) more = true;
+    if (expiredGrants.length === EXPIRY_BATCH) more = true;
     if (more) {
       const next = await ctx.scheduler.runAfter(EXPIRY_GAP_MS, internal.storekit.expire_stale_entitlements, {
         p_now: args.p_now,
-        p_limit: args.p_limit,
         p_chained: true,
       });
       await recordChainPage(ctx, "entitlement_expiry", next);
