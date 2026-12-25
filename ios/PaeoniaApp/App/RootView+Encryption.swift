@@ -237,10 +237,12 @@ extension RootView {
                     .disabled(viewModel.isWorking)
                     .encryptionIssueBanner(access)
                 } else if allowed {
-                    routedRootContent
-                        .safeAreaInset(edge: .top, spacing: 0) {
-                            if offline, access.needsConnection { offlineNotice }
-                        }
+                    // Above the content and not in its safe area, which the navigation bars don't follow:
+                    // the notice covered Back and the call button.
+                    VStack(spacing: 0) {
+                        if offline, access.needsConnection { offlineNotice }
+                        routedRootContent
+                    }
                 }
             })
             // Only the signed-in person's still-open invitation may fade out.
@@ -355,6 +357,7 @@ extension RootView {
         .padding(.vertical, PaeoniaSpacing.space8)
         .frame(maxWidth: .infinity)
         .background(.bar)
+        .background(.paeoniaBackgroundPrimary)
         .accessibilityIdentifier("encryption.offline.history")
     }
 
