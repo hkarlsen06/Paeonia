@@ -382,12 +382,12 @@ nonisolated enum ThreadChatItemID: Codable, Hashable, Sendable {
         return nil
     }
 
-    /// What the shared reactions call this message or answer.
     var gameResultSource: GameConversationSource? {
         if case let .gameResult(source) = self { return source }
         return nil
     }
 
+    /// What the shared reactions call this message or answer.
     var reactionTarget: ReactionTarget? {
         switch self {
         case let .message(id): .threadMessage(id)

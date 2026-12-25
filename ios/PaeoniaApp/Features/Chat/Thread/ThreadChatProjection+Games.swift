@@ -27,7 +27,6 @@ extension ThreadChatProjection {
         }
         keyed.sort {
             if $0.date != $1.date { return $0.date < $1.date }
-            // "message" < "result" -> false < true
             if $0.isResult != $1.isResult { return !$0.isResult }
             return $0.tieKey < $1.tieKey
         }

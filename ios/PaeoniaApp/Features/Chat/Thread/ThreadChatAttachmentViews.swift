@@ -2,7 +2,7 @@ import CryptoKit
 import SwiftUI
 import UIKit
 
-/// Sizes, cache keys and files for chat attachments, ported from Tidex's chat.
+/// Sizes, cache keys and files for chat attachments.
 enum ThreadChatAttachmentLayout {
     /// The longest side of the decoded copy kept for the chat. Big enough for the
     /// largest bubble on a 3x screen.
@@ -87,15 +87,14 @@ enum ThreadChatAttachmentLayout {
 
     /// A photo's or a GIF's bytes, from this phone's copy or the downloaded file.
     nonisolated static func imageData(
-        of attachment: ThreadChatAttachment,
-        provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared
+        of attachment: ThreadChatAttachment
     ) async -> Data? {
         if let local = attachment.localBytes { return local }
         if let file = attachment.localFileURL, let local = try? Data(contentsOf: file, options: .mappedIfSafe) {
             return local
         }
         guard let mediaAssetID = attachment.mediaAssetID, let context = attachment.mediaContext else { return nil }
-        return await provider?.imageData(for: mediaAssetID, context: context)
+        return await DailyAnswerMediaImageService.shared?.imageData(for: mediaAssetID, context: context)
     }
 
     /// A video's file: the sender's prepared copy while it is still on this phone,
@@ -125,7 +124,6 @@ struct ThreadChatAttachmentCard: View {
     var isCurrentUser = false
     /// Small thumbnails mark a video with a play glyph instead of its length.
     var showsVideoLength = true
-    var provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared
 
     private struct LoadedGIF {
         let key: String
@@ -146,15 +144,13 @@ struct ThreadChatAttachmentCard: View {
         size: CGSize,
         shape: UnevenRoundedRectangle,
         isCurrentUser: Bool = false,
-        showsVideoLength: Bool = true,
-        provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared
+        showsVideoLength: Bool = true
     ) {
         self.attachment = attachment
         self.size = size
         self.shape = shape
         self.isCurrentUser = isCurrentUser
         self.showsVideoLength = showsVideoLength
-        self.provider = provider
         // A picture shown before is in the first frame, with no placeholder in between.
         if let key = ThreadChatAttachmentLayout.cacheKey(for: attachment),
            let cached = PaeoniaImageMemoryCache.image(forKey: key) {
@@ -281,7 +277,7 @@ struct ThreadChatAttachmentCard: View {
     }
 
     private func photo(key: String, generation: PurgeableImageCache.Generation) async -> UIImage? {
-        guard let data = await ThreadChatAttachmentLayout.imageData(of: attachment, provider: provider),
+        guard let data = await ThreadChatAttachmentLayout.imageData(of: attachment),
               !Task.isCancelled
         else { return nil }
         return await ThreadChatAttachmentLayout.decodeAndCache(data, key: key, generation: generation)
@@ -299,7 +295,7 @@ struct ThreadChatAttachmentCard: View {
 
     private func loadGIF(key: String) async {
         guard gif?.key != key else { return }
-        let data = await ThreadChatAttachmentLayout.imageData(of: attachment, provider: provider)
+        let data = await ThreadChatAttachmentLayout.imageData(of: attachment)
         guard !Task.isCancelled else { return }
         if let data {
             gif = LoadedGIF(key: key, data: data)
@@ -310,14 +306,13 @@ struct ThreadChatAttachmentCard: View {
 }
 
 /// Up to three small thumbnails of a quoted message's attachments, the last one marked
-/// "+N" when there are more. Like Tidex's reply preview.
+/// "+N" when there are more.
 struct ThreadChatAttachmentThumbnails: View {
     let attachments: [ThreadChatAttachment]
-    var singleSize: CGFloat = 56
 
     var body: some View {
         let shown = attachments.prefix(3)
-        let side = attachments.count > 1 ? min(singleSize, 34) : singleSize
+        let side: CGFloat = attachments.count > 1 ? 34 : 56
         let overflow = attachments.count - shown.count
         HStack(spacing: 2) {
             ForEach(Array(shown.enumerated()), id: \.offset) { index, attachment in

@@ -44,7 +44,6 @@ final class ThreadChatViewOncePhotos {
 
     @concurrent
     private nonisolated static func fetchVideo(_ attachment: ThreadChatAttachment) async {
-        guard attachment.mediaAssetID != nil else { return }
         // Use `.poster` priority for unopened view-once preloads so they respect the
         // concurrency cap instead of saturating weak cellular links before the user taps.
         _ = try? await ThreadChatAttachmentLayout.videoFile(of: attachment, priority: .poster)

@@ -4,9 +4,6 @@ import UniformTypeIdentifiers
 
 // Pasting a GIF or a photo into the message field stages it like a pick. Text pastes
 // stay with the field.
-//
-// This is the one place the chat takes pastes. If SwiftUI's paste destination does not
-// reach a focused text field, swap this for a UIKit text view here.
 extension View {
     func pastingAttachments(into staging: ThreadChatAttachmentStaging, isEnabled: Bool) -> some View {
         pasteDestination(for: ThreadChatPastedImage.self) { images in

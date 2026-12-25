@@ -61,7 +61,6 @@ final class ThreadChatViewModel {
     @ObservationIgnored private var skipsNextRoundsRead = false
     /// The page opens on the question's newest day instead of on `question`'s own day.
     private let focusesNewest: Bool
-    /// The day the page scrolls to when it opens. Nil means the newest day.
     /// The partner's answer on the opened day plays its reveal when it shows, once. Set
     /// before the page reads the chat, because that read marks the answer seen.
     @ObservationIgnored var revealsPartnerAnswer = false

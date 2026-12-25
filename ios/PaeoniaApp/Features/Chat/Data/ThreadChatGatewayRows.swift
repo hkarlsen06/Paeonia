@@ -212,7 +212,6 @@ nonisolated struct ThreadMessageRow: Decodable {
     var unreadable: Bool?
     let deletedAt: Date?
     let moderationStatus: String
-    let mediaAssetIDs: [UUID]?
     let media: [MediaRow]?
     let replyToMessageID: UUID?
     let replyToAnswerID: UUID?
@@ -273,10 +272,7 @@ nonisolated struct ThreadMessageRow: Decodable {
         // files or reactions with it.
         if let deletedAt { return takenBack(subjectID: subjectID, at: deletedAt) }
         if unreadable == true { return unavailable(subjectID: subjectID) }
-        // A server without media details only ever had voice messages in these chats.
-        let media = media ?? (mediaAssetIDs ?? []).map {
-            MediaRow(mediaAssetID: $0, mediaType: "voice", width: nil, height: nil, durationMs: nil)
-        }
+        let media = media ?? []
         let voice = media.first { $0.mediaType == "voice" }?.voice
         let attachments = media.compactMap { media -> ThreadChatAttachment? in
             guard var attachment = media.attachment else { return nil }
@@ -344,7 +340,6 @@ nonisolated struct ThreadMessageRow: Decodable {
         case unreadable
         case deletedAt = "deleted_at"
         case moderationStatus = "moderation_status"
-        case mediaAssetIDs = "media_asset_ids"
         case media
         case replyToMessageID = "reply_to_message_id"
         case replyToAnswerID = "reply_to_answer_id"

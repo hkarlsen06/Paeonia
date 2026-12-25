@@ -27,16 +27,11 @@ enum ThreadChatPanGestureResolver {
         hypot(translation.width, translation.height) >= minimumDistance
     }
 
-    static func hasHorizontalIntent(velocity: CGSize, ratio: CGFloat = horizontalIntentRatio) -> Bool {
-        abs(velocity.width) > abs(velocity.height) * ratio
-    }
-
     static func hasDirectionalHorizontalIntent(
         velocity: CGSize,
-        direction: ThreadChatSwipeDirection,
-        ratio: CGFloat = horizontalIntentRatio
+        direction: ThreadChatSwipeDirection
     ) -> Bool {
-        guard hasHorizontalIntent(velocity: velocity, ratio: ratio) else { return false }
+        guard abs(velocity.width) > abs(velocity.height) * horizontalIntentRatio else { return false }
         switch direction {
         case .left: return velocity.width < 0
         case .right: return velocity.width > 0

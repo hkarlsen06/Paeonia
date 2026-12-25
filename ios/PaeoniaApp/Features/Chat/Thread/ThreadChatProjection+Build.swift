@@ -161,24 +161,7 @@ extension ThreadChatProjection {
 
     /// The reactions on an item, in the same order every time.
     private static func sortedReactions(on item: ThreadChatItemID, input: Input) -> [EmojiReaction] {
-        guard let reactions = input.reactions[item], reactions.count > 1 else {
-            return input.reactions[item] ?? []
-        }
-        return reactions.sorted { compareUUIDBytes($0.userID, $1.userID) }
-    }
-
-    /// Matches lexicographical `uuidString` order without allocating uppercase hex strings.
-    private static func compareUUIDBytes(_ lhs: UUID, _ rhs: UUID) -> Bool {
-        withUnsafeBytes(of: lhs.uuid) { lBytes in
-            withUnsafeBytes(of: rhs.uuid) { rBytes in
-                for index in 0..<16 {
-                    let lByte = lBytes[index]
-                    let rByte = rBytes[index]
-                    if lByte != rByte { return lByte < rByte }
-                }
-                return false
-            }
-        }
+        (input.reactions[item] ?? []).sorted { $0.userID < $1.userID }
     }
 
     // MARK: - Messages

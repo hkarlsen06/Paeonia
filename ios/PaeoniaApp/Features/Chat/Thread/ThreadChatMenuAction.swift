@@ -71,10 +71,7 @@ enum ThreadChatMenuAction: Sendable {
         }
         var items: [Self] = []
         if isOnServer { items.append(.reply) }
-        if !isPartner, isOnServer, hasText, message.voice == nil,
-           now.timeIntervalSince(message.createdAt) <= ThreadChatMessage.editWindow {
-            items.append(.edit)
-        }
+        if !isPartner, message.canEdit(by: message.senderUserID, now: now) { items.append(.edit) }
         if hasText { items.append(.copy) }
         if !isPartner { items.append(.delete) }
         if isPartner, isOnServer { items.append(.report) }
