@@ -61,9 +61,6 @@ extension ThreadChatListController {
         // While scrolled up in history, structural changes rely on `reloadPreservingVisibleAnchor`
         // so the reading position never shifts when rows arrive at either end.
         guard allowStructural else { return false }
-        if appendSingleNewestEndDiff(oldItems: oldItems, newItems: newItems, section: section, into: &plan) {
-            return true
-        }
         let oldIDs = oldItems.map(\.id)
         let newIDs = newItems.map(\.id)
         let diff = newIDs.difference(from: oldIDs)
@@ -91,33 +88,6 @@ extension ThreadChatListController {
             plan.reconfigures.append(IndexPath(row: row, section: section))
         }
         return true
-    }
-
-    /// Fast path for the two dominant live-chat mutations: a single newest-end insert
-    /// (typing indicator appearing / new message) or delete (typing indicator vanishing).
-    private func appendSingleNewestEndDiff(
-        oldItems: [ThreadChatListItem],
-        newItems: [ThreadChatListItem],
-        section: Int,
-        into plan: inout IncrementalPlan
-    ) -> Bool {
-        if newItems.count == oldItems.count + 1,
-           oldItems.indices.allSatisfy({ oldItems[$0].id == newItems[$0 + 1].id }) {
-            plan.insertions.append(IndexPath(row: 0, section: section))
-            for row in oldItems.indices where oldItems[row].version != newItems[row + 1].version {
-                plan.reconfigures.append(IndexPath(row: row + 1, section: section))
-            }
-            return true
-        }
-        if oldItems.count == newItems.count + 1,
-           newItems.indices.allSatisfy({ oldItems[$0 + 1].id == newItems[$0].id }) {
-            plan.deletions.append(IndexPath(row: 0, section: section))
-            for row in newItems.indices where oldItems[row + 1].version != newItems[row].version {
-                plan.reconfigures.append(IndexPath(row: row, section: section))
-            }
-            return true
-        }
-        return false
     }
 
     private func applyIncrementalPlan(_ plan: IncrementalPlan, wasPinned: Bool) {
