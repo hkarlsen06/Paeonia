@@ -23,12 +23,6 @@ struct LiveSyncCoordinatorDemandTests {
         }
     }
 
-    private struct NeverTransport: LiveQueryTransport {
-        func updates(path _: String, args _: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
-            AsyncThrowingStream { _ in }
-        }
-    }
-
     private static let session = SyncSession(userID: UUID(), activeCoupleID: UUID())
 
     private static func makeCoordinator(

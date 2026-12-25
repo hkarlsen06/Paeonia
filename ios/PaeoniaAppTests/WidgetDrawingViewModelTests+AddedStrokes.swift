@@ -50,18 +50,9 @@ extension WidgetDrawingViewModelTests {
     }
 
     private func addedStroke(from start: CGPoint, to end: CGPoint, createdAt: TimeInterval) -> PKStroke {
-        let points = [start, end].enumerated().map { index, location in
-            PKStrokePoint(
-                location: location,
-                timeOffset: Double(index) * 0.1,
-                size: CGSize(width: 4, height: 4),
-                opacity: 1,
-                force: 1,
-                azimuth: 0,
-                altitude: 0
-            )
-        }
-        let path = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSince1970: createdAt))
-        return PKStroke(ink: PKInk(.monoline, color: .paeoniaWidgetDrawing), path: path)
+        testStroke(
+            through: [start, end], createdAt: Date(timeIntervalSince1970: createdAt),
+            ink: PKInk(.monoline, color: .paeoniaWidgetDrawing), altitude: 0, timeStep: 0.1
+        )
     }
 }

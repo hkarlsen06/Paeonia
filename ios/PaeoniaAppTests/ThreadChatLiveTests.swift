@@ -141,7 +141,7 @@ struct ThreadChatLiveTests {
     @Test func summaryFeedWritesTheChatCache() async throws {
         let fixture = ChatTestFixture()
         let cache = fixture.cache
-        let transport = ChatPushTransport()
+        let transport = PushTransport()
         let keys = LivePageKeys(
             owner: fixture.ownerUserID, partner: fixture.partnerUserID, couple: fixture.question.coupleID
         )

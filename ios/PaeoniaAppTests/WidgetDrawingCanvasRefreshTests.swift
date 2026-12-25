@@ -38,16 +38,7 @@ struct WidgetDrawingCanvasRefreshTests {
 
 @MainActor
 private func makeRefreshStroke() -> PKStroke {
-    let points = (0..<3).map { index in
-        PKStrokePoint(
-            location: CGPoint(x: 10 + CGFloat(index) * 10, y: 20),
-            timeOffset: Double(index) * 0.01,
-            size: CGSize(width: 4, height: 4),
-            opacity: 1,
-            force: 1,
-            azimuth: 0,
-            altitude: .pi / 2
-        )
-    }
-    return PKStroke(ink: PKInk(.pen, color: .red), path: PKStrokePath(controlPoints: points, creationDate: Date()))
+    testStroke(
+        through: [10, 20, 30].map { CGPoint(x: $0, y: 20) }, createdAt: Date(), ink: PKInk(.pen, color: .red)
+    )
 }

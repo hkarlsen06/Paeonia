@@ -2,23 +2,6 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-final class ChatPushTransport: LiveQueryTransport, @unchecked Sendable {
-    private let open = LockedBox<AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation?>(nil)
-    let openedPaths = LockedBox<[String]>([])
-
-    func updates(path: String, args _: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
-        openedPaths.mutate { $0.append(path) }
-        return AsyncThrowingStream { continuation in
-            open.mutate { $0 = continuation }
-        }
-    }
-
-    func push(_ json: String) async {
-        _ = await waitUntil { open.value != nil }
-        open.value?.yield(.value(Data(json.utf8)))
-    }
-}
-
 @MainActor
 final class ChatTestOperationProvider: SyncClientOperationProviding {
     private var sequence: Int64 = 0

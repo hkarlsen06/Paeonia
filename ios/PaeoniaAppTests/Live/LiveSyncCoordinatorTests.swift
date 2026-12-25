@@ -35,12 +35,6 @@ struct LiveSyncCoordinatorTests {
         }
     }
 
-    private struct NeverTransport: LiveQueryTransport {
-        func updates(path _: String, args _: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
-            AsyncThrowingStream { _ in }
-        }
-    }
-
     private static let userID = UUID(uuidString: "11111111-1111-1111-1111-111111111111") ?? UUID()
     private static let coupleA = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA") ?? UUID()
     private static let coupleB = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB") ?? UUID()

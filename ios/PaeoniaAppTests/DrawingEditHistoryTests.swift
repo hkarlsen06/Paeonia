@@ -158,20 +158,10 @@ private func boxOutline(from low: CGFloat, to high: CGFloat) -> PKStroke {
 }
 
 private func stroke(through locations: [CGPoint], createdAt: CGFloat) -> PKStroke {
-    let points = locations.enumerated().map { index, location in
-        PKStrokePoint(
-            location: location,
-            timeOffset: TimeInterval(index) * 0.01,
-            size: CGSize(width: 4, height: 4),
-            opacity: 1,
-            force: 1,
-            azimuth: 0,
-            altitude: .pi / 2
-        )
-    }
-    let createdAt = Date(timeIntervalSinceReferenceDate: 800_000_000 + createdAt)
-    let path = PKStrokePath(controlPoints: points, creationDate: createdAt)
-    return PKStroke(ink: PKInk(.monoline, color: .black), path: path)
+    testStroke(
+        through: locations, createdAt: Date(timeIntervalSinceReferenceDate: 800_000_000 + createdAt),
+        ink: PKInk(.monoline, color: .black)
+    )
 }
 
 private struct Pixel {

@@ -334,18 +334,10 @@ struct WidgetLiveMessageTests {
 }
 
 private func makeStroke(x: CGFloat, createdAt: Date, pointCount: Int = 3) -> PKStroke {
-    let points = (0..<pointCount).map { index in
-        PKStrokePoint(
-            location: CGPoint(x: x + CGFloat(index) * 10, y: 20),
-            timeOffset: Double(index) * 0.01,
-            size: CGSize(width: 4, height: 4),
-            opacity: 1,
-            force: 1,
-            azimuth: 0,
-            altitude: .pi / 2
-        )
-    }
-    return PKStroke(ink: PKInk(.pen, color: .red), path: PKStrokePath(controlPoints: points, creationDate: createdAt))
+    testStroke(
+        through: (0..<pointCount).map { CGPoint(x: x + CGFloat($0) * 10, y: 20) },
+        createdAt: createdAt, ink: PKInk(.pen, color: .red)
+    )
 }
 
 /// 24 touches around a slightly flat circle of radius 50 at (100, 100),
