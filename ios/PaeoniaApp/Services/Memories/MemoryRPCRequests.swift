@@ -11,10 +11,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
     let keepSeparate: Bool?
     let callID: UUID?
     let motionAssetIDs: [UUID]
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: CreateMemoryOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
@@ -30,10 +27,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         keepSeparate = payload.visitID != nil && (payload.joinedFrom != nil || overflow) ? true : nil
         callID = payload.callID
         motionAssetIDs = payload.uploads.compactMap(\.motionAssetID)
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -47,10 +41,6 @@ nonisolated struct CreateMemoryRequest: Encodable {
         case keepSeparate = "p_keep_separate"
         case callID = "p_call_id"
         case motionAssetIDs = "p_motion_asset_ids"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -67,10 +57,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         if !motionAssetIDs.isEmpty {
             try container.encode(motionAssetIDs, forKey: .motionAssetIDs)
         }
-        try container.encode(clientOperationID, forKey: .clientOperationID)
-        try container.encode(clientID, forKey: .clientID)
-        try container.encode(clientSequence, forKey: .clientSequence)
-        try container.encode(localCreatedAt, forKey: .localCreatedAt)
+        try operation.encode(to: encoder)
     }
 }
 
@@ -80,10 +67,7 @@ nonisolated struct UpdateMemoryRequest: Encodable {
     let expectedRevision: Int
     let title: String
     let memoryDate: String
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: UpdateMemoryOperationPayload, operation: SyncClientOperation) {
         photoDescriptions = payload.photoDescriptions
@@ -91,10 +75,7 @@ nonisolated struct UpdateMemoryRequest: Encodable {
         expectedRevision = payload.expectedRevision
         title = payload.title
         memoryDate = payload.memoryDate
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -103,10 +84,16 @@ nonisolated struct UpdateMemoryRequest: Encodable {
         case expectedRevision = "p_expected_revision"
         case title = "p_title"
         case memoryDate = "p_memory_date"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(photoDescriptions, forKey: .photoDescriptions)
+        try container.encode(memoryID, forKey: .memoryID)
+        try container.encode(expectedRevision, forKey: .expectedRevision)
+        try container.encode(title, forKey: .title)
+        try container.encode(memoryDate, forKey: .memoryDate)
+        try operation.encode(to: encoder)
     }
 }
 
@@ -114,29 +101,19 @@ nonisolated struct SetMemoryPlaceRequest: Encodable {
     let memoryID: UUID
     let place: MemoryPlace?
     let onlyIfAbsent: Bool?
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: SetMemoryPlaceOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
         place = payload.place
         onlyIfAbsent = payload.onlyIfAbsent
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
         case memoryID = "p_memory_id"
         case place = "p_place"
         case onlyIfAbsent = "p_only_if_absent"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
     }
 
     // Sends null to clear the place, which the synthesized encoder would leave out.
@@ -145,37 +122,31 @@ nonisolated struct SetMemoryPlaceRequest: Encodable {
         try container.encode(memoryID, forKey: .memoryID)
         try container.encode(place, forKey: .place)
         try container.encodeIfPresent(onlyIfAbsent, forKey: .onlyIfAbsent)
-        try container.encode(clientOperationID, forKey: .clientOperationID)
-        try container.encode(clientID, forKey: .clientID)
-        try container.encode(clientSequence, forKey: .clientSequence)
-        try container.encode(localCreatedAt, forKey: .localCreatedAt)
+        try operation.encode(to: encoder)
     }
 }
 
 nonisolated struct HideMemoryRequest: Encodable {
     let memoryID: UUID
     let expectedRevision: Int
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: HideMemoryOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
         expectedRevision = payload.expectedRevision
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
         case memoryID = "p_memory_id"
         case expectedRevision = "p_expected_revision"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(memoryID, forKey: .memoryID)
+        try container.encode(expectedRevision, forKey: .expectedRevision)
+        try operation.encode(to: encoder)
     }
 }
 
@@ -200,29 +171,19 @@ nonisolated struct UpsertMemoryNoteRequest: Encodable {
     let memoryID: UUID
     let expectedRevision: Int?
     let body: String
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: UpsertMemoryNoteOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
         expectedRevision = payload.expectedRevision
         body = payload.body
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
         case memoryID = "p_memory_id"
         case expectedRevision = "p_expected_revision"
         case body = "p_body"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -230,10 +191,7 @@ nonisolated struct UpsertMemoryNoteRequest: Encodable {
         try container.encode(memoryID, forKey: .memoryID)
         try container.encode(expectedRevision, forKey: .expectedRevision)
         try container.encode(body, forKey: .body)
-        try container.encode(clientOperationID, forKey: .clientOperationID)
-        try container.encode(clientID, forKey: .clientID)
-        try container.encode(clientSequence, forKey: .clientSequence)
-        try container.encode(localCreatedAt, forKey: .localCreatedAt)
+        try operation.encode(to: encoder)
     }
 }
 
@@ -242,20 +200,14 @@ nonisolated struct AttachMemoryMediaRequest: Encodable {
     let mediaAssetIDs: [UUID]
     let motionAssetIDs: [UUID]
     let callID: UUID?
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: AttachMemoryMediaOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
         mediaAssetIDs = payload.mediaAssetIDs
         motionAssetIDs = payload.uploads.compactMap(\.motionAssetID)
         callID = payload.callID
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -263,10 +215,6 @@ nonisolated struct AttachMemoryMediaRequest: Encodable {
         case mediaAssetIDs = "p_media_asset_ids"
         case motionAssetIDs = "p_motion_asset_ids"
         case callID = "p_call_id"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -279,33 +227,26 @@ nonisolated struct AttachMemoryMediaRequest: Encodable {
         if let callID {
             try container.encode(callID, forKey: .callID)
         }
-        try container.encode(clientOperationID, forKey: .clientOperationID)
-        try container.encode(clientID, forKey: .clientID)
-        try container.encode(clientSequence, forKey: .clientSequence)
-        try container.encode(localCreatedAt, forKey: .localCreatedAt)
+        try operation.encode(to: encoder)
     }
 }
 
 nonisolated struct RemoveMemoryMediaRequest: Encodable {
     let memoryMediaID: UUID
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
+    let operation: ClientOperationFields
 
     init(payload: RemoveMemoryMediaOperationPayload, operation: SyncClientOperation) {
         memoryMediaID = payload.memoryMediaID
-        clientOperationID = operation.id
-        clientID = operation.clientID
-        clientSequence = operation.clientSequence
-        localCreatedAt = operation.localCreatedAt
+        self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
         case memoryMediaID = "p_memory_media_id"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(memoryMediaID, forKey: .memoryMediaID)
+        try operation.encode(to: encoder)
     }
 }
