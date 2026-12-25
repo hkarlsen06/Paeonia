@@ -1,5 +1,5 @@
 // From the repository root: scripts/ensure-deps scripts/render && node scripts/render-brand.mjs
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from './lib/render-deps.mjs';
 
 await mkdir('design/brand/previews', { recursive: true });
@@ -9,7 +9,6 @@ try {
     const name = `58860_Paeonia_RM-01${suffix}`;
     const source = `design/brand/web/${name}`;
     const card = suffix ? 'brand/opengraph-image-no.png' : 'opengraph-image.png';
-    await copyFile(`${source}.svg`, `marketing/static/brand/paeonia-lockup${suffix}.svg`);
 
     const page = await browser.newPage({ viewport: { width: 300, height: 206 } });
     const logo = await readFile(`${source}.svg`, 'base64');
