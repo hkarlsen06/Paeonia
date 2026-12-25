@@ -150,7 +150,7 @@ struct MemoryPhotoEntity: IndexedEntity, OwnershipProvidingEntity {
         guard !AppLockModel.shared.hidesContentFromQueries else { throw SiriFailure(.siriAppLockStillLocked) }
         let data: Data? = switch id {
         case let .saved(mediaAssetID):
-            await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID, context: mediaContext)
+            await MemoryMediaImageService.shared?.imageData(for: mediaAssetID, context: mediaContext)
         case let .incoming(id): MemoryPhotoInbox.data(for: id)
         }
         guard let data else { throw SiriFailure(.siriPhotosUnavailable) }

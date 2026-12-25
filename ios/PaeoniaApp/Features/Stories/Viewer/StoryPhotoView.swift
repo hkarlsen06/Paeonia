@@ -100,7 +100,7 @@ struct StoryPhotoView: View {
         let context = media.context
         guard let key = context.cacheKey(for: mediaAssetID), key.id == media.cacheID else { return nil }
         let generation = MemoryImageDecoding.generation
-        guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(
+        guard let data = await MemoryMediaImageService.shared?.imageData(
                 for: mediaAssetID, context: context
               ),
               let decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: maxPixelSize),

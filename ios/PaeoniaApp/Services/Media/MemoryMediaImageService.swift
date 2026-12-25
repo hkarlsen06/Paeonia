@@ -94,7 +94,7 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
 
     init(
         client: PaeoniaConvexClient,
-        directoryURL: URL = MemoryMediaImageService.defaultDirectoryURL(),
+        directoryURL: URL = MemoryMediaImageDiskCache.defaultDirectoryURL(),
         fetchFile: @escaping EncryptedMediaDownload.FetchFile = EncryptedMediaDownload.network
     ) {
         self.client = client
@@ -203,9 +203,5 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
             if MediaMissLog.isLasting(error) { misses.record(key.id) }
             return nil
         }
-    }
-
-    nonisolated static func defaultDirectoryURL() -> URL {
-        MemoryMediaImageDiskCache.defaultDirectoryURL()
     }
 }

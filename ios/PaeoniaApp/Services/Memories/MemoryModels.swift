@@ -61,24 +61,6 @@ nonisolated struct MemoryNoteSnapshot: Codable, Equatable, Sendable {
     let deletedAt: Date?
     let moderationStatus: MemoryModerationStatus?
 
-    init(
-        noteID: UUID?,
-        userID: UUID?,
-        body: String?,
-        revision: Int?,
-        updatedAt: Date?,
-        deletedAt: Date?,
-        moderationStatus: MemoryModerationStatus?
-    ) {
-        self.noteID = noteID
-        self.userID = userID
-        self.body = body
-        self.revision = revision
-        self.updatedAt = updatedAt
-        self.deletedAt = deletedAt
-        self.moderationStatus = moderationStatus
-    }
-
     var isVisible: Bool {
         deletedAt == nil && moderationStatus == .visible
     }

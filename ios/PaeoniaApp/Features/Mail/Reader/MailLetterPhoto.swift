@@ -63,7 +63,7 @@ struct MailLetterPhoto: View {
     private func showFullScreen(_ image: UIImage) {
         let mediaAssetID = mediaAssetID
         let description = String(localized: .mailReaderPhoto)
-        let item = if let provider = attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared {
+        let item = if let provider = attachmentImageProvider ?? MemoryMediaImageService.shared {
             PaeoniaImageViewerItem(id: mediaAssetID, loadingPreview: image, accessibilityText: description) {
                 guard let data = await provider.imageData(for: mediaAssetID, context: context) else { return nil }
                 return await MemoryImageDecoding.downsample(
@@ -87,7 +87,7 @@ struct MailLetterPhoto: View {
         load = .loading
         let generation = MemoryImageDecoding.generation
         var decoded: UIImage?
-        let provider = attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared
+        let provider = attachmentImageProvider ?? MemoryMediaImageService.shared
         if let data = await provider?.imageData(for: mediaAssetID, context: context) {
             decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: MailLetterPhotoCache.maxPixelSize)
         }

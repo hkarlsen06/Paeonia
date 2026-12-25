@@ -91,7 +91,7 @@ struct ThreadChatCallRow: View {
             ForEach(Array(shown.enumerated()), id: \.element) { index, assetID in
                 MemoryMediaImageView(
                     media: .photo(assetID), context: .init(.memory),
-                    provider: attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared,
+                    provider: attachmentImageProvider ?? MemoryMediaImageService.shared,
                     height: Self.thumbnailSize,
                     cornerRadius: PaeoniaRadius.radius12,
                     allowsViewing: false

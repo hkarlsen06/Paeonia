@@ -76,7 +76,7 @@ final class MemoriesViewModel {
         operationProvider: (any SyncClientOperationProviding)? = nil,
         attachesMedia: Bool = true,
         mediaImageCache: (any MemoryMediaImageCacheWriting)? = MemoryMediaImageDiskCache(),
-        imageProvider: (any MemoryMediaImageProviding)? = MemoryMediaImageProviderFactory.shared,
+        imageProvider: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared,
         photoSaver: any PhotoLibrarySaving = PhotoLibrarySaver(),
         draftStore: (any MemoryDraftStoring)? = nil
     ) {

@@ -105,7 +105,7 @@ struct GamesDependencies {
             boardGamesCache: FileBoardGamesCache.shared,
             makeBoardGameLive: { GameLiveRoom.make($0, coupleID: $1) },
             markPrompt: .standard,
-            memoryPhotos: MemoryMediaImageProviderFactory.shared
+            memoryPhotos: MemoryMediaImageService.shared
         )
     }
 }

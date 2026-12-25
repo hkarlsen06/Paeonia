@@ -351,7 +351,7 @@ extension LiveLocalPrivateContentPurger {
         var urls = [
             FileDailyChallengeSnapshotCache.defaultDirectoryURL(),
             DailyAnswerMediaImageService.defaultDirectoryURL(),
-            MemoryMediaImageService.defaultDirectoryURL(),
+            MemoryMediaImageDiskCache.defaultDirectoryURL(),
             VideoFileCache.defaultDirectoryURL(),
         ]
         // Videos and GIFs not sent yet are the person's own. A temporary access hide keeps them, so

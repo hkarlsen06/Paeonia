@@ -1,11 +1,8 @@
 import Foundation
 
-/// One day's worth of memories in the timeline, newest day first. The `dayStartUTC`
-/// is midnight of `localDate` in UTC so the header reads the couple-local day exactly,
-/// regardless of where the viewer currently is (same convention as Daily history).
+/// One couple-local day's worth of memories in the timeline, newest day first.
 nonisolated struct MemoryTimelineDay: Identifiable, Equatable, Sendable {
     let localDate: String
-    let dayStartUTC: Date
     let memories: [MemoryRecord]
 
     var id: String { localDate }
@@ -36,9 +33,6 @@ nonisolated enum MemoryTimeline {
             .map { localDate, dayRecords in
                 MemoryTimelineDay(
                     localDate: localDate,
-                    dayStartUTC: parseLocalDate(localDate)
-                        ?? dayRecords.first?.snapshot.createdAt
-                        ?? .distantPast,
                     memories: dayRecords.sorted(by: isOrderedBefore)
                 )
             }
@@ -62,7 +56,7 @@ nonisolated enum MemoryTimeline {
             } else {
                 buckets.append(MonthBucket(
                     id: monthID,
-                    monthStartUTC: parseLocalDate("\(monthID)-01") ?? day.dayStartUTC,
+                    monthStartUTC: parseLocalDate("\(monthID)-01") ?? .distantPast,
                     memories: day.memories
                 ))
             }

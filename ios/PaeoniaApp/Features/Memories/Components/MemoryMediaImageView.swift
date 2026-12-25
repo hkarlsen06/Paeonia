@@ -1,13 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Shared provider for memory photos, created once. Nil when the Convex client
-/// can't be configured (previews/tests), in which case photos show a quiet
-/// placeholder instead of loading.
-nonisolated enum MemoryMediaImageProviderFactory {
-    static let shared: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared
-}
-
 extension PaeoniaImageViewerItem {
     /// A full-screen page that loads the full-resolution photo itself. `loadingPreview` is only a
     /// thumbnail, which looks soft when zoomed.
@@ -71,7 +64,7 @@ struct MemoryMediaImageView: View {
         motionAssetID: UUID? = nil,
         isShown: Bool = true,
         accessibilityText: String? = nil,
-        provider: (any MemoryMediaImageProviding)? = MemoryMediaImageProviderFactory.shared,
+        provider: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared,
         height: CGFloat = 240,
         cornerRadius: CGFloat = PaeoniaRadius.radius16,
         letterboxes: Bool = false,

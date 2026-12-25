@@ -37,7 +37,7 @@ struct MemoryDetailView: View {
         memoryID: UUID,
         currentUserID: UUID?,
         viewModel: MemoriesViewModel,
-        mediaImageProvider: (any MemoryMediaImageProviding)? = MemoryMediaImageProviderFactory.shared
+        mediaImageProvider: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared
     ) {
         self.memoryID = memoryID
         self.currentUserID = currentUserID

@@ -81,7 +81,7 @@ final class MemoryPinTileView: UIView {
         imageView.image = nil
         let generation = MemoryImageDecoding.generation
         loadTask = Task { [weak self] in
-            guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(
+            guard let data = await MemoryMediaImageService.shared?.imageData(
                 for: photoAssetID, context: context
             ),
                   let image = await MemoryImageDecoding.downsample(data, maxPixelSize: size)
