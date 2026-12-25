@@ -251,9 +251,6 @@ private struct LaunchedRoot {
 
     init(usesClerk: Bool) {
         if usesClerk {
-            // One-flag preference migration stays synchronous before any private preference read;
-            // filesystem sweeps run off the main thread so `PaeoniaApp.init` does not block UIKit.
-            try? AppPrivatePreferences.migrate(in: .standard)
             Task.detached(priority: .utility) {
                 AppStoragePrivacy.prepareBackgroundWork()
                 WidgetPrivacyMigration.removeWidgetPhotos()

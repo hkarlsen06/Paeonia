@@ -16,11 +16,6 @@ nonisolated enum AppStoragePrivacy {
         WaitingLetterStore.folder, "WidgetDrawingDrafts",
     ]
 
-    static func prepare() {
-        try? AppPrivatePreferences.migrate(in: .standard)
-        prepareBackgroundWork()
-    }
-
     /// Filesystem sweeps safe to run off the main thread during launch so `PaeoniaApp.init`
     /// never blocks UIKit initialization with 28+ directory stats.
     static func prepareBackgroundWork() {

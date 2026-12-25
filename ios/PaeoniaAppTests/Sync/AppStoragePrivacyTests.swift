@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct AppStoragePrivacyTests {
-    @Test func migratedPreferenceValuesAreSealedAndBoundToTheirOwner() throws {
+    @Test func preferenceValuesAreSealedAndBoundToTheirOwner() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -16,13 +16,10 @@ struct AppStoragePrivacyTests {
         let memory = "paeonia.memories.draft.v2.\(owner.uuidString)"
         let code = "paeonia.pairing.pendingJoinInviteCode"
         let marker = "private-preferences-\(UUID().uuidString)"
-        defaults.set([question.uuidString: marker], forKey: first)
-        defaults.set(Data(marker.utf8), forKey: memory)
-        defaults.set(marker, forKey: code)
-        defaults.set("unchanged-setting", forKey: "unrelated")
-        try AppPrivatePreferences.migrate(in: defaults)
+        try defaults.setPrivateData(JSONEncoder().encode([question.uuidString: marker]), forKey: first)
+        try defaults.setPrivateData(Data(marker.utf8), forKey: memory)
+        try defaults.setPrivateData(Data(marker.utf8), forKey: code)
         #expect(!String(describing: defaults.persistentDomain(forName: suite)).contains(marker))
-        #expect(defaults.string(forKey: "unrelated") == "unchanged-setting")
         #expect(try defaults.privateData(forKey: memory) == Data(marker.utf8))
         #expect(defaults.privateString(forKey: code) == marker)
         let draft = UserDefaultsFirstDayAnswerDraftStore(defaults: defaults)
