@@ -2,40 +2,6 @@ import Foundation
 import QuartzCore
 import SwiftUI
 
-/// The haptics and sounds of the reveal, injected so tests can record them.
-struct GuessMySpotRevealHaptics {
-    /// A build-up pulse, a distance step or a point step.
-    var tick: @MainActor (CGFloat) -> Void
-    /// The real pin plants on the map.
-    var landed: @MainActor () -> Void
-    var spotOn: @MainActor () -> Void
-    var close: @MainActor () -> Void
-    var far: @MainActor () -> Void
-
-    static let live = Self(
-        tick: { intensity in
-            PaeoniaHaptics.streakTick(intensity: intensity)
-            GameSound.tick.play(intensity: intensity + 0.1)
-        },
-        landed: {
-            PaeoniaHaptics.answerRevealed()
-            GameSound.chime.play()
-        },
-        spotOn: {
-            PaeoniaHaptics.streakCelebrated()
-            GameSound.win.play()
-        },
-        close: {
-            PaeoniaHaptics.streakContinued()
-            GameSound.bonus.play()
-        },
-        far: {
-            PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.soft.play()
-        }
-    )
-}
-
 /// Runs the reveal of a round and owns every value the view draws from it. The
 /// view calls `begin` once. The beats then play on a schedule, or the settled
 /// state shows at once (Reduce Motion or a tap).
@@ -94,7 +60,7 @@ final class GuessMySpotRevealTimeline {
     private(set) var isSettled = false
 
     @ObservationIgnored let schedule: Schedule
-    @ObservationIgnored private let haptics: GuessMySpotRevealHaptics
+    @ObservationIgnored private let haptics: GameVerdictHaptics
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private(set) var plan: Plan?
@@ -103,7 +69,7 @@ final class GuessMySpotRevealTimeline {
 
     init(
         schedule: Schedule = .standard,
-        haptics: GuessMySpotRevealHaptics? = nil,
+        haptics: GameVerdictHaptics? = nil,
         now: @escaping () -> Date = { Date() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {

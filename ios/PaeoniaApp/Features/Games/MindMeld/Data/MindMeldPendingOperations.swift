@@ -101,13 +101,9 @@ private enum MindMeldRejection {
         of operation: PendingSyncOperationSnapshot,
         cache: any MindMeldCaching
     ) async -> Bool {
-        if GameServerRejection.isPermanent(error) { return true }
-        guard GameServerRejection.isUnexplained(error) else { return false }
-        let refusals = await cache.recordUnexplainedRefusal(
-            operationID: operation.operation.id,
-            ownerUserID: operation.ownerUserID
-        )
-        return refusals >= GameServerRejection.unexplainedRefusalLimit
+        await GameServerRejection.shouldDrop(error, of: operation) { operationID, ownerUserID in
+            await cache.recordUnexplainedRefusal(operationID: operationID, ownerUserID: ownerUserID)
+        }
     }
 
     /// The server answers `42501` for a round it does not have, as it does for a

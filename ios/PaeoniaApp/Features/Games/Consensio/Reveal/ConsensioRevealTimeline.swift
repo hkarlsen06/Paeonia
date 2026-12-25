@@ -1,40 +1,6 @@
 import Foundation
 import SwiftUI
 
-/// The haptics and sounds of the reveal, injected so tests can record them.
-struct ConsensioRevealHaptics {
-    /// A build-up pulse or a point counting up.
-    var tick: @MainActor (CGFloat) -> Void
-    /// The other marker plants in the line.
-    var landed: @MainActor () -> Void
-    var spotOn: @MainActor () -> Void
-    var close: @MainActor () -> Void
-    var far: @MainActor () -> Void
-
-    static let live = Self(
-        tick: { intensity in
-            PaeoniaHaptics.streakTick(intensity: intensity)
-            GameSound.tick.play(intensity: intensity + 0.1)
-        },
-        landed: {
-            PaeoniaHaptics.answerRevealed()
-            GameSound.chime.play()
-        },
-        spotOn: {
-            PaeoniaHaptics.streakCelebrated()
-            GameSound.win.play()
-        },
-        close: {
-            PaeoniaHaptics.streakContinued()
-            GameSound.bonus.play()
-        },
-        far: {
-            PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.soft.play()
-        }
-    )
-}
-
 /// Runs the reveal of a round and owns every value the view draws from it. The
 /// view calls `begin` once. The beats then play on a schedule, or the settled
 /// state shows at once (Reduce Motion or a tap).
@@ -65,7 +31,7 @@ final class ConsensioRevealTimeline {
     private(set) var isSettled = false
 
     @ObservationIgnored private let schedule: Schedule
-    @ObservationIgnored private let haptics: ConsensioRevealHaptics
+    @ObservationIgnored private let haptics: GameVerdictHaptics
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var plan: Plan?
@@ -74,7 +40,7 @@ final class ConsensioRevealTimeline {
 
     init(
         schedule: Schedule = .standard,
-        haptics: ConsensioRevealHaptics? = nil,
+        haptics: GameVerdictHaptics? = nil,
         now: @escaping () -> Date = { Date() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
