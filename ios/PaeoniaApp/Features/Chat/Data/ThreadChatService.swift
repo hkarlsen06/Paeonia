@@ -20,6 +20,11 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
         subjectID: UUID,
         threadID: UUID
     ) async throws -> [ThreadChatMessage]
+    /// Reads the newest page and merges it into the cache. Older cached messages stay as they were.
+    @discardableResult
+    func refreshNewestMessages(
+        ownerUserID: UUID, subjectID: UUID, threadID: UUID
+    ) async throws -> (page: ThreadChatMessagePage, purgeGeneration: Int)
     /// Loads the page of messages before the oldest one this phone has, and keeps it.
     /// Returns whether older messages remain.
     func loadOlderMessages(ownerUserID: UUID, subjectID: UUID, threadID: UUID) async throws -> Bool
@@ -45,6 +50,13 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     /// Records that the user has seen the partner's answer, and tells the cards to
     /// update when that is new.
     func markPartnerAnswerSeen(ownerUserID: UUID, instanceID: UUID) async
+    /// The daily question whose exchange the user hid on Us, on this phone.
+    func hiddenExchange(ownerUserID: UUID) async -> UUID?
+    /// Hides a daily question's exchange on Us. Nothing is sent.
+    func hideExchange(ownerUserID: UUID, instanceID: UUID) async
+    /// The daily question under which Us said that the words can be hidden, on this phone.
+    func hidingTipExchange(ownerUserID: UUID) async -> UUID?
+    func saveHidingTip(ownerUserID: UUID, instanceID: UUID) async
     /// The messages still sending in one couple's chat about a question. A message queued in an
     /// earlier relationship never shows in a later one.
     func pendingMessages(ownerUserID: UUID, coupleID: UUID, subjectID: UUID) async -> [ThreadChatMessage]
@@ -201,6 +213,13 @@ extension ThreadChatServicing {
     func markThreadRead(ownerUserID _: UUID, threadID _: UUID, through _: ThreadChatMessageCursor) {}
     func seenPartnerAnswers(ownerUserID _: UUID) -> Set<UUID> { [] }
     func markPartnerAnswerSeen(ownerUserID _: UUID, instanceID _: UUID) {}
+    func refreshNewestMessages(
+        ownerUserID _: UUID, subjectID _: UUID, threadID _: UUID
+    ) throws -> (page: ThreadChatMessagePage, purgeGeneration: Int) { throw ThreadChatServiceError.unavailable }
+    func hiddenExchange(ownerUserID _: UUID) -> UUID? { nil }
+    func hideExchange(ownerUserID _: UUID, instanceID _: UUID) {}
+    func hidingTipExchange(ownerUserID _: UUID) -> UUID? { nil }
+    func saveHidingTip(ownerUserID _: UUID, instanceID _: UUID) {}
 
     /// Services without a live connection (previews, scenarios) have nothing to follow.
     nonisolated func liveMessageUpdates(
@@ -463,6 +482,21 @@ actor ThreadChatService: ThreadChatServicing {
         LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
     }
 
+    func hiddenExchange(ownerUserID: UUID) async -> UUID? {
+        await cache.hiddenExchange(ownerUserID: ownerUserID)
+    }
+
+    func hideExchange(ownerUserID: UUID, instanceID: UUID) async {
+        await cache.hideExchange(ownerUserID: ownerUserID, instanceID: instanceID)
+    }
+
+    func hidingTipExchange(ownerUserID: UUID) async -> UUID? {
+        await cache.hidingTipExchange(ownerUserID: ownerUserID)
+    }
+
+    func saveHidingTip(ownerUserID: UUID, instanceID: UUID) async {
+        await cache.saveHidingTip(ownerUserID: ownerUserID, instanceID: instanceID)
+    }
 }
 
 /// The server refused an edit because the message is older than five minutes.

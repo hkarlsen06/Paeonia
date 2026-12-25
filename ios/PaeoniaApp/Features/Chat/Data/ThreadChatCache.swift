@@ -136,6 +136,12 @@ protocol ThreadChatCaching: Actor {
     /// Records that the user has seen the partner's answer. Returns whether it wrote.
     @discardableResult
     func markPartnerAnswerSeen(ownerUserID: UUID, instanceID: UUID) -> Bool
+    /// The daily question whose exchange the user hid on Us. Only kept on this phone.
+    func hiddenExchange(ownerUserID: UUID) -> UUID?
+    func hideExchange(ownerUserID: UUID, instanceID: UUID)
+    /// The daily question under which Us said that the words can be hidden. Nil until it has.
+    func hidingTipExchange(ownerUserID: UUID) -> UUID?
+    func saveHidingTip(ownerUserID: UUID, instanceID: UUID)
 }
 
 extension ThreadChatCaching {
@@ -202,6 +208,10 @@ extension ThreadChatCaching {
     func seenPartnerAnswers(ownerUserID _: UUID) -> Set<UUID> { [] }
     @discardableResult
     func markPartnerAnswerSeen(ownerUserID _: UUID, instanceID _: UUID) -> Bool { false }
+    func hiddenExchange(ownerUserID _: UUID) -> UUID? { nil }
+    func hideExchange(ownerUserID _: UUID, instanceID _: UUID) {}
+    func hidingTipExchange(ownerUserID _: UUID) -> UUID? { nil }
+    func saveHidingTip(ownerUserID _: UUID, instanceID _: UUID) {}
 }
 
 /// Keeps the chat on disk, one file per user for the summaries and marks, and one file per
@@ -413,6 +423,22 @@ actor FileThreadChatCache: ThreadChatCaching {
             $0.seenPartnerAnswerInstanceIDs.append(key)
             $0.trimSeenPartnerAnswers()
         }
+    }
+
+    func hiddenExchange(ownerUserID: UUID) -> UUID? {
+        core(ownerUserID).hiddenExchangeInstanceID.flatMap(UUID.init(uuidString:))
+    }
+
+    func hideExchange(ownerUserID: UUID, instanceID: UUID) {
+        updateCore(ownerUserID) { $0.hiddenExchangeInstanceID = instanceID.uuidString }
+    }
+
+    func hidingTipExchange(ownerUserID: UUID) -> UUID? {
+        core(ownerUserID).hidingTipInstanceID.flatMap(UUID.init(uuidString:))
+    }
+
+    func saveHidingTip(ownerUserID: UUID, instanceID: UUID) {
+        updateCore(ownerUserID) { $0.hidingTipInstanceID = instanceID.uuidString }
     }
 
     func clearAll() {

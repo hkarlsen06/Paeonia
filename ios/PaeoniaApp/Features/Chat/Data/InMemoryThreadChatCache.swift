@@ -13,6 +13,13 @@
         private var fetchOrder = ThreadChatFetchOrder()
         private var storedReadMarks: [UUID: [UUID: ThreadChatMessageCursor]] = [:]
         private var seenAnswers: [UUID: Set<UUID>] = [:]
+        private var hiddenExchanges: [UUID: UUID]
+        private var hidingTips: [UUID: UUID]
+
+        init(hiddenExchanges: [UUID: UUID] = [:], hidingTips: [UUID: UUID] = [:]) {
+            self.hiddenExchanges = hiddenExchanges
+            self.hidingTips = hidingTips
+        }
 
         func readMarks(ownerUserID: UUID) -> [UUID: ThreadChatMessageCursor] {
             storedReadMarks[ownerUserID] ?? [:]
@@ -29,6 +36,14 @@
         func markPartnerAnswerSeen(ownerUserID: UUID, instanceID: UUID) -> Bool {
             seenAnswers[ownerUserID, default: []].insert(instanceID).inserted
         }
+
+        func hiddenExchange(ownerUserID: UUID) -> UUID? { hiddenExchanges[ownerUserID] }
+
+        func hideExchange(ownerUserID: UUID, instanceID: UUID) { hiddenExchanges[ownerUserID] = instanceID }
+
+        func hidingTipExchange(ownerUserID: UUID) -> UUID? { hidingTips[ownerUserID] }
+
+        func saveHidingTip(ownerUserID: UUID, instanceID: UUID) { hidingTips[ownerUserID] = instanceID }
 
         func updateMediaAlternative(
             _ edit: MediaAlternativeEdit, ownerUserID: UUID, unlessPurgedSince generation: Int
@@ -220,6 +235,8 @@
         func clearAll() {
             storedReadMarks = [:]
             seenAnswers = [:]
+            hiddenExchanges = [:]
+            hidingTips = [:]
             generation += 1
             fetchOrder.purge()
             storedSummaries = [:]

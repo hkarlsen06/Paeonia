@@ -16,6 +16,12 @@ nonisolated struct ThreadChatCoreDocument: Codable, Equatable {
     var summaryCursor: ThreadSummaryCursor?
     var readThroughByThreadID: [String: ThreadChatMessageCursor] = [:]
     var seenPartnerAnswerInstanceIDs: [String] = []
+    /// The daily question whose exchange the person hid on Us. Only the newest matters, since a
+    /// new question shows as usual. Nil in files from before it was kept.
+    var hiddenExchangeInstanceID: String?
+    /// The daily question under which Us told the person that they can hide the words. It says so on
+    /// one day only.
+    var hidingTipInstanceID: String?
 
     /// Applies one page of changed chats. A page of another couple than the kept cursor's starts over.
     /// The cursor only moves forward, since the live feed reads a little before it again.
