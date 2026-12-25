@@ -15,6 +15,7 @@ nonisolated enum PhotoLocation {
     }
 
     /// EXIF stores both values as positive numbers with N/S and E/W letters beside them.
+    /// Some apps write a negative number as well as the letter.
     static func coordinate(fromGPS gps: [CFString: Any]) -> CLLocationCoordinate2D? {
         guard let latitude = (gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
               let longitude = (gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue
@@ -22,8 +23,8 @@ nonisolated enum PhotoLocation {
         let isSouth = (gps[kCGImagePropertyGPSLatitudeRef] as? String)?.uppercased() == "S"
         let isWest = (gps[kCGImagePropertyGPSLongitudeRef] as? String)?.uppercased() == "W"
         let coordinate = CLLocationCoordinate2D(
-            latitude: isSouth ? -latitude : latitude,
-            longitude: isWest ? -longitude : longitude
+            latitude: isSouth ? -abs(latitude) : latitude,
+            longitude: isWest ? -abs(longitude) : longitude
         )
         // Some apps write 0, 0 when they have no fix.
         guard CLLocationCoordinate2DIsValid(coordinate), latitude != 0 || longitude != 0 else { return nil }

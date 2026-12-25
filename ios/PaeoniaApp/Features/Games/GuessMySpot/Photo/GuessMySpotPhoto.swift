@@ -44,22 +44,10 @@ nonisolated enum GuessMySpotPhotoReader {
 
     // MARK: Reading
 
-    static func spot(in properties: [CFString: Any]) -> GuessMySpotCoordinate? {
-        guard let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any],
-              let latitude = number(gps[kCGImagePropertyGPSLatitude]),
-              let longitude = number(gps[kCGImagePropertyGPSLongitude])
-        else { return nil }
-        let south = (gps[kCGImagePropertyGPSLatitudeRef] as? String)?.uppercased() == "S"
-        let west = (gps[kCGImagePropertyGPSLongitudeRef] as? String)?.uppercased() == "W"
-        let coordinate = GuessMySpotCoordinate(
-            latitude: south ? -abs(latitude) : latitude,
-            longitude: west ? -abs(longitude) : longitude
-        )
-        // Broken cameras write exactly 0, 0 when they have no fix.
-        guard GuessMySpotRules.isValid(coordinate), coordinate.latitude != 0 || coordinate.longitude != 0 else {
-            return nil
-        }
-        return coordinate
+    private static func spot(in properties: [CFString: Any]) -> GuessMySpotCoordinate? {
+        (properties[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+            .flatMap(PhotoLocation.coordinate(fromGPS:))
+            .map(GuessMySpotCoordinate.init)
     }
 
     /// The EXIF original date (`yyyy:MM:dd HH:mm:ss`) as `YYYY-MM-DD`, else the digitized
@@ -77,9 +65,5 @@ nonisolated enum GuessMySpotPhotoReader {
               date <= Date().addingTimeInterval(24 * 3_600)
         else { return nil }
         return day
-    }
-
-    private static func number(_ value: Any?) -> Double? {
-        (value as? NSNumber)?.doubleValue ?? (value as? Double)
     }
 }
