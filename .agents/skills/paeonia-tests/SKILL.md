@@ -9,7 +9,7 @@ Most of the test weight sits on integration and end-to-end tests. Unit tests are
 
 - Do not add tests unless the developer asks for them or a rule in the list below requires one. A behavior change alone does not need a new test.
 - These changes need a test in the same change:
-  - A new cross-screen journey in an interactive local flow gets one UI test.
+  - A new journey that must never break gets a UI test, within the budget below.
   - A bug fix in the pure logic below gets a test.
   - A new rule in the pure logic below gets a case in that logic's existing tests.
 - Pure logic that keeps unit tests:
@@ -25,7 +25,11 @@ Most of the test weight sits on integration and end-to-end tests. Unit tests are
 
 ## Where a test goes
 
-Write it at the highest layer that can catch the bug. Prefer a UI test when the bug would show on screen, and an integration test when it would show in what is stored or sent.
+Write it at the highest layer that can catch the bug, within the UI test budget. An integration test covers what is stored or sent.
+
+**UI test budget: 10 to 15 long journeys for the whole app.** Each one launches the app once and walks through several screens, because launches and waits are what make UI tests slow. They cover what must never break: signing in, pairing, sending a message, buying, and the like. Extend a journey that already passes through the screen before you add one. A bug on any other screen is fixed and checked in the running app, without a new test.
+
+Run only the UI test classes that walk through the screens you changed. The full UI suite runs once before each App Store release, on a quiet Mac.
 
 - A UI test in `ios/PaeoniaAppUITests/` drives a real journey through the production root in an interactive local flow (`docs/ios/developer-scenarios.md`). Find controls by accessibility identifier, never by copy, so the test passes in any language, and add an identifier when the control has none. `AccountJourneyUITests` shows the pattern.
 - An integration test runs real components with a fake only at the network or OS boundary, such as an iOS test in `ios/PaeoniaAppTests/` that wires a real view model, repository and local store.
