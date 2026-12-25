@@ -17,6 +17,8 @@ struct ThreadChatContext: Equatable {
         var chatVisibilityChanged: (@MainActor (ThreadChatSubject, Bool) -> Void)?
         var preservesGamePresentation: @MainActor (GameKind) -> Bool = { _ in false }
         var onReportedAndLeft: () -> Void = {}
+        /// Turns location sharing on, from the partner's ask for it.
+        var shareLocation: (@MainActor () async -> Void)?
     }
 
     var coupleID: UUID?

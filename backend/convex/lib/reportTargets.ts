@@ -236,11 +236,12 @@ export async function resolveContentReportTarget(
     case "thread_message": {
       const message = await getByUuid(ctx, "thread_messages", targetId);
       if (!message || message.deleted_at !== undefined || message.moderation_status !== "visible") return null;
-      if (message.call !== undefined || message.talk !== undefined) {
-        // Only someone in the relationship learns that an id names a call or an ask to talk.
+      if (message.call !== undefined || message.talk !== undefined || message.location_ask !== undefined) {
+        // Only someone in the relationship learns that an id names a call or an ask.
         if (!(await canReportRelationshipContent(ctx, message.couple_id, reporterUserId))) return null;
         // A call's row in the chat holds nothing anyone wrote.
-        return fail("23514", message.call !== undefined ? "calls cannot be reported" : "asks to talk cannot be reported");
+        return fail("23514", message.call !== undefined ? "calls cannot be reported"
+          : message.talk !== undefined ? "asks to talk cannot be reported" : "asks for location cannot be reported");
       }
       const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
       if (!thread || thread.deleted_at !== undefined || thread.moderation_status !== "visible") return null;

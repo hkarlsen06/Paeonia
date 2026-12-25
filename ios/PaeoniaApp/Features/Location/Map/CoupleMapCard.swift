@@ -26,6 +26,9 @@ struct CoupleMapCard: View {
     var onPauseSharing: ((Date) -> Void)?
     /// Sends and receives hearts. Nil leaves the card without them (previews).
     var hearts: HeartsViewModel?
+    /// "Ask for location" while the partner has sharing off.
+    var locationAsk: LocationAskModel.Offer?
+    var onAskForLocation: () -> Void = {}
 
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -214,11 +217,7 @@ struct CoupleMapCard: View {
                 systemImage: "map"
             )
         case .disabled, .notSharing, .visible, .viewerPaused:
-            MapEmptyState(
-                title: .homeMapPartnerUnknownTitle(partnerName),
-                message: .homeMapPartnerUnknownMessage(partnerName),
-                systemImage: "location.slash.fill"
-            )
+            partnerNotSharingState
         }
     }
 
@@ -294,6 +293,24 @@ extension CoupleMapCard {
         if let onPauseSharing {
             LocationPauseMenu(onChoose: onPauseSharing)
         }
+    }
+
+    private var partnerNotSharingState: MapEmptyState {
+        var content = MapEmptyState(
+            title: .homeMapPartnerUnknownTitle(partnerName),
+            message: locationAsk == .asked
+                ? .homeMapAskLocationAsked(partnerName)
+                : .homeMapPartnerUnknownMessage(partnerName),
+            systemImage: "location.slash.fill"
+        )
+        if locationAsk == .ask || locationAsk == .sending {
+            content.actionTitle = .homeMapAskLocationButton
+            content.actionSystemImage = "location.fill"
+            content.action = onAskForLocation
+            content.actionIsBusy = locationAsk == .sending
+            content.busyValue = nil
+        }
+        return content
     }
 
     /// Your own pause. The action ends it, through the same handler as "Share location".

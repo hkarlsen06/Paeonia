@@ -73,6 +73,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   // The partner answered the recipient's ask with a time (talk.ts). `talk_answer` is "in_10_min" or
   // "tonight", and `planned_for` is the time they talk.
   talk_answered: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id", "talk_answer", "planned_for"],
+  // The partner asked for the recipient's location (locationAsk.ts). The alert ends at `expires_at`.
+  location_asked: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id", "expires_at"],
   // A planned call's time (callPlans.ts). `actor_user_id` is the partner to call, and `at_time` is
   // true for a reminder at the time itself, false for one 10 minutes before.
   call_plan_reminder: ["type", "couple_id", "actor_user_id", "route", "deeplink", "plan_id", "occurs_at", "at_time", "expires_at"],
@@ -262,6 +264,7 @@ export function preferenceAllows(
     case "missed_call":
     case "talk_asked":
     case "talk_answered":
+    case "location_asked":
       return preference.messages_enabled;
     case "game_turn_ready":
     case "game_result":

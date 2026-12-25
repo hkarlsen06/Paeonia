@@ -83,6 +83,15 @@ const talkRecord = v.object({
   deliver_at: optTs,
 });
 
+// An ask for the partner's location that someone left in the couple chat (`locationAsk.ts`). It stays
+// `asked` until the partner turns sharing on or `LOCATION_ASK_MS` passes. `declined_at` is the partner's
+// "Not now". Never send it to the asker, whose ask runs out the same as one nobody saw.
+const locationAskRecord = v.object({
+  state: literals("asked", "accepted", "expired"),
+  expires_at: ts,
+  declined_at: optTs,
+});
+
 // Nothing clears `moderated_by` or `moderation_report_id` when the user or report it names goes, so
 // a report id can name a report that `pruneClosedReports` in `retention.ts` has deleted.
 const moderation = {
@@ -2020,6 +2029,8 @@ export default defineSchema({
     // Set on an ask to talk (`talk.ts`). Like a call's row it has no body and cannot be edited,
     // replied to, reacted to or reported.
     talk: v.optional(talkRecord),
+    // Set on an ask for location (`locationAsk.ts`), a row like an ask to talk's.
+    location_ask: v.optional(locationAskRecord),
     // A view-once photo or video (`lib/viewOnce.ts`). `view_once` is absent on a normal message and
     // on one that was kept. `view_once_expires_at` is set only while it is unopened.
     view_once: v.optional(literals("unopened", "opened", "expired")),
@@ -2045,7 +2056,8 @@ export default defineSchema({
       "deleted_at",
       "created_at",
     ])
-    .index("by_couple_id_talk_state", ["couple_id", "talk.state"]),
+    .index("by_couple_id_talk_state", ["couple_id", "talk.state"])
+    .index("by_couple_id_location_ask_expires_at", ["couple_id", "location_ask.expires_at"]),
 
   // FK: user_id -> users cascade. push_token_hash is unique while disabled_at is null.
   user_devices: defineTable({
@@ -2060,6 +2072,8 @@ export default defineSchema({
     app_version: optString,
     // The app on this device shows `open_when` letters. Missing from every app before 1.0.2.
     takes_open_when: v.optional(v.boolean()),
+    // The app on this device shows an ask for location in the chat. Missing from every app before 1.0.3.
+    takes_location_asks: v.optional(v.boolean()),
     // The PushKit token that rings this phone for a call (`push:send_call_ring`).
     voip_push_token: optString,
     last_seen_at: ts,

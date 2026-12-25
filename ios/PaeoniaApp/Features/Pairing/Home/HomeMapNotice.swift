@@ -18,12 +18,29 @@ struct HomeMapNotice {
     enum Action {
         case promptCurrentLocation(() -> Void)
         case openSettings
+        case askPartner(() -> Void)
     }
 
     /// Nil while the map loads, so nothing flashes before it arrives.
     init?(state: CoupleMapState, partnerName: String, onPromptCurrentLocation: @escaping () -> Void) {
         self.init(matching: state, partnerName: partnerName, onPromptCurrentLocation: onPromptCurrentLocation)
         id = Self.id(for: state)
+    }
+
+    /// Adds "Ask for location" while the partner has sharing off, or says that it was asked.
+    func asking(_ offer: LocationAskModel.Offer?, partnerName: String, onAsk: @escaping () -> Void) -> Self {
+        guard let offer else { return self }
+        if offer == .asked {
+            var asked = Self(title: title, message: .homeMapAskLocationAsked(partnerName), systemImage: systemImage)
+            asked.id = id
+            return asked
+        }
+        var notice = self
+        notice.actionTitle = .homeMapAskLocationButton
+        notice.actionSystemImage = "location.fill"
+        notice.action = .askPartner(onAsk)
+        notice.actionIsBusy = offer == .sending
+        return notice
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -202,15 +219,22 @@ struct HomeMapNoticeView: View {
                 .background(.paeoniaAccentPrimary, in: Capsule())
             }
             .buttonStyle(.paeoniaPressableRow)
-            .accessibilityValue(notice.actionIsBusy ? Text(.homeMapLocatingTitle) : Text(verbatim: ""))
+            .accessibilityValue(busyValue(action))
             .padding(.top, PaeoniaSpacing.space8)
         }
+    }
+
+    private func busyValue(_ action: HomeMapNotice.Action) -> Text {
+        guard notice.actionIsBusy, case .promptCurrentLocation = action else { return Text(verbatim: "") }
+        return Text(.homeMapLocatingTitle)
     }
 
     private func perform(_ action: HomeMapNotice.Action) {
         switch action {
         case let .promptCurrentLocation(prompt):
             prompt()
+        case let .askPartner(ask):
+            ask()
         case .openSettings:
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 openURL(url)

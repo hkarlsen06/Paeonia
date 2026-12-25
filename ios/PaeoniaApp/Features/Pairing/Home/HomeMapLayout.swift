@@ -25,6 +25,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     let gameLeft: Bool
     /// The kind of notice the person said "Not now" to (`HomeMapNotice.id`).
     @Binding var dismissedNotice: String
+    /// "Ask for location" on the notice that the partner has sharing off.
+    let locationAsk: LocationAskModel.Offer?
+    let onAskForLocation: () -> Void
     @Binding var mapIsVisible: Bool
     /// The bar's row, which places what the map shows in the bar, if anything, between its buttons.
     @ViewBuilder let header: (AnyView?) -> Header
@@ -504,7 +507,9 @@ extension HomeMapLayout {
         if let notice = HomeMapNotice(
             state: mapState, partnerName: partnerName, onPromptCurrentLocation: onPromptCurrentLocation
         ), notice.id != dismissedNotice {
-            HomeMapNoticeView(notice: notice) {
+            HomeMapNoticeView(
+                notice: notice.asking(locationAsk, partnerName: partnerName, onAsk: onAskForLocation)
+            ) {
                 dismissedNotice = notice.id
             }
             .contentMargins(for: .container, edges: .horizontal)

@@ -99,6 +99,9 @@ struct PairedHomeView: View {
     /// The couple's planned calls, for `callPlanRow`.
     @State var callPlans = CallPlansModel()
     @Environment(\.callPlansGateway) private var callPlansGateway
+    @State private var locationAsk = LocationAskModel()
+    @Environment(\.locationAskGateway) private var locationAskGateway
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
 
     private static let alertTypesSeenOnHome: Set<String> = [
         "widget_updated", "streak_reminder", "streak_save", "story_posted", "date_reminder", "partner_joined",
@@ -135,6 +138,10 @@ struct PairedHomeView: View {
             }
         }
         .task { await callPlans.run(callPlansGateway) }
+        .task(id: LocationAskFollow(coupleID: coupleID, isNeeded: partnerIsNotSharing)) {
+            guard partnerIsNotSharing else { return }
+            await locationAsk.run(locationAskGateway, coupleID: coupleID)
+        }
         .task(id: mapTiles.tiles) {
             await mapTiles.watch()
         }
@@ -209,6 +216,20 @@ extension PairedHomeView {
         gameScroll = offset >= height || isOversized ? min(height, max(0, offset)) : 0
     }
 
+    private var partnerIsNotSharing: Bool { locationMapState == .partnerUnknown(.notSharing) }
+
+    var locationAskOffer: LocationAskModel.Offer? { partnerIsNotSharing ? locationAsk.offer : nil }
+
+    func askForLocation() {
+        Task {
+            do {
+                try await locationAsk.ask(locationAskGateway)
+            } catch {
+                bannerCenter?.showLocationAskFailure(error)
+            }
+        }
+    }
+
     private var mapHeaderContent: some View {
         let cards = cardLayout
         let lead = cards.popUps.lead
@@ -228,6 +249,8 @@ extension PairedHomeView {
             cardsColumnWidth: mapCardsColumnWidth,
             gameLeft: gameLeft,
             dismissedNotice: $dismissedMapNotice,
+            locationAsk: locationAskOffer,
+            onAskForLocation: askForLocation,
             mapIsVisible: $mapIsVisible
         ) { place in
             mapBarRow(place)
@@ -345,6 +368,7 @@ extension PairedHomeView {
             unreadChats: unreadChats,
             mapNotice: HomeMapNotice.id(for: locationMapState),
             dismissedMapNotice: dismissedMapNotice,
+            locationAsk: locationAskOffer,
             hasDeferredGift: deferredGift != nil,
             accessNotice: shownAccessNotice,
             streakSaveDeadline: shownStreakSaveDeadline,
@@ -364,6 +388,11 @@ extension PairedHomeView {
     }
 }
 
+private struct LocationAskFollow: Equatable {
+    let coupleID: UUID?
+    let isNeeded: Bool
+}
+
 private struct HomeReadingPosition {
     let usesMapHeader: Bool
     let popUps: [HomePopUpCard]
@@ -378,6 +407,7 @@ private struct HomeCardLayout: Equatable {
     let mapNotice: String
     /// "Not now" on the location notice closes it, and the cards move up into its place.
     let dismissedMapNotice: String
+    let locationAsk: LocationAskModel.Offer?
     let hasDeferredGift: Bool
     var accessNotice: AccessNotice?
     let streakSaveDeadline: Date?

@@ -217,7 +217,7 @@ private nonisolated extension ThreadChatSummary {
     /// The newest message, which the summary holds even before the chat was opened on this phone.
     var latestMessage: ThreadChatMessage? {
         guard lastMessageUnreadable != true, let lastMessageID, let lastMessageAt, let lastMessageSenderUserID,
-              lastMessageCall == nil, lastMessageTalk == nil
+              lastMessageCall == nil, lastMessageTalk == nil, lastMessageLocationAsk == nil
         else { return nil }
         return ThreadChatMessage(
             id: lastMessageID,

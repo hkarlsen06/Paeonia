@@ -27,6 +27,7 @@ nonisolated struct ConversationThreadRow: Decodable {
     let privateTopic: Bool?
     let lastMessageCall: ThreadChatCall?
     let lastMessageTalk: ThreadChatTalk?
+    let lastMessageLocationAsk: ThreadChatLocationAsk?
     let hasUnread: Bool
     /// False for a question's chat while no day of the question has both answers shown.
     let available: Bool
@@ -60,6 +61,7 @@ nonisolated struct ConversationThreadRow: Decodable {
             isPrivateTopic: privateTopic,
             lastMessageCall: previewIsVisible ? lastMessageCall : nil,
             lastMessageTalk: previewIsVisible ? lastMessageTalk : nil,
+            lastMessageLocationAsk: previewIsVisible ? lastMessageLocationAsk : nil,
             hasUnread: hasUnread,
             lastMessageUnreadable: previewIsVisible ? lastMessageUnreadable : nil
         )
@@ -91,6 +93,7 @@ nonisolated struct ConversationThreadRow: Decodable {
         case privateTopic = "private_topic"
         case lastMessageCall = "last_message_call"
         case lastMessageTalk = "last_message_talk"
+        case lastMessageLocationAsk = "last_message_location_ask"
         case hasUnread = "has_unread"
         case available
     }
@@ -221,6 +224,8 @@ nonisolated struct ThreadMessageRow: Decodable {
     var call: ThreadChatCall?
     /// Set on an ask to talk in "Just us".
     var talk: ThreadChatTalk?
+    /// Set on an ask for location in "Just us".
+    var locationAsk: ThreadChatLocationAsk?
     /// `"unopened"`, `"opened"` or `"expired"` on a photo or video sent to view once. An
     /// opened or expired one comes with no media.
     var viewOnce: ThreadChatViewOnce?
@@ -279,7 +284,8 @@ nonisolated struct ThreadMessageRow: Decodable {
             attachment.mediaContext = .init(.chat, parentID: messageID, authorID: senderUserID)
             return attachment
         }
-        guard body != nil || voice != nil || !attachments.isEmpty || call != nil || talk != nil || viewOnce != nil
+        guard body != nil || voice != nil || !attachments.isEmpty || call != nil || talk != nil
+            || locationAsk != nil || viewOnce != nil
         else { return nil }
         return ThreadChatMessage(
             id: messageID,
@@ -299,6 +305,7 @@ nonisolated struct ThreadMessageRow: Decodable {
             reactions: reactions,
             call: call,
             talk: talk,
+            locationAsk: locationAsk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
             screenshotAt: screenshotAt
@@ -347,6 +354,7 @@ nonisolated struct ThreadMessageRow: Decodable {
         case reactions
         case call
         case talk
+        case locationAsk = "location_ask"
         case viewOnce = "view_once"
         case savedByUserID = "saved_by_user_id"
         case screenshotAt = "screenshot_at"

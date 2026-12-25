@@ -96,7 +96,7 @@ nonisolated extension LocalContentSearch {
 
     /// A message someone wrote that is on the server and still shown.
     private static func isSearchable(_ message: ThreadChatMessage) -> Bool {
-        message.delivery == .sent && !message.isDeleted && !message.isCallOrTalk && message.viewOnce == nil
+        message.delivery == .sent && !message.isDeleted && !message.isServerRow && message.viewOnce == nil
             && message.unreadable != true && !message.body.isEmpty
     }
 }

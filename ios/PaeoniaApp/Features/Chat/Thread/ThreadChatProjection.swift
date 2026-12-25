@@ -77,7 +77,7 @@ enum ThreadChatGrouping {
     static func shouldGroup(_ lhs: ThreadChatMessage, _ rhs: ThreadChatMessage) -> Bool {
         guard lhs.senderUserID == rhs.senderUserID else { return false }
         guard !lhs.hasMedia, !rhs.hasMedia, lhs.replyTo == nil, rhs.replyTo == nil,
-              !lhs.isDeleted, !rhs.isDeleted, !lhs.isCallOrTalk, !rhs.isCallOrTalk else {
+              !lhs.isDeleted, !rhs.isDeleted, !lhs.isServerRow, !rhs.isServerRow else {
             return false
         }
         let gap = rhs.createdAt.timeIntervalSince(lhs.createdAt)
@@ -241,7 +241,7 @@ struct ThreadChatProjection {
     /// A message keeps its row id when the server confirms it.
     static func rowID(for message: ThreadChatMessage) -> String {
         let id = (message.clientOperationID ?? message.id).uuidString
-        if message.isCallOrTalk { return callRowPrefix + id }
+        if message.isServerRow { return callRowPrefix + id }
         if message.isDeleted { return deletedRowPrefix + id }
         return switch message.viewOnce {
         case .unopened: unopenedViewOnceRowPrefix + id
@@ -425,6 +425,7 @@ extension ThreadChatProjection {
         let screenshotAt: Date?
         let call: ThreadChatCall?
         let talk: ThreadChatTalk?
+        let locationAsk: ThreadChatLocationAsk?
         let groupContext: ThreadChatGroupContext
         let status: ThreadChatMessageStatus?
         let quotedPreview: ThreadChatReplyPreview?
@@ -451,6 +452,7 @@ extension ThreadChatProjection {
             screenshotAt = message.screenshotAt
             call = message.call
             talk = message.talk
+            locationAsk = message.locationAsk
             self.groupContext = groupContext
             self.status = status
             self.quotedPreview = quotedPreview

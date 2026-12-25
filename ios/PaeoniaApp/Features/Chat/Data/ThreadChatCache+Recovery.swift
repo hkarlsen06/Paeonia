@@ -131,7 +131,7 @@ nonisolated extension ThreadChatMessage {
     /// A late encrypted result can arrive after the operation left the queue. It retains
     /// the message id through edits, even when the feed can no longer link the operation.
     func confirmsLocalSend(_ pending: Self) -> Bool {
-        guard delivery == .sent, !isCallOrTalk, unreadable != true, id == pending.id,
+        guard delivery == .sent, !isServerRow, unreadable != true, id == pending.id,
               subjectID == pending.subjectID, senderUserID == pending.senderUserID, let threadID,
               pending.threadID == nil || pending.threadID == threadID, let operation = pending.clientOperationID
         else { return false }
@@ -152,7 +152,7 @@ nonisolated extension ThreadChatMessage {
             senderUserID == queued.senderUserID && clientOperationID == queued.clientOperationID &&
             body == queued.body && voice == queued.voice && attachments == queued.attachments &&
             replyTo == queued.replyTo && viewOnce == queued.viewOnce && !isDeleted &&
-            unreadable != true && !isCallOrTalk && editedAt == nil && bodyRevision == nil
+            unreadable != true && !isServerRow && editedAt == nil && bodyRevision == nil
     }
 
     fileprivate var canRestoreAfterUnconfirmedSend: Bool {

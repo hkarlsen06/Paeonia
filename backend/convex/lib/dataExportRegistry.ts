@@ -517,8 +517,10 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       nb: "Meldingene du har sendt. Partnerens meldinger er ikke med.",
     },
     // A call's row belongs to the caller, who never learns whether the partner declined or the ring ran out.
+    // An ask for location belongs to the asker, who never learns that the partner said "Not now".
     select: (row) => {
       const message = without(row, ["message_auth"]);
+      if (isRecord(row.location_ask)) return { ...message, location_ask: without(row.location_ask, ["declined_at"]) };
       return isRecord(row.call) ? { ...message, call: without(row.call, ["end"]) } : message;
     },
   }),

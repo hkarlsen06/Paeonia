@@ -33871,6 +33871,42 @@
         }
       }
     },
+    "home.map.askLocation.asked" : {
+      "comment" : "Us tab, in place of the button once this person asked for the partner's location. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've asked %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har spurt %@."
+          }
+        }
+      }
+    },
+    "home.map.askLocation.button" : {
+      "comment" : "Button on the Us tab when the partner has location sharing off. Leaves a request in the couple's chat.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask for location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Be om posisjon"
+          }
+        }
+      }
+    },
     "home.map.controls" : {
       "comment" : "Native Us tab map control or location detail label.",
       "extractionState" : "manual",
@@ -37463,6 +37499,168 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dele også når Paeonia er lukket?"
+          }
+        }
+      }
+    },
+    "locationAsk.notNow" : {
+      "comment" : "Button under the partner's request for location. Closes the request without telling the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke nå"
+          }
+        }
+      }
+    },
+    "locationAsk.preview" : {
+      "comment" : "Preview of the couple's chat when the newest message is a request for location. It can come from either partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asked for location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurte om posisjon"
+          }
+        }
+      }
+    },
+    "locationAsk.row.accepted" : {
+      "comment" : "Chat row for the partner's request after this person turned location sharing on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You shared your location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du delte posisjonen din"
+          }
+        }
+      }
+    },
+    "locationAsk.row.acceptedOwn" : {
+      "comment" : "Chat row for this person's own request after the partner turned location sharing on. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ shared their location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ delte posisjonen sin"
+          }
+        }
+      }
+    },
+    "locationAsk.row.asked" : {
+      "comment" : "Chat row with an open request from the partner, over the buttons Share location and Not now. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is asking for your location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ spør om posisjonen din"
+          }
+        }
+      }
+    },
+    "locationAsk.row.askedOwn" : {
+      "comment" : "Chat row for this person's own request, while it is open and after it ran out. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You asked for %@'s location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du spurte om posisjonen til %@"
+          }
+        }
+      }
+    },
+    "locationAsk.row.declined" : {
+      "comment" : "Chat row for the partner's request after this person tapped Not now. Only this person sees it. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You said not now. %@ isn't told."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du svarte «Ikke nå». %@ får ikke vite det."
+          }
+        }
+      }
+    },
+    "locationAsk.row.expired" : {
+      "comment" : "Chat row for the partner's request after it ran out. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ asked for your location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ spurte om posisjonen din"
+          }
+        }
+      }
+    },
+    "locationAsk.share" : {
+      "comment" : "Button under the partner's request for location. Opens an explanation of sharing before anything is shared.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Del posisjon"
           }
         }
       }

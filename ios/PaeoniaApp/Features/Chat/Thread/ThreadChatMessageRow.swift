@@ -80,6 +80,8 @@ struct ThreadChatMessageRow: View {
             ThreadChatCallRow(message: message, isOwn: isCurrentUser)
                 .background { if isHighlighted { ThreadChatHighlightFlash() } }
         case let .message(message) where message.talk != nil: ThreadChatTalkRow(message: message, isOwn: isCurrentUser)
+        case let .message(message) where message.locationAsk != nil:
+            ThreadChatLocationAskRow(message: message, isOwn: isCurrentUser, partnerName: participants.partnerName)
         default:
             bubbleRow
         }

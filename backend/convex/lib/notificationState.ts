@@ -7,6 +7,7 @@ import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { gamePushStillWanted } from "./gameRegistry";
 import type { GamePushKind } from "./games";
+import { locationAskWaits } from "./locationAsk";
 import { pairingInviteStillWaiting } from "./pairingInviteReminder";
 import { standingRestoreRequest } from "./relationshipRestore";
 import { firstActivityOfDay } from "./streakDeadlines";
@@ -59,6 +60,11 @@ export async function notificationStillWanted(
   if (row.kind === "talk_asked" && typeof payload.message_id === "string") {
     const message = await getByUuid(ctx, "thread_messages", payload.message_id);
     if (message?.talk?.state !== "asked" || message.deleted_at !== undefined) return { wanted: false, reason: "out_of_date" };
+  }
+  // So does an ask for location that was answered, declined or ran out.
+  if (row.kind === "location_asked" && typeof payload.message_id === "string") {
+    const message = await getByUuid(ctx, "thread_messages", payload.message_id);
+    if (!message || !locationAskWaits(message)) return { wanted: false, reason: "out_of_date" };
   }
   // A planned call's reminder goes out only while the plan still has that time: not deleted, moved
   // or skipped since it was queued, and not already talked. A call marks its plan talked only when

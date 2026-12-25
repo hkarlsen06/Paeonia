@@ -23,7 +23,7 @@ struct PushRegistrationRequestTests {
         #expect(json["p_voip_push_token"] is NSNull)
         #expect(Set(json.keys) == [
             "p_platform", "p_push_token", "p_apns_environment", "p_time_zone_id", "p_voip_push_token",
-            "p_open_when",
+            "p_open_when", "p_location_asks",
         ])
         #expect(json["p_open_when"] as? Bool == true)
     }

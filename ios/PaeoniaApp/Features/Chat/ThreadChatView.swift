@@ -51,6 +51,7 @@ struct ThreadChatView: View {
     @State private var viewOnceMessage: ThreadChatMessage?
     @Namespace private var viewOnceZoom
     @State private var viewOncePhotos = ThreadChatViewOncePhotos()
+    @State private var locationAskAnswers = LocationAskAnswers()
     @State private var cameraMode: ThreadChatCameraMode?
     @State private var projectionStore = ThreadChatProjectionStore()
     @State var timestampReveal = ThreadChatTimestampReveal()
@@ -173,6 +174,7 @@ struct ThreadChatView: View {
             zoomNamespace: viewOnceZoom, photos: viewOncePhotos, zooms: !reduceMotion, onSent: scrollToNewest
         ))
         .dailyChatDeleteConfirmation(viewModel: viewModel)
+        .modifier(LocationAskAnswering(answers: locationAskAnswers, partnerName: participants.partnerName))
     }
 
     var projectionInput: ThreadChatProjection.Input {
@@ -214,7 +216,7 @@ struct ThreadChatView: View {
     /// VoiceOver reads a new message aloud, as it does the typing before it. One without
     /// words, such as a photo or a view-once message, only says that it came.
     private func announceArrivedMessage() {
-        guard let message = viewModel.arrivedMessage, !message.isCallOrTalk, !message.isDeleted else { return }
+        guard let message = viewModel.arrivedMessage, !message.isServerRow, !message.isDeleted else { return }
         let name = viewModel.participants.partnerName
         let words = message.viewOnce == nil && message.unreadable != true
             ? message.body.trimmingCharacters(in: .whitespacesAndNewlines) : ""
@@ -334,6 +336,7 @@ extension ThreadChatView {
         // The list's rows don't see the page's environment, so they get the avatar styling here,
         // the rows the answer screen morphs into get the morph, and the revealing answer waits for it.
         .environment(\.avatarStyling, avatarStyling)
+        .environment(\.locationAskAnswers, locationAskAnswers)
         .environment(\.dailyRevealMorph, morphRowIDs.contains(row.id) ? revealMorph : nil)
         .environment(\.dailyRevealHold, row.id == revealingRowID ? revealMorph?.morph : nil)
         .modifier(ThreadChatReadVisibility(isEnabled: tracksReadVisibility, viewport: readViewport) { visible in

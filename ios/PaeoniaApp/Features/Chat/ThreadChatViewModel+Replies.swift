@@ -7,7 +7,7 @@ extension ThreadChatViewModel {
     /// A call's row and an ask to talk take no replies, and so no reactions either. A view-once
     /// photo or video takes none, so no quote of it outlasts it.
     func canReply(to message: ThreadChatMessage) -> Bool {
-        message.delivery == .sent && !message.isDeleted && message.threadID != nil && !message.isCallOrTalk
+        message.delivery == .sent && !message.isDeleted && message.threadID != nil && !message.isServerRow
             && !message.isViewOnce
     }
 

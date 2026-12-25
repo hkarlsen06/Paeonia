@@ -34,11 +34,11 @@ extension ThreadChatProjection {
     static func make(input: Input) -> ThreadChatProjection {
         // The dots join the partner's newest message when it is the last one, like Tidex.
         let typingJoinsPrevious = input.partnerIsTyping && input.messages.last.map {
-            $0.senderUserID != input.currentUserID && !$0.hasMedia && !$0.isDeleted && !$0.isCallOrTalk
+            $0.senderUserID != input.currentUserID && !$0.hasMedia && !$0.isDeleted && !$0.isServerRow
         } == true
         // A call's row and an ask to talk show no Sent or Read under them.
         let lastSentOwnMessage = input.messages.last {
-            $0.senderUserID == input.currentUserID && $0.delivery == .sent && !$0.isDeleted && !$0.isCallOrTalk
+            $0.senderUserID == input.currentUserID && $0.delivery == .sent && !$0.isDeleted && !$0.isServerRow
         }
 
         let sections = input.rounds.map {
@@ -408,7 +408,7 @@ extension ThreadChatProjection {
             message.senderUserID == input.currentUserID
                 && message.delivery == .sent
                 && !message.isDeleted
-                && !message.isCallOrTalk
+                && !message.isServerRow
                 && (message.createdAt, message.id.uuidString) <= (readThrough.createdAt, readThrough.id.uuidString)
         }?.id
     }

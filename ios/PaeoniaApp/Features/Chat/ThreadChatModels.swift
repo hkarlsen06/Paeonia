@@ -24,6 +24,8 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     var lastMessageCall: ThreadChatCall?
     /// Set when the newest message is an ask to talk in "Just us".
     var lastMessageTalk: ThreadChatTalk?
+    /// Set when the newest message is an ask for location in "Just us".
+    var lastMessageLocationAsk: ThreadChatLocationAsk?
     /// The server counts a message from the partner after the user's read mark on any device. A
     /// finished call and a call the user declined do not count, so an unread message can sit
     /// under a newer call.
@@ -41,6 +43,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
         if lastMessageUnreadable == true { return String(localized: .chatsMessageUnavailableHere) }
         if let lastMessageCall { return lastMessageCall.preview }
         if let lastMessageTalk { return lastMessageTalk.preview }
+        if let lastMessageLocationAsk { return lastMessageLocationAsk.preview }
         if let body = lastMessageBody?.trimmedNonEmpty { return body }
         guard lastMessageID != nil else { return nil }
         let label: LocalizedStringResource = switch lastMessageMediaType {
@@ -65,6 +68,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
         let newestCounts = lastMessageSenderUserID.map { $0 != userID } == true
             && lastMessageCall?.marksUnread != false
             && lastMessageTalk?.marksUnread != false
+            && lastMessageLocationAsk?.marksUnread != false
         return newestCounts || hasUnread
     }
 
@@ -147,6 +151,8 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// Set when the message is an ask to talk in "Just us". The sender asked, and like a call's
     /// row it has no text and takes no reply, reaction, edit or delete.
     var talk: ThreadChatTalk?
+    /// Set when the message is an ask for location in "Just us", a row like an ask to talk's.
+    var locationAsk: ThreadChatLocationAsk?
     /// Set while the message is a photo or video sent to view once. Nil on a normal message,
     /// also one that somebody kept.
     var viewOnce: ThreadChatViewOnce?
@@ -158,8 +164,8 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// The signed message is present, but this phone lacks a key for it.
     var unreadable: Bool?
 
-    /// A row the server writes for a call or an ask to talk, not one anybody typed.
-    var isCallOrTalk: Bool { call != nil || talk != nil }
+    /// A row the server writes for a call or an ask, not one anybody typed.
+    var isServerRow: Bool { call != nil || talk != nil || locationAsk != nil }
 
     var isDeleted: Bool { deletedAt != nil }
 
@@ -183,7 +189,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// text, attachments and voice messages, with no time limit. A message that is still
     /// sending or failed is removed from this phone instead (`isUnsent`).
     func canDelete(by userID: UUID?) -> Bool {
-        senderUserID == userID && !isDeleted && !isCallOrTalk && (isUnsent || threadID != nil)
+        senderUserID == userID && !isDeleted && !isServerRow && (isUnsent || threadID != nil)
     }
 
     /// No delivery confirmation yet. A send may have reached the server despite a lost response.
@@ -346,7 +352,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
             replyTo: replyTo, editedAt: editedAt, bodyRevision: bodyRevision,
             reactions: reactions,
             deletedAt: deletedAt, deleteRefused: deleteRefused,
-            call: call, talk: talk,
+            call: call, talk: talk, locationAsk: locationAsk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
             screenshotAt: screenshotAt, unreadable: unreadable

@@ -77,7 +77,7 @@
         "export": "own:user_id hide:push_failures,push_token,push_token_hash,voip_push_token",
         "secret": ["push_token", "push_token_hash", "voip_push_token?"],
         "metadata": [
-          "id", "user_id", "platform:literal", "apns_environment:literal", "locale?", "time_zone_id?", "app_version?", "takes_open_when?:boolean",
+          "id", "user_id", "platform:literal", "apns_environment:literal", "locale?", "time_zone_id?", "app_version?", "takes_open_when?:boolean", "takes_location_asks?:boolean",
           "last_seen_at", "revision:number", "created_at", "updated_at", "disabled_at?", "push_failures?:number"
         ]
       },
@@ -176,7 +176,8 @@
           "reply_to_game_result_source?.couple_id", "reply_to_game_result_source?.game_number:number",
           "call?.outcome:literal", "call?.duration_seconds?:number", "call?.end?:literal", "call?.is_video?:literal",
           "call?.asleep?:literal", "call?.games?[]:literal", "call?.daily_question_instance_id?",
-          "talk?.state:literal", "talk?.expires_at", "talk?.answered_at?", "view_once?:literal",
+          "talk?.state:literal", "talk?.expires_at", "talk?.answered_at?",
+          "location_ask?.state:literal", "location_ask?.expires_at", "location_ask?.declined_at?", "view_once?:literal",
           "view_once_expires_at?", "view_once_opened_at?", "saved_by_user_id?", "screenshot_at?", "created_at",
           "updated_at", "edited_at?", "deleted_at?", "moderation_status:literal", "moderated_at?", "body_revision?",
           "message_auth?.route", "message_auth?.original", "message_auth?.links"
@@ -1837,7 +1838,7 @@
       "secret": ["p_push_token:null|string", "p_voip_push_token:null|string"],
       "metadata": [
         "p_platform:null|string", "p_apns_environment:null|string", "p_locale?:null|string",
-        "p_time_zone_id?:null|string", "p_app_version?:null|string", "p_open_when?:boolean"
+        "p_time_zone_id?:null|string", "p_app_version?:null|string", "p_open_when?:boolean", "p_location_asks?:boolean"
       ]
     },
     "identity.request_account_deletion": {"kind": "mutation"},
@@ -1900,6 +1901,9 @@
         "p_kind:literal(start,update)", "p_apns_environment", "p_activity_id?:null|string", "p_locale?:null|string"
       ]
     },
+    "locationAsk.ask_for_location": {"kind": "mutation", "metadata": ["p_message_id"]},
+    "locationAsk.decline_location_ask": {"kind": "mutation", "metadata": ["p_message_id"]},
+    "locationAsk.get_location_ask": {"kind": "query"},
     "location.confirm_meeting": {"kind": "mutation", "proof": ["p_assertion"], "metadata": ["p_couple_id", "p_confirmed_at"]},
     "location.get_meeting_positions": {"kind": "query"},
     "location.get_own_location_sharing": {"kind": "query"},

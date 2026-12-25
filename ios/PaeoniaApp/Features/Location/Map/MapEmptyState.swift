@@ -18,6 +18,8 @@ struct MapEmptyState: View {
     /// The action is under way, so its button shows a spinner in place of its icon. A second
     /// tap meanwhile does nothing (`LocationMapViewModel.promptForCurrentLocation`).
     var actionIsBusy = false
+    /// What VoiceOver says about the button while the action is under way.
+    var busyValue: LocalizedStringResource? = .homeMapLocatingTitle
     /// Shows a spinner where the action button would be.
     var showsProgress = false
     var hearts: MapHeartsButton?
@@ -90,6 +92,11 @@ struct MapEmptyState: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var busyText: Text {
+        guard actionIsBusy, let busyValue else { return Text(verbatim: "") }
+        return Text(busyValue)
+    }
+
     private func actionButton(title: LocalizedStringResource, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label {
@@ -102,7 +109,7 @@ struct MapEmptyState: View {
                 }
             }
         }
-        .accessibilityValue(actionIsBusy ? Text(.homeMapLocatingTitle) : Text(verbatim: ""))
+        .accessibilityValue(busyText)
         .font(PaeoniaTypography.caption.weight(.semibold))
         .foregroundStyle(.paeoniaTextInverse)
         .padding(.horizontal, PaeoniaSpacing.space12)

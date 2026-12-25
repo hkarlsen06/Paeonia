@@ -92,6 +92,7 @@ const REACTION_TARGETS: Record<ReactionTargetKind, ReactionTargetSpec> = {
       }
       if (message.call !== undefined) fail("23514", "calls cannot be reacted to");
       if (message.talk !== undefined) fail("23514", "asks to talk cannot be reacted to");
+      if (message.location_ask !== undefined) fail("23514", "asks for location cannot be reacted to");
       return { coupleId, notify: none };
     },
   },

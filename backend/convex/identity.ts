@@ -225,6 +225,8 @@ export const register_user_device = mutation({
     p_voip_push_token: v.union(v.null(), v.string()),
     // Sent by the apps that show `open_when` letters.
     p_open_when: v.optional(v.boolean()),
+    // Sent by the apps that show an ask for location in the chat.
+    p_location_asks: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -298,6 +300,7 @@ export const register_user_device = mutation({
         time_zone_id: timeZoneId,
         app_version: appVersion,
         takes_open_when: args.p_open_when,
+        takes_location_asks: args.p_location_asks,
         voip_push_token: voipToken,
         last_seen_at: now,
         revision: 1,
@@ -325,6 +328,7 @@ export const register_user_device = mutation({
         time_zone_id: timeZoneId,
         app_version: appVersion,
         takes_open_when: args.p_open_when,
+        takes_location_asks: args.p_location_asks,
         voip_push_token: voipToken,
         last_seen_at: now,
         disabled_at: undefined,

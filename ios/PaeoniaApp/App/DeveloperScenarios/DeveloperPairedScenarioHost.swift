@@ -235,7 +235,8 @@
           // A live map for the Home map layout, or the state named by
           // `-proto.home.mapState`.
           locationMapState: sharesLocationLater
-            ? shareLocationState : Self.protoMapState ?? readyMapState,
+            ? shareLocationState
+            : scenario == .homeLocationAsk ? .partnerUnknown(.notSharing) : Self.protoMapState ?? readyMapState,
           locationViewModel: locationViewModel,
           selection: $selection,
           widgetDrawingPresented: .constant(false),

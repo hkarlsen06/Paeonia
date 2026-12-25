@@ -199,6 +199,7 @@ nonisolated struct RegisterDeviceRequest: Encodable {
         case appVersion = "p_app_version"
         case voipPushToken = "p_voip_push_token"
         case takesOpenWhen = "p_open_when"
+        case takesLocationAsks = "p_location_asks"
     }
 
     // The backend requires `p_voip_push_token` and accepts null, so a phone with no PushKit
@@ -215,5 +216,7 @@ nonisolated struct RegisterDeviceRequest: Encodable {
         try container.encode(voipPushToken, forKey: .voipPushToken)
         // This version knows "Open when" letters, so the partner may send one.
         try container.encode(true, forKey: .takesOpenWhen)
+        // This version shows an ask for location in the chat, so the partner may make one.
+        try container.encode(true, forKey: .takesLocationAsks)
     }
 }

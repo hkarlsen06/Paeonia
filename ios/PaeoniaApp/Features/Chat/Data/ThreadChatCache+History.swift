@@ -21,6 +21,7 @@ nonisolated extension ThreadChatCoreDocument {
             summaries[index].lastMessageMediaType = nil
             summaries[index].lastMessageCall = nil
             summaries[index].lastMessageTalk = nil
+            summaries[index].lastMessageLocationAsk = nil
         }
     }
 }

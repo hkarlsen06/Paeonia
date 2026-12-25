@@ -21,7 +21,7 @@
       callScreenPartnerMessage,
       callBubbleJustUs, callNightCheck, callNightMenu, callGameToolbar, callUsTab, callJustUsRows,
       callJustUsReplies, callCard,
-      callJustUsTalk,
+      callJustUsTalk, justUsLocationAsk,
       callVideoScreenShare, callVideoScreenShareWide, callScreenSharePartnerAway, callVoiceScreenShare,
       callSharingScreen, callSharingScreenMuted, callShareStarting, callShareFailed, callPartnerStoppedSharing,
       callPhotoTaken, callPartnerTookPhoto,
@@ -341,6 +341,11 @@
       "Your ask Robin answered with a time, one that ran out, one a call answered, and Robin's open ask", .calls
     ) { _ in DeveloperCallLocalFlow(coupleCalls: .talk) }
 
+    static let justUsLocationAsk = DeveloperScenario(
+      "just-us-location-ask", "Just us · asks for location",
+      "Your ask, one Robin accepted, one you said Not now to, and Robin's open ask", .calls
+    ) { _ in DeveloperCallLocalFlow(coupleCalls: .locationAsk) }
+
     static func screen(
       _ id: String, _ title: String, _ detail: String, phase: CallPhase, direction: CallDirection = .outgoing,
       backCamera: CallBackCamera? = nil, turn: CallTurn? = nil, followUp: CallFollowUpPreview? = nil,
@@ -434,6 +439,8 @@
       /// Your ask Robin answered with a time last night and the call after it, Robin's ask that ran
       /// out, your ask a call answered, and Robin's open ask, which is the newest.
       case talk
+      /// Asks for location in every state, with Robin's open ask the newest.
+      case locationAsk
     }
 
     static let cardPhotos: [(UUID, String)] = [
@@ -453,25 +460,28 @@
       case .replies: coupleChatReplies(threadID: threadID)
       case .card: coupleChatCard(threadID: threadID)
       case .talk: coupleChatTalk(threadID: threadID)
+      case .locationAsk: coupleChatLocationAsks(threadID: threadID)
       }
       let newest = messages[messages.count - 1]
       let summary = ThreadChatSummary(
         threadID: threadID, coupleID: DeveloperScenarioFixture.coupleID, subject: .couple,
         createdAt: messages[0].createdAt, updatedAt: newest.createdAt, lastMessageID: newest.id,
         lastMessageAt: newest.createdAt, lastMessageSenderUserID: newest.senderUserID, lastMessageBody: newest.body,
-        lastMessageCall: newest.call, lastMessageTalk: newest.talk)
+        lastMessageCall: newest.call, lastMessageTalk: newest.talk,
+        lastMessageLocationAsk: newest.locationAsk)
       return (summary, messages)
     }
 
     private static func coupleChatMessage(
       _ index: Int, threadID: UUID, from sender: UUID, minutesAgo: Double, body: String = "",
       call: ThreadChatCall? = nil, talk: ThreadChatTalk? = nil, voice: ThreadChatVoice? = nil,
-      replyTo: ThreadChatItemID? = nil
+      locationAsk: ThreadChatLocationAsk.State? = nil, replyTo: ThreadChatItemID? = nil
     ) -> ThreadChatMessage {
       ThreadChatMessage(
         id: coupleChatMessageID(index), threadID: threadID, subjectID: ThreadChatSubject.couple.id,
         senderUserID: sender, body: body, createdAt: Date.now.addingTimeInterval(-minutesAgo * 60),
-        clientOperationID: nil, delivery: .sent, voice: voice, replyTo: replyTo, call: call, talk: talk)
+        clientOperationID: nil, delivery: .sent, voice: voice, replyTo: replyTo, call: call, talk: talk,
+        locationAsk: locationAsk.map { ThreadChatLocationAsk(state: $0, expiresAt: .now.addingTimeInterval(3_600)) })
     }
 
     private static func coupleChatMessageID(_ index: Int) -> UUID {
@@ -575,6 +585,18 @@
         coupleChatMessage(4, threadID: threadID, from: alex, minutesAgo: 12, call: cardCall),
         coupleChatMessage(5, threadID: threadID, from: robin, minutesAgo: 10, body: "Best hour of the week ❤️"),
       ]
+    }
+
+    private static func coupleChatLocationAsks(threadID: UUID) -> [ThreadChatMessage] {
+      let alex = DeveloperScenarioFixture.currentUserID
+      let robin = DeveloperScenarioFixture.partnerUserID
+      let asks: [(UUID, ThreadChatLocationAsk.State)] = [
+        (alex, .expired), (alex, .accepted), (robin, .expired), (robin, .accepted), (robin, .declined), (robin, .asked),
+      ]
+      return asks.enumerated().map { index, ask in
+        coupleChatMessage(
+          index + 1, threadID: threadID, from: ask.0, minutesAgo: Double(asks.count - index) * 9, locationAsk: ask.1)
+      }
     }
 
     private static func coupleChatTalk(threadID: UUID) -> [ThreadChatMessage] {

@@ -158,7 +158,9 @@ extension PairedHomeView {
             state: locationMapState,
             onPromptCurrentLocation: onPromptCurrentLocation,
             onPauseSharing: onPauseLocationSharing,
-            hearts: hearts
+            hearts: hearts,
+            locationAsk: locationAskOffer,
+            onAskForLocation: askForLocation
         )
     }
 

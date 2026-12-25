@@ -64,7 +64,7 @@ enum ThreadChatMenuAction: Sendable {
     ) -> [Self] {
         // A call's row has nothing to reply to, and a message its sender took back has
         // nothing left to reply to, copy, or report.
-        if message.isCallOrTalk || message.isDeleted { return [] }
+        if message.isServerRow || message.isDeleted { return [] }
         let isOnServer = !message.isUnsent
         if let viewOnce = message.viewOnce {
             return viewOnceItems(isPartner: isPartner, isOnServer: isOnServer, isUnopened: viewOnce == .unopened)

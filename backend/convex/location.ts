@@ -20,6 +20,7 @@ import { optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import {
   choiceMetadata, choiceVersion, isPriorGrant, nextChoice, preferenceRow, requireApproval,
 } from "./lib/locationConsent";
+import { settleLocationAsks } from "./lib/locationAsk";
 import { isSharingUnpaused, locationPreference, MAX_LOCATION_PAUSE_MS } from "./lib/locationPause";
 import {
   enqueueLockScreenRefreshForPartner,
@@ -373,6 +374,9 @@ export const update_location_sharing_preference = mutation({
             actor_user_id: userId,
             delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
           });
+        }
+        if ((existing?.is_enabled ?? false) !== row.is_enabled) {
+          await settleLocationAsks(ctx, coupleId, userId, row.is_enabled);
         }
         // Turning sharing on tells the partner. A pause ending is not a start.
         if (!(existing?.is_enabled ?? false) && row.is_enabled) {

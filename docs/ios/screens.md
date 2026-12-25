@@ -20,7 +20,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 
 - Today's question card: `Features/DailyPrompt/`. Answering opens `Features/DailyChallenge/AnswerFlow/`. Once both have answered, it shows `DailyQuestionExchange` until the next question, or until the person hides it on that phone, and a tap opens the question's chat over Us (`App/MainTabView+DailyReply.swift`).
 - Drawing tile and the drawing screen: `Features/WidgetDrawing/`.
-- Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
+- Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. "Ask for location" (Be om posisjon), there and in Just us: `Features/Location/Ask/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
 - Stories row, viewer, camera and archive: `Features/Stories/`.
 - Mail (Post) card and letters: `Features/Mail/`.
 - Countdown tile and the Milestones sheet: `Features/Countdown/`, with visits in `Visits/` and countdowns and birthdays in `CoupleDates/`. The flower that opens toward the date: `Features/Flower/CountdownFlower.swift`.

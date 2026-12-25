@@ -323,6 +323,8 @@ export function notificationAlertBody(
       return nb ? "Se kartet i Oss-fanen." : "See the map in the Us tab.";
     case "missed_call":
       return nb ? "Åpne chatten for å ringe tilbake." : "Open your chat to call back.";
+    case "location_asked":
+      return nb ? "Du kan svare i chatten." : "You can answer in your chat.";
     case "talk_asked":
       return nb ? "Nå, om 10 minutter eller i kveld?" : "Now, in 10 minutes or tonight?";
     case "talk_answered":
@@ -567,6 +569,8 @@ export async function notificationAlertTitle(
       return nb ? `Nye svar fra ${inSentence}` : `New answers from ${inSentence}`;
     case "missed_call":
       return nb ? `Tapt anrop fra ${inSentence}` : `Missed call from ${inSentence}`;
+    case "location_asked":
+      return nb ? `${name} spør om posisjonen din` : `${name} is asking for your location`;
     case "talk_asked":
       return nb ? `${name} vil prate` : `${name} wants to talk`;
     case "talk_answered":

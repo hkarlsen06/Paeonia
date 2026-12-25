@@ -61,6 +61,7 @@ extension MainTabView {
         let bridge = models.threadChatBridge
         bridge.syncAfterLocalChange = actions.syncAfterLocalChange
         bridge.onReportedAndLeft = actions.leftRelationship
+        bridge.shareLocation = actions.shareLocation
         bridge.gamePreview = { [gamesViewModel] kind in await gamesViewModel.chatPreview(for: kind) }
         bridge.openGameChat = { kind, source, result in
             openGameChat(kind: kind, source: source, result: result)

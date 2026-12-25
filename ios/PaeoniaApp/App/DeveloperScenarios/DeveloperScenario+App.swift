@@ -27,7 +27,7 @@
       firstDayEndingQuestionTime,
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
-      pairedHome, pairedHomeTodayOpens, homeUnreadChats, homeDrawingReacted, homeDrawingToReactTo,
+      pairedHome, homeLocationAsk, pairedHomeTodayOpens, homeUnreadChats, homeDrawingReacted, homeDrawingToReactTo,
       questions, chatsAttention, chatsAttentionAnswered,
       questionsPartial, questionsRevealed, questionsEmpty, questionsLoading,
       questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionAnswerFlowLoading,
@@ -254,6 +254,13 @@
     static let pairedHome = pairedApp(
       "paired-home", "Paired home", "Entitled, paired couple with sample questions", .questions
     )
+    static let homeLocationAsk = DeveloperScenario(
+      "home-location-ask", "Home · ask for location",
+      "You share and Robin doesn't. Ask for location takes a second, then says you asked", .questions
+    ) {
+      DeveloperPairedScenarioHost(scenario: $0)
+        .environment(\.locationAskGateway, DeveloperLocationAskGateway())
+    }
     static let homeUnreadChats = pairedApp(
       "home-unread-chats", "Home · new messages", "Robin wrote in two question chats Alex has not opened", .questions
     )

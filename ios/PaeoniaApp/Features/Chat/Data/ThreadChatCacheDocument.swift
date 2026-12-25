@@ -142,6 +142,7 @@ nonisolated extension ThreadChatCoreDocument {
             isPrivateTopic: summary.isPrivateTopic,
             lastMessageCall: message.call,
             lastMessageTalk: message.talk,
+            lastMessageLocationAsk: message.locationAsk,
             hasUnread: summary.hasUnread,
             lastMessageUnreadable: message.unreadable
         )

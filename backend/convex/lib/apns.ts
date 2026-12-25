@@ -196,6 +196,8 @@ const NOTIFICATION_CATEGORY: Record<
   letter_arrived: "partner",
   letter_opened: "partner",
   location_sharing_started: "partner",
+  // No buttons: turning sharing on needs the app.
+  location_asked: "partner",
   reaction_added: "partner",
   partner_joined: "partner",
   relationship_restore: "partner",
@@ -225,6 +227,7 @@ export function notificationThreadId(payload: Record<string, unknown>): string |
     case "missed_call":
     case "talk_asked":
     case "talk_answered":
+    case "location_asked":
       return typeof payload.thread_id === "string" ? `chat:${payload.thread_id}` : "chat";
     case "game_turn_ready":
     case "game_turn_reminder":
@@ -301,7 +304,7 @@ function notificationGrouping(
  * The send drops expired rows. APNs uses the deadline for queued alert delivery (background and
  * badge-only pushes always use `apns-expiration: 0` so they never overwrite a queued alert); the
  * app also uses it to remove already delivered alerts. Stories expire after 24 hours, game invites
- * after 15 minutes, an ask to talk when it expires, its answer at the time they talk, and a
+ * after 15 minutes, an ask to talk or for location when it expires, its answer at the time they talk, and a
  * battery wake after 10 minutes. Null for kinds without a deadline.
  */
 export function notificationStaleAt(payload: Record<string, unknown>): string | null {
@@ -315,7 +318,7 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
         : payload.type === "subscription_ending"
           ? payload.ends_at
           : payload.type === "question_time_reminder" || payload.type === "date_reminder" || payload.type === "story_posted" ||
-              payload.type === "streak_save" || payload.type === "talk_asked" || payload.type === "call_plan_reminder" || payload.type === "battery_wake"
+              payload.type === "streak_save" || payload.type === "talk_asked" || payload.type === "location_asked" || payload.type === "call_plan_reminder" || payload.type === "battery_wake"
             ? payload.expires_at
             : payload.type === "talk_answered"
               ? payload.planned_for

@@ -6,6 +6,7 @@ import { reactionsOf } from "./reactions";
 import { canReadMediaAsset } from "./mediaAssets";
 import { authorizedMediaReference } from "./mediaEncryption";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { locationAskOfMessage } from "./locationAsk";
 import { talkOfMessage } from "./talk";
 
 const MAX_CALL_CARD_PHOTOS = 3;
@@ -246,6 +247,8 @@ export async function projectThreadMessages(
         reactions,
         call,
         talk: messageVisible ? talkOfMessage(message) : null,
+        // Only on an ask, so every other row keeps the digest the apps already have.
+        ...(messageVisible && message.location_ask ? { location_ask: locationAskOfMessage(message, viewerUserId) } : {}),
         view_once: message.view_once ?? null,
         saved_by_user_id: message.saved_by_user_id ?? null,
         screenshot_at: message.screenshot_at ?? null,

@@ -38,6 +38,7 @@ nonisolated enum AnalyticsPolicy {
         "hearts:get_hearts", "hearts:mark_hearts_seen", "hearts:send_hearts", "letters:delete_letter",
         "letters:edit_letter", "letters:get_letter_delivery_options", "letters:get_letters",
         "letters:get_older_letters", "letters:open_letter", "letters:send_letter",
+        "locationAsk:ask_for_location", "locationAsk:decline_location_ask", "locationAsk:get_location_ask",
         "memories:attach_memory_media", "memories:create_memory", "memories:delete_memory_note",
         "memories:get_memories", "memories:hide_memory", "memories:remove_memory_media",
         "memories:set_memory_place", "memories:update_memory", "memories:upsert_memory_note",
