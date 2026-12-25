@@ -207,8 +207,7 @@ final class LetterComposer {
         guard !isSending, !isPreparingPhoto, let current = draft, current.changing == nil,
               let pending = current.pendingSend, let letter = sent.first(where: { $0.id == pending.id })
         else { return .ignored }
-        let asItIsNow = LetterSend(id: pending.id, content: current.content, operations: pending.operations)
-        return settle(asItIsNow, with: letter)
+        return settle(pending, with: letter)
     }
 
     // MARK: Sending
@@ -241,12 +240,12 @@ final class LetterComposer {
     }
 
     /// Ends the send `attempt` now that the server has `letter` under its id. When the letter
-    /// says what the draft says, the draft is forgotten. When an earlier try stored it without
+    /// holds what the draft holds, the draft is forgotten. When an earlier try stored it without
     /// the author's later changes, the draft stays without its pending send, so the next Send
     /// makes a new letter and nothing the author wrote is lost. Only a retry can meet a letter
     /// an earlier try stored.
     private func settle(_ attempt: LetterSend, isRetry: Bool = true, with letter: Letter?) -> LetterSendOutcome {
-        guard isRetry, let letter, !attempt.content.matches(letter) else {
+        guard isRetry, let letter, draft?.isStored(as: letter) == false else {
             finishSend(attempt.id)
             return .sent(letter)
         }

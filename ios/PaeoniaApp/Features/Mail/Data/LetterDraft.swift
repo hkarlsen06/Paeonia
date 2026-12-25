@@ -36,10 +36,10 @@ nonisolated struct LetterContent: Codable, Equatable, Sendable {
     }
 
     /// Whether `letter`, as its author reads it from the server, holds what the author made
-    /// here: the card, the note, and a photo or none. A letter an earlier try already stored
-    /// keeps what that try sent. When it arrives is left out on purpose. The server and the app
-    /// both move a set time that has passed, and a letter that went at another time lost
-    /// nothing the author wrote.
+    /// here: the card, the note, and a photo or none. `LetterDraft.isStored` tells one photo from
+    /// another. A letter an earlier try already stored keeps what that try sent. When it arrives is
+    /// left out on purpose. The server and the app both move a set time that has passed, and a letter
+    /// that went at another time lost nothing the author wrote.
     /// An envelope this phone can't read is no reason to send the letter twice.
     func matches(_ letter: Letter) -> Bool {
         letter.templateKey == templateKey && letter.body == trimmedBody
@@ -168,6 +168,15 @@ nonisolated extension LetterDraft {
         else { return false }
         let hasGone = letter.state != .sealed || letter.deliverAt.map { $0 <= now } == true
         return letter.arrives(as: hasGone ? sent.delivery : content.delivery)
+    }
+
+    /// Whether `letter`, which a try of the pending send stored, holds everything the author made here.
+    /// The app names an uploaded photo after the operation that reserved it (`MediaUpload.context`),
+    /// and a newly picked photo gets a new one (`nextSend`), so an earlier photo tells itself apart.
+    func isStored(as letter: Letter) -> Bool {
+        guard content.matches(letter) else { return false }
+        guard let photo = content.photo else { return true }
+        return pendingSend?.content.photo == photo && pendingSend?.operations.reserve.id == letter.mediaAssetID
     }
 
     /// When a birthday card arrives because its author has not picked a time, so the delivery
