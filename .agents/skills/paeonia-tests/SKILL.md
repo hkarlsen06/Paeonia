@@ -29,11 +29,13 @@ Write it at the highest layer that can catch the bug, within the UI test budget.
 
 **UI test budget: 10 to 15 long journeys for the whole app.** Each one launches the app once and walks through several screens, because launches and waits are what make UI tests slow. They cover what must never break: signing in, pairing, sending a message, buying, and the like. Extend a journey that already passes through the screen before you add one. A bug on any other screen is fixed and checked in the running app, without a new test.
 
-Run only the UI test classes that walk through the screens you changed. The full UI suite runs once before each App Store release, on a quiet Mac.
+Run UI tests sparingly: once, when the change is finished, and only the classes that walk through a screen whose behavior you changed. Changes to copy, color or spacing need no UI test run. The full UI suite runs once before each App Store release, on a quiet Mac.
 
 - A UI test in `ios/PaeoniaAppUITests/` drives a real journey through the production root in an interactive local flow (`docs/ios/developer-scenarios.md`). Find controls by accessibility identifier, never by copy, so the test passes in any language, and add an identifier when the control has none. `AccountJourneyUITests` shows the pattern.
 - An integration test runs real components with a fake only at the network or OS boundary, such as an iOS test in `ios/PaeoniaAppTests/` that wires a real view model, repository and local store.
 - A unit test covers only the pure logic above.
+
+**Keep unit tests lean.** Before writing one, name the real mistake it would catch and check that no existing test catches it. Add a case to an existing test when one fits. Pick the few inputs where the logic can go wrong, such as a boundary, a clock change or a conflict, and work out the expected result by hand instead of copying the code's output. Then break the code on purpose and see the test fail. A test that stays green is worthless, so delete it.
 
 ## iOS test gotchas
 
