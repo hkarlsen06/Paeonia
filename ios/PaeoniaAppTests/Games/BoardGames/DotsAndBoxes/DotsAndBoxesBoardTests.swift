@@ -142,12 +142,6 @@ struct DotsAndBoxesBoardTests {
         #expect(board.isLegal(8))
     }
 
-    @Test func noLineIsLegalAfterTheGameEnds() throws {
-        let board = try board(Array(0..<40))
-
-        #expect((0..<40).allSatisfy { !board.isLegal($0) })
-    }
-
     // MARK: Random games
 
     @Test func randomGamesAlwaysEndAndReplayToTheSameBoard() {

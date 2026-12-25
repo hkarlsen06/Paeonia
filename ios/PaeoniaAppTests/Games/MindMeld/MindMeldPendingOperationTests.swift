@@ -35,10 +35,6 @@ struct MindMeldPendingOperationTests {
         try await env.send(lockHandler, .lockMindMeldWord, payload, sequence: sequence)
     }
 
-    private func refusedWords() async -> [MindMeldRefusedWord] {
-        await env.refusedWords()
-    }
-
     // MARK: Lock in
 
     @Test func aLockWaitsBehindAnEarlierLockOfThePerson() async throws {
@@ -74,7 +70,7 @@ struct MindMeldPendingOperationTests {
         // Soon, not after the usual minute.
         let wait = try #require(after).timeIntervalSinceNow
         #expect(wait > 0 && wait <= 15)
-        #expect(await refusedWords().isEmpty)
+        #expect(await env.refusedWords().isEmpty)
     }
 
     @Test func aLockTheServerAlreadyHasReadsTheStateBack() async throws {
@@ -83,7 +79,7 @@ struct MindMeldPendingOperationTests {
         let result = try await sendLock(lock())
 
         #expect(result == .succeeded)
-        #expect(await refusedWords().isEmpty)
+        #expect(await env.refusedWords().isEmpty)
         let state = await env.cache.document(ownerUserID: GameFixture.me).state
         #expect(state != nil)
     }
@@ -98,9 +94,9 @@ struct MindMeldPendingOperationTests {
             Issue.record("A refusal that a retry cannot fix drops the write")
             return
         }
-        #expect(await refusedWords() == [MindMeldRefusedWord(roundID: roundID, word: "ocean")])
+        #expect(await env.refusedWords() == [MindMeldRefusedWord(roundID: roundID, word: "ocean")])
         // Taken once.
-        #expect(await refusedWords().isEmpty)
+        #expect(await env.refusedWords().isEmpty)
     }
 
     @Test func aRefusalForAnUnknownReasonIsTriedThreeTimes() async throws {
@@ -117,7 +113,7 @@ struct MindMeldPendingOperationTests {
             Issue.record("The third unexplained refusal drops the lock")
             return
         }
-        #expect(await refusedWords() == [MindMeldRefusedWord(roundID: roundID, word: "ocean")])
+        #expect(await env.refusedWords() == [MindMeldRefusedWord(roundID: roundID, word: "ocean")])
     }
 
     @Test func noConnectionKeepsTheLockQueuedForever() async throws {
@@ -129,7 +125,7 @@ struct MindMeldPendingOperationTests {
             await #expect(throws: PaeoniaConvexError.self) { try await lockHandler.send(queued, context: context) }
         }
 
-        #expect(await refusedWords().isEmpty)
+        #expect(await env.refusedWords().isEmpty)
     }
 
     @Test func aRoundTheServerNoLongerHasDropsTheLockWithoutANotice() async throws {
@@ -142,7 +138,7 @@ struct MindMeldPendingOperationTests {
             Issue.record("A word for a round that is gone can never land")
             return
         }
-        #expect(await refusedWords().isEmpty)
+        #expect(await env.refusedWords().isEmpty)
     }
 
     @Test func aLostAccessKeepsTheLockQueued() async throws {
@@ -155,7 +151,7 @@ struct MindMeldPendingOperationTests {
 
         env.gateway.fail("load")
         await #expect(throws: PaeoniaConvexError.self) { try await sendLock(lock(round: UUID())) }
-        #expect(await refusedWords().isEmpty)
+        #expect(await env.refusedWords().isEmpty)
     }
 
     // MARK: Reading the queue

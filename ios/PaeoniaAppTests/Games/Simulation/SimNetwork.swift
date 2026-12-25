@@ -186,8 +186,8 @@ final class SimNetwork {
             throw error
         }
         let writes = [
-            "pick", "submitDrawing", "reopen", "guess", "giveUp", "reaction",
-            "resultSeen", "upload", "submitPart", "revealSeen", "star",
+            "pick", "submitDrawing", "reopen", "guess", "giveUp",
+            "resultSeen", "upload", "submitPart", "revealSeen",
         ]
         if writes.contains(callName) {
             log.add("\(name) \(callName) applied")

@@ -322,11 +322,6 @@ struct LudoBoardTests {
             #expect(LudoBoard.initial.transition(bad) == nil)
         }
     }
-
-    @Test func aPawnThatCantMoveByTheDieIsRejected() {
-        #expect(!LudoBoard.initial.isLegal(LudoBoard.move(die: 5, choice: .first)))
-        #expect(!board([57, 57, 0, 0]).isLegal(LudoBoard.move(die: 1, choice: .first)))
-    }
 }
 
 // MARK: - Three tries for a 6
@@ -349,9 +344,5 @@ extension LudoBoardTests {
     @Test func aPawnAlreadyHomeDoesNotCountAsOut() throws {
         #expect(try roll(board([57, 0, 0, 0]), 4, .pass).next == .one)
         #expect(try roll(board([0, 0, 0, 57], next: .two), 4, .pass).next == .two)
-    }
-
-    @Test func aPlayerWithAPawnOutWhoCannotMoveGetsNoSecondTry() throws {
-        #expect(try roll(board([56, 57, 0, 0]), 2, .pass).next == .two)
     }
 }

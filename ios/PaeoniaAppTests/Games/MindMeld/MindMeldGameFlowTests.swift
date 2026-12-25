@@ -7,13 +7,6 @@ import Testing
 struct MindMeldGameFlowTests {
     private let fixtures = MindMeldFixtures()
 
-    private func environment(
-        _ game: RemoteMindMeldGame?,
-        previous: RemoteMindMeldGame? = nil
-    ) -> MindMeldTestEnvironment {
-        fixtures.environment(game, previous: previous)
-    }
-
     @Test func theFirstGameStartsByItself() async {
         let started = fixtures.game(rounds: [fixtures.open(1)])
         let env = MindMeldTestEnvironment(state: nil)
@@ -34,7 +27,7 @@ struct MindMeldGameFlowTests {
     @Test func playAgainMarksTheEndAndStartsANewGame() async throws {
         let finished = fixtures.meldedGame(seen: false)
         let started = fixtures.game(number: 2, rounds: [fixtures.open(1)])
-        let env = environment(finished)
+        let env = fixtures.environment(finished)
         env.gateway.setStateAfterStart(fixtures.state(current: started, previous: finished))
         let viewModel = env.viewModel()
         await viewModel.reload()
@@ -55,7 +48,7 @@ struct MindMeldGameFlowTests {
     @Test func startingOverEndsTheGameInPlay() async {
         let playing = fixtures.game(rounds: [fixtures.open(1)])
         let started = fixtures.game(number: 2, rounds: [fixtures.open(1)])
-        let env = environment(playing)
+        let env = fixtures.environment(playing)
         env.gateway.setStateAfterStart(fixtures.state(current: started))
         let viewModel = env.viewModel()
         await viewModel.reload()
@@ -69,7 +62,7 @@ struct MindMeldGameFlowTests {
 
     @Test func playAgainWaitsForACountStillOnThePhone() async {
         let near = fixtures.revealed(2, "dog", "dogs", outcome: .near, seen: false)
-        let env = environment(fixtures.game(rounds: [fixtures.revealed(1), near, fixtures.open(3)]))
+        let env = fixtures.environment(fixtures.game(rounds: [fixtures.revealed(1), near, fixtures.open(3)]))
         let viewModel = env.viewModel()
         await viewModel.reload()
         viewModel.countIt()
@@ -95,7 +88,7 @@ struct MindMeldGameFlowTests {
             endedBy: fixtures.partner
         )
         let new = fixtures.game(number: 2, rounds: [fixtures.open(1)])
-        let env = environment(new, previous: old)
+        let env = fixtures.environment(new, previous: old)
         let viewModel = env.viewModel()
 
         await viewModel.reload()

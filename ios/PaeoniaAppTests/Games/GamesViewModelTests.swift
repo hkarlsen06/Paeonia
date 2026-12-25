@@ -254,17 +254,18 @@ struct GamesViewModelTests {
         #expect(model.destinationToOpen == nil)
     }
 
+    private func overview(_ settings: RemoteGameSettings?) -> RemoteGamesOverview {
+        RemoteGamesOverview(
+            userID: GameFixture.me,
+            partnerUserID: GameFixture.partner,
+            coupleID: DeveloperScenarioFixture.coupleID,
+            settings: settings,
+            presence: []
+        )
+    }
+
     @Test func aLateOverviewReadNeverHidesNewerSettingsOrReturnsAfterAPurge() async {
         let cache = InMemoryGamesCache()
-        func overview(_ settings: RemoteGameSettings?) -> RemoteGamesOverview {
-            RemoteGamesOverview(
-                userID: GameFixture.me,
-                partnerUserID: GameFixture.partner,
-                coupleID: DeveloperScenarioFixture.coupleID,
-                settings: settings,
-                presence: []
-            )
-        }
         let beforeSetup = overview(nil)
         let afterSetup = overview(GameFixture.settings())
 
@@ -292,15 +293,6 @@ struct GamesViewModelTests {
 extension GamesViewModelTests {
     @Test func aGamesStoreChangeReloadsTheHubEvenInABurst() async {
         let env = GamesTestEnvironment(state: nil)
-        func overview(_ settings: RemoteGameSettings?) -> RemoteGamesOverview {
-            RemoteGamesOverview(
-                userID: GameFixture.me,
-                partnerUserID: GameFixture.partner,
-                coupleID: DeveloperScenarioFixture.coupleID,
-                settings: settings,
-                presence: []
-            )
-        }
         await env.cache.saveOverview(overview(nil), ownerUserID: GameFixture.me)
         let viewModel = viewModel(env)
         await viewModel.load()

@@ -38,10 +38,9 @@ struct MindMeldFixtures: MindMeldResolverFixtures {
     @MainActor
     func environment(
         _ game: RemoteMindMeldGame?,
-        previous: RemoteMindMeldGame? = nil,
-        overview: RemoteGamesOverview? = nil
+        previous: RemoteMindMeldGame? = nil
     ) -> MindMeldTestEnvironment {
-        MindMeldTestEnvironment(state: state(current: game, previous: previous), overview: overview)
+        MindMeldTestEnvironment(state: state(current: game, previous: previous))
     }
 
     /// A melded game whose only round was a match.
@@ -260,13 +259,13 @@ struct MindMeldTestEnvironment {
 
     /// The server state the cache starts with. The scripted gateway answers reads with
     /// the same state, so a refresh keeps it.
-    init(state: RemoteMindMeldState?, overview: RemoteGamesOverview? = nil) {
+    init(state: RemoteMindMeldState?) {
         cache = InMemoryMindMeldCache(state: state, ownerUserID: GameFixture.me)
-        gamesCache = InMemoryGamesCache(overview: overview, ownerUserID: GameFixture.me)
+        gamesCache = InMemoryGamesCache(ownerUserID: GameFixture.me)
         gateway.setStateToLoad(state)
     }
 
-    func dependencies(live: WidgetLiveDrawing? = nil) -> GamesDependencies {
+    func dependencies() -> GamesDependencies {
         GamesDependencies(
             gateway: gamesGateway,
             cache: gamesCache,
@@ -278,21 +277,16 @@ struct MindMeldTestEnvironment {
             now: { GameFixture.now },
             mindMeldGateway: gateway,
             mindMeldCache: cache,
-            makeMindMeldLive: { _ in live }
+            makeMindMeldLive: { _ in nil }
         )
     }
 
-    func viewModel(
-        live: WidgetLiveDrawing? = nil,
-        heartbeat: Duration = .seconds(3_600),
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-    ) -> MindMeldViewModel {
+    func viewModel() -> MindMeldViewModel {
         MindMeldViewModel(
-            dependencies: dependencies(live: live),
+            dependencies: dependencies(),
             participants: GameFixture.participants,
-            heartbeatInterval: heartbeat,
-            tickInterval: .seconds(3_600),
-            sleep: sleep
+            heartbeatInterval: .seconds(3_600),
+            tickInterval: .seconds(3_600)
         )
     }
 

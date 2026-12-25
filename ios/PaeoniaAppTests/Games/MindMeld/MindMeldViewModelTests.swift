@@ -8,16 +8,12 @@ import Testing
 struct MindMeldViewModelTests {
     private let fixtures = MindMeldFixtures()
 
-    private func environment(_ game: RemoteMindMeldGame?) -> MindMeldTestEnvironment {
-        fixtures.environment(game)
-    }
-
     // MARK: Locking in
 
     @Test func lockingInQueuesTheWordAndMovesToWaitingAtOnce() async throws {
         let open = fixtures.open(1)
         let game = fixtures.game(rounds: [open])
-        let env = environment(game)
+        let env = fixtures.environment(game)
         let viewModel = env.viewModel()
         await viewModel.reload()
         #expect(viewModel.phase == .write)
@@ -44,7 +40,7 @@ struct MindMeldViewModelTests {
     }
 
     @Test func aReadBeforeTheQueueHasTheWordKeepsItLockedIn() async {
-        let env = environment(fixtures.game(rounds: [fixtures.open(1)]))
+        let env = fixtures.environment(fixtures.game(rounds: [fixtures.open(1)]))
         let viewModel = env.viewModel()
         await viewModel.reload()
         viewModel.draft = "ocean"
@@ -58,7 +54,7 @@ struct MindMeldViewModelTests {
     }
 
     @Test func lockingInTwiceQueuesOneWord() async {
-        let env = environment(fixtures.game(rounds: [fixtures.open(1)]))
+        let env = fixtures.environment(fixtures.game(rounds: [fixtures.open(1)]))
         let viewModel = env.viewModel()
         await viewModel.reload()
         viewModel.draft = "ocean"
@@ -75,7 +71,7 @@ struct MindMeldViewModelTests {
     @Test func theDraftStaysInTheSameRoundAndClearsInTheNextOne() async throws {
         let first = fixtures.open(1)
         let game = fixtures.game(rounds: [first])
-        let env = environment(game)
+        let env = fixtures.environment(game)
         let viewModel = env.viewModel()
         await viewModel.reload()
         viewModel.draft = "ocean"
@@ -98,7 +94,7 @@ struct MindMeldViewModelTests {
 
     @Test func aWordTheServerRefusedComesBackInTheField() async {
         let open = fixtures.open(1)
-        let env = environment(fixtures.game(rounds: [open]))
+        let env = fixtures.environment(fixtures.game(rounds: [open]))
         let viewModel = env.viewModel()
         await viewModel.reload()
 
@@ -118,7 +114,7 @@ struct MindMeldViewModelTests {
 
     @Test func countingANearMissMeldsTheGameOnThePhone() async throws {
         let near = fixtures.revealed(1, "ocean", "oceans", outcome: .near, seen: false)
-        let env = environment(fixtures.game(rounds: [near, fixtures.open(2)]))
+        let env = fixtures.environment(fixtures.game(rounds: [near, fixtures.open(2)]))
         let viewModel = env.viewModel()
         await viewModel.reload()
         #expect(viewModel.phase == .reveal)
@@ -141,7 +137,7 @@ struct MindMeldViewModelTests {
 
     @Test func continuingFromAMissMovesToTheNextRound() async throws {
         let first = fixtures.revealed(1, seen: false)
-        let env = environment(fixtures.game(rounds: [first, fixtures.open(2)]))
+        let env = fixtures.environment(fixtures.game(rounds: [first, fixtures.open(2)]))
         let viewModel = env.viewModel()
         await viewModel.reload()
         #expect(viewModel.phase == .reveal)
@@ -161,7 +157,7 @@ struct MindMeldViewModelTests {
     @Test func continuingFromAFinishedGameMarksItsEndAndDoesNotStartAnother() async throws {
         let last = fixtures.revealed(2, "fish", "fish", outcome: .match, seen: false)
         let finished = fixtures.game(.melded, rounds: [fixtures.revealed(1), last])
-        let env = environment(finished)
+        let env = fixtures.environment(finished)
         let viewModel = env.viewModel()
         await viewModel.reload()
         #expect(viewModel.phase == .reveal)
@@ -181,7 +177,7 @@ struct MindMeldViewModelTests {
 
     @Test func leavingARevealAfterItsVerdictMarksItSeen() async throws {
         let first = fixtures.revealed(1, seen: false)
-        let env = environment(fixtures.game(rounds: [first, fixtures.open(2)]))
+        let env = fixtures.environment(fixtures.game(rounds: [first, fixtures.open(2)]))
         let viewModel = env.viewModel()
         await viewModel.start()
         #expect(viewModel.phase == .reveal)
@@ -195,7 +191,7 @@ struct MindMeldViewModelTests {
     }
 
     @Test func leavingARevealBeforeItsVerdictKeepsItForNextTime() async {
-        let env = environment(fixtures.game(rounds: [fixtures.revealed(1, seen: false), fixtures.open(2)]))
+        let env = fixtures.environment(fixtures.game(rounds: [fixtures.revealed(1, seen: false), fixtures.open(2)]))
         let viewModel = env.viewModel()
         await viewModel.start()
 
@@ -207,7 +203,7 @@ struct MindMeldViewModelTests {
     }
 
     @Test func continuingTwiceQueuesEachMarkOnce() async {
-        let env = environment(fixtures.game(rounds: [fixtures.revealed(1, seen: false), fixtures.open(2)]))
+        let env = fixtures.environment(fixtures.game(rounds: [fixtures.revealed(1, seen: false), fixtures.open(2)]))
         let viewModel = env.viewModel()
         await viewModel.reload()
 

@@ -244,12 +244,18 @@ struct BoardGameHarness {
     /// move animation (see `BoardGameSleepRecorder`). `liveRoom` is the game's
     /// relay room, which `receiveLive` feeds.
     func makeViewModel(partnerTiming: Duration = .zero, liveRoom: WidgetLiveDrawing? = nil) -> ConnectFourViewModel {
+        makeViewModel(.connectFour, partnerTiming: partnerTiming, liveRoom: liveRoom)
+    }
+
+    func makeViewModel<Board: BoardGameRules>(
+        _ kind: GameKind, partnerTiming: Duration = .zero, liveRoom: WidgetLiveDrawing? = nil
+    ) -> BoardGameViewModel<Board> {
         var dependencies = env.dependencies()
         dependencies.boardGamesGateway = gateway
         dependencies.boardGamesCache = cache
         dependencies.makeBoardGameLive = { _, _ in liveRoom }
-        let viewModel = ConnectFourViewModel(
-            kind: .connectFour,
+        let viewModel = BoardGameViewModel<Board>(
+            kind: kind,
             timing: BoardGameMoveTiming(mine: .zero, partner: partnerTiming),
             dependencies: dependencies,
             heartbeatInterval: .seconds(3_600),

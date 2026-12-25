@@ -41,7 +41,7 @@ struct GuessMySpotDraftPersistenceTests {
         let model = await fixture.model(decode: { await decoder.decode($0) })
         let restore = Task { await model.reload() }
         defer { Task { await decoder.release() } }
-        try #require(await decoder.waitForRequest())
+        try #require(await waitUntil { await decoder.requests > 0 })
         await model.pick(try fixture.imageData(.blue))
         model.updatePhotoDescription("The newer blue scene.")
         let newer = try #require(model.draft)
@@ -67,7 +67,7 @@ struct GuessMySpotDraftPersistenceTests {
         let model = await fixture.model(decode: { await decoder.decode($0) })
         let restore = Task { await model.reload() }
         defer { Task { await decoder.release() } }
-        try #require(await decoder.waitForRequest())
+        try #require(await waitUntil { await decoder.requests > 0 })
         #expect(await fixture.purger().purge(ownerUserID: fixture.owner, scope: .departingUser) == .completed)
         await decoder.release()
         await restore.value
@@ -245,21 +245,13 @@ private final class DraftFixture {
 }
 
 private actor HeldGuessMySpotDraftDecoder {
-    private var requests = 0
+    private(set) var requests = 0
     private var continuation: CheckedContinuation<Void, Never>?
 
     func decode(_ data: Data) async -> UIImage? {
         requests += 1
         if requests == 1 { await withCheckedContinuation { continuation = $0 } }
         return UIImage(data: data)
-    }
-
-    func waitForRequest() async -> Bool {
-        for _ in 0..<300 {
-            if requests > 0 { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return false
     }
 
     func release() { continuation?.resume(); continuation = nil }

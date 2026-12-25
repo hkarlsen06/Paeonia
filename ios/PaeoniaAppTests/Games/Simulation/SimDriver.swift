@@ -6,7 +6,7 @@ import PencilKit
 /// invariants each time the network is up and the queues have drained.
 ///
 /// Each step one phone acts like a person (picks a word, draws, guesses, gives
-/// up, saves or skips, continues, opens and leaves the screen) or the world
+/// up, continues, opens and leaves the screen) or the world
 /// does something to it (offline, background, force quit, a dropped socket, a
 /// live feed that stalls, time passing, a request held on the network).
 @MainActor

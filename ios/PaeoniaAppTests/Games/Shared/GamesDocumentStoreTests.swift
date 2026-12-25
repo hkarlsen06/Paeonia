@@ -50,7 +50,6 @@ struct GamesDocumentStoreTests {
     }
 
     @Test func aPurgeAlsoDropsTheCopyTheFileCacheKeepsInMemory() async {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = FileGamesCache(directoryURL: directory)
         let state = GameFixture.state(settings: GameFixture.settings(), game: nil)

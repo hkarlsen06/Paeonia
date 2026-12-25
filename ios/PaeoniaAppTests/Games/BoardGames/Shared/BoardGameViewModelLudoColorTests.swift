@@ -27,25 +27,7 @@ struct BoardGameViewModelLudoColorTests {
 
     private func openLudo(_ game: RemoteBoardGame) async -> BoardGameViewModel<LudoBoard> {
         await harness.save(game)
-        var dependencies = harness.env.dependencies()
-        dependencies.boardGamesGateway = harness.gateway
-        dependencies.boardGamesCache = harness.cache
-        let viewModel = BoardGameViewModel<LudoBoard>(
-            kind: .ludo,
-            timing: BoardGameMoveTiming(mine: .zero, partner: .zero),
-            dependencies: dependencies,
-            heartbeatInterval: .seconds(3_600),
-            tickInterval: .seconds(3_600),
-            sleep: harness.sleeps.sleep
-        )
-        viewModel.configure(
-            participants: GameParticipants(
-                currentUserID: harness.me,
-                coupleID: Fixture.coupleID,
-                partnerName: "Robin",
-                currentName: "Alex"
-            )
-        )
+        let viewModel: BoardGameViewModel<LudoBoard> = harness.makeViewModel(.ludo)
         await viewModel.start(prefersReducedMotion: true)
         let caughtUp = await waitUntil { !viewModel.isReplaying }
         #expect(caughtUp)

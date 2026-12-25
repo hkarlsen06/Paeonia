@@ -9,7 +9,6 @@ struct MindMeldCacheTests {
     private let fixtures = MindMeldFixtures()
     private let me = GameFixture.me
 
-    /// The same game at several versions: v1 has an open round 1, v2 has round 2 open.
     private var game: RemoteMindMeldGame {
         fixtures.game(rounds: [fixtures.open(1)])
     }

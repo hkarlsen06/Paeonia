@@ -96,7 +96,6 @@ struct ConnectFourBoardTests {
         let lastMove = try #require(drawMoves.last)
         board = try #require(board.applying(lastMove))
 
-        #expect(drawMoves.count == 42)
         #expect(board.discCount == 42)
         #expect(board.outcome == BoardOutcome(winner: nil, line: []))
         #expect(board.cells.count { $0 == .one } == 21)

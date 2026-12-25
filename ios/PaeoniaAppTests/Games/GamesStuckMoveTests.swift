@@ -165,7 +165,6 @@ struct GamesStuckMoveTests {
     }
 
     @Test func aLostConnectionNeverDropsAMove() async throws {
-        environment.gateway.setGuessError(nil)
         environment.gateway.fail("guess")
         try await queueWrongThenCorrectGuess()
 
@@ -243,10 +242,7 @@ struct GamesStuckMoveTests {
         #expect(await environment.queued(.submitGameGuess).isEmpty)
     }
 
-    private func snapshot(
-        failedWith failure: PendingSyncFailure?,
-        attemptCount: Int = 1
-    ) -> PendingSyncOperationSnapshot {
+    private func snapshot(failedWith failure: PendingSyncFailure?) -> PendingSyncOperationSnapshot {
         PendingSyncOperationSnapshot(
             ownerUserID: GameFixture.me,
             operation: SyncClientOperation(clientID: clientID, clientSequence: 1),
@@ -255,7 +251,7 @@ struct GamesStuckMoveTests {
             requestHash: nil,
             requestData: nil,
             status: .failedRetryable,
-            attemptCount: attemptCount,
+            attemptCount: 1,
             lastAttemptAt: nil,
             nextRetryAt: nil,
             lastError: failure?.description,
