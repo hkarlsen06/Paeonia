@@ -442,17 +442,9 @@ extension ThreadChatViewModel {
     /// person tapped to send again. The new message replaces it and keeps its reply.
     func send(
         _ text: String,
+        attachments: [ThreadChatAttachment] = [],
         replacingFailed failedOperationID: UUID? = nil,
         replyTo retriedReply: ThreadChatItemID? = nil
-    ) async -> Bool {
-        await send(text, attachments: [], replacingFailed: failedOperationID, replyTo: retriedReply)
-    }
-
-    func send(
-        _ text: String,
-        attachments: [ThreadChatAttachment],
-        replacingFailed failedOperationID: UUID?,
-        replyTo retriedReply: ThreadChatItemID?
     ) async -> Bool {
         guard let ownerUserID = participants.currentUserID, isChatAvailable else {
             notice = .unavailable
