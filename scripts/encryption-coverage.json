@@ -278,7 +278,7 @@
         "derived": ["topic_collection_id?", "question_id", "question_version_id"],
         "metadata": [
           "id", "couple_day_id?", "started_couple_day_id?", "couple_id", "status:literal", "replaced_by_instance_id?",
-          "replaced_at?", "created_at"
+          "replaced_at?", "finished_at?", "created_at"
         ]
       },
       "daily_question_threads": {
