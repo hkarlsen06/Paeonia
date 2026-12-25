@@ -2,18 +2,8 @@
 // Run scripts/ensure-deps backend && bun scripts/check-encryption-coverage.mjs [--inputs].
 // This checks classification and routing. Behavioral tests still have to prove secrecy,
 // authorization, tamper handling, retention and the contents of exports.
-import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-
-// Convex modules use extensionless TypeScript imports. Use the repository's
-// Bun resolver for those imports even when launched from a Node script.
-if (!process.versions.bun) {
-  const result = spawnSync("bun", [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: "inherit" });
-  if (result.error) throw result.error;
-  process.exit(result.status ?? 1);
-}
 
 const { default: schema } = await import("../backend/convex/schema.ts");
 const { TABLE_EXPORTS, isExportableMedia, mediaFilePath, shapeRow } = await import("../backend/convex/lib/dataExportRegistry.ts");
