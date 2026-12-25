@@ -62,24 +62,20 @@ actor AsyncCompletionProbe {
     }
 }
 
-enum RecordingSyncStreamFailure: Sendable {
-    case pull
-}
-
 enum RecordingSyncStreamError: Error {
     case requestedFailure
 }
 
-actor BlockingFirstPullSyncStream {
+actor BlockingFirstPushSyncStream {
     nonisolated let streamKey: SyncStreamKey
     private var recordedEvents: [String] = []
-    private var firstPullStarted = false
-    private var firstPullStartedContinuation: CheckedContinuation<Void, Never>?
-    private var firstPullReleaseContinuation: CheckedContinuation<Void, Never>?
+    private var firstPushStarted = false
+    private var firstPushStartedContinuation: CheckedContinuation<Void, Never>?
+    private var firstPushReleaseContinuation: CheckedContinuation<Void, Never>?
     private var recordedCoupleIDs: [UUID?] = []
     private var cancellationCount = 0
     private var cancellationWaiters: [CheckedContinuation<Void, Never>] = []
-    private var pullCountWaiters: [CheckedContinuation<Void, Never>] = []
+    private var pushCountWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(streamKey: SyncStreamKey) {
         self.streamKey = streamKey
@@ -93,27 +89,27 @@ actor BlockingFirstPullSyncStream {
         recordedEvents
     }
 
-    var pulledCoupleIDs: [UUID?] {
+    var pushedCoupleIDs: [UUID?] {
         recordedCoupleIDs
     }
 
-    var pullCount: Int {
+    var pushCount: Int {
         recordedCoupleIDs.count
     }
 
-    func waitForFirstPull() async {
-        if firstPullStarted {
+    func waitForFirstPush() async {
+        if firstPushStarted {
             return
         }
 
         await withCheckedContinuation { continuation in
-            firstPullStartedContinuation = continuation
+            firstPushStartedContinuation = continuation
         }
     }
 
-    func releaseFirstPull() {
-        firstPullReleaseContinuation?.resume()
-        firstPullReleaseContinuation = nil
+    func releaseFirstPush() {
+        firstPushReleaseContinuation?.resume()
+        firstPushReleaseContinuation = nil
     }
 
     func waitForCancellationCount(_ expectedCount: Int) async {
@@ -126,13 +122,13 @@ actor BlockingFirstPullSyncStream {
         }
     }
 
-    func waitForPullCount(_ expectedCount: Int) async {
+    func waitForPushCount(_ expectedCount: Int) async {
         if recordedCoupleIDs.count >= expectedCount {
             return
         }
 
         await withCheckedContinuation { continuation in
-            pullCountWaiters.append(continuation)
+            pushCountWaiters.append(continuation)
         }
     }
 
@@ -142,43 +138,34 @@ actor BlockingFirstPullSyncStream {
         cancellationWaiters.removeAll()
     }
 
-    func pull(context: SyncContext) async throws -> SyncCursor? {
-        recordedEvents.append("\(streamKey.rawValue).pull.\(context.reason.rawValue)")
+    func push(context: SyncContext) async {
+        recordedEvents.append("\(streamKey.rawValue).push.\(context.reason.rawValue)")
         recordedCoupleIDs.append(context.session.activeCoupleID)
-        pullCountWaiters.forEach { $0.resume() }
-        pullCountWaiters.removeAll()
+        pushCountWaiters.forEach { $0.resume() }
+        pushCountWaiters.removeAll()
 
-        if !firstPullStarted {
-            firstPullStarted = true
-            firstPullStartedContinuation?.resume()
-            firstPullStartedContinuation = nil
+        if !firstPushStarted {
+            firstPushStarted = true
+            firstPushStartedContinuation?.resume()
+            firstPushStartedContinuation = nil
 
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
-                    firstPullReleaseContinuation = continuation
+                    firstPushReleaseContinuation = continuation
                 }
             } onCancel: {
                 Task { await self.recordCancellation() }
             }
         }
-
-        return SyncCursor(
-            updatedAt: Date(timeIntervalSince1970: 100),
-            tieID: UUID(uuidString: "22222222-2222-2222-2222-222222222222")
-        )
-    }
-
-    func push(context: SyncContext) throws {
-        recordedEvents.append("\(streamKey.rawValue).push.\(context.reason.rawValue)")
     }
 }
 
-extension BlockingFirstPullSyncStream: SyncStream {}
+extension BlockingFirstPushSyncStream: SyncStream {}
 
 actor FailOnceSyncStream {
     nonisolated let streamKey: SyncStreamKey
     private var recordedEvents: [String] = []
-    private var pullCount = 0
+    private var pushCount = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     init(streamKey: SyncStreamKey) {
@@ -193,8 +180,8 @@ actor FailOnceSyncStream {
         recordedEvents
     }
 
-    func waitForPullCount(_ expectedCount: Int) async {
-        if pullCount >= expectedCount {
+    func waitForPushCount(_ expectedCount: Int) async {
+        if pushCount >= expectedCount {
             return
         }
 
@@ -203,24 +190,15 @@ actor FailOnceSyncStream {
         }
     }
 
-    func pull(context: SyncContext) throws -> SyncCursor? {
-        pullCount += 1
-        recordedEvents.append("\(streamKey.rawValue).pull.\(context.reason.rawValue)")
+    func push(context: SyncContext) throws {
+        pushCount += 1
+        recordedEvents.append("\(streamKey.rawValue).push.\(context.reason.rawValue)")
         waiters.forEach { $0.resume() }
         waiters.removeAll()
 
-        if pullCount == 1 {
+        if pushCount == 1 {
             throw RecordingSyncStreamError.requestedFailure
         }
-
-        return SyncCursor(
-            updatedAt: Date(timeIntervalSince1970: 100),
-            tieID: UUID(uuidString: "22222222-2222-2222-2222-222222222222")
-        )
-    }
-
-    func push(context: SyncContext) throws {
-        recordedEvents.append("\(streamKey.rawValue).push.\(context.reason.rawValue)")
     }
 }
 
@@ -228,12 +206,12 @@ extension FailOnceSyncStream: SyncStream {}
 
 actor RecordingSyncStream {
     nonisolated let streamKey: SyncStreamKey
-    private let failure: RecordingSyncStreamFailure?
+    private let fails: Bool
     private var recordedEvents: [String] = []
 
-    init(streamKey: SyncStreamKey, failure: RecordingSyncStreamFailure? = nil) {
+    init(streamKey: SyncStreamKey, fails: Bool = false) {
         self.streamKey = streamKey
-        self.failure = failure
+        self.fails = fails
     }
 
     nonisolated func scope(for _: SyncSession) -> SyncStreamScope? {
@@ -244,21 +222,12 @@ actor RecordingSyncStream {
         recordedEvents
     }
 
-    func pull(context: SyncContext) throws -> SyncCursor? {
-        recordedEvents.append("\(streamKey.rawValue).pull.\(context.reason.rawValue)")
-
-        if failure == .pull {
-            throw RecordingSyncStreamError.requestedFailure
-        }
-
-        return SyncCursor(
-            updatedAt: Date(timeIntervalSince1970: 100),
-            tieID: UUID(uuidString: "22222222-2222-2222-2222-222222222222")
-        )
-    }
-
     func push(context: SyncContext) throws {
         recordedEvents.append("\(streamKey.rawValue).push.\(context.reason.rawValue)")
+
+        if fails {
+            throw RecordingSyncStreamError.requestedFailure
+        }
     }
 }
 

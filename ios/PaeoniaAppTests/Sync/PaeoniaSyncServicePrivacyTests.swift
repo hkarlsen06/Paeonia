@@ -4,7 +4,7 @@ import Testing
 
 struct PaeoniaSyncServicePrivacyTests {
     @Test func changingHistoryJoinsOldWritersWithoutDeletingAnyPendingWork() async throws {
-        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let stream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let purger = RecordingSyncPrivacyPurger()
         let coordinator = PaeoniaSyncService(
             streams: [stream],
@@ -14,7 +14,7 @@ struct PaeoniaSyncServicePrivacyTests {
         )
         await coordinator.configure(session: .test())
         let running = Task { await coordinator.runOnce(reason: .manualRefresh) }
-        await stream.waitForFirstPull()
+        await stream.waitForFirstPush()
         let entered = RecordingSyncPrivacyPurger()
         let transition = Task {
             try await coordinator.prepareHistory(for: .testUserID) {
@@ -23,7 +23,7 @@ struct PaeoniaSyncServicePrivacyTests {
         }
         await stream.waitForCancellationCount(1)
         #expect(await entered.calls.isEmpty)
-        await stream.releaseFirstPull()
+        await stream.releaseFirstPush()
         try await transition.value
         _ = await running.value
         #expect(await entered.calls.count == 1)
@@ -32,7 +32,7 @@ struct PaeoniaSyncServicePrivacyTests {
             try await coordinator.prepareHistory(for: UUID()) { Issue.record("work for a different owner") }
         }
         _ = await coordinator.runOnce(reason: .manualRefresh)
-        #expect(await stream.pullCount == 2)
+        #expect(await stream.pushCount == 2)
     }
 
     @Test func privacyTransitionsUseTheExplicitOwnerAndDepartureScope() async {
@@ -71,7 +71,7 @@ struct PaeoniaSyncServicePrivacyTests {
     }
 
     @Test func departingPurgeWaitsForCancelledSyncWritesToSettle() async {
-        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let stream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let privacyPurger = RecordingSyncPrivacyPurger()
         let coordinator = PaeoniaSyncService(
             streams: [stream],
@@ -81,7 +81,7 @@ struct PaeoniaSyncServicePrivacyTests {
         )
         await coordinator.configure(session: .test())
         let sync = Task { await coordinator.runOnce(reason: .manualRefresh) }
-        await stream.waitForFirstPull()
+        await stream.waitForFirstPush()
 
         let reset = Task { await coordinator.resetForUserChange() }
         for _ in 0..<100 {
@@ -89,7 +89,7 @@ struct PaeoniaSyncServicePrivacyTests {
         }
         #expect(await privacyPurger.calls.isEmpty)
 
-        await stream.releaseFirstPull()
+        await stream.releaseFirstPush()
         await reset.value
         _ = await sync.value
 
@@ -101,7 +101,7 @@ struct PaeoniaSyncServicePrivacyTests {
     }
 
     @Test func relationshipPurgeWaitsForCancelledSyncWritesToSettle() async {
-        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let stream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let privacyPurger = RecordingSyncPrivacyPurger()
         let coordinator = PaeoniaSyncService(
             streams: [stream],
@@ -111,7 +111,7 @@ struct PaeoniaSyncServicePrivacyTests {
         )
         await coordinator.configure(session: .test())
         let sync = Task { await coordinator.runOnce(reason: .manualRefresh) }
-        await stream.waitForFirstPull()
+        await stream.waitForFirstPush()
 
         let purge = Task {
             await coordinator.purgeRelationshipAccess(
@@ -125,7 +125,7 @@ struct PaeoniaSyncServicePrivacyTests {
         }
         #expect(await privacyPurger.calls.isEmpty)
 
-        await stream.releaseFirstPull()
+        await stream.releaseFirstPush()
         #expect(await purge.value == .completed)
         _ = await sync.value
 
@@ -140,7 +140,7 @@ struct PaeoniaSyncServicePrivacyTests {
     }
 
     @Test func aRunOnceCallerStartsNoPassAfterAPurgeTakesTheLock() async {
-        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let stream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let privacyPurger = BlockingSyncPrivacyPurger()
         let coordinator = PaeoniaSyncService(
             streams: [stream],
@@ -150,7 +150,7 @@ struct PaeoniaSyncServicePrivacyTests {
         )
         await coordinator.configure(session: .test())
         let sync = Task { await coordinator.runOnce(reason: .manualRefresh) }
-        await stream.waitForFirstPull()
+        await stream.waitForFirstPush()
 
         let purge = Task {
             await coordinator.purgeRelationshipAccess(
@@ -161,12 +161,12 @@ struct PaeoniaSyncServicePrivacyTests {
         await stream.waitForCancellationCount(1)
         // A write saved during the purge asks for another run.
         await coordinator.scheduleSync(reason: .localChange)
-        await stream.releaseFirstPull()
+        await stream.releaseFirstPush()
         await privacyPurger.waitForPurgeToStart()
-        for _ in 0..<100 where await stream.pullCount == 1 {
+        for _ in 0..<100 where await stream.pushCount == 1 {
             try? await Task.sleep(for: .milliseconds(10))
         }
-        #expect(await stream.pullCount == 1, "no sync pass while the purge deletes rows")
+        #expect(await stream.pushCount == 1, "no sync pass while the purge deletes rows")
 
         await privacyPurger.releasePurge()
         #expect(await purge.value == .completed)
@@ -211,7 +211,7 @@ struct PaeoniaSyncServicePrivacyTests {
         let newCoupleID = try #require(
             UUID(uuidString: "33333333-3333-3333-3333-333333333333")
         )
-        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let stream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let coordinator = PaeoniaSyncService(
             streams: [stream],
             stateStore: InMemorySyncStateRepository(),
@@ -222,7 +222,7 @@ struct PaeoniaSyncServicePrivacyTests {
         )
 
         let oldRun = Task { await coordinator.runOnce(reason: .manualRefresh) }
-        await stream.waitForFirstPull()
+        await stream.waitForFirstPush()
 
         let configuration = Task {
             await coordinator.configure(
@@ -233,17 +233,16 @@ struct PaeoniaSyncServicePrivacyTests {
         for _ in 0..<100 {
             await Task.yield()
         }
-        #expect(await stream.pulledCoupleIDs == [oldCoupleID])
+        #expect(await stream.pushedCoupleIDs == [oldCoupleID])
 
-        await stream.releaseFirstPull()
+        await stream.releaseFirstPush()
         await configuration.value
         _ = await oldRun.value
-        await stream.waitForPullCount(2)
+        await stream.waitForPushCount(2)
 
-        #expect(await stream.pulledCoupleIDs == [oldCoupleID, newCoupleID])
+        #expect(await stream.pushedCoupleIDs == [oldCoupleID, newCoupleID])
         #expect(await stream.events == [
-            "relationship.pull.manual_refresh",
-            "relationship.pull.startup",
+            "relationship.push.manual_refresh",
             "relationship.push.startup",
         ])
     }

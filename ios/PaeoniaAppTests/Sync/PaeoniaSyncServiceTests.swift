@@ -4,7 +4,7 @@ import Testing
 @testable import PaeoniaBackend
 
 struct PaeoniaSyncServiceTests {
-    @Test func runOncePullsBeforePushingEachStream() async {
+    @Test func runOncePushesEveryStream() async {
         let relationshipStream = RecordingSyncStream(streamKey: .relationship)
         let profileStream = RecordingSyncStream(streamKey: .profile)
         let stateStore = InMemorySyncStateRepository()
@@ -21,11 +21,9 @@ struct PaeoniaSyncServiceTests {
         #expect(result.attemptedStreamCount == 2)
         #expect(result.completedStreamCount == 2)
         #expect(await relationshipStream.events == [
-            "relationship.pull.manual_refresh",
             "relationship.push.manual_refresh"
         ])
         #expect(await profileStream.events == [
-            "profile.pull.manual_refresh",
             "profile.push.manual_refresh"
         ])
         let states = try? await stateStore.snapshots(ownerUserID: .testUserID)
@@ -33,7 +31,7 @@ struct PaeoniaSyncServiceTests {
     }
 
     @Test func runOnceDrainsCoalescedFollowUpBeforeReturning() async {
-        let relationshipStream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let relationshipStream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let coordinator = PaeoniaSyncService(
             streams: [relationshipStream],
             stateStore: InMemorySyncStateRepository(),
@@ -44,7 +42,7 @@ struct PaeoniaSyncServiceTests {
         let firstRun = Task {
             await coordinator.runOnce(reason: .manualRefresh)
         }
-        await relationshipStream.waitForFirstPull()
+        await relationshipStream.waitForFirstPush()
 
         let coalescedProbe = AsyncCompletionProbe()
         let coalescedRun = Task {
@@ -61,22 +59,20 @@ struct PaeoniaSyncServiceTests {
         let completedBeforeRelease = await coalescedProbe.isCompleted
         #expect(!completedBeforeRelease)
 
-        await relationshipStream.releaseFirstPull()
+        await relationshipStream.releaseFirstPush()
         let coalescedResult = await coalescedRun.value
         let result = await firstRun.value
 
         #expect(coalescedResult.status == .coalesced)
         #expect(result.status == .succeeded)
         #expect(await relationshipStream.events == [
-            "relationship.pull.manual_refresh",
             "relationship.push.manual_refresh",
-            "relationship.pull.local_change",
             "relationship.push.local_change",
         ])
     }
 
     @Test func scheduledStartupSkipsFollowUpForCoalescedForegroundRefresh() async {
-        let relationshipStream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let relationshipStream = BlockingFirstPushSyncStream(streamKey: .relationship)
         let coordinator = PaeoniaSyncService(
             streams: [relationshipStream],
             stateStore: InMemorySyncStateRepository(),
@@ -95,7 +91,7 @@ struct PaeoniaSyncServiceTests {
             return result
         }
 
-        await relationshipStream.waitForFirstPull()
+        await relationshipStream.waitForFirstPush()
         for _ in 0..<1_000 {
             if await coalescedProbe.isCompleted {
                 break
@@ -105,12 +101,11 @@ struct PaeoniaSyncServiceTests {
         let completedBeforeRelease = await coalescedProbe.isCompleted
         #expect(!completedBeforeRelease)
 
-        await relationshipStream.releaseFirstPull()
+        await relationshipStream.releaseFirstPush()
         let coalescedResult = await coalescedRun.value
 
         #expect(coalescedResult.status == .coalesced)
         #expect(await relationshipStream.events == [
-            "relationship.pull.startup",
             "relationship.push.startup",
         ])
     }
@@ -211,12 +206,11 @@ struct PaeoniaSyncServiceTests {
         await coordinator.configure(session: .test())
 
         let result = await coordinator.runOnce(reason: .localChange)
-        await stream.waitForPullCount(2)
+        await stream.waitForPushCount(2)
 
         #expect(result.status == .failed)
         #expect(await stream.events == [
-            "relationship.pull.local_change",
-            "relationship.pull.local_change",
+            "relationship.push.local_change",
             "relationship.push.local_change",
         ])
     }
@@ -224,7 +218,7 @@ struct PaeoniaSyncServiceTests {
     @Test func failedStreamStopsRunBeforeLaterStreams() async {
         let relationshipStream = RecordingSyncStream(
             streamKey: .relationship,
-            failure: .pull
+            fails: true
         )
         let profileStream = RecordingSyncStream(streamKey: .profile)
         let stateStore = InMemorySyncStateRepository()
@@ -242,7 +236,7 @@ struct PaeoniaSyncServiceTests {
         #expect(result.failedStreamKey == .relationship)
         #expect(result.completedStreamCount == 0)
         #expect(await relationshipStream.events == [
-            "relationship.pull.foreground"
+            "relationship.push.foreground"
         ])
         #expect(await profileStream.events == [])
         let states = try? await stateStore.snapshots(ownerUserID: .testUserID)

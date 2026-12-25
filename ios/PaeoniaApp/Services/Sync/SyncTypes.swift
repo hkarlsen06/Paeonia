@@ -37,7 +37,6 @@ nonisolated protocol SyncStream: Sendable {
     var streamKey: SyncStreamKey { get }
 
     func scope(for session: SyncSession) -> SyncStreamScope?
-    func pull(context: SyncContext) async throws -> SyncCursor?
     func push(context: SyncContext) async throws
 }
 
@@ -63,20 +62,7 @@ nonisolated struct SyncSession: Equatable, Sendable {
 nonisolated struct SyncContext: Sendable {
     let session: SyncSession
     let reason: SyncRequestReason
-    let streamCursor: SyncCursor
     let pendingOperationStore: any PendingSyncOperationPersisting
-
-    init(
-        session: SyncSession,
-        reason: SyncRequestReason,
-        streamCursor: SyncCursor = SyncCursor(),
-        pendingOperationStore: any PendingSyncOperationPersisting
-    ) {
-        self.session = session
-        self.reason = reason
-        self.streamCursor = streamCursor
-        self.pendingOperationStore = pendingOperationStore
-    }
 }
 
 nonisolated enum SyncScopeKind: String, Codable, CaseIterable, Sendable {

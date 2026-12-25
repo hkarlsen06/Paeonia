@@ -92,10 +92,6 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         SyncStreamScope(kind: .user)
     }
 
-    func pull(context _: SyncContext) throws -> SyncCursor? {
-        nil
-    }
-
     /// Sends ready writes in batches, oldest first within each priority.
     ///
     /// A write that is waiting out its retry delay stays put (`waitsForItsRetry`), and

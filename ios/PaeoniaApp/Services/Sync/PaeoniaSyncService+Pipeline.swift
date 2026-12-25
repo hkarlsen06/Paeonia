@@ -123,7 +123,7 @@ extension PaeoniaSyncService {
         return errorDescription
     }
 
-    /// Pulls, then pushes, one stream, and records the attempt and its outcome.
+    /// Pushes one stream, and records the attempt and its outcome.
     private func syncStream(
         _ stream: any SyncStream,
         scope: SyncStreamScope,
@@ -132,16 +132,9 @@ extension PaeoniaSyncService {
         startedAt: Date
     ) async throws {
         let streamKey = stream.streamKey
-        let cursor = try await stateStore.cursor(
-            ownerUserID: session.userID,
-            scope: scope,
-            streamKey: streamKey
-        )
-        try Task.checkCancellation()
         let context = SyncContext(
             session: session,
             reason: reason,
-            streamCursor: cursor,
             pendingOperationStore: pendingOperationStore
         )
 
@@ -152,15 +145,13 @@ extension PaeoniaSyncService {
             at: startedAt
         )
         try Task.checkCancellation()
-        let nextCursor = try await stream.pull(context: context)
-        try Task.checkCancellation()
         try await stream.push(context: context)
         try Task.checkCancellation()
         try await stateStore.markSucceeded(
             ownerUserID: session.userID,
             scope: scope,
             streamKey: streamKey,
-            cursor: nextCursor,
+            cursor: nil,
             at: Date()
         )
     }
