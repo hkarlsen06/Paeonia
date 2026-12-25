@@ -5,8 +5,8 @@ import Testing
 /// How "Our stories" joins the pages it reads.
 struct StoryChainHistoryListingTests {
     /// A listing of stories 12 down to 3: the first page, then one older page.
-    private func scrolledListing() -> StoryChainHistoryListing {
-        var listing = StoryChainHistoryListing()
+    private func scrolledListing() -> GameHistoryListing<RemoteStoryChainHistoryPage> {
+        var listing = GameHistoryListing<RemoteStoryChainHistoryPage>()
         listing.refresh(with: storyChainHistoryPage([12, 11, 10, 9, 8], next: 8), pageSize: 5)
         listing.append(storyChainHistoryPage([7, 6, 5, 4, 3], next: 3))
         return listing
@@ -34,7 +34,7 @@ struct StoryChainHistoryListingTests {
     }
 
     @Test func aStoryNeverAppearsTwiceWhenPagesOverlap() {
-        var listing = StoryChainHistoryListing()
+        var listing = GameHistoryListing<RemoteStoryChainHistoryPage>()
         listing.refresh(with: storyChainHistoryPage([5, 4], next: 4), pageSize: 5)
 
         listing.append(storyChainHistoryPage([4, 3], next: nil))

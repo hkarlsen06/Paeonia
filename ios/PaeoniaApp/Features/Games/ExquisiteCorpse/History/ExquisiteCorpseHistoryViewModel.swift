@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+nonisolated extension RemoteExquisiteCorpseHistoryPage: GameHistoryListPage {
+    var items: [RemoteExquisiteCorpseFigure] { figures }
+    var nextCursor: Int? { nextBeforeFigureNumber }
+
+    static func number(of figure: RemoteExquisiteCorpseFigure) -> Int {
+        figure.number
+    }
+}
+
 /// "Our creatures": every finished creature, with the "All" and "Starred"
 /// filters. It shows what the Exquisite corpse cache holds first, so the screen
 /// opens offline, then reads the server.
@@ -29,7 +38,7 @@ final class ExquisiteCorpseHistoryViewModel {
     @ObservationIgnored private let pageSize: Int
     @ObservationIgnored private var participants: GameParticipants
     @ObservationIgnored private var hasReadCache = false
-    private var listings: [Filter: ExquisiteCorpseHistoryListing] = [:]
+    private var listings: [Filter: GameHistoryListing<RemoteExquisiteCorpseHistoryPage>] = [:]
     /// This person's reveal seen marks that wait to be sent. A creature they named
     /// shows its name from here until the server has it.
     private var pending = ExquisiteCorpsePendingWork.none
@@ -68,13 +77,13 @@ final class ExquisiteCorpseHistoryViewModel {
 
     // MARK: - What the screen shows
 
-    private func listing(_ filter: Filter) -> ExquisiteCorpseHistoryListing {
-        listings[filter] ?? ExquisiteCorpseHistoryListing()
+    private func listing(_ filter: Filter) -> GameHistoryListing<RemoteExquisiteCorpseHistoryPage> {
+        listings[filter] ?? GameHistoryListing()
     }
 
     /// The loaded creatures of a filter, with a name that waits to be sent applied.
     private func figures(_ filter: Filter) -> [RemoteExquisiteCorpseFigure] {
-        listing(filter).figures.map(pending.applyingQueuedName(to:))
+        listing(filter).items.map(pending.applyingQueuedName(to:))
     }
 
     /// The creatures of the selected filter, newest first. "Starred" shows the
@@ -131,14 +140,14 @@ final class ExquisiteCorpseHistoryViewModel {
     /// The couple has no finished creature, as far as this phone knows.
     var hasNoCreatures: Bool {
         let all = listing(.all)
-        return all.hasLoaded && all.figures.isEmpty
+        return all.hasLoaded && all.items.isEmpty
     }
 
     /// How many creatures the couple has finished. Creatures are numbered from 1 in
     /// the order they finish, so the newest number is the count. Zero until the
     /// list has loaded.
     var creatureCount: Int {
-        listing(.all).figures.first?.number ?? 0
+        listing(.all).items.first?.number ?? 0
     }
 
     func figure(withID figureID: UUID) -> RemoteExquisiteCorpseFigure? {
@@ -223,7 +232,7 @@ final class ExquisiteCorpseHistoryViewModel {
             guard !error.isCancellation, currentUserID == userID else { return }
             // A failed read keeps the list that is on screen. Only a screen with
             // nothing to show says the read failed.
-            listings[filter, default: ExquisiteCorpseHistoryListing()].failure = PaeoniaFailure(error)
+            listings[filter, default: GameHistoryListing()].failure = PaeoniaFailure(error)
         }
     }
 
@@ -255,7 +264,7 @@ final class ExquisiteCorpseHistoryViewModel {
                 limit: pageSize
             )
             guard currentUserID == userID else { return }
-            listings[filter, default: ExquisiteCorpseHistoryListing()].append(page)
+            listings[filter, default: GameHistoryListing()].append(page)
             listings[filter]?.isLoadingMore = false
         } catch {
             guard currentUserID == userID else { return }

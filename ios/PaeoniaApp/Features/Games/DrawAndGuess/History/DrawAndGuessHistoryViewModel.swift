@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+nonisolated extension RemoteDrawAndGuessHistoryPage: GameHistoryListPage {
+    var items: [RemoteDrawAndGuessHistoryRound] { rounds }
+    var nextCursor: Int? { nextBeforeRoundNumber }
+
+    static func number(of round: RemoteDrawAndGuessHistoryRound) -> Int {
+        round.roundNumber
+    }
+}
+
 /// "Our drawings": the records of both partners and every finished drawing,
 /// with the "All" and "Starred" filters. It shows what the Games cache holds
 /// first, so the screen opens offline, then reads the server.
@@ -32,7 +41,7 @@ final class DrawAndGuessHistoryViewModel {
     @ObservationIgnored private let pageSize: Int
     @ObservationIgnored private var participants: GameParticipants
     @ObservationIgnored private var hasReadCache = false
-    private var listings: [Filter: DrawAndGuessHistoryListing] = [:]
+    private var listings: [Filter: GameHistoryListing<RemoteDrawAndGuessHistoryPage>] = [:]
 
     init(
         dependencies: GamesDependencies,
@@ -70,8 +79,8 @@ final class DrawAndGuessHistoryViewModel {
 
     // MARK: - What the screen shows
 
-    private func listing(_ filter: Filter) -> DrawAndGuessHistoryListing {
-        listings[filter] ?? DrawAndGuessHistoryListing()
+    private func listing(_ filter: Filter) -> GameHistoryListing<RemoteDrawAndGuessHistoryPage> {
+        listings[filter] ?? GameHistoryListing()
     }
 
     /// The drawings of the selected filter, newest first. "Starred" shows the
@@ -80,10 +89,10 @@ final class DrawAndGuessHistoryViewModel {
     var visibleRounds: [RemoteDrawAndGuessHistoryRound] {
         switch filter {
         case .all:
-            return listing(.all).rounds
+            return listing(.all).items
         case .starred:
             var byID: [UUID: RemoteDrawAndGuessHistoryRound] = [:]
-            for round in listing(.all).rounds + listing(.starred).rounds {
+            for round in listing(.all).items + listing(.starred).items {
                 byID[round.id] = round
             }
             return byID.values
@@ -128,7 +137,7 @@ final class DrawAndGuessHistoryViewModel {
     /// The couple has no drawing at all, as far as this phone knows.
     var hasNoDrawings: Bool {
         let all = listing(.all)
-        return all.hasLoaded && all.rounds.isEmpty
+        return all.hasLoaded && all.items.isEmpty
     }
 
     var myRecords: RemoteDrawAndGuessPlayerRecords? {
@@ -140,7 +149,7 @@ final class DrawAndGuessHistoryViewModel {
     }
 
     func round(withID roundID: UUID) -> RemoteDrawAndGuessHistoryRound? {
-        (listing(.all).rounds + listing(.starred).rounds).first { $0.id == roundID }
+        (listing(.all).items + listing(.starred).items).first { $0.id == roundID }
     }
 
     /// Who drew the round, as the cell says it: the partner's name, or "you".
@@ -219,7 +228,7 @@ final class DrawAndGuessHistoryViewModel {
             guard !error.isCancellation, currentUserID == userID else { return }
             // A failed read keeps the list that is on screen. Only a screen with
             // nothing to show says the read failed.
-            listings[filter, default: DrawAndGuessHistoryListing()].failure = PaeoniaFailure(error)
+            listings[filter, default: GameHistoryListing()].failure = PaeoniaFailure(error)
         }
     }
 
@@ -277,7 +286,7 @@ final class DrawAndGuessHistoryViewModel {
                 limit: pageSize
             )
             guard currentUserID == userID else { return }
-            listings[filter, default: DrawAndGuessHistoryListing()].append(page)
+            listings[filter, default: GameHistoryListing()].append(page)
             listings[filter]?.isLoadingMore = false
         } catch {
             guard currentUserID == userID else { return }

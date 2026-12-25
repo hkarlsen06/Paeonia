@@ -106,38 +106,38 @@ struct ExquisiteCorpseHistoryTests {
     }
 
     @Test func refreshingAfterScrollingKeepsTheOlderCreatures() {
-        var listing = ExquisiteCorpseHistoryListing()
+        var listing = GameHistoryListing<RemoteExquisiteCorpseHistoryPage>()
         listing.refresh(with: page(before: nil, limit: 3), pageSize: 3)
         listing.append(page(before: 10, limit: 3))
         let cursor = listing.nextCursor
-        #expect(listing.figures.count == 6)
+        #expect(listing.items.count == 6)
 
         listing.refresh(with: page(before: nil, limit: 3), pageSize: 3)
 
-        #expect(listing.figures.map(\.number) == [12, 11, 10, 9, 8, 7])
+        #expect(listing.items.map(\.number) == [12, 11, 10, 9, 8, 7])
         #expect(listing.nextCursor == cursor)
     }
 
     @Test func refreshingStartsOverWhenTheNewPageDoesNotReachTheOlderCreatures() {
-        var listing = ExquisiteCorpseHistoryListing()
+        var listing = GameHistoryListing<RemoteExquisiteCorpseHistoryPage>()
         listing.refresh(with: page(before: 10, limit: 3), pageSize: 3)
         listing.append(page(before: 7, limit: 3))
-        #expect(listing.figures.count == 6)
+        #expect(listing.items.count == 6)
 
         let first = page(before: nil, limit: 2)
         listing.refresh(with: first, pageSize: 3)
 
-        #expect(listing.figures.map(\.number) == first.figures.map(\.number))
+        #expect(listing.items.map(\.number) == first.figures.map(\.number))
         #expect(listing.nextCursor == first.nextBeforeFigureNumber)
     }
 
     @Test func aCreatureNeverAppearsTwiceWhenPagesOverlap() {
-        var listing = ExquisiteCorpseHistoryListing()
+        var listing = GameHistoryListing<RemoteExquisiteCorpseHistoryPage>()
         listing.refresh(with: page(before: nil, limit: 4), pageSize: 4)
 
         listing.append(page(before: 11, limit: 4))
 
-        #expect(listing.figures.map(\.number) == [12, 11, 10, 9, 8, 7])
+        #expect(listing.items.map(\.number) == [12, 11, 10, 9, 8, 7])
     }
 
     private func page(before: Int?, limit: Int) -> RemoteExquisiteCorpseHistoryPage {

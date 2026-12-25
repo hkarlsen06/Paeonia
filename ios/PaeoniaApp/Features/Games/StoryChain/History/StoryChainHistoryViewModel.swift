@@ -1,49 +1,12 @@
 import Foundation
 import Observation
 
-/// The stories of one filter ("All" or "Starred") that the screen has loaded so
-/// far, newest first, and where the next page starts.
-nonisolated struct StoryChainHistoryListing: Equatable, Sendable {
-    var items: [RemoteStoryChainHistoryItem] = []
-    /// The cursor for the next page. Nil when there are no more stories.
-    var nextCursor: Int?
-    /// The cache or the server has answered, even if the answer is no stories.
-    var hasLoaded = false
-    /// Why the last try to load the first page failed. Nil after a good read.
-    var failure: PaeoniaFailure?
-    var isLoadingMore = false
-    var loadMoreFailed = false
+nonisolated extension RemoteStoryChainHistoryPage: GameHistoryListPage {
+    var items: [RemoteStoryChainHistoryItem] { stories }
+    var nextCursor: Int? { nextBeforeStoryNumber }
 
-    var hasMore: Bool {
-        nextCursor != nil
-    }
-
-    /// Takes the first page of a fresh read. A listing that was never paged past
-    /// its first page is replaced. One the person scrolled further keeps the
-    /// older stories it has, so a refresh does not throw away their place. That
-    /// only works when the new page reaches the stories already here. After many
-    /// new stories there would be a gap the cursor never comes back to, so the
-    /// listing starts over from the new page.
-    mutating func refresh(with page: RemoteStoryChainHistoryPage, pageSize: Int) {
-        let wasPaged = items.count > pageSize
-        if wasPaged, page.nextBeforeStoryNumber != nil, let oldest = page.stories.last?.storyNumber,
-           let newestKnown = items.first?.storyNumber, oldest <= newestKnown {
-            let older = items.filter { $0.storyNumber < oldest }
-            items = page.stories + older
-        } else {
-            items = page.stories
-            nextCursor = page.nextBeforeStoryNumber
-        }
-        hasLoaded = true
-        failure = nil
-    }
-
-    /// Adds an older page. A story that is already here is not added twice.
-    mutating func append(_ page: RemoteStoryChainHistoryPage) {
-        let known = Set(items.map(\.id))
-        items += page.stories.filter { !known.contains($0.id) }
-        nextCursor = page.nextBeforeStoryNumber
-        loadMoreFailed = false
+    static func number(of story: RemoteStoryChainHistoryItem) -> Int {
+        story.storyNumber
     }
 }
 
@@ -73,7 +36,7 @@ final class StoryChainHistoryViewModel {
     @ObservationIgnored private let pageSize: Int
     @ObservationIgnored private var participants: GameParticipants
     @ObservationIgnored private var hasReadCache = false
-    private var listings: [Filter: StoryChainHistoryListing] = [:]
+    private var listings: [Filter: GameHistoryListing<RemoteStoryChainHistoryPage>] = [:]
 
     init(
         dependencies: GamesDependencies,
@@ -107,8 +70,8 @@ final class StoryChainHistoryViewModel {
 
     // MARK: - What the screen shows
 
-    private func listing(_ filter: Filter) -> StoryChainHistoryListing {
-        listings[filter] ?? StoryChainHistoryListing()
+    private func listing(_ filter: Filter) -> GameHistoryListing<RemoteStoryChainHistoryPage> {
+        listings[filter] ?? GameHistoryListing()
     }
 
     /// Whether this person starred the story, with their unsent changes applied.
@@ -217,7 +180,7 @@ final class StoryChainHistoryViewModel {
             guard !error.isCancellation, currentUserID == userID else { return }
             // A failed read keeps the list that is on screen. Only a screen with
             // nothing to show says the read failed.
-            listings[filter, default: StoryChainHistoryListing()].failure = PaeoniaFailure(error)
+            listings[filter, default: GameHistoryListing()].failure = PaeoniaFailure(error)
         }
     }
 
@@ -249,7 +212,7 @@ final class StoryChainHistoryViewModel {
                 limit: pageSize
             )
             guard currentUserID == userID else { return }
-            listings[filter, default: StoryChainHistoryListing()].append(page)
+            listings[filter, default: GameHistoryListing()].append(page)
             listings[filter]?.isLoadingMore = false
         } catch {
             guard currentUserID == userID else { return }

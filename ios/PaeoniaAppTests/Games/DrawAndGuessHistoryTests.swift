@@ -85,38 +85,38 @@ struct DrawAndGuessHistoryTests {
     }
 
     @Test func refreshingAfterScrollingKeepsTheOlderRounds() {
-        var listing = DrawAndGuessHistoryListing()
+        var listing = GameHistoryListing<RemoteDrawAndGuessHistoryPage>()
         listing.refresh(with: DeveloperGamesFixture.historyPage(starredOnly: false, before: nil, limit: 3), pageSize: 3)
         listing.append(DeveloperGamesFixture.historyPage(starredOnly: false, before: 10, limit: 3))
         let cursor = listing.nextCursor
-        #expect(listing.rounds.count == 6)
+        #expect(listing.items.count == 6)
 
         listing.refresh(with: DeveloperGamesFixture.historyPage(starredOnly: false, before: nil, limit: 3), pageSize: 3)
 
-        #expect(listing.rounds.map(\.roundNumber) == [12, 11, 10, 9, 8, 7])
+        #expect(listing.items.map(\.roundNumber) == [12, 11, 10, 9, 8, 7])
         #expect(listing.nextCursor == cursor)
     }
 
     @Test func refreshingStartsOverWhenTheNewPageDoesNotReachTheOlderRounds() {
-        var listing = DrawAndGuessHistoryListing()
+        var listing = GameHistoryListing<RemoteDrawAndGuessHistoryPage>()
         listing.refresh(with: DeveloperGamesFixture.historyPage(starredOnly: false, before: 10, limit: 3), pageSize: 3)
         listing.append(DeveloperGamesFixture.historyPage(starredOnly: false, before: 7, limit: 3))
-        #expect(listing.rounds.count == 6)
+        #expect(listing.items.count == 6)
 
         let first = DeveloperGamesFixture.historyPage(starredOnly: false, before: nil, limit: 2)
         listing.refresh(with: first, pageSize: 3)
 
-        #expect(listing.rounds.map(\.roundNumber) == first.rounds.map(\.roundNumber))
+        #expect(listing.items.map(\.roundNumber) == first.rounds.map(\.roundNumber))
         #expect(listing.nextCursor == first.nextBeforeRoundNumber)
     }
 
     @Test func aRoundNeverAppearsTwiceWhenPagesOverlap() {
-        var listing = DrawAndGuessHistoryListing()
+        var listing = GameHistoryListing<RemoteDrawAndGuessHistoryPage>()
         listing.refresh(with: DeveloperGamesFixture.historyPage(starredOnly: false, before: nil, limit: 4), pageSize: 4)
 
         listing.append(DeveloperGamesFixture.historyPage(starredOnly: false, before: 11, limit: 4))
 
-        #expect(listing.rounds.map(\.roundNumber) == [12, 11, 10, 9, 8, 7])
+        #expect(listing.items.map(\.roundNumber) == [12, 11, 10, 9, 8, 7])
     }
 
     @Test func aRoundThePartnerJustFinishedJoinsTheOpenList() async {
