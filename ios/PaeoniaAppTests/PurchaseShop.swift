@@ -47,14 +47,17 @@ final class PurchaseShop {
     }
 
     /// The claims after the app was closed and opened again.
-    func relaunchedClaims() -> SubscriptionClaims { Self.makeClaims(service, provider, defaults) }
+    func relaunchedClaims(looks: [Duration] = [.zero]) -> SubscriptionClaims {
+        Self.makeClaims(service, provider, defaults, looks: looks)
+    }
 
     private static func makeClaims(
-        _ service: PaeoniaStoreKitService, _ provider: PaeoniaConvexClientProvider, _ defaults: UserDefaults
+        _ service: PaeoniaStoreKitService, _ provider: PaeoniaConvexClientProvider, _ defaults: UserDefaults,
+        looks: [Duration] = [.zero]
     ) -> SubscriptionClaims {
         SubscriptionClaims(
             service: service, clientProvider: provider,
-            notes: SubscriptionClaimNotes(defaults: defaults), looks: [.zero]
+            notes: SubscriptionClaimNotes(defaults: defaults), looks: looks
         )
     }
 

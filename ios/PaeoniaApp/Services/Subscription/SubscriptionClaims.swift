@@ -75,10 +75,11 @@ final class SubscriptionClaims: SubscriptionClaiming {
         let claim = Running(account: claimant.account, stage: stage, task: Task {
             for wait in looks {
                 guard (try? await Task.sleep(for: wait)) != nil else { return false }
-                if notes.allowClaim(by: claimant.account, now: .now),
-                   let (transaction, jws) = await unclaimedSubscription() {
-                    return await send(transaction, jws: jws, for: claimant, stage: stage)
-                }
+                guard notes.allowClaim(by: claimant.account, now: .now),
+                      let (transaction, jws) = await unclaimedSubscription() else { continue }
+                let letIn = await send(transaction, jws: jws, for: claimant, stage: stage)
+                // One that did not go out gets the next look, such as when the server gave no answer.
+                if stage.isSent { return letIn }
             }
             return false
         })
@@ -117,6 +118,7 @@ final class SubscriptionClaims: SubscriptionClaiming {
         return nil
     }
 
+    /// `false` when it did not go out either, which `stage` tells apart.
     private func send(
         _ transaction: Transaction, jws: String, for claimant: SubscriptionClaimant, stage: Stage
     ) async -> Bool {

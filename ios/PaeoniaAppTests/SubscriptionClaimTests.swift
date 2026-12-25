@@ -181,6 +181,22 @@ extension PurchaseWithoutAccountTests {
         #expect(SubscriptionClaimant(route: .signedOut, isJoiningPartner: false) == nil)
     }
 
+    @Test func aServerThatDoesNotAnswerIsAskedAtTheNextLook() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        shop.server.answerAccess(isDown: true)
+        shop.server.hold(Self.access)
+        let claimant = try shop.claimant()
+        let claim = Task { await shop.relaunchedClaims(looks: [.zero, .zero]).claim(for: claimant) }
+        #expect(await waitUntil { @MainActor in shop.server.asks(Self.access) == 1 })
+        shop.server.release()
+        shop.server.answerAccess()
+        #expect(await claim.value)
+        #expect(shop.server.asks(Self.access) == 2)
+        #expect(shop.server.uploads.count == 1)
+    }
+
     // MARK: How often
 
     @Test func aPurchaseThatOpensNothingLetsNobodyIn() async throws {
