@@ -84,17 +84,17 @@ def stop(*_):
     raise TimeoutError()
 
 
-def handoff(channel, suite, prepare):
+def handoff(channel, suite, prepare, *, connect_seconds=420, finish_seconds=100):
     channel.mkdir(mode=0o700)  # Also excludes a concurrent helper.
     response, acknowledgement = channel / "input", channel / "result"
     try:
         os.mkfifo(acknowledgement, 0o600)
         with acknowledgement.open("r+b", buffering=0) as result:
             os.mkfifo(response, 0o600)
-            signal.alarm(420)
+            signal.alarm(connect_seconds)
             print(f"Ready for {suite}", flush=True)
             with response.open("wb") as pipe:
-                signal.alarm(100)
+                signal.alarm(finish_seconds)
                 pipe.write(prepare())
             require(result.read(1) == b"+")
     finally:

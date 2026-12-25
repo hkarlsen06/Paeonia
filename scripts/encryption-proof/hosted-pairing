@@ -172,37 +172,14 @@ def unenrolled_refused(accounts):
     require("42501" in refusal, "unenrolled name refused")
 
 
-def hosted_handoff(prepare):
-    """Hands the simulator test its two logins once it is listening, as app-live does."""
-    CHANNEL.mkdir(mode=0o700)  # Also excludes a concurrent helper.
-    response, acknowledgement = CHANNEL / "input", CHANNEL / "result"
-    try:
-        os.mkfifo(acknowledgement, 0o600)
-        with acknowledgement.open("r+b", buffering=0) as result:
-            os.mkfifo(response, 0o600)
-            signal.alarm(600)
-            print("Ready for EncryptedReviewJourneyTests/twoInstallationsPairOnTheHostedService", flush=True)
-            with response.open("wb") as pipe:
-                signal.alarm(240)
-                pipe.write(prepare())
-            require(result.read(1) == b"+", "simulator journey")
-    finally:
-        signal.alarm(0)
-        response.unlink(missing_ok=True)
-        acknowledgement.unlink(missing_ok=True)
-        CHANNEL.rmdir()
-
-
-def stop(*_):
-    raise TimeoutError()
-
-
 def main():
     os.umask(0o077)
     # Bounds every Clerk and Convex request, so cleanup cannot hang.
     socket.setdefaulttimeout(60)
-    signal.signal(signal.SIGALRM, stop)
-    signal.signal(signal.SIGTERM, stop)
+    # Loaded here, so load-test/run and review-partner/setup, which load this file, do not load app-live's proof too.
+    app = runpy.run_path(str(ROOT / "scripts/encryption-proof/app-live"))
+    signal.signal(signal.SIGALRM, app["stop"])
+    signal.signal(signal.SIGTERM, app["stop"])
     hosted = Hosted()
     clerk = Clerk(hosted.env_get("CLERK_SECRET_KEY"), hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
     accounts = Accounts(clerk, hosted)
@@ -216,7 +193,11 @@ def main():
             hosted.grant(config["first"]["id"], "hosted typed pairing check")
             return json.dumps(config, separators=(",", ":")).encode() + b"\n"
 
-        hosted_handoff(prepare)
+        try:
+            app["handoff"](CHANNEL, "EncryptedReviewJourneyTests/twoInstallationsPairOnTheHostedService", prepare,
+                           connect_seconds=600, finish_seconds=240)
+        except ValueError:
+            raise Failed("simulator journey") from None
         passed.append("two enrolled installations paired with a typed invitation and relayed a repeat-check choice")
         unenrolled_refused(accounts)
         passed.append("an unenrolled account was refused a plaintext name")
