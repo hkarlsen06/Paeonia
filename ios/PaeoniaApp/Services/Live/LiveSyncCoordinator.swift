@@ -1,3 +1,4 @@
+@preconcurrency import ConvexMobile
 import Foundation
 
 /// One live data source. A feed subscribes to backend queries and writes each
@@ -18,6 +19,38 @@ nonisolated protocol LiveFeed: Sendable {
 nonisolated extension LiveFeed {
     var activation: LiveFeedActivation {
         .always
+    }
+
+    /// Subscribes to `path`, saves each result, and posts `domain` so the screens
+    /// re-read. Does nothing for a session without a couple.
+    func follow<Value: Decodable & Sendable>( // swiftlint:disable:this function_parameter_count
+        _ path: String,
+        args: [String: ConvexEncodable?] = [:],
+        as type: Value.Type,
+        posting domain: LocalStoreDomain,
+        session: SyncSession,
+        live: LiveQueryService,
+        save: (Value) async -> Void
+    ) async {
+        guard session.activeCoupleID != nil else {
+            return
+        }
+
+        for await result in live.subscribe(path, args: args, as: type) {
+            guard !Task.isCancelled else {
+                return
+            }
+            guard case let .value(value) = result else {
+                continue
+            }
+            await save(value)
+            // The write may have finished after a cancel. The coordinator waits for
+            // this task before a privacy purge, so nothing is written after it.
+            guard !Task.isCancelled else {
+                return
+            }
+            LocalStoreChanges.post(domain, ownerUserID: session.userID)
+        }
     }
 }
 

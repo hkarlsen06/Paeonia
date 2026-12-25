@@ -17,25 +17,14 @@ nonisolated struct ConsensioLiveFeed: LiveFeed {
     }
 
     func run(session: SyncSession, live: LiveQueryService) async {
-        guard session.activeCoupleID != nil else {
-            return
-        }
-
-        let results = live.subscribe("consensio:get_consensio", as: RemoteConsensioState.self)
-        for await result in results {
-            guard !Task.isCancelled else {
-                return
-            }
-            guard case let .value(state) = result else {
-                continue
-            }
-            await cache.saveState(state, ownerUserID: session.userID)
-            // The write may have finished after a cancel. The coordinator waits for
-            // this task before a privacy purge, so nothing is written after it.
-            guard !Task.isCancelled else {
-                return
-            }
-            LocalStoreChanges.post(.games, ownerUserID: session.userID)
+        await follow(
+            "consensio:get_consensio",
+            as: RemoteConsensioState.self,
+            posting: .games,
+            session: session,
+            live: live
+        ) {
+            await cache.saveState($0, ownerUserID: session.userID)
         }
     }
 }

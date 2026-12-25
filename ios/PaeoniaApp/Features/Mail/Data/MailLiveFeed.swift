@@ -16,26 +16,15 @@ nonisolated struct MailLiveFeed: LiveFeed {
     }
 
     func run(session: SyncSession, live: LiveQueryService) async {
-        guard session.activeCoupleID != nil else {
-            return
-        }
-
-        let results = live.subscribe(
-            "letters:get_letters", args: ["p_open_when": true], as: MailSnapshot.self
-        )
-        for await result in results {
-            guard !Task.isCancelled else {
-                return
-            }
-            guard case let .value(remote) = result else {
-                continue
-            }
-            await cache.save(remote, ownerUserID: session.userID)
-            // The coordinator waits for this task before a privacy purge, so nothing is written after it.
-            guard !Task.isCancelled else {
-                return
-            }
-            LocalStoreChanges.post(.mail, ownerUserID: session.userID)
+        await follow(
+            "letters:get_letters",
+            args: ["p_open_when": true],
+            as: MailSnapshot.self,
+            posting: .mail,
+            session: session,
+            live: live
+        ) {
+            await cache.save($0, ownerUserID: session.userID)
         }
     }
 }

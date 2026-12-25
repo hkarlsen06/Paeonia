@@ -15,25 +15,14 @@ nonisolated struct CoupleDatesLiveFeed: LiveFeed {
     }
 
     func run(session: SyncSession, live: LiveQueryService) async {
-        guard session.activeCoupleID != nil else {
-            return
-        }
-
-        let results = live.subscribe("countdowns:get_countdowns", as: RemoteCoupleDates.self)
-        for await result in results {
-            guard !Task.isCancelled else {
-                return
-            }
-            guard case let .value(remote) = result else {
-                continue
-            }
-            await cache.save(remote.dates, ownerUserID: session.userID)
-            // The write may have finished after a cancel. The coordinator waits for
-            // this task before a privacy purge, so nothing is written after it.
-            guard !Task.isCancelled else {
-                return
-            }
-            LocalStoreChanges.post(.coupleDates, ownerUserID: session.userID)
+        await follow(
+            "countdowns:get_countdowns",
+            as: RemoteCoupleDates.self,
+            posting: .coupleDates,
+            session: session,
+            live: live
+        ) {
+            await cache.save($0.dates, ownerUserID: session.userID)
         }
     }
 }

@@ -16,24 +16,14 @@ nonisolated struct TopicsLiveFeed: LiveFeed {
     }
 
     func run(session: SyncSession, live: LiveQueryService) async {
-        guard session.activeCoupleID != nil else {
-            return
-        }
-
-        for await result in live.subscribe("topics:get_topics_overview", as: RemoteTopicsOverview.self) {
-            guard !Task.isCancelled else {
-                return
-            }
-            guard case let .value(overview) = result else {
-                continue
-            }
-            await cache.saveOverview(overview, ownerUserID: session.userID)
-            // The write may have finished after a cancel. The coordinator waits for
-            // this task before a privacy purge, so nothing is written after it.
-            guard !Task.isCancelled else {
-                return
-            }
-            LocalStoreChanges.post(.topics, ownerUserID: session.userID)
+        await follow(
+            "topics:get_topics_overview",
+            as: RemoteTopicsOverview.self,
+            posting: .topics,
+            session: session,
+            live: live
+        ) {
+            await cache.saveOverview($0, ownerUserID: session.userID)
         }
     }
 }
