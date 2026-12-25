@@ -12,7 +12,6 @@ nonisolated enum PaeoniaAppGroup {
     nonisolated static let widgetPayloadPath = "Widget/current.json"
     nonisolated static let widgetPreviewsDirectory = "Widget/previews"
 
-    /// The App Group copy from older builds is removed by WidgetPrivacyMigration.
     nonisolated static let communicationPartnerAvatarPath = "Notifications/partner-avatar"
 
     /// Only the app uses this thumbnail for foreground banners and a linked contact.

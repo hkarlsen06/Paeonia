@@ -6,7 +6,7 @@ import Testing
 struct WidgetUploadPrivacyTests {
     private let marker = "PRIVATE-OUTBOX-7522"
 
-    @Test func oldRetryMigratesAndWidgetOnlySeesPendingAndFirstDay() throws {
+    @Test func theWidgetOnlySeesThatADrawingIsPendingAndWhetherItIsTheFirstDay() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         let store = WidgetPendingUploadStore(defaults: defaults)
@@ -18,12 +18,10 @@ struct WidgetUploadPrivacyTests {
             drawingData: Data(marker.utf8), canvasSide: 256, strokeCount: 3, pointCount: 12,
             bounds: .zero, accessibilityText: marker
         )
-        let original = WidgetPendingUploadSnapshot(
-            contentHash: marker, markedAt: .now, lastAttemptAt: nil, payload: upload, isFirstDay: true
-        )
+        try store.markPending(upload, contentHash: marker, isFirstDay: true)
+        let original = try #require(store.pendingSnapshot)
+        #expect(original.publicationID == upload.publicationID)
         let key = WidgetPendingPublication.storageKey
-        defaults.set(try JSONEncoder().encode(original), forKey: key)
-        #expect(store.pendingSnapshot == original)
         let bytes = try #require(defaults.data(forKey: key))
         #expect(!bytes.contains(Data(marker.utf8)))
         let fields = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])

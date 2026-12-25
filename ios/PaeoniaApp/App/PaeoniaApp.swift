@@ -256,7 +256,7 @@ private struct LaunchedRoot {
             try? AppPrivatePreferences.migrate(in: .standard)
             Task.detached(priority: .utility) {
                 AppStoragePrivacy.prepareBackgroundWork()
-                WidgetPrivacyMigration.prepare()
+                WidgetPrivacyMigration.removeWidgetPhotos()
                 try? DataExportWorkspace.purge()
             }
         }

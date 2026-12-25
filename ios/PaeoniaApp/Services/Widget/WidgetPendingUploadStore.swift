@@ -110,22 +110,8 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
         }
     }
 
-    private var migrationKey: String { key + ".sealed" }
-
     private func readSnapshotUnlocked() -> WidgetPendingUploadSnapshot? {
-        guard let data = defaults.data(forKey: key) else {
-            if !defaults.bool(forKey: migrationKey) { defaults.set(true, forKey: migrationKey) }
-            return nil
-        }
-
-        if let marker = try? JSONDecoder().decode(WidgetPrivateUpload.self, from: data) {
-            return try? marker.read(in: key)
-        }
-        // A pending drawing made by a previous build must remain retryable.
-        guard !defaults.bool(forKey: migrationKey),
-              let old = try? JSONDecoder().decode(WidgetPendingUploadSnapshot.self, from: data),
-              (try? writeSnapshotUnlocked(old)) != nil else { return nil }
-        return old
+        try? markerUnlocked()?.read(in: key)
     }
 
     private func markerUnlocked() -> WidgetPrivateUpload? {
@@ -145,14 +131,12 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
             throw error
         }
         defaults.set(data, forKey: key)
-        defaults.set(true, forKey: migrationKey)
         previous?.remove(in: key)
     }
 
     private func clearUnlocked() {
         markerUnlocked()?.remove(in: key)
         defaults.removeObject(forKey: key)
-        defaults.set(true, forKey: migrationKey)
     }
 
     @discardableResult
