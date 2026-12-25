@@ -75,4 +75,14 @@ struct CallNightCheckTests {
         let next = CallNightCheck.nextSharedDaytime(after: try utc(month: 3, day: 29, 0), mine: oslo, partner: london)
         #expect(next == (try utc(month: 3, day: 29, 6)))
     }
+
+    /// The night question must not hold a call back while a weak network reads the partner's time zone.
+    @MainActor
+    @Test func theWaitForTheTimeZoneEndsWhileTheReadIsStillRunning() async {
+        let read = Task { _ = try? await Task.sleep(for: .seconds(60)) }
+        defer { read.cancel() }
+        let start = ContinuousClock.now
+        await CallEngine.wait(for: read, atMost: .milliseconds(10))
+        #expect(ContinuousClock.now - start < .seconds(30))
+    }
 }

@@ -209,13 +209,24 @@ extension CallEngine: CallEngineActions {
         guard let refresh = partnerTimeZoneRefresh else {
             return center?.partnerTimeZone
         }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await refresh.value }
-            group.addTask { try? await Task.sleep(for: .milliseconds(1_500)) }
-            _ = await group.next()
-            group.cancelAll()
-        }
+        await Self.wait(for: refresh, atMost: .milliseconds(1_500))
         return center?.partnerTimeZone
+    }
+
+    /// A task group can't do this: it waits for all its children, and waiting for another task's
+    /// value doesn't stop on cancellation. `task` keeps running after the wait.
+    static func wait(for task: Task<Void, Never>, atMost limit: Duration) async {
+        let (ending, continuation) = AsyncStream.makeStream(of: Void.self)
+        Task {
+            await task.value
+            continuation.finish()
+        }
+        let timeout = Task {
+            try? await Task.sleep(for: limit)
+            continuation.finish()
+        }
+        for await _ in ending {}
+        timeout.cancel()
     }
 
     /// Reads the context now, so a screen shows what is known at once, then follows the server
