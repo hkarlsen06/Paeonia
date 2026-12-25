@@ -67,9 +67,7 @@ extension StoryChainViewModel {
 
     func cancelTasks() {
         loops.cancelFollowing()
-        for task in [startTask] {
-            task?.cancel()
-        }
+        startTask?.cancel()
         startTask = nil
     }
 

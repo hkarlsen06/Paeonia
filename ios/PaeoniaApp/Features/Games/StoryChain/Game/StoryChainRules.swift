@@ -18,11 +18,6 @@ package nonisolated enum StoryChainRules {
 
     // MARK: Text
 
-    static func isValidLine(_ text: String) -> Bool {
-        let count = GameText.length(text)
-        return count >= minLineLength && count <= maxLineLength
-    }
-
     /// Where a draft exceeds the normalized line limit, without changing its
     /// spacing. A composed character that crosses the limit is marked whole.
     package static func overflowStart(in text: String) -> String.Index? {

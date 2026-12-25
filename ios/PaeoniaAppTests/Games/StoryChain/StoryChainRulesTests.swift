@@ -26,21 +26,21 @@ struct StoryChainRulesTests {
     }
 
     @Test func aLineHasTwoToTwoHundredFortyCodePoints() {
-        #expect(!Rules.isValidLine(""))
-        #expect(!Rules.isValidLine("a"))
-        #expect(!Rules.isValidLine("  a  "))
-        #expect(Rules.isValidLine("ab"))
-        #expect(Rules.isValidLine("a b"))
-        #expect(!Rules.isValidLine(" \n "))
+        #expect(!StoryChainLineCheck(draft: "").canSend)
+        #expect(!StoryChainLineCheck(draft: "a").canSend)
+        #expect(!StoryChainLineCheck(draft: "  a  ").canSend)
+        #expect(StoryChainLineCheck(draft: "ab").canSend)
+        #expect(StoryChainLineCheck(draft: "a b").canSend)
+        #expect(!StoryChainLineCheck(draft: " \n ").canSend)
     }
 
     @Test func aLineOfEmojiIsCountedByCodePointAtTheLimit() {
         let atLimit = String(repeating: "\u{1F600}", count: 240)
 
         #expect(GameText.length(atLimit) == 240)
-        #expect(Rules.isValidLine(atLimit))
+        #expect(StoryChainLineCheck(draft: atLimit).canSend)
         #expect(GameText.length(atLimit + "\u{1F600}") == 241)
-        #expect(!Rules.isValidLine(atLimit + "\u{1F600}"))
+        #expect(!StoryChainLineCheck(draft: atLimit + "\u{1F600}").canSend)
     }
 
     @Test func aJoinedEmojiCountsAsAllItsCodePoints() {
@@ -48,15 +48,15 @@ struct StoryChainRulesTests {
         let atLimit = String(repeating: "a", count: 235) + family
 
         #expect(GameText.length(family) == 5)
-        #expect(Rules.isValidLine(atLimit))
-        #expect(!Rules.isValidLine(atLimit + "a"))
+        #expect(StoryChainLineCheck(draft: atLimit).canSend)
+        #expect(!StoryChainLineCheck(draft: atLimit + "a").canSend)
     }
 
     @Test func theLengthIsCountedAfterNormalizing() {
         let padded = "  " + String(repeating: "a", count: 240) + "\n\n"
 
         #expect(GameText.length(padded) == 240)
-        #expect(Rules.isValidLine(padded))
+        #expect(StoryChainLineCheck(draft: padded).canSend)
         #expect(GameText.length("a\n\n\n\nb") == 3)
     }
 

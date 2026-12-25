@@ -32,7 +32,4 @@ nonisolated struct StoryChainPageContent: Equatable, Sendable {
     /// A line that writes itself in word by word. Set it when the line should
     /// start to appear, and clear it after `onArrivalFinished`.
     var arrivingLineID: UUID?
-    /// The speed of the write-in. The partner's line uses `.partner`, and a line
-    /// I just sent uses `.mine`.
-    var arrivalPace: StoryChainArrivalTiming = .partner
 }

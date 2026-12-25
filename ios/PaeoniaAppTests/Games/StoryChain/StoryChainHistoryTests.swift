@@ -142,7 +142,7 @@ struct StoryChainHistoryTests {
         await history.refresh()
         history.filter = .starred
         await history.refresh()
-        let nine = try #require(history.item(withID: storyChainHistoryItem(9).id))
+        let nine = try #require(history.items(for: .all).first { $0.storyNumber == 9 })
 
         await favorites.setFavorite(true, target: .storyChainStory(nine.id))
 

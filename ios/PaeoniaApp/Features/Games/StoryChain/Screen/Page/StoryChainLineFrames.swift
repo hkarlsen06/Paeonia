@@ -8,7 +8,7 @@ nonisolated struct StoryChainLineHit: Equatable, Sendable {
     let rect: CGRect
 }
 
-/// Finds the line under a tap. Pure, so tests run it on plain rectangles.
+/// Finds the line under a tap.
 nonisolated enum StoryChainLineHitTest {
     /// Lines are a few points apart. A tap this close above or below a line still
     /// counts, so the gap between two lines is not a dead zone.

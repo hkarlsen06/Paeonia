@@ -238,16 +238,13 @@ extension StoryChainViewModel {
     func makeFinished() -> StoryChainFinishedStory? {
         guard case let .finished(storyID) = phase, let story, story.id == storyID else { return nil }
         let remote = story.story
-        let dareCount = zip(remote.lines, remote.lines.dropFirst()).count { line, next in
-            line.dareWord.map { StoryChainRules.lineUses(next.text, dare: $0) } == true
-        }
         return StoryChainFinishedStory(
             storyID: storyID,
             storyNumber: remote.storyNumber,
             title: remote.title ?? "",
             finishedAt: remote.finishedAt ?? localFinishedDate(of: storyID),
             lineCount: remote.lines.count,
-            dareCount: dareCount,
+            dareCount: remote.usedDareCount,
             isNamer: remote.titledByUserID == currentUserID
         )
     }

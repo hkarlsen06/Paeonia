@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// When each word of an arriving line appears. Pure, so tests read the numbers.
+/// When each word of an arriving line appears.
 ///
 /// A word rises and sharpens over `wordDuration`, and the words start `wordGap`
 /// apart. A long line compresses the gap so the whole line takes at most
@@ -16,9 +16,6 @@ nonisolated struct StoryChainArrivalTiming: Equatable, Sendable {
     var blur: CGFloat = 6
     /// The fade under Reduce Motion. The page sets it to `PaeoniaMotion.motionDefault`.
     var fadeDuration: TimeInterval = 0.24
-
-    /// A line the partner wrote.
-    static let partner = Self()
 
     /// The time between two word starts, compressed for long lines.
     func gap(wordCount: Int) -> TimeInterval {

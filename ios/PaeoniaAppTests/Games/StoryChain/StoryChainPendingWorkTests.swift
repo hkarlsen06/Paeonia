@@ -35,7 +35,6 @@ struct StoryChainPendingWorkTests {
         #expect(work.names == [name])
         #expect(work.seenStoryIDs == [Fixture.nextStoryID])
         #expect(work.hasMoveWaiting)
-        #expect(!work.isEmpty)
     }
 
     @Test func aFavoriteIsNotPartOfThePendingWork() async throws {
@@ -46,7 +45,9 @@ struct StoryChainPendingWorkTests {
         )
         try await environment.enqueue(.setFavorite, favorite, sequence: 1)
 
-        #expect(await load()?.isEmpty == true)
+        let work = await load()
+        #expect(work?.hasMoveWaiting == false)
+        #expect(work?.seenStoryIDs == [])
     }
 
     @Test func aPayloadThatCannotBeReadIsSkipped() async throws {
@@ -73,7 +74,9 @@ struct StoryChainPendingWorkTests {
             )
         )
 
-        #expect(await load()?.isEmpty == true)
+        let work = await load()
+        #expect(work?.hasMoveWaiting == false)
+        #expect(work?.seenStoryIDs == [])
     }
 
     // MARK: Held on the phone

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// When each letter of the title appears. Pure, so tests read the numbers.
+/// When each letter of the title appears.
 ///
 /// Letters start 30 ms apart and each one sharpens over 0.25 s. A long title
 /// compresses the gap so the last letter starts within `maxSpan`.

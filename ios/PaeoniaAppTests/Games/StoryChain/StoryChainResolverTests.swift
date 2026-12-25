@@ -271,10 +271,6 @@ struct StoryChainResolverTests {
         #expect(!resolve(state).isWaitingToSend)
         #expect(!resolve(state, pending: marks).isWaitingToSend)
         #expect(resolve(state, pending: move).isWaitingToSend)
-        #expect(marks.hasMoveWaiting == false)
-        #expect(marks.isEmpty == false)
-        #expect(move.hasMoveWaiting)
-        #expect(StoryChainPendingWork.none.isEmpty)
     }
 
     // MARK: Live role

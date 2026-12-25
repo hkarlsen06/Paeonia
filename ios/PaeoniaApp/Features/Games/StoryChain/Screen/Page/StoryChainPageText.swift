@@ -37,6 +37,9 @@ struct StoryChainPageText: View {
     /// Each word's tick is barely there, so a long line patters instead of clatters.
     private static let wordTickIntensity = 0.2
 
+    /// How fast a line writes itself in.
+    private static let timing = StoryChainArrivalTiming(fadeDuration: PaeoniaMotion.motionDefault)
+
     var body: some View {
         let paragraph = StoryChainParagraph.text(for: content)
             .font(StoryChainPageStyle.bodyFont)
@@ -76,11 +79,9 @@ struct StoryChainPageText: View {
     }
 
     private func renderer(at date: Date) -> StoryChainPageRenderer {
-        var timing = content.arrivalPace
-        timing.fadeDuration = PaeoniaMotion.motionDefault
-        return StoryChainPageRenderer(
+        StoryChainPageRenderer(
             arrival: arrival(at: date),
-            timing: timing,
+            timing: Self.timing,
             reduceMotion: reduceMotion,
             caretOpacity: reduceMotion ? 1 : StoryChainCaret.opacity(at: date),
             frames: frames
@@ -109,12 +110,10 @@ struct StoryChainPageText: View {
         arrivalStart = ArrivalStart(lineID: id, date: Date())
         let line = content.lines.first(where: { $0.id == id })
         let wordCount = line.map { StoryChainWords.count(in: $0.text) } ?? 0
-        var timing = content.arrivalPace
-        timing.fadeDuration = PaeoniaMotion.motionDefault
-        let duration = timing.totalDuration(wordCount: wordCount, reduceMotion: reduceMotion)
+        let duration = Self.timing.totalDuration(wordCount: wordCount, reduceMotion: reduceMotion)
         // One tick as each word starts to show. Under Reduce Motion the line fades in
         // whole, so it gets one.
-        let gap = timing.gap(wordCount: wordCount)
+        let gap = Self.timing.gap(wordCount: wordCount)
         var elapsed: TimeInterval = 0
         for index in 0..<(reduceMotion ? min(wordCount, 1) : wordCount) {
             let start = gap * Double(index)

@@ -173,10 +173,6 @@ final class StoryChainHistoryViewModel {
         return all.hasLoaded && all.items.isEmpty
     }
 
-    func item(withID storyID: UUID) -> RemoteStoryChainHistoryItem? {
-        (listing(.all).items + listing(.starred).items).first { $0.id == storyID }
-    }
-
     // MARK: - Reading
 
     /// Shows the cache, then reads the first page of the selected filter from

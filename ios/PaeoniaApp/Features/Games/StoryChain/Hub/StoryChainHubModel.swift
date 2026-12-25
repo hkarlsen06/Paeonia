@@ -28,24 +28,17 @@ nonisolated struct StoryChainHubSummary: Equatable, Sendable {
     let status: Status
     /// The stories the two of them have finished.
     let finishedCount: Int
-    /// The couple has a finished story, so "Our stories" has something to show.
-    let hasHistory: Bool
-
-    init(status: Status, finishedCount: Int = 0, hasHistory: Bool? = nil) {
-        self.status = status
-        self.finishedCount = finishedCount
-        self.hasHistory = hasHistory ?? (finishedCount > 0)
-    }
 
     /// Who is here comes from the shared overview (`GamesViewModel.partnerIsHere(in:)`).
     init(state: RemoteStoryChainState, resolution: StoryChainResolution) {
         // A title that is only on this phone has not reached the server's count yet.
         let unsentName = resolution.story?.hasUnsentName == true ? 1 : 0
-        self.init(
-            status: Self.status(for: resolution),
-            finishedCount: (state.game?.finishedCount ?? 0) + unsentName
-        )
+        status = Self.status(for: resolution)
+        finishedCount = (state.game?.finishedCount ?? 0) + unsentName
     }
+
+    /// The couple has a finished story, so "Our stories" has something to show.
+    var hasHistory: Bool { finishedCount > 0 }
 
     /// A finished story comes first, then the turn that follows it.
     private static func status(for resolution: StoryChainResolution) -> Status {

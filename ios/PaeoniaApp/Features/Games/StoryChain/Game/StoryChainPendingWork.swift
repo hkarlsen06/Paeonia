@@ -116,10 +116,6 @@ package nonisolated struct StoryChainPendingWork: Equatable, Sendable {
 
     package static let none = StoryChainPendingWork()
 
-    package var isEmpty: Bool {
-        !hasMoveWaiting && seenStoryIDs.isEmpty
-    }
-
     /// A move of the story (not a seen mark) waits to be sent.
     package var hasMoveWaiting: Bool {
         !starts.isEmpty || !lines.isEmpty || !names.isEmpty
