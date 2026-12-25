@@ -119,7 +119,7 @@ struct ChatHistoryCacheTests {
             model.end()
         }
         await model.begin(query: "ambermarigold") { cached }
-        try #require(await waitForMain { model.results.results(of: .message).count == 1 })
+        try #require(await waitUntil { model.results.results(of: .message).count == 1 })
 
         var release: CheckedContinuation<Void, Never>?
         let stale = Task {
@@ -129,15 +129,15 @@ struct ChatHistoryCacheTests {
             }
         }
         defer { release?.resume() }
-        try #require(await waitForMain { release != nil })
+        try #require(await waitUntil { release != nil })
         try await sendMixedPage(to: store)
-        try #require(await waitForMain { model.phase == .finished && model.results.isEmpty && model.historyIsPartial })
+        try #require(await waitUntil { model.phase == .finished && model.results.isEmpty && model.historyIsPartial })
         release?.resume()
         release = nil
         await stale.value
         #expect(model.results.isEmpty && model.historyIsPartial)
         model.query = "NovemberPlum"
-        #expect(await waitForMain { model.results.results(of: .message).count == 1 })
+        #expect(await waitUntil { model.results.results(of: .message).count == 1 })
     }
 
     private func sendMixedPage(to store: Store) async throws {
