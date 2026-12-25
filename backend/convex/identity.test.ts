@@ -465,7 +465,7 @@ describe("lock screen detail level", () => {
   test("a caller who is not signed in is refused", async () => {
     const t = newTest();
     await createSignedInUser(t, {});
-    await expect(t.mutation(api.identity.set_lock_screen_detail_level, { p_level: "descriptive" })).rejects.toThrow();
+    await expectFail(t.mutation(api.identity.set_lock_screen_detail_level, { p_level: "descriptive" }), "42501");
   });
 });
 

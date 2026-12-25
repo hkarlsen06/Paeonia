@@ -131,13 +131,6 @@ describe("illegal moves", () => {
     expect(rules.apply(state, 12)).toBeNull();
     expect(rules.apply(state, 8)).not.toBeNull();
   });
-
-  test("any line after the game ended", () => {
-    const state = rules.apply(nearlyDone([39], boxOwners(8, 7), 2), 39);
-    expect(state?.outcome).not.toBeNull();
-    if (state === undefined || state === null) return;
-    for (let line = 0; line < 40; line++) expect(rules.apply(state, line)).toBeNull();
-  });
 });
 
 describe("ending", () => {

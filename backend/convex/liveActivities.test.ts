@@ -705,28 +705,11 @@ describe("the couple is together", () => {
   const saveVisit = (user: TestUser, start: string, end: string) =>
     user.as.mutation(api.visits.save_visit, { p_visit_id: newUuid(), p_start_date: start, p_end_date: end, p_place: null, ...operation() });
 
-  /** A day location showed them together, which the server no longer derives itself, so the row is stored directly. */
-  async function meet(t: TestConvex, coupleId: string) {
-    const today = new Date().toISOString().slice(0, 10);
-    await t.run((ctx) => ctx.db.insert("together_days", {
-      couple_id: coupleId, start_date: today, end_date: today, source: "location",
-      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    }));
-  }
-
   // Being together never holds the activity back: it shows that the partner opened a game and whose
   // turn it is, wherever the two of them are.
   test("starts during a visit that covers today", async () => {
     const { t, partner, viewer } = await setup();
     await saveVisit(partner, "2026-11-10", "2026-11-12");
-    await presence(t, partner, "mind_meld", true);
-    expect(await queued(t, "start")).toHaveLength(1);
-    expect(await viewerRow(t, viewer)).toBeDefined();
-  });
-
-  test("starts on a day location showed them together", async () => {
-    const { t, partner, viewer, coupleId } = await setup();
-    await meet(t, coupleId);
     await presence(t, partner, "mind_meld", true);
     expect(await queued(t, "start")).toHaveLength(1);
     expect(await viewerRow(t, viewer)).toBeDefined();

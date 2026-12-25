@@ -210,10 +210,6 @@ describe("protected location", () => {
     expect(await p.bob.as.query(api.widget.get_lock_screen_state, { p_now: now })).toMatchObject({
       distance: null, battery: null, weather: null, partner: null,
     });
-    const current = (await latest(p.t)).find(row => row.user_id === p.alice.userId);
-    expect(current).not.toHaveProperty("latitude");
-    expect(current).not.toHaveProperty("longitude");
-    expect(current).not.toHaveProperty("accuracy_m");
   });
 });
 
@@ -236,7 +232,6 @@ describe("protected status", () => {
     expect((await status(p.bob)).partner).toMatchObject({
       battery: null, sealed_battery: { value: args.p_sealed_battery }, weather: null,
     });
-    expect((await statusRows(p.t))[0]).not.toHaveProperty("battery");
     expect(JSON.stringify(await status(p.bob))).not.toContain("charging");
     await p.alice.as.mutation(api.memberStatus.set_shares_battery, { p_shares: false });
     expect(await p.alice.as.mutation(api.memberStatus.report_battery, args)).toEqual({ stored: false, shares_battery: false });

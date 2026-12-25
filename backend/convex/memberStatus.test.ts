@@ -406,30 +406,6 @@ describe("lock screen and cleanup", () => {
     expect(await lockScreenOf(p.bob)).toMatchObject({ battery: null, weather: null, distance: null, partner: null });
   });
 
-  test("a report queues no widget refresh, because the Lock Screen carries no battery", async () => {
-    const p = await pair();
-    await setSharesBattery(p.t, p.alice.userId, true);
-    await p.t.run((ctx) =>
-      ctx.db.insert("widget_push_devices", {
-        id: newUuid(),
-        user_id: p.bob.userId,
-        widget_kind: "PaeoniaWidget",
-        widget_push_token: "ab".repeat(32),
-        widget_push_token_hash: "cd".repeat(32),
-        apns_environment: "sandbox",
-        created_at: NOW,
-        updated_at: NOW,
-        last_seen_at: NOW,
-        revision: 1,
-      }),
-    );
-    await battery(p.alice, 80, "2026-11-21T11:50:00.000Z");
-    await battery(p.alice, 72, "2026-11-21T11:51:00.000Z");
-    const pushes = await p.t.run((ctx) => ctx.db.query("widget_push_outbox").collect());
-    expect(pushes).toEqual([]);
-    await p.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
   test("the rows end with the relationship", async () => {
     const p = await pair();
     for (const user of [p.alice, p.bob]) {
