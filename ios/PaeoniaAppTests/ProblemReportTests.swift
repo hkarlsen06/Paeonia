@@ -39,6 +39,21 @@ struct ProblemReportTests {
         #expect(model.diagnostics?.voiceOver == false)
     }
 
+    @Test func aReportChangedAfterALostAnswerGoesOutAsANewOne() async throws {
+        let gateway = ProblemReportRecorder()
+        let model = ProblemReportViewModel(gateway: gateway, operations: ReportOperations())
+        model.draft = "Something froze"
+        await model.prepareDiagnostics { snapshot(voiceOver: false) }
+        await model.send()
+        model.draft = "Something froze again"
+        await model.send()
+        let attempts = await gateway.attempts
+        try #require(attempts.count == 2)
+        #expect(attempts[0].reportID != attempts[1].reportID)
+        #expect(attempts[0].operation != attempts[1].operation)
+        #expect(model.event == .sent)
+    }
+
     @Test func preparingOrRemovingAScreenshotDoesNotSendItAndFailureKeepsTheCleanPreview() async throws {
         let gateway = ProblemReportRecorder()
         let model = ProblemReportViewModel(gateway: gateway, operations: ReportOperations())

@@ -127,6 +127,17 @@ final class ProblemReportViewModel {
         if let pendingSend, pendingSend.content == content {
             operation = pendingSend.operation
         } else {
+            // The server may have stored the earlier send although its answer was lost, so a
+            // changed report goes out as a new one, with its own uploads.
+            if pendingSend != nil {
+                reportID = UUID()
+                screenshots = screenshots.map {
+                    ProblemReportScreenshot(
+                        id: $0.id, photo: $0.photo,
+                        reserve: operations.makeOperation(), finalize: operations.makeOperation()
+                    )
+                }
+            }
             operation = operations.makeOperation()
         }
         pendingSend = (content, operation)
