@@ -62,12 +62,10 @@ done
 # The pre-commit hook only runs once core.hooksPath points at .githooks.
 git config core.hooksPath >/dev/null || ./scripts/install-git-hooks.sh >&2
 
-DEFAULT_HEARTBEAT_INTERVAL=20
-MIN_HEARTBEAT_INTERVAL=15
-HEARTBEAT_INTERVAL="${XCODE_TEST_AGENT_HEARTBEAT_INTERVAL:-$DEFAULT_HEARTBEAT_INTERVAL}"
-PROJECT_PATH="${XCODE_TEST_AGENT_PROJECT_PATH:-ios/Paeonia.xcodeproj}"
-SCHEME_NAME="${XCODE_TEST_AGENT_SCHEME:-App}"
-CONFIGURATION="${XCODE_TEST_AGENT_CONFIGURATION:-Debug}"
+HEARTBEAT_INTERVAL=20
+PROJECT_PATH=ios/Paeonia.xcodeproj
+SCHEME_NAME=App
+CONFIGURATION=Debug
 BUILD_BUNDLE="${TMPDIR:-/tmp}/Paeonia-build-for-testing-$(date +%s)-$$.xcresult"
 RESULT_BUNDLE="${TMPDIR:-/tmp}/Paeonia-test-$(date +%s)-$$.xcresult"
 LOG_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-test-log.XXXXXX")"
@@ -81,12 +79,6 @@ FIRST_BUNDLE="${RESULT_BUNDLE%.xcresult}-first.xcresult"
 SECOND_BUNDLE="${RESULT_BUNDLE%.xcresult}-second.xcresult"
 SECOND_LOG="${LOG_FILE}-second"
 KEEP_ARTIFACTS="${XCODE_TEST_AGENT_KEEP_ARTIFACTS:-0}"
-
-if ! [[ "$HEARTBEAT_INTERVAL" =~ ^[0-9]+$ ]]; then
-  HEARTBEAT_INTERVAL="$DEFAULT_HEARTBEAT_INTERVAL"
-elif [ "$HEARTBEAT_INTERVAL" -lt "$MIN_HEARTBEAT_INTERVAL" ]; then
-  HEARTBEAT_INTERVAL="$MIN_HEARTBEAT_INTERVAL"
-fi
 
 # In phase 2, XCODEBUILD_PID is scripts/lock. Its child sh passes the stop on to xcodebuild.
 stop_xcodebuild() {
@@ -191,7 +183,7 @@ done
 if [ "$SAFE_SELECTION" = "0" ]; then
   AUTO_DEVICE=0
 fi
-if [ "${INCLUDE_UI:-0}" = "1" ] || [ "${XCODE_TEST_AGENT_INCLUDE_UI_TESTS:-0}" = "1" ]; then
+if [ "$INCLUDE_UI" = "1" ]; then
   AUTO_DEVICE=0
   UNSAFE_SELECTION=1
 fi

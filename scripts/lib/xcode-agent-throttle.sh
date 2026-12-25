@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Sourced by scripts/xcode-build-agent.sh, scripts/xcode-test-agent.sh and
-# scripts/scenario-screenshot.
+# Sourced by scripts/xcode-build-agent.sh, scripts/xcode-test-agent.sh,
+# scripts/scenario-screenshot and scripts/call-sweep.
 #
 # Xcode work on this Mac goes through ios-agent, the host controller. It
 # queues compiles from every repo first come, first served, and runs them with

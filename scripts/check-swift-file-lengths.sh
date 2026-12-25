@@ -16,13 +16,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-NOTICE_THRESHOLD="${SWIFT_FILE_LENGTH_NOTICE:-300}"
-CONCERN_THRESHOLD="${SWIFT_FILE_LENGTH_CONCERN:-450}"
-
-if ! [[ "$NOTICE_THRESHOLD" =~ ^[0-9]+$ ]] || ! [[ "$CONCERN_THRESHOLD" =~ ^[0-9]+$ ]]; then
-  echo "SWIFT_FILE_LENGTH_NOTICE and SWIFT_FILE_LENGTH_CONCERN must be numeric" >&2
-  exit 2
-fi
+NOTICE_THRESHOLD=300
+CONCERN_THRESHOLD=450
 
 if [ "$MODE" = "all" ]; then
   FILES="$(git ls-files 'ios/**/*.swift')"

@@ -6,13 +6,10 @@ OUTPUT_PATH="$REPOSITORY_ROOT/ios/BuildNumber.xcconfig"
 
 # Keep local Debug build numbers stable so minute rollovers don't invalidate
 # Info.plist processing, signing, and incremental builds across targets.
-# Release, archive, CI, and --bump always stamp a fresh timestamp.
+# Release, archive and CI builds always stamp a fresh timestamp.
 STABLE=0
 if [ "${1:-}" = "--if-missing" ] || { [ -z "${CI:-}" ] && [ "${CONFIGURATION:-}" = "Debug" ] && [ "${ACTION:-}" != "install" ]; }; then
   STABLE=1
-fi
-if [ "${1:-}" = "--bump" ]; then
-  STABLE=0
 fi
 
 EXISTING_BUILD_NUMBER=""

@@ -27,9 +27,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-DEFAULT_HEARTBEAT_INTERVAL=20
-MIN_HEARTBEAT_INTERVAL=15
-HEARTBEAT_INTERVAL="${XCODE_BUILD_AGENT_HEARTBEAT_INTERVAL:-$DEFAULT_HEARTBEAT_INTERVAL}"
+HEARTBEAT_INTERVAL=20
 CONFIGURATION="${XCODE_BUILD_AGENT_CONFIGURATION:-Debug}"
 DESTINATION="${XCODE_BUILD_AGENT_DESTINATION:-generic/platform=iOS Simulator}"
 # build-for-testing also compiles the test targets.
@@ -46,12 +44,6 @@ LOG_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-build-log.XXXXXX")"
 JSON_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-build-json.XXXXXX")"
 PARSED_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-build-parsed.XXXXXX")"
 XCODEBUILD_PID=""
-
-if ! [[ "$HEARTBEAT_INTERVAL" =~ ^[0-9]+$ ]]; then
-  HEARTBEAT_INTERVAL="$DEFAULT_HEARTBEAT_INTERVAL"
-elif [ "$HEARTBEAT_INTERVAL" -lt "$MIN_HEARTBEAT_INTERVAL" ]; then
-  HEARTBEAT_INTERVAL="$MIN_HEARTBEAT_INTERVAL"
-fi
 
 cleanup() {
   xa_stop_xcodebuild "${XCODEBUILD_PID:-}"
