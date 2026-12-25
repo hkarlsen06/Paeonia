@@ -2,12 +2,10 @@
 """Make every bundled app sound with earshot from ios/Scripts/app-sounds.json. See docs/features/sounds.md.
 
 Each library in the spec becomes one `earshot make --spec` call, so its sounds share one theme and
-one level. A sound with several layers (`voices`, or a list of designs in `sound`) is rendered once
-per layer and the layers are mixed. The mix is converted to the app's CAF format, its tail faded at
-`tail` seconds and its file padded or cut to `length` where the app needs an exact one. Game and
-call sounds go through normalize-game-sounds.py, which owns their loudness, before anything replaces
-the files in Resources. An entry marked `recorded` keeps the recording already in Resources. An entry
-with `pitches` gets one variant per note, in order, for a sound that climbs a scale.
+one level. A sound with several layers (a list of designs in `sound`) is rendered once per layer and
+the layers are mixed. The mix is converted to the app's CAF format. Game and call sounds go through
+normalize-game-sounds.py, which owns their loudness, before anything replaces the files in
+Resources. An entry marked `recorded` keeps the recording already in Resources.
 """
 import argparse
 import json
@@ -24,79 +22,34 @@ INVENTORY = Path(__file__).with_name("game-sounds-inventory.json")
 NORMALIZER = Path(__file__).with_name("normalize-game-sounds.py")
 # Libraries the normalizer checks.
 NORMALIZED = {"game", "call"}
-# Keys this script reads. The rest of an entry goes to earshot as it is.
-APP_KEYS = {"length", "align", "tail", "voices", "recorded"}
-CUT_FADE = 0.04
-LONGEST_TAIL_FADE = 0.6
 
 
 def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def duration(path):
-    return float(run("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)))
-
-
 def layers(entry):
-    """The earshot entries one app sound mixes, one per voice or per design."""
-    base = {key: value for key, value in entry.items() if key not in APP_KEYS}
-    if "voices" in entry:
-        return [{**base, "voice": voice} for voice in entry["voices"]]
+    """The earshot entries one app sound mixes, one per design."""
     if isinstance(entry.get("sound"), list):
         # A layer is a design id, or an object with its own fields, such as the pitch of a pop.
-        return [{**base, **(sound if isinstance(sound, dict) else {"sound": sound})} for sound in entry["sound"]]
-    return [base]
-
-
-def takes(entry):
-    """The entries earshot renders for one app sound: the entry itself, or one per note of `pitches`.
-    A layer with a pitch of its own keeps it, so only the layers without one climb."""
-    if "pitches" not in entry:
-        return [entry]
-    base = {key: value for key, value in entry.items() if key != "pitches"}
-    return [{**base, "name": take_name(entry, variant), "pitch": pitch}
-            for variant, pitch in enumerate(entry["pitches"], start=1)]
-
-
-def take_name(entry, variant):
-    return f"{entry['name']}_note{variant}" if "pitches" in entry else entry["name"]
-
-
-def variant_count(entry):
-    return len(entry["pitches"]) if "pitches" in entry else entry.get("n", 1)
+        return [{**entry, **(sound if isinstance(sound, dict) else {"sound": sound})} for sound in entry["sound"]]
+    return [entry]
 
 
 def file_names(library, entry):
-    count = variant_count(entry)
     return [f"{library['prefix']}{entry['name']}{variant if library.get('numbered') else ''}.caf"
-            for variant in range(1, count + 1)]
+            for variant in range(1, entry.get("n", 1) + 1)]
 
 
-def convert(sources, destination, channels, tail=None, length=None, align="start"):
-    """Mixes the layers into a 44.1 kHz 16-bit PCM CAF. `tail` fades the ring-out so the sound ends
-    there. `length` pads with silence or cuts to an exact length, and `align` "end" pads before
-    the sound, for a cue whose last moment must land on a beat."""
+def convert(sources, destination, channels):
+    """Mixes the layers into a 44.1 kHz 16-bit PCM CAF."""
     inputs = [arg for source in sources for arg in ("-i", str(source))]
     if len(sources) > 1:
         mix = "".join(f"[{index}:a]" for index in range(len(sources)))
-        filters = [f"{mix}amix=inputs={len(sources)}:duration=longest:normalize=0,volume=-3dB"]
+        filters = f"{mix}amix=inputs={len(sources)}:duration=longest:normalize=0,volume=-3dB"
     else:
-        filters = ["[0:a]anull"]
-    actual = max(duration(source) for source in sources)
-    if tail and actual > tail:
-        fade = min(LONGEST_TAIL_FADE, tail * 0.4)
-        filters.append(f"afade=t=out:st={tail - fade}:d={fade},atrim=end={tail}")
-        actual = tail
-    if length:
-        if align == "end" and actual > length:
-            raise ValueError(f"{destination.name}: {actual:.2f} s is longer than its length; shorten its dur")
-        if align == "end":
-            filters.append(f"adelay={round((length - actual) * 1000)}:all=1")
-        elif actual > length:
-            filters.append(f"afade=t=out:st={length - CUT_FADE}:d={CUT_FADE}")
-        filters.append(f"apad=whole_dur={length},atrim=end={length}")
-    run("ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ",".join(filters),
+        filters = "[0:a]anull"
+    run("ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", filters,
         "-ar", "44100", "-ac", str(channels), "-c:a", "pcm_s16le", str(destination))
 
 
@@ -108,10 +61,10 @@ def render(name, library, theme, scratch):
     if not entries:
         return outputs
     sounds = []
-    for take in (take for entry in entries for take in takes(entry)):
-        parts = layers(take)
+    for entry in entries:
+        parts = layers(entry)
         for index, part in enumerate(parts):
-            sounds.append({**part, "name": take["name"] if len(parts) == 1 else f"{take['name']}__{index}"})
+            sounds.append({**part, "name": entry["name"] if len(parts) == 1 else f"{entry['name']}__{index}"})
     spec = {"theme": theme, "format": "wav", "mono": library.get("mono", False), "sounds": sounds}
     folder = scratch / name
     spec_path = scratch / f"{name}.json"
@@ -126,11 +79,9 @@ def render(name, library, theme, scratch):
     for entry in entries:
         count = len(layers(entry))
         for variant, file_name in enumerate(file_names(library, entry), start=1):
-            take = take_name(entry, variant)
-            stems = [take] if count == 1 else [f"{take}__{index}" for index in range(count)]
+            stems = [entry["name"]] if count == 1 else [f"{entry['name']}__{index}" for index in range(count)]
             rendered = [stem if entry.get("n", 1) == 1 else f"{stem}_{variant}" for stem in stems]
-            convert([folder / manifest[stem]["file"] for stem in rendered], outputs / file_name, channels,
-                    entry.get("tail"), entry.get("length"), entry.get("align", "start"))
+            convert([folder / manifest[stem]["file"] for stem in rendered], outputs / file_name, channels)
     return outputs
 
 
@@ -152,7 +103,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--library", action="append", help="Only this library (repeatable). Default: all")
     args = parser.parse_args()
-    for tool in ["earshot", "ffmpeg", "ffprobe"]:
+    for tool in ["earshot", "ffmpeg"]:
         if not shutil.which(tool):
             parser.error(f"{tool} is required. docs/features/sounds.md says how to install earshot")
     spec = json.loads(SPEC.read_text())
@@ -163,7 +114,7 @@ def main():
         parser.error(f"unknown library: {', '.join(sorted(unknown))}")
 
     if "game" in names:
-        counts = {entry["name"]: variant_count(entry) for entry in libraries["game"]["sounds"]}
+        counts = {entry["name"]: entry.get("n", 1) for entry in libraries["game"]["sounds"]}
         INVENTORY.write_text(json.dumps(dict(sorted(counts.items())), indent=2) + "\n")
     # Render and normalize everything before touching Resources, so a failure leaves the app's sounds intact.
     with tempfile.TemporaryDirectory(prefix="app-sounds-") as scratch:
