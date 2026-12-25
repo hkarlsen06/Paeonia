@@ -106,27 +106,11 @@ struct ExquisiteCorpseHistoryScreen: View {
                     .frame(maxWidth: .infinity)
             }
             if viewModel.loadMoreFailed {
-                loadMoreFailedRow
+                GameHistoryRetryMoreRow(message: .exquisiteCorpseHistoryLoadMoreFailed) {
+                    await viewModel.retryLoadMore()
+                }
             }
         }
-    }
-
-    /// The last cell's own load runs once, so this button is the way to try again.
-    private var loadMoreFailedRow: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Text(.exquisiteCorpseHistoryLoadMoreFailed)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-            Button {
-                Task { await viewModel.retryLoadMore() }
-            } label: {
-                Text(.commonTryAgain)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

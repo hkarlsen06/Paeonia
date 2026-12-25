@@ -102,27 +102,11 @@ struct DrawAndGuessHistoryScreen: View {
                     .frame(maxWidth: .infinity)
             }
             if viewModel.loadMoreFailed {
-                loadMoreFailedRow
+                GameHistoryRetryMoreRow(message: .gamesDrawAndGuessHistoryLoadMoreFailed) {
+                    await viewModel.retryLoadMore()
+                }
             }
         }
-    }
-
-    /// A failed page is not asked for again by itself, so this button is the way to try again.
-    private var loadMoreFailedRow: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Text(.gamesDrawAndGuessHistoryLoadMoreFailed)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-            Button {
-                Task { await viewModel.retryLoadMore() }
-            } label: {
-                Text(.commonTryAgain)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

@@ -64,7 +64,12 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
                 .buttonStyle(.paeoniaPressableRow)
             }
             if viewModel.loadMoreFailed {
-                loadMoreFailedRow
+                GameHistoryRetryMoreRow(
+                    message: .boardGamesHistoryLoadMoreFailed,
+                    identifier: "boardGames.history.retryMore"
+                ) {
+                    await viewModel.retryLoadMore()
+                }
             } else if viewModel.hasMore {
                 GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
@@ -78,25 +83,6 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
         case players.currentUserID: .me
         default: .partner
         }
-    }
-
-    /// The last row's own load runs once, so this button is the way to try again.
-    private var loadMoreFailedRow: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Text(.boardGamesHistoryLoadMoreFailed)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-            Button {
-                Task { await viewModel.retryLoadMore() }
-            } label: {
-                Text(.commonTryAgain)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-            .accessibilityIdentifier("boardGames.history.retryMore")
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func failureState(_ failure: PaeoniaFailure) -> some View {

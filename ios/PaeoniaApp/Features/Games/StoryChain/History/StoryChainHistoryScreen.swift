@@ -77,28 +77,12 @@ struct StoryChainHistoryScreen: View {
                     .frame(maxWidth: .infinity)
             }
             if viewModel.loadMoreFailed {
-                loadMoreFailedRow
+                GameHistoryRetryMoreRow(message: .storyChainHistoryLoadMoreFailed) {
+                    await viewModel.retryLoadMore()
+                }
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.visibleItems.map(\.id))
-    }
-
-    /// The last row's own load runs once, so this button is the way to try again.
-    private var loadMoreFailedRow: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Text(.storyChainHistoryLoadMoreFailed)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-            Button {
-                Task { await viewModel.retryLoadMore() }
-            } label: {
-                Text(.commonTryAgain)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

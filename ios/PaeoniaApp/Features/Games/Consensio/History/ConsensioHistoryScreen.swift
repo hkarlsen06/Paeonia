@@ -144,21 +144,12 @@ struct ConsensioHistoryScreen: View {
                 .buttonStyle(.paeoniaPressableRow)
             }
             if viewModel.loadMoreFailed {
-                VStack(spacing: PaeoniaSpacing.space8) {
-                    Text(.consensioHistoryLoadMoreFailed)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .multilineTextAlignment(.center)
-                    Button {
-                        Task { await viewModel.retryLoadMore() }
-                    } label: {
-                        Text(.commonTryAgain)
-                    }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
-                    .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-                    .accessibilityIdentifier("consensio.history.retryMore")
+                GameHistoryRetryMoreRow(
+                    message: .consensioHistoryLoadMoreFailed,
+                    identifier: "consensio.history.retryMore"
+                ) {
+                    await viewModel.retryLoadMore()
                 }
-                .frame(maxWidth: .infinity)
             } else if viewModel.hasMore {
                 GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
