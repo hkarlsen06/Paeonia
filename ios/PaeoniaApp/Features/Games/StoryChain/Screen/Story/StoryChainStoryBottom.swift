@@ -25,6 +25,7 @@ struct StoryChainStoryBottom: View {
         // The writer's field rises in when the partner's line has landed.
         .animation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal, value: viewModel.bottomPhase)
         .animation(PaeoniaMotion.stateChange, value: viewModel.sendState.isHeldOnPhone)
+        .animation(PaeoniaMotion.stateChange, value: viewModel.sendState.isFailing)
     }
 
     private var rise: AnyTransition {
