@@ -193,10 +193,8 @@ final class CallStarter {
     }
 
     private func begin(_ start: Start, partnerName: String) {
-        let mayJoin = start.request?.source.mayJoinLiveCall ?? true
         if let session = center.session, session.direction == .incoming, session.phase == .ringing {
             overlay?.showFull()
-            guard mayJoin else { return }
             center.engine.answer(withVideo: start.video)
             return
         }
@@ -205,9 +203,7 @@ final class CallStarter {
             return
         }
         if center.callToRejoin != nil {
-            if mayJoin {
-                call(start)
-            }
+            call(start)
             return
         }
         guard !isChecking else {

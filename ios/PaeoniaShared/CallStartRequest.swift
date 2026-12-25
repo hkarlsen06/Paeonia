@@ -7,6 +7,8 @@ import OSLog
 /// once the app is open, unlocked and paired, then starts the call through `CallStarter`. The call
 /// engine stays in the app, so an intent that the widget extension compiles can leave a request too.
 nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
+    /// Every source is the person's own tap or request, so each may answer the partner's ringing call,
+    /// rejoin a call or move one to this device. A source that is not must not reach `CallStarter`.
     nonisolated enum Source: Equatable, Sendable, CustomStringConvertible {
         /// The person's tap on one of Paeonia's own entry points outside the app.
         case paeonia
@@ -28,14 +30,6 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
             case .quickAction: "quickAction"
             case .appShortcut: "appShortcut"
             case .recents: "recents"
-            }
-        }
-
-        /// Whether the request may answer the partner's ringing call, rejoin a call or move one to
-        /// this device, as the phone buttons in the app do. Only the person's own tap may.
-        var mayJoinLiveCall: Bool {
-            switch self {
-            case .paeonia, .agreed, .quickAction, .appShortcut, .recents: true
             }
         }
     }

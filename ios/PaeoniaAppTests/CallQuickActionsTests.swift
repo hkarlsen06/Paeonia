@@ -58,12 +58,10 @@ struct CallQuickActionsTests {
         let voice = try #require(CallQuickActions.request(for: voiceItem))
         #expect(voice.video == false)
         #expect(voice.source == .quickAction)
-        #expect(voice.source.mayJoinLiveCall)
 
         let video = try #require(CallQuickActions.request(for: videoItem))
         #expect(video.video == true)
         #expect(video.source == .quickAction)
-        #expect(video.source.mayJoinLiveCall)
 
         #expect(CallQuickActions.request(for: unknownItem) == nil)
     }
