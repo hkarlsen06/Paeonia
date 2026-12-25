@@ -8,6 +8,9 @@ import { v, type Validator } from "convex/values";
 // can lag: a game from before they existed, a round that was skipped or retired, a restored
 // backup, and rounds played on an older deploy. Only deleting or rolling back finished rounds by hand
 // breaks them. Clear `round_totals` on the game row then, and they build up again.
+//
+// Rollback: keep `round_totals` in the schema of `games` and `consensio_games`, or the deploy fails
+// on rows that have it. Nothing needs clearing before this code is deployed again.
 
 /** The most rounds one write adds. A couple's first write after years without totals stays small, and later ones go on. */
 export const ROUNDS_COUNTED_PER_WRITE = 200;

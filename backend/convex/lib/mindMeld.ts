@@ -49,7 +49,11 @@ export const mindMeldTables = {
     ended_at: v.optional(v.string()),
     /** How many rounds a melded game took, set when it melds. Records and stats read it, so they never read rounds. */
     rounds_taken: v.optional(v.number()),
-    /** The couple's totals over every earlier game, so no read counts them again. Games from before this field lack it. */
+    /**
+     * The couple's totals over every earlier game, so no read counts them again. Games from before this field lack it.
+     * Rollback: keep this field in the schema, or the deploy fails on rows that have it. Code from before it doesn't
+     * update it when an earlier game melds late, so clear it from every game before you deploy this code again.
+     */
     before: v.optional(v.object({ games: v.number(), melds: v.number(), fewest_rounds: v.optional(v.number()) })),
     /** User id to the time that person first saw the ending. */
     end_seen_by_user: v.record(v.string(), v.string()),
