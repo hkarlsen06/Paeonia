@@ -99,7 +99,7 @@ extension ExquisiteCorpseViewModel {
             startFailure = nil
         }
 
-        updatePresenceState()
+        updatePartnerStatus()
         updateWatching(partnerPartID: partnerPartID(for: resolution))
         keepUnsentBoard()
         syncBoard()

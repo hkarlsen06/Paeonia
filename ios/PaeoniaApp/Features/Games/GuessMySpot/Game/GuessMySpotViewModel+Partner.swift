@@ -5,7 +5,9 @@ import UIKit
 
 // The partner: what they are doing, the invite, the live room with the guess map,
 // the marks on the pins, and the screen opening and closing.
-extension GuessMySpotViewModel {
+extension GuessMySpotViewModel: GameScreenModel {
+    var kind: GameKind { .guessMySpot }
+
     func updateContinuation(attention: GameAttention) {
         if case .reveal = phase, live?.partnerActivity == .result {
             partnerResultID = round?.id
@@ -29,29 +31,6 @@ extension GuessMySpotViewModel {
     }
 
     // MARK: - Lifecycle
-
-    func start() async {
-        guard !isRunning else { return }
-        isRunning = true
-        isStopped = false
-        isActive = true
-        await reload()
-        guard isRunning, !Task.isCancelled else { return }
-        loops.beginObserving(
-            currentUserID: { [weak self] in self?.currentUserID },
-            reload: { [weak self] in await self?.reload() }
-        )
-        loops.beginTicking(every: tickInterval) { [weak self] in
-            guard let self else { return }
-            now = dependencies.now()
-            recompute()
-        }
-        if isActive {
-            loops.beginHeartbeat()
-            startLive()
-        }
-        await refresh()
-    }
 
     func stop(preservingPresentation: Bool = false) {
         guard isRunning else { return }
@@ -135,22 +114,6 @@ extension GuessMySpotViewModel {
     var isWaitingForGuess: Bool {
         if case .waitingForGuess = phase { return true }
         return false
-    }
-
-    // MARK: - Invite
-
-    func sendInvite() async {
-        now = dependencies.now()
-        updatePartnerStatus()
-        guard invite == .available else { return }
-        localInviteSentAt = dependencies.now()
-        recompute()
-        let delivery = await GameInviteDelivery.send(.guessMySpot, through: dependencies.gateway)
-        localInviteSentAt = delivery.localSentAt(optimistic: localInviteSentAt)
-        if let failure = delivery.failure {
-            notice = .couldNotSendInvite(failure)
-        }
-        recompute()
     }
 
     // MARK: - Live room

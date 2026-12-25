@@ -23,7 +23,7 @@ extension DrawAndGuessViewModel {
 
     /// The live room says what the partner's screen shows. `PartnerPlace` says whether they are in
     /// the game.
-    func updatePresenceState() {
+    func updatePartnerStatus() {
         let activity = live?.partnerActivity ?? .away
         let inGame = activity != .away || state?.partnerPresent == true
         partnerPresence = if !PartnerPlace.shared.isHere(in: .drawAndGuess, inGame: inGame) {
@@ -43,25 +43,6 @@ extension DrawAndGuessViewModel {
             partnerIsHere: partnerPresence.isHere,
             now: now
         )
-    }
-
-    // MARK: - Invite
-
-    /// "Tell [Name] you want to play". One invite every 15 minutes.
-    func sendInvite() async {
-        // The button may have come back since the last tick.
-        now = dependencies.now()
-        updatePresenceState()
-        guard invite == .available else { return }
-        let sentAt = dependencies.now()
-        localInviteSentAt = sentAt
-        recompute()
-        let delivery = await GameInviteDelivery.send(.drawAndGuess, through: dependencies.gateway)
-        localInviteSentAt = delivery.localSentAt(optimistic: localInviteSentAt)
-        if let failure = delivery.failure {
-            notice = .couldNotSendInvite(failure)
-        }
-        recompute()
     }
 
     // MARK: - Live room

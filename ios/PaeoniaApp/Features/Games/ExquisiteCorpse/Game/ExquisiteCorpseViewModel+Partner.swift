@@ -21,7 +21,7 @@ extension ExquisiteCorpseViewModel {
     /// Reads what the partner is doing from the relay room, and from their
     /// heartbeat when the room says nothing, then works out the invite button.
     /// `PartnerPlace` says whether they are in the game.
-    func updatePresenceState() {
+    func updatePartnerStatus() {
         let shared = overview?.presence(for: .exquisiteCorpse)
         let inRoom = ExquisiteCorpsePartnerPresence(
             live?.partnerActivity ?? .away,
@@ -41,24 +41,5 @@ extension ExquisiteCorpseViewModel {
             resendLiveState()
         }
         lastPartnerPresence = partnerPresence
-    }
-
-    // MARK: - Invite
-
-    /// "Tell [Name] you want to play". One invite every 15 minutes.
-    func sendInvite() async {
-        // The button may have come back since the last tick.
-        now = dependencies.now()
-        updatePresenceState()
-        guard invite == .available else { return }
-        let sentAt = dependencies.now()
-        localInviteSentAt = sentAt
-        recompute()
-        let delivery = await GameInviteDelivery.send(.exquisiteCorpse, through: dependencies.gateway)
-        localInviteSentAt = delivery.localSentAt(optimistic: localInviteSentAt)
-        if let failure = delivery.failure {
-            notice = .couldNotSendInvite(failure)
-        }
-        recompute()
     }
 }

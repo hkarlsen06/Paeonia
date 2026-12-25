@@ -56,24 +56,6 @@ extension MindMeldViewModel {
         }
     }
 
-    // MARK: - Invite
-
-    /// "Tell [Name] you want to play". One invite every 15 minutes.
-    func sendInvite() async {
-        // The button may have come back since the last tick.
-        now = dependencies.now()
-        updatePartnerStatus()
-        guard invite == .available else { return }
-        localInviteSentAt = dependencies.now()
-        recompute()
-        let delivery = await GameInviteDelivery.send(.mindMeld, through: dependencies.gateway)
-        localInviteSentAt = delivery.localSentAt(optimistic: localInviteSentAt)
-        if let failure = delivery.failure {
-            notice = .couldNotSendInvite(failure)
-        }
-        recompute()
-    }
-
     // MARK: - Live room
 
     func attach(_ room: WidgetLiveDrawing) {

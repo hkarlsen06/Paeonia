@@ -299,7 +299,7 @@ final class DrawAndGuessViewModel: GameMoveSaving {
         }
         choices = (phase == .chooseWord ? state?.choices : nil)?.map(DrawAndGuessWordChoice.init) ?? []
         choicesUnavailable = phase == .chooseWord && choices.isEmpty
-        updatePresenceState()
+        updatePartnerStatus()
         updatePartnerGuess()
         updatePartnerNextRound()
         if phase == .needsSetup {
