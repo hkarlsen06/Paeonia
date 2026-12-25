@@ -355,6 +355,28 @@ extension PurchaseWithoutAccountTests {
         #expect(shop.server.uploads.count == 1)
     }
 
+    /// The one test that takes the real five seconds, twice.
+    @Test(arguments: [true, false])
+    func aClaimWithoutAnAnswerHoldsNobodyUp(isTapped: Bool) async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        let claim = try await shop.claimOnItsWay()
+        let start = ContinuousClock.now
+        if isTapped {
+            var bought = 0
+            #expect(await shop.paywall().runPurchase { bought += 1; return true })
+            #expect(bought == 1)
+        } else {
+            // Someone else signs in, and their paywall looks for itself.
+            let other = UUID()
+            shop.signIn(other)
+            #expect(await !shop.claims.claim(for: try shop.claimant(other)))
+        }
+        #expect(start.duration(to: .now) < .seconds(8))
+        #expect(await !claim.value)
+    }
+
     @Test func subscribeGoesOnAfterAClaimThatFailed() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }

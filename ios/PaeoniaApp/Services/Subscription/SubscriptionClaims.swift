@@ -32,11 +32,11 @@ nonisolated struct SubscriptionClaimant: Equatable, Sendable {
 /// until it works.
 protocol SubscriptionClaiming: AnyObject {
     /// `true` once the server gave `claimant` a subscription that names no account. Cancelling calls it
-    /// off until it is on its way to the server. From there it runs to its end, and a second call waits
-    /// for that one instead of sending another.
+    /// off until it is on its way to the server. From there only `settle()` ends it early, and a second
+    /// call waits for that one instead of sending another.
     func claim(for claimant: SubscriptionClaimant) async -> Bool
     /// Goes before a purchase or a restore, so neither overlaps a claim. Calls off one that is not on
-    /// its way yet and waits for one that is. `true` when it let the signed-in account in.
+    /// its way yet and waits a few seconds for one that is. `true` when it let the signed-in account in.
     func settle() async -> Bool
 }
 
@@ -50,6 +50,9 @@ final class SubscriptionClaims: SubscriptionClaiming {
     /// The waits before each look at StoreKit, which can hear of a redeemed code a moment after the
     /// person comes back from the App Store. Only a look that finds one asks the server anything.
     private let looks: [Duration]
+    /// How long a tap, or the next account, waits for a claim on its way. On a dead connection it would
+    /// be a minute.
+    private static let longestWait = Duration.seconds(5)
     private var running: Running?
 
     init(
@@ -66,8 +69,9 @@ final class SubscriptionClaims: SubscriptionClaiming {
 
     func claim(for claimant: SubscriptionClaimant) async -> Bool {
         while let earlier = running {
-            let letIn = await result(of: earlier)
-            if earlier.account == claimant.account, earlier.stage.isSent { return letIn }
+            let isMine = earlier.account == claimant.account
+            let letIn = await result(of: earlier, atMost: isMine ? nil : Self.longestWait)
+            if isMine, earlier.stage.isSent { return letIn }
         }
         guard !Task.isCancelled else { return false }
 
@@ -97,10 +101,18 @@ final class SubscriptionClaims: SubscriptionClaiming {
             claim.task.cancel()
             return false
         }
-        return await result(of: claim)
+        return await result(of: claim, atMost: Self.longestWait)
     }
 
-    private func result(of claim: Running) async -> Bool {
+    /// Ends a claim that takes longer than `longest`, which then counts as one that failed.
+    private func result(of claim: Running, atMost longest: Duration? = nil) async -> Bool {
+        let limit = longest.map { longest in
+            Task {
+                try await Task.sleep(for: longest)
+                claim.task.cancel()
+            }
+        }
+        defer { limit?.cancel() }
         let letIn = await claim.task.value
         if running?.stage === claim.stage { running = nil }
         // Someone else can have signed in while it was on its way.
