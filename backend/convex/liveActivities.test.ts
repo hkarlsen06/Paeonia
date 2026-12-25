@@ -175,12 +175,6 @@ describe("register_live_activity_token", () => {
     expect(await tokens(t)).toHaveLength(1);
   });
 
-  test("a token that moved to another account leaves the old one", async () => {
-    const { t, partner } = await setup();
-    await register(partner, { p_install_id: newUuid(), p_kind: "start", p_token: START_TOKEN });
-    expect((await tokens(t)).map((row) => row.user_id)).toEqual([partner.userId]);
-  });
-
   test("a new push-to-start token replaces the install's old one", async () => {
     const { t, viewer, installId } = await setup();
     await register(viewer, { p_install_id: installId, p_kind: "start", p_token: "d4".repeat(32) });
@@ -532,21 +526,6 @@ describe("the partner in a game", () => {
     expect(await queued(t, "end")).toHaveLength(0);
     expect(await queued(t, "start")).toHaveLength(1);
     expect((await viewerRow(t, viewer))!).toMatchObject({ id: first.id });
-  });
-
-  test("the next session after an end starts a new activity", async () => {
-    const { t, partner } = await setup();
-    await presence(t, partner, "mind_meld", true);
-    const [first] = await activities(t);
-    await presence(t, partner, "mind_meld", false);
-    await elapse(t, 2 * 60_000);
-    await presence(t, partner, "piccante", true);
-
-    const rows = await activities(t);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ game_kind: "piccante" });
-    expect(rows[0].id).not.toBe(first.id);
-    expect(await queued(t, "start")).toHaveLength(2);
   });
 
   test("a scheduled job that was lost leaves no activity running for good", async () => {

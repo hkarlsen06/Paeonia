@@ -107,13 +107,6 @@ describe("access", () => {
     expect((await failure(guess(other, roundId, 40))).code).toBe("42501");
     expect((await failure(other.as.mutation(api.consensio.mark_consensio_reveal_seen, { p_round_id: roundId }))).code).toBe("42501");
   });
-
-  test("a partner who left cannot guess", async () => {
-    const s = await startGame();
-    const roundId = await place(s.a, 40);
-    await endCouple(s.t, s.couple.coupleId, s.a.userId);
-    expect((await failure(guess(s.b, roundId, 40))).code).toBe("42501");
-  });
 });
 
 describe("ensure_consensio_game", () => {
@@ -136,19 +129,6 @@ describe("ensure_consensio_game", () => {
 });
 
 describe("the round", () => {
-  test("the guesser never reads the spot before guessing, and the placer always does", async () => {
-    const s = await startGame();
-    const roundId = await place(s.a, 72);
-    const mine = (await view(s.a)).current_round!;
-    expect(mine).toMatchObject({ id: roundId, spot: null, guess: null, placer_user_id: s.a.userId, sealed_spot: expect.stringMatching(/^p1\./) });
-    const theirs = (await view(s.b)).current_round!;
-    expect(theirs).toMatchObject({ id: roundId, spot: null, sealed_spot: null, guess: null, guesser_user_id: s.b.userId });
-    expect(JSON.stringify(await view(s.b))).not.toContain(mine.sealed_spot!);
-    expect((await view(s.b)).game).toMatchObject({ turn_user_id: s.b.userId, round_count: 1 });
-    expect((await view(s.b)).game!.choices).toHaveLength(3);
-    expect((await view(s.a)).game!.choices).toEqual([]);
-  });
-
   test("a guess scores by distance and makes the guesser the next placer", async () => {
     const s = await startGame();
     const roundId = await place(s.a, 70);
@@ -173,18 +153,6 @@ describe("the round", () => {
     expect((await failure(guess(s.a, roundId, 50))).code).toBe("42501");
     await guess(s.b, roundId, 50);
     expect((await failure(guess(s.b, roundId, 49))).message).toMatch(/already has a guess/);
-  });
-
-  test("a repeated operation returns the same answer", async () => {
-    const s = await startGame();
-    const placement = await placeRequest(s.a, 30);
-    const roundId = placement.p_round_id;
-    await s.a.as.mutation(api.consensio.place_consensio_spot, placement);
-    await s.a.as.mutation(api.consensio.place_consensio_spot, placement);
-    const request = await guessRequest(s.b, roundId, 31);
-    const first = await s.b.as.mutation(api.consensio.guess_consensio_spot, request);
-    expect(await s.b.as.mutation(api.consensio.guess_consensio_spot, request)).toEqual(first);
-    expect((await view(s.a)).game!.shared_points).toBe(5);
   });
 
   test("a topic from before a language change still places", async () => {

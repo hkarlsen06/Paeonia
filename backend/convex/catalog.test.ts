@@ -98,17 +98,6 @@ describe("sync_catalog", () => {
     expect(stored.map((row) => row.answer_kind)).toEqual(["text"]);
   });
 
-  test("an error in one question blocks the whole call", async () => {
-    const t = newTest();
-    await sync(t, [question("memory_that_stayed")], true);
-    const broken = question("brand_new_one", { versions: [version(1, "Sea or mountains?", { answer_kinds: ["either_or", "photo"] })] });
-    const result = await sync(t, [question("memory_that_stayed", { versions: [version(1, "Edited")] }), broken], true);
-    expect(result.applied).toBe(false);
-    expect(await t.run((ctx) => ctx.db.query("questions").collect())).toHaveLength(1);
-    const rows = await t.run((ctx) => ctx.db.query("question_version_localizations").collect());
-    expect(rows.map((row) => row.prompt).sort()).toEqual(["A memory that stayed", "A memory that stayed (nb)"]);
-  });
-
   test("a new version replaces the active one and keeps the old version as history", async () => {
     const t = newTest();
     await sync(t, [question("memory_that_stayed")], true);

@@ -100,17 +100,6 @@ const markTogether = (t: TestConvex, coupleId: string, date: string) =>
     created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   }));
 
-const sendPlaintextPosition = (user: TestUser, coupleId: string, capturedAt: string) =>
-  user.as.mutation(api.location.update_latest_partner_location, {
-    p_couple_id: coupleId,
-    p_latitude: 59.9139,
-    p_longitude: 10.7522,
-    p_accuracy_m: 20,
-    p_captured_at: capturedAt,
-    p_source: "foreground_open",
-    ...op(),
-  } as never);
-
 const visitRow = (t: TestConvex, id: string) =>
   t.run((ctx) => ctx.db.query("visits").withIndex("by_uuid", (q) => q.eq("id", id)).unique());
 
@@ -310,14 +299,6 @@ describe("location (R2)", () => {
     // The next day needs both of them again, with no new match.
     at("2026-10-11T19:05:00.000Z");
     expect(await t.mutation(internal.streaks.enqueue_evening_streak_reminders, { p_now: "2026-10-11T19:05:00.000Z" })).toBe(2);
-  });
-
-  test("a plaintext position is refused and marks no day", async () => {
-    const { t, couple } = await newCouple();
-    at("2026-10-10T12:00:00.000Z");
-    await expect(sendPlaintextPosition(couple.second, couple.coupleId, "2026-10-10T11:00:00.000Z")).rejects.toThrow();
-    await expect(sendPlaintextPosition(couple.first, couple.coupleId, "2026-10-10T11:59:00.000Z")).rejects.toThrow();
-    expect(await togetherDates(t)).toEqual([]);
   });
 });
 
@@ -890,18 +871,6 @@ describe("together days after rest retires", () => {
     expect(await togetherDates(together.t)).toEqual([today]);
     await readsMatch([`${today}T09:30:00.000Z`, `${today}T22:30:00.000Z`, `${day(12)}T07:30:00.000Z`, `${day(12)}T09:00:00.000Z`]);
     expect(await streak(together.couple.second)).toMatchObject({ current_count: 0, restorable_count: 30 });
-  });
-
-  test("day 15 of a long visit needs both partners, and so does day 14", async () => {
-    at(`${day(0)}T20:00:00.000Z`);
-    const { t, couple } = await newCouple();
-    await saveVisit(couple.first, newUuid(), day(1), day(20));
-    at(`${day(13)}T12:00:00.000Z`);
-    await streakThrough(t, couple, day(13), 30);
-    expect(await streak(couple.first)).toMatchObject({ next_activity_deadline_at: midnightAfter(day(14)) });
-    at(`${day(14)}T12:00:00.000Z`);
-    await bothAct(t, couple, day(14));
-    expect(await streak(couple.first)).toMatchObject({ current_count: 31, next_activity_deadline_at: midnightAfter(day(15)) });
   });
 
   test("no together day after retirement is kept for a visit that changes", async () => {

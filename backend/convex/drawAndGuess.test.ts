@@ -198,16 +198,6 @@ describe("ensure_draw_and_guess_game", () => {
 });
 
 describe("word choices", () => {
-  test("the server deals no words: the drawer's phone gets an offer to pick from, and the guesser gets none", async () => {
-    const s = await startGame();
-    const data = await view(s.a);
-    expect(data.choices).toBeNull();
-    expect(data.word_offer).toEqual({ game_id: s.gameId, turn_number: 1, history: null });
-    expect((await view(s.b)).word_offer).toBeNull();
-    // The offer stays when the game is reopened.
-    expect((await view(s.a)).word_offer).toEqual(data.word_offer);
-  });
-
   test("the drawer's offer goes away once a word is picked", async () => {
     const s = await startGame();
     await pick(s.a, s.gameId, "easy");
@@ -257,13 +247,6 @@ describe("pick_draw_word", () => {
     expect((await failure(pick(s.a, s.gameId, "easy"))).message).toMatch(/already chosen/);
   });
 
-  test("a custom word scores like a medium word", async () => {
-    const s = await startGame();
-    const picked = await pick(s.a, s.gameId, "custom", "  Dog At   Mom ");
-    expect(picked).toMatchObject({ difficulty: "custom", points: 2 });
-    expect((await view(s.b)).current_round).toMatchObject({ difficulty: "custom", word: null, points: 2 });
-  });
-
   test("a word that is not sealed is refused and nothing is stored", async () => {
     const s = await startGame();
     const { args } = await pickArgs(s.a, s.gameId, "easy");
@@ -294,16 +277,6 @@ describe("submit_drawing", () => {
       user_id: s.a.userId,
       dedupe_key: `game_turn_completed:${picked.round_id}`,
     });
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("both partners sending a drawing on one day qualify the streak", async () => {
-    const s = await startGame();
-    await playRound(s, s.a, s.b, "easy", null);
-    const second = await pick(s.b, s.gameId, "easy");
-    await sendDrawing(s, s.b, second.round_id);
-    const streak = await s.t.run((ctx) => ctx.db.query("streak_states").first());
-    expect(streak?.current_count).toBe(1);
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

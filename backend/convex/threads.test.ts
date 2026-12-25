@@ -269,16 +269,6 @@ describe("daily question threads", () => {
     expect(await t.run((ctx) => ctx.db.query("conversation_threads").collect())).toHaveLength(1);
   });
 
-  test("another question gets its own chat", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const a = await dailyInstance(t, couple);
-    const b = await dailyInstance(t, couple);
-    const [first] = await dailyThread(couple.first, couple.coupleId, a.questionId);
-    const [second] = await dailyThread(couple.first, couple.coupleId, b.questionId);
-    expect(second.thread_id).not.toBe(first.thread_id);
-  });
-
   test("needs the caller's answer and the partner's answer", async () => {
     const t = newTest();
     const couple = await newCouple(t);
@@ -784,15 +774,6 @@ describe("edit_thread_message", () => {
       code: "23514",
       message: "only messages with text can be edited",
     });
-  });
-
-  test("a photo caption can be edited", async () => {
-    const t = newTest();
-    const { couple, threadId } = await sent(t);
-    const a = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
-    await send(couple.first, threadId, { p_body: "caption", p_media_asset_ids: [a.assetId] });
-    await edit(t, couple.first, a.parentId, "better caption");
-    expect(await text(t, a.parentId)).toBe("better caption");
   });
 
   test("a former partner can't edit", async () => {

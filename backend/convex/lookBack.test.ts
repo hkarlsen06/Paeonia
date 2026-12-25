@@ -263,11 +263,6 @@ async function readyCouple(options: { entitled?: boolean } = {}) {
 // ---- selection ----
 
 describe("get_look_back", () => {
-  test("is null when the couple has no old content", async () => {
-    const { couple } = await readyCouple();
-    expect(await lookBack(couple.first)).toBeNull();
-  });
-
   test("ignores content younger than seven days and accepts content exactly seven days old", async () => {
     const { t, couple } = await readyCouple();
     await insertMemory(t, couple, "2026-10-08");

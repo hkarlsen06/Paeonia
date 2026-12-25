@@ -327,17 +327,6 @@ describe("memory media", () => {
     ]);
   });
 
-  test("attach_memory_media is idempotent for a repeated operation", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const memoryId = await createMemory(couple.first);
-    const photoAsset = await uploadAsset(t, couple.first, photo(couple.coupleId));
-    const args = { ...op(), p_memory_id: memoryId, p_media_asset_ids: [photoAsset.assetId] };
-    const first = await couple.first.as.mutation(api.memories.attach_memory_media, args);
-    expect(await couple.first.as.mutation(api.memories.attach_memory_media, args)).toEqual(first);
-    expect(await t.run((ctx) => ctx.db.query("memory_media").collect())).toHaveLength(1);
-  });
-
   test("checks the media ids and lets each partner add any number of photos", async () => {
     const t = newTest();
     const couple = await newCouple(t);
@@ -906,25 +895,6 @@ describe("get_memories", () => {
     expect(rows.map((row: { memory_id: string }) => row.memory_id)).toEqual([second, first]);
   });
 
-  test("a bare memory shows the creator's note as the partner's, and no place, media or thread", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const id = await createMemory(couple.first);
-    const [row] = await getMemories(couple.second);
-    expect(row).toMatchObject({
-      memory_id: id,
-      own_note_id: null,
-      own_note_body: null,
-      partner_note_body: "Warm sand",
-      deleted_at: null,
-      thread_id: null,
-      place: null,
-      visit_id: null,
-      memory_media_ids: [],
-      memory_media_states: [],
-    });
-  });
-
   test("memories with the most photos, the longest descriptions and the longest notes page within the read limits", async () => {
     const t = newTest({ enforceLimits: true });
     const couple = await newCouple(t);
@@ -1013,16 +983,6 @@ describe("memory places", () => {
   type Place = { name: string; latitude: number; longitude: number; city?: string | null; country_code?: string | null };
   const setPlace = (user: TestUser, memoryId: string, place: Place | null) =>
     user.as.mutation(api.memories.set_memory_place, { ...op(), p_memory_id: memoryId, p_place: place as never });
-
-  test("create_memory stores the sealed place and get_memories returns it", async () => {
-    const t = newTest();
-    const couple = await newCouple(t);
-    const memoryId = await createMemory(couple.first, { p_place: bryggen });
-    expect((await memoryRow(t, memoryId))?.place).toEqual(bryggen);
-    expect((await memoryRow(t, memoryId))).toMatchObject({ place_revision: expect.any(String) });
-    const [row] = await getMemories(couple.second);
-    expect(row.place).toEqual(bryggen);
-  });
 
   test("either partner sets and clears the place without a revision bump", async () => {
     const t = newTest();

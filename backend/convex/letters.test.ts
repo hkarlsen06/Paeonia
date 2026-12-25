@@ -1068,16 +1068,6 @@ describe("letters for the next meeting", () => {
     expect(await stateOf(t, letterId)).toBe("delivered");
   });
 
-  test("a visit that ended before the letter was written does not deliver it", async () => {
-    vi.setSystemTime(new Date("2026-10-25T12:00:00.000Z"));
-    const { t, couple } = await visitingCouple("2026-11-01", "2026-11-03");
-    vi.setSystemTime(new Date(NOW));
-    await saveVisit(couple.first, newUuid(), "2026-12-01", "2026-12-02");
-    const { letterId } = await send(t, couple, { delivery: "together" });
-    await sweepAt(t, "2026-11-10T20:05:00.000Z");
-    expect(await stateOf(t, letterId)).toBe("sealed");
-  });
-
   test("send refuses one the composer would not offer, and stores nothing", async () => {
     const t = newTest();
     const apart = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });

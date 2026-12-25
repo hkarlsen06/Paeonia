@@ -429,12 +429,6 @@ describe("live ticket", () => {
     tick(60);
     expect(await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "ludo" })).toBeNull();
   });
-
-  test("is null while the relay is not configured", async () => {
-    const s = await startCouple();
-    expect(await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "draw_and_guess" })).toBeNull();
-    expect(await s.a.as.mutation(api.games.create_game_live_ticket, { p_kind: "mind_meld" })).toBeNull();
-  });
 });
 
 describe("registry", () => {

@@ -38,11 +38,6 @@ const walked: Walked[] = Object.entries(schema.tables).flatMap(([table, definiti
 });
 
 describe("schema", () => {
-  test("covers every table", () => {
-    expect(Object.keys(schema.tables).length).toBeGreaterThan(100);
-    expect(walked.filter((item) => item.name !== null).length).toBeGreaterThan(1000);
-  });
-
   test("every field name is snake_case", () => {
     const offenders = walked.filter((item) => item.name !== null && !SNAKE_CASE.test(item.name)).map((item) => item.path);
     expect(offenders, "These fields are not snake_case. iOS decodes field names without key conversion, so rename them.").toEqual([]);

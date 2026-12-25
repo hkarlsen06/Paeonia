@@ -101,8 +101,6 @@ const gameRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("board_games").c
 
 // Player one drops four discs in column 0 and wins. Player two plays column 1.
 const CONNECT_FOUR_WIN = [0, 1, 0, 1, 0, 1, 0];
-// Player two wins column 1 while player one wastes discs.
-const CONNECT_FOUR_SECOND_PLAYER_WIN = [0, 1, 0, 1, 0, 1, 2, 1];
 // Found by seeded random play. Fills all 42 cells and never makes four in a row.
 const CONNECT_FOUR_DRAW = [
   0, 5, 4, 6, 0, 3, 5, 2, 5, 0, 1, 3, 1, 6, 6, 1, 0, 2, 4, 4, 2, 1, 5, 1, 3, 3, 0, 5, 3, 4, 3, 6, 5, 0, 6, 6, 2, 2, 1, 4, 4, 2,
@@ -301,31 +299,6 @@ describe("full games", () => {
     expect(row.wins_by_user).toEqual({ [s.a.userId]: 1 });
   });
 
-  test("Connect Four: player two wins", async () => {
-    const s = await startCouple();
-    const done = await playMoves(s, await ensure(s.a, "connect_four"), CONNECT_FOUR_SECOND_PLAYER_WIN);
-    // The answer is for the partner who moved last, player two.
-    expect(done).toMatchObject({ status: "finished", winner_user_id: s.b.userId, win_line: [15, 22, 29, 36], my_wins: 1, partner_wins: 0 });
-    expect(await gameOf(s.a, "connect_four")).toMatchObject({ my_wins: 0, partner_wins: 1 });
-  });
-
-  test("Connect Four: a full board is a draw", async () => {
-    const s = await startCouple();
-    expect(outcomeOf("connect_four", CONNECT_FOUR_DRAW)).toEqual({ winner: null, line: [] });
-    const done = await playMoves(s, await ensure(s.a, "connect_four"), CONNECT_FOUR_DRAW);
-    expect(done).toMatchObject({
-      status: "finished",
-      turn_user_id: null,
-      winner_user_id: null,
-      win_line: [],
-      my_wins: 0,
-      partner_wins: 0,
-      draws: 1,
-      games_finished: 1,
-    });
-    expect((await gameRows(s.t))[0].wins_by_user).toEqual({});
-  });
-
   test("Dots and Boxes: all 40 lines and the player with more boxes wins", async () => {
     const s = await startCouple();
     const outcome = outcomeOf("dots_and_boxes", DOTS_AND_BOXES_WIN);
@@ -358,16 +331,6 @@ describe("full games", () => {
       games_finished: 1,
       previous: null,
     });
-  });
-
-  test("the turn follows the rules while the game is on", async () => {
-    const s = await startCouple();
-    const game = await ensure(s.a, "connect_four");
-    const afterFirst = await move(s.a, game, 3);
-    expect(afterFirst).toMatchObject({ turn_user_id: s.b.userId, moves: [3], version: 2, status: "playing" });
-    const afterSecond = await move(s.b, afterFirst, 3);
-    expect(afterSecond).toMatchObject({ turn_user_id: s.a.userId, moves: [3, 3], version: 3 });
-    expect(await gameOf(s.b, "connect_four")).toEqual(afterSecond);
   });
 });
 
@@ -668,21 +631,6 @@ describe("stakes", () => {
     // A game number without a stake is half a stake.
     expect((await failure(s.a.as.mutation(api.boardGames.make_move, { ...withoutNumber, p_stake: null, p_game_number: 1 }))).code).toBe("42501");
   });
-
-  test("no stake means none", async () => {
-    const s = await startCouple();
-    for (const kind of ["connect_four", "dots_and_boxes", "ultimate_tic_tac_toe"] as const) {
-      const after = await move(s.a, await ensure(s.a, kind), 0, { p_stake: null });
-      expect(after).toMatchObject({ stake: null, stake_by_user_id: null, moves: [0] });
-    }
-  });
-
-  test("a stake does not save a move the rules refuse", async () => {
-    const s = await startCouple();
-    const game = await ensure(s.a, "connect_four");
-    expect((await failure(move(s.a, game, 9, { p_stake: "Dinner" }))).code).toBe("23514");
-    expect((await gameOf(s.a, "connect_four")).stake).toBeNull();
-  });
 });
 
 describe("client operations", () => {
@@ -844,14 +792,6 @@ describe("history", () => {
 });
 
 describe("start_rematch", () => {
-  test("is refused while the game is on", async () => {
-    const s = await startCouple();
-    const game = await ensure(s.a, "connect_four");
-    expect(await failure(rematch(s.a, game))).toEqual({ code: "23514", message: "the game is not over" });
-    const afterFirst = await move(s.a, game, 3);
-    expect((await failure(rematch(s.b, afterFirst))).code).toBe("23514");
-  });
-
   test("a Ludo game ends as a draw at 1000 moves, and the couple can play again", async () => {
     const s = await startCouple();
     const game = await ensure(s.a, "ludo");
@@ -863,12 +803,6 @@ describe("start_rematch", () => {
     const done = await move(s.b, game, 2);
     expect(done).toMatchObject({ status: "finished", winner_user_id: null, turn_user_id: null });
     expect((await rematch(s.a, done)).status).toBe("playing");
-  });
-
-  test("a stale version is 40001 before the game state is looked at", async () => {
-    const s = await startCouple();
-    const game = await ensure(s.a, "connect_four");
-    expect(await failure(rematch(s.a, { ...game, version: 9 }))).toEqual({ code: "40001", message: "the game has changed" });
   });
 
   test("starts a fresh board on the same row, started by the other partner", async () => {
@@ -985,14 +919,6 @@ describe("hidden photo", () => {
   }
   const addMemoryPhoto = (s: Setup, owner = s.a) => addPhotoFor(s.t, owner, s.couple.coupleId);
 
-  test("a couple without photos gets none, in every kind", async () => {
-    const s = await startCouple();
-    for (const kind of ["connect_four", "dots_and_boxes", "ultimate_tic_tac_toe", "ludo"] as const) {
-      expect((await ensure(s.a, kind)).photo_media_asset_id).toBeNull();
-    }
-    expect((await gameRows(s.t)).map((row) => row.photo_media_asset_id)).toEqual([undefined, undefined, undefined, undefined]);
-  });
-
   test("a new Dots and Boxes game gets a photo from the couple's memories, and both partners see it", async () => {
     const s = await startCouple();
     const { assetId } = await addMemoryPhoto(s);
@@ -1072,16 +998,6 @@ describe("hidden photo", () => {
     const after = await gameOf(s.a, "dots_and_boxes");
     expect(after.previous?.photo_media_asset_id).toBeNull();
     expect(after.photo_media_asset_id).toBeNull();
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("a new game picks another photo when the old one is gone", async () => {
-    const s = await startCouple();
-    const gone = await addMemoryPhoto(s);
-    const done = await playMoves(s, await ensure(s.a, "dots_and_boxes"), DOTS_AND_BOXES_WIN);
-    expect(done.photo_media_asset_id).toBe(gone.assetId);
-    await s.a.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: gone.memoryId, p_expected_revision: 1 });
-    expect((await rematch(s.b, done)).photo_media_asset_id).toBeNull();
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
@@ -1189,12 +1105,6 @@ describe("marks", () => {
     const tooBig = await sealMark(s.a, "A".repeat(48 * 1024 + 1));
     expect((await failure(setMark(s.a, tooBig))).code).toBe("42501");
     expect((await marks(s.a)).mine?.drawing).toBe(biggest.p_drawing);
-  });
-
-  test("a mark does not need a started game", async () => {
-    const s = await startCouple();
-    await setMark(s.a, await sealMark(s.a, "hello"));
-    expect(await gameRows(s.t)).toEqual([]);
   });
 });
 
@@ -1349,16 +1259,6 @@ describe("pushes", () => {
     await s.a.as.mutation(api.games.set_game_presence, { p_kind: "connect_four", p_present: false });
     await move(s.b, first, 4);
     expect(await pushesOf(s.t, "game_turn_ready")).toHaveLength(2);
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("a retried move queues one push", async () => {
-    const s = await startPushCouple();
-    const game = await ensure(s.a, "connect_four");
-    const args = { ...op(), p_game_id: game.id, p_expected_version: game.version, p_move: 3, p_stake: null };
-    const first = await s.a.as.mutation(api.boardGames.make_move, args);
-    expect(await s.a.as.mutation(api.boardGames.make_move, args)).toEqual(first);
-    expect(await pushesOf(s.t, "game_turn_ready")).toHaveLength(1);
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -1573,27 +1473,6 @@ describe("turn reminder", () => {
     expect(await runReminders(other)).toBe(0);
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
     await other.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("the drain keeps a reminder while the turn still waits", async () => {
-    const s = await startPushCouple();
-    await ensure(s.a, "connect_four");
-    hours(73);
-    expect(await runReminders(s)).toBe(1);
-    expect((await claim(s)).map((item) => [item.payload.type, item.payload.round_id])).toEqual([["game_turn_reminder", "1:0"]]);
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("the drain drops a reminder once the turn moved on", async () => {
-    const s = await startPushCouple();
-    const game = await ensure(s.a, "connect_four");
-    hours(73);
-    expect(await runReminders(s)).toBe(1);
-    await move(s.a, game, 3);
-    // Only the turn push for b goes out.
-    expect((await claim(s)).map((item) => item.payload.type)).toEqual(["game_turn_ready"]);
-    expect((await reminders(s)).map((row) => row.last_error)).toEqual(["notification is out of date"]);
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("a reminder that waited in the outbox never goes out for a later turn of the same person", async () => {

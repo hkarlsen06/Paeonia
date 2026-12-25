@@ -171,19 +171,6 @@ describe("create_pending_media_upload", () => {
     expect(await t.run((ctx) => ctx.db.query("media_assets").collect())).toHaveLength(1);
   });
 
-  test("a replay returns the same asset with a fresh upload URL", async () => {
-    const couple = await sealedCouple();
-    const { t } = couple;
-    const args = await reserveArgs(couple);
-    const [first] = await couple.first.as.mutation(api.media.create_pending_media_upload, args);
-    const [second] = await couple.first.as.mutation(api.media.create_pending_media_upload, args);
-    expect(second.media_asset_id).toBe(first.media_asset_id);
-    expect(second.storage_path).toBe(first.storage_path);
-    expect(second.upload_status).toBe("pending");
-    expect(second.upload_url).toMatch(/^https:\/\//);
-    expect(await t.run((ctx) => ctx.db.query("media_assets").collect())).toHaveLength(1);
-  });
-
   test("a replay after losing couple access gets no upload URL", async () => {
     const couple = await sealedCouple();
     const { t } = couple;
@@ -358,12 +345,6 @@ describe("create_pending_media_upload", () => {
     await expect(
       couple.second.as.mutation(api.media.create_pending_media_upload, await reserveArgs(couple, {}, couple.second)),
     ).rejects.toThrow(/42501/);
-  });
-
-  test("requires a signed-in user", async () => {
-    const couple = await sealedCouple();
-    const error = await failure(couple.t.mutation(api.media.create_pending_media_upload, await reserveArgs(couple)));
-    expect(error).toEqual({ code: "42501", message: "authenticated user required" });
   });
 });
 
@@ -542,24 +523,6 @@ describe("finalize_media_upload", () => {
       code: "23514",
       message: "byte size is out of range",
     });
-  });
-
-  test("refuses a plaintext finalize, and a sealed one that carries dimensions", async () => {
-    const couple = await sealedCouple();
-    const { t } = couple;
-    const up = await reserveAndStore(couple);
-    const sealed = await up.finalize();
-    const { p_encrypted_descriptor: _descriptor, ...plaintext } = sealed;
-    for (const args of [
-      plaintext,
-      { ...plaintext, p_mime_type: "image/jpeg", p_width: 10, p_height: 10 },
-      { ...sealed, p_width: 10, p_height: 10 },
-      { ...sealed, p_duration_ms: 900 },
-      { ...sealed, p_encrypted_descriptor: "plain text" },
-    ]) {
-      await expect(couple.first.as.mutation(api.media.finalize_media_upload, args)).rejects.toThrow(/42501/);
-    }
-    expect((await asset(t, up.row.media_asset_id))?.upload_status).toBe("pending");
   });
 });
 

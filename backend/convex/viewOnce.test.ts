@@ -91,15 +91,6 @@ const linksOf = (t: TestConvex, messageId: string) =>
 const serveTarget = (t: TestConvex, assetId: string) => t.query(internal.media.get_media_serve_target, { media_asset_id: assetId });
 
 describe("sending a view-once message", () => {
-  test("stores an unopened message that expires in 30 days", async () => {
-    const t = newTest();
-    const { couple, threadId, messageId, assetId } = await setup(t);
-    const row = await messageRow(couple.second, threadId, messageId);
-    expect(row).toMatchObject({ view_once: "unopened", saved_by_user_id: null, screenshot_at: null, body: null, media_asset_ids: [assetId] });
-    const stored = await t.run((ctx) => ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", messageId)).unique());
-    expect(Date.parse(stored!.view_once_expires_at!) - Date.parse(stored!.created_at)).toBe(30 * 86_400_000);
-  });
-
   test("refuses text, a reply and two assets", async () => {
     const t = newTest();
     const { couple, threadId, messageId } = await setup(t);

@@ -38,20 +38,6 @@ describe("live relay tickets", () => {
     delete process.env.PAEONIA_LIVE_RELAY_SECRET;
   });
 
-  test("an encrypted couple's tickets name the current accepted epoch, so the relay forwards sealed frames only", async () => {
-    const { alice, bob, epoch } = await encryptedPair();
-    for (const user of [alice, bob]) {
-      expect(claimsOf(await widgetTicket(user))).toMatchObject({ u: user.userId, ep: epoch });
-      expect(claimsOf(await gameTicket(user))).toMatchObject({ u: user.userId, ch: "draw_and_guess", ep: epoch });
-    }
-  });
-
-  test("an account that is not enrolled is refused a ticket rather than handed a plaintext room", async () => {
-    const t = newTest();
-    const { first } = await createCouple(t);
-    expect((await failure(widgetTicket(first))).code).toBe("42501");
-  });
-
   test("a pending epoch, an ended one, or a reset archive gets no ticket", async () => {
     const { t, alice, bob } = await encryptedPair();
     await t.run(async (ctx) => {

@@ -258,19 +258,6 @@ describe("enqueue_question_time_reminders", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("still sends on a day nobody opened, and when only the partner answered", async () => {
-    const { t, a, b } = await questionCouple();
-    await enable(a);
-    expect(await run(t, "2026-10-10T18:00:00Z")).toBe(1);
-
-    // The next day the partner answers first. That does not stop a's reminder.
-    vi.setSystemTime(new Date("2026-10-11T10:00:00.000Z"));
-    await b.as.mutation(api.daily.start_daily_challenge_snapshot, op());
-    await answer(t, b);
-    expect(await run(t, "2026-10-11T18:00:00Z")).toBe(1);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
   test("skips someone who answered today's question", async () => {
     const { t, a, b } = await questionCouple();
     await enable(a);

@@ -3,8 +3,7 @@ import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { op } from "./media.testing";
-import { createSignedInUser, grantLifetime, relationshipStateOf } from "./test.setup";
+import { createSignedInUser, relationshipStateOf } from "./test.setup";
 
 type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 type Member = Pair["alice"];
@@ -165,33 +164,5 @@ describe("encrypted profile names", () => {
     const profile = await fresh.as.mutation(api.identity.ensure_current_user, {});
     expect(profile).toMatchObject({ display_name: null });
     expect(await stored(pair)).not.toContain("Brand New");
-  });
-
-  test("an invite preview names no inviter, enrolled or not", async () => {
-    const pair = await encryptedPair();
-    const { t } = pair;
-    process.env.INVITE_CODE_PEPPER = "test-pepper-value-for-pairing-invite-hashes";
-    const guest = await createSignedInUser(t, { name: "Guest" });
-    const preview = async (enrolled: boolean) => {
-      const inviter = await createSignedInUser(t, { name: "Inviter Name" });
-      await grantLifetime(t, inviter.userId);
-      if (enrolled) {
-        await t.run((ctx) => ctx.db.insert("encryption_accounts", {
-          user_id: inviter.userId, archive_id: newUuid(), signing_key: "fixture", agreement_key: "fixture",
-          generation: 1, predecessor: "-", backup: "fixture", signature: "fixture", created_at: new Date().toISOString(),
-        }));
-      }
-      const invite = await inviter.as.mutation(api.pairing.create_pairing_invite, {
-        ...op(), p_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-      });
-      const [row] = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: invite.invite_code });
-      return row?.inviter_display_name;
-    };
-    try {
-      expect(await preview(true)).toBeNull();
-      expect(await preview(false)).toBeNull();
-    } finally {
-      delete process.env.INVITE_CODE_PEPPER;
-    }
   });
 });

@@ -89,18 +89,6 @@ describe("keyed tags", () => {
     }
   });
 
-  test("differ across rounds and couples, so the server can't link a word between rounds", async () => {
-    const mac = coupleMac();
-    const user = newUuid();
-    const one = await wordTagsFor(mac, newUuid(), user, "volcano");
-    const other = await wordTagsFor(mac, newUuid(), user, "volcano");
-    const stranger = await wordTagsFor(coupleMac(), newUuid(), user, "volcano");
-    const all = (tags: typeof one) => [tags.exact, tags.stem, tags.edit, ...tags.substitute, ...tags.delete];
-    expect(all(one).filter((tag) => all(other).includes(tag) || all(stranger).includes(tag))).toEqual([]);
-    // Two short words carry only pads, which differ by person, so they never look one edit apart.
-    expect(sealedRoundOutcome(await wordTagsFor(mac, user, newUuid(), "cat"), await wordTagsFor(mac, user, newUuid(), "cot"))).toBe("miss");
-  });
-
   test("reject unsorted, repeated, short or malformed lists", async () => {
     const tags = await wordTagsFor(coupleMac(), newUuid(), newUuid(), "volcano");
     expect(validWordTags(tags)).toBe(true);

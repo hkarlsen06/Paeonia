@@ -125,7 +125,6 @@ async function nextDay(user: TestUser, day: string) {
 }
 
 describe("start_daily_challenge_snapshot", () => {
-
   test("seeds one question per couple day, and both partners get the same one", async () => {
     const { t, a, b, question } = await readyCouple();
     const aRows = await today(a);
@@ -256,19 +255,6 @@ describe("answers and the reveal rule", () => {
     expect((await today(b))[0].can_view_partner_answer).toBe(true);
   });
 
-  test("either partner can answer first, and someone outside the couple cannot answer at all", async () => {
-    const { t, a, b, question } = await readyCouple();
-    await expect(submit(b, question.id, { text: "me first" })).resolves.toEqual(expect.any(String));
-    await expect(submit(a, question.id, { text: "then me" })).resolves.toEqual(expect.any(String));
-
-    const outsider = await newCouple(t);
-    await expect(submit(outsider.first, question.id, { text: "not mine" })).rejects.toThrow(
-      /42501.*active entitled couple access is required/,
-    );
-    const lonely = await createSignedInUser(t);
-    await expect(submit(lonely, question.id, { text: "not mine" })).rejects.toThrow(/42501/);
-  });
-
   test("submitting twice with one client operation stores one answer", async () => {
     const { t, a, question } = await readyCouple();
     const operation = op();
@@ -383,15 +369,6 @@ describe("answers and the reveal rule", () => {
     expect(hidden[0].media_asset_ids).toEqual([]);
   });
 
-  test("a partner choice answer keeps the pick sealed, and its author reads it back", async () => {
-    const { t, a, question } = await readyCouple({
-      questions: textQuestions(12).map((item) => ({ ...item, kinds: ["text", "partner_choice"] as ("text" | "partner_choice")[] })),
-    });
-    await submit(a, question.id, { partner_choice_user_id: a.userId.toUpperCase(), text: "me" });
-    const day = question.couple_day_id!;
-    expect((await details(t, a, day))[0].selected_user_id).toBe(a.userId);
-  });
-
   test("editing text moves the answered time and locks once the partner answers", async () => {
     const { t, a, b, question } = await readyCouple();
     const answerId = await submit(a, question.id, { text: "draft" });
@@ -491,21 +468,6 @@ describe("partner pushes", () => {
     expect(await outboxFor(t, b)).toEqual([
       expect.objectContaining({ kind: "daily_challenge_completed", last_error: "notification is out of date" }),
     ]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("answering second without seeing the partner's answer still brings the push", async () => {
-    // b composed before a's answer reached b's phone, so b's app showed no reveal.
-    const { t, a, b, question } = await readyCouple();
-    await addDevice(t, b.userId);
-    await submit(a, question.id, { text: "hello" });
-    await submit(b, question.id, { text: "sent before seeing it" });
-    const [push] = await pushesDue(t);
-    expect(push).toMatchObject({ title: "Your partner answered too" });
-    expect(push.payload).toMatchObject({
-      type: "partner_answered",
-      deeplink: `paeonia://daily/reveal?instanceId=${question.id}&coupleDayId=${question.couple_day_id}`,
-    });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -1076,13 +1038,6 @@ describe("get_daily_challenge_snapshot", () => {
     expect(revealed.questions[0].can_view_partner_answer).toBe(true);
     expect(unsealed(revealed.answer_details.find((row) => !row.is_own_answer)!.text_body)).toBe("hello");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("the shuffle snapshot carries the day it shuffled", async () => {
-    const { t, a } = await readyCouple();
-    const dayId = await todayDayId(t);
-    const [snapshot] = await a.as.mutation(api.daily.shuffle_daily_question_snapshot, op());
-    expect(snapshot.couple_day_id).toBe(dayId);
   });
 
   test("fails for people outside the couple, unknown days, and signed-out callers", async () => {

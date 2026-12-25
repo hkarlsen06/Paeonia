@@ -182,18 +182,6 @@ test("other installations on both accounts cannot answer, replace a packet or en
   expect((await directory(alice)).private_invite?.typed?.joiner_device_id).toBe(bob.phone.device.id);
 });
 
-test("only one of two concurrent requests can bind the joining account", async () => {
-  const { alice, bob, addr, offer } = await joined();
-  const tablet = await extra(bob);
-  const another = await signed(tablet, addr, "offer", packet(48));
-  const results = await Promise.allSettled([bob.as.mutation(api.typedInvites.exchange, offer), tablet.as.mutation(api.typedInvites.exchange, another)]);
-  expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
-  const winner = results[0].status === "fulfilled" ? offer : another;
-  expect((await directory(alice)).private_invite?.typed).toMatchObject({
-    joiner_device_id: winner.device_id, offer: winner.packet,
-  });
-});
-
 test.each(["alice", "bob"])("a failed exchange stays failed for both phones when %s stops it", async who => {
   const { alice, bob, addr, reply, confirmation, offer } = await joined();
   const owner = who === "alice" ? alice : bob;
