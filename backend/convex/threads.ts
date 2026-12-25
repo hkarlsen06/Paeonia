@@ -18,7 +18,7 @@ import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { dailyQuestionThreadLink, isSharedRound, loadQuestionRounds } from "./lib/dailyQuestionRounds";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withUpdatedAt } from "./lib/db";
-import { checkViolation, fail, uniqueViolation } from "./lib/errors";
+import { fail, uniqueViolation } from "./lib/errors";
 import { coupleChatDeepLink, memoryDeepLink, storyDeepLink } from "./lib/deepLinks";
 import { newUuid, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { enqueueNotificationForUser, enqueuePartnerNotification } from "./lib/notifications";
@@ -54,46 +54,18 @@ async function assertConversationThreadAllowed(ctx: ReaderCtx, coupleId: string,
   }
 }
 
-/** Port of `assert_daily_question_thread_allowed`. */
-async function assertDailyQuestionThreadAllowed(ctx: ReaderCtx, coupleId: string, threadId: string): Promise<void> {
-  const thread = await getByUuid(ctx, "conversation_threads", threadId);
-  if (!thread) fail("23503", "thread was not found");
-  if (thread.kind !== "daily_question") fail("23514", "daily question thread must use daily_question kind");
-  if (coupleId !== thread.couple_id) fail("23514", "daily question thread couple mismatch");
-}
-
-/** Port of `assert_memory_thread_allowed`, for the memory and story kinds. */
-async function assertSubjectThreadAllowed(ctx: ReaderCtx, threadId: string, kind: "memory" | "story"): Promise<void> {
-  const thread = await getByUuid(ctx, "conversation_threads", threadId);
-  if (!thread) fail("23503", "thread was not found");
-  if (thread.kind !== kind) fail("23514", `${kind} thread must use ${kind} kind`);
-}
-
-/** Port of `assert_thread_message_allowed`. */
-async function assertThreadMessageAllowed(ctx: ReaderCtx, threadId: string, senderUserId: string): Promise<void> {
-  const thread = await getByUuid(ctx, "conversation_threads", threadId);
-  if (
-    !thread ||
-    thread.deleted_at !== undefined ||
-    thread.moderation_status !== "visible" ||
-    !(await isActiveCoupleMember(ctx, senderUserId, thread.couple_id))
-  ) {
-    fail("23514", "message sender must be an active visible thread member");
-  }
-}
-
-async function assertThreadMessageMediaAllowed(ctx: ReaderCtx, messageId: string, mediaAssetId: string): Promise<void> {
-  const message = await getByUuid(ctx, "thread_messages", messageId);
-  if (!message) fail("23503", "thread message was not found");
-  const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
-  if (!thread) fail("23503", "conversation thread was not found");
+async function assertThreadMessageMediaAllowed(
+  ctx: ReaderCtx,
+  message: Doc<"thread_messages">,
+  mediaAssetId: string,
+): Promise<void> {
   const asset = await getByUuid(ctx, "media_assets", mediaAssetId);
   if (
     !asset ||
     asset.owner_user_id !== message.sender_user_id ||
-    asset.couple_id !== thread.couple_id ||
+    asset.couple_id !== message.couple_id ||
     asset.reserved_parent_kind !== "thread_message_media" ||
-    asset.reserved_parent_id !== messageId ||
+    asset.reserved_parent_id !== message.id ||
     !["thread_media", "voice_note"].includes(asset.upload_purpose) ||
     !["image", "video", "voice"].includes(asset.media_type) ||
     !isUsableMediaAsset(asset)
@@ -296,9 +268,7 @@ export async function insertThreadMessage(
   }
 
   const mediaIds = (mediaAssetIds ?? []).map(uuidArg);
-  if (mediaIds.length > 10) fail("23514", "thread messages can include at most 10 media assets");
   if (new Set(mediaIds).size !== mediaIds.length) fail("23514", "thread message media asset ids must be unique");
-  if (!content.sealed_body && mediaIds.length === 0) fail("23514", "thread message must include text or media");
 
   let messageId = content.id ?? fixed.id ?? newUuid();
   if (mediaIds.length > 0) {
@@ -317,9 +287,6 @@ export async function insertThreadMessage(
     }
   }
 
-  if (!preloadedAuthorizedThread) {
-    await assertThreadMessageAllowed(ctx, thread.id, userId);
-  }
   if ([reply.messageId, reply.answerId, reply.gameResultSource].filter(target => target !== undefined).length > 1) {
     fail("23514", "a message can reply to one target");
   }
@@ -351,13 +318,11 @@ export async function insertThreadMessage(
   const subjectShows = await handleThreadMessageCreated(ctx, insertedMessage, thread);
 
   for (const [index, mediaAssetId] of mediaIds.entries()) {
-    await assertThreadMessageMediaAllowed(ctx, messageId, mediaAssetId);
-    const sortOrder = index + 1;
-    if (sortOrder > 10) checkViolation("thread_message_media", "thread_message_media_sort_order_check");
+    await assertThreadMessageMediaAllowed(ctx, insertedMessage, mediaAssetId);
     await ctx.db.insert("thread_message_media", {
       message_id: messageId,
       media_asset_id: mediaAssetId,
-      sort_order: sortOrder,
+      sort_order: index + 1,
     });
   }
   await refreshThreadSummary(ctx, thread.id, {
@@ -721,7 +686,6 @@ export const create_daily_question_thread_with_message = mutation({
             kind: "daily_question",
             created_by_user_id: userId,
           });
-          await assertDailyQuestionThreadAllowed(ctx, coupleId, threadId);
           await ctx.db.insert("daily_question_threads", {
             couple_id: coupleId,
             question_id: questionId,
@@ -771,7 +735,6 @@ async function startSubjectThreadWithMessage(
       kind: subject.kind,
       created_by_user_id: userId,
     });
-    await assertSubjectThreadAllowed(ctx, threadId, subject.kind);
     const link = { thread_id: threadId, created_at: nowIso() };
     if (subject.kind === "memory") {
       await ctx.db.insert("memory_threads", { memory_id: subject.id, ...link });
