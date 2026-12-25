@@ -83,12 +83,7 @@ nonisolated struct RelationshipSyncEventApplier: RelationshipSyncEventApplying {
                 return true
             }
 
-            if event.localPurgeScope["relationship_content"] == "hide"
-                || event.localPurgeScope["relationship_content"] == "purge" {
-                return true
-            }
-
-            return Self.widgetClearingEventKinds.contains(event.eventKind)
+            return requiresRelationshipContentPurge(event)
         }
     }
 
