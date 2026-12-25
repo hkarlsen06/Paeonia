@@ -36,6 +36,8 @@ struct PaeoniaVideoViewerPage: View {
 
     @State private var load = Load.loading
     @State private var loadAttempt = 0
+    /// The uploaded video on screen (`PaeoniaVideoFile.mediaAssetID`).
+    @State private var loadedMediaAssetID: UUID?
 
     var body: some View {
         ZStack {
@@ -66,8 +68,11 @@ struct PaeoniaVideoViewerPage: View {
         .contentShape(Rectangle())
         .task(id: VideoLoadKey(attempt: loadAttempt, isSelected: isSelected)) {
             guard isSelected else { return }
-            if case .loaded = load { return }
-            await loadVideo()
+            if case let .loaded(player, _) = load {
+                await watchForFailure(of: player)
+            } else {
+                await loadVideo()
+            }
         }
         .onChange(of: isSelected) { _, _ in updatePlayback() }
         .onAppear(perform: updatePlayback)
@@ -122,19 +127,24 @@ struct PaeoniaVideoViewerPage: View {
             }
             let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             setLoad(.loaded(player, size: size))
+            loadedMediaAssetID = file.mediaAssetID
             updatePlayback()
-            if let playerItem = player.currentItem { await Self.untilFailed(playerItem) }
-            guard !Task.isCancelled else { return }
-            // A file that stops decoding partway shows the same failure as one that did not load.
-            transport.release(player)
-            if let mediaAssetID = file.mediaAssetID {
-                await VideoFileCache.shared?.evict(mediaAssetIDs: [mediaAssetID])
-            }
-            setLoad(.failed(.other))
+            await watchForFailure(of: player)
         } catch {
             guard !Task.isCancelled else { return }
             setLoad(.failed(PaeoniaFailure(error)))
         }
+    }
+
+    /// A file that stops decoding partway shows the same failure as one that did not load.
+    private func watchForFailure(of player: AVPlayer) async {
+        if let playerItem = player.currentItem { await Self.untilFailed(playerItem) }
+        guard !Task.isCancelled else { return }
+        transport.release(player)
+        if let loadedMediaAssetID {
+            await VideoFileCache.shared?.evict(mediaAssetIDs: [loadedMediaAssetID])
+        }
+        setLoad(.failed(.other))
     }
 
     private func setLoad(_ newLoad: Load) {
