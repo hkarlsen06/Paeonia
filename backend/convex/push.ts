@@ -58,7 +58,7 @@ const sharedSessions = new Map<ApnsEnvironment, ClientHttp2Session>();
 function sharedSessionFor(environment: ApnsEnvironment): ClientHttp2Session {
   const existing = sharedSessions.get(environment);
   if (existing && !existing.closed && !existing.destroyed) {
-    existing.ref?.();
+    existing.ref();
     return existing;
   }
   const session = connect(`https://${apnsHost(environment)}`);
@@ -122,12 +122,7 @@ function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } 
       for (const environment of used) {
         const session = sharedSessions.get(environment);
         if (!session || session.closed || session.destroyed) continue;
-        if (typeof session.unref === "function") {
-          session.unref();
-        } else {
-          sharedSessions.delete(environment);
-          session.close();
-        }
+        session.unref();
       }
       used.clear();
     },

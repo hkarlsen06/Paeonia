@@ -17,6 +17,8 @@ vi.mock("node:http2", async () => {
         close() {
           session.closed = true;
         },
+        ref() {},
+        unref() {},
         request() {
           apns.requests += 1;
           apns.inFlight += 1;
