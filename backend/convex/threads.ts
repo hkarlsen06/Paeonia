@@ -1,6 +1,6 @@
 import { readerMutation, readerQuery } from "./lib/protectedReader";
-import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
+import { v, type ObjectType } from "convex/values";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./lib/functions";
@@ -745,95 +745,74 @@ async function startSubjectThreadWithMessage(
   return { thread_id: threadId, message_id: messageId };
 }
 
+const subjectThreadArgs = {
+  p_body: v.optional(v.union(v.null(), v.string())),
+  p_media_asset_ids: nullableMediaIds,
+  p_message_auth: v.optional(v.string()),
+  p_view_once: v.optional(v.boolean()),
+  ...clientOperationArgs,
+};
+
+/** The first message of a memory's or a story's chat, which starts the chat. */
+async function createSubjectThreadWithMessage(
+  ctx: MutationCtx,
+  kind: "memory" | "story",
+  rawId: string,
+  args: ObjectType<typeof subjectThreadArgs>,
+) {
+  const userId = await requireUserId(ctx);
+  const id = uuidArg(rawId);
+  const subject = kind === "memory" ? await getByUuid(ctx, "memories", id) : await getByUuid(ctx, "stories", id);
+  if (!subject || !(await canAccessCoupleContent(ctx, userId, subject.couple_id))) {
+    return fail("42501", `active entitled ${kind} access is required`);
+  }
+  const content = await authorizeThreadSend(ctx, userId, subject.couple_id, `${kind}:${id}`, args);
+  const operation = `create_${kind}_thread_with_message`;
+  const stored = await runClientOperation(
+    ctx,
+    userId,
+    toClientOperation(args, {
+      kind: operation,
+      scope: "conversation_threads",
+      request: [
+        operation,
+        id,
+        ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
+        ...viewOnceFingerprint(args.p_view_once === true),
+      ],
+    }),
+    async () => {
+      await consumeRateLimit(ctx, "threadMessage", userId);
+      return await startSubjectThreadWithMessage(
+        ctx,
+        userId,
+        { kind, id },
+        content,
+        args.p_media_asset_ids,
+        args.p_view_once === true,
+      );
+    },
+  );
+  return [stored];
+}
+
 export const create_memory_thread_with_message = mutation({
   args: {
     p_memory_id: v.string(),
-    p_body: v.optional(v.union(v.null(), v.string())),
-    p_media_asset_ids: nullableMediaIds,
-    p_message_auth: v.optional(v.string()),
-    p_view_once: v.optional(v.boolean()),
-    ...clientOperationArgs,
+    ...subjectThreadArgs,
   },
   handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const memoryId = uuidArg(args.p_memory_id);
-    const memory = await getByUuid(ctx, "memories", memoryId);
-    if (!memory || !(await canAccessCoupleContent(ctx, userId, memory.couple_id))) {
-      return fail("42501", "active entitled memory access is required");
-    }
-    const content = await authorizeThreadSend(ctx, userId, memory.couple_id, `memory:${memoryId}`, args);
-    const stored = await runClientOperation(
-      ctx,
-      userId,
-      toClientOperation(args, {
-        kind: "create_memory_thread_with_message",
-        scope: "conversation_threads",
-        request: [
-          "create_memory_thread_with_message",
-          memoryId,
-          ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
-          ...viewOnceFingerprint(args.p_view_once === true),
-        ],
-      }),
-      async () => {
-        await consumeRateLimit(ctx, "threadMessage", userId);
-        return await startSubjectThreadWithMessage(
-          ctx,
-          userId,
-          { kind: "memory", id: memoryId },
-          content,
-          args.p_media_asset_ids,
-          args.p_view_once === true,
-        );
-      },
-    );
-    return [stored];
+    return await createSubjectThreadWithMessage(ctx, "memory", args.p_memory_id, args);
   },
 });
 
 export const create_story_thread_with_message = mutation({
   args: {
     p_story_id: v.string(),
-    p_body: v.optional(v.union(v.null(), v.string())),
-    p_media_asset_ids: nullableMediaIds,
-    p_message_auth: v.optional(v.string()),
-    p_view_once: v.optional(v.boolean()),
-    ...clientOperationArgs,
+    ...subjectThreadArgs,
   },
   handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const storyId = uuidArg(args.p_story_id);
-    const story = await getByUuid(ctx, "stories", storyId);
-    if (!story || !(await canAccessCoupleContent(ctx, userId, story.couple_id))) {
-      return fail("42501", "active entitled story access is required");
-    }
-    const content = await authorizeThreadSend(ctx, userId, story.couple_id, `story:${storyId}`, args);
-    const stored = await runClientOperation(
-      ctx,
-      userId,
-      toClientOperation(args, {
-        kind: "create_story_thread_with_message",
-        scope: "conversation_threads",
-        request: [
-          "create_story_thread_with_message",
-          storyId,
-          ...mediaFingerprint(args.p_body, args.p_media_asset_ids),
-          ...viewOnceFingerprint(args.p_view_once === true),
-        ],
-      }),
-      async () => {
-        await consumeRateLimit(ctx, "threadMessage", userId);
-        return await startSubjectThreadWithMessage(
-          ctx,
-          userId,
-          { kind: "story", id: storyId },
-          content,
-          args.p_media_asset_ids,
-          args.p_view_once === true,
-        );
-      },
-    );
-    return [stored];
+    return await createSubjectThreadWithMessage(ctx, "story", args.p_story_id, args);
   },
 });
 
