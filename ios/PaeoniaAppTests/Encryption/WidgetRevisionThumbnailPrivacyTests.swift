@@ -9,7 +9,7 @@ struct WidgetRevisionThumbnailPrivacyTests {
     private let pair = EncryptionFixture.Pair()
     private let encryption = PaeoniaEncryption.inMemory()
     private let gateway = SyncGatewaySpy()
-    private let downloader = SyncSuspendingDownloaderSpy(data: SyncEnvironment.makeDrawing().dataRepresentation())
+    private let downloader = SyncSuspendingDownloaderSpy(data: makeNonEmptyDrawing(seed: 10).dataRepresentation())
     private let drawing: WidgetDrawingReference
     private let loader: WidgetRevisionThumbnailLoader
 
