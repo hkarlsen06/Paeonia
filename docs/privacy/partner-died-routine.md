@@ -31,7 +31,12 @@ They tap "Copy support code" in You and send it. The code is their account ID. T
 
 If both fit, Hjalmar runs `entitlementGrants:create_entitlement_grant` with the kind `lifetime` and the reason "support". The reason never mentions a death. A false claim costs one subscription.
 
-If they don't fit, say that you can't give free access to this account, and nothing about why. Never tell them what you saw about the other person, such as whether they pay, when their subscription ends or when they last used the app.
+The check can fail for innocent reasons, such as a wrong code, a subscription that has already run out, or a relationship that was ended by mistake. So don't end with a no.
+
+- If the code doesn't match an account, ask kindly for it again.
+- Otherwise Hjalmar decides. Until then, say only that you're looking into it.
+
+Never tell them what you saw about the other person, such as whether they pay, when their subscription ends or when they last used the app.
 
 ### What they may ask
 
