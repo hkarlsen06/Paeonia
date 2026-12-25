@@ -234,7 +234,6 @@ private struct TopicRoundHeader: View {
             if !dynamicTypeSize.isAccessibilitySize {
                 TopicArtwork(topicKey: model.topicKey, height: 36, playsBeat: false)
                     .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
             }
             // The count sits under the title, so it never cuts the topic's name short.
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {

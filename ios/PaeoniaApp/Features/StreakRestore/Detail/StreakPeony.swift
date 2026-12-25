@@ -141,7 +141,7 @@ nonisolated enum StreakPeony {
         }
     }
 
-    private static func circle(_ center: CGPoint, radius: CGFloat) -> Path {
+    static func circle(_ center: CGPoint, radius: CGFloat) -> Path {
         Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     }
 }

@@ -1,6 +1,4 @@
 import AVFoundation
-import SwiftUI
-import UIKit
 
 /// The camera behind the story composer's viewfinder. It takes photos and records videos
 /// of up to `Story.maxVideoDurationMs`. The capture session runs on its own queue,

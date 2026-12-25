@@ -34,8 +34,6 @@ final class StoriesViewModel {
     }
 
     private(set) var postFailure: PostFailure?
-    var refusedPostID: UUID? { postFailure?.id }
-    var postUnconfirmed: Bool { postFailure?.unconfirmed == true }
     private(set) var composerID: UUID?
     @ObservationIgnored private var requestedPost: (post: PostStoryOperationPayload, stamp: WriteStamp)?
     /// `stories` holds this person's cached stories, so an empty list means there are none.

@@ -81,8 +81,7 @@
         StreakDetailView(
           streak: healthyStreak,
           title: .streakRestoreSuccessTitle,
-          playsCelebration: true,
-          ambientMotion: false
+          playsCelebration: true
         )
       case .streakOneDay, .streakAtRisk, .streakFrozen:
         let streak = statusStreak

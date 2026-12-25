@@ -8,16 +8,7 @@ struct TopicsShelfSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             Button(action: content.onOpen) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(.topicsCardTitle)
-                        .font(PaeoniaTypography.collectionTitle)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                    Spacer(minLength: PaeoniaSpacing.space8)
-                    Image(systemName: "chevron.right")
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(.paeoniaTextTertiary)
-                        .accessibilityHidden(true)
-                }
+                TopicsHeading()
                 .contentShape(Rectangle())
             }
             .buttonStyle(.paeoniaPressableRow)

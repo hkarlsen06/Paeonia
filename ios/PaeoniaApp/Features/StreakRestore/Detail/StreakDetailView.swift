@@ -18,11 +18,7 @@ struct StreakDetailView: View {
     /// The count and its label under the flame already say what this is, so the
     /// sheet has no title of its own unless a moment needs one.
     var title: LocalizedStringResource?
-    /// Overrides the default copy. Without it, a streak at zero invites the couple to
-    /// start one and any other streak explains how the flame stays lit.
-    var message: LocalizedStringResource?
     var playsCelebration = false
-    var ambientMotion = true
     var onClose: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,9 +30,9 @@ struct StreakDetailView: View {
     }
 
     /// The streak broke and both partners can still bring it back for free today.
-    /// Celebrations and custom copy are never about a save day.
+    /// Celebrations are never about a save day.
     private var isSaveDay: Bool {
-        message == nil && !playsCelebration && streak.isSavable
+        !playsCelebration && streak.isSavable
     }
 
     private var hasNotStarted: Bool {
@@ -48,15 +44,14 @@ struct StreakDetailView: View {
     }
 
     private var messageText: LocalizedStringResource? {
-        if let message { return message }
         if playsCelebration { return nil }
         if isSaveDay { return .streakSaveMessage(streak.restorableCount) }
         return hasNotStarted ? .streakDetailEmptyMessage : .streakDetailMessage
     }
 
-    /// Celebrations and custom copy leave out the freeze line.
+    /// Celebrations leave out the freeze line.
     private var freezeNoteText: LocalizedStringResource? {
-        guard message == nil, !playsCelebration, let note = streak.freezeNote() else { return nil }
+        guard !playsCelebration, let note = streak.freezeNote() else { return nil }
         switch note {
         case .savedStreak:
             return .streakDetailFreezeSaved
@@ -125,7 +120,7 @@ struct StreakDetailView: View {
                 count: streak.currentCount,
                 playsCelebration: playsCelebration,
                 isFrozen: streak.freezeSavedStreak,
-                ambientMotion: ambientMotion && !playsCelebration
+                ambientMotion: !playsCelebration
             )
             // The flame has no empty level of its own, so a streak that has not started
             // is dimmed here instead of showing a fully lit "0".
@@ -134,12 +129,12 @@ struct StreakDetailView: View {
         }
     }
 
-    /// Today, the milestone stem and the freeze line. Custom copy, such as the restore
-    /// celebration, leaves them all out. A save day has no stem, because the streak
+    /// Today, the milestone stem and the freeze line. The restore celebration
+    /// leaves them all out. A save day has no stem, because the streak
     /// it would show is the one that broke.
     @ViewBuilder
     private var notes: some View {
-        if message == nil, !playsCelebration {
+        if !playsCelebration {
             VStack(spacing: PaeoniaSpacing.space16) {
                 if let people {
                     StreakTodayRow(streak: streak, people: people)
@@ -279,8 +274,7 @@ private struct StreakDetailReveal: ViewModifier {
             restoreDeadline: nil
         ),
         title: .streakRestoreSuccessTitle,
-        playsCelebration: true,
-        ambientMotion: false
+        playsCelebration: true
     )
     .preferredColorScheme(.dark)
 }

@@ -27,16 +27,7 @@ struct TopicsCard: View {
 
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(.topicsCardTitle)
-                    .font(PaeoniaTypography.collectionTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                Spacer(minLength: PaeoniaSpacing.space8)
-                Image(systemName: "chevron.right")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextTertiary)
-                    .accessibilityHidden(true)
-            }
+            TopicsHeading()
 
             hookLine
 
@@ -129,5 +120,20 @@ struct TopicsCardContent {
 
     func title(of question: DailyChallengeQuestion) -> String? {
         question.topicKey.flatMap { topicTitles[$0] }
+    }
+}
+
+struct TopicsHeading: View {
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(.topicsCardTitle)
+                .font(PaeoniaTypography.collectionTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+            Spacer(minLength: PaeoniaSpacing.space8)
+            Image(systemName: "chevron.right")
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextTertiary)
+                .accessibilityHidden(true)
+        }
     }
 }

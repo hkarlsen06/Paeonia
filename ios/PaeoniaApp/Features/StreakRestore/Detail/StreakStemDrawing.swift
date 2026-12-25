@@ -83,9 +83,12 @@ private nonisolated struct StemPainter {
         let center = point(tip)
         context.drawLayer { glow in
             glow.addFilter(.blur(radius: 3))
-            glow.fill(Self.circle(center, radius: 5), with: .color(PaeoniaPalette.petalLight.paeoniaShade(.strong)))
+            glow.fill(
+                StreakPeony.circle(center, radius: 5),
+                with: .color(PaeoniaPalette.petalLight.paeoniaShade(.strong))
+            )
         }
-        context.fill(Self.circle(center, radius: 2.5), with: .color(PaeoniaPalette.petalLight))
+        context.fill(StreakPeony.circle(center, radius: 2.5), with: .color(PaeoniaPalette.petalLight))
     }
 
     private func paintFlowers(in context: GraphicsContext) {
@@ -120,13 +123,9 @@ private nonisolated struct StemPainter {
         guard let record = stem.record else { return }
         let inset = Double(Self.recordRadius / size.width)
         context.stroke(
-            Self.circle(point(min(max(record.position, inset), 1 - inset)), radius: Self.recordRadius),
+            StreakPeony.circle(point(min(max(record.position, inset), 1 - inset)), radius: Self.recordRadius),
             with: .color(.paeoniaTextSecondary),
             style: StrokeStyle(lineWidth: 1.2, dash: [2, 2])
         )
-    }
-
-    private static func circle(_ center: CGPoint, radius: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     }
 }

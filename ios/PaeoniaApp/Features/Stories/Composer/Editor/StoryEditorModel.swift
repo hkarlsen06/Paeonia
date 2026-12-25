@@ -369,7 +369,7 @@ extension StoryEditorModel {
     /// Shows the three styles, and the color row and the slider change the background. Words
     /// without one get the band, so there is something to change.
     func editBackground() {
-        guard case .editingText = mode, let item = editedText else { return }
+        guard let item = editedText else { return }
         if item.style == .plain { setTextStyle(.band) }
         textPart = .background
     }

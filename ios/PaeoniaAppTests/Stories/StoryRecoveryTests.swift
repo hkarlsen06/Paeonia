@@ -138,8 +138,8 @@ struct StoryRecoveryTests {
         #expect(await receivedDraft(in: model) == nil)
         await model.reload()
         #expect(model.stories.isEmpty)
-        #expect(model.refusedPostID == nil)
-        #expect(!model.postUnconfirmed)
+        #expect(model.postFailure?.id == nil)
+        #expect(model.postFailure?.unconfirmed != true)
     }
 
     @Test func aRefusalCannotReplaceAComposerThePersonAlreadyRequested() async {
@@ -168,8 +168,8 @@ struct StoryRecoveryTests {
 
         let reopened = FileStoriesCache(directoryURL: directory, mediaCache: nil)
         let restored = await model(reopened)
-        #expect(restored.refusedPostID == earlier.storyID)
-        #expect(restored.postUnconfirmed)
+        #expect(restored.postFailure?.id == earlier.storyID)
+        #expect(restored.postFailure?.unconfirmed == true)
         await restored.retryRefusedPost()
         let draft = try #require(await receivedDraft(in: restored))
         #expect(draft.caption == "held")
@@ -274,7 +274,7 @@ extension StoryRecoveryTests {
             return true
         }
         #expect(await cache.snapshot(ownerUserID: owner).refusedPost == newer)
-        #expect(model.refusedPostID == newer.storyID)
+        #expect(model.postFailure?.id == newer.storyID)
         await model.retryRefusedPost()
         await session.restoreComposerDraft { _ in
             Issue.record("A banner retry replaced the current composer")
@@ -495,7 +495,7 @@ extension StoryRecoveryTests {
         #expect(await !sender.recoverUnconfirmed(operation, context: context))
         let model = await model(cache)
         await model.retryRefusedPost()
-        #expect(model.refusedPostID == nil)
+        #expect(model.postFailure?.id == nil)
         #expect(!model.isComposerRequested)
         #expect(await receivedDraft(in: model) == nil)
     }

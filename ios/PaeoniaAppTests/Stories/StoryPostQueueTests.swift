@@ -167,7 +167,7 @@ struct StoryPostQueueTests {
         await model.reload()
 
         let payload = try #require(PostStoryOperationPayload.decoded(from: operation))
-        #expect(model.refusedPostID == payload.storyID)
+        #expect(model.postFailure?.id == payload.storyID)
         #expect(model.stories.isEmpty)
 
         await model.retryRefusedPost()
@@ -186,7 +186,7 @@ struct StoryPostQueueTests {
         #expect(draftBytes == queuedBytes)
         #expect(draft.caption == "hi")
         #expect(model.isComposerRequested)
-        #expect(model.refusedPostID == nil)
+        #expect(model.postFailure?.id == nil)
         #expect(await cache.snapshot(ownerUserID: owner).refusedPost == nil)
     }
 
