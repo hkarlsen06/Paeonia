@@ -30,6 +30,7 @@ struct MindMeldWaitingView: View {
                 Spacer(minLength: PaeoniaSpacing.space16)
                 cards
                 text
+                heldLine
                 Spacer(minLength: PaeoniaSpacing.space16)
             }
             .frame(maxWidth: .infinity)
@@ -44,6 +45,7 @@ struct MindMeldWaitingView: View {
         // screen is open. Everything moves to its new place together.
         .animation(stateChange, value: viewModel.partnerStatus)
         .animation(stateChange, value: viewModel.isPartnerHere)
+        .animation(stateChange, value: viewModel.sendState.isFailing)
         .gamePartnerSounds(isHere: viewModel.isPartnerHere)
         .accessibilityIdentifier("mindMeld.waiting")
     }
@@ -129,6 +131,27 @@ struct MindMeldWaitingView: View {
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(partnerIsHere ? .gamesPresenceHere : .gamesPresenceAway))
+    }
+
+    /// A failed send and its retry action. Routine queued sends show no status.
+    @ViewBuilder
+    private var heldLine: some View {
+        if viewModel.sendState.isFailing {
+            VStack(spacing: PaeoniaSpacing.space8) {
+                Text(.gamesWaitingToSyncFailedTitle)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                Button {
+                    Task { await viewModel.retrySend() }
+                } label: {
+                    Text(.commonTryAgain)
+                }
+                .buttonStyle(PaeoniaQuietButtonStyle())
+                .accessibilityIdentifier("mindMeld.retrySend")
+            }
+            .multilineTextAlignment(.center)
+            .transition(.opacity)
+        }
     }
 
     private var title: LocalizedStringResource {

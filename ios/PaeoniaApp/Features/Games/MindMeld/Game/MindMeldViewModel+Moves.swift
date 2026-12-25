@@ -106,6 +106,12 @@ extension MindMeldViewModel {
         }
     }
 
+    /// "Try again" when a send failed on a working connection.
+    func retrySend() async {
+        await syncAfterLocalChange?()
+        await reload()
+    }
+
     // MARK: - Starting over
 
     /// "Play again" on a finished game: marks the reveal and the ending as seen,
