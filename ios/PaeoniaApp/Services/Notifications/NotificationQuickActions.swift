@@ -50,6 +50,8 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
     let gameKind: GameKind?
     /// The declined call of a reply notification, which the phone posted itself.
     let callID: UUID?
+    /// Who rang in that call. Nil in a notification that an earlier build posted.
+    let callerUserID: UUID?
 
     init(userInfo: [AnyHashable: Any]) {
         func uuid(_ key: String) -> UUID? {
@@ -65,6 +67,7 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
         storyID = uuid("story_id")
         revisionID = uuid("revision_id")
         callID = uuid("call_id")
+        callerUserID = uuid("caller_user_id")
         gameKind = (userInfo["game_kind"] as? String).flatMap(GameKind.init(rawValue:))
     }
 
@@ -144,7 +147,7 @@ nonisolated enum NotificationQuickActionHandler {
         let body = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !body.isEmpty else { return }
         guard let callID = push.callID, let ownerUserID = await signedInUserID(),
-              let coupleID = await currentCoupleID(ownerUserID: ownerUserID)
+              let coupleID = await currentCoupleID(ownerUserID: ownerUserID, calledBy: push.callerUserID)
         else {
             await FailureNotice.post(.replyNotSent)
             return
@@ -159,13 +162,25 @@ nonisolated enum NotificationQuickActionHandler {
         await CallFollowUp.flush(from: account)
     }
 
-    /// The couple the signed-in person is in, as this phone last read it. Nil while the phone still
-    /// holds a former couple's content, because the app deletes every unsent reply along with that.
-    private static func currentCoupleID(ownerUserID: UUID) async -> UUID? {
+    /// The couple the signed-in person is in, as this phone last read it.
+    private static func currentCoupleID(ownerUserID: UUID, calledBy caller: UUID? = nil) async -> UUID? {
         guard let local = PaeoniaLocalStore.sharedIfAvailable else { return nil }
-        let store = SwiftDataAccessSyncSnapshotRepository(container: local.container)
-        let couple = try? await store.load(ownerUserID: ownerUserID)?.relationshipState?.coupleID
-        return await UserDefaultsRootDeviceOwnerStore().canOpen(couple) ? couple : nil
+        return await coupleID(
+            of: ownerUserID, calledBy: caller, in: SwiftDataAccessSyncSnapshotRepository(container: local.container),
+            notes: UserDefaultsRootDeviceOwnerStore()
+        )
+    }
+
+    /// Nil when the app would delete what is saved for the couple in `store`, unsent. The phone still
+    /// holds a former couple's content, or `caller` is a new partner whom it hasn't heard of yet.
+    @MainActor
+    static func coupleID(
+        of ownerUserID: UUID, calledBy caller: UUID?, in store: any AccessSyncSnapshotPersisting,
+        notes: any RootDeviceOwnerStoring
+    ) async -> UUID? {
+        guard let saved = try? await store.load(ownerUserID: ownerUserID)?.relationshipState,
+              caller == nil || caller == saved.partnerUserID, notes.canOpen(saved.coupleID) else { return nil }
+        return saved.coupleID
     }
 
     // MARK: - Reply

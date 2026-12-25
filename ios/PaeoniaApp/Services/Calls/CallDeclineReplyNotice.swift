@@ -18,10 +18,24 @@ nonisolated enum CallDeclineReplyNotice {
     static let type = "call_declined_reply"
     static let lifetime: TimeInterval = 10 * 60
 
-    /// Posts the notification for the declined call `callID`. Does nothing on a phone that knows
-    /// no partner, such as after sign-out.
-    static func post(callID: UUID) async {
+    /// Posts the notification for the declined call `callID` from `callerUserID`. Does nothing on a
+    /// phone that knows no partner, such as after sign-out.
+    static func post(callID: UUID, callerUserID: UUID?) async {
         guard CallPartner.cached != nil else { return }
+        let identifier = "call-declined-\(callID.uuidString.lowercased())"
+        do {
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: identifier, content: content(callID: callID, callerUserID: callerUserID), trigger: nil))
+        } catch {
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(lifetime))
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
+        }
+    }
+
+    static func content(callID: UUID, callerUserID: UUID?) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = String(localized: .notificationsCallDeclinedTitle)
         content.body = String(localized: .notificationsCallDeclinedMessage)
@@ -37,17 +51,8 @@ nonisolated enum CallDeclineReplyNotice {
             "notification_expires_at": Date.now.addingTimeInterval(lifetime)
                 .formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
         ]
-        let identifier = "call-declined-\(callID.uuidString.lowercased())"
-        do {
-            try await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-        } catch {
-            return
-        }
-        Task {
-            try? await Task.sleep(for: .seconds(lifetime))
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
-        }
+        content.userInfo["caller_user_id"] = callerUserID?.uuidString.lowercased()
+        return content
     }
 
     /// "Just us" is open, where the person writes what they like.

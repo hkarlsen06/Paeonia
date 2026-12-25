@@ -9,6 +9,8 @@ final class CallRun {
     var isStillWanted: @MainActor () -> Bool = { true }
     /// The id the system call UI knows. It stays put if the server's call id changes.
     let conversationID: UUID
+    /// Who rang this phone. Nil for a call that this person started.
+    let callerUserID: UUID?
     /// Reports this incoming call to the system. A push for the same call waits for it
     /// (`CallEngine.reportIncoming`).
     var systemReport: Task<Void, Never>?
@@ -61,9 +63,10 @@ final class CallRun {
     /// Waits while the ended sound plays, before the system hears the call ended.
     var goodbye: Task<Void, Never>?
 
-    init(machine: CallMachine, conversationID: UUID) {
+    init(machine: CallMachine, conversationID: UUID, callerUserID: UUID? = nil) {
         self.machine = machine
         self.conversationID = conversationID
+        self.callerUserID = callerUserID
     }
 
     var callID: UUID {

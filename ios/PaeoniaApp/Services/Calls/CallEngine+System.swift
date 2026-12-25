@@ -144,9 +144,9 @@ extension CallEngine: CallSystemDelegate {
     /// the decline goes to the server.
     private func declineFromSystem(_ run: CallRun, _ request: CallSystemRequest) {
         let background = BackgroundTaskToken(name: "Decline call")
-        let callID = run.callID
+        let (callID, callerUserID) = (run.callID, run.callerUserID)
         Task {
-            await CallDeclineReplyNotice.post(callID: callID)
+            await CallDeclineReplyNotice.post(callID: callID, callerUserID: callerUserID)
             send(.hangUp, to: run)
             request.fulfill()
             await run.serverEnd?.value

@@ -95,6 +95,30 @@ struct FormerCoupleTests {
         await phone.close(model)
     }
 
+    /// The next partner can call before the app has heard of them. What the person answers from the
+    /// notification would be saved for the former couple and deleted with them.
+    @Test func aReplyToTheNextPartnersCallIsNotSavedForTheFormerCouple() async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        _ = try await phone.heldByACouple()
+        let partner = try #require(phone.paired.relationshipState?.partnerUserID)
+        func coupleForAReply(to caller: UUID?) async -> UUID? {
+            let notice = CallDeclineReplyNotice.content(callID: UUID(), callerUserID: caller)
+            return await NotificationQuickActionHandler.coupleID(
+                of: phone.owner, calledBy: NotificationQuickActionPush(userInfo: notice.userInfo).callerUserID,
+                in: phone.saved, notes: phone.owners
+            )
+        }
+        #expect(await coupleForAReply(to: partner) == phone.couple)
+        #expect(await coupleForAReply(to: UUID()) == nil)
+        // An earlier build's notification doesn't say who called.
+        #expect(await coupleForAReply(to: nil) == phone.couple)
+
+        // The feed has saved the next couple, and the former one's content is still here.
+        try await phone.save(phone.pairedWith(UUID()))
+        #expect(await coupleForAReply(to: partner) == nil)
+    }
+
     /// Siri answers from what the phone saved, also before Root has deleted anything.
     @Test func siriWaitsUntilTheFormerCoupleIsGone() async throws {
         let phone = try PairingPhone()

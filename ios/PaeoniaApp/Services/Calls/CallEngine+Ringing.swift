@@ -284,7 +284,7 @@ extension CallEngine {
         )
         let ringsInApp = UIApplication.shared.applicationState == .active
         let run = begin(
-            CallRun(machine: machine, conversationID: ring.callID),
+            CallRun(machine: machine, conversationID: ring.callID, callerUserID: ring.callerUserID),
             effects: effects,
             isVideo: ring.isVideo,
             ringsInApp: ringsInApp
