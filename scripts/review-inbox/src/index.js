@@ -173,7 +173,10 @@ ${rows || '<p class="empty">No messages yet.</p>'}`;
 
 function view(m) {
   // Paeonia's private invitations are paeonia://connect/ links, so the reviewer taps them here to open the app.
-  const linked = escape(m.text).replace(/(?:https|paeonia):\/\/[^\s<]+/g, (link) => `<a href="${link}">${link}</a>`);
+  const linked = m.text
+    .split(/((?:https|paeonia):\/\/[^\s<>"]+)/)
+    .map((part, index) => (index % 2 ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)))
+    .join('');
   return `<p><a href="/">← Inbox</a></p>
 <h1>${escape(m.subject || '(no subject)')}</h1>
 <p class="meta">From ${escape(m.from)}<br>To ${escape(m.to)} · ${escape(new Date(m.at).toUTCString())}</p>
