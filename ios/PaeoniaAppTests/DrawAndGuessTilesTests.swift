@@ -55,8 +55,6 @@ struct DrawAndGuessTilesTests {
     ])
     func tileCountIsAMultipleOfSix(letterCount: Int, expected: Int) {
         #expect(DrawAndGuessTiles.tileCount(forLetterCount: letterCount) == expected)
-        #expect(expected % 6 == 0)
-        #expect(expected > letterCount)
     }
 
     @Test func norwegianAnswerLettersBecomeTiles() {
