@@ -72,7 +72,9 @@
         sampleDrawing = { UIImage(resource: .placeholderSketch) }
       }
       _model = State(
-        initialValue: InviterSetupModel(widgetConfigurations: DeveloperInviterNoWidgets(), loadDrawing: sampleDrawing)
+        initialValue: InviterSetupModel(
+          widgetConfigurations: DeveloperWidgetConfigurations(hasWidget: false), loadDrawing: sampleDrawing
+        )
       )
     }
 
@@ -119,11 +121,6 @@
       model.reset()
       run += 1
     }
-  }
-
-  private struct DeveloperInviterNoWidgets: WidgetConfigurationProviding {
-    // swiftlint:disable:next async_without_await
-    func installedWidgetKinds() async throws -> [String] { [] }
   }
 
   /// The invite screen with a local invite and a local first day draft.

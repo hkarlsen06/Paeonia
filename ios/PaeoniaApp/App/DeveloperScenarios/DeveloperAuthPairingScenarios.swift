@@ -332,23 +332,7 @@
 
     private var presentationOverride: PaywallPresentationOverride? {
       guard scenario != .paywallLoading else { return nil }
-      return PaywallPresentationOverride(
-        presentation: { billingPeriod in
-          PaywallPresentation(
-            billingPeriod: billingPeriod,
-            product: nil,
-            freeTrial: trial,
-            isPurchasing: false,
-            isLoading: false,
-            price: PaywallPrice(
-              amount: billingPeriod == .monthly ? 49 : 399,
-              format: .currency(code: "NOK")
-            )
-          )
-        },
-        purchaseIsEnabled: true,
-        onPurchase: { true }
-      )
+      return DeveloperLocalFlowEnvironment.paywallOverride(trial: trial) { true }
     }
   }
 #endif

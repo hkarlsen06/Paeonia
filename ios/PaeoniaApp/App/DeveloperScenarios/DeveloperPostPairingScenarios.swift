@@ -172,7 +172,7 @@
   }
 
   /// No widgets installed unless `hasWidget`, so the widget nudge follows a drawing back.
-  private struct DeveloperWidgetConfigurations: WidgetConfigurationProviding {
+  struct DeveloperWidgetConfigurations: WidgetConfigurationProviding {
     let hasWidget: Bool
 
     // swiftlint:disable:next async_without_await

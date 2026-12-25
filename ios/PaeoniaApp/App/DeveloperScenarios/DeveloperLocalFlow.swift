@@ -159,7 +159,7 @@
   }
 
   @MainActor
-  private final class DeveloperLocalFlowEnvironment {
+  final class DeveloperLocalFlowEnvironment {
     let rootViewModel: RootViewModel
     let locationViewModel: LocationMapViewModel
     let appleSignInProvider = DeveloperLocalFlowAppleSignInProvider()
@@ -347,7 +347,10 @@
 
       featureDependencies = RootFeatureDependencies(
         paywallViewModel: paywallViewModel,
-        paywallPresentationOverride: Self.paywallOverride(store: store),
+        paywallPresentationOverride: Self.paywallOverride(trial: PaeoniaFreeTrial(value: 14, unit: .day)) {
+          await store.grantEntitlement()
+          return true
+        },
         pairingInviteViewModel: pairingViewModel,
         inviterFirstDayModel: DeveloperInviterFixture.firstDayModel(
           answered: false,
@@ -388,9 +391,10 @@
       )
     }
 
-    private static func paywallOverride(store: DeveloperLocalFlowStore) -> PaywallPresentationOverride {
-      let trial = PaeoniaFreeTrial(value: 14, unit: .day)
-      return PaywallPresentationOverride(
+    static func paywallOverride(
+      trial: PaeoniaFreeTrial?, onPurchase: @escaping @MainActor () async -> Bool
+    ) -> PaywallPresentationOverride {
+      PaywallPresentationOverride(
         presentation: { billingPeriod in
           PaywallPresentation(
             billingPeriod: billingPeriod,
@@ -405,10 +409,7 @@
           )
         },
         purchaseIsEnabled: true,
-        onPurchase: {
-          await store.grantEntitlement()
-          return true
-        }
+        onPurchase: onPurchase
       )
     }
   }
