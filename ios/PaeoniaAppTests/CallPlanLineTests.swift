@@ -38,6 +38,19 @@ struct CallPlanLineTests {
         #expect(newYork?.contains("Robin") == true)
     }
 
+    @Test func aTimeThatPassedBeforeMidnightWasYesterday() {
+        let passed = nextAt.addingTimeInterval(3 * 3_600)
+        let afterMidnight = passed.addingTimeInterval(90 * 60)
+        #expect(CallPlanLine.when(passed, now: afterMidnight, calendar: calendar) == String(localized: .callsPlanYesterday))
+        #expect(CallPlanLine.when(afterMidnight, now: afterMidnight, calendar: calendar) == String(localized: .callsPlanToday))
+    }
+
+    @Test func tonightSuggestsAWholeHalfHour() {
+        let now = nextAt.addingTimeInterval(-3_600 + 15)
+        let suggestion = TalkTonight.suggestion(after: now, calendar: calendar)
+        #expect(suggestion == nextAt.addingTimeInterval(-1_800))
+    }
+
     @Test func thePlanFormsDaysStartOnTheLocalesFirstDay() {
         var monday = Calendar(identifier: .gregorian)
         monday.firstWeekday = 2

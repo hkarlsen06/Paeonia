@@ -43,14 +43,14 @@ struct TalkTonightPicker: View {
 
 /// The times a "Tonight" answer offers, on the person's own clock.
 nonisolated enum TalkTonight {
-    /// 20:00 today before the evening starts, otherwise the next half hour at least 30 minutes out.
+    /// 20:00 today before the evening starts, otherwise the next half hour about 30 minutes out.
     static func suggestion(after now: Date, calendar: Calendar) -> Date {
         let evening = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: now) ?? now
         if calendar.component(.hour, from: now) < 19 { return evening }
         let soon = now.addingTimeInterval(30 * 60)
         let minute = calendar.component(.minute, from: soon)
         let rounded = calendar.date(byAdding: .minute, value: (30 - minute % 30) % 30, to: soon) ?? soon
-        return calendar.date(bySetting: .second, value: 0, of: rounded) ?? rounded
+        return calendar.dateInterval(of: .minute, for: rounded)?.start ?? rounded
     }
 
     /// The first moment after `now` that shows the hour and minute of `time`: today, or tomorrow

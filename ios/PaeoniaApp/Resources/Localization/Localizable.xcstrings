@@ -8227,6 +8227,24 @@
         }
       }
     },
+    "calls.plan.yesterday" : {
+      "comment" : "When a planned call was, on the Us tab, just after midnight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i går"
+          }
+        }
+      }
+    },
     "calls.preview.hint" : {
       "comment" : "VoiceOver hint on a small video preview on the call screen. Activating it makes that video fill the screen.",
       "extractionState" : "manual",
