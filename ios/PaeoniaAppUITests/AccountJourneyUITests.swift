@@ -1,8 +1,8 @@
 import XCTest
 
-/// The account actions on the profile screen, run through the real root in the
-/// paired local flow. Each one ends the paired app and lands on the screen the
-/// person should see next.
+/// Leaving a partner and then deleting the account, run through the real root in the paired
+/// local flow. Each one ends what was open and lands on the screen the person should see next.
+/// `PaeoniaAppUITests` signs out at the end of its first journey.
 final class AccountJourneyUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -10,40 +10,17 @@ final class AccountJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    func testLoggingOutReturnsToWelcomeWithSignInAvailable() throws {
-        let app = openProfileInPairedApp()
-
-        confirm(app, row: "settings.account.logout", button: "settings.account.logout.confirm")
-
-        XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
-        assertNoMainTabs(in: app)
-        let returning = app.buttons["welcome.returning"]
-        XCTAssertTrue(returning.isHittable)
-        returning.tap()
-        XCTAssertTrue(app.buttons["auth.signIn.apple"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["welcome.signIn.title"].label, "Welcome back")
-        app.buttons["welcome.signIn.back"].tap()
-        XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 5))
-    }
-
-    @MainActor
-    func testLeavingTheRelationshipReturnsToPairing() throws {
+    func testLeavingThePartnerThenDeletingTheAccountStartsOver() throws {
         let app = openProfileInPairedApp()
 
         confirm(app, row: "settings.account.leave", button: "settings.account.leave.confirm")
-
         XCTAssertTrue(app.buttons["pairing.share"].waitForExistence(timeout: 10))
         assertNoMainTabs(in: app)
-    }
 
-    /// The account is gone, so the phone starts over at the welcome screen.
-    @MainActor
-    func testDeletingTheAccountReturnsToWelcome() throws {
-        let app = openProfileInPairedApp()
-
-        confirm(app, row: "settings.account.delete", button: "settings.account.delete.confirm")
-
+        // Without a partner, the account links are at the bottom of the invite screen.
+        confirm(app, row: "account.footer.delete", button: "settings.account.delete.confirm")
         XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
+        assertNoMainTabs(in: app)
     }
 
     @MainActor
@@ -71,7 +48,7 @@ final class AccountJourneyUITests: XCTestCase {
         return app
     }
 
-    /// The account rows sit below the name and photo, so swipe until the row shows.
+    /// The account rows sit below the fold, so swipe until the row shows.
     @MainActor
     private func confirm(_ app: XCUIApplication, row: String, button: String) {
         let rowButton = app.buttons[row]
