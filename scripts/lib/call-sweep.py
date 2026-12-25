@@ -6,12 +6,15 @@ import itertools
 import json
 import os
 import re
+import runpy
 import shlex
 import subprocess
 import sys
 import time
 
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+CALL_FRAMES = runpy.run_path(os.path.join(ROOT, "scripts", "call-frames"))
+frames, screen_size, seen_rect = (CALL_FRAMES[name] for name in ("frames", "screen_size", "seen_rect"))
 BUNDLE = "no.paeonia.app"
 AXES = {
     "own": ["off", "front", "back", "both-back", "both-front"],
@@ -147,19 +150,6 @@ def nodes(path):
     return json.load(open(path))["data"]["nodes"]
 
 
-def frames(path):
-    found = {}
-    for n in nodes(path):
-        if n.get("identifier") and "rect" in n:
-            found[n["identifier"]] = n["rect"]
-    return found
-
-
-def screen(path):
-    rects = [n["rect"] for n in nodes(path) if "rect" in n]
-    return max(r["x"] + r["width"] for r in rects), max(r["y"] + r["height"] for r in rects)
-
-
 def area(r):
     return r["width"] * r["height"]
 
@@ -216,7 +206,7 @@ def check_text_cover(path, f, fail):
     """No small picture covers a line of text it does not hold, such as the partner's name, time or place. A
     picture that spans the screen's width or height is big, even a narrow one shown whole, and lies under the
     text, as call-frames --hidden counts small pictures."""
-    width, height = screen(path)
+    width, height = screen_size(path)
     texts = [n for n in nodes(path) if n.get("type") == "StaticText" and not n.get("identifier") and "rect" in n]
     for k, r in pictures(f).items():
         if area(r) >= 0.3 * width * height or r["width"] >= 0.9 * width or r["height"] >= 0.9 * height:
@@ -285,22 +275,11 @@ def seen_to_screen(x, y, width, height, hold):
 def throw_target(corner, box, width, height, hold):
     """A point just inside `corner` of `box`, as seen, on the screen."""
     vertical, horizontal = corner.split("-")
-    if hold == "upright":
-        sx, sy, sw, sh = box["x"], box["y"], box["width"], box["height"]
-    else:
-        seen = to_seen(box, width, height, hold)
-        sx, sy, sw, sh = seen["x"], seen["y"], seen["width"], seen["height"]
+    seen = box if hold == "upright" else seen_rect(box, width, height, hold)
+    sx, sy, sw, sh = seen["x"], seen["y"], seen["width"], seen["height"]
     x = sx + (0.1 if horizontal == "leading" else 0.9) * sw
     y = sy + (0.1 if vertical == "top" else 0.9) * sh
     return seen_to_screen(x, y, width, height, hold)
-
-
-def to_seen(r, width, height, hold):
-    if hold == "left":
-        return {"x": r["y"], "y": width - (r["x"] + r["width"]), "width": r["height"], "height": r["width"]}
-    if hold == "right":
-        return {"x": height - (r["y"] + r["height"]), "y": r["x"], "width": r["height"], "height": r["width"]}
-    return dict(r)
 
 
 def center(r):
@@ -319,7 +298,7 @@ def sweep_case(device, case, out, settle, fail_for):
     path = device.capture(os.path.join(folder, "first"))
     fail = fail_for(case, "first")
     f = frames(path)
-    width, height = screen(path)
+    width, height = screen_size(path)
     small, box = preview(f, width, height, label(path, "calls.hud") == "hidden")
     # Thrown nowhere yet, a preview starts in the bottom corner on the side away from the call's buttons, as seen:
     # they run down the trailing side of a phone turned left and the leading side turned right.

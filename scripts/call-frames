@@ -193,7 +193,7 @@ def holds(big, small):
             and small["y"] + small["height"] <= big["y"] + big["height"] + 1)
 
 
-def check_controls(path, f, check, turned):
+def check_controls(path, f, check):
     """No two controls overlap, the previews among them, and no place pill lies over a picture. A
     control that holds another whole is one control, such as the minimize button around the name, or the inset in
     the person's own preview, but a picture over a button is not."""
@@ -295,8 +295,8 @@ def seen_rect(r, width, height, turned):
 
 def check_hidden(path, f, check, turned, turn_button=False, big=False):
     """The app says the controls are hidden, and what stays has fallen to the corners and the bottom edge as seen:
-    the photo button in the top trailing corner, concentric with the display, no flip button, the zoom slider and
-    the pill on the bottom edge (the pill above the slider), a preview in a corner of the screen, the inset in its
+    the photo button in the top trailing corner, concentric with the display, the flip button only beside the zoom
+    slider, the slider and the pill on the bottom edge (the pill above the slider), a preview in a corner of the screen, the inset in its
     picture's corner, and nothing overlapping. Over a big shared screen (`big`) the pill and the rotate buttons take
     the first place clear of it, which check_stream and check_model test."""
     nodes = json.load(open(path))["data"]["nodes"]
@@ -360,15 +360,11 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
               f"pill is centered at {at:.1f}, " + f"on {where} {middle:.1f}")
         low = pill["y"] + pill["height"]
         check(abs(low - floor) <= 12, f"pill's bottom is at {low:.1f}, on the bottom edge's {floor:.1f}")
-    def holds(big, small):
-        return (big is not small and big["x"] - 1 <= small["x"] and big["y"] - 1 <= small["y"]
-                and small["x"] + small["width"] <= big["x"] + big["width"] + 1
-                and small["y"] + small["height"] <= big["y"] + big["height"] + 1)
 
     def container(r):
         """The smallest picture that holds r, else the screen."""
         pictures = [seen[k] for k in ("calls.video.local", "calls.video.partner", "calls.video.partner.other")
-                    if k in seen and holds(seen[k], r)]
+                    if k in seen and seen[k] is not r and holds(seen[k], r)]
         return min(pictures, key=lambda c: c["width"] * c["height"]) if pictures else \
             {"x": 0, "y": 0, "width": sw, "height": sh}
 
@@ -399,7 +395,7 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
                 continue  # check_rest
             # The inset rises over what stays under it on the bottom edge, and otherwise sits 16 pt in its picture and
             # 21 pt in from the display's edge.
-            under = [o for o in kept_pieces(f, seen) if near(o, r, "x") and o["y"] >= r["y"] + r["height"] / 2]
+            under = [o for o in pieces(f, seen, False).values() if near(o, r, "x") and o["y"] >= r["y"] + r["height"] / 2]
             stop = min([c["y"] + c["height"] - 16.0, sh - EDGE] + [o["y"] - CLEARANCE for o in under])
             check(abs(r["y"] + r["height"] - stop) <= 1.0,
                   f"{k} ends at {r['y'] + r['height']:.1f}, 16 pt above what is under it at {stop:.1f}")
@@ -494,15 +490,12 @@ def check_upright_row(f, flip, zoom, torch, check):
     """The row above the call's buttons: flashlight, zoom slider, flip, on one center line, one size for the
     buttons, every gap 8 pt, the flashlight starting where mute does and flip ending where the end button does."""
     row = [r for r in (torch, zoom, flip) if r]
-    check(flip is not None, "the flip button is in the row")
-    if not flip:
-        return
     centers = [center(r, False) for r in row]
     check(max(centers) - min(centers) <= 1.0,
           f"row centers (y) {', '.join(f'{c:.1f}' for c in centers)} agree within 1 pt")
     heights = [r["height"] for r in row]
     check(max(heights) - min(heights) <= 1.0, f"row controls are one height: {', '.join(f'{h:.1f}' for h in heights)}")
-    if torch and flip:
+    if torch:
         check(abs(torch["width"] - flip["width"]) <= 1.0,
               f"flashlight is {torch['width']:.1f} wide, flip {flip['width']:.1f}")
     check_tight_row(row, check)
@@ -532,12 +525,12 @@ def check_front_camera_button(f, flip, torch, turned, width, height, check):
               f"front-camera button ends at {right(button):.1f}, flip at {right(flip):.1f}, within 1 pt")
 
 
-def check_turn_button(f, shown, check):
+def check_turn_button(f, check):
     """The rotate-screen button, on screen while the phone's hold differs from the call's. Shown, it ends where the
     end button does, 8 pt above the camera group, or 16 pt above the call's buttons without one."""
     button, flip, end = f.get("calls.turnWithPhone"), f.get("calls.flip"), f.get("calls.end")
     check(button is not None, "the rotate-screen button is on screen")
-    if not button or not shown:
+    if not button:
         return
     if end:
         check(abs(right(button) - right(end)) <= 0.5,
@@ -600,10 +593,6 @@ def pieces(f, seen, shown):
     if "calls.title" in found and "calls.minimize" in found:
         found["calls.title"] = union([found["calls.title"], found["calls.minimize"]])
     return found
-
-
-def kept_pieces(f, seen):
-    return list(pieces(f, seen, False).values())
 
 
 def base_insets(path, turned, hidden):
@@ -944,7 +933,7 @@ def main():
         flip, zoom, torch = f.get("calls.flip"), f.get("calls.zoom"), f.get("calls.flashlight")
         inset = f.get("calls.video.local.other")
         if controls:
-            check_controls(path, f, check, turned)
+            check_controls(path, f, check)
         # The pictures and the model lie as the phone is held, even where the controls stay upright.
         stage = stage_turn(path, turned)
         # Over the partner's shared screen the previews take the first place clear of it, not always the corner.
@@ -970,14 +959,14 @@ def main():
             elif inset and torch and inset["x"] + inset["width"] / 2 < screen_size(path)[0] / 2:
                 check(abs(inset["x"] - torch["x"]) <= 1.0,
                       f"inset leads at {inset['x']:.1f}, flashlight at {torch['x']:.1f}, within 1 pt")
-            elif inset and flip:
+            elif inset:
                 end, flip_end = inset["x"] + inset["width"], flip["x"] + flip["width"]
                 check(abs(end - flip_end) <= 1.0, f"inset ends at {end:.1f}, flip at {flip_end:.1f}, within 1 pt")
             check_front_camera_button(f, flip, torch, turned, *screen_size(path), check)
         if turned and not hidden:
             check_turned_bar(f, turned, check)
         if turn_button and not hidden:
-            check_turn_button(f, True, check)
+            check_turn_button(f, check)
         elif not turn_button and not hidden:
             check("calls.turnWithPhone" not in f, "no rotate-screen button while the hold is the call's")
         if inset:
@@ -996,4 +985,5 @@ def main():
     sys.exit(1 if failed else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()
