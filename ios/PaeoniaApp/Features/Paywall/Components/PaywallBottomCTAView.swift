@@ -15,6 +15,9 @@ struct PaywallBottomCTAView: View {
     /// The trial, the price and that it renews, right above the button that buys. Nil when
     /// nothing is for sale.
     let caption: String?
+    /// The same line for every plan, so its room fits the longest and the bar keeps its height when the person picks
+    /// the other plan.
+    let planCaptions: [String]
     let isEnabled: Bool
     let isPurchasing: Bool
     let isLoadingPrices: Bool
@@ -70,7 +73,7 @@ struct PaywallBottomCTAView: View {
     private var billingTerms: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
             priceLine
-            Text(.paywallDisclosureCancel)
+            BalancedText(String(localized: .paywallDisclosureCancel))
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
         }
@@ -79,19 +82,21 @@ struct PaywallBottomCTAView: View {
     }
 
     /// The trial's line is the longest, so its room is kept from the start. The bar then keeps its
-    /// height when the prices arrive and when the person picks the other plan. The placeholder
-    /// lies over that room, because redacted text can wrap into more lines than the same text.
+    /// height when the prices arrive. The placeholder lies over that room, because redacted text can
+    /// wrap into more lines than the same text.
     private var priceLine: some View {
         ZStack(alignment: .bottom) {
-            Text(.paywallDisclosureTrial("14 \(String(localized: .paywallTrialUnitDays))", Self.samplePrice)).hidden()
+            ForEach(Array((PaywallPresentation.sampleTrialDisclosures + planCaptions).enumerated()), id: \.offset) {
+                Text($0.element).hidden()
+            }
             if let caption {
-                Text(caption)
+                BalancedText(caption)
             }
         }
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
             if caption == nil {
-                Text(.paywallDisclosureSubscription(Self.samplePrice))
+                Text(PaywallPresentation.sampleDisclosure)
                     .redacted(reason: .placeholder)
                     .accessibilityHidden(true)
             }
@@ -99,9 +104,5 @@ struct PaywallBottomCTAView: View {
         .font(.subheadline.weight(.semibold))
         .monospacedDigit()
         .foregroundStyle(.paeoniaTextPrimary)
-    }
-
-    private static var samplePrice: String {
-        "00 kr \(String(localized: .paywallPeriodMonthly))"
     }
 }

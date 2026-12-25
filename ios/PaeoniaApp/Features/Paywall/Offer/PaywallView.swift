@@ -336,6 +336,7 @@ private extension PaywallView {
         return PaywallBottomCTAView(
             title: title,
             caption: selected.billingDisclosure,
+            planCaptions: PaeoniaBillingPeriod.allCases.compactMap { presentation(for: $0).billingDisclosure },
             isEnabled: isEnabled,
             isPurchasing: hasOffer && selected.isPurchasing,
             isLoadingPrices: !hasOffer && selected.isLoading,
@@ -357,6 +358,7 @@ private extension PaywallView {
         PaywallBottomCTAView(
             title: .paywallPairedPaymentFailedButton,
             caption: nil,
+            planCaptions: [],
             isEnabled: !viewModel.isBusyWithStore,
             isPurchasing: false,
             isLoadingPrices: false,

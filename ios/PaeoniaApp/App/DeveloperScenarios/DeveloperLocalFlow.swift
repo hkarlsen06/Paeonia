@@ -403,7 +403,7 @@
             isPurchasing: false,
             isLoading: false,
             price: PaywallPrice(
-              amount: billingPeriod == .monthly ? 49 : 399,
+              amount: billingPeriod == .monthly ? 39 : 249,
               format: .currency(code: "NOK")
             )
           )

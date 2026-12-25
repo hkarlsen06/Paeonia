@@ -89,6 +89,26 @@ struct PaywallPresentation {
         return String(localized: .paywallDisclosureTrial(freeTrial.localizedDurationText, renewalPrice))
     }
 
+    /// Stands in for the price until it is in.
+    static var sampleDisclosure: String {
+        sample(.monthly, trial: nil)
+    }
+
+    /// Terms as long as a trial's are, before the prices are in: the two ways to write two weeks, and a price as the
+    /// phone writes it, which is "NOK 88" in English and "88 kr" in Norwegian.
+    static var sampleTrialDisclosures: [String] {
+        [PaeoniaFreeTrial(value: 14, unit: .day), PaeoniaFreeTrial(value: 2, unit: .week)].flatMap { trial in
+            PaeoniaBillingPeriod.allCases.map { sample($0, trial: trial) }
+        }
+    }
+
+    private static func sample(_ period: PaeoniaBillingPeriod, trial: PaeoniaFreeTrial?) -> String {
+        PaywallPresentation(
+            billingPeriod: period, product: nil, freeTrial: trial, isPurchasing: false, isLoading: false,
+            price: PaywallPrice(amount: period == .monthly ? 88 : 888, format: .currency(code: "NOK"))
+        ).billingDisclosure ?? ""
+    }
+
     /// For example "49 kr per month".
     private var renewalPrice: String? {
         price.map { "\($0.text) \(String(localized: billingPeriod.perPeriodLabel))" }
