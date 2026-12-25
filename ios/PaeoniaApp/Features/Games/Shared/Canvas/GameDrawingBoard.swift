@@ -153,8 +153,9 @@ final class GameDrawingBoard: WidgetDrawingToolControlling {
         // A drawing restored before the first layout is at the canonical size.
         let previous = canvasSide > 0 ? canvasSide : GameCanvas.canonicalSide
         canvasSide = side
+        // Undo can bring strokes back to an empty canvas.
+        history.scale(fromSide: previous, toSide: side)
         if !drawing.strokes.isEmpty {
-            history.scale(fromSide: previous, toSide: side)
             show(drawing.scaled(fromSide: previous, toSide: side))
         }
     }
