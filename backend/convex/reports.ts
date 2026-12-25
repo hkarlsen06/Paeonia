@@ -62,7 +62,7 @@ const reportArgs = {
 type ReportArgs = ObjectType<typeof reportArgs>;
 
 /** Returns the report id. */
-async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRelationship: boolean): Promise<string> {
+async function submitContentReport(ctx: MutationCtx, args: ReportArgs): Promise<string> {
   const userId = await requireUserId(ctx);
   const reason = args.p_reason.trim().toLowerCase();
   const targetKind = args.p_target_kind.trim().toLowerCase();
@@ -97,7 +97,7 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
         target_kind: targetKind,
         target_id: targetId,
         target_aux_id: targetAuxId ?? "",
-        leave_relationship: leaveRelationship,
+        leave_relationship: true,
         block_reported_user: blockReportedUser,
         // Check the actual evidence against its retained snapshot below. The receipt must not
         // outlive the snapshot with even a guessable fingerprint of a short disclosure.
@@ -116,7 +116,7 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
       if (open !== null) {
         if (blockReportedUser) {
           await blockRelationship(ctx, userId, target.reported_user_id, open);
-        } else if (leaveRelationship) {
+        } else {
           await endRelationshipForPair(ctx, target.pair_id, userId, "reported");
         }
         return { report_id: open };
@@ -139,7 +139,7 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
         note,
         status: "submitted",
         block_requested: blockReportedUser,
-        leave_requested: leaveRelationship,
+        leave_requested: true,
         created_at: now,
         updated_at: now,
       });
@@ -183,7 +183,7 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
 
       if (blockReportedUser) {
         await blockRelationship(ctx, userId, target.reported_user_id, reportId);
-      } else if (leaveRelationship) {
+      } else {
         await endRelationshipForPair(ctx, target.pair_id, userId, "reported");
       }
       return { report_id: reportId };
@@ -260,5 +260,5 @@ export const create_report_evidence_upload = mutation({
 
 export const submit_leave_and_report = mutation({
   args: reportArgs,
-  handler: (ctx, args) => submitContentReport(ctx, args, true),
+  handler: (ctx, args) => submitContentReport(ctx, args),
 });
