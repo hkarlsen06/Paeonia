@@ -288,7 +288,7 @@ struct PaeoniaAppTests {
 
     @MainActor
     @Test func deleteAccountShowsDeletingStateBeforeClearingSession() async throws {
-        let authService = BlockingDeleteAuthService()
+        let authService = AuthServiceSpy(session: .test(profileStatus: .complete), holdsDelete: true)
         let syncService = TestPaeoniaSyncService()
         let viewModel = RootViewModel(
             syncService: syncService,

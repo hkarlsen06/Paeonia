@@ -193,7 +193,7 @@ struct ClerkAuthServiceSignInTests {
             )
         }
 
-        #expect(await gateway.markedForDeletionAssetID == nil)
+        #expect(await gateway.markedForDeletionAssetIDs.isEmpty)
         #expect(await profilePhotoCache.profilePhotoData(for: profilePhotoAssetID) == nil)
     }
 

@@ -48,8 +48,6 @@ final class AdminFakeGateway: AdminGateway, @unchecked Sendable {
         var detailAfterChange: AdminUserDetail?
         var auditEntries: [AdminAuditEntry]
         var auditEntriesAfterChange: [AdminAuditEntry]
-        var openReports = [AdminOpenReport]()
-        var correctionRequests = [AdminCorrectionRequest]()
         var error: (any Error)?
         var changeError: (any Error)?
         var auditError: (any Error)?
@@ -149,23 +147,9 @@ final class AdminFakeGateway: AdminGateway, @unchecked Sendable {
         }
     }
 
-    func loadOpenReports() async throws -> [AdminOpenReport] {
-        try locked { state in
-            if let error = state.error {
-                throw error
-            }
-            return state.openReports
-        }
-    }
+    func loadOpenReports() async throws -> [AdminOpenReport] { [] }
 
-    func loadOpenCorrectionRequests() async throws -> [AdminCorrectionRequest] {
-        try locked { state in
-            if let error = state.error {
-                throw error
-            }
-            return state.correctionRequests
-        }
-    }
+    func loadOpenCorrectionRequests() async throws -> [AdminCorrectionRequest] { [] }
 
     func loadOpenProblemReports() async throws -> [AdminProblemReport] { [] }
 
@@ -173,13 +157,7 @@ final class AdminFakeGateway: AdminGateway, @unchecked Sendable {
 
     func updateProblemReport(id _: UUID, status _: ProblemReportStatus?, reply _: String?) async throws {}
 
-    func close(_ openCase: AdminOpenCase) async throws {
-        try locked { state in
-            if let changeError = state.changeError {
-                throw changeError
-            }
-        }
-    }
+    func close(_: AdminOpenCase) async throws {}
 
     private static func applyChange(_ state: inout State) throws {
         if let changeError = state.changeError {
@@ -211,29 +189,23 @@ nonisolated enum AdminFixtures {
     static let userID = UUID(uuidString: "11111111-1111-1111-1111-111111111111") ?? UUID()
     static let bannedAt = Date(timeIntervalSince1970: 1_700_000_000)
 
-    static func summary(
-        id: UUID = UUID(),
-        name: String? = "Maja",
-        isAdmin: Bool = false,
-        bannedAt: Date? = nil
-    ) -> AdminUserSummary {
+    static func summary() -> AdminUserSummary {
         AdminUserSummary(
-            userID: id,
-            displayName: name,
+            userID: UUID(),
+            displayName: "Maja",
             authProvider: .apple,
-            isAdmin: isAdmin,
-            bannedAt: bannedAt
+            isAdmin: false,
+            bannedAt: nil
         )
     }
 
     static func detail(
-        id: UUID = userID,
         isSelf: Bool = false,
         isAdmin: Bool = false,
         bannedAt: Date? = nil
     ) -> AdminUserDetail {
         AdminUserDetail(
-            userID: id,
+            userID: userID,
             displayName: "Maja",
             authProvider: .apple,
             createdAt: Date(timeIntervalSince1970: 1_690_000_000),
@@ -253,15 +225,15 @@ nonisolated enum AdminFixtures {
         )
     }
 
-    static func entry(action: AdminAuditEntry.Action = .userBanned) -> AdminAuditEntry {
+    static func entry() -> AdminAuditEntry {
         AdminAuditEntry(
             id: UUID(),
-            action: action,
+            action: .userBanned,
             adminDisplayName: "Hjalmar",
             operatorIdentifier: nil,
             targetUserID: userID,
             targetDisplayName: "Maja",
-            reason: action == .userBanned ? "Harassing messages" : nil,
+            reason: "Harassing messages",
             createdAt: bannedAt
         )
     }

@@ -18,7 +18,6 @@ actor FakeAuthGateway: AuthGateway {
     private(set) var updatedTimeZoneID: String?
     private(set) var uploadedProfilePhotoUserID: String?
     private(set) var completedProfilePhotoAssetID: UUID?
-    private(set) var markedForDeletionAssetID: UUID?
     private(set) var markedForDeletionAssetIDs: [UUID] = []
     private(set) var updatedProfilePhotoAssetID: UUID?
     private(set) var providerLinkedAssetID: UUID?
@@ -130,7 +129,6 @@ actor FakeAuthGateway: AuthGateway {
     }
 
     func markMediaForDeletion(_ mediaAssetID: UUID) async throws {
-        markedForDeletionAssetID = mediaAssetID
         markedForDeletionAssetIDs.append(mediaAssetID)
         profileEvents.append("delete:\(mediaAssetID.uuidString)")
         if markMediaForDeletionShouldFail {
