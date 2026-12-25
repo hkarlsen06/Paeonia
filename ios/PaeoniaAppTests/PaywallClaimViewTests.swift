@@ -53,6 +53,20 @@ struct PaywallClaimViewTests {
         #expect(await waitUntil { claims.calledOff == 2 })
         #expect(screen.letIn == 0)
     }
+
+    @Test func aPurchaseThePersonGivesUpStartsItAgain() async throws {
+        let claims = HeldClaims()
+        let screen = try Screen(claims: claims)
+        defer { screen.close() }
+        #expect(await waitUntil { claims.started == 1 })
+        let bought = await screen.model.runPurchase {
+            #expect(await waitUntil { claims.calledOff == 1 })
+            return false
+        }
+        #expect(!bought)
+        #expect(await waitUntil { claims.started == 2 })
+        #expect(screen.letIn == 0)
+    }
 }
 
 /// Runs until the test ends it or the paywall calls it off.
@@ -92,6 +106,7 @@ private final class Screen {
 
     let state: State
     let banners = PaeoniaBannerCenter()
+    let model: PaywallViewModel
     private(set) var letIn = 0
     private let window: UIWindow
 
@@ -104,7 +119,7 @@ private final class Screen {
             userEntitlement: nil, coupleEntitlement: nil, relationshipState: nil, hasPendingInvite: false
         ))
         let claimant = try #require(SubscriptionClaimant(route: .access(session, resolution), isJoiningPartner: false))
-        let model = PaywallViewModel(
+        model = PaywallViewModel(
             userID: session.id,
             storeKitService: DeveloperScenarioStoreKitService(blocksProductLoad: true), claims: claims,
             pairingService: DeveloperScenarioPairingService(mode: .ready),

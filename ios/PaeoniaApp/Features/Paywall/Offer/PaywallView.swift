@@ -187,11 +187,12 @@ struct PaywallView: View {
 }
 
 private extension PaywallView {
-    /// Only while the paywall is what the person sees, and never while they type or paste a partner's code.
+    /// Only while the paywall is what the person sees, and never while they type or paste a partner's
+    /// code. Subscribe and Restore call a claim off, so it starts again when they end without letting
+    /// the person in.
     var claimantInView: SubscriptionClaimant? {
-        let isCovered = isEnteringInviteCode || isCheckingLinkCode || isShowingPrivacy
-            || isManagingSubscription || isConfirmingUnpair
-        return scenePhase == .active && arrival == .none && !isCovered ? claimant : nil
+        let isCovered = isEnteringInviteCode || isShowingPrivacy || isManagingSubscription || isConfirmingUnpair
+        return scenePhase == .active && arrival == .none && !isCovered && !actionInProgress ? claimant : nil
     }
 
     // MARK: - Offer
