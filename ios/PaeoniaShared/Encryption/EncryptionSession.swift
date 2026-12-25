@@ -46,11 +46,9 @@ package nonisolated struct EncryptionSession: Sendable {
         epochs: [UUID: SymmetricKey],
         signers: [UUID: VerifiedSigner],
         released: [UUID: SymmetricKey] = [:],
-        releasedItems: [String: SymmetricKey] = [:],
         hasReplacedKeys: Bool = false,
         invitationOwnerHash: String? = nil,
-        partnerGuide: PartnerCheckChannel.Key? = nil,
-        historyRevision: UUID? = nil
+        partnerGuide: PartnerCheckChannel.Key? = nil
     ) {
         self.identity = identity
         self.archiveID = archiveID
@@ -60,11 +58,9 @@ package nonisolated struct EncryptionSession: Sendable {
         self.epochs = epochs
         self.signers = signers
         self.released = released
-        self.releasedItems = releasedItems
         self.hasReplacedKeys = hasReplacedKeys
         self.invitationOwnerHash = invitationOwnerHash
         self.partnerGuide = partnerGuide
-        self.historyRevision = historyRevision
 
         if identity.coupleID != nil, identity.partnerID != nil, !epochs.isEmpty {
             var shared: [UUID: SymmetricKey] = [:]

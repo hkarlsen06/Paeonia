@@ -97,10 +97,8 @@ nonisolated struct EncryptionDeviceTests {
         let key = SymmetricKey(size: .bits256)
         let context = Data("synthetic-stream:\(UUID().uuidString):\(Self.fileBytes)".utf8)
         let expected = try generateFile(source)
-        try report.measure("stream_seal", bytes: Self.fileBytes) {
-            try EncryptedMediaStream.sealFile(
-                source, to: sealed, key: key, context: context, plaintextLength: Self.fileBytes
-            )
+        _ = try report.measure("stream_seal", bytes: Self.fileBytes) {
+            try EncryptedMediaStream.seal(Data(contentsOf: source), to: sealed, key: key, context: context)
         }
         let length = try EncryptedMediaStream.ciphertextLength(for: Self.fileBytes)
         try checkOutput(sealed, bytes: length, plaintext: false)

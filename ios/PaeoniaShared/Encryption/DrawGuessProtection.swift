@@ -68,9 +68,7 @@ nonisolated enum DrawGuessProtection {
         return route
     }
 
-    // MARK: - Shared with other transforms
-
-    /// Opens a round's word for the round and its drawer. The game chat and favorites use it too.
+    /// Opens the word a round's drawer picked.
     static func openWord(_ wire: Any?, roundID: UUID, drawer: UUID, encryption: PaeoniaEncryption) throws -> String {
         let read = GameHistoryRead(encryption)
         guard let word = try openWord(wire, roundID: roundID, drawer: drawer, read) else {

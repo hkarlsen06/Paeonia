@@ -158,8 +158,7 @@ package nonisolated enum ChatProtection {
 }
 
 nonisolated extension ChatProtection {
-    private static func message(_ source: Row, _ encryption: PaeoniaEncryption) throws -> Row {
-        let row = source
+    private static func message(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         let messageID = try id(row["message_id"])
         let sender = try id(row["sender_user_id"])
         var output = try body(row, prefix: "", encryption)

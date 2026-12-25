@@ -105,11 +105,6 @@ package nonisolated struct ContentCipher: Sendable {
         header.author == keys.identity.userID ? keys.archives[header.archive] : nil
     }
 
-    package func delivered(using keys: EncryptionSession) throws -> Data {
-        try verify(using: keys)
-        return try openSharedWrap(using: keys)
-    }
-
     private func openSharedWrap(using keys: EncryptionSession) throws -> Data {
         guard header.couple == keys.identity.coupleID, header.epoch != nil, let sharedWrap,
               header.author == keys.identity.partnerID || header.author == keys.identity.userID else {

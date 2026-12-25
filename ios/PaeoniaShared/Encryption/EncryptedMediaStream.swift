@@ -212,40 +212,6 @@ nonisolated extension EncryptedMediaStream {
         return digest.finalize()
     }
 
-    package static func sealFile(
-        _ source: URL, to destination: URL, key: SymmetricKey, context: Data, plaintextLength: Int
-    ) throws {
-        let layout = try Layout(plaintextLength)
-        try transform(
-            source, length: plaintextLength, to: destination,
-            protection: .completeFileProtectionUntilFirstUserAuthentication
-        ) { input, output in
-            try layout.seal(key: key, context: context, read: { range in
-                try readExactly(range.count, from: input)
-            }, write: { try output.write(contentsOf: $0) })
-        }
-    }
-
-    /// For seeking in a cached encrypted video, without a plaintext copy of the full file.
-    package static func openFile(
-        _ source: URL, range: Range<Int>, key: SymmetricKey, context: Data, plaintextLength: Int
-    ) throws -> Data {
-        try Task.checkCancellation()
-        return try autoreleasepool {
-            let input = try FileHandle(forReadingFrom: source)
-            defer { try? input.close() }
-            guard let length = try Int(exactly: input.seekToEnd()) else { throw Failure.invalidLength }
-            try input.seek(toOffset: 0)
-            let reader = try Reader(
-                header: readExactly(headerRange.count, from: input), key: key, context: context,
-                plaintextLength: plaintextLength, ciphertextLength: length
-            )
-            let start = try reader.ciphertextRange(for: range).lowerBound
-            try input.seek(toOffset: UInt64(start))
-            return try reader.open(range) { try readExactly($0.count, from: input) }
-        }
-    }
-
     @discardableResult
     package static func openFile(
         _ source: URL, to destination: URL, key: SymmetricKey, context: Data, plaintextLength: Int

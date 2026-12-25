@@ -76,11 +76,8 @@ nonisolated extension SecretGameProtection {
     /// The coordinate rounded to 6 decimals.
     private static func coordinate(_ values: Row, prefix: String) throws -> Row {
         func degrees(_ name: String, _ limit: Double) throws -> Double {
-            guard let numeric = values[prefix + name] as? NSNumber, CFGetTypeID(numeric) != CFBooleanGetTypeID(),
-                  numeric.doubleValue.isFinite, abs(numeric.doubleValue) <= limit else {
-                throw ContentProtectionError.malformed
-            }
-            return (numeric.doubleValue * 1e6).rounded() / 1e6
+            let value = try LocationProtection.number(values[prefix + name], in: -limit...limit)
+            return (value * 1e6).rounded() / 1e6
         }
         return ["latitude": try degrees("latitude", 90), "longitude": try degrees("longitude", 180)]
     }

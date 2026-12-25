@@ -75,8 +75,7 @@ package nonisolated struct MediaCacheKey: Hashable, Sendable {
             context.parentID, context.authorID, assetID
         ].map { $0?.encryptionID ?? "-" }.joined(separator: ":")
         let name = "media-cache-v1:\(context.purpose.rawValue):\(context.mediaType):\(ids)"
-        let hash = SHA256.hash(data: Data(name.utf8))
-        id = hash.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+        id = MediaCacheScope.tag(name)
     }
 
     package func isCurrent(in encryption: PaeoniaEncryption) -> Bool {
@@ -108,7 +107,7 @@ package nonisolated struct MediaCacheScope: Hashable, Sendable {
         session = Self.tag("media-cache-session-v1:" + fields.map { $0?.encryptionID ?? "-" }.joined(separator: ":"))
     }
 
-    private static func tag(_ value: String) -> UUID {
+    fileprivate static func tag(_ value: String) -> UUID {
         SHA256.hash(data: Data(value.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 }
@@ -136,7 +135,6 @@ package nonisolated struct DrawingMediaScope: Hashable, Sendable {
               authorID == identity.userID || authorID == partner else { return nil }
         let ids = [identity.userID, identity.deviceID, couple, partner, epoch, parentID, authorID, assetID]
         let name = "drawing-cache-v2:\(purpose):" + ids.map(\.encryptionID).joined(separator: ":")
-        let hash = SHA256.hash(data: Data(name.utf8))
-        return hash.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+        return MediaCacheScope.tag(name)
     }
 }

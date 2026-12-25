@@ -132,21 +132,6 @@ struct EncryptedMediaStreamTests {
         }
     }
 
-    @Test func cachedVideoCanSeekAcrossSegmentsAndDetectsAMissingTail() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: file) }
-        let bytes = Data(repeating: 42, count: first) + Data(0..<200)
-        let sealed = try Stream.seal(bytes, key: key, context: context)
-        try sealed.write(to: file)
-        let range = (first - 3)..<(first + 79)
-        let read = try Stream.openFile(file, range: range, key: key, context: context, plaintextLength: bytes.count)
-        #expect(read == bytes[range])
-        try sealed.dropLast().write(to: file)
-        #expect(throws: Stream.Failure.invalidLength) {
-            try Stream.openFile(file, range: 0..<3, key: key, context: context, plaintextLength: bytes.count)
-        }
-    }
-
     @Test func encryptsASlicedDataUploadDirectlyToItsRetryFile() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -167,23 +152,17 @@ struct EncryptedMediaStreamTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("input")
         let encrypted = directory.appendingPathComponent("encrypted")
         let output = directory.appendingPathComponent("output")
         let bytes = Data(repeating: 42, count: first + 9)
-        try bytes.write(to: input)
-        #expect(throws: Stream.Failure.invalidLength) {
-            try Stream.sealFile(input, to: encrypted, key: key, context: context, plaintextLength: first)
-        }
-        try Stream.sealFile(input, to: encrypted, key: key, context: context, plaintextLength: bytes.count)
+        try Stream.seal(bytes, to: encrypted, key: key, context: context)
         var damaged = try Data(contentsOf: encrypted)
         damaged[damaged.count - 1] ^= 1
         try damaged.write(to: encrypted)
         #expect(throws: CryptoKitError.authenticationFailure) {
             try Stream.openFile(encrypted, to: output, key: key, context: context, plaintextLength: bytes.count)
         }
-        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        #expect(Set(names) == ["input", "encrypted"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["encrypted"])
         damaged[damaged.count - 1] ^= 1
         try damaged.write(to: encrypted)
         try Stream.openFile(encrypted, to: output, key: key, context: context, plaintextLength: bytes.count)
@@ -191,7 +170,7 @@ struct EncryptedMediaStreamTests {
         let metadata = try output.resourceValues(forKeys: [.isExcludedFromBackupKey])
         #expect(metadata.isExcludedFromBackup == true)
         #expect(throws: (any Error).self) {
-            try Stream.sealFile(input, to: output, key: key, context: context, plaintextLength: bytes.count)
+            try Stream.seal(bytes, to: output, key: key, context: context)
         }
         #expect(try Data(contentsOf: output) == bytes)
     }
@@ -200,14 +179,12 @@ struct EncryptedMediaStreamTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("input")
         let encrypted = directory.appendingPathComponent("encrypted")
-        try Data([0]).write(to: input)
         let attempt = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            try Stream.sealFile(input, to: encrypted, key: key, context: context, plaintextLength: 1)
+            try Stream.seal(Data([0]), to: encrypted, key: key, context: context)
         }
         await #expect(throws: CancellationError.self) { try await attempt.value }
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["input"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 }

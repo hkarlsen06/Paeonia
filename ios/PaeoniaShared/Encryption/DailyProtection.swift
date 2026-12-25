@@ -113,12 +113,6 @@ nonisolated enum DailyProtection {
         }
     }
 
-    /// A JSON `true` or `false`, never a number standing in for one.
-    static func flag(_ value: Any?) -> Bool? {
-        guard let value, CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() else { return nil }
-        return value as? Bool
-    }
-
     static func open(
         _ value: Any?, binding: ContentBinding, author: UUID, encryption: PaeoniaEncryption
     ) throws -> String {

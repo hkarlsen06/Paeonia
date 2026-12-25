@@ -1,8 +1,6 @@
 import AVFoundation
 import Foundation
-#if canImport(PencilKit)
 import PencilKit
-#endif
 
 /// Authentication establishes who supplied the file. Check the actual stream too,
 /// before a player or renderer uses its dimensions or allocates a large buffer.
@@ -50,7 +48,6 @@ package nonisolated enum EncryptedMediaPlayback {
     }
 
     package static func validateDrawing(_ data: Data) throws {
-        #if canImport(PencilKit)
         let drawing = try PKDrawing(data: data)
         let strokes = drawing.strokes
         if strokes.isEmpty { return }
@@ -63,6 +60,5 @@ package nonisolated enum EncryptedMediaPlayback {
             guard [box.minX, box.minY, box.maxX, box.maxY].allSatisfy({ $0.isFinite && abs($0) <= 65_536 })
             else { throw ContentProtectionError.malformed }
         }
-        #endif
     }
 }
