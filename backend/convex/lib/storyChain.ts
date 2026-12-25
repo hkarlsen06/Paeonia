@@ -200,8 +200,6 @@ export const storyChainBackend: GameBackend = {
         if (!game || game.turn_user_id !== recipientUserId || game.turn_reminder_sent_at === undefined) return false;
         return payload.step === reminderStep(game) ||
           (payload.step === undefined && !(await currentEncryptionEpoch(ctx, game.couple_id)));
-      case "game_invite":
-        return true;
     }
   },
 

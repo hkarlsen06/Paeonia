@@ -218,23 +218,6 @@ async function assertWidgetCanvasCoupleAllowed(ctx: ReaderCtx, coupleId: string)
   if (!couple || couple.status !== "active") fail("23514", "widget canvas requires an active couple");
 }
 
-/** Port of `assert_widget_canvas_active_revision_allowed`. */
-async function assertWidgetCanvasActiveRevisionAllowed(
-  ctx: ReaderCtx,
-  canvasId: string,
-  activeRevisionId: string,
-): Promise<void> {
-  const revision = await getByUuid(ctx, "widget_drawing_revisions", activeRevisionId);
-  if (
-    !revision ||
-    revision.canvas_id !== canvasId ||
-    revision.deleted_at !== undefined ||
-    revision.moderation_status !== "visible"
-  ) {
-    fail("23514", "active widget revision must be a visible revision for the same canvas");
-  }
-}
-
 /** The couple's canvas, created on first use. The caller checks couple access. */
 export async function getOrCreateWidgetCanvas(ctx: WriterCtx, coupleId: string): Promise<Doc<"widget_canvases">> {
   const canvas = await ctx.db
@@ -377,7 +360,6 @@ export async function insertWidgetDrawingRevision(
   const revision = (await ctx.db.get(docId))!;
   await handleWidgetDrawingRevisionCreated(ctx, revision, input.alert, input.pendingGrant ?? false);
 
-  await assertWidgetCanvasActiveRevisionAllowed(ctx, canvas.id, revision.id);
   const updatedAt = nowIso();
   await ctx.db.patch(canvas._id, { active_revision_id: revision.id, updated_at: updatedAt });
   return { revision, updatedAt };

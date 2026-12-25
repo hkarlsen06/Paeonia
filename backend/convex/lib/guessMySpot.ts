@@ -154,7 +154,7 @@ export async function canReadGuessMySpotPhoto(ctx: ReaderCtx, userId: string, as
  */
 export async function guessMySpotPushStillWanted(
   ctx: ReaderCtx,
-  push: GamePushKind,
+  push: Exclude<GamePushKind, "game_invite">,
   payload: Record<string, unknown>,
   recipientUserId: string,
 ): Promise<boolean> {
@@ -179,8 +179,6 @@ export async function guessMySpotPushStillWanted(
       const game = await getByUuid(ctx, "guess_my_spot_games", typeof payload.game_id === "string" ? payload.game_id : null);
       return game !== null && game.turn_user_id === recipientUserId && game.turn_reminder_sent_at !== undefined;
     }
-    case "game_invite":
-      return true;
   }
 }
 

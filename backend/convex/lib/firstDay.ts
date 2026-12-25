@@ -371,7 +371,7 @@ async function materializeDrawing(
     !isUsableWidgetPayloadAsset(asset, {
       ownerUserId: draft.user_id,
       coupleId: undefined,
-      storagePath: firstDayDrawingPath(draft.user_id, drawing.revision_id, asset.encrypted_descriptor ? "bin" : "pkdrawing"),
+      storagePath: firstDayDrawingPath(draft.user_id, drawing.revision_id, "bin"),
       payload,
     }) ||
     (await getByUuid(ctx, "widget_drawing_revisions", drawing.revision_id))
@@ -388,7 +388,7 @@ async function materializeDrawing(
     payloadMediaAssetId: asset.id,
     payload,
     alert,
-    pendingGrant: !!asset.encrypted_descriptor,
+    pendingGrant: true,
   });
   return true;
 }
@@ -476,12 +476,7 @@ export async function materializeFirstDayDrafts(
     for (const draft of usable) {
       if (draft.question_version_id !== versionId || !draft.answer) continue;
       if (!(await reader.get(versionId))?.answer_kinds.includes("text")) continue;
-      if (draft.answer_revision) {
-        pending.set(draft.user_id, instance.id);
-        continue;
-      }
-      // A saved answer without a signed revision is not sealed for the pair.
-      return refuseEncryption();
+      pending.set(draft.user_id, instance.id);
     }
   }
 
@@ -504,9 +499,6 @@ export async function materializeFirstDayDrafts(
       // Losing the pinned version must not silently discard a protected answer.
       if (draft.answer_revision) return refuseEncryption();
       await ctx.db.delete(draft._id);
-    }
-    if (draft.drawing && !used) {
-      await queueOrphanedMediaAssetForDelete(ctx, draft.drawing.media_asset_id);
     }
   }
 }

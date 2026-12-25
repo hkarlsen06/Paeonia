@@ -257,7 +257,7 @@ export async function patchGame(ctx: WriterCtx, game: ConsensioGame, patch: Part
  */
 export async function consensioPushStillWanted(
   ctx: ReaderCtx,
-  push: GamePushKind,
+  push: Exclude<GamePushKind, "game_invite">,
   payload: Record<string, unknown>,
   recipientUserId: string,
 ): Promise<boolean> {
@@ -281,8 +281,6 @@ export async function consensioPushStillWanted(
       const game = await getByUuid(ctx, "consensio_games", typeof payload.game_id === "string" ? payload.game_id : null);
       return game !== null && game.turn_user_id === recipientUserId && game.turn_reminder_sent_at !== undefined;
     }
-    case "game_invite":
-      return true;
   }
 }
 

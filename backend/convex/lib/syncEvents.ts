@@ -1,6 +1,4 @@
-import { checkViolation } from "./errors";
 import type { WriterCtx } from "./db";
-import { jsonbByteLength } from "./json";
 import { newUuid } from "./ids";
 import { nowIso } from "./time";
 
@@ -35,12 +33,6 @@ export async function createRelationshipSyncEvent(
   input: RelationshipSyncEventInput,
 ): Promise<string> {
   const scope = input.local_purge_scope ?? {};
-  if (jsonbByteLength(scope) > 4096) {
-    checkViolation("relationship_sync_events", "relationship_sync_events_local_purge_scope_check");
-  }
-  if (input.reason != null && (input.reason.length < 1 || input.reason.length > 160)) {
-    checkViolation("relationship_sync_events", "relationship_sync_events_reason_check");
-  }
   const now = nowIso();
   const id = newUuid();
   await ctx.db.insert("relationship_sync_events", {

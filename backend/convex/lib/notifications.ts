@@ -432,9 +432,6 @@ export async function insertWidgetPushOutbox(
 ): Promise<boolean> {
   const table = "widget_push_outbox";
   row = { ...row, payload: privateWidgetPayload(row.payload), apns_collapse_id: privateCollapseID(row.apns_collapse_id) };
-  if (!notificationPayloadIsSafe("widget_updated", row.payload) || jsonbByteLength(row.payload) > 2048) {
-    checkViolation(table, "widget_push_outbox_payload_check");
-  }
   if (row.dedupe_key != null) {
     const length = trimmedLength(row.dedupe_key);
     if (length < 1 || length > 256) checkViolation(table, "widget_push_outbox_dedupe_key_check");

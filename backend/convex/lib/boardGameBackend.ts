@@ -41,8 +41,6 @@ export const boardGameBackend: GameBackend = {
           game.turn_user_id === recipientUserId &&
           game.turn_reminder_sent_at !== undefined
         );
-      case "game_invite":
-        return true;
     }
   },
 

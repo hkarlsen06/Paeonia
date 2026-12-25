@@ -292,7 +292,7 @@ export async function patchGame(ctx: WriterCtx, game: MindMeldGame, patch: Parti
  */
 export async function mindMeldPushStillWanted(
   ctx: ReaderCtx,
-  push: GamePushKind,
+  push: Exclude<GamePushKind, "game_invite">,
   payload: Record<string, unknown>,
   recipientUserId: string,
 ): Promise<boolean> {
@@ -311,8 +311,6 @@ export async function mindMeldPushStillWanted(
       if (push === "game_turn_reminder" && round.reminder_sent_at === undefined) return false;
       return (await getByUuid(ctx, "mind_meld_games", round.game_id))?.state === "playing";
     }
-    case "game_invite":
-      return true;
   }
 }
 

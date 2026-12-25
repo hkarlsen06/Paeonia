@@ -2,8 +2,8 @@ import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { action, internalMutation, query, type QueryCtx } from "./_generated/server";
-import { canAccessCoupleContent, getCurrentEntitledCoupleId } from "./lib/access";
+import { action, internalMutation, query } from "./_generated/server";
+import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { dateArg } from "./lib/ids";
@@ -16,14 +16,6 @@ import { localDateOf, nowIso } from "./lib/time";
 const RECAPS_PAGE = 6;
 /** Counting calls one `ensure_anniversary_recap` makes. A busy year needs about 20. */
 const MAX_ENSURE_STEPS = 60;
-
-async function requireCoupleAccess(ctx: QueryCtx, userId: string): Promise<string> {
-  const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-  if (!(await canAccessCoupleContent(ctx, userId, coupleId))) {
-    return fail("42501", "active entitled couple access is required");
-  }
-  return coupleId;
-}
 
 type RecapRow = ReturnType<typeof recapRow>;
 
@@ -48,7 +40,7 @@ export const get_recaps = query({
   args: { p_before: v.optional(v.union(v.null(), v.string())) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const coupleId = await requireCoupleAccess(ctx, userId);
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const before = args.p_before ? dateArg(args.p_before) : null;
     const rows = await ctx.db
       .query("anniversary_recaps")
@@ -72,7 +64,7 @@ export const get_recap_moments = readerQuery("recap:get_recap_moments", {
   args: { p_anniversary_date: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const coupleId = await requireCoupleAccess(ctx, userId);
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const recap = await findRecap(ctx, coupleId, dateArg(args.p_anniversary_date));
     if (!recap || recap.counting) return [];
     const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
@@ -107,7 +99,7 @@ export const ensure_step = internalMutation({
   args: {},
   handler: async (ctx): Promise<{ done: boolean; recap: RecapRow | null }> => {
     const userId = await requireUserId(ctx);
-    const coupleId = await requireCoupleAccess(ctx, userId);
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
     const started = await startRecap(ctx, coupleId, localDateOf(nowIso(), timeZone), timeZone);
     const recap = started?.counting ? await countRecapStep(ctx, started._id) : started;

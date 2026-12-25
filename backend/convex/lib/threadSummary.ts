@@ -82,7 +82,7 @@ async function waitingReader(
   preloadedSubjectShows?: boolean,
 ): Promise<string | undefined> {
   if (thread.deleted_at !== undefined || thread.moderation_status !== "visible") return undefined;
-  if (!counted || counted.deleted_at !== undefined || counted.moderation_status !== "visible") return undefined;
+  if (!counted) return undefined;
   const [shows, members] = await Promise.all([
     preloadedSubjectShows !== undefined ? Promise.resolve(preloadedSubjectShows) : subjectShowsChat(ctx, thread),
     listActiveMembers(ctx, thread.couple_id),

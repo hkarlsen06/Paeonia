@@ -356,8 +356,6 @@ export const exquisiteCorpseBackend: GameBackend = {
           game.turn_reminder_sent_at !== undefined &&
           payload.step === reminderStep(game)
         );
-      case "game_invite":
-        return true;
     }
   },
 

@@ -249,7 +249,7 @@ export const collect_data = internalAction({
   handler: async (ctx, args): Promise<null> => {
     try {
       const job = await ctx.runMutation(internal.dataExport.get_export_job, { export_id: args.export_id });
-      if (!job || job.status !== "preparing") return null;
+      if (!job) return null;
       const started = Date.now();
       const report = progressReporter(ctx, args.export_id);
       const scope = await ctx.runQuery(internal.dataExport.export_scope, { user_id: job.user_id });
@@ -452,7 +452,7 @@ export const build_part = internalAction({
         export_id: args.export_id,
         part_number: args.part_number,
       });
-      if (!job || job.status !== "preparing" || !part) return null;
+      if (!job || !part) return null;
       const parts = await ctx.runQuery(internal.dataExport.list_export_parts, { export_id: args.export_id });
 
       const builder = new DataExportTransport({

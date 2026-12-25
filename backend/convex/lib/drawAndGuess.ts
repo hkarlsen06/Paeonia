@@ -303,8 +303,6 @@ export const drawAndGuessBackend: GameBackend = {
         // A new turn clears turn_reminder_sent_at, so a set value means the reminded turn still waits.
         return game !== null && game.turn_user_id === recipientUserId && game.turn_reminder_sent_at !== undefined;
       }
-      case "game_invite":
-        return true;
     }
   },
 

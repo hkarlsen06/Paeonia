@@ -24,7 +24,7 @@ export type GameBackend = {
   /** Whether a queued push of this game still has a reason to go out. Couple access is already checked, and invites never reach this. */
   pushStillWanted(
     ctx: ReaderCtx,
-    push: GamePushKind,
+    push: Exclude<GamePushKind, "game_invite">,
     payload: Record<string, unknown>,
     recipientUserId: string,
   ): Promise<boolean>;
@@ -35,23 +35,21 @@ export type GameBackend = {
   coupleRows: CoupleRows[];
   /**
    * Sends the single reminder for each turn that waited TURN_REMINDER_AFTER_MS, for at most `limit`
-   * turns, oldest first. Returns the pushes queued and the turns it looked at. Leave out for a game without turns.
+   * turns, oldest first. Returns the pushes queued and the turns it looked at.
    */
-  sendDueTurnReminders?(ctx: WriterCtx, now: string, limit: number): Promise<{ sent: number; checked: number }>;
+  sendDueTurnReminders(ctx: WriterCtx, now: string, limit: number): Promise<{ sent: number; checked: number }>;
   /** The couple changed the game language. Redo content already offered in the old language. */
   onLanguageChanged?(ctx: WriterCtx, coupleId: string, language: GameLanguage): Promise<void>;
   /**
    * The couple's games of this backend that wait for `userId`, one wait per game: it is their turn,
    * or they have not seen the newest result. A game gives one wait even when both are true, with the
    * turn's key, and none for what waits for the partner. A key must change with every new turn and
-   * every newer result, because a wait hidden with "Not now" comes back when its key changes. Leave
-   * out for a game that only plays while both are online.
+   * every newer result, because a wait hidden with "Not now" comes back when its key changes.
    */
-  waitingFor?(ctx: ReaderCtx, coupleId: string, userId: string): Promise<GameWait[]>;
+  waitingFor(ctx: ReaderCtx, coupleId: string, userId: string): Promise<GameWait[]>;
 };
 
-/** A kind without an entry has no backend yet. */
-export const GAME_BACKENDS: Record<GameKind, GameBackend | null> = {
+export const GAME_BACKENDS: Record<GameKind, GameBackend> = {
   draw_and_guess: drawAndGuessBackend,
   mind_meld: mindMeldBackend,
   exquisite_corpse: exquisiteCorpseBackend,
@@ -66,14 +64,13 @@ export const GAME_BACKENDS: Record<GameKind, GameBackend | null> = {
   guess_my_spot: guessMySpotBackend,
 };
 
-const registered = (): GameBackend[] => GAME_KINDS.flatMap((kind) => GAME_BACKENDS[kind] ?? []);
+const registered = (): GameBackend[] => GAME_KINDS.map((kind) => GAME_BACKENDS[kind]);
 
 /**
  * Whether a queued game push still has a reason to go out to `recipientUserId`, checked when the
  * push drain claims it. The recipient must still have couple access. An invite must still be open
  * and match the queued invitation.
- * Any other push belongs to the game named in `payload.game_kind`, which decides. A kind without an
- * entry in `GAME_BACKENDS` has nothing to wait for, so its pushes are out of date.
+ * Any other push belongs to the game named in `payload.game_kind`, which decides.
  */
 export async function gamePushStillWanted(
   ctx: ReaderCtx,
@@ -114,12 +111,10 @@ export async function gamePushStillWanted(
 async function gameWaits(
   ctx: ReaderCtx, coupleId: string, userId: string, kinds: readonly GameKind[] = GAME_KINDS,
 ): Promise<GameWait[]> {
-  const uniqueBackends = [...new Set(kinds.map((kind) => GAME_BACKENDS[kind]))].filter(
-    (backend): backend is NonNullable<typeof backend> => backend !== null && backend !== undefined,
-  );
+  const uniqueBackends = [...new Set(kinds.map((kind) => GAME_BACKENDS[kind]))];
   const [invites, ...backendWaits] = await Promise.all([
     openGameInvitesFor(ctx, coupleId, userId),
-    ...uniqueBackends.map(async (backend) => (await backend.waitingFor?.(ctx, coupleId, userId)) ?? []),
+    ...uniqueBackends.map((backend) => backend.waitingFor(ctx, coupleId, userId)),
   ]);
   const waits = [...invites, ...backendWaits.flat()];
   return waits.filter((wait) => kinds.includes(wait.kind));
@@ -135,7 +130,7 @@ export async function gameTurn(
 ): Promise<GameTurn> {
   // The board games share one backend, so the waits are filtered to this kind.
   const waitsFor = async (userId: string) =>
-    ((await GAME_BACKENDS[kind]?.waitingFor?.(ctx, coupleId, userId)) ?? []).some((wait) => wait.kind === kind);
+    (await GAME_BACKENDS[kind].waitingFor(ctx, coupleId, userId)).some((wait) => wait.kind === kind);
   if (await waitsFor(viewerUserId)) return "yours";
   return (await waitsFor(partnerUserId)) ? "theirs" : "none";
 }
@@ -237,12 +232,12 @@ export async function gameLanguageChanged(ctx: WriterCtx, coupleId: string, lang
 /** Turns one game backend reminds per mutation. A reminder costs about ten reads and a push. */
 const TURN_REMINDERS_PER_RUN = 25;
 
-/** One kind for each game backend with turn reminders. The board games share a backend, which is named once. */
+/** One kind for each game backend. The board games share a backend, which is named once. */
 export function turnReminderKinds(): GameKind[] {
   const seen = new Set<GameBackend>();
   return GAME_KINDS.filter((kind) => {
     const backend = GAME_BACKENDS[kind];
-    if (!backend?.sendDueTurnReminders || seen.has(backend)) return false;
+    if (seen.has(backend)) return false;
     seen.add(backend);
     return true;
   });
@@ -250,7 +245,7 @@ export function turnReminderKinds(): GameKind[] {
 
 /** Sends due turn reminders of the backend of `kind`. `more` says turns may still wait. */
 export async function sendDueTurnRemindersOf(ctx: WriterCtx, kind: GameKind, now: string): Promise<{ sent: number; more: boolean }> {
-  const result = (await GAME_BACKENDS[kind]?.sendDueTurnReminders?.(ctx, now, TURN_REMINDERS_PER_RUN)) ?? { sent: 0, checked: 0 };
+  const result = await GAME_BACKENDS[kind].sendDueTurnReminders(ctx, now, TURN_REMINDERS_PER_RUN);
   return { sent: result.sent, more: result.checked === TURN_REMINDERS_PER_RUN };
 }
 

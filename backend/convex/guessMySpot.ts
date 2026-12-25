@@ -402,7 +402,6 @@ export const submit_guess_my_spot_guess = readerMutation("guessMySpot:submit_gue
     const operationId = uuidArg(args.p_client_operation_id);
     // Authenticated before deduplication, so a replay from a revoked device is refused too.
     await requireSealedGuess(ctx, args.p_sealed_guess, { userId, coupleId: round.couple_id, roundId, operationId });
-    let updatedRound = round;
 
     // The round view holds the spot, and a stored response outlives the round for 30 days.
     await runClientOperation(
@@ -420,9 +419,7 @@ export const submit_guess_my_spot_guess = readerMutation("guessMySpot:submit_gue
         const now = nowIso();
         // The guess is scored once a phone has opened the spot (`score_guess_my_spot_round`).
         const patch = { sealed_guess: args.p_sealed_guess, guess_revision: operationId, guessed_at: now };
-        const touched = withUpdatedAt(patch);
-        await ctx.db.patch(round._id, touched);
-        updatedRound = { ...round, ...touched };
+        await ctx.db.patch(round._id, withUpdatedAt(patch));
         await patchGame(ctx, game, {
           turn_started_at: now,
           turn_reminder_sent_at: undefined,
@@ -443,7 +440,7 @@ export const submit_guess_my_spot_guess = readerMutation("guessMySpot:submit_gue
       },
     );
     const current = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
-    return roundJson(ctx, current ?? updatedRound, userId);
+    return roundJson(ctx, current!, userId);
   },
 });
 

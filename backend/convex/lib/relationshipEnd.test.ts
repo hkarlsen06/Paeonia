@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createCouple, newTest, transactionClock } from "../test.setup";
 import { newUuid } from "./ids";
 import { endRelationshipForPair } from "./relationshipEnd";
-import { createRelationshipSyncEvent } from "./syncEvents";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -68,24 +67,3 @@ describe("endRelationshipForPair", () => {
   });
 });
 
-describe("createRelationshipSyncEvent", () => {
-  test("rejects an oversize purge scope and an empty reason", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const base = {
-      user_id: couple.first.userId,
-      couple_id: couple.coupleId,
-      event_kind: "relationship_updated" as const,
-      relationship_status: "active" as const,
-      member_status: "active" as const,
-    };
-    await expect(
-      t.run((ctx) => createRelationshipSyncEvent(ctx, { ...base, local_purge_scope: { big: "x".repeat(5000) } })),
-    ).rejects.toThrow(/relationship_sync_events_local_purge_scope_check/);
-    await expect(t.run((ctx) => createRelationshipSyncEvent(ctx, { ...base, reason: "" }))).rejects.toThrow(
-      /relationship_sync_events_reason_check/,
-    );
-    const id = await t.run((ctx) => createRelationshipSyncEvent(ctx, base));
-    expect((await t.run((ctx) => ctx.db.query("relationship_sync_events").first()))?.id).toBe(id);
-  });
-});

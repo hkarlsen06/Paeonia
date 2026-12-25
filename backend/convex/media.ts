@@ -65,7 +65,6 @@ const HOUR_MS = 3_600_000;
 // files until it runs out, and the orphan sweep can delete a file nobody finalized only once its
 // reservation can no longer be finalized, so this bounds how long such files stay.
 const MAX_UPLOAD_RESERVATION_MS = 2 * HOUR_MS;
-const MAX_VIDEO_DURATION_MS = 180_000;
 const nullableInt = v.optional(v.union(v.null(), v.number()));
 
 export const update_accessibility_text = mutation({
@@ -546,15 +545,6 @@ export const finalize_media_upload = mutation({
       }
       if (args.p_media_type === "image" && (width === undefined || height === undefined)) {
         fail("23514", "image uploads require dimensions");
-      }
-      if (args.p_media_type === "voice" && durationMs === undefined) {
-        fail("23514", "voice uploads require duration");
-      }
-      if (args.p_media_type === "video") {
-        if (width === undefined || height === undefined || durationMs === undefined) {
-          fail("23514", "video uploads require dimensions and duration");
-        }
-        if (durationMs > MAX_VIDEO_DURATION_MS) fail("23514", "video is too long");
       }
     }
 

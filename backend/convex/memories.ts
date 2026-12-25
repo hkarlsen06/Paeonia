@@ -1142,13 +1142,12 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     if (!asset) continue;
     readBytes += JSON.stringify(asset).length;
     const updatedAt = link.updated_at > asset.updated_at ? link.updated_at : asset.updated_at;
-    const visibleLink = visibleMemory && link.deleted_at === undefined && link.moderation_status === "visible";
     const usableStill =
       asset.reserved_parent_kind === "memory_media" && asset.reserved_parent_id === link.id && isUsableMediaAsset(asset);
     const motion = link.motion_media_asset_id !== undefined ? (assetById.get(link.motion_media_asset_id) ?? null) : null;
     // A clip shows only with its photo, so a moderator who hides the photo hides the clip too.
     const playableMotion =
-      visibleLink &&
+      visibleMemory &&
       usableStill &&
       motion !== null &&
       motion.reserved_parent_kind === "memory_media" &&
@@ -1156,7 +1155,7 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
       isUsableMediaAsset(motion)
         ? motion
         : null;
-    if (visibleLink && usableStill) {
+    if (visibleMemory && usableStill) {
       memoryMediaIds.push(link.id);
       mediaAssetIds.push(link.media_asset_id);
     }
@@ -1176,7 +1175,7 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
       height: asset.height ?? null,
       duration_ms: asset.duration_ms ?? null,
       motion_media_asset_id: playableMotion?.id ?? null,
-      accessibility_text: visibleLink &&
+      accessibility_text: visibleMemory &&
         asset.deleted_at === undefined && asset.moderation_status === "visible" ? asset.accessibility_text ?? null : null,
       updated_at: updatedAt,
     });

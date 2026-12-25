@@ -8,7 +8,6 @@ import { addMs, nowIso } from "./time";
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { parentHidesFile } from "./mediaOrphans";
 
-const REPORTABLE_MEMBER_STATUSES = ["active", "left", "ended_notice_pending", "ended_notice_seen"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isReportableCouple(couple: Doc<"couples">, now: string): boolean {
@@ -28,7 +27,7 @@ export async function canReportRelationshipContent(
     .query("couple_members")
     .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
     .unique();
-  if (!member || !REPORTABLE_MEMBER_STATUSES.includes(member.status)) return false;
+  if (!member) return false;
   const couple = await getByUuid(ctx, "couples", coupleId);
   return couple !== null && isReportableCouple(couple, nowIso());
 }
@@ -51,7 +50,6 @@ export async function findReportableRelationshipBetween(
     .collect();
   let best: Doc<"couples"> | null = null;
   for (const reporter of memberships) {
-    if (!REPORTABLE_MEMBER_STATUSES.includes(reporter.status)) continue;
     const couple = await getByUuid(ctx, "couples", reporter.couple_id);
     if (!couple || !isReportableCouple(couple, now)) continue;
     const pair = await getByUuid(ctx, "relationship_pairs", couple.pair_id);
