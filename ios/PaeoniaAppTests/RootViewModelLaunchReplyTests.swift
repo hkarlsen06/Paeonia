@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import Testing
 @testable import PaeoniaApp
 @testable import PaeoniaCrypto
@@ -33,7 +32,7 @@ struct RootViewModelLaunchReplyTests {
             name = try author.sealText("Mallory", for: ProfileProtection.nameBinding(me.id, revision))
         }
         let body = try Self.launchReply(user: me.id, name: name, revision: revision)
-        let endpoint = try LaunchEndpoint {
+        let endpoint = try Endpoint {
             if reply == .keysArriveDuringTheCall { keys.install(pair.session(for: me)) }
             return body
         }
@@ -90,60 +89,5 @@ struct RootViewModelLaunchReplyTests {
         return try JSONSerialization.data(withJSONObject: [
             "status": "success", "value": ["profile": profile, "access": access],
         ])
-    }
-}
-
-/// Answers every call on its own host with one reply.
-private nonisolated final class LaunchEndpoint: Sendable {
-    let url: URL
-    let session: URLSession
-    private let count = Mutex(0)
-    var requests: Int { count.withLock { $0 } }
-
-    init(response: @escaping @Sendable () throws -> Data) throws {
-        let host = UUID().encryptionID + ".invalid"
-        url = try #require(URL(string: "https://" + host))
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [LocalResponse.self]
-        session = URLSession(configuration: configuration)
-        LocalResponse.handlers.withLock { handlers in
-            handlers[host] = { [weak self] in
-                self?.count.withLock { $0 += 1 }
-                return try response()
-            }
-        }
-    }
-
-    func client(encryption: PaeoniaEncryption) -> PaeoniaConvexClient {
-        PaeoniaConvexClient(deploymentURL: url, session: session, encryption: encryption) { "synthetic" }
-    }
-
-    func close() {
-        session.invalidateAndCancel()
-        LocalResponse.handlers.withLock { $0[url.host ?? ""] = nil }
-    }
-
-    private final class LocalResponse: URLProtocol, @unchecked Sendable {
-        static let handlers = Mutex<[String: @Sendable () throws -> Data]>([:])
-
-        override static func canInit(with _: URLRequest) -> Bool { true }
-        override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func stopLoading() {}
-
-        override func startLoading() {
-            do {
-                guard let url = request.url, let host = url.host, let handle = Self.handlers.withLock({ $0[host] }),
-                      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
-                else {
-                    throw URLError(.badURL)
-                }
-                let body = try handle()
-                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-                client?.urlProtocol(self, didLoad: body)
-                client?.urlProtocolDidFinishLoading(self)
-            } catch {
-                client?.urlProtocol(self, didFailWithError: error)
-            }
-        }
     }
 }
