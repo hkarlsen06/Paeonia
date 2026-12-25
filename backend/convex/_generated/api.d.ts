@@ -177,6 +177,7 @@ import type * as lib_reminderTimes from "../lib/reminderTimes.js";
 import type * as lib_reportEvidence from "../lib/reportEvidence.js";
 import type * as lib_reportTargets from "../lib/reportTargets.js";
 import type * as lib_reports from "../lib/reports.js";
+import type * as lib_roundTotals from "../lib/roundTotals.js";
 import type * as lib_storekit from "../lib/storekit.js";
 import type * as lib_storyChain from "../lib/storyChain.js";
 import type * as lib_storyChainProtection from "../lib/storyChainProtection.js";
@@ -421,6 +422,7 @@ declare const fullApi: ApiFromModules<{
   "lib/reportEvidence": typeof lib_reportEvidence;
   "lib/reportTargets": typeof lib_reportTargets;
   "lib/reports": typeof lib_reports;
+  "lib/roundTotals": typeof lib_roundTotals;
   "lib/storekit": typeof lib_storekit;
   "lib/storyChain": typeof lib_storyChain;
   "lib/storyChainProtection": typeof lib_storyChainProtection;
