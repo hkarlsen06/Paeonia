@@ -1,15 +1,33 @@
 import SwiftUI
 
-struct PrivacySafetyMultilineField: View {
-    @Binding var text: String
+package struct PrivacySafetyMultilineField: View {
+    @Binding package var text: String
     /// The visible label above the field. VoiceOver reads it instead of the placeholder.
-    let label: LocalizedStringResource
-    let placeholder: LocalizedStringResource
-    var lineLimit: ClosedRange<Int> = 3...7
-    var characterLimit = 4_000
-    var focusesOnAppear = false
+    package let label: LocalizedStringResource
+    package let placeholder: LocalizedStringResource
+    package var lineLimit: ClosedRange<Int> = 3...7
+    package var characterLimit = 4_000
+    package var focusesOnAppear = false
 
-    @FocusState.Binding var isFocused: Bool
+    @FocusState.Binding package var isFocused: Bool
+
+    package init(
+        text: Binding<String>,
+        label: LocalizedStringResource,
+        placeholder: LocalizedStringResource,
+        lineLimit: ClosedRange<Int> = 3...7,
+        characterLimit: Int = 4_000,
+        focusesOnAppear: Bool = false,
+        isFocused: FocusState<Bool>.Binding
+    ) {
+        _text = text
+        self.label = label
+        self.placeholder = placeholder
+        self.lineLimit = lineLimit
+        self.characterLimit = characterLimit
+        self.focusesOnAppear = focusesOnAppear
+        _isFocused = isFocused
+    }
 
     private static let counterThreshold = 200
 
@@ -17,7 +35,7 @@ struct PrivacySafetyMultilineField: View {
         max(characterLimit - text.count, 0)
     }
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .trailing, spacing: PaeoniaSpacing.space4) {
             field
 

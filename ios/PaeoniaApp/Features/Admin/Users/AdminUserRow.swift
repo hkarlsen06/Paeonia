@@ -2,20 +2,20 @@ import SwiftUI
 
 /// A user in a list: name, how they sign in, and a tag for banned users and admins.
 struct AdminUserRow: View {
-    let name: String?
-    let provider: AuthProvider
-    let isAdmin: Bool
-    let isBanned: Bool
+    package let name: String?
+    package let provider: AuthProvider
+    package let isAdmin: Bool
+    package let isBanned: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(user: AdminUserSummary) {
+    package init(user: AdminUserSummary) {
         name = user.displayName
         provider = user.authProvider
         isAdmin = user.isAdmin
         isBanned = user.isBanned
     }
 
-    var body: some View {
+    package var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
@@ -44,9 +44,9 @@ struct AdminUserRow: View {
 
 /// A name, or "No name" for someone who has not set one.
 struct AdminUserName: View {
-    let name: String?
+    package let name: String?
 
-    var body: some View {
+    package var body: some View {
         if let name = name?.trimmedNonEmpty {
             Text(name)
         } else {
@@ -57,10 +57,10 @@ struct AdminUserName: View {
 
 /// The "Banned" and "Admin" tags. Banned is the one that can mean trouble, so it is red.
 struct AdminUserTags: View {
-    let isAdmin: Bool
-    let isBanned: Bool
+    package let isAdmin: Bool
+    package let isBanned: Bool
 
-    var body: some View {
+    package var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: PaeoniaSpacing.space4) { tags }
                 .fixedSize()

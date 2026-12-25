@@ -2,9 +2,9 @@ import SwiftUI
 
 /// One open report: who reported whom, the reason they chose, what they wrote to Paeonia, and when.
 struct AdminOpenReportRow: View {
-    let report: AdminOpenReport
+    package let report: AdminOpenReport
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(.adminCasesReportTitle(name(report.reporterDisplayName), name(report.reportedDisplayName)))
                 .font(PaeoniaTypography.bodyEmphasis)
@@ -31,9 +31,9 @@ struct AdminOpenReportRow: View {
 
 /// One open request to correct something: who asked, what they wrote, and when.
 struct AdminCorrectionRequestRow: View {
-    let request: AdminCorrectionRequest
+    package let request: AdminCorrectionRequest
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             AdminUserName(name: request.userDisplayName)
                 .font(PaeoniaTypography.bodyEmphasis)
@@ -50,9 +50,9 @@ struct AdminCorrectionRequestRow: View {
 
 /// One problem report that waits: who sent it, what they wrote, its status, and when.
 struct AdminProblemReportRow: View {
-    let report: AdminProblemReport
+    package let report: AdminProblemReport
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             AdminUserName(name: report.userDisplayName)
                 .font(PaeoniaTypography.bodyEmphasis)

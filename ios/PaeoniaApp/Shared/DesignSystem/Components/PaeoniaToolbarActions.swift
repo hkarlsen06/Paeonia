@@ -2,20 +2,20 @@ import SwiftUI
 
 /// A native confirmation item. The system supplies the glass and press interaction,
 /// but its default white label has too little contrast on the pink fill.
-struct PaeoniaToolbarConfirmation: View {
+package struct PaeoniaToolbarConfirmation: View {
     private let title: LocalizedStringResource
     private let isLoading: Bool
     private let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: LocalizedStringResource, isLoading: Bool = false, action: @escaping () -> Void) {
+    package init(_ title: LocalizedStringResource, isLoading: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.isLoading = isLoading
         self.action = action
     }
 
-    var body: some View {
+    package var body: some View {
         Button(role: .confirm, action: action) {
             Text(title)
                 .foregroundStyle(isEnabled ? .paeoniaTextInverse : .paeoniaTextTertiary)
@@ -30,10 +30,14 @@ struct PaeoniaToolbarConfirmation: View {
 }
 
 /// The native close symbol over the same material as the toolbar's Cancel action.
-struct PaeoniaToolbarClose: View {
-    let action: () -> Void
+package struct PaeoniaToolbarClose: View {
+    package let action: () -> Void
 
-    var body: some View {
+    package init(action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    package var body: some View {
         Button(role: .close, action: action)
             .tint(.paeoniaTextPrimary)
     }

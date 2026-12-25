@@ -2,11 +2,16 @@ import SwiftUI
 
 /// Keeps the label in the layout but hidden while `isLoading`, so the button
 /// does not change size, and centers a spinner over it.
-struct PaeoniaButtonLoadingModifier: ViewModifier {
-    let isLoading: Bool
-    let spinnerColor: Color
+package struct PaeoniaButtonLoadingModifier: ViewModifier {
+    package let isLoading: Bool
+    package let spinnerColor: Color
 
-    func body(content: Content) -> some View {
+    package init(isLoading: Bool, spinnerColor: Color) {
+        self.isLoading = isLoading
+        self.spinnerColor = spinnerColor
+    }
+
+    package func body(content: Content) -> some View {
         content
             .animation(PaeoniaMotion.pressDown) { $0.opacity(isLoading ? 0 : 1) }
             .overlay {
@@ -27,16 +32,16 @@ struct PaeoniaButtonLoadingModifier: ViewModifier {
 
 /// While `isLoading`, the button keeps its enabled look, shows a spinner, and
 /// ignores taps. Pair it with the screen's own guard against double submits.
-struct PaeoniaPrimaryButtonStyle: ButtonStyle {
+package struct PaeoniaPrimaryButtonStyle: ButtonStyle {
     private let isLoading: Bool
     private let isComplete: Bool
 
-    init(isLoading: Bool = false, isComplete: Bool = false) {
+    package init(isLoading: Bool = false, isComplete: Bool = false) {
         self.isLoading = isLoading
         self.isComplete = isComplete
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         PaeoniaFilledButton(
             configuration: configuration, role: .primary, isLoading: isLoading, isComplete: isComplete
         )
@@ -44,14 +49,14 @@ struct PaeoniaPrimaryButtonStyle: ButtonStyle {
 }
 
 /// Same loading behavior as `PaeoniaPrimaryButtonStyle`.
-struct PaeoniaSecondaryButtonStyle: ButtonStyle {
+package struct PaeoniaSecondaryButtonStyle: ButtonStyle {
     private let isLoading: Bool
 
-    init(isLoading: Bool = false) {
+    package init(isLoading: Bool = false) {
         self.isLoading = isLoading
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         PaeoniaFilledButton(configuration: configuration, role: .secondary, isLoading: isLoading, isComplete: false)
     }
 }
@@ -59,10 +64,14 @@ struct PaeoniaSecondaryButtonStyle: ButtonStyle {
 /// The primary look while `isProminent`, otherwise the secondary one. For a button that
 /// changes between the two in place: it stays one view, so its colors animate instead of
 /// one button fading into another.
-struct PaeoniaProminenceButtonStyle: ButtonStyle {
-    let isProminent: Bool
+package struct PaeoniaProminenceButtonStyle: ButtonStyle {
+    package let isProminent: Bool
 
-    func makeBody(configuration: Configuration) -> some View {
+    package init(isProminent: Bool) {
+        self.isProminent = isProminent
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
         PaeoniaFilledButton(
             configuration: configuration, role: isProminent ? .primary : .secondary, isLoading: false, isComplete: false
         )
@@ -139,18 +148,18 @@ private struct PaeoniaFilledButton: View {
     }
 }
 
-struct PaeoniaQuietButtonStyle: ButtonStyle {
+package struct PaeoniaQuietButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     private let isLoading: Bool
 
     /// Same loading behavior as `PaeoniaPrimaryButtonStyle`.
-    init(isLoading: Bool = false) {
+    package init(isLoading: Bool = false) {
         self.isLoading = isLoading
     }
 
     private var showsEnabled: Bool { isEnabled || isLoading }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(PaeoniaTypography.button)
             .multilineTextAlignment(.center)
@@ -175,18 +184,24 @@ struct PaeoniaQuietButtonStyle: ButtonStyle {
 }
 
 /// A compact circular action, with a 36-point face inside a 44-point tap target.
-struct PaeoniaCircularButtonStyle: ButtonStyle {
+package struct PaeoniaCircularButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    var isProminent = true
-    var tint: Color = .paeoniaAccentPrimary
-    var isLoading = false
+    package var isProminent = true
+    package var tint: Color = .paeoniaAccentPrimary
+    package var isLoading = false
+
+    package init(isProminent: Bool = true, tint: Color = .paeoniaAccentPrimary, isLoading: Bool = false) {
+        self.isProminent = isProminent
+        self.tint = tint
+        self.isLoading = isLoading
+    }
 
     private var showsEnabled: Bool { isEnabled || isLoading }
     private var labelColor: Color {
         showsEnabled ? (isProminent ? .paeoniaTextInverse : tint) : .paeoniaTextTertiary
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .bold))
             .foregroundStyle(labelColor)
@@ -207,12 +222,17 @@ struct PaeoniaCircularButtonStyle: ButtonStyle {
 /// control. The glass reacts to touch the way the system `.glass` style does, but keeps a
 /// fixed `face` size inside a tap target of at least 44 points, which `.glass` sizes from its
 /// label instead.
-struct PaeoniaGlassCircleButtonStyle: ButtonStyle {
+package struct PaeoniaGlassCircleButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    var face: CGFloat = 32
-    var glass: Glass = .regular
+    package var face: CGFloat = 32
+    package var glass: Glass = .regular
 
-    func makeBody(configuration: Configuration) -> some View {
+    package init(face: CGFloat = 32, glass: Glass = .regular) {
+        self.face = face
+        self.glass = glass
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
         let target = max(face, PaeoniaSpacing.compactButtonHeight)
         return configuration.label
             .foregroundStyle(.paeoniaTextPrimary)
@@ -229,10 +249,14 @@ struct PaeoniaGlassCircleButtonStyle: ButtonStyle {
 /// to its title. The system `.glass` style pads for a full-size control and sets a `Label`'s icon
 /// apart from its title, which left a wide gap in a pill this small. The tap target reaches 44
 /// points into the space above and below the capsule.
-struct PaeoniaGlassPillButtonStyle: ButtonStyle {
+package struct PaeoniaGlassPillButtonStyle: ButtonStyle {
+
+    package init() {
+    }
+
     @Environment(\.isEnabled) private var isEnabled
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(PillLabelStyle())
             .font(PaeoniaTypography.caption.weight(.semibold))
@@ -256,10 +280,14 @@ struct PaeoniaGlassPillButtonStyle: ButtonStyle {
     }
 }
 
-struct PaeoniaDestructiveButtonStyle: ButtonStyle {
-    var isLoading = false
+package struct PaeoniaDestructiveButtonStyle: ButtonStyle {
+    package var isLoading = false
 
-    func makeBody(configuration: Configuration) -> some View {
+    package init(isLoading: Bool = false) {
+        self.isLoading = isLoading
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
         PaeoniaFilledButton(
             configuration: configuration, role: .destructive, isLoading: isLoading, isComplete: false
         )
@@ -270,7 +298,7 @@ extension EnvironmentValues {
     /// The room on each side of a toolbar icon's symbol (`paeoniaToolbarIconFrame`). A navigation
     /// bar spaces its items itself, so it stays 0 there. A pill of glass that a screen draws itself
     /// sets it, so each icon gets a full tap target and the same room from the pill's edge.
-    @Entry var toolbarIconRoom: CGFloat = 0
+    @Entry package var toolbarIconRoom: CGFloat = 0
 }
 
 extension View {
@@ -278,13 +306,13 @@ extension View {
     /// symbol the button switches between, so the frame keeps its size when the symbol changes, and
     /// a narrow phone gets the same room beside it as wide chat bubbles. Set the font outside this,
     /// so the measuring symbol gets it.
-    func paeoniaToolbarIconFrame(widestSymbol: String) -> some View {
+    package func paeoniaToolbarIconFrame(widestSymbol: String) -> some View {
         paeoniaToolbarIconFrame(widestSymbol: widestSymbol) { EmptyView() }
     }
 
     /// The same, with `badge` centred on the symbol's top trailing corner, so a dot sits on the
     /// icon and not out at the edge of the tap target.
-    func paeoniaToolbarIconFrame(widestSymbol: String, @ViewBuilder badge: () -> some View) -> some View {
+    package func paeoniaToolbarIconFrame(widestSymbol: String, @ViewBuilder badge: () -> some View) -> some View {
         modifier(PaeoniaToolbarIconFrame(widestSymbol: widestSymbol, badge: badge()))
     }
 }
@@ -313,7 +341,7 @@ private struct PaeoniaToolbarIconFrame<Badge: View>: ViewModifier {
 extension PasteButton {
     /// Paste keeps the system's white lettering. Give it a darker fill without
     /// putting anything in front of the native paste control.
-    func paeoniaPasteStyle() -> some View {
+    package func paeoniaPasteStyle() -> some View {
         labelStyle(.titleAndIcon)
             .buttonBorderShape(.capsule)
             .tint(.paeoniaSurfaceHighlight)

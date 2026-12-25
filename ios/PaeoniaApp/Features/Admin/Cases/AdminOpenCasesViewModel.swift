@@ -4,25 +4,25 @@ import Observation
 /// The reports, correction requests and problem reports that wait for an admin.
 @Observable
 final class AdminOpenCasesViewModel {
-    private(set) var reports = [AdminOpenReport]()
+    package private(set) var reports = [AdminOpenReport]()
     private(set) var correctionRequests = [AdminCorrectionRequest]()
-    private(set) var problemReports = [AdminProblemReport]()
+    package private(set) var problemReports = [AdminProblemReport]()
     /// True once a read succeeded.
-    private(set) var hasLoaded = false
-    private(set) var loadFailure: PaeoniaFailure?
-    private(set) var notice: AdminNotice?
+    package private(set) var hasLoaded = false
+    package private(set) var loadFailure: PaeoniaFailure?
+    package private(set) var notice: AdminNotice?
     /// The cases a close call is running for, so a second tap does nothing.
     private var closing = Set<UUID>()
 
     private let gateway: any AdminGateway
 
-    init(gateway: any AdminGateway) {
+    package init(gateway: any AdminGateway) {
         self.gateway = gateway
     }
 
-    var isEmpty: Bool { reports.isEmpty && correctionRequests.isEmpty && problemReports.isEmpty }
+    package var isEmpty: Bool { reports.isEmpty && correctionRequests.isEmpty && problemReports.isEmpty }
 
-    func load() async {
+    package func load() async {
         do {
             async let openReports = gateway.loadOpenReports()
             async let openRequests = gateway.loadOpenCorrectionRequests()
@@ -65,7 +65,7 @@ final class AdminOpenCasesViewModel {
         return true
     }
 
-    func dismissNotice() {
+    package func dismissNotice() {
         notice = nil
     }
 }

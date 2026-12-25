@@ -12,11 +12,11 @@ final class AdminUsersViewModel {
 
     let bannedOnly: Bool
     var searchText = ""
-    private(set) var users = [AdminUserSummary]()
+    package private(set) var users = [AdminUserSummary]()
     /// True once a read succeeded.
-    private(set) var hasLoaded = false
-    private(set) var loadFailure: PaeoniaFailure?
-    private(set) var notice: AdminNotice?
+    package private(set) var hasLoaded = false
+    package private(set) var loadFailure: PaeoniaFailure?
+    package private(set) var notice: AdminNotice?
 
     private let gateway: any AdminGateway
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -24,7 +24,7 @@ final class AdminUsersViewModel {
     /// without waiting out the debounce.
     private var loadedQuery: String?
 
-    init(
+    package init(
         bannedOnly: Bool,
         gateway: any AdminGateway,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -41,7 +41,7 @@ final class AdminUsersViewModel {
 
     /// Loads for the current text. Waits out the debounce first when the text
     /// changed since the last load, and drops its result when cancelled.
-    func search() async {
+    package func search() async {
         guard !isSearchTooShort else {
             return
         }
@@ -60,11 +60,11 @@ final class AdminUsersViewModel {
     }
 
     /// Pull to refresh, and after a ban or unban changed a row.
-    func refresh() async {
+    package func refresh() async {
         await load(query: isSearchTooShort ? loadedQuery : currentQuery)
     }
 
-    func dismissNotice() {
+    package func dismissNotice() {
         notice = nil
     }
 

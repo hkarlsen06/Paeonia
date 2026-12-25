@@ -7,23 +7,23 @@ final class AdminUserDetailViewModel {
     /// code points, after trimming.
     static let reasonLengthLimit = 500
 
-    let userID: UUID
-    private(set) var user: AdminUserDetail?
+    package let userID: UUID
+    package private(set) var user: AdminUserDetail?
     /// The admin log entries about this user, newest first.
-    private(set) var history = [AdminAuditEntry]()
+    package private(set) var history = [AdminAuditEntry]()
     /// True once the account read succeeded.
-    private(set) var hasLoaded = false
-    private(set) var loadFailure: PaeoniaFailure?
+    package private(set) var hasLoaded = false
+    package private(set) var loadFailure: PaeoniaFailure?
     private(set) var historyFailure: PaeoniaFailure?
     private(set) var hasLoadedHistory = false
-    private(set) var isWorking = false
-    private(set) var notice: AdminNotice?
+    package private(set) var isWorking = false
+    package private(set) var notice: AdminNotice?
 
     private let gateway: any AdminGateway
     /// Runs after a ban or unban, so the list behind this screen shows the change.
     private let onChanged: @MainActor () async -> Void
 
-    init(
+    package init(
         userID: UUID,
         gateway: any AdminGateway,
         onChanged: @escaping @MainActor () async -> Void = {}
@@ -39,7 +39,7 @@ final class AdminUserDetailViewModel {
         return (1...reasonLengthLimit).contains(count)
     }
 
-    func load() async {
+    package func load() async {
         do {
             let loadedUser = try await gateway.loadUser(id: userID)
             guard !Task.isCancelled else { return }
@@ -59,7 +59,7 @@ final class AdminUserDetailViewModel {
         await loadHistory()
     }
 
-    func loadHistory() async {
+    package func loadHistory() async {
         do {
             let entries = try await gateway.loadAuditLog(targetUserID: userID)
             guard !Task.isCancelled else { return }
@@ -118,7 +118,7 @@ final class AdminUserDetailViewModel {
         return true
     }
 
-    func dismissNotice() {
+    package func dismissNotice() {
         notice = nil
     }
 

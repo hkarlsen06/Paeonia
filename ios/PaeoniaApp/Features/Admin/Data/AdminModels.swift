@@ -1,15 +1,15 @@
 import Foundation
 
 /// One row of the admin user list (`admin:search_users`).
-nonisolated struct AdminUserSummary: Decodable, Equatable, Identifiable, Sendable {
-    let userID: UUID
-    let displayName: String?
-    let authProvider: AuthProvider
-    let isAdmin: Bool
+package nonisolated struct AdminUserSummary: Decodable, Equatable, Identifiable, Sendable {
+    package let userID: UUID
+    package let displayName: String?
+    package let authProvider: AuthProvider
+    package let isAdmin: Bool
     let bannedAt: Date?
 
-    var id: UUID { userID }
-    var isBanned: Bool { bannedAt != nil }
+    package var id: UUID { userID }
+    package var isBanned: Bool { bannedAt != nil }
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -21,28 +21,28 @@ nonisolated struct AdminUserSummary: Decodable, Equatable, Identifiable, Sendabl
 }
 
 /// One user for the admin detail screen (`admin:get_user`). Account facts only.
-nonisolated struct AdminUserDetail: Decodable, Equatable, Identifiable, Sendable {
-    let userID: UUID
-    let displayName: String?
-    let authProvider: AuthProvider
-    let createdAt: Date
-    let isAdmin: Bool
+package nonisolated struct AdminUserDetail: Decodable, Equatable, Identifiable, Sendable {
+    package let userID: UUID
+    package let displayName: String?
+    package let authProvider: AuthProvider
+    package let createdAt: Date
+    package let isAdmin: Bool
     let bannedAt: Date?
     let isSelf: Bool
     let banReason: String?
     let bannedByDisplayName: String?
-    let onboardingCompletedAt: Date?
-    let timeZoneID: String?
-    let isEntitled: Bool
+    package let onboardingCompletedAt: Date?
+    package let timeZoneID: String?
+    package let isEntitled: Bool
     /// A date (`yyyy-MM-dd`) or an ISO timestamp, depending on how the couple started.
     let pairedSince: String?
-    let partnerUserID: UUID?
-    let partnerDisplayName: String?
+    package let partnerUserID: UUID?
+    package let partnerDisplayName: String?
     let reportsAgainstCount: Int
     let reportsByCount: Int
 
-    var id: UUID { userID }
-    var isBanned: Bool { bannedAt != nil }
+    package var id: UUID { userID }
+    package var isBanned: Bool { bannedAt != nil }
 
     /// The server refuses to ban yourself or an admin, so the screen offers no ban
     /// for them. Someone who is already banned is not banned again.
@@ -83,8 +83,8 @@ nonisolated struct AdminUserDetail: Decodable, Equatable, Identifiable, Sendable
 
 /// One admin action (`admin:get_audit_log`). Either an admin or a command-line
 /// operator did it.
-nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable {
-    enum Action: String, Decodable, Equatable, Sendable {
+package nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable {
+    package enum Action: String, Decodable, Equatable, Sendable {
         case userBanned = "user_banned"
         case userUnbanned = "user_unbanned"
         /// The target is the person who sent the report or the request.
@@ -95,20 +95,20 @@ nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable
         /// An action this app version does not know.
         case other
 
-        init(from decoder: any Decoder) throws {
+        package init(from decoder: any Decoder) throws {
             let raw = try decoder.singleValueContainer().decode(String.self)
             self = Self(rawValue: raw) ?? .other
         }
     }
 
-    let id: UUID
-    let action: Action
+    package let id: UUID
+    package let action: Action
     let adminDisplayName: String?
     let operatorIdentifier: String?
     let targetUserID: UUID
     let targetDisplayName: String?
-    let reason: String?
-    let createdAt: Date
+    package let reason: String?
+    package let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -123,7 +123,7 @@ nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable
 }
 
 nonisolated struct AdminStatus: Decodable, Equatable, Sendable {
-    let isAdmin: Bool
+    package let isAdmin: Bool
 
     enum CodingKeys: String, CodingKey {
         case isAdmin = "is_admin"
@@ -132,18 +132,38 @@ nonisolated struct AdminStatus: Decodable, Equatable, Sendable {
 
 /// One report nobody has acted on yet (`admin:list_open_reports`): who reported whom, why and
 /// when, with the note the reporter wrote to Paeonia. Never what was reported.
-nonisolated struct AdminOpenReport: Decodable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let reasonCode: String
-    let note: String?
-    let reporterUserID: UUID
-    let reporterDisplayName: String?
-    let reportedUserID: UUID
-    let reportedDisplayName: String?
-    let createdAt: Date
+package nonisolated struct AdminOpenReport: Decodable, Equatable, Identifiable, Sendable {
+    package let id: UUID
+    package let reasonCode: String
+    package let note: String?
+    package let reporterUserID: UUID
+    package let reporterDisplayName: String?
+    package let reportedUserID: UUID
+    package let reportedDisplayName: String?
+    package let createdAt: Date
+
+    package init(
+        id: UUID,
+        reasonCode: String,
+        note: String?,
+        reporterUserID: UUID,
+        reporterDisplayName: String?,
+        reportedUserID: UUID,
+        reportedDisplayName: String?,
+        createdAt: Date
+    ) {
+        self.id = id
+        self.reasonCode = reasonCode
+        self.note = note
+        self.reporterUserID = reporterUserID
+        self.reporterDisplayName = reporterDisplayName
+        self.reportedUserID = reportedUserID
+        self.reportedDisplayName = reportedDisplayName
+        self.createdAt = createdAt
+    }
 
     /// Nil for a reason this app version does not know.
-    var reason: PrivacyReportReason? { PrivacyReportReason(rawValue: reasonCode) }
+    package var reason: PrivacyReportReason? { PrivacyReportReason(rawValue: reasonCode) }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -158,11 +178,11 @@ nonisolated struct AdminOpenReport: Decodable, Equatable, Identifiable, Sendable
 }
 
 /// An open report or correction request, named by its ID, for the call that closes it.
-nonisolated enum AdminOpenCase: Equatable, Identifiable, Sendable {
+package nonisolated enum AdminOpenCase: Equatable, Identifiable, Sendable {
     case report(UUID)
     case correctionRequest(UUID)
 
-    var id: UUID {
+    package var id: UUID {
         switch self {
         case let .report(id), let .correctionRequest(id): id
         }
@@ -171,12 +191,20 @@ nonisolated enum AdminOpenCase: Equatable, Identifiable, Sendable {
 
 /// One open request to have something corrected (`admin:list_open_correction_requests`), with
 /// what the person wrote.
-nonisolated struct AdminCorrectionRequest: Decodable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let userID: UUID
-    let userDisplayName: String?
-    let requesterNote: String?
-    let requestedAt: Date
+package nonisolated struct AdminCorrectionRequest: Decodable, Equatable, Identifiable, Sendable {
+    package let id: UUID
+    package let userID: UUID
+    package let userDisplayName: String?
+    package let requesterNote: String?
+    package let requestedAt: Date
+
+    package init(id: UUID, userID: UUID, userDisplayName: String?, requesterNote: String?, requestedAt: Date) {
+        self.id = id
+        self.userID = userID
+        self.userDisplayName = userDisplayName
+        self.requesterNote = requesterNote
+        self.requestedAt = requestedAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -189,17 +217,39 @@ nonisolated struct AdminCorrectionRequest: Decodable, Equatable, Identifiable, S
 
 /// One problem report that waits for the developer (`admin:list_open_problem_reports`): what the
 /// person wrote, what the app added about their phone, and any reply so far.
-nonisolated struct AdminProblemReport: Decodable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let status: ProblemReportStatus
-    let message: String
+package nonisolated struct AdminProblemReport: Decodable, Equatable, Identifiable, Sendable {
+    package let id: UUID
+    package let status: ProblemReportStatus
+    package let message: String
     /// The facts the app added, by their server key, such as `app_version`.
-    let diagnostics: [String: AdminDiagnosticValue]
-    let reply: String?
-    let userID: UUID
-    let userDisplayName: String?
-    let screenshotCount: Int
-    let createdAt: Date
+    package let diagnostics: [String: AdminDiagnosticValue]
+    package let reply: String?
+    package let userID: UUID
+    package let userDisplayName: String?
+    package let screenshotCount: Int
+    package let createdAt: Date
+
+    package init(
+        id: UUID,
+        status: ProblemReportStatus,
+        message: String,
+        diagnostics: [String: AdminDiagnosticValue],
+        reply: String?,
+        userID: UUID,
+        userDisplayName: String?,
+        screenshotCount: Int,
+        createdAt: Date
+    ) {
+        self.id = id
+        self.status = status
+        self.message = message
+        self.diagnostics = diagnostics
+        self.reply = reply
+        self.userID = userID
+        self.userDisplayName = userDisplayName
+        self.screenshotCount = screenshotCount
+        self.createdAt = createdAt
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -215,11 +265,11 @@ nonisolated struct AdminProblemReport: Decodable, Equatable, Identifiable, Senda
 }
 
 /// One diagnostics value: text, or a yes or no.
-nonisolated enum AdminDiagnosticValue: Decodable, Equatable, Sendable, CustomStringConvertible {
+package nonisolated enum AdminDiagnosticValue: Decodable, Equatable, Sendable, CustomStringConvertible {
     case text(String)
     case flag(Bool)
 
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let flag = try? container.decode(Bool.self) {
             self = .flag(flag)
@@ -228,7 +278,7 @@ nonisolated enum AdminDiagnosticValue: Decodable, Equatable, Sendable, CustomStr
         }
     }
 
-    var description: String {
+    package var description: String {
         switch self {
         case let .text(text): text
         case let .flag(flag): flag ? "yes" : "no"
@@ -238,13 +288,13 @@ nonisolated enum AdminDiagnosticValue: Decodable, Equatable, Sendable, CustomStr
 
 /// A link to one of a problem report's screenshots (`admin:get_problem_report_screenshots`),
 /// valid for 15 minutes.
-nonisolated struct AdminProblemReportScreenshot: Decodable, Equatable, Identifiable, Sendable {
-    let mediaAssetID: UUID
-    let signedURL: URL
-    let width: Int?
-    let height: Int?
+package nonisolated struct AdminProblemReportScreenshot: Decodable, Equatable, Identifiable, Sendable {
+    package let mediaAssetID: UUID
+    package let signedURL: URL
+    package let width: Int?
+    package let height: Int?
 
-    var id: UUID { mediaAssetID }
+    package var id: UUID { mediaAssetID }
 
     enum CodingKeys: String, CodingKey {
         case mediaAssetID = "media_asset_id"

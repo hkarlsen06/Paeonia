@@ -2,19 +2,19 @@ import Observation
 
 @Observable
 final class AdminAuditLogViewModel {
-    private(set) var entries = [AdminAuditEntry]()
+    package private(set) var entries = [AdminAuditEntry]()
     /// True once a read succeeded.
-    private(set) var hasLoaded = false
-    private(set) var loadFailure: PaeoniaFailure?
-    private(set) var notice: AdminNotice?
+    package private(set) var hasLoaded = false
+    package private(set) var loadFailure: PaeoniaFailure?
+    package private(set) var notice: AdminNotice?
 
     private let gateway: any AdminGateway
 
-    init(gateway: any AdminGateway) {
+    package init(gateway: any AdminGateway) {
         self.gateway = gateway
     }
 
-    func load() async {
+    package func load() async {
         do {
             let result = try await gateway.loadAuditLog(targetUserID: nil)
             guard !Task.isCancelled else {
@@ -32,7 +32,7 @@ final class AdminAuditLogViewModel {
         }
     }
 
-    func dismissNotice() {
+    package func dismissNotice() {
         notice = nil
     }
 }

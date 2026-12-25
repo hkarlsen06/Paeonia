@@ -3,7 +3,7 @@ import Foundation
 /// The admin backend functions (`backend/convex/admin.ts`). The server checks admin
 /// access on every call except `loadIsAdmin`, which only decides whether the app
 /// shows the Admin row.
-nonisolated protocol AdminGateway: Sendable {
+package nonisolated protocol AdminGateway: Sendable {
     func loadIsAdmin() async throws -> Bool
     /// Up to 50 users. A nil or empty `query` lists the newest users, and a full
     /// user ID finds that user. `bannedOnly` lists banned users and ignores `query`.
@@ -31,50 +31,50 @@ nonisolated protocol AdminGateway: Sendable {
 nonisolated struct LiveAdminGateway: AdminGateway {
     private let client: PaeoniaConvexClient
 
-    init(client: PaeoniaConvexClient) {
+    package init(client: PaeoniaConvexClient) {
         self.client = client
     }
 
-    func loadIsAdmin() async throws -> Bool {
+    package func loadIsAdmin() async throws -> Bool {
         let status: AdminStatus = try await client.query("admin:get_admin_status")
         return status.isAdmin
     }
 
-    func searchUsers(query: String?, bannedOnly: Bool) async throws -> [AdminUserSummary] {
+    package func searchUsers(query: String?, bannedOnly: Bool) async throws -> [AdminUserSummary] {
         try await client.query(
             "admin:search_users",
             args: SearchUsersRequest(query: query, bannedOnly: bannedOnly)
         )
     }
 
-    func loadUser(id: UUID) async throws -> AdminUserDetail? {
+    package func loadUser(id: UUID) async throws -> AdminUserDetail? {
         try await client.query("admin:get_user", args: UserRequest(userID: id))
     }
 
-    func banUser(id: UUID, reason: String) async throws {
+    package func banUser(id: UUID, reason: String) async throws {
         try await client.mutation("admin:ban_user", args: BanUserRequest(userID: id, reason: reason))
     }
 
-    func unbanUser(id: UUID) async throws {
+    package func unbanUser(id: UUID) async throws {
         try await client.mutation("admin:unban_user", args: UserRequest(userID: id))
     }
 
-    func loadAuditLog(targetUserID: UUID?) async throws -> [AdminAuditEntry] {
+    package func loadAuditLog(targetUserID: UUID?) async throws -> [AdminAuditEntry] {
         try await client.query(
             "admin:get_audit_log",
             args: AuditLogRequest(targetUserID: targetUserID)
         )
     }
 
-    func loadOpenReports() async throws -> [AdminOpenReport] {
+    package func loadOpenReports() async throws -> [AdminOpenReport] {
         try await client.query("admin:list_open_reports")
     }
 
-    func loadOpenCorrectionRequests() async throws -> [AdminCorrectionRequest] {
+    package func loadOpenCorrectionRequests() async throws -> [AdminCorrectionRequest] {
         try await client.query("admin:list_open_correction_requests")
     }
 
-    func close(_ openCase: AdminOpenCase) async throws {
+    package func close(_ openCase: AdminOpenCase) async throws {
         switch openCase {
         case let .report(id):
             try await client.mutation("admin:close_report", args: CloseReportRequest(reportID: id))
@@ -88,18 +88,18 @@ nonisolated struct LiveAdminGateway: AdminGateway {
 }
 
 extension LiveAdminGateway {
-    func loadOpenProblemReports() async throws -> [AdminProblemReport] {
+    package func loadOpenProblemReports() async throws -> [AdminProblemReport] {
         try await client.query("admin:list_open_problem_reports")
     }
 
-    func loadProblemReportScreenshots(reportID: UUID) async throws -> [AdminProblemReportScreenshot] {
+    package func loadProblemReportScreenshots(reportID: UUID) async throws -> [AdminProblemReportScreenshot] {
         try await client.mutation(
             "admin:get_problem_report_screenshots",
             args: ProblemReportRequest(reportID: reportID)
         )
     }
 
-    func updateProblemReport(id: UUID, status: ProblemReportStatus?, reply: String?) async throws {
+    package func updateProblemReport(id: UUID, status: ProblemReportStatus?, reply: String?) async throws {
         try await client.mutation(
             "admin:update_problem_report",
             args: UpdateProblemReportRequest(reportID: id, status: status, reply: reply)
@@ -107,8 +107,8 @@ extension LiveAdminGateway {
     }
 }
 
-nonisolated enum AdminGatewayFactory {
-    static func makeDefault() -> (any AdminGateway)? {
+package nonisolated enum AdminGatewayFactory {
+    package static func makeDefault() -> (any AdminGateway)? {
         guard let client = try? PaeoniaConvexClientProvider.shared.client() else {
             return nil
         }

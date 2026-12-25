@@ -2,10 +2,14 @@ import SwiftUI
 
 /// The admin area, pushed from the You tab. Nothing else links here, and the server
 /// checks admin access again on every call.
-struct AdminHubView: View {
-    let gateway: any AdminGateway
+package struct AdminHubView: View {
+    package let gateway: any AdminGateway
 
-    var body: some View {
+    package init(gateway: any AdminGateway) {
+        self.gateway = gateway
+    }
+
+    package var body: some View {
         List {
             Group {
                 casesSection
@@ -82,17 +86,17 @@ struct AdminHubView: View {
 /// The lists share the same first load, retry and empty states. Keep ordinary
 /// pull-to-refresh gestures on the list, adding a scroll only for oversized copy.
 struct AdminListOverlay: View {
-    let hasLoaded: Bool
-    let failure: PaeoniaFailure?
-    let isEmpty: Bool
-    let title: LocalizedStringResource
-    let message: LocalizedStringResource
-    let systemImage: String
-    let retry: () async -> Void
+    package let hasLoaded: Bool
+    package let failure: PaeoniaFailure?
+    package let isEmpty: Bool
+    package let title: LocalizedStringResource
+    package let message: LocalizedStringResource
+    package let systemImage: String
+    package let retry: () async -> Void
 
     @State private var isRetrying = false
 
-    var body: some View {
+    package var body: some View {
         if !hasLoaded, let failure {
             notice {
                 PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {

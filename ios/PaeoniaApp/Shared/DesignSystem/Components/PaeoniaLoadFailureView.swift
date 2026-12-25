@@ -4,14 +4,14 @@ import SwiftUI
 /// offline title and line. Otherwise it says something went wrong and doesn't
 /// blame the connection, because the connection may be fine. That case also links
 /// to support, since trying again later may not help.
-struct PaeoniaLoadFailureView<Action: View>: View {
+package struct PaeoniaLoadFailureView<Action: View>: View {
     private let failure: PaeoniaFailure
     private let offlineTitle: LocalizedStringResource
     private let offlineMessage: LocalizedStringResource
     private let failedMessage: LocalizedStringResource
     private let action: Action
 
-    init(
+    package init(
         failure: PaeoniaFailure,
         offlineTitle: LocalizedStringResource = .commonOfflineTitle,
         offlineMessage: LocalizedStringResource,
@@ -25,7 +25,7 @@ struct PaeoniaLoadFailureView<Action: View>: View {
         self.action = action()
     }
 
-    var body: some View {
+    package var body: some View {
         switch failure {
         case .offline:
             PaeoniaEmptyStateView(title: offlineTitle, message: offlineMessage, systemImage: "wifi.slash") {

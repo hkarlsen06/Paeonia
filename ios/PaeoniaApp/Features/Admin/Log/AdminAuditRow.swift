@@ -2,9 +2,9 @@ import SwiftUI
 
 /// One admin action: what happened to whom, who did it, why, and when.
 struct AdminAuditRow: View {
-    let entry: AdminAuditEntry
+    package let entry: AdminAuditEntry
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             title
                 .font(PaeoniaTypography.bodyEmphasis)

@@ -3,9 +3,9 @@ import UIKit
 
 /// The keyboard bar and background taps both resign the current responder, so the
 /// focused field also clears its focus ring.
-enum PaeoniaKeyboard {
+package enum PaeoniaKeyboard {
     /// Resigns whatever is currently first responder, putting the keyboard away.
-    static func dismiss() {
+    package static func dismiss() {
         UIApplication.shared.sendAction(
             #selector(UIResponder.resignFirstResponder),
             to: nil,
@@ -22,7 +22,7 @@ extension View {
     /// keyboard through its own affordances. Interactive subviews keep their own taps,
     /// except button rows in a `Form` or `List`: the gesture swallows those, so don't
     /// put it on one. Use `keyboardDoneBar` and `scrollDismissesKeyboard` there.
-    func dismissesKeyboardOnBackgroundTap() -> some View {
+    package func dismissesKeyboardOnBackgroundTap() -> some View {
         contentShape(Rectangle())
             .onTapGesture {
                 PaeoniaKeyboard.dismiss()
@@ -31,7 +31,7 @@ extension View {
 
     /// Reserve space for dismissal while a field is focused. A floating keyboard toolbar
     /// can cover the last calendar row or the control directly below the field.
-    func keyboardDoneBar(
+    package func keyboardDoneBar(
         isFocused: Bool, surface: Color = .paeoniaBackgroundPrimary, onDone: (() -> Void)? = nil
     ) -> some View {
         modifier(PaeoniaKeyboardBar(isFocused: isFocused, surface: surface, onDone: onDone))
@@ -99,7 +99,7 @@ extension View {
     /// Puts the keyboard away as soon as a screen is pushed onto `path`. Otherwise
     /// UIKit refocuses the covered screen's field during the pop, and a bar in a
     /// `safeAreaInset` stays under the keyboard it brings back.
-    func dismissesKeyboardOnPush<Element>(_ path: [Element]) -> some View {
+    package func dismissesKeyboardOnPush<Element>(_ path: [Element]) -> some View {
         onChange(of: path.count) { oldCount, newCount in
             if newCount > oldCount { PaeoniaKeyboard.dismiss() }
         }
@@ -117,7 +117,7 @@ extension View {
     ///
     /// The bar's top is where the banner sits. A bar that holds room it doesn't always
     /// fill passes `marksBannerEdge: false` and marks its real content instead.
-    func paeoniaBottomBar<Bar: View>(
+    package func paeoniaBottomBar<Bar: View>(
         spacing: CGFloat? = nil,
         marksBannerEdge: Bool = true,
         @ViewBuilder bar: () -> Bar
@@ -129,7 +129,7 @@ extension View {
 extension EnvironmentValues {
     /// The keyboard on screen belongs to something shown over this view, such as the chat
     /// panel over a game. The view keeps its layout as if no keyboard were up.
-    @Entry var keyboardBelongsElsewhere = false
+    @Entry package var keyboardBelongsElsewhere = false
 }
 
 private struct PaeoniaBottomBarModifier<Bar: View>: ViewModifier {
@@ -157,7 +157,7 @@ extension View {
     /// iPad's floating keyboard, or the short shortcut bar shown with a hardware
     /// keyboard, counts as not docked. It fires as the keyboard starts to move, in the
     /// same pass that makes room for it, so layout changed here moves with the keyboard.
-    func onDockedKeyboardChange(_ action: @escaping (Bool) -> Void) -> some View {
+    package func onDockedKeyboardChange(_ action: @escaping (Bool) -> Void) -> some View {
         onReceive(
             NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
         ) { notification in
