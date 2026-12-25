@@ -61,8 +61,4 @@ nonisolated enum SecretGameProtection: RowReading {
         guard data.count <= bytes else { throw ContentProtectionError.malformed }
         return data + Data(repeating: 32, count: bytes - data.count)
     }
-
-    static func hex(_ bytes: some Sequence<UInt8>) -> String {
-        bytes.map { String(format: "%02x", $0) }.joined()
-    }
 }

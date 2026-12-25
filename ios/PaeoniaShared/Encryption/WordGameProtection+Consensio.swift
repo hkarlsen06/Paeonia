@@ -30,8 +30,7 @@ nonisolated extension WordGameProtection {
             topic["language"] = language
         }
         let json = try JSONSerialization.data(withJSONObject: topic, options: [.sortedKeys, .withoutEscapingSlashes])
-        guard json.count <= sealedTopicBytes else { throw ContentProtectionError.malformed }
-        let padded = json + Data(repeating: 0x20, count: sealedTopicBytes - json.count)
+        let padded = try SecretGameProtection.padded(json, bytes: sealedTopicBytes)
         for field in plainPlacementFields {
             args.removeValue(forKey: field)
         }

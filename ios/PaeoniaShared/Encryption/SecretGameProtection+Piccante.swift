@@ -23,9 +23,9 @@ nonisolated extension SecretGameProtection {
         func value(tile: Int, chili: Bool, salt: Data) -> String {
             let text = [
                 "piccante_tile", game.encryptionID, String(number), hider.encryptionID, String(tile),
-                chili ? "1" : "0", hex(salt)
+                chili ? "1" : "0", salt.paeoniaHexString
             ].joined(separator: ":")
-            return hex(SHA256.hash(data: Data(text.utf8)))
+            return SHA256.hash(data: Data(text.utf8)).paeoniaHexString
         }
     }
 
@@ -220,7 +220,7 @@ nonisolated private struct PiccanteReader {
         _ = try Self.author(pending["user_id"], me, partner)
         let openings = try [me, partner].map { user -> Row in
             guard let found = released[user]?[tile] else { throw ContentProtectionError.malformed }
-            return ["user_id": user.encryptionID, "chili": found.chili, "salt": Protection.hex(found.salt)]
+            return ["user_id": user.encryptionID, "chili": found.chili, "salt": found.salt.paeoniaHexString]
         }
         return ["tile": tile, "openings": openings]
     }
@@ -269,7 +269,7 @@ nonisolated private struct PiccanteReader {
         guard data.count == Protection.noteBytes, let text = String(data: data, encoding: .utf8) else {
             throw ContentProtectionError.malformed
         }
-        let trimmed = String(text.reversed().drop { $0 == " " }.reversed())
+        let trimmed = WordGameProtection.trimmingPadding(text)
         return trimmed.isEmpty ? NSNull() : trimmed
     }
 
