@@ -174,7 +174,7 @@ struct DailyChallengeReadCard: View {
                     promptText
                     VStack(alignment: .trailing, spacing: PaeoniaSpacing.space8) {
                         activityDateText
-                        ChatRowAccessory(isUnread: isNew, showsChevron: isAnswerable || opensPage)
+                        ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
                     }
                     .fixedSize()
                 }
@@ -194,7 +194,7 @@ struct DailyChallengeReadCard: View {
                     .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
-                ChatRowAccessory(isUnread: isNew, showsChevron: isAnswerable || opensPage)
+                ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
             }
         }
     }
@@ -246,7 +246,7 @@ struct DailyChallengeReadCard: View {
             HStack {
                 DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
                 Spacer(minLength: PaeoniaSpacing.space12)
-                ChatRowAccessory(isUnread: isNew, showsChevron: isAnswerable || opensPage)
+                ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
             }
             if let statusText {
                 statusText
@@ -263,6 +263,11 @@ struct DailyChallengeReadCard: View {
 extension DailyChallengeReadCard {
     fileprivate var visiblePreview: DailyRowPreview? {
         preview?.body.trimmedNonEmpty == nil ? nil : preview
+    }
+
+    /// The chat's icon, while the row shows the chat's newest message.
+    fileprivate var chatStatus: ThreadChatStatus? {
+        isAnswerable || sending != nil ? nil : visiblePreview?.status
     }
 
     fileprivate func previewLine(_ preview: DailyRowPreview, spoken: String) -> some View {

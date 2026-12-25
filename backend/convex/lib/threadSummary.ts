@@ -97,9 +97,16 @@ async function waitingReader(
     .query("thread_read_states")
     .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id).eq("user_id", reader.user_id))
     .unique();
-  const readThrough = read !== null && (read.last_read_message_created_at > counted.created_at ||
-    (read.last_read_message_created_at === counted.created_at && read.last_read_message_id >= counted.id));
-  return readThrough ? undefined : reader.user_id;
+  return hasReadThrough(read, counted) ? undefined : reader.user_id;
+}
+
+/** Whether a member's read mark is at the message or after it. */
+export function hasReadThrough(
+  read: Doc<"thread_read_states"> | null | undefined,
+  message: Doc<"thread_messages">,
+): boolean {
+  return !!read && (read.last_read_message_created_at > message.created_at ||
+    (read.last_read_message_created_at === message.created_at && read.last_read_message_id >= message.id));
 }
 
 /** True when a memory can have a chat in the couple: it is the couple's, not deleted, and shown. */

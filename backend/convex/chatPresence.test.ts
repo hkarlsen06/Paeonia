@@ -254,9 +254,12 @@ describe("read receipts", () => {
     });
     const readThrough = async (user: TestCouple["first"]) =>
       (await user.as.query(api.threads.get_conversation_threads, {}))[0].viewer_read_through_at;
+    const opened = async (user: TestCouple["first"]) =>
+      (await user.as.query(api.threads.get_conversation_threads, {}))[0].last_message_opened;
 
     const timestamp = await transactionClock(t);
     expect(await readThrough(couple.second)).toBeNull();
+    expect(await opened(couple.first)).toBe(false);
     tick(5);
     await couple.second.as.mutation(api.chatPresence.mark_thread_read, {
       p_thread_id: message.thread_id,
@@ -264,6 +267,8 @@ describe("read receipts", () => {
     });
     expect(await readThrough(couple.second)).toBe(timestamp("2026-10-11T12:00:00.000Z"));
     expect(await readThrough(couple.first)).toBeNull();
+    expect(await opened(couple.first)).toBe(true);
+    expect(await opened(couple.second)).toBeNull();
   });
 
   /** A chat where the first member wrote and the second read it, with a way to send and mark more. */

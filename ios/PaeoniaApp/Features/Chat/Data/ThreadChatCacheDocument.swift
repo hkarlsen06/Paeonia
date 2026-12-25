@@ -23,6 +23,14 @@ nonisolated struct ThreadChatCoreDocument: Codable, Equatable {
     /// one day only.
     var hidingTipInstanceID: String?
 
+    /// The cursor's key changed when chats got `lastMessageOpened`. A file from before then has no
+    /// cursor under this key, so the phone gets every chat once more, now with the field.
+    private enum CodingKeys: String, CodingKey {
+        case summaries
+        case summaryCursor = "openedSummaryCursor"
+        case readThroughByThreadID, seenPartnerAnswerInstanceIDs, hiddenExchangeInstanceID, hidingTipInstanceID
+    }
+
     /// Applies one page of changed chats. A page of another couple than the kept cursor's starts over.
     /// The cursor only moves forward, since the live feed reads a little before it again.
     mutating func apply(_ page: ThreadSummaryPage) {
@@ -190,7 +198,8 @@ nonisolated extension ThreadChatCoreDocument {
                 viewerReadThroughAt: summary.viewerReadThroughAt,
                 viewerReadThroughMessageID: summary.viewerReadThroughMessageID,
                 topicKey: summary.topicKey,
-                isPrivateTopic: summary.isPrivateTopic
+                isPrivateTopic: summary.isPrivateTopic,
+                lastMessageOpened: false
             )
         } else {
             summaries.append(
@@ -204,7 +213,8 @@ nonisolated extension ThreadChatCoreDocument {
                     lastMessageAt: send.createdAt,
                     lastMessageSenderUserID: send.senderUserID,
                     lastMessageBody: send.body,
-                    lastMessageMediaType: send.mediaType
+                    lastMessageMediaType: send.mediaType,
+                    lastMessageOpened: false
                 )
             )
         }

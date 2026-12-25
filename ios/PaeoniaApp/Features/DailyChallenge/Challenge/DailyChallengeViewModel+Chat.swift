@@ -62,7 +62,10 @@ extension DailyChallengeViewModel {
             let isOwn = summary.lastMessageSenderUserID == participants.currentUserID
             return DailyRowPreview(
                 isOwn: isOwn, sender: isOwn ? String(localized: .chatsCoupleChatYou) : participants.partnerName,
-                body: preview, isSealed: false
+                body: preview, isSealed: false,
+                status: participants.currentUserID.flatMap {
+                    summary.status(for: $0, isUnread: hasUnreadChat(for: question.questionID))
+                }
             )
         }
         return answerPreview

@@ -31,6 +31,9 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     /// under a newer call.
     var hasUnread = false
     var lastMessageUnreadable: Bool?
+    /// The partner has read the user's own newest message. Nil when the newest message is the
+    /// partner's, and while the server has not said, as for a message that is still sending.
+    var lastMessageOpened: Bool?
 
     /// The question the chat is about, nil for a memory's or a story's chat.
     var questionID: UUID? {
@@ -72,6 +75,17 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
         return newestCounts || hasUnread
     }
 
+    /// Where the newest message stands. Nil for a call, an ask to talk and an ask for location, which
+    /// nobody opens, for the user's own message the server has not said anything about, and while an
+    /// older message from the partner is unread under the user's own.
+    func status(for userID: UUID, isUnread: Bool) -> ThreadChatStatus? {
+        guard lastMessageID != nil, let sender = lastMessageSenderUserID,
+              lastMessageCall == nil, lastMessageTalk == nil, lastMessageLocationAsk == nil else { return nil }
+        if sender != userID { return isUnread ? .received : .read }
+        guard !isUnread, let lastMessageOpened else { return nil }
+        return lastMessageOpened ? .opened : .sent
+    }
+
     /// The furthest read position saved on this phone or received from another device.
     func latestReadCursor(onThisPhone readThrough: ThreadChatMessageCursor?) -> ThreadChatMessageCursor? {
         let serverRead = viewerReadThroughAt.flatMap { date in
@@ -79,6 +93,18 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
         }
         return [readThrough, serverRead].compactMap(\.self).max()
     }
+}
+
+/// Where a chat's newest message stands, for the icon on its card.
+nonisolated enum ThreadChatStatus: Equatable, Sendable {
+    /// The user's own, which the partner has not opened.
+    case sent
+    /// The user's own, which the partner has opened.
+    case opened
+    /// The partner's, which the user has not read.
+    case received
+    /// The partner's, which the user has read.
+    case read
 }
 
 /// One read of a thread's messages, oldest first. The newest page follows the chat live,

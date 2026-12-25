@@ -49,16 +49,22 @@ private enum DeveloperWhoWroteFixture {
         partnerUserID: partner, partnerName: "Robin", partnerPhotoAssetID: DeveloperAvatarFixture.partnerPhoto
     )
 
-    static func summary(_ subject: ThreadChatSubject, from sender: UUID, _ body: String) -> ThreadChatSummary {
+    static func summary(
+        _ subject: ThreadChatSubject, from sender: UUID, _ body: String, opened: Bool = false
+    ) -> ThreadChatSummary {
         let id = UUID()
+        let now = Date.now
+        let isRead = opened && sender == partner
         return ThreadChatSummary(
             threadID: id, coupleID: DeveloperScenarioFixture.coupleID, subject: subject,
-            createdAt: .now, updatedAt: .now, lastMessageID: id, lastMessageAt: .now,
-            lastMessageSenderUserID: sender, lastMessageBody: body
+            createdAt: now, updatedAt: now, lastMessageID: id, lastMessageAt: now,
+            lastMessageSenderUserID: sender, lastMessageBody: body,
+            viewerReadThroughAt: isRead ? now : nil, viewerReadThroughMessageID: isRead ? id : nil,
+            lastMessageOpened: sender == me ? opened : nil
         )
     }
 
-    static let coupleSummary = summary(.couple, from: me, "Jeg nynner den fortsatt")
+    static let coupleSummary = summary(.couple, from: me, "Jeg nynner den fortsatt", opened: true)
     static let memorySummary = summary(
         .memory(DeveloperMemoryGalleryFixture.memoryID), from: me,
         "Husker du at vi gikk oss bort tre ganger før vi fant kafeen?"
@@ -180,7 +186,7 @@ private struct DeveloperWhoWroteChats: View {
                 ),
                 DeveloperWhoWroteFixture.summary(
                     .question(questions[1].questionID), from: DeveloperWhoWroteFixture.partner,
-                    "Denne gangen koker jeg vannet"
+                    "Denne gangen koker jeg vannet", opened: true
                 ),
             ])
         }

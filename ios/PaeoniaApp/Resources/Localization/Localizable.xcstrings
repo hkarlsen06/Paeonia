@@ -11575,6 +11575,42 @@
         }
       }
     },
+    "chats.status.opened" : {
+      "comment" : "VoiceOver, after the person's own newest message on a chat card, once the partner has opened it. The card shows a hollow arrow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet"
+          }
+        }
+      }
+    },
+    "chats.status.sent" : {
+      "comment" : "VoiceOver, after the person's own newest message on a chat card, while the partner has not opened it. The card shows a filled arrow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not opened yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke åpnet ennå"
+          }
+        }
+      }
+    },
     "chats.waitingForYou" : {
       "comment" : "Chats section for questions the partner answered that still need your answer, including older days.",
       "extractionState" : "manual",

@@ -33,14 +33,14 @@ struct CoupleChatCard: View {
                     avatars
                     HStack(spacing: PaeoniaSpacing.space12) {
                         textContent
-                        ChatRowAccessory(isUnread: isUnread)
+                        ChatRowAccessory(isUnread: isUnread, status: status)
                     }
                 }
             } else {
                 HStack(spacing: PaeoniaSpacing.space12) {
                     avatars
                     textContent
-                    ChatRowAccessory(isUnread: isUnread)
+                    ChatRowAccessory(isUnread: isUnread, status: status)
                 }
             }
         }
@@ -75,6 +75,10 @@ struct CoupleChatCard: View {
         } else {
             Text(verbatim: previewLine)
         }
+    }
+
+    private var status: ThreadChatStatus? {
+        participants.currentUserID.flatMap { summary?.status(for: $0, isUnread: isUnread) }
     }
 
     private var isLastMessageOwn: Bool {
@@ -149,6 +153,7 @@ struct CoupleChatCard: View {
         var parts = [String(localized: .chatsCoupleChatAccessibilityLabel(participants.partnerName))]
         if isUnread { parts.append(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))) }
         parts.append(previewLine)
+        if let spoken = status?.spoken { parts.append(spoken) }
         return Text(verbatim: parts.joined(separator: ". "))
     }
 }

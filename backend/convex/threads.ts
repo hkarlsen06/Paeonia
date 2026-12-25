@@ -40,7 +40,7 @@ import { gameKind } from "./lib/validators";
 import { callOfMessage, projectThreadMessages } from "./lib/threadMessageProjection";
 import { locationAskOfMessage } from "./lib/locationAsk";
 import { talkOfMessage } from "./lib/talk";
-import { refreshThreadSummary, subjectShowsChat } from "./lib/threadSummary";
+import { hasReadThrough, refreshThreadSummary, subjectShowsChat } from "./lib/threadSummary";
 import { saveWindowHasEnded, VIEW_ONCE_SAVE_WINDOW_MS, viewOnceExpiryOf } from "./lib/viewOnce";
 import { topicOfQuestion } from "./lib/topics";
 
@@ -949,7 +949,7 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
 
     const rows = await Promise.all(
       threads.map(async (thread) => {
-        const [daily, game, memory, story, last, viewerRead] = await Promise.all([
+        const [daily, game, memory, story, last, reads] = await Promise.all([
           thread.kind === "daily_question"
             ? ctx.db.query("daily_question_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
             : Promise.resolve(null),
@@ -969,9 +969,10 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
             .first(),
           ctx.db
             .query("thread_read_states")
-            .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id).eq("user_id", userId))
-            .unique(),
+            .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id))
+            .collect(),
         ]);
+        const viewerRead = reads.find((read) => read.user_id === userId);
         const visible =
           thread.deleted_at === undefined &&
           thread.moderation_status === "visible" &&
@@ -1017,6 +1018,10 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
           last_message_call: visible ? callOfMessage(last, userId) : null,
           last_message_talk: visible ? talkOfMessage(last) : null,
           ...(visible && last.location_ask ? { last_message_location_ask: locationAskOfMessage(last, userId) } : {}),
+          // Whether the partner has read the caller's own newest message. Null for anyone else's.
+          last_message_opened: visible && last.sender_user_id === userId
+            ? hasReadThrough(reads.find((read) => read.user_id !== userId), last)
+            : null,
           viewer_read_through_at: viewerRead?.last_read_message_created_at ?? null,
           viewer_read_through_message_id: viewerRead?.last_read_message_id ?? null,
           // Decided like the app icon's badge, which passes over completed calls.

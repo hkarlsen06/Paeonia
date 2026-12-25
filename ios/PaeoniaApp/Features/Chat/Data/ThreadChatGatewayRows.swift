@@ -23,6 +23,8 @@ nonisolated struct ConversationThreadRow: Decodable {
     /// How far this user has read the chat, from any of their devices.
     let viewerReadThroughAt: Date?
     let viewerReadThroughMessageID: UUID?
+    /// Whether the partner has read this user's own newest message. Nil when it is not theirs.
+    var lastMessageOpened: Bool?
     let topicKey: String?
     let privateTopic: Bool?
     let lastMessageCall: ThreadChatCall?
@@ -63,7 +65,8 @@ nonisolated struct ConversationThreadRow: Decodable {
             lastMessageTalk: previewIsVisible ? lastMessageTalk : nil,
             lastMessageLocationAsk: previewIsVisible ? lastMessageLocationAsk : nil,
             hasUnread: hasUnread,
-            lastMessageUnreadable: previewIsVisible ? lastMessageUnreadable : nil
+            lastMessageUnreadable: previewIsVisible ? lastMessageUnreadable : nil,
+            lastMessageOpened: previewIsVisible ? lastMessageOpened : nil
         )
     }
 
@@ -89,6 +92,7 @@ nonisolated struct ConversationThreadRow: Decodable {
         case lastMessageMediaType = "last_message_media_type"
         case viewerReadThroughAt = "viewer_read_through_at"
         case viewerReadThroughMessageID = "viewer_read_through_message_id"
+        case lastMessageOpened = "last_message_opened"
         case topicKey = "topic_key"
         case privateTopic = "private_topic"
         case lastMessageCall = "last_message_call"

@@ -8,8 +8,12 @@ nonisolated struct DailyRowPreview: Equatable, Sendable {
     let body: String
     /// The partner's answer the user hasn't opened yet. The row draws it scrambled.
     let isSealed: Bool
+    /// Where the chat's newest message stands, when that is what the row shows.
+    var status: ThreadChatStatus?
 
     var spokenText: String {
-        String(localized: .chatsCoupleChatPreview(sender, body))
+        let line = String(localized: .chatsCoupleChatPreview(sender, body))
+        guard let status = status?.spoken else { return line }
+        return "\(line). \(status)"
     }
 }

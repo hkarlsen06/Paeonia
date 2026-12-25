@@ -1003,6 +1003,7 @@ describe("reads", () => {
       last_message_media_type: null,
       last_message_call: null,
       last_message_talk: null,
+      last_message_opened: null,
       viewer_read_through_at: null,
       viewer_read_through_message_id: null,
       has_unread: true,

@@ -80,14 +80,15 @@ struct SubjectConversationCard: View {
                     let name = isOwn ? String(localized: .chatsCoupleChatYou) : people.partnerName
                     AuthorLine(
                         people.author(isCurrentUser: isOwn), Text(verbatim: preview),
-                        spoken: String(localized: .chatsCoupleChatPreview(name, preview))
+                        spoken: [String(localized: .chatsCoupleChatPreview(name, preview)), status?.spoken]
+                            .compactMap(\.self).joined(separator: ". ")
                     )
                     .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
                     .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer(minLength: 0)
-                ChatRowAccessory(isUnread: conversation.isUnread)
+                ChatRowAccessory(isUnread: conversation.isUnread, status: status)
             }
         }
     }
@@ -128,6 +129,10 @@ struct SubjectConversationCard: View {
             .accessibilityLabel(Text(verbatim: conversation.isUnread
                 ? "\(String(localized: .dailyChatCardUnreadTitle(people.partnerName))). \(timestamp)"
                 : timestamp))
+    }
+
+    private var status: ThreadChatStatus? {
+        people.currentUserID.flatMap { conversation.summary.status(for: $0, isUnread: conversation.isUnread) }
     }
 
     private var timestamp: String {
