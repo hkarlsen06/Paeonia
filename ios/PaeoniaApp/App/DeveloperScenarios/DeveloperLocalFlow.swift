@@ -24,6 +24,7 @@
     /// the games are first read, `partnerMovesAfter`, the partner moves in the scenario's board game.
     /// `partnerNews` is what the partner does once the app is paired.
     /// `topics` is the topics with their questions, which the flow reads instead of the server's.
+    /// With `exchange`, today's question is answered and its chat works.
     /// `waitingLetter` is the letter this person wrote before their partner joined.
     init(seed: DeveloperLocalFlowSeed, homeLaunch: DeveloperHomeLaunchTiming? = nil,
          gameConversation: DeveloperScenario? = nil, finishedGameRuns: Bool = false,
@@ -33,7 +34,8 @@
          mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil, topics: TopicsViewModel? = nil,
          partnerStatus: PartnerStatusReading = DeveloperPartnerStatusFixture.shared,
          partnerWritesAfter: Duration? = nil, partnerMovesAfter: Duration? = nil,
-         partnerNews: DeveloperPartnerNews? = nil, waitingLetter: DeveloperWaitingLetterSeed = .empty) {
+         partnerNews: DeveloperPartnerNews? = nil, exchange: DeveloperDailyExchange? = nil,
+         waitingLetter: DeveloperWaitingLetterSeed = .empty) {
       self.partnerWritesAfter = partnerWritesAfter
       invitationSample = PairingInvitationSample.scan(for: seed)
       self.partnerMovesAfter = partnerMovesAfter
@@ -47,7 +49,7 @@
           seed: seed, homeLaunch: homeLaunch, gameConversation: gameConversation,
           finishedGameRuns: finishedGameRuns, coupleCalls: coupleCalls, callPartner: callPartner,
           avatarStories: avatarStories, mapTiles: mapTiles, mail: mail, presence: presence,
-          partnerStatus: partnerStatus, topics: topics, waitingLetter: waitingLetter))
+          partnerStatus: partnerStatus, topics: topics, exchange: exchange, waitingLetter: waitingLetter))
     }
 
     var body: some View {
@@ -101,6 +103,7 @@
         }
         await environment.happen(partnerNews)
       }
+      .task { await environment.exchangeFlow?.run() }
       .task { await DeveloperPartnerJoin.shared.run(environment.featureDependencies, environment.partnerJoins) }
       .overlay(alignment: .topTrailing) {
         if let gameFlow = environment.gameConversationFlow,
@@ -162,6 +165,7 @@
     let appleSignInProvider = DeveloperLocalFlowAppleSignInProvider()
     let featureDependencies: RootFeatureDependencies
     let gameConversationFlow: DeveloperGameConversationFlow?
+    let exchangeFlow: DeveloperDailyExchangeFlow?
     let callCenter: CallCenter?
     let mediaAlternativeEditingService: MediaAlternativeEditingService
     let homeDrawing: DeveloperHomeDrawing?
@@ -180,7 +184,8 @@
          finishedGameRuns: Bool, coupleCalls: DeveloperCallFixture.CoupleChatKind?, callPartner: DeveloperCallPartner?,
          avatarStories: StoryRingState?,
          mapTiles: DeveloperHomeMapTiles, mail: DeveloperMailSeed, presence: PartnerPresenceModel?,
-         partnerStatus: PartnerStatusReading, topics: TopicsViewModel?, waitingLetter: DeveloperWaitingLetterSeed) {
+         partnerStatus: PartnerStatusReading, topics: TopicsViewModel?, exchange: DeveloperDailyExchange?,
+         waitingLetter: DeveloperWaitingLetterSeed) {
       self.homeLaunch = homeLaunch
       homeDrawing = homeLaunch?.drawing == nil ? nil : DeveloperHomeDrawing()
       let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil)
@@ -188,7 +193,9 @@
       let authService = DeveloperLocalFlowAuthService(store: store)
       let accessService = DeveloperLocalFlowAccessService(store: store)
       let pairingService = DeveloperLocalFlowPairingService(store: store)
-      let operationProvider = DeveloperScenarioOperationProvider()
+      // A reply has to come after the answers, so today's exchange runs on the real clock.
+      let operationProvider = exchange == nil
+        ? DeveloperScenarioOperationProvider() : DeveloperScenarioOperationProvider(now: { .now })
       let inviteStore = DeveloperScenarioInviteStore(invite: waitingLetter.keptInvite)
       let pendingOperationStore = InMemoryPendingSyncOperationRepository()
       let avatar = avatarStories.map { DeveloperAvatarFixture.storyDependencies($0) }
@@ -205,6 +212,8 @@
           pending: pendingOperationStore, games: $0, finishedGameRuns: finishedGameRuns, coupleCalls: coupleCalls)
       }
       gameConversationFlow = gameFlow
+      let exchangeFlow = exchange.map { DeveloperDailyExchangeFlow($0, pending: pendingOperationStore) }
+      self.exchangeFlow = exchangeFlow
       callCenter = callPartner.map { partner in
         DeveloperAnsweringCallEngine.center(partner: partner) { await gameFlow?.recordCall($0) }
       }
@@ -226,8 +235,7 @@
         operationProvider: operationProvider
       )
 
-      let syncService: any PaeoniaSyncing
-      if let gameFlow { syncService = gameFlow.sync } else { syncService = DeveloperLocalFlowSyncService() }
+      let syncService: any PaeoniaSyncing = gameFlow?.sync ?? exchangeFlow?.sync ?? DeveloperLocalFlowSyncService()
       rootViewModel = RootViewModel(
         syncService: syncService,
         authService: authService,
@@ -278,7 +286,8 @@
       let dailyService = DeveloperDailyChallengeService(
         mode: homeLaunch.map { $0.questionIsAnswered ? .homeLaunchAnswered : .homeLaunch } ?? .unanswered,
         pendingOperationStore: pendingOperationStore,
-        initialLoadDelay: homeLaunch?.question ?? .zero
+        initialLoadDelay: homeLaunch?.question ?? .zero,
+        today: exchangeFlow?.today
       )
       self.dailyService = dailyService
       let dailyViewModel = DailyChallengeViewModel(
@@ -288,7 +297,7 @@
         mediaDraftStore: DeveloperLocalFlowMediaDraftStore(),
         pendingOperationStore: pendingOperationStore,
         snapshotCache: DeveloperLocalFlowSnapshotCache(),
-        chatService: gameFlow?.chat,
+        chatService: gameFlow?.chat ?? exchangeFlow?.chat,
         now: { DeveloperScenarioFixture.now }
       )
       self.dailyViewModel = dailyViewModel

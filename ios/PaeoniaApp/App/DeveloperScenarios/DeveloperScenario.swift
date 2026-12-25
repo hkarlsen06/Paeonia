@@ -19,7 +19,7 @@
     static let allCases: [DeveloperScenario] =
       [gamePresenceControls, accessibilityColors, gameChatPreviews]
       + app + appGate + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + inviter
-      + waitingLetter + dailyCard
+      + waitingLetter + dailyCard + dailyExchange
       + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
       + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + viewOnce

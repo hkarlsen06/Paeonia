@@ -53,8 +53,13 @@
     private var today: DailyChallengeLoadResult?
     private var initialLoadDelay: Duration
 
-    init(mode: Mode, pendingOperationStore: any PendingSyncOperationPersisting, initialLoadDelay: Duration = .zero) {
+    /// `today` is the day as the server has it, in place of the mode's questions.
+    init(
+      mode: Mode, pendingOperationStore: any PendingSyncOperationPersisting, initialLoadDelay: Duration = .zero,
+      today: DailyChallengeLoadResult? = nil
+    ) {
       self.mode = mode
+      self.today = today
       self.pendingOperationStore = pendingOperationStore
       self.initialLoadDelay = initialLoadDelay
     }
@@ -260,21 +265,6 @@
         isCurrentDay: true
       )
     }
-
-    private func replacingQuestions(
-      in result: DailyChallengeLoadResult,
-      with questions: [DailyChallengeQuestion]
-    ) -> DailyChallengeLoadResult {
-      DailyChallengeLoadResult(
-        snapshot: DailyChallengeSnapshot(
-          currentUserID: result.snapshot.currentUserID,
-          coupleDayID: result.snapshot.coupleDayID,
-          questions: questions,
-          refreshedAt: result.snapshot.refreshedAt
-        ),
-        streak: healthyStreak
-      )
-    }
   }
 
   extension DeveloperDailyChallengeService {
@@ -357,6 +347,21 @@
       return replacingQuestions(
         in: loaded,
         with: loaded.snapshot.questions.map { $0.answered(with: own, partnerAnswer: $0.partnerAnswer) }
+      )
+    }
+
+    fileprivate func replacingQuestions(
+      in result: DailyChallengeLoadResult,
+      with questions: [DailyChallengeQuestion]
+    ) -> DailyChallengeLoadResult {
+      DailyChallengeLoadResult(
+        snapshot: DailyChallengeSnapshot(
+          currentUserID: result.snapshot.currentUserID,
+          coupleDayID: result.snapshot.coupleDayID,
+          questions: questions,
+          refreshedAt: result.snapshot.refreshedAt
+        ),
+        streak: healthyStreak
       )
     }
 

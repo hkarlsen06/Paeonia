@@ -235,13 +235,18 @@
   final class DeveloperScenarioOperationProvider: SyncClientOperationProviding {
     private let clientID = UUID(uuidString: "44444444-4444-4444-4444-444444444444") ?? UUID()
     private var sequence: Int64 = 0
+    private let now: @MainActor () -> Date
+
+    init(now: @escaping @MainActor () -> Date = { DeveloperScenarioFixture.now }) {
+      self.now = now
+    }
 
     func makeOperation() -> SyncClientOperation {
       sequence += 1
       return SyncClientOperation(
         clientID: clientID,
         clientSequence: sequence,
-        localCreatedAt: DeveloperScenarioFixture.now
+        localCreatedAt: now()
       )
     }
   }
