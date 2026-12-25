@@ -1,22 +1,5 @@
 import SwiftUI
 
-/// A quiet, copy-free launch state that picks up where the system launch screen
-/// leaves off. It is often visible only for a split second, so it should not try
-/// to explain work that the user will not have time to read.
-struct AuthLaunchingView: View {
-    var body: some View {
-        ZStack {
-            Color.paeoniaBackgroundPrimary
-
-            Image(.paeoniaLaunchPetalMark)
-                .accessibilityHidden(true)
-        }
-        .ignoresSafeArea()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(.appStateLaunching))
-    }
-}
-
 /// Shown while the account is being deleted. Like the other notices, a spinner and
 /// the text sit a little above the middle of the screen.
 struct AuthDeletingAccountView: View {

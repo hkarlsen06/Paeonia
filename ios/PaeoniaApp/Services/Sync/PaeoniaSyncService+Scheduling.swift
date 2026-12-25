@@ -80,7 +80,7 @@ extension PaeoniaSyncService {
             followUpReason = .reconnected
         case .localChange:
             followUpReason = followUpReason ?? .localChange
-        case .startup, .foreground, .manualRefresh, .remoteNotification:
+        case .startup, .foreground, .manualRefresh:
             break
         }
     }

@@ -200,7 +200,6 @@ nonisolated enum SyncRequestReason: String, Codable, CaseIterable, Sendable {
     case foreground
     case localChange = "local_change"
     case manualRefresh = "manual_refresh"
-    case remoteNotification = "remote_notification"
     /// The phone's network changed and it may have a connection again.
     case reconnected
 }

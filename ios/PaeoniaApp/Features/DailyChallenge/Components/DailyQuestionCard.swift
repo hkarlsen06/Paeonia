@@ -1,29 +1,20 @@
 import SwiftUI
 
-/// The question on an answer screen, set on a raised card with a soft petal glow.
+/// A question set on a raised card with a soft petal glow.
 ///
-/// The card hugs its content. When the keyboard leaves too little room, the question
+/// The card hugs its content. When there is too little room, the question
 /// shrinks a little to fit instead of being cut off.
 struct DailyQuestionCard<Header: View, Footer: View>: View {
     let prompt: String
-    /// While true, the question keeps at most the height it last had while false. The
-    /// answer screen sets it while typing, so folding the composer and raising the
-    /// keyboard, which change the card's room, don't rewrap the question. It still
-    /// shrinks if the room gets tighter than that.
-    private let holdsPromptSize: Bool
     private let header: Header
     private let footer: Footer
 
-    @State private var heldPromptHeight: CGFloat?
-
     init(
         prompt: String,
-        holdsPromptSize: Bool = false,
         @ViewBuilder header: () -> Header,
         @ViewBuilder footer: () -> Footer
     ) {
         self.prompt = prompt
-        self.holdsPromptSize = holdsPromptSize
         self.header = header()
         self.footer = footer()
     }
@@ -42,14 +33,7 @@ struct DailyQuestionCard<Header: View, Footer: View>: View {
                 // words fly between the two layouts, so the new size takes over at once
                 // while the card resizes.
                 .contentTransition(.identity)
-                .frame(
-                    maxWidth: .infinity,
-                    maxHeight: holdsPromptSize ? heldPromptHeight : nil,
-                    alignment: .topLeading
-                )
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-                    if !holdsPromptSize { heldPromptHeight = height }
-                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
                 .layoutPriority(1)
 
             footer
@@ -97,28 +81,6 @@ extension DailyQuestionCard where Footer == EmptyView {
     }
 }
 
-/// Small icon discs naming how a question is answered (voice, photo, writing, pick).
-/// Sized to match `DailyAnswerKindPicker`, which takes their place at the bottom of
-/// the card when the user can choose, so the card doesn't change height between the two.
-struct DailyAnswerKindBadges: View {
-    let kinds: [DailyChallengeAnswerKind]
-
-    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 32
-
-    var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            ForEach(kinds) { kind in
-                Image(systemName: kind.composerIcon)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaOrnament)
-                    .frame(width: size, height: size)
-                    .background(Color.paeoniaOrnament.paeoniaShade(.subtle), in: Circle())
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 #if DEBUG
 #Preview {
     VStack(spacing: PaeoniaSpacing.space16) {
@@ -127,7 +89,7 @@ struct DailyAnswerKindBadges: View {
         ) {
             EmptyView()
         } footer: {
-            DailyAnswerKindBadges(kinds: [.voice])
+            EmptyView()
         }
 
         DailyQuestionCard(prompt: "What made you smile today?") {

@@ -5,7 +5,7 @@
   /// and hub. Each game's own scenarios are in `DeveloperScenario+<Game>.swift`.
   nonisolated extension DeveloperScenario {
     static let app: [DeveloperScenario] = [
-      launchLoading, welcome, signIn, signInInvite, onboardingEmpty, onboardingPrefilled, onboardingUsage,
+      welcome, signIn, signInInvite, onboardingEmpty, onboardingPrefilled, onboardingUsage,
       relationshipEnded, accountClosed, deletingAccount,
       localFlowFresh, localFlowOnboarding, localFlowPaywall, localFlowPairing, localFlowRestoreRequest, localFlowPaired,
       localFlowGameConversation, localFlowGameChatDrawing, localFlowGameChatBoard, localFlowGameChatFinishedRuns,
@@ -88,9 +88,6 @@
       .launchAndAuth
     ) { _ in DeveloperLocalFlowHost(seed: .restoreRequested, homeLaunch: .afterRestore) }
 
-    static let launchLoading = DeveloperScenario(
-      "launch-loading", "Launch loading", "Copy-free launch surface", .launchAndAuth
-    ) { _ in AuthLaunchingView() }
     static let welcome = DeveloperScenario(
       "welcome", "Welcome", "Fresh install before authentication; I'm inviting walks the date and drawing",
       .launchAndAuth
