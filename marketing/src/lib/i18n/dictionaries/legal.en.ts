@@ -88,6 +88,15 @@ export const legalEn = {
         ],
       },
       {
+        heading: 'If your partner has died',
+        paragraphs: [
+          'We’re so sorry for your loss. What you shared stays in Paeonia as long as nobody leaves the relationship or deletes their account. Don’t do either until you’ve saved what you want to keep. We can’t bring it back.',
+          'Download my data gives you what you added. Take screenshots of what your partner wrote. Your partner can no longer help you open your history on a new phone, so check that iCloud Keychain is on, and keep the phone you have until the new one shows everything.',
+          'Paeonia doesn’t know what has happened, so you may still get reminders about your days together. You can turn them off in the You tab, under Notifications. You can remove your partner’s birthday under Important dates. If your partner wrote you a letter with a date, it will still arrive that day.',
+          'Write to support@paeonia.no if you’d like help, or if your partner was the one who paid. You don’t have to explain more than you want to.',
+        ],
+      },
+      {
         heading: 'Encryption and a new device',
         paragraphs: [
           'On your new device, check that you’re using your own Apple Account and that iCloud Keychain is on. The key can take time to arrive.',

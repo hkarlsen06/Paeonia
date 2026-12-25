@@ -88,6 +88,15 @@ export const legalNo = {
         ],
       },
       {
+        heading: 'Hvis partneren din er død',
+        paragraphs: [
+          'Vi kondolerer. Det dere har delt, blir i Paeonia så lenge ingen forlater forholdet eller sletter kontoen sin. Ikke gjør noen av delene før du har tatt vare på det du vil beholde. Vi kan ikke hente det tilbake.',
+          'Last ned dataene mine gir deg det du selv har lagt inn. Ta skjermbilder av det partneren din har skrevet. Partneren din kan ikke lenger hjelpe deg med å åpne historikken på en ny telefon. Sjekk derfor at iCloud-nøkkelring er på, og behold telefonen du har til den nye viser alt.',
+          'Paeonia vet ikke hva som har skjedd, så du kan fortsatt få påminnelser om dager dere hadde sammen. Du slår dem av i Deg-fanen under Varsler. Bursdagen til partneren din kan du fjerne under Viktige datoer. Har partneren din skrevet et brev til deg med en dato, kommer det fortsatt den dagen.',
+          'Skriv til support@paeonia.no hvis du vil ha hjelp, eller hvis det var partneren din som betalte. Du trenger ikke forklare mer enn du vil.',
+        ],
+      },
+      {
         heading: 'Kryptering og ny enhet',
         paragraphs: [
           'Sjekk at du bruker din egen Apple-konto på den nye enheten, og at iCloud-nøkkelring er slått på. Det kan ta tid før nøkkelen kommer fram.',
