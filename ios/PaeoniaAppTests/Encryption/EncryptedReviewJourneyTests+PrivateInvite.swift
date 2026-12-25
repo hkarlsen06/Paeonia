@@ -82,7 +82,8 @@ extension EncryptedReviewJourneyTests {
             id: invite.id, code: invite.code, expiresAt: invite.expiresAt, accountHash: hash
         )
         let message = try PairingInviteActionCluster.message(.pairingInviteShareMessage, url: credential.url)
-        guard let link = PairingInviteCode.joinLink(in: message), let code = PairingJoinURL.inviteCode(from: link),
+        guard let link = try? PairingInviteCode.pastedLink(in: message),
+              let code = PairingJoinURL.inviteCode(from: link),
               code == invite.code, invite.joinURL.fragment() == nil else { throw Failure.stage("share") }
         let reference = try EncryptionInvitationStore(inbox).capture(PrivatePairingInvitation(url: link))
         guard let pending = PendingJoinInvite(code: code, reference: reference) else { throw Failure.stage("paste") }
