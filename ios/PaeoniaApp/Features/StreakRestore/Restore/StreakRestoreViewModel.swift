@@ -86,7 +86,8 @@ final class StreakRestoreViewModel {
             error = nil
         }
 
-        if let failure = await loadProductIfNeeded() {
+        // Someone who has already paid must keep seeing that the payment waits for confirmation.
+        if let failure = await loadProductIfNeeded(), !isAwaitingConfirmation {
             error = .productsUnavailable(failure)
         }
     }
