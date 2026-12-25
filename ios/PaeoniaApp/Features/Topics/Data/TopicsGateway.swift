@@ -48,19 +48,9 @@ nonisolated struct LiveTopicsGateway: TopicsGateway {
     }
 
     func topicUpdates(key: String) -> AsyncStream<RemoteTopicDetail> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task { @MainActor in
-                let live = LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
-                let results = live.subscribe("topics:get_topic", args: ["p_topic_key": key], as: RemoteTopicDetail.self)
-                for await result in results {
-                    if case let .value(detail) = result {
-                        continuation.yield(detail)
-                    }
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        ScreenLiveUpdates.values(
+            "topics:get_topic", args: ["p_topic_key": key], as: RemoteTopicDetail.self
+        ) { $0 }
     }
 }
 

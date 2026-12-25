@@ -130,21 +130,11 @@ actor LiveThreadChatGateway: ThreadChatGateway {
     nonisolated func liveGameResults(coupleID: UUID, source: GameConversationSource)
         -> AsyncStream<GameConversationResult?>
     {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task { @MainActor in
-                let live = LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
-                let updates = live.subscribe(
-                    "gameConversations:get_game_conversation",
-                    args: ["p_couple_id": coupleID.uuidString.lowercased(), "p_source": source],
-                    as: GameConversationResult?.self)
-                for await update in updates {
-                    guard !Task.isCancelled else { break }
-                    if case .value(let result) = update { continuation.yield(result) }
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        ScreenLiveUpdates.values(
+            "gameConversations:get_game_conversation",
+            args: ["p_couple_id": coupleID.uuidString.lowercased(), "p_source": source],
+            as: GameConversationResult?.self
+        ) { $0 }
     }
 
     func loadThreadSummaryPage(after cursor: ThreadSummaryCursor?) async throws -> ThreadSummaryPage {
@@ -175,24 +165,14 @@ actor LiveThreadChatGateway: ThreadChatGateway {
     }
 
     nonisolated func liveRounds(coupleID: UUID, questionID: UUID) -> AsyncStream<DailyQuestionChatRoundsRow> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task { @MainActor in
-                let live = LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
-                let results = live.subscribe(
-                    "dailyQuestionChat:get_daily_question_chat",
-                    args: [
-                        "p_couple_id": coupleID.uuidString.lowercased(),
-                        "p_question_id": questionID.uuidString.lowercased()
-                    ],
-                    as: DailyQuestionChatRoundsRow.self
-                )
-                for await result in results {
-                    if case let .value(rows) = result { continuation.yield(rows) }
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        ScreenLiveUpdates.values(
+            "dailyQuestionChat:get_daily_question_chat",
+            args: [
+                "p_couple_id": coupleID.uuidString.lowercased(),
+                "p_question_id": questionID.uuidString.lowercased()
+            ],
+            as: DailyQuestionChatRoundsRow.self
+        ) { $0 }
     }
 
     nonisolated func liveMessages(threadID: UUID, subjectID: UUID) -> AsyncStream<ThreadChatMessagePage> {
