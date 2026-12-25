@@ -218,24 +218,9 @@
         guess: GuessMySpotCoordinate(latitude: 61.1, longitude: 8.2),
         createdAt: DeveloperGamesFixture.now
       )
-      guard let data = try? JSONEncoder().encode(payload) else { return }
-      let store = hub.game.dependencies.pendingOperationStore
-      let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
-      try? await store.enqueue(
-        PendingSyncOperationRequest(
-          ownerUserID: DeveloperGamesFixture.me,
-          operation: operation,
-          operationKind: .guessMySpotGuess,
-          idempotencyScope: "guess-my-spot-guess:developer",
-          requestData: data
-        )
-      )
-      try? await store.markSending(clientOperationID: operation.id, at: DeveloperGamesFixture.now)
-      try? await store.markRetryableFailure(
-        clientOperationID: operation.id,
-        failure: .retryLater,
-        nextRetryAt: nil,
-        at: DeveloperGamesFixture.now
+      await DeveloperGamesFixture.queueFailed(
+        payload, kind: .guessMySpotGuess, scope: "guess-my-spot-guess:developer",
+        in: hub.game.dependencies.pendingOperationStore
       )
     }
 

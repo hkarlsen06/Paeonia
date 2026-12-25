@@ -45,21 +45,12 @@
         reserveOperation: SyncClientOperation(clientID: UUID(), clientSequence: 1),
         finalizeOperation: SyncClientOperation(clientID: UUID(), clientSequence: 2)
       )
-      guard let data = try? JSONEncoder().encode(payload) else { return }
-      let store = viewModel.dependencies.pendingOperationStore
-      let operation = SyncClientOperation(clientID: UUID(), clientSequence: 3)
-      try? await store.enqueue(
-        PendingSyncOperationRequest(
-          ownerUserID: DeveloperGamesFixture.me,
-          operation: operation,
-          operationKind: .submitGameDrawing,
-          idempotencyScope: "game-drawing:developer",
-          requestData: data
-        )
-      )
       let failure = URLError(scenario == .drawSavedOffline ? .notConnectedToInternet : .timedOut)
-      try? await store.markRetryableFailure(
-        clientOperationID: operation.id, failure: PendingSyncFailure(failure), nextRetryAt: nil, at: Date()
+      await DeveloperGamesFixture.queueFailed(
+        payload, kind: .submitGameDrawing, scope: "game-drawing:developer",
+        operation: SyncClientOperation(clientID: UUID(), clientSequence: 3),
+        failure: PendingSyncFailure(failure), marksSending: false, at: Date(),
+        in: viewModel.dependencies.pendingOperationStore
       )
     }
   }

@@ -453,28 +453,15 @@
 
     private func queueFeet(on game: ExquisiteCorpseViewModel) async {
       let payload = ExquisiteCorpseDeveloperFixture.queuedFeet()
-      guard let data = try? JSONEncoder().encode(payload) else { return }
-      let store = game.dependencies.pendingOperationStore
-      let operation = SyncClientOperation(
-        clientID: UUID(),
-        clientSequence: 100,
-        localCreatedAt: ExquisiteCorpseDeveloperFixture.now
-      )
-      try? await store.enqueue(
-        PendingSyncOperationRequest(
-          ownerUserID: ExquisiteCorpseDeveloperFixture.me,
-          operation: operation,
-          operationKind: .exquisiteCorpseSubmitPart,
-          idempotencyScope: "exquisite-corpse-part:\(payload.partID.uuidString.lowercased())",
-          requestData: data
-        )
-      )
       // The phone is offline, so the screen says the part is saved on it.
-      try? await store.markRetryableFailure(
-        clientOperationID: operation.id,
+      await DeveloperGamesFixture.queueFailed(
+        payload, kind: .exquisiteCorpseSubmitPart,
+        scope: "exquisite-corpse-part:\(payload.partID.uuidString.lowercased())",
+        operation: SyncClientOperation(
+          clientID: UUID(), clientSequence: 100, localCreatedAt: ExquisiteCorpseDeveloperFixture.now
+        ),
         failure: PendingSyncFailure(kind: .offline, description: "NSURLErrorDomain"),
-        nextRetryAt: nil,
-        at: ExquisiteCorpseDeveloperFixture.now
+        marksSending: false, in: game.dependencies.pendingOperationStore
       )
     }
 

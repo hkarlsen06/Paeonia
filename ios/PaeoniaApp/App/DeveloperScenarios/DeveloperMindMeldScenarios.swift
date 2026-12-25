@@ -352,25 +352,9 @@
         word: "sea",
         createdAt: DeveloperGamesFixture.now
       )
-      guard let data = try? JSONEncoder().encode(payload) else { return }
-      let store = hub.game.dependencies.pendingOperationStore
-      let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
-      try? await store.enqueue(
-        PendingSyncOperationRequest(
-          ownerUserID: DeveloperGamesFixture.me,
-          operation: operation,
-          operationKind: .lockMindMeldWord,
-          idempotencyScope: "mind-meld-lock:developer",
-          requestData: data
-        )
-      )
-      // The drain stores "Retry later" for a send that could not reach the server.
-      try? await store.markSending(clientOperationID: operation.id, at: DeveloperGamesFixture.now)
-      try? await store.markRetryableFailure(
-        clientOperationID: operation.id,
-        failure: .retryLater,
-        nextRetryAt: nil,
-        at: DeveloperGamesFixture.now
+      await DeveloperGamesFixture.queueFailed(
+        payload, kind: .lockMindMeldWord, scope: "mind-meld-lock:developer",
+        in: hub.game.dependencies.pendingOperationStore
       )
     }
   }

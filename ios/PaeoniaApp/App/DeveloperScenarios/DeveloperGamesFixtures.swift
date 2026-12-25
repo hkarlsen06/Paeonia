@@ -188,4 +188,32 @@
       )
     }
   }
+
+  extension DeveloperGamesFixture {
+    /// Puts a write in the queue whose last send failed with `failure`, as the drain leaves it.
+    /// With `marksSending`, the failed send counts as a try.
+    static func queueFailed(
+      _ payload: some Encodable,
+      kind: SyncPendingOperationKind,
+      scope: String,
+      operation: SyncClientOperation = SyncClientOperation(clientID: UUID(), clientSequence: 1),
+      failure: PendingSyncFailure = .retryLater,
+      marksSending: Bool = true,
+      at date: Date = now,
+      in store: any PendingSyncOperationPersisting
+    ) async {
+      guard let data = try? JSONEncoder().encode(payload) else { return }
+      try? await store.enqueue(
+        PendingSyncOperationRequest(
+          ownerUserID: me, operation: operation, operationKind: kind, idempotencyScope: scope, requestData: data
+        )
+      )
+      if marksSending {
+        try? await store.markSending(clientOperationID: operation.id, at: date)
+      }
+      try? await store.markRetryableFailure(
+        clientOperationID: operation.id, failure: failure, nextRetryAt: nil, at: date
+      )
+    }
+  }
 #endif
