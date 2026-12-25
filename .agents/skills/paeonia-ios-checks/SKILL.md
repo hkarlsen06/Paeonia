@@ -9,7 +9,7 @@ Build and test only through `scripts/xcode-build-agent.sh` and `scripts/xcode-te
 
 ## Pick the check
 
-- A changed screen gets one screenshot (`scripts/scenario-screenshot <scenario-id>`), embedded as a Markdown image with an absolute path.
+- A changed screen gets one screenshot (`scripts/scenario-screenshot <scenario-id>`), embedded as a Markdown image with an absolute path. Name every scenario you need in one run (`scripts/scenario-screenshot <id> <id> <id> --out <folder>`), because they share one build and one install.
 - A change to pure logic, such as game rules, parsing, dates or encryption, gets `scripts/logic-test <Suite>`. It runs on the Mac without the build queue or a simulator, and says so when a suite needs the app.
 - A change to how something moves gets `scripts/scenario-record <scenario-id>` instead. Quote the lines it prints for the motion you changed.
 - A change to what a screen does, such as where a control leads or what it saves, gets driven on the simulator when no test covers it.
@@ -19,10 +19,10 @@ Build and test only through `scripts/xcode-build-agent.sh` and `scripts/xcode-te
 ## Run it
 
 - Builds, tests and simulators share one queue with every agent on this Mac, so only the main agent (or its named verifier) uses them. A helper runs the fast checks that cover its change before it commits: `scripts/app-typecheck` or `scripts/swift-typecheck` for Swift, `swiftlint --quiet`, and the backend tests for backend code.
-- Before you queue a build or a test run, run `scripts/app-typecheck`. It catches a compile error in seconds, outside the queue. Use `--all` after a signature change. Settle a compiler warning or error in a small file with `scripts/swift-typecheck`.
+- Before you queue a build, run `scripts/app-typecheck`. It catches a compile error in seconds, outside the queue. The test wrapper runs it for you. Use `--all` after a signature change. Settle a compiler warning or error in a small file with `scripts/swift-typecheck`.
 - Run the iOS tests that cover your change, with `-only-testing`. Run the full suite once, on the commit you are about to land, not after each fix. Put fixes together so one build checks them all.
 - Run a full backend suite, a browser suite or another job that uses many cores as `ios-agent heavy <name> -- <command>`. Two run at once on this Mac.
-- Run a wrapper in the foreground with a 600000 ms timeout. Do not write `sleep` loops to poll one.
+- Run a wrapper in the foreground with a 600000 ms timeout. Do not write `sleep` loops to poll one. If it needs longer, start it with your tool's background option, which wakes you when it ends, and do other work or end your turn.
 - When Xcode shows errors that a clean build of the same commit does not, such as "Cannot find X in scope" for a type in the same module, the cache is stale. Check that no `xcodebuild` is running, delete `~/Library/Developer/Xcode/DerivedData/Paeonia-*` (and `ModuleCache.noindex` if needed) yourself, and say so. Do not hand the developer a Clean Build Folder step.
 
 ## Simulators

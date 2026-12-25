@@ -17,6 +17,14 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paeonia-xcode.sh"
 #   1. build-for-testing in the host build queue
 #   2. test-without-building on the destination, under its simulator lock from
 #      scripts/lock, or in ios-agent's queue for a phone
+# Before phase 1, scripts/app-typecheck checks the app files this worktree
+# changed, so a compile error stops the run in seconds instead of after the
+# queue. XCODE_TEST_AGENT_TYPECHECK=0 skips it.
+# Phase 1 is skipped when nothing under ios/ changed since this worktree built
+# the same test bundles. XCODE_TEST_AGENT_REBUILD=1 builds anyway.
+# With XCODE_TEST_AGENT_SPLIT=1, two or more UI test selections run on both
+# shared iPhones at once, when both are free and the Mac is not overloaded.
+# =always ignores the load.
 # Audited suites prefer the approved spare returned by ios-agent; full suites
 # and UI tests use the simulator. An explicit destination is preserved.
 # Physical app data is never reset.
@@ -68,6 +76,10 @@ PARSED_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-test-parsed.XXXXXX")"
 TESTS_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-test-tree.XXXXXX")"
 SIMULATOR_FILE="$(mktemp "${TMPDIR:-/tmp}/Paeonia-test-simulator.XXXXXX")"
 XCODEBUILD_PID=""
+SECOND_PID=""
+FIRST_BUNDLE="${RESULT_BUNDLE%.xcresult}-first.xcresult"
+SECOND_BUNDLE="${RESULT_BUNDLE%.xcresult}-second.xcresult"
+SECOND_LOG="${LOG_FILE}-second"
 KEEP_ARTIFACTS="${XCODE_TEST_AGENT_KEEP_ARTIFACTS:-0}"
 
 if ! [[ "$HEARTBEAT_INTERVAL" =~ ^[0-9]+$ ]]; then
@@ -82,11 +94,17 @@ stop_xcodebuild() {
     pkill -TERM -P "$XCODEBUILD_PID" 2>/dev/null || true
   fi
   xa_stop_xcodebuild "${XCODEBUILD_PID:-}"
+  if [ -n "${SECOND_PID:-}" ]; then
+    pkill -TERM -P "$SECOND_PID" 2>/dev/null || true
+    xa_stop_xcodebuild "$SECOND_PID"
+  fi
 }
 
 cleanup() {
   stop_xcodebuild
   xa_stop_heartbeat
+  rm -f "$SECOND_LOG"
+  rm -rf "$FIRST_BUNDLE" "$SECOND_BUNDLE"
   rm -f "$SIMULATOR_FILE" "${XA_STATUS_FILE:-}"
   if [ "$KEEP_ARTIFACTS" = "1" ]; then
     return
@@ -250,6 +268,56 @@ COMPILED=0
 TESTED=0
 SIMULATOR=""
 
+# What this run compiles besides the app: each selected test bundle and the
+# other build arguments.
+build_contents() {
+  local arg
+  for arg in "${COMMON_ARGS[@]}" ${BUILD_EXTRA_ARGS[@]+"${BUILD_EXTRA_ARGS[@]}"}; do
+    case "$arg" in
+      -only-testing:*) arg="${arg#-only-testing:}"; printf 'bundle %s\n' "${arg%%/*}" ;;
+      *) printf '%s\n' "$arg" ;;
+    esac
+  done | sort -u | shasum | cut -d' ' -f1
+}
+BUILD_CONTENTS="$(build_contents)"
+
+# Succeeds when the last build in this worktree already made what this run needs.
+can_reuse_build() {
+  local note products
+  [ "${XCODE_TEST_AGENT_REBUILD:-0}" != 1 ] && [ -z "${CI:-}" ] || return 1
+  note="$(xa_build_note "$CONFIGURATION" "$BUILD_DESTINATION")-tests"
+  [ -f "$note" ] || return 1
+  products="$(xa_derived_data "$PROJECT_PATH")"
+  [ -n "$products" ] || return 1
+  products="$products/Build/Products/$(basename "${note%-tests}")"
+  xa_unchanged_since "$note" "$products/PaeoniaApp.app" || return 1
+  [ "$(cat "$note")" = "$(xa_sources) $BUILD_CONTENTS" ]
+}
+
+# Type-checks this worktree's app files outside the queue. Fails only on errors
+# a build would report too: a new image, project setting or package resolves
+# only in a build, and so does anything while the worktree has no build.
+typecheck_passes() {
+  local base status=0
+  [ "${XCODE_TEST_AGENT_TYPECHECK:-1}" = 1 ] && [ -z "${CI:-}" ] && [ -x ./scripts/app-typecheck ] || return 0
+  [ -n "$(xa_derived_data "$PROJECT_PATH")" ] || return 0
+  base="$(git merge-base HEAD main 2>/dev/null)" || return 0
+  if { git diff --name-only "$base" -- ios; git ls-files --others --exclude-standard -- ios; } |
+    grep -E '\.xcassets/|\.pbxproj$|\.xcconfig$|Package\.(resolved|swift)$' >/dev/null; then
+    return 0
+  fi
+  ./scripts/app-typecheck >"$LOG_FILE" 2>&1 || status=$?
+  [ "$status" = 1 ] || return 0
+  xa_log "the changed app files do not compile, so nothing was queued. XCODE_TEST_AGENT_TYPECHECK=0 skips this check"
+  return 1
+}
+
+EXIT_CODE=0
+if can_reuse_build; then
+  xa_log "nothing under ios/ changed since these tests were built, so using that build"
+elif ! typecheck_passes; then
+  EXIT_CODE=65
+else
 xa_build_starts "$CONFIGURATION" "$BUILD_DESTINATION"
 set +e
 QUEUE_START="$(date +%s)"
@@ -266,16 +334,56 @@ EXIT_CODE=$?
 XCODEBUILD_PID=""
 xa_stop_heartbeat
 xa_build_ends "$EXIT_CODE"
+[ "$EXIT_CODE" -ne 0 ] || printf '%s %s\n' "$XA_NOTED_SOURCES" "$BUILD_CONTENTS" >"$XA_NOTE-tests"
 COMPILE_START="$(xa_started "$QUEUE_START")"
 QUEUED=$((COMPILE_START - QUEUE_START))
 COMPILED=$(($(date +%s) - COMPILE_START))
+fi
+set +e
+
+# split_selections prints "first" or "second" and one -only-testing argument per
+# line, sharing out the UI tests by how many tests each selection holds. It
+# prints nothing when the run has to stay on one simulator.
+split_selections() {
+  python3 - "$@" <<'PY'
+import pathlib, re, sys
+ui, rest = [], []
+for argument in sys.argv[1:]:
+    (ui if argument.startswith("-only-testing:PaeoniaAppUITests/") else rest).append(argument)
+# Any other argument, such as -testLanguage, has to reach both runs, so it keeps them together.
+if len(ui) < 2 or any(not argument.startswith("-only-testing:") for argument in rest):
+    sys.exit()
+tests = {}
+for path in pathlib.Path("ios/PaeoniaAppUITests").rglob("*.swift"):
+    name = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if match := re.match(r"\s*(?:@\w+\s+)*(?:final\s+)?(?:class|extension)\s+(\w+)", line):
+            name = match[1]
+        elif name and re.match(r"\s*(?:@\w+\s+)*func test\w*\(", line):
+            tests[name] = tests.get(name, 0) + 1
+def size(argument):
+    parts = argument.split(":", 1)[1].split("/")
+    return 1 if len(parts) > 2 else tests.get(parts[1], 1)
+halves = {"first": 0, "second": 0}
+print("\n".join("first " + argument for argument in rest), end="\n" if rest else "")
+for argument in sorted(ui, key=size, reverse=True):
+    half = min(halves, key=halves.get)
+    halves[half] += size(argument)
+    print(half, argument)
+PY
+}
+
+# Whether both shared iPhones are free and the Mac has room for a second one.
+second_simulator_free() {
+  [ "${XCODE_TEST_AGENT_SPLIT:-0}" != 0 ] && [ "$SIMULATOR_LOCK" = simulator ] || return 1
+  [ "$(./scripts/lock status 2>/dev/null | grep -cE '^simulator(-2)? \(Shared iPhone( 2)?\): free$')" = 2 ] || return 1
+  [ "${XCODE_TEST_AGENT_SPLIT:-0}" = always ] || python3 -c 'import os, sys; sys.exit(os.getloadavg()[0] > 2 * os.cpu_count())'
+}
 
 PARSED_BUNDLE="$BUILD_BUNDLE"
 if [ "$EXIT_CODE" -eq 0 ]; then
   PARSED_BUNDLE="$RESULT_BUNDLE"
-  TEST_ARGS=(
-    "${COMMON_ARGS[@]}"
-    -resultBundlePath "$RESULT_BUNDLE"
+  PHASE_ARGS=(
     -parallel-testing-enabled NO
     # A hung test fails after two minutes instead of holding the simulator lock.
     -test-timeouts-enabled YES
@@ -284,10 +392,56 @@ if [ "$EXIT_CODE" -eq 0 ]; then
     # The result bundle still keeps the failure, screenshots and UI hierarchy.
     -collect-test-diagnostics never
     test-without-building
+  )
+  TEST_ARGS=(
+    "${COMMON_ARGS[@]}"
+    -resultBundlePath "$RESULT_BUNDLE"
+    "${PHASE_ARGS[@]}"
     ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
   )
   TEST_QUEUE_START="$(date +%s)"
   : >"$XA_STATUS_FILE"
+  FIRST_ARGS=("${TEST_ARGS[@]}")
+  if second_simulator_free; then
+    SECOND_ARGS=()
+    KEPT_ARGS=()
+    while read -r half argument; do
+      if [ "$half" = second ]; then SECOND_ARGS+=("$argument"); else KEPT_ARGS+=("$argument"); fi
+    done < <(split_selections ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
+    if [ "${#SECOND_ARGS[@]}" -gt 0 ]; then
+      # A wait of zero minutes: another agent that took it first keeps it, and every test runs on one.
+      PAEONIA_LOCK_WAIT_MINUTES=0 ./scripts/lock run "Shared iPhone 2" -- sh -c '
+        log="$0"
+        "$@" -destination "platform=iOS Simulator,id=$AGENT_SIMULATOR_UDID" >"$log" 2>&1 &
+        child=$!
+        trap "kill -TERM $child 2>/dev/null" TERM INT
+        while :; do
+          wait "$child"
+          status=$?
+          kill -0 "$child" 2>/dev/null || break
+        done
+        xcrun simctl ui "$AGENT_SIMULATOR_UDID" content_size large >/dev/null 2>&1
+        exit "$status"
+      ' "$SECOND_LOG" "${XA_XCODEBUILD[@]}" "${COMMON_ARGS[@]}" -resultBundlePath "$SECOND_BUNDLE" \
+        "${PHASE_ARGS[@]}" "${SECOND_ARGS[@]}" 2>/dev/null &
+      SECOND_PID=$!
+      SECOND_HELD=""
+      SECOND_DEADLINE=$((SECONDS + 10))
+      while [ "$SECONDS" -lt "$SECOND_DEADLINE" ]; do
+        SECOND_HELD="$(./scripts/lock status 2>/dev/null | grep -F "simulator-2 (Shared iPhone 2): held by $XA_ROOT ")"
+        [ -z "$SECOND_HELD" ] && kill -0 "$SECOND_PID" 2>/dev/null || break
+        sleep 0.3
+      done
+      if [ -n "$SECOND_HELD" ]; then
+        xa_log "running ${#SECOND_ARGS[@]} of the UI selections on Shared iPhone 2 at the same time"
+        FIRST_ARGS=("${COMMON_ARGS[@]}" -resultBundlePath "$FIRST_BUNDLE" "${PHASE_ARGS[@]}" "${KEPT_ARGS[@]}")
+      else
+        pkill -TERM -P "$SECOND_PID" 2>/dev/null
+        xa_stop_xcodebuild "$SECOND_PID"
+        SECOND_PID=""
+      fi
+    fi
+  fi
   if [ -n "$SIMULATOR_LOCK" ]; then
     # Under the simulator's lock: note when it was taken and which simulator
     # it is, then test on it. A UI test can raise the system text size to AX5
@@ -308,10 +462,10 @@ if [ "$EXIT_CODE" -eq 0 ]; then
       xcrun simctl ui "$AGENT_SIMULATOR_UDID" content_size large >/dev/null 2>&1
       exit "$status"
     ' "$SIMULATOR_FILE" "$LOG_FILE" \
-      "${XA_XCODEBUILD[@]}" "${TEST_ARGS[@]}" &
+      "${XA_XCODEBUILD[@]}" "${FIRST_ARGS[@]}" &
   else
     printf "%s|\n" "$TEST_QUEUE_START" >"$SIMULATOR_FILE"
-    "${XA_XCODEBUILD[@]}" "${TEST_ARGS[@]}" \
+    "${XA_XCODEBUILD[@]}" "${FIRST_ARGS[@]}" \
       -destination "$DESTINATION" >>"$LOG_FILE" 2>&1 &
   fi
   XCODEBUILD_PID=$!
@@ -320,6 +474,14 @@ if [ "$EXIT_CODE" -eq 0 ]; then
   EXIT_CODE=$?
   XCODEBUILD_PID=""
   xa_stop_heartbeat
+  if [ -n "$SECOND_PID" ]; then
+    wait "$SECOND_PID"
+    SECOND_EXIT=$?
+    SECOND_PID=""
+    [ "$EXIT_CODE" -ne 0 ] || EXIT_CODE=$SECOND_EXIT
+    cat "$SECOND_LOG" >>"$LOG_FILE" 2>/dev/null
+    xcrun xcresulttool merge --output-path "$RESULT_BUNDLE" "$FIRST_BUNDLE" "$SECOND_BUNDLE" >>"$LOG_FILE" 2>&1
+  fi
   IFS='|' read -r TEST_START SIMULATOR <"$SIMULATOR_FILE" || true
   TEST_START="$(xa_started "${TEST_START:-$(date +%s)}")"
   QUEUED=$((QUEUED + TEST_START - TEST_QUEUE_START))

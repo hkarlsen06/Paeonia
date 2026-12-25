@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -33,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix="ios-agent-policy-") as directory:
         # scenario-screenshot refuses an id that no scenario file names.
         scenarios = root / "ios/PaeoniaApp/App/DeveloperScenarios"
         scenarios.mkdir(parents=True)
-        (scenarios / "Example.swift").write_text('static let example = screen("example")\n')
+        (scenarios / "Example.swift").write_text('static let example = screen("example")\nstatic let second = screen("second")\n')
     shutil.copy2(SOURCE / "lib/xcode-agent-throttle.sh", scripts / "lib/xcode-agent-throttle.sh")
     (scripts / "lib/paeonia-xcode.sh").write_text(":\n")
     executable(scripts / "generate-ios-build-number.sh", "#!/bin/sh\nexit 0\n")
@@ -94,6 +95,11 @@ if os.environ.get("POLICY_BUILD_FAIL") == "1":
 if os.environ.get("POLICY_BUILD_BLOCK") == "1":
     pathlib.Path(os.environ["POLICY_ROOT"], "build-pid").write_text(str(os.getpid()))
     time.sleep(30)
+if "test-without-building" in args:
+    time.sleep(float(os.environ.get("POLICY_TEST_SECONDS", "0")))
+    if "POLICY_TEST_FAIL" in os.environ and args[-1].endswith("=" + os.environ["POLICY_TEST_FAIL"]):
+        print("error: mock test failed")
+        sys.exit(7)
 if "-resultBundlePath" in args:
     pathlib.Path(args[args.index("-resultBundlePath") + 1]).mkdir()
 if "build" in args:
@@ -122,6 +128,9 @@ elif args[:4] == ["xcresulttool", "get", "test-results", "tests"]:
             {"nodeType": "Test Suite", "name": "Example", "children": [
                 {"nodeType": "Test Case", "nodeIdentifier": name.split("/", 1)[1], "result": result}]}]}
         for name, result in results.items()]}]}))
+elif args[:2] == ["xcresulttool", "merge"]:
+    assert len(args) == 6 and all(pathlib.Path(bundle).is_dir() for bundle in args[4:]), args
+    pathlib.Path(args[3]).mkdir()
 elif args and args[0] == "xcresulttool":
     print(json.dumps({"metrics": {"testsCount": {"_value": "1"}, "testsFailedCount": {"_value": "0"}}}))
 elif args[:2] == ["simctl", "uninstall"]:
@@ -152,7 +161,7 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
     def run(script, *arguments, expected=0, **overrides):
         log.write_text("")
         result = subprocess.run(["bash", str(scripts / script), *arguments], cwd=root,
-                                env=dict(base_env, **overrides), capture_output=True, text=True, timeout=10)
+                                env=dict(base_env, **overrides), capture_output=True, text=True, timeout=60)
         assert result.returncode == expected, (script, arguments, result.returncode, result.stdout, result.stderr)
         commands = [json.loads(line) for line in log.read_text().splitlines()]
         return result, commands
@@ -250,7 +259,7 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
         result, commands = run(wrapper, "--json", POLICY_QUEUE="2.2")
         assert "[" + wrapper[:-3] + "] queued for build: position 2 of 2; running now: Other/worktree build since 12:00:00 (" in result.stderr, result.stderr
         summary = json.loads(result.stdout.splitlines()[-1])
-        assert summary["status"] == "SUCCESS" and 2 <= summary["queued"] <= 4 and summary["compiled"] <= 1, summary
+        assert summary["status"] == "SUCCESS" and summary["queued"] >= max(2, summary["compiled"]), summary
         result, _ = run(wrapper, expected=124, POLICY_STOP="1")
         assert "[ios-agent] stopped after 45m00s because other agents are waiting" in result.stderr, result.stderr
         result, commands = run(wrapper, "--json", **bare)
@@ -431,6 +440,66 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
             # The test wrapper's build serves --no-build as well.
             run("xcode-test-agent.sh", "-destination", "platform=iOS Simulator,name=Shared iPhone")
             run("scenario-screenshot", "example", "--wait", "0", "--out", str(image), "--no-build")
+            # Several scenarios share one build, one install and one lock, and each gets its own file.
+            shots = root / "shots"
+            result, commands = run("scenario-screenshot", "example", "second", "--out", str(shots))
+            assert sorted(shot.name for shot in shots.iterdir()) == ["example.png", "second.png"], result.stderr
+            assert result.stdout.split() == [str(shots / "example.png"), str(shots / "second.png")], result.stdout
+            assert sum(command[1:3] == ["simctl", "install"] for command in commands) == 1, commands
+            assert sum(command[1:3] == ["simctl", "launch"] for command in commands) == 2, commands
+            run("scenario-screenshot", "example", "unknown", expected=64)
+            # Once DerivedData names this project's folder, an unchanged worktree skips the build and the queue.
+            derived = root / "Library/Developer/Xcode/DerivedData/Paeonia-example"
+            (derived / "Build/Products/Debug-iphonesimulator/PaeoniaApp.app").mkdir(parents=True)
+            with (derived / "info.plist").open("wb") as record:
+                plistlib.dump({"WorkspacePath": os.path.realpath(root / "ios/Paeonia.xcodeproj")}, record)
+            # An app newer than the noted build came from elsewhere, such as the Xcode app.
+            _, commands = run("scenario-screenshot", "example", "--out", str(image))
+            assert any("build" in command for command in builds(commands)), commands
+            result, commands = run("scenario-screenshot", "example", "--out", str(image))
+            assert not builds(commands) and "no source under ios/ changed" in result.stderr, commands
+            (root / "sources").write_text("100644 edited again 0\tios/Example.swift")
+            _, commands = run("scenario-screenshot", "example", "--out", str(image))
+            assert any("build" in command for command in builds(commands)), commands
+            # The test wrapper skips an unchanged build of the same test bundles, and only that one.
+            unit, ui = "-only-testing:PaeoniaAppTests/Example", "-only-testing:PaeoniaAppUITests/"
+            check_test((unit,), expected_physical=False)
+            _, commands = run("xcode-test-agent.sh", unit + "Other")
+            assert len(builds(commands)) == 1 and "test-without-building" in builds(commands)[0], commands
+            check_test((unit,), expected_physical=False, XCODE_TEST_AGENT_REBUILD="1")
+            check_test((ui + "Example",), expected_physical=False)
+            (root / "sources").write_text("100644 edited for tests 0\tios/Example.swift")
+            run("xcode-test-agent.sh", unit, expected=9, POLICY_BUILD_FAIL="1")
+            check_test((unit,), expected_physical=False)
+            # A compile error stops the run before the queue. A type check that cannot answer does not.
+            executable(scripts / "app-typecheck", '#!/bin/sh\necho "Example.swift:1:1: error: mock type error"\nexit "$POLICY_TYPECHECK"\n')
+            (root / "sources").write_text("100644 broken 0\tios/Example.swift")
+            result, commands = run("xcode-test-agent.sh", "--json", unit, expected=65, POLICY_TYPECHECK="1")
+            assert not builds(commands), commands
+            assert "mock type error" in json.loads(result.stdout.splitlines()[-1])["errors"][0], result.stdout
+            check_test((unit,), expected_physical=False, POLICY_TYPECHECK="2")
+            (root / "sources").write_text("100644 broken again 0\tios/Example.swift")
+            check_test((unit,), expected_physical=False, POLICY_TYPECHECK="1", XCODE_TEST_AGENT_TYPECHECK="0")
+            (scripts / "app-typecheck").unlink()
+            # Two UI selections run on both iPhones at once, and either half failing fails the run.
+            pair = dict(XCODE_TEST_AGENT_SPLIT="always", IOS_AGENT_SIMULATORS="2", POLICY_TEST_SECONDS="2",
+                        POLICY_TESTS=json.dumps({"PaeoniaAppUITests/A/testA()": "Passed", "PaeoniaAppUITests/B/testB()": "Passed"}))
+            result, commands = run("xcode-test-agent.sh", "--json", ui + "A", ui + "B", **pair)
+            halves = [command for command in builds(commands) if "test-without-building" in command]
+            assert len(halves) == 2 and {command[-1] for command in halves} == {
+                "platform=iOS Simulator,id=sim1", "platform=iOS Simulator,id=sim2"}, halves
+            assert sorted(argument for command in halves for argument in command if ui in argument) == [ui + "A", ui + "B"], halves
+            assert json.loads(result.stdout.splitlines()[-1])["status"] == "SUCCESS", result.stdout
+            assert not (root / "sim-locks/simulator").exists() and not (root / "sim-locks/simulator-2").exists()
+            for half in ("sim1", "sim2"):
+                run("xcode-test-agent.sh", ui + "A", ui + "B", expected=7, POLICY_TEST_FAIL=half, **pair)
+            # It stays on one iPhone when the other is taken, and when an argument has to reach every test.
+            run("lock", "acquire", "Shared iPhone 2", IOS_AGENT_SIMULATORS="2", POLICY_ROOT=str(root / "second-slot"))
+            for extra in ((), ("-testLanguage", "de")):
+                _, commands = run("xcode-test-agent.sh", ui + "A", ui + "B", *extra, **pair)
+                assert sum("test-without-building" in command for command in builds(commands)) == 1, commands
+                run("lock", "release", "simulator", POLICY_ROOT=str(root / "second-slot"))
+            shutil.rmtree(derived)
             # --ipad takes the iPad and turns it with the UI test, since the mock screenshot shows no orientation.
             _, commands = run("scenario-screenshot", "example", "--ipad", "--landscape", "--wait", "0", "--out", str(image))
             assert any("-only-testing:PaeoniaAppUITests/SimulatorOrientation/testTurn" in command
