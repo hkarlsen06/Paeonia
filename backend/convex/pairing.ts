@@ -507,7 +507,6 @@ export const accept_pairing_invite = mutation({
           deeplink: "paeonia://us",
         },
         dedupe_key: `partner_joined:${coupleId}`,
-        redaction_level: "private",
         apns_push_type: "alert",
         apns_collapse_id: `partner_joined:${coupleId}`,
       });
@@ -559,7 +558,6 @@ async function enqueueRestorePush(
       deeplink: "paeonia://us",
     },
     dedupe_key: `relationship_restore:${invite.id}:${recipientUserId}:${step}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `relationship-restore:${invite.id}`,
   });

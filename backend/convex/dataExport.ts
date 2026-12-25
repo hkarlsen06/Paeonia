@@ -596,7 +596,6 @@ export const finish_export = internalMutation({
         export_id: row.id,
       },
       dedupe_key: `data_export_ready:${row.id}`,
-      redaction_level: "private",
       apns_push_type: "alert",
       apns_collapse_id: `data-export:${row.id}`,
       scheduled_for: now,

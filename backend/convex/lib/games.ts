@@ -189,7 +189,6 @@ export async function enqueueGamePush(
       deeplink: gameDeepLink(args.game_kind),
     },
     dedupe_key: args.dedupe_key,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `game:${args.game_kind}:${args.couple_id}`,
     scheduled_for: delayMs > 0 ? addMs(nowIso(), delayMs) : nowIso(),

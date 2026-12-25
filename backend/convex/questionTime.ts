@@ -96,7 +96,6 @@ async function remindUser(ctx: MutationCtx, preference: Doc<"notification_prefer
       deeplink: "paeonia://daily/today",
     },
     dedupe_key: `question_time_reminder:${userId}:${due.localDate}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `question-time:${coupleId}`,
     scheduled_for: now,

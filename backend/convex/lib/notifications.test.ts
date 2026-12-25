@@ -243,7 +243,7 @@ describe("enqueueNotificationForUser", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("validates recipient, kind, redaction, and payload", async () => {
+  test("validates recipient, kind, and payload", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const base = { recipient_user_id: couple.second.userId, kind: "memory_created", payload: { type: "x" } };
@@ -252,9 +252,6 @@ describe("enqueueNotificationForUser", () => {
     );
     await expect(t.run((ctx) => enqueueNotificationForUser(ctx, { ...base, kind: "nope" }))).rejects.toThrow(
       /notification kind is not supported/,
-    );
-    await expect(t.run((ctx) => enqueueNotificationForUser(ctx, { ...base, redaction_level: "generic" }))).rejects.toThrow(
-      /only private notification payloads are supported for MVP/,
     );
     await expect(t.run((ctx) => enqueueNotificationForUser(ctx, { ...base, payload: { longitude: 1 } }))).rejects.toThrow(
       /notification payload contains sensitive or unsupported fields/,

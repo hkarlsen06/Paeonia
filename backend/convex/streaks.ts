@@ -384,7 +384,6 @@ async function remindPartners(
         deeplink: "paeonia://streak",
       },
       dedupe_key: streakDay === null ? null : reminderKey(reminder, state.couple_id, streakDay, member.user_id),
-      redaction_level: "private",
       apns_push_type: "alert",
       apns_collapse_id: `streak:${state.couple_id}`,
       scheduled_for: now,

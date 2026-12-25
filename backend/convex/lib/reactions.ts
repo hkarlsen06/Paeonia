@@ -262,7 +262,6 @@ async function notifyOfReaction(
       deeplink,
     },
     dedupe_key: `reaction_added:${kind}:${targetId}:${actorUserId}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `reaction_added:${target.coupleId}`,
     scheduled_for: nowIso(),

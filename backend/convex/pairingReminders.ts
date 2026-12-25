@@ -66,7 +66,6 @@ async function remindInviter(ctx: MutationCtx, invite: Doc<"pairing_invites">, n
       deeplink: "paeonia://us",
     },
     dedupe_key: `pairing_invite_reminder:${invite.id}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `pairing-invite:${userId}`,
     scheduled_for: now,

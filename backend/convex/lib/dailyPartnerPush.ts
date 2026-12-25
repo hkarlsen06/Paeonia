@@ -158,7 +158,6 @@ export async function enqueueDailyPartnerPush(
       kind,
       payload,
       dedupe_key: `daily_partner:${member.user_id}:${scheduledFor}`,
-      redaction_level: "private",
       apns_push_type: "alert",
       apns_collapse_id: `daily:${instance.couple_id}`,
       scheduled_for: scheduledFor,

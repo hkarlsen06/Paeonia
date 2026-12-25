@@ -348,7 +348,6 @@ export async function queueTopicPush(
       deeplink: "paeonia://topics",
     },
     dedupe_key: `topics_waiting:${recipientId}:${scheduledFor}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `topics:${coupleId}`,
     scheduled_for: scheduledFor,

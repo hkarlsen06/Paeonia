@@ -145,7 +145,6 @@ export async function handleThreadMessageCreated(
       kind: "thread_message_sent",
       payload,
       dedupe_key: `thread_message_sent:${message.id}`,
-      redaction_level: "private",
       apns_push_type: "alert",
       apns_collapse_id: `thread:${message.thread_id}`,
       scheduled_for: nowIso(),

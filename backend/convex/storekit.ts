@@ -401,7 +401,6 @@ export const queue_subscription_trial_reminders = internalMutation({
           days_left: daysLeft,
         },
         dedupe_key: `subscription_trial_reminder:${tx.id}`,
-        redaction_level: "private",
         apns_push_type: "alert",
         apns_collapse_id: "subscription-trial",
         scheduled_for: deliverAt,

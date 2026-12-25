@@ -299,7 +299,6 @@ export async function notifyWidgetDrawing(
     kind: "widget_updated",
     payload,
     dedupe_key: `widget_updated:${revision.id}`,
-    redaction_level: "private",
     apns_push_type: "background",
     apns_collapse_id: `widget:${canvas.couple_id}`,
     scheduled_for: nowIso(),

@@ -154,7 +154,6 @@ async function enqueueReminder(
     },
     // One reminder a morning. Neither the kind of date nor whose it is belongs in a key.
     dedupe_key: `date_reminder:${userId}:${expiresAt}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: "date-reminder",
     scheduled_for: now,

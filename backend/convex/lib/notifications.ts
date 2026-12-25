@@ -323,7 +323,6 @@ export async function enqueueNotificationForUser(
     kind: string;
     payload: Record<string, unknown>;
     dedupe_key?: string | null;
-    redaction_level?: string;
     apns_push_type?: "alert" | "background";
     apns_collapse_id?: string | null;
     scheduled_for?: string | null;
@@ -338,10 +337,6 @@ export async function enqueueNotificationForUser(
     return fail("23514", "notification kind is not supported");
   }
   const kind = args.kind;
-  const redactionLevel = args.redaction_level ?? "private";
-  if (redactionLevel !== "private") {
-    return fail("23514", "only private notification payloads are supported for MVP");
-  }
   assertNotificationPayloadSafe(kind, args.payload);
   const pushType = args.apns_push_type ?? "alert";
   const preference = await ctx.db
@@ -385,7 +380,6 @@ export async function enqueuePartnerNotification(
     kind: string;
     payload: Record<string, unknown>;
     dedupe_key?: string | null;
-    redaction_level?: string;
     apns_push_type?: "alert" | "background";
     apns_collapse_id?: string | null;
     scheduled_for?: string | null;
@@ -399,7 +393,6 @@ export async function enqueuePartnerNotification(
       kind: args.kind,
       payload: args.payload,
       dedupe_key: args.dedupe_key,
-      redaction_level: args.redaction_level,
       apns_push_type: args.apns_push_type,
       apns_collapse_id: args.apns_collapse_id,
       scheduled_for: args.scheduled_for,
@@ -626,7 +619,6 @@ export async function enqueueMemoryCreatedNotification(
         deeplink: memoryDeepLink(memory.id),
       },
       dedupe_key: `memory_created:${memory.id}`,
-      redaction_level: "private",
       apns_push_type: "alert",
       apns_collapse_id: `memory:${memory.couple_id}`,
       scheduled_for: now,
@@ -650,7 +642,6 @@ export async function enqueueStoryPostedNotification(ctx: WriterCtx, story: Doc<
       deeplink: storyDeepLink(story.id),
     },
     dedupe_key: `story_posted:${story.id}`,
-    redaction_level: "private",
     apns_push_type: "alert",
     apns_collapse_id: `story:${story.couple_id}`,
     scheduled_for: nowIso(),
