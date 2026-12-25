@@ -30,6 +30,9 @@ struct CallReadyScreen: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
+    /// Resets when the system cancels the swipe too, which never calls `onEnded`.
+    @GestureState private var isSwipingDown = false
+    @State private var swipeDownEnded = false
 
     private static let avatarSize: CGFloat = 132
     private static let glowSize = avatarSize * 1.45
@@ -66,6 +69,9 @@ struct CallReadyScreen: View {
         }
         .offset(y: dragOffset)
         .gesture(swipeDown)
+        .onChange(of: isSwipingDown) { _, isSwiping in
+            if !isSwiping { swipeDownStopped() }
+        }
         .task { await center.engine.followCallContext() }
         .accessibilityAction(.escape) { close() }
     }
@@ -165,10 +171,12 @@ struct CallReadyScreen: View {
 
     private var swipeDown: some Gesture {
         DragGesture(minimumDistance: 20)
+            .updating($isSwipingDown) { _, isSwiping, _ in isSwiping = true }
             .onChanged { value in
                 dragOffset = max(0, value.translation.height)
             }
             .onEnded { value in
+                swipeDownEnded = true
                 if value.translation.height > Self.dismissDistance
                     || value.predictedEndTranslation.height > Self.dismissDistance * 2 {
                     close()
@@ -176,6 +184,12 @@ struct CallReadyScreen: View {
                     withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
                 }
             }
+    }
+
+    private func swipeDownStopped() {
+        defer { swipeDownEnded = false }
+        guard !swipeDownEnded, dragOffset != 0 else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
     }
 
     private func close() {
