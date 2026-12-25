@@ -43,6 +43,3 @@ actor RemoteAccessRouteService: AccessRouteServicing {
         try await gateway.markReunionCelebrationSeen(coupleID: coupleID)
     }
 }
-
-extension AccessRouteServicing {
-}

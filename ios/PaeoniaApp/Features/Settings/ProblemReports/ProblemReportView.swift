@@ -13,7 +13,6 @@ struct ProblemReportView: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
-    private var sending: Bool { viewModel.isSending }
     @FocusState private var isMessageFocused: Bool
 
     var body: some View {
@@ -88,7 +87,7 @@ struct ProblemReportView: View {
                 focusesOnAppear: AppBadges.shared.counts.more == 0,
                 isFocused: $isMessageFocused
             )
-            .disabled(sending)
+            .disabled(viewModel.isSending)
             .accessibilityIdentifier("problemReport.message")
 
             disclosure
@@ -99,7 +98,7 @@ struct ProblemReportView: View {
                 isPreparing: viewModel.isPreparingScreenshots,
                 onRemove: viewModel.removeScreenshot
             )
-            .disabled(sending)
+            .disabled(viewModel.isSending)
 
             if viewModel.screenshotsLeft > 0 {
                 screenshotPicker
@@ -133,20 +132,19 @@ struct ProblemReportView: View {
             .contentShape(.rect)
         }
         .tint(.paeoniaAccentPrimary)
-        .disabled(sending || viewModel.isPreparingScreenshots)
+        .disabled(viewModel.isSending || viewModel.isPreparingScreenshots)
         .accessibilityIdentifier("problemReport.addScreenshots")
     }
 
     private var sendButton: some View {
         Button {
-            guard viewModel.canSend else { return }
             Task { await viewModel.send() }
         } label: {
             Text(.problemReportSend)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: sending))
-        .disabled(!viewModel.canSend || sending)
-        .accessibilityLabel(Text(sending ? .problemReportSending : .problemReportSend))
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isSending))
+        .disabled(!viewModel.canSend)
+        .accessibilityLabel(Text(viewModel.isSending ? .problemReportSending : .problemReportSend))
         .accessibilityIdentifier("problemReport.send")
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)

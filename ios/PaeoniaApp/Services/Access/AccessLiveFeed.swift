@@ -20,11 +20,7 @@ nonisolated struct AccessLiveFeed: LiveFeed {
                 continue
             }
 
-            let remote = rows.first ?? RemoteAccessSnapshot(
-                userEntitlement: nil,
-                coupleEntitlement: nil,
-                relationshipState: nil
-            )
+            let remote = rows.first ?? LiveAccessGateway.emptySnapshot
             await save(remote, ownerUserID: session.userID)
         }
     }

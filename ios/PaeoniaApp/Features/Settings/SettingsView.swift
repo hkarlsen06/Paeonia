@@ -91,12 +91,10 @@ struct SettingsView: View {
             { _, _ in false },
         onPurchasesRestored: @escaping @MainActor @Sendable () async -> Void = {},
         loadMarkEditor: (@MainActor () async -> BoardMarkEditorModel?)? = nil,
-        partnerNicknameGateway: (any PartnerNicknameGateway)? = PartnerNicknameGatewayFactory.makeDefault(),
         privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
-        signInMethods: SignInMethodsViewModel? = SignInMethodsViewModelFactory.makeDefault(),
-        privacyOperationProvider: (any SyncClientOperationProviding)? = nil,
-        adminGateway: (any AdminGateway)? = AdminGatewayFactory.makeDefault()
+        privacyOperationProvider: (any SyncClientOperationProviding)? = nil
     ) {
+        let adminGateway = AdminGatewayFactory.makeDefault()
         self.currentUserID = currentUserID
         self.currentDisplayName = currentDisplayName
         self.currentCustomProfilePhotoAssetID = currentCustomProfilePhotoAssetID
@@ -119,11 +117,13 @@ struct SettingsView: View {
         self.onPurchasesRestored = onPurchasesRestored
         self.loadMarkEditor = loadMarkEditor
         self.privacySafetyService = privacySafetyService
-        _signInMethods = State(initialValue: signInMethods)
+        _signInMethods = State(initialValue: SignInMethodsViewModelFactory.makeDefault())
         self.privacyOperationProvider = privacyOperationProvider
         self.adminGateway = adminGateway
         _adminAccess = State(initialValue: AdminAccessModel(gateway: adminGateway))
-        _nicknameEditor = State(initialValue: PartnerNicknameEditorModel(gateway: partnerNicknameGateway))
+        _nicknameEditor = State(
+            initialValue: PartnerNicknameEditorModel(gateway: PartnerNicknameGatewayFactory.makeDefault())
+        )
         _viewModel = State(
             initialValue: viewModel ?? SettingsViewModel(userID: currentUserID?.uuidString)
         )
@@ -249,7 +249,7 @@ extension SettingsView {
                 photoAssetID: currentCustomProfilePhotoAssetID ?? currentProviderProfilePhotoAssetID
             )
             if let loadMarkEditor {
-                SettingsMarkRow(loadEditor: { await loadMarkEditor() })
+                SettingsMarkRow(loadEditor: loadMarkEditor)
             }
         } header: {
             Text(.settingsSectionYou)
@@ -294,9 +294,7 @@ extension SettingsView {
             savedDisplayName: currentDisplayName,
             customProfilePhotoAssetID: currentCustomProfilePhotoAssetID,
             providerProfilePhotoAssetID: currentProviderProfilePhotoAssetID,
-            onSave: { [onUpdateProfile] displayName, photoUpdate in
-                await onUpdateProfile(displayName, photoUpdate)
-            },
+            onSave: onUpdateProfile,
             signInMethods: signInMethods,
             accountSection: SettingsAccountSection(
                 viewModel: viewModel,

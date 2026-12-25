@@ -1,21 +1,19 @@
 import Foundation
 import SwiftUI
 
-/// What the person typed, as words to look for. The phone and the server split a search the same way.
+/// What the person typed, as words to look for.
 nonisolated struct SearchQuery: Equatable, Sendable {
     /// The most words one search uses.
     static let maxWords = 6
     /// Fewer letters than this finds nothing, because one letter matches almost everything.
     static let minLetters = 2
 
-    let text: String
     /// Lowercased words, without repeats.
     let words: [String]
 
     init(_ text: String) {
-        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var seen = Set<String>()
-        let words = self.text.lowercased()
+        let words = text.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty && seen.insert($0).inserted }
         self.words = Array(words.prefix(Self.maxWords))

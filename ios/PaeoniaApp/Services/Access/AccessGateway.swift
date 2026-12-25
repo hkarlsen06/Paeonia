@@ -33,7 +33,7 @@ actor LiveAccessGateway: AccessGateway {
         }
     }
 
-    private nonisolated static let emptySnapshot = RemoteAccessSnapshot(
+    nonisolated static let emptySnapshot = RemoteAccessSnapshot(
         userEntitlement: nil,
         coupleEntitlement: nil,
         relationshipState: nil

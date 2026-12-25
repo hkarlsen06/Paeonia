@@ -393,12 +393,6 @@ nonisolated private struct CompleteProfileOnboardingRequest: Encodable {
         case timeZoneID = "p_time_zone_id"
         case profilePhotoAssetID = "p_profile_photo_asset_id"
     }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(timeZoneID, forKey: .timeZoneID)
-        try container.encodeIfPresent(profilePhotoAssetID, forKey: .profilePhotoAssetID)
-    }
 }
 
 nonisolated private struct UpdateOwnProfileRequest: Encodable {

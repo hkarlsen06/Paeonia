@@ -42,17 +42,18 @@ extension AccessSyncSnapshotPersisting {
         refreshedAt: Date
     ) async throws {
         guard let existing = try await load(ownerUserID: ownerUserID),
-              let relationshipState = existing.relationshipState
+              var relationshipState = existing.relationshipState
         else {
             return
         }
 
+        relationshipState.startedOn = startedOn
         try await save(
             AccessSyncSnapshot(
                 ownerUserID: ownerUserID,
                 userEntitlement: existing.userEntitlement,
                 coupleEntitlement: existing.coupleEntitlement,
-                relationshipState: relationshipState.replacingStartedOn(startedOn),
+                relationshipState: relationshipState,
                 restoreRequest: existing.restoreRequest,
                 isBanned: existing.isBanned,
                 refreshedAt: refreshedAt

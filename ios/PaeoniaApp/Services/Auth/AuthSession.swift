@@ -37,17 +37,16 @@ nonisolated struct AuthSession: Equatable, Identifiable, Sendable {
 
     nonisolated func completingOnboarding(
         displayName: String,
-        timeZoneID: String,
-        profilePhotoAssetID: UUID? = nil
+        timeZoneID: String
     ) -> AuthSession {
         AuthSession(
             id: id,
             provider: provider,
             displayName: displayName,
             timeZoneID: timeZoneID,
-            profilePhotoAssetID: profilePhotoAssetID ?? customProfilePhotoAssetID,
+            profilePhotoAssetID: customProfilePhotoAssetID,
             profileStatus: .complete,
-            customProfilePhotoAssetID: profilePhotoAssetID ?? customProfilePhotoAssetID,
+            customProfilePhotoAssetID: customProfilePhotoAssetID,
             providerProfilePhotoAssetID: providerProfilePhotoAssetID
         )
     }

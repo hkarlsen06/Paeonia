@@ -119,7 +119,7 @@ nonisolated struct RemoteRelationshipState: Codable, Equatable, Sendable {
     var ownAvatarDecoration: AvatarDecoration?
     var partnerAvatarDecoration: AvatarDecoration?
     let partnerProfilePhotoAssetID: UUID?
-    let startedOn: String?
+    var startedOn: String?
     let endedAt: Date?
     let deleteAfter: Date?
     let endedNoticeSeenAt: Date?
@@ -160,27 +160,6 @@ nonisolated struct RemoteRelationshipState: Codable, Equatable, Sendable {
 
     var needsEndedNotice: Bool {
         relationshipStatus == .ended && memberStatus == .endedNoticePending
-    }
-
-    func replacingStartedOn(_ startedOn: String?) -> Self {
-        Self(
-            coupleID: coupleID,
-            relationshipStatus: relationshipStatus,
-            memberStatus: memberStatus,
-            acceptedInvite: acceptedInvite,
-            partnerUserID: partnerUserID,
-            partnerAccountName: partnerAccountName,
-            partnerNickname: partnerNickname,
-            ownAvatarDecoration: ownAvatarDecoration,
-            partnerAvatarDecoration: partnerAvatarDecoration,
-            partnerProfilePhotoAssetID: partnerProfilePhotoAssetID,
-            startedOn: startedOn,
-            endedAt: endedAt,
-            deleteAfter: deleteAfter,
-            endedNoticeSeenAt: endedNoticeSeenAt,
-            firstDayFinishedAt: firstDayFinishedAt,
-            reunionCelebrationDueAt: reunionCelebrationDueAt
-        )
     }
 }
 

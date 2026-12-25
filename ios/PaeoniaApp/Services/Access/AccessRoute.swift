@@ -60,11 +60,6 @@ nonisolated struct AccessRouteResolution: Equatable, Sendable {
     let route: AccessRoute
     let snapshot: AccessRouteSnapshot
 
-    nonisolated init(route: AccessRoute, snapshot: AccessRouteSnapshot) {
-        self.route = route
-        self.snapshot = snapshot
-    }
-
     /// What this person calls their partner. Nil without a relationship.
     var partnerName: PartnerName? {
         snapshot.relationshipState?.partnerName

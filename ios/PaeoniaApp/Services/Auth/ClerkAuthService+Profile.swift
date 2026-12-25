@@ -148,7 +148,7 @@ extension ClerkAuthService {
         throw error
     }
 
-    /// A lost or undecodable response is ambiguous: Postgres may already
+    /// A lost or undecodable response is ambiguous: the server may already
     /// have committed the update. Confirm canonical state before failing.
     /// Never queue the replacement here; the backend orphan sweep safely
     /// collects genuinely unlinked uploads without risking a live asset.

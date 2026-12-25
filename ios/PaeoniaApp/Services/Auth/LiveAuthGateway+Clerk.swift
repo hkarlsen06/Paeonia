@@ -106,13 +106,10 @@ extension LiveAuthGateway {
     }
 
     static func provider(of account: ExternalAccount) -> AuthProvider {
-        let name = account.provider.lowercased()
-        if name.contains("apple") {
-            return .apple
+        switch SignInMethod(clerkProvider: account.provider) {
+        case .apple: .apple
+        case .google: .google
+        case nil: .unknown
         }
-        if name.contains("google") {
-            return .google
-        }
-        return .unknown
     }
 }
