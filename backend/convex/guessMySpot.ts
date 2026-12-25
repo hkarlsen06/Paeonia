@@ -1,6 +1,5 @@
 import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
-import { internalQuery } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
@@ -200,15 +199,11 @@ export const get_guess_my_spot_history = readerQuery("guessMySpot:get_guess_my_s
 });
 
 /** A single result, including rounds older than the map's history limit. */
-export const get_finished_round_for_conversation = internalQuery({
-  args: { p_round_id: v.string() },
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const { round } = await requireRound(ctx, userId, uuidArg(args.p_round_id));
-    if (round.guessed_at === undefined || round.deleted_at !== undefined) return null;
-    return roundJson(ctx, round, userId);
-  },
-});
+export async function readFinishedGuessMySpotRound(ctx: ReaderCtx, userId: string, roundId: string) {
+  const { round } = await requireRound(ctx, userId, roundId);
+  if (round.guessed_at === undefined || round.deleted_at !== undefined) return null;
+  return roundJson(ctx, round, userId);
+}
 
 // --- The game ---------------------------------------------------------------
 

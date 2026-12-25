@@ -1,11 +1,11 @@
 import { readerQuery } from "./lib/protectedReader";
 import type { RegisteredQuery } from "convex/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
 import { readBoardGameHistory } from "./boardGames";
 import { readConsensioRound } from "./consensio";
 import { readDrawAndGuessHistoryRound } from "./drawAndGuess";
 import { readExquisiteCorpseFigure } from "./exquisiteCorpse";
+import { readFinishedGuessMySpotRound } from "./guessMySpot";
 import { readMindMeldHistory } from "./mindMeld";
 import { readPiccanteResult } from "./piccante";
 import { readStoryChainStory } from "./storyChain";
@@ -65,7 +65,7 @@ export const get_game_conversation = readerQuery("gameConversations:get_game_con
         return { kind: game.kind, result };
       }
       case "guess_my_spot": {
-        const result = await ctx.runQuery(internal.guessMySpot.get_finished_round_for_conversation, { p_round_id: game.row.id });
+        const result = await readFinishedGuessMySpotRound(ctx, userId, game.row.id);
         if (!result) return null;
         return { kind: game.kind, result };
       }
