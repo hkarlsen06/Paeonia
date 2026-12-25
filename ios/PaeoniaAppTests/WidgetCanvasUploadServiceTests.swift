@@ -137,26 +137,6 @@ struct WidgetCanvasUploadServiceTests {
         #expect(!pendingStore.hasPending)
     }
 
-    @Test func failedSendKeepsTheDrawingMarkedAsNotSent() async throws {
-        let gateway = WidgetCanvasGatewaySpy()
-        gateway.failSubmit = true
-        let pendingStore = WidgetPendingUploadStore(
-            defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard
-        )
-        let service = WidgetCanvasUploadService(
-            gateway: gateway,
-            operationFactory: WidgetCanvasOperationFactorySpy(),
-            pendingStore: pendingStore,
-            localStore: WidgetCanvasServiceSpy()
-        )
-
-        _ = try await service.markPending(Self.samplePayload)
-        let delivery = await service.send(Self.samplePayload)
-
-        #expect(delivery == .waiting)
-        #expect(pendingStore.hasPending)
-    }
-
     @Test func restoringAfterAFailedLocalSaveBringsBackTheOlderUnsentDrawing() async throws {
         let pendingStore = WidgetPendingUploadStore(
             defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard

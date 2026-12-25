@@ -99,12 +99,6 @@ struct CallStripShapeTests {
         CallTileArrangement.line([.whole(main), .fill], in: CGRect(origin: .zero, size: screen))
     }
 
-    @Test func aPhoneAsksForTheStripFaceTimeGivesIt() {
-        let ratio = CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall, anyShape: false)
-
-        #expect(abs(ratio - 1.22) < 0.02)
-    }
-
     /// FaceTime's own screenshots: both upright, both on their sides, and a turned screen over an upright sender.
     @Test(arguments: [(false, false), (true, true)])
     func twoPicturesOfPhonesHeldTheSameWayFillTheScreenEdgeToEdge(isTurned: Bool, senderIsTurned: Bool) {

@@ -126,57 +126,6 @@ final class PairingInviteStoreSpy: PairingInviteStoring {
     }
 }
 
-// swiftlint:disable unavailable_function
-actor CachedInviteRecoveryPairingService: PairingServicing {
-    private let validation: PairingInviteValidation
-    private let createdInvite: PairingInvite
-    private(set) var validatedInvite: PairingInvite?
-
-    init(validation: PairingInviteValidation, createdInvite: PairingInvite) {
-        self.validation = validation
-        self.createdInvite = createdInvite
-    }
-
-    func createInvite(
-        operation: PairingClientOperation,
-        expiresAt: Date
-    ) throws -> PairingInvite {
-        createdInvite
-    }
-
-    func validateInvite(_ invite: PairingInvite) throws -> PairingInviteValidation {
-        validatedInvite = invite
-        return validation
-    }
-
-    func previewInvite(codeInput: String) throws -> PairingInvitePreview? {
-        fatalError("unused")
-    }
-
-    func rotateInvite(
-        currentInvite: PairingInvite,
-        operation: PairingClientOperation,
-        expiresAt: Date
-    ) throws -> PairingInvite {
-        fatalError("unused")
-    }
-
-    func acceptInvite(
-        codeInput: String,
-        operation: PairingClientOperation,
-        startedOn: PairingStartDate?,
-        restore _: Bool,
-        privateInviteID _: UUID?
-    ) throws -> PairingJoinResult {
-        fatalError("unused")
-    }
-
-    func leaveRelationship(operation: PairingClientOperation) throws -> Bool {
-        fatalError("unused")
-    }
-}
-// swiftlint:enable unavailable_function
-
 actor PendingCreatePairingService: PairingServicing {
     private let invite: PairingInvite
     private var createContinuation: CheckedContinuation<PairingInvite, any Error>?

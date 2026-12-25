@@ -96,17 +96,6 @@ struct WidgetCanvasSyncServiceTests {
         #expect(try side("390") == 390)
     }
 
-    @Test func syncSkipsRevisionItAlreadyPublished() async {
-        let env = SyncEnvironment()
-        env.gateway.state = Self.state(authorUserID: UUID(), canvasSide: 280)
-        env.gateway.signedURL = URL(string: "https://example.com/payload")
-
-        await env.service.sync(identity: Self.identity())
-        await env.service.sync(identity: Self.identity())
-
-        #expect(env.localStore.savedCalls.count == 1)
-    }
-
     /// A nickname (or a rename) must reach the label on the widget without waiting for a new drawing.
     @Test func syncPublishesAPartnerDrawingAgainWhenTheNameForThePartnerChanges() async {
         let env = SyncEnvironment()

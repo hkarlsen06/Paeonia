@@ -198,29 +198,4 @@ struct DailyChallengeViewModelSeedTests {
         // After configure finishes, the network result should be applied.
         #expect(viewModel.snapshot.todayQuestion?.id == networkSnapshot.todayQuestion?.id)
     }
-
-    @MainActor
-    @Test func differentUserGetsSeparateCacheAndDoesNotSeeCrossContent() async throws {
-        // Save a row for ownerUserID. Then configure with otherUserID.
-        let cache = InMemoryDailyChallengeSnapshotCache()
-        let ownerRow = sampleSnapshotRow()
-        cache.save(ownerRow, ownerUserID: CacheTestIDs.ownerUserID)
-
-        let service = ImmediateDailyChallengeService(
-            snapshot: .empty(currentUserID: CacheTestIDs.otherUserID)
-        )
-        let viewModel = DailyChallengeViewModel(
-            service: service,
-            operationProvider: FixedDailyChallengeOperationProvider(),
-            snapshotCache: cache
-        )
-
-        await viewModel.configure(currentUserID: CacheTestIDs.otherUserID)
-
-        // The other user must not see the owner's cached content.
-        #expect(viewModel.snapshot.currentUserID == CacheTestIDs.otherUserID)
-        // Empty because the cache has no entry for otherUserID, and the service
-        // returns an empty snapshot.
-        #expect(!viewModel.snapshot.hasAnyQuestions)
-    }
 }

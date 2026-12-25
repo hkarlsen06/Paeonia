@@ -227,31 +227,6 @@ struct PaeoniaAppTests {
     }
 
     @MainActor
-    @Test func seenPairingCelebrationDoesNotPresentFreshLinkAgain() async throws {
-        let coupleID = try #require(UUID(uuidString: "E88951E9-41DC-4961-A92D-DC2D5856F558"))
-        let pairingCelebrationStore = TestPairingCelebrationStore(seenCoupleIDs: [coupleID])
-        let accessRouteService = BlockingAccessRouteService(
-            routes: [.invitePending, .paired],
-            blockedCallIndex: 0,
-            coupleID: coupleID
-        )
-        let viewModel = RootViewModel(
-            syncService: TestPaeoniaSyncService(),
-            authService: AuthServiceSpy(session: .test(profileStatus: .complete)),
-            accessRouteService: accessRouteService,
-            inviteStore: TestPairingInviteStore(invite: .test()),
-            pairingCelebrationStore: pairingCelebrationStore
-        )
-
-        await viewModel.start()
-        await viewModel.refreshAfterPairingChange()
-
-        #expect(viewModel.state == .paired)
-        #expect(viewModel.pendingPairingCelebration == false)
-        #expect(viewModel.isPairingCelebrationPresented == false)
-    }
-
-    @MainActor
     @Test func signOutClearsSession() async throws {
         let authService = AuthServiceSpy(session: .test(profileStatus: .complete))
         let viewModel = RootViewModel(

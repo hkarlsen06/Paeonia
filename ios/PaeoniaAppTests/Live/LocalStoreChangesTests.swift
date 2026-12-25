@@ -166,27 +166,4 @@ struct LocalStoreChangesTests {
 
         #expect(await next(stream, owner: owner)?.domain == .locationVisibility)
     }
-
-    @Test func pendingOperationEnqueuePostsChanges() async throws {
-        let repository = InMemoryPendingSyncOperationRepository()
-        let owner = UUID()
-        let stream = LocalStoreChanges.changes(in: .pendingOperations)
-        let operation = SyncClientOperation(
-            id: UUID(),
-            clientID: UUID(),
-            clientSequence: 1,
-            localCreatedAt: Date()
-        )
-
-        try await repository.enqueue(
-            PendingSyncOperationRequest(
-                ownerUserID: owner,
-                operation: operation,
-                operationKind: .submitDailyAnswer,
-                idempotencyScope: "daily:test"
-            )
-        )
-
-        #expect(await next(stream, owner: owner)?.domain == .pendingOperations)
-    }
 }

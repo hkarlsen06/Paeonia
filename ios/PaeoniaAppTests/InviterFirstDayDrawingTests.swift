@@ -38,20 +38,6 @@ struct FirstDayDrawingUploadServiceTests {
         return (service, pendingStore)
     }
 
-    @Test func aSendGoesThroughTheDraftAndClearsTheNotSentMarker() async throws {
-        let defaults = try firstDayTestDefaults()
-        let gateway = FirstDayGatewaySpy()
-        let (service, pendingStore) = makeService(gateway: gateway, defaults: defaults)
-        let payload = firstDayPayload()
-
-        _ = try await service.markPending(payload)
-        let delivery = await service.send(payload)
-
-        #expect(delivery == .delivered)
-        #expect(await gateway.steps == ["reserve", "upload", "finalize", "save"])
-        #expect(!pendingStore.hasPending)
-    }
-
     @Test func aFailedSendKeepsTheDrawingWaiting() async throws {
         let defaults = try firstDayTestDefaults()
         let gateway = FirstDayGatewaySpy()

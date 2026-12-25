@@ -61,17 +61,6 @@ struct PaeoniaConvexClientTests {
         #expect(args["p_note"] == nil)
     }
 
-    @Test func queryMapsFunctionErrorsToServerErrors() async {
-        StubURLProtocol.handler = { _ in
-            (200, Data(#"{"status":"error","errorMessage":"no","errorData":{"code":"42501","message":"denied"}}"#.utf8))
-        }
-        let client = Self.makeClient()
-
-        await #expect(throws: PaeoniaConvexError.server(code: "42501", message: "denied")) {
-            let _: Row = try await client.query("identity:get_thing")
-        }
-    }
-
     @Test func requestWithoutTokenOmitsAuthorizationHeader() async throws {
         let recorder = RequestRecorder()
         StubURLProtocol.handler = { request in

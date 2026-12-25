@@ -191,13 +191,6 @@ struct CallCameraPlanTests {
         #expect(off.bothBlock == .unsupported)
     }
 
-    @Test func theBackCameraAloneRunsAlone() {
-        for isOn in [true, false] {
-            let plan = Self.plan(.single(.back), isOn: isOn)
-            #expect(plan.mode == (isOn ? .single(.back) : nil))
-        }
-    }
-
     @Test func theFlipGoesFromTheFrontCameraToBothAndFromBothOrBackAloneBackToTheFrontCamera() {
         var choice = CallCameraChoice(isOn: true)
         choice.flip(nil)

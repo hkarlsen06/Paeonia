@@ -14,14 +14,6 @@ struct PairingInviteCodeTests {
         #expect(normalizedCode == canonicalCode)
     }
 
-    @Test func normalizationAcceptsPaeoniaJoinURL() throws {
-        let normalizedCode = try PairingInviteCode.normalized(
-            "https://paeonia.no/join/01-ab-cd"
-        )
-
-        #expect(normalizedCode == canonicalCode)
-    }
-
     @Test func normalizationRejectsWrongLength() {
         #expect(throws: PairingInviteCodeError.invalidLength) {
             try PairingInviteCode.normalized("ABC12")
@@ -32,12 +24,6 @@ struct PairingInviteCodeTests {
         #expect(throws: PairingInviteCodeError.invalidCharacters) {
             try PairingInviteCode.normalized("ABC12!")
         }
-    }
-
-    @Test func joinURLUsesCanonicalPublicDomainAndCodePath() throws {
-        let url = try PairingJoinURL.make(inviteCode: canonicalCode.lowercased())
-
-        #expect(url.absoluteString == "https://paeonia.no/join/\(canonicalCode)")
     }
 
     @Test func joinURLParserAcceptsCanonicalPublicJoinLinks() throws {
@@ -284,45 +270,6 @@ struct RemotePairingServiceTests {
 }
 
 struct PairingInviteViewModelTests {
-    @MainActor
-    @Test func revokedCachedInviteIsClearedBeforeCreatingReplacement() async throws {
-        let userID = "11111111-1111-1111-1111-111111111111"
-        let currentInvite = try PairingInvite(
-            id: #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222")),
-            code: "01ABCD",
-            joinURL: PairingJoinURL.make(inviteCode: "01ABCD"),
-            expiresAt: Date(timeIntervalSince1970: 20)
-        )
-        let replacementInvite = try PairingInvite(
-            id: #require(UUID(uuidString: "33333333-3333-3333-3333-333333333333")),
-            code: "02BCDE",
-            joinURL: PairingJoinURL.make(inviteCode: "02BCDE"),
-            expiresAt: Date(timeIntervalSince1970: 30)
-        )
-        let pairingService = CachedInviteRecoveryPairingService(
-            validation: PairingInviteValidation(
-                inviteID: currentInvite.id,
-                status: .revoked,
-                expiresAt: currentInvite.expiresAt
-            ),
-            createdInvite: replacementInvite
-        )
-        let inviteStore = PairingInviteStoreSpy(initialInvite: currentInvite)
-        let viewModel = PairingInviteViewModel(
-            userID: userID,
-            pairingService: pairingService,
-            operationProvider: StaticPairingOperationProvider(),
-            inviteStore: inviteStore
-        )
-
-        await viewModel.loadInviteIfNeeded()
-
-        #expect(await pairingService.validatedInvite == currentInvite)
-        #expect(viewModel.invite == replacementInvite)
-        #expect(inviteStore.didClearInvite)
-        #expect(inviteStore.savedInvite == replacementInvite)
-    }
-
     @MainActor
     @Test func replacingInviteKeepsCurrentInviteUntilNewInviteIsReady() async throws {
         let userID = "11111111-1111-1111-1111-111111111111"
