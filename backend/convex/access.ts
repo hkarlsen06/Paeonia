@@ -195,11 +195,11 @@ async function verifyUploadedTransaction(ctx: ActionCtx, args: PurchaseArgs, pur
   return { userId, uploaded, verified };
 }
 
+/** `verifyUploadedTransaction` has matched the upload with the request and its product, so this compares Apple's answer with the upload. */
 function assertValidSubscription(
   transactionInfo: AppleTransactionInfo,
   renewalInfo: AppleRenewalInfo | undefined,
   uploaded: Partial<AppleTransactionInfo>,
-  args: PurchaseArgs,
 ): void {
   const comparedFields = ["transactionId", "originalTransactionId", "bundleId", "productId", "environment"] as const;
   for (const field of comparedFields) {
@@ -208,17 +208,8 @@ function assertValidSubscription(
       fail("transaction_mismatch", "Uploaded transaction does not match Apple verification");
     }
   }
-  if (args.originalTransactionId && args.originalTransactionId !== transactionInfo.originalTransactionId) {
-    fail("transaction_mismatch", "Original transaction does not match Apple verification");
-  }
-  if (args.productId && args.productId !== transactionInfo.productId) {
-    fail("transaction_mismatch", "Product does not match Apple verification");
-  }
   if (transactionInfo.bundleId !== appleBundleId()) {
     fail("transaction_mismatch", "Apple transaction bundle does not match Paeonia");
-  }
-  if (!ALLOWED_SUBSCRIPTION_PRODUCTS.has(transactionInfo.productId)) {
-    fail("invalid_transaction", "Apple product is not supported");
   }
   if (transactionInfo.type !== "Auto-Renewable Subscription") {
     fail("invalid_transaction", "Apple transaction is not a subscription");
@@ -236,9 +227,6 @@ function assertValidStreakRestore(transactionInfo: AppleTransactionInfo, args: P
   if (transactionInfo.bundleId !== appleBundleId()) {
     fail("transaction_mismatch", "Apple transaction bundle does not match Paeonia");
   }
-  if (transactionInfo.productId !== STREAK_RESTORE_PRODUCT_ID) {
-    fail("invalid_transaction", "Apple product is not supported");
-  }
   if (transactionInfo.type !== "Consumable") {
     fail("invalid_transaction", "Apple transaction is not a streak restore");
   }
@@ -254,7 +242,7 @@ async function runVerifyPurchase(ctx: ActionCtx, args: PurchaseArgs): Promise<Su
   }
   const { userId, uploaded, verified } = await verifyUploadedTransaction(ctx, args, "subscription");
   const { transactionInfo, renewalInfo } = verified;
-  assertValidSubscription(transactionInfo, renewalInfo, uploaded, args);
+  assertValidSubscription(transactionInfo, renewalInfo, uploaded);
 
   const { status, expiresAt } = determineSubscription(transactionInfo, renewalInfo);
   let result: Record<string, unknown>;
