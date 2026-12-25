@@ -138,6 +138,8 @@ struct GuessMySpotWaitingView: View {
                         .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule()
                     )
                     .padding(PaeoniaSpacing.space12)
+                    // The map's logo and Legal link must stay visible.
+                    .padding(.bottom, PaeoniaMapAttribution.height)
                     .allowsHitTesting(false)
             }
         } footer: {
