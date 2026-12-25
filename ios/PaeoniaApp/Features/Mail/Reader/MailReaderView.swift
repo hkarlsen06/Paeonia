@@ -7,8 +7,7 @@ struct MailReaderView: View {
     let mail: MailViewModel
     let people: MailPeople
     let letterID: UUID
-    let onWriteBack: () -> Void
-    let onEdit: () -> Void
+    let onCompose: () -> Void
 
     private static let envelopeWidth: CGFloat = 260
     /// The paper in the pocket, and how far its center sits above the envelope's once it is out.
@@ -136,7 +135,7 @@ struct MailReaderView: View {
             MailLetterPage(letter: letter, people: people, isFocused: $isLetterFocused)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { cardFrame = $0 }
             if letter.recipientUserID == people.currentUserID {
-                Button(action: onWriteBack) {
+                Button(action: onCompose) {
                     Text(.mailReaderWriteBack)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
@@ -152,7 +151,7 @@ struct MailReaderView: View {
         VStack(spacing: PaeoniaSpacing.space12) {
             if letter.unreadable != true {
                 Button {
-                    if mail.change(letter) { onEdit() }
+                    if mail.change(letter) { onCompose() }
                 } label: {
                     Text(.mailChangeTitle)
                 }

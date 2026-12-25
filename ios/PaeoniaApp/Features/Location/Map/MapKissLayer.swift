@@ -201,7 +201,6 @@ struct KissLayer: View {
             .opacity(state.opacity)
             .position(state.position)
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 
     /// One ambient flight, derived only from its slot number so the timeline, the

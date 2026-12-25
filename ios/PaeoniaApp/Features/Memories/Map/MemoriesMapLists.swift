@@ -191,7 +191,6 @@ struct MemoriesMapClusterSheet: View {
             }
         }
         // As tall as its rows, so two memories don't sit in a half-empty sheet.
-        // As tall as its rows, so two memories don't sit in a half-empty sheet.
         .presentationDetents([.height(fittedHeight)])
         .presentationBackground(.paeoniaBackgroundPrimary)
     }

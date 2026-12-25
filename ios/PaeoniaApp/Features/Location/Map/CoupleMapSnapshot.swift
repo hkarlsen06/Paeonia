@@ -446,7 +446,7 @@ extension CoupleMapSnapshot {
 
         // Reduce Motion never sweeps: show the new map outright, dropping any cover.
         if reduceMotion {
-            adoptSilently(new, updatesSweepBaseline: true)
+            adoptSilently(new)
             return
         }
 
@@ -460,8 +460,7 @@ extension CoupleMapSnapshot {
         }
 
         // This sweep's positions become the baseline the next move is measured against.
-        sweptCurrent = currentCoordinate
-        sweptPartner = partnerCoordinate
+        updateSweepBaseline()
 
         // Tag this sweep so its deferred start and completion only act if no newer sweep
         // has begun. A silent swap mid-sweep must not make this one's completion bail
@@ -529,7 +528,7 @@ extension CoupleMapSnapshot {
         return max(currentMove, partnerMove) > span * Self.minimumMoveFraction
     }
 
-    private func adoptSilently(_ new: SnapshotResult, updatesSweepBaseline: Bool) {
+    private func adoptSilently(_ new: SnapshotResult) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -540,9 +539,7 @@ extension CoupleMapSnapshot {
             sweep = 1
         }
 
-        if updatesSweepBaseline {
-            updateSweepBaseline()
-        }
+        updateSweepBaseline()
     }
 
     private func updateVisibleTargetSilently(_ new: SnapshotResult) {

@@ -145,7 +145,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
         framing = .manual
         revealedID = nil
         parent?.selectedID = nil
-        markSelection(on: mapView)
+        markSelection()
     }
 
     @objc private func userGesture(_ recognizer: UIGestureRecognizer) {
@@ -309,7 +309,7 @@ extension MemoriesMapCoordinator {
             pop(view, delay: 0)
         }
         // A pin or cluster that just appeared may hold the memory whose card shows.
-        markSelection(on: mapView)
+        markSelection()
     }
 
     private func shouldBloom(_ view: MKAnnotationView) -> Bool {

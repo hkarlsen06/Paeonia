@@ -287,7 +287,6 @@ final class MemoryClusterAnnotationView: MKAnnotationView {
 
     private struct SelectionState: Equatable {
         let selectedID: UUID?
-        let holds: Bool
         let entries: [MemoryMapEntry]
     }
 
@@ -301,7 +300,7 @@ final class MemoryClusterAnnotationView: MKAnnotationView {
     func showSelectedMemory(_ selectedID: UUID?, animated: Bool) {
         selectedMemoryID = selectedID
         let holds = entries.contains { $0.id == selectedID }
-        let state = SelectionState(selectedID: holds ? selectedID : nil, holds: holds, entries: entries)
+        let state = SelectionState(selectedID: holds ? selectedID : nil, entries: entries)
         guard lastDisplayedSelection != state else { return }
         lastDisplayedSelection = state
         let ordered = holds

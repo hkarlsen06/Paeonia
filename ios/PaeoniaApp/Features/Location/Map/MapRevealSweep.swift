@@ -60,7 +60,8 @@ nonisolated struct SweptRegionShape: Shape {
 
 /// The glowing pink line at the sweep front: three layered strokes (a soft outer bloom,
 /// a brighter inner glow, and a crisp core), all in the brand pink and full-strength the
-/// whole length, so it reads as one uniformly thick, glowing streak.
+/// whole length, so it reads as one uniformly thick, glowing streak. The layered blur
+/// and screen blend give the glow, not a gradient.
 struct FlameSweepLine: View {
     var progress: CGFloat
     let tilt: CGFloat
@@ -68,27 +69,19 @@ struct FlameSweepLine: View {
     var body: some View {
         ZStack {
             FlameFrontShape(progress: progress, tilt: tilt)
-                .stroke(outerGlow, style: StrokeStyle(lineWidth: 18, lineCap: .round))
+                .stroke(PaeoniaPalette.pink, style: StrokeStyle(lineWidth: 18, lineCap: .round))
                 .blur(radius: 10)
                 .blendMode(.screen)
 
             FlameFrontShape(progress: progress, tilt: tilt)
-                .stroke(innerGlow, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .stroke(PaeoniaPalette.petalLight, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 .blur(radius: 2.5)
                 .blendMode(.screen)
 
             FlameFrontShape(progress: progress, tilt: tilt)
-                .stroke(core, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .stroke(PaeoniaPalette.petalLight, style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
     }
-
-    // A glowing line in the brand pink: a deeper-pink halo (pink)
-    // around the CTA pink (petal) core. Solid, full-strength colour the
-    // whole length so the line reads as one uniformly thick pink streak. The layered
-    // blur and screen blend give the glow, not a gradient.
-    private var outerGlow: Color { PaeoniaPalette.pink }
-    private var innerGlow: Color { PaeoniaPalette.petalLight }
-    private var core: Color { PaeoniaPalette.petalLight }
 }
 
 /// The bare line at the sweep front, drawn slightly past the top and bottom edges so

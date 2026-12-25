@@ -200,12 +200,6 @@ struct MemoryCardView: View {
     }
 
     private var writtenNote: String? {
-        if let own = record.snapshot.ownNote, own.isVisible, let body = own.body, !body.isEmpty {
-            return body
-        }
-        if let partner = record.snapshot.partnerNote, partner.isVisible, let body = partner.body, !body.isEmpty {
-            return body
-        }
-        return nil
+        record.snapshot.ownNote?.visibleBody ?? record.snapshot.partnerNote?.visibleBody
     }
 }

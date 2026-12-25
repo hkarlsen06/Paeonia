@@ -22,8 +22,6 @@ struct MailLetterPhoto: View {
     @State private var load = ImageLoad<UUID>.loading
     @State private var viewerSelection: PaeoniaImageViewerSelection?
 
-    private static let maxPixelSize = MailLetterPhotoCache.maxPixelSize
-
     var body: some View {
         ZStack {
             if let image = load.image(for: mediaAssetID) {
@@ -81,7 +79,7 @@ struct MailLetterPhoto: View {
     private func loadPhoto() async {
         if load.image(for: mediaAssetID) != nil { return }
         if let cached = MemoryImageDecoding.cachedImage(
-            for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize
+            for: mediaAssetID, context: context, maxPixelSize: MailLetterPhotoCache.maxPixelSize
         ) {
             load = .loaded(mediaAssetID, cached)
             return
@@ -91,12 +89,13 @@ struct MailLetterPhoto: View {
         var decoded: UIImage?
         let provider = attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared
         if let data = await provider?.imageData(for: mediaAssetID, context: context) {
-            decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)
+            decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: MailLetterPhotoCache.maxPixelSize)
         }
         guard !Task.isCancelled else { return }
         if let decoded, attachmentImageProvider == nil {
             MemoryImageDecoding.store(
-                decoded, for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize, generation: generation
+                decoded, for: mediaAssetID, context: context,
+                maxPixelSize: MailLetterPhotoCache.maxPixelSize, generation: generation
             )
         }
         withAnimation(PaeoniaMotion.stateChange) {

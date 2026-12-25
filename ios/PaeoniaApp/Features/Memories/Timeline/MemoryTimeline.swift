@@ -107,14 +107,8 @@ nonisolated enum MemoryTimeline {
     /// person whose phone uses the Buddhist or Islamic calendar must not save year 2569
     /// or 1448.
     static func localDateString(for date: Date, timeZone: TimeZone = .current) -> String {
-        let calendar: Calendar
-        if timeZone == .gmt {
-            calendar = gregorianUTC
-        } else {
-            var tzCalendar = gregorianUTC
-            tzCalendar.timeZone = timeZone
-            calendar = tzCalendar
-        }
+        var calendar = gregorianUTC
+        calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         return String(
             format: "%04d-%02d-%02d",
@@ -142,14 +136,8 @@ nonisolated enum MemoryTimeline {
             let day = Int(parts[2])
         else { return nil }
 
-        let calendar: Calendar
-        if timeZone == .gmt {
-            calendar = gregorianUTC
-        } else {
-            var tzCalendar = gregorianUTC
-            tzCalendar.timeZone = timeZone
-            calendar = tzCalendar
-        }
+        var calendar = gregorianUTC
+        calendar.timeZone = timeZone
         return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))
     }
 }

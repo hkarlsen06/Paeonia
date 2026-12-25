@@ -6,7 +6,7 @@ import SwiftUI
 enum MemoriesMapStyle {
     static let swiftUI: MapStyle = .standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll)
 
-    static func configuration() -> MKStandardMapConfiguration {
+    nonisolated static func configuration() -> MKStandardMapConfiguration {
         let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         configuration.pointOfInterestFilter = .excludingAll
         return configuration

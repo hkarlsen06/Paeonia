@@ -18,11 +18,11 @@ extension MemoriesMapCoordinator {
         pendingCameraRect = nil
         revealedID = wantedID
         guard let wantedID, let annotation = annotations[wantedID] else {
-            markSelection(on: mapView)
+            markSelection()
             return
         }
         moveCamera(to: annotation.coordinate, on: mapView)
-        markSelection(on: mapView)
+        markSelection()
     }
 
     static func cityRect(at coordinate: CLLocationCoordinate2D) -> MKMapRect {
@@ -59,7 +59,7 @@ extension MemoriesMapCoordinator {
     /// shares a cluster, the cluster does with that memory's photo on top. MapKit's own
     /// selection is never used for this, because a selected annotation leaves its
     /// cluster and would hide its neighbour and the count.
-    func markSelection(on _: MKMapView) {
+    func markSelection() {
         let id = parent?.selectedID
         for view in pinViews.allObjects {
             let memoryID = (view.annotation as? MemoryMapAnnotation)?.memoryID
@@ -86,11 +86,9 @@ extension MemoriesMapCoordinator {
         // The person tapped the pin, so it is already on screen: no camera move.
         framing = .manual
         revealedID = memory.memoryID
-        if parent?.selectedID != memory.memoryID {
-            PaeoniaHaptics.selection()
-            parent?.selectedID = memory.memoryID
-        }
-        markSelection(on: mapView)
+        PaeoniaHaptics.selection()
+        parent?.selectedID = memory.memoryID
+        markSelection()
     }
 
     /// Zooms in when the cluster's memories are at different spots. Memories at
@@ -125,6 +123,6 @@ extension MemoriesMapCoordinator {
         if parent?.isShowingAll != allVisible {
             parent?.isShowingAll = allVisible
         }
-        markSelection(on: mapView)
+        markSelection()
     }
 }

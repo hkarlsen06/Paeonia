@@ -142,10 +142,7 @@ private struct MemoriesMapStill: View {
         options.mapRect = rect
         options.size = CGSize(width: side, height: side)
         options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
-        // `MemoriesMapStyle.configuration()`, built here because this runs off the main actor.
-        let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        configuration.pointOfInterestFilter = .excludingAll
-        options.preferredConfiguration = configuration
+        options.preferredConfiguration = MemoriesMapStyle.configuration()
         return try? await MKMapSnapshotter(options: options).start().image
     }
 }

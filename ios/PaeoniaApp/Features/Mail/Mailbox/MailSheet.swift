@@ -62,8 +62,7 @@ private struct MailNavigation: View {
                         mail: mail,
                         people: people,
                         letterID: letterID,
-                        onWriteBack: { presentation.path.append(.composer) },
-                        onEdit: { presentation.path.append(.composer) }
+                        onCompose: { presentation.path.append(.composer) }
                     )
                 case .composer:
                     MailComposerView(mail: mail, partnerName: people.partnerName)

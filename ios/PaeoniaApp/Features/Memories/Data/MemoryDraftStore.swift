@@ -189,7 +189,6 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             } else {
                 try fileManager.moveItem(at: staging, to: directory)
             }
-            return
         } catch {
             try? fileManager.removeItem(at: staging)
             throw error

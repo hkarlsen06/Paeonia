@@ -37,9 +37,8 @@ nonisolated struct HeartsInbox: Codable, Equatable, Sendable {
         max(0, receivedTotal - seenTotal)
     }
 
-    /// Takes the server's answer. The totals only grow, so an older answer that
-    /// arrives late changes nothing. A different couple, or totals that went down
-    /// (the server's data was restored), start over from the server's numbers.
+    /// Takes the server's answer. The totals never go down, except for a different
+    /// couple or a lower received total, which start over from the server's numbers.
     mutating func apply(_ server: RemoteHeartsState) {
         let startsOver = coupleID != server.coupleID || server.receivedTotal < receivedTotal
         coupleID = server.coupleID

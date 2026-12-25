@@ -37,16 +37,7 @@ struct MapAvatarPin: View {
     }
 
     private func opacity(asOf now: Date) -> Double {
-        guard dimsWhenStale,
-              LocationDisplayRecency.resolve(
-                  capturedAt: capturedAt,
-                  now: now,
-                  wasStaleAtLastRefresh: wasStaleAtLastRefresh
-              ) == .stale
-        else {
-            return 1
-        }
-        return Self.staleMarkerOpacity
+        LocationDisplayRecency.resolve(capturedAt: capturedAt, now: now) == .stale ? Self.staleMarkerOpacity : 1
     }
 }
 
