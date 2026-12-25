@@ -189,6 +189,8 @@ extension TopicsViewModel {
         guard followTasks[key] == nil, currentUserID != nil else { return }
         followTasks[key] = Task { @MainActor [weak self] in
             await self?.follow(key)
+            // Whoever cancelled this task may have stored another one here.
+            guard !Task.isCancelled else { return }
             self?.followTasks[key] = nil
         }
     }
