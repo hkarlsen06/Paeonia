@@ -259,12 +259,12 @@ struct DailyChallengeDayBoundaryAndSendingTests {
                 message: "daily answer timestamp is outside the question day"
             )
         )
-        let restored = LockedBox<[UUID: DailyAnswerDraft]>([:])
+        let drafts = UserDefaultsDailyChallengeDraftStore(defaults: try firstDayTestDefaults())
         let handler = DailySubmitAnswerPendingOperationHandler(
             mediaUploadService: RecordingMediaUploadService(assetID: UUID()),
             gateway: gateway,
             mediaDraftStore: InMemoryDailyAnswerMediaDraftStore(),
-            restoreDraft: { _, instanceID, draft in restored.mutate { $0[instanceID] = draft } }
+            draftStore: drafts
         )
         let instanceID = UUID()
         let payload = DailySubmitAnswerOperationPayload(
@@ -282,7 +282,7 @@ struct DailyChallengeDayBoundaryAndSendingTests {
             Issue.record("Expected a terminal failure, got \(result)")
             return
         }
-        #expect(restored.value[instanceID] == DailyAnswerDraft(
+        #expect(drafts.drafts(for: TestDailyChallengeIDs.currentUser)[instanceID] == DailyAnswerDraft(
             text: "Because they plan",
             partnerChoiceUserID: TestDailyChallengeIDs.partnerUser
         ))
@@ -293,12 +293,12 @@ struct DailyChallengeDayBoundaryAndSendingTests {
         await gateway.failSubmits(
             with: PaeoniaConvexError.server(code: "42501", message: "active entitled couple access is required")
         )
-        let restored = LockedBox<[UUID: DailyAnswerDraft]>([:])
+        let drafts = UserDefaultsDailyChallengeDraftStore(defaults: try firstDayTestDefaults())
         let handler = DailySubmitAnswerPendingOperationHandler(
             mediaUploadService: RecordingMediaUploadService(assetID: UUID()),
             gateway: gateway,
             mediaDraftStore: InMemoryDailyAnswerMediaDraftStore(),
-            restoreDraft: { _, instanceID, draft in restored.mutate { $0[instanceID] = draft } }
+            draftStore: drafts
         )
         let payload = DailySubmitAnswerOperationPayload(instanceID: UUID(), answerID: UUID(), content: .text("Hi"))
         let operation = dailyPendingSnapshot(requestData: try JSONEncoder().encode(payload))
@@ -308,7 +308,7 @@ struct DailyChallengeDayBoundaryAndSendingTests {
         await #expect(throws: PaeoniaConvexError.self) {
             try await handler.send(operation, context: dailyChallengeSyncContext())
         }
-        #expect(restored.value.isEmpty)
+        #expect(drafts.drafts(for: TestDailyChallengeIDs.currentUser).isEmpty)
     }
 }
 

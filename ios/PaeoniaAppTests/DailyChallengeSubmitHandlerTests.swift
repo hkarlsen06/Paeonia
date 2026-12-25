@@ -170,7 +170,7 @@ struct DailyChallengeSubmitHandlerTests {
         let gateway = RecordingDailyChallengeGateway()
         let handler = DailySubmitAnswerPendingOperationHandler(
             mediaUploadService: RecordingMediaUploadService(assetID: UUID()), gateway: gateway,
-            mediaDraftStore: InMemoryDailyAnswerMediaDraftStore(), restoreDraft: { _, _, _ in }
+            mediaDraftStore: InMemoryDailyAnswerMediaDraftStore()
         )
         let original = UUID()
         let question = UUID()

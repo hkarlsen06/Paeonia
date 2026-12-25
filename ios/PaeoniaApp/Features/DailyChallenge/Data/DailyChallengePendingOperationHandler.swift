@@ -88,34 +88,24 @@ nonisolated struct DailySubmitAnswerOperationPayload: Codable, Sendable, Equatab
 struct DailySubmitAnswerPendingOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .submitDailyAnswer
 
-    /// Puts a refused answer back into the owner's drafts.
-    typealias DraftRestorer = @Sendable (
-        _ ownerUserID: UUID,
-        _ instanceID: UUID,
-        _ draft: DailyAnswerDraft
-    ) async -> Void
-
     private let mediaUploadService: any DailyAnswerMediaUploading
     private let gateway: any DailyChallengeGateway
     private let mediaDraftStore: any DailyAnswerMediaDraftStoring
     private let imageCache: (any DailyAnswerMediaImageCacheWriting)?
     private let draftStore: UserDefaultsDailyChallengeDraftStore?
-    private let restoreDraft: DraftRestorer?
 
     init(
         mediaUploadService: any DailyAnswerMediaUploading,
         gateway: any DailyChallengeGateway,
         mediaDraftStore: any DailyAnswerMediaDraftStoring,
         imageCache: (any DailyAnswerMediaImageCacheWriting)? = nil,
-        draftStore: UserDefaultsDailyChallengeDraftStore? = nil,
-        restoreDraft: DraftRestorer? = nil
+        draftStore: UserDefaultsDailyChallengeDraftStore? = nil
     ) {
         self.mediaUploadService = mediaUploadService
         self.gateway = gateway
         self.mediaDraftStore = mediaDraftStore
         self.imageCache = imageCache
         self.draftStore = draftStore
-        self.restoreDraft = restoreDraft
     }
 
     func send(
@@ -332,9 +322,7 @@ extension DailySubmitAnswerPendingOperationHandler {
     /// another one since, or the phone could not save it.
     private func refused(_ payload: DailySubmitAnswerOperationPayload, attempt: Attempt) async -> Bool {
         guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(attempt.token) else { return false }
-        guard let restoreDraft else { return await keep(payload, attempt: attempt) }
-        await restoreDraft(attempt.operation.ownerUserID, payload.instanceID, payload.content.restoredDraft)
-        return true
+        return await keep(payload, attempt: attempt)
     }
 
     @MainActor

@@ -256,8 +256,7 @@ private struct QueuedDailyVoiceAnswer {
             DailySubmitAnswerPendingOperationHandler(
                 mediaUploadService: LiveDailyAnswerMediaUploadService(client: client),
                 gateway: LiveDailyChallengeGateway(client: client),
-                mediaDraftStore: mediaStore,
-                restoreDraft: { _, _, _ in Issue.record("A dropped connection must not end the answer") }
+                mediaDraftStore: mediaStore
             ),
         ])
     }
