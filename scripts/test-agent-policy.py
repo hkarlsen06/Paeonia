@@ -220,7 +220,6 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
         # Hardware privacy checks run only when a specific phone is requested. No other
         # suite gains device access by being selected alongside an audited check.
         privacy = ("--", "-only-testing:PaeoniaAppTests/RealKeychainTests",
-                   "-only-testing:PaeoniaAppTests/LocalStoreDuplicateTests",
                    "-only-testing:PaeoniaAppTests/CallLoopbackTests",
                    "-only-testing:PaeoniaAppTests/CallSignalSealTests",
                    "-only-testing:PaeoniaAppTests/EncryptedMediaTests",

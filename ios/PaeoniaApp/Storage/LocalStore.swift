@@ -52,13 +52,6 @@ nonisolated final class PaeoniaLocalStore: Sendable {
     }
 
     let container: ModelContainer
-    private let recovery: LocalStoreRecovery?
-
-    var hasUnresolvedRecovery: Bool { recovery?.hasUnresolvedRecovery ?? false }
-
-    func retrySecondaryRecoveryBeforePurge() throws {
-        try recovery?.archive()
-    }
 
     convenience init(inMemory: Bool = false, url: URL? = nil) throws {
         let files = url.map(LocalStoreFiles.init(database:)) ?? (inMemory ? nil : Self.productionFiles)
@@ -72,10 +65,6 @@ nonisolated final class PaeoniaLocalStore: Sendable {
             ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         try files?.finish()
-        recovery = files.flatMap(LocalStoreRecovery.init)
-        // A locked or changing secondary is left intact and flagged for retry.
-        // It cannot prevent use of the current account's private store.
-        try? recovery?.archive()
     }
 
     static let models: [any PersistentModel.Type] = [

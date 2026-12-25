@@ -157,7 +157,6 @@ for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
     -only-testing:PaeoniaAppTests/WidgetProjectionTests|\
     "-only-testing:PaeoniaAppTests/DataExportTransferTests/completeFileProtectionOnPhysicalDevice()"|\
     -only-testing:PaeoniaAppTests/LocalStorePrivacyTests|\
-    -only-testing:PaeoniaAppTests/LocalStoreDuplicateTests|\
     -only-testing:PaeoniaAppTests/EncryptionRestoreTests|\
     -only-testing:PaeoniaAppTests/EncryptionSecondaryRestoreTests|\
     -only-testing:PaeoniaAppTests/EncryptionSuffixRestoreTests|\

@@ -1,28 +1,29 @@
 import Foundation
 
-/// Only the app uses SwiftData. Older builds let SwiftData choose the primary
-/// App Group, where Siri, WidgetKit and the notification extension also run.
+/// Only the app uses SwiftData. SwiftData's default store is in the primary App Group, where
+/// Siri, WidgetKit and the notification extension also run, so a grouped store moves to the
+/// app's own Application Support.
 nonisolated struct LocalStoreFiles {
     static let directory = "PaeoniaStore"
     static let quarantine = ".unrecognized-store"
-    private static let original = ".previous-store"
     let database: URL
-    let legacy: URL?
+    /// The store has its own private folder, which stays out of backups.
+    private let hasPrivateFolder: Bool
 
     init(current: URL, group: URL?, support: URL) {
         if let group, Self.isGrouped(current, under: group) {
-            legacy = current
+            hasPrivateFolder = true
             database = support.appending(path: Self.directory).appending(path: current.lastPathComponent)
         } else {
-            legacy = nil
+            hasPrivateFolder = false
             database = current
         }
     }
 
     /// On iOS resolving an existing group can yield /private/var while a
     /// missing database below it still starts with /var. Compare the known
-    /// directory before resolving aliases so moving the original does not
-    /// change which store the next launch opens.
+    /// directory before resolving aliases so that a missing file does
+    /// not change which store the next launch opens.
     private static func isGrouped(_ url: URL, under group: URL) -> Bool {
         let components = url.standardizedFileURL.pathComponents
         let root = group.standardizedFileURL.pathComponents
@@ -38,20 +39,13 @@ nonisolated struct LocalStoreFiles {
 
     init(database: URL) {
         self.database = database
-        legacy = nil
+        hasPrivateFolder = false
     }
 
     private var folder: URL { database.deletingLastPathComponent() }
-    private var backup: URL { folder.appending(path: Self.original) }
 
     var isReadable: Bool {
-        do {
-            let current = try Self.existing(at: database)
-            if let legacy, current.isEmpty || FileManager.default.fileExists(atPath: backup.path) {
-                _ = try Self.existing(at: legacy)
-            }
-            return true
-        } catch { return false }
+        (try? Self.existing(at: database)) != nil
     }
 
     private static func files(at url: URL) -> [URL] {
@@ -77,59 +71,23 @@ nonisolated struct LocalStoreFiles {
     func prepare() throws {
         let present = try Self.existing(at: database)
         guard present.isEmpty || present.first == database else { throw CocoaError(.fileReadCorruptFile) }
-        // A pre-existing private store is authoritative. Handle a second store
-        // only after SwiftData has confirmed that the private one opens.
-        if let legacy, present.isEmpty { try migrate(from: legacy) }
-        if legacy == nil {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        } else {
+        if hasPrivateFolder {
             try AppStoragePrivacy.createDirectory(at: folder)
+        } else {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         try excludeExistingFiles()
-    }
-
-    private func migrate(from legacy: URL) throws {
-        let files = FileManager.default
-        let source = try Self.existing(at: legacy)
-        guard !files.fileExists(atPath: backup.path) else { throw CocoaError(.fileReadCorruptFile) }
-        guard !source.isEmpty else { return }
-        guard source.first == legacy else { throw CocoaError(.fileReadCorruptFile) }
-
-        // Source, staging and destination are never opened concurrently. A crash
-        // before the final rename leaves the original untouched and authoritative.
-        let staging = folder.deletingLastPathComponent().appending(path: ".PaeoniaStore-migration")
-        if files.fileExists(atPath: staging.path) { try files.removeItem(at: staging) }
-        try AppStoragePrivacy.createDirectory(at: staging)
-        defer { try? files.removeItem(at: staging) }
-        let original = staging.appending(path: Self.original)
-        try Self.copyVerified(source, into: original)
-        try Self.copyVerified(source, into: staging)
-        if files.fileExists(atPath: folder.path), try files.contentsOfDirectory(atPath: folder.path).isEmpty {
-            try files.removeItem(at: folder)
-        }
-        try files.moveItem(at: staging, to: folder)
     }
 
     /// Called only after SwiftData opened the new database and ran any schema upgrade.
     func finish() throws {
         try excludeExistingFiles()
-        let files = FileManager.default
-        guard let legacy, files.fileExists(atPath: backup.path) else { return }
-        let source = try Self.existing(at: legacy)
-        try Self.verify(source, against: backup)
-        // Remove the primary file last so a restart can finish a partial cleanup.
-        for item in source.reversed() { try files.removeItem(at: item) }
-        try files.removeItem(at: backup)
     }
 
     /// A schema migration, an unavailable key or a disk error never justifies
     /// starting over. Quarantine only a file that is demonstrably not SQLite.
     func quarantineUnrecognizedStore() throws -> Bool {
         let files = FileManager.default
-        guard !files.fileExists(atPath: backup.path) else { return false }
-        // Replacing the private file here would promote potentially stale
-        // shared data, including writes for an account that has signed out.
-        if let legacy, try !Self.existing(at: legacy).isEmpty { return false }
         let existing = try Self.existing(at: database)
         guard existing.first == database, existing.count <= 2 else { return false }
         let signature = Data("SQLite format 3\0".utf8)

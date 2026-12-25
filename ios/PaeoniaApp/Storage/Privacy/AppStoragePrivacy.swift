@@ -82,8 +82,7 @@ nonisolated enum AppStoragePrivacy {
 
     static func purgeRecoveryFiles() throws {
         try PrivateMediaWorkspace.purge()
-        guard let store = PaeoniaLocalStore.sharedIfAvailable else { throw ContentProtectionError.locked }
-        try store.retrySecondaryRecoveryBeforePurge()
+        guard PaeoniaLocalStore.isReadable else { throw ContentProtectionError.locked }
         try purgeStoreRecovery(in: .applicationSupportDirectory)
     }
 

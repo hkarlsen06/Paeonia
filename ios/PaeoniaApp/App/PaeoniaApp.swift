@@ -15,7 +15,6 @@ struct PaeoniaApp: App {
     /// Built once, in `init` or at the first unlock after a restart. `RootView`'s initializer runs
     /// on every update of this body, so defaults built there would be made and thrown away each time.
     @State private var root: LaunchedRoot?
-    @State private var hasEarlierChanges = false
     private let usesClerk: Bool
     #if DEBUG
     @State private var developerDestination = DeveloperScenarioLaunch.destination()
@@ -40,7 +39,6 @@ struct PaeoniaApp: App {
         // from the catalog creates the real root in launchRootIfReadable().
         if Self.opensProductionRoot, PaeoniaLocalStore.isReadable {
             _root = State(initialValue: LaunchedRoot(usesClerk: usesClerk))
-            _hasEarlierChanges = State(initialValue: PaeoniaLocalStore.shared.hasUnresolvedRecovery)
         }
     }
 
@@ -178,11 +176,6 @@ struct PaeoniaApp: App {
                 locationViewModel: root.locationViewModel
             )
             .environment(\.mediaAlternativeEditingService, root.mediaAlternativeEditingService)
-            .alert(Text(.storeRecoveryTitle), isPresented: $hasEarlierChanges) {
-                Button(role: .cancel) {} label: { Text(.storeRecoveryDismiss) }
-            } message: {
-                Text(.storeRecoveryMessage)
-            }
         } else {
             PaeoniaScreenFrame {
                 PaeoniaLoadFailureView(
@@ -214,7 +207,6 @@ struct PaeoniaApp: App {
 
     private func launchRootIfReadable() {
         guard root == nil, PaeoniaLocalStore.isReadable else { return }
-        hasEarlierChanges = PaeoniaLocalStore.shared.hasUnresolvedRecovery
         root = LaunchedRoot(usesClerk: usesClerk)
     }
 }
