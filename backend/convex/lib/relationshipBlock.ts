@@ -6,7 +6,6 @@ import { endRelationshipForPair } from "./relationshipEnd";
 import { newUuid } from "./ids";
 import { nowIso } from "./time";
 
-/** `insert into internal.pair_safety_warning_flags ... on conflict do nothing`. */
 export async function addPairSafetyWarningFlag(ctx: WriterCtx, pairId: string, sourceReportId: string): Promise<void> {
   const existing = await ctx.db
     .query("pair_safety_warning_flags")
@@ -67,8 +66,7 @@ export async function upsertRelationshipBlock(
 }
 
 /**
- * Port of `internal.block_relationship` (the version that reads `auth.uid()`;
- * the caller passes the user id). Blocks a current or recently ended partner,
+ * Blocks a current or recently ended partner,
  * flags the pair when the block came from a report, and ends the relationship.
  * Returns the block id.
  */

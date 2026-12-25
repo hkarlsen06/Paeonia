@@ -6,10 +6,10 @@ import { apple_server_notifications } from "./storekit";
 // The single HTTP router. Feature modules export httpActions and mount them here.
 const http = httpRouter();
 
-// Apple App Store Server Notifications V2 (replaces the apple-server-notifications Edge Function).
+// Apple App Store Server Notifications V2.
 http.route({ path: "/apple/server-notifications", method: "POST", handler: apple_server_notifications });
 
-// Signed media downloads (replaces Supabase Storage signed URLs). See media.ts.
+// Signed media downloads. See media.ts.
 http.route({ path: "/media", method: "GET", handler: serve_media });
 
 // Signed zip downloads of "Download my data". See dataExport.ts.

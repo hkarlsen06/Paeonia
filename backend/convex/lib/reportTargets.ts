@@ -17,7 +17,6 @@ function isReportableCouple(couple: Doc<"couples">, now: string): boolean {
   );
 }
 
-/** Port of `internal.can_report_relationship_content`. */
 export async function canReportRelationshipContent(
   ctx: ReaderCtx,
   coupleId: string,
@@ -33,7 +32,7 @@ export async function canReportRelationshipContent(
 }
 
 /**
- * Port of `internal.find_reportable_relationship_between`. The newest couple
+ * The newest couple
  * both users belong to, active first, then ended couples still inside the
  * retention window. The reported person is read from the pair, so someone who
  * deleted their account can still be reported until the couple is cleaned up.
@@ -103,8 +102,7 @@ async function reportableMediaIds(
 }
 
 /**
- * Port of `internal.resolve_content_report_target`. Returns null when the target
- * is missing or not reportable by `reporterUserId`. Fails with 23514 for an
+ * Returns null when the target is missing or not reportable by `reporterUserId`. Fails with 23514 for an
  * unsupported kind or a missing `thread_message_media` asset id.
  */
 export async function resolveContentReportTarget(
@@ -122,7 +120,7 @@ export async function resolveContentReportTarget(
       if (!instance) return null;
       const pairId = await pairIdOf(ctx, instance.couple_id);
       if (!pairId) return null;
-      // Port of `internal.can_view_daily_answer`, evaluated for the reporter.
+      // The reporter may report the answer only if they can see it: it is theirs, or they answered too.
       if (!(await canAccessCoupleContent(ctx, reporterUserId, instance.couple_id))) return null;
       if (answer.user_id !== reporterUserId) {
         const own = await ctx.db

@@ -54,7 +54,6 @@ const memoryNoteBody = (ctx: ReaderCtx, protection: TextProtection & { revision:
     kind: "memory_note", object: memoryId, revision: protection.revision, maxCodePoints: MAX_NOTE_CODE_POINTS,
   });
 
-/** Port of `assert_memory_member_allowed`. */
 export async function assertMemoryMemberAllowed(
   ctx: ReaderCtx,
   coupleId: string,
@@ -76,7 +75,6 @@ export async function assertMemoryMemberAllowed(
   }
 }
 
-/** Port of `assert_memory_note_allowed`. */
 export async function assertMemoryNoteAllowed(ctx: ReaderCtx, memoryId: string, userId: string): Promise<void> {
   const memory = await getByUuid(ctx, "memories", memoryId);
   if (
@@ -94,7 +92,6 @@ export function memoryMediaAssetIds(link: Pick<Doc<"memory_media">, "media_asset
   return link.motion_media_asset_id === undefined ? [link.media_asset_id] : [link.media_asset_id, link.motion_media_asset_id];
 }
 
-/** Port of `assert_memory_media_allowed`. */
 export async function assertMemoryMediaAllowed(
   ctx: ReaderCtx,
   row: { id: string; memory_id: string; media_asset_id: string; motion_media_asset_id?: string; owner_user_id: string },
@@ -338,8 +335,7 @@ async function liveMemoryMedia(ctx: ReaderCtx, memoryId: string, limit = MAX_MEM
 }
 
 /**
- * Port of `internal.attach_memory_media_assets`. Returns the new memory_media ids. Each motion asset
- * makes a Live Photo of the one photo in `mediaIds` reserved for the same memory_media row.
+ * Returns the new memory_media ids. Each motion asset makes a Live Photo of the one photo in `mediaIds` reserved for the same memory_media row.
  */
 async function attachMemoryMediaAssets(
   ctx: WriterCtx,
@@ -519,10 +515,9 @@ async function visitMemory(ctx: ReaderCtx, coupleId: string, visitId: string): P
 }
 
 /**
- * Adds a second partner's new memory for a visit to the memory the visit already has: their
- * photos, and their note, with their title on top when it differs, so nothing they typed is
- * lost. The memory takes their place when it has none. Returns false and writes nothing when it
- * doesn't fit, because they already have a note there or the note would be too long.
+ * Adds the photos of a second partner's new memory for a visit to the memory the visit already
+ * has. Their phone seals their note again for the joined memory. Returns false and writes nothing
+ * when they already have a note there.
  */
 async function joinVisitMemory(
   ctx: WriterCtx,

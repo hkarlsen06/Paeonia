@@ -212,7 +212,6 @@ export function isUsableWidgetPayloadAsset(
   );
 }
 
-/** Port of `assert_widget_canvas_couple_allowed`. */
 async function assertWidgetCanvasCoupleAllowed(ctx: ReaderCtx, coupleId: string): Promise<void> {
   const couple = await getByUuid(ctx, "couples", coupleId);
   if (!couple || couple.status !== "active") fail("23514", "widget canvas requires an active couple");
@@ -237,7 +236,7 @@ export async function getOrCreateWidgetCanvas(ctx: WriterCtx, coupleId: string):
 }
 
 /**
- * Port of the `handle_widget_drawing_revision_created` trigger: streak activity,
+ * Streak activity,
  * the silent WidgetKit refresh, the silent app refresh, and, with `alert`, the visible alert.
  */
 async function handleWidgetDrawingRevisionCreated(

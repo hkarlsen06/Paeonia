@@ -7,12 +7,11 @@ import { fail } from "./lib/errors";
 import { sealedNickname } from "./lib/profileNames";
 
 /**
- * Sets what the caller calls their partner, or clears it with null, an empty string or only spaces.
+ * Sets what the caller calls their partner, or clears it with null.
  * The nickname is a personal envelope: the partner never reads it, and neither does the server.
  * Fails with `42501` when the caller has no partner. Returns the stored envelope and its revision.
  */
 export const set_partner_nickname = mutation({
-  // A personal envelope bound to the couple and this revision.
   args: { p_nickname: v.union(v.null(), v.string()), p_nickname_revision: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

@@ -154,7 +154,7 @@ export const record_storekit_server_notification = internalMutation({
   handler: async (ctx, args) => await recordStorekitServerNotification(ctx, args),
 });
 
-/** Port of `internal.mark_streak_restore_refunded`. Keeps the restored streak and flags the purchase. */
+/** Keeps the restored streak and flags the purchase. */
 export const mark_streak_restore_refunded = internalMutation({
   args: { p_environment: v.string(), p_transaction_id: v.string() },
   handler: async (ctx, args) => {
@@ -199,9 +199,9 @@ const EXPIRY_BATCH = 50;
 const EXPIRY_GAP_MS = 1000;
 
 /**
- * Port of `internal.expire_stale_entitlements`. Moves lapsed StoreKit transactions on (`LAPSES`),
- * expires lapsed grants, and tells the members of a couple that lost its last entitlement. The SQL
- * schedule never ran it. In Convex the `expire-stale-entitlements` cron runs it, because queries
+ * Moves lapsed StoreKit transactions on (`LAPSES`),
+ * expires lapsed grants, and tells the members of a couple that lost its last entitlement.
+ * The `expire-stale-entitlements` cron runs it, because queries
  * cannot write and would otherwise report a lapsed row as entitled until the next write.
  * Each run handles at most `EXPIRY_BATCH` transactions and as many grants, and a handled
  * row no longer matches. Every affected person costs a dozen reads to find their couple, so a run
@@ -320,8 +320,7 @@ const NOTICE_PAGE_SIZE = 50;
 const TRIAL_REMINDER_DAYS_BEFORE_END = 2;
 
 /**
- * Port of `internal.queue_subscription_trial_reminders` (pg_cron job
- * `queue-subscription-trial-reminders`, `15 * * * *`). Queues one reminder per
+ * Queues one reminder per
  * device for verified initial free trials that end within the next two days and
  * an hour, unless renewal is off. `prepareNotification` writes the body at the send, and it
  * tells a payer in no couple with a pending invite that their partner has not joined yet. It reads
@@ -543,8 +542,7 @@ async function readBodyUpTo(request: Request, maxBytes: number): Promise<string 
 }
 
 /**
- * `POST /apple/server-notifications`. Port of the apple-server-notifications
- * Edge Function. Apple verifies nothing about the caller, so the signed payload
+ * `POST /apple/server-notifications`. Apple verifies nothing about the caller, so the signed payload
  * is checked against Apple's root certificates before anything is stored.
  */
 export const apple_server_notifications = httpAction(async (ctx, request) => {

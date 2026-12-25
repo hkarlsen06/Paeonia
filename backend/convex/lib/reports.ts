@@ -16,8 +16,7 @@ export type TombstoneTargetKind =
   | "letter";
 
 /**
- * Port of the `tombstone_content_report_target` trigger. Call before hard
- * deleting a reportable row. Clears the report's live reference and stamps
+ * Call before hard deleting a reportable row. Clears the report's live reference and stamps
  * `live_target_deleted_at`, so the report keeps its snapshot.
  *
  * `id` is the row's uuid `id` (the user id for 'profile'). For

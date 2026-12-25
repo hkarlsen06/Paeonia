@@ -32,7 +32,7 @@ const ACTIONS = [
 type ActionKind = (typeof ACTIONS)[number];
 type ModerationStatus = Doc<"profiles">["moderation_status"];
 
-/** Port of `internal.infer_report_target_for_moderation`. Null when the report has no target row. */
+/** Null when the report has no target row. */
 export async function inferReportTarget(
   ctx: ReaderCtx,
   reportId: string,
@@ -310,7 +310,7 @@ async function loadTarget(
   }
 }
 
-/** Port of `internal.apply_report_moderation_action`. Returns the moderation action id. */
+/** Returns the moderation action id. */
 export const apply_report_moderation_action = internalMutation({
   args: {
     p_report_id: v.string(),
@@ -478,9 +478,7 @@ function checkClaimWindow(limit: number): void {
 }
 
 /**
- * Collapses `claim_report_snapshot_storage_deletes`,
- * `mark_report_snapshot_storage_deleted` and `..._delete_failed`. Convex deletes
- * the blob inside the mutation, so claim, delete, and mark share one transaction.
+ * Deletes the blob inside the mutation, so claim, delete, and mark share one transaction.
  * A round has `STORAGE_DELETE_MAX_ATTEMPTS` tries, `STORAGE_DELETE_RETRY_MS` apart. A `failed` row starts a
  * new round `STORAGE_DELETE_ROUND_GAP_MS` after its last try, so an expired snapshot is
  * never kept for good.

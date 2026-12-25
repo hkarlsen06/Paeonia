@@ -99,7 +99,6 @@ const BOARD_PHOTO_SOURCES: Partial<Record<MediaAsset["upload_purpose"], MediaAss
  * Returns undefined when the couple has none.
  */
 export async function pickBoardGamePhoto(ctx: ReaderCtx, userId: string, coupleId: string): Promise<string | undefined> {
-  // Scans the newest assets only, so a couple with thousands of files stays cheap. An older photo is never picked.
   const assets = await ctx.db
     .query("media_assets")
     .withIndex("by_couple_id_created_at", (q) => q.eq("couple_id", coupleId))

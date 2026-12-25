@@ -33,9 +33,8 @@ import { isUsableMediaAsset } from "./mediaAssetState";
 import { queueOldMediaAssetIfOrphaned } from "./mediaOrphans";
 
 /**
- * Daily answers: reveal rules, read models, and the answer writes. The reveal rule
- * (`internal.can_view_daily_answer`) used to live in RLS policies, so every read
- * here applies it: an answer is visible to its author, and to the partner only
+ * Daily answers: reveal rules, read models, and the answer writes. Every read here
+ * applies the reveal rule: an answer is visible to its author, and to the partner only
  * after the partner has a visible answer on the same instance.
  */
 
@@ -154,7 +153,7 @@ function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Port of `internal.get_daily_answer_details`: every visible answer on one couple day, with the reveal rule applied. */
+/** Every visible answer on one couple day, with the reveal rule applied. */
 export async function getDailyAnswerDetails(
   ctx: ReaderCtx,
   userId: string,
@@ -183,7 +182,7 @@ export async function getDailyAnswerDetails(
 }
 
 /**
- * Port of `internal.get_daily_answer_details_for_context`. Rows come from the given
+ * Rows come from the given
  * couple only. Content shows when the answer is the viewer's own or the viewer has
  * answered the same instance.
  */
@@ -221,7 +220,7 @@ export async function getDailyAnswerDetailsForContext(
 }
 
 /**
- * Port of `internal.get_daily_answer_history_details`: both partners' answers on the instances of one
+ * Both partners' answers on the instances of one
  * page of the viewer's answers (`ownAnswerPage`). The app asks for pages until `next_before` is null.
  */
 export async function getDailyAnswerHistoryDetails(
@@ -452,7 +451,7 @@ export async function parseAnswerPayload(
   return { answerId, mediaAssetIds, mediaAccessibilityText, protection };
 }
 
-/** Port of `internal.submit_daily_answer`. Returns the answer id. */
+/** Returns the answer id. */
 export async function submitDailyAnswer(
   ctx: WriterCtx,
   userId: string,
@@ -561,7 +560,6 @@ export async function insertDailyAnswer(
   }
 }
 
-/** Port of `internal.update_daily_answer_text`. */
 export async function updateDailyAnswerText(
   ctx: WriterCtx,
   userId: string,
@@ -658,7 +656,7 @@ export async function deleteAnswer(
   return media.map((link) => link.media_asset_id);
 }
 
-/** Port of `public.reset_daily_challenge_for_testing`. Returns how many couple days were reset. */
+/** Returns how many couple days were reset. */
 export async function resetDailyChallengeForCouple(ctx: WriterCtx, coupleId: string): Promise<number> {
   const now = nowIso();
   const days = (

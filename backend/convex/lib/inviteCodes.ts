@@ -9,10 +9,7 @@ export const INVITE_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /** Six characters from the app's invite code alphabet. */
 export const INVITE_CODE_PATTERN = /^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{6}$/;
 
-/**
- * Port of `internal.hash_pairing_invite_code`: HMAC-SHA256 of the six-character
- * code with the `INVITE_CODE_PEPPER` environment variable, as lowercase hex.
- */
+/** HMAC-SHA256 of the six-character code with the `INVITE_CODE_PEPPER` environment variable, as lowercase hex. */
 export async function hashPairingInviteCode(code: string | null | undefined): Promise<string> {
   if (code === null || code === undefined || !INVITE_CODE_PATTERN.test(code)) {
     return fail("23514", "invalid invite code");

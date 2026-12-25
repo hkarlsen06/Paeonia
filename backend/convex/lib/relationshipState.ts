@@ -3,7 +3,6 @@ import { pairPartnerOf } from "./access";
 import { getByUuid, type ReaderCtx } from "./db";
 import { isEnvelope, sharedNameFor } from "./profileNames";
 
-/** Port of `internal.get_current_relationship_state`. Returns the one row it returned, or null. */
 export async function getCurrentRelationshipState(
   ctx: ReaderCtx,
   userId: string,

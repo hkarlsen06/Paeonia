@@ -156,8 +156,7 @@ function environmentHint(signedPayload: string): AppleSigningEnvironment | null 
 }
 
 /**
- * Port of `verifyAppleNotification` plus the transaction and renewal decoding
- * of the apple-server-notifications Edge Function. The payload names its
+ * Verifies a notification and decodes its transaction and renewal info. The payload names its
  * environment, which picks the verifier. Without a hint, Production is tried
  * first when an App Store app id is configured, then Sandbox.
  * Returns null when no verifier accepts the payload.

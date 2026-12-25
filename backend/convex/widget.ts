@@ -204,10 +204,9 @@ export const get_widget_canvas = readerQuery("widget:get_widget_canvas", {
 });
 
 /**
- * Everything the Lock Screen widgets show, in one read: the partner's name and zone, the start date,
- * the countdowns and birthdays, the distance, the streak, the daily question, and the games waiting for the
- * caller. Returns null without an active entitled couple. It never returns coordinates, answers or
- * messages. Countdown titles are the only text, and the widgets mark them privacy sensitive.
+ * What the Lock Screen widgets read: the streak, the daily question, and the games waiting for the
+ * caller. The other fields stay empty, because released builds still decode them. Returns null
+ * without an active entitled couple. It never returns coordinates, answers or messages.
  *
  * A query must not read the clock, so the widget passes its time in `p_now`, rounded down to the
  * minute. A new minute is a new argument, so Convex never serves a result cached before midnight.
@@ -221,11 +220,6 @@ export const get_lock_screen_state = query({
 });
 
 /**
- * One page of a canvas's drawing history, newest first. `p_created_before` and
- * `p_created_before_revision_id` are the oldest revision the app has, and give the page just
- * before it. Deleted, hidden and unfinished revisions come back with their payload fields null.
- */
-/**
  * A drawing the partner made before pairing stays hidden until their phone wraps it for the couple,
  * a second or two after pairing. Says so, so the first-day gift waits for it instead of skipping it.
  */
@@ -238,6 +232,11 @@ async function awaitsOwnerShare(
     (await firstDayDrawingArchiveState(ctx, asset)) === "retained";
 }
 
+/**
+ * One page of a canvas's drawing history, newest first. `p_created_before` and
+ * `p_created_before_revision_id` are the oldest revision the app has, and give the page just
+ * before it. Deleted, hidden and unfinished revisions come back with their payload fields null.
+ */
 export const get_widget_drawing_revisions = readerQuery("widget:get_widget_drawing_revisions", {
   args: {
     p_canvas_id: v.string(),

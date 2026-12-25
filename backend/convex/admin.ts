@@ -100,7 +100,7 @@ export const get_admin_status = query({
 
 /**
  * Users for the admin list, at most 50. A full user id finds that user. Other
- * text searches display names. Empty text lists the newest users. `p_banned_only`
+ * text finds nobody, because names are sealed. Empty text lists the newest users. `p_banned_only`
  * lists banned users, newest ban first, and ignores the text.
  */
 export const search_users = query({

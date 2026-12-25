@@ -141,9 +141,8 @@ async function localizationOf(
     .unique();
 }
 
-// ---- readiness (ports of the deferred assert_active_question_* triggers) ----
+// ---- readiness ----
 
-/** Port of `internal.assert_active_question_version_ready`. */
 async function assertVersionReady(ctx: ReaderCtx, versionId: string): Promise<void> {
   const version = await getByUuid(ctx, "question_versions", versionId);
   if (!version) return;
@@ -169,7 +168,6 @@ async function assertVersionReady(ctx: ReaderCtx, versionId: string): Promise<vo
   }
 }
 
-/** Port of `internal.assert_active_question_ready`. */
 async function assertQuestionReady(ctx: ReaderCtx, questionId: string): Promise<void> {
   const question = await getByUuid(ctx, "questions", questionId);
   const collection = question ? await getByUuid(ctx, "question_collections", question.collection_id) : null;
@@ -187,7 +185,6 @@ async function assertQuestionReady(ctx: ReaderCtx, questionId: string): Promise<
   }
 }
 
-/** Port of `internal.assert_active_question_collection_ready`. */
 async function assertCollectionReady(ctx: ReaderCtx, collectionId: string): Promise<void> {
   const collection = await getByUuid(ctx, "question_collections", collectionId);
   if (!collection || collection.status !== "active") return;

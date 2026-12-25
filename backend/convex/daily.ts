@@ -41,8 +41,8 @@ import { addDaysToInstant, localDateOf, nowIso } from "./lib/time";
 
 /**
  * Daily questions and answers. Writes are mutations. Reads are queries, so the iOS
- * client can both call them once and subscribe to them. Return values keep the
- * shape PostgREST returned for the Supabase RPCs.
+ * client can both call them once and subscribe to them. Released builds
+ * decode the return values, so their shape is fixed.
  */
 
 const nullableString = v.optional(v.union(v.null(), v.string()));
@@ -272,7 +272,7 @@ async function snapshotRow(
 }
 
 /**
- * Port of `internal.get_today_daily_challenge_snapshot` for the mutations: the snapshot of the couple day
+ * What the mutations return: the snapshot of the couple day
  * the operation targeted, or today when it is unknown. Also stores a restore offer if the streak just broke.
  */
 async function snapshotAfterOperation(ctx: MutationCtx, userId: string, coupleDayId: string | null) {

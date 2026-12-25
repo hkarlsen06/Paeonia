@@ -132,7 +132,7 @@ export async function knownMemberTimeZone(ctx: ReaderCtx, userId: string): Promi
 }
 
 /**
- * Port of `internal.resolve_streak_deadline_at`: local midnight, `localDaysAfter`
+ * Local midnight, `localDaysAfter`
  * days after the observed local date, in each active member's zone. The latest
  * of those instants wins, so the streak waits for the last partner to reach midnight.
  */
@@ -205,7 +205,6 @@ export async function brokenStreakDeadlines(
   return { saveDeadline, restoreDeadline: await resolveStreakDeadlineAt(ctx, coupleId, saveDeadline, 2) };
 }
 
-/** Port of `internal.resolve_next_activity_deadline_at`. */
 export function resolveNextActivityDeadlineAt(
   ctx: ReaderCtx,
   coupleId: string,
@@ -215,8 +214,7 @@ export function resolveNextActivityDeadlineAt(
 }
 
 /**
- * Port of `internal.get_couple_day_streak_qualified_at`: when every active
- * partner first had an event in the couple day, or null until both contributed.
+ * When every active partner first had an event in the couple day, or null until both contributed.
  */
 export async function getCoupleDayStreakQualifiedAt(
   ctx: ReaderCtx,

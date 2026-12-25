@@ -358,7 +358,6 @@ export const create_pending_media_upload = mutation({
     // A replay gets a fresh upload URL, because Convex upload URLs are short lived.
     // The URL itself authorizes the upload, so re-check the live reservation and
     // couple access first: a replay skips the checks inside the operation body.
-    // This is what Supabase's `can_upload_reserved_media_object` policy enforced.
     const asset = await ctx.db
       .query("media_assets")
       .withIndex("by_uuid", (q) => q.eq("id", stored.media_asset_id))
@@ -879,10 +878,7 @@ export const mark_media_for_deletion = mutation({
 });
 
 // --- Storage cleanup --------------------------------------------------------
-// Replaces claim_expired_pending_uploads, claim_media_storage_deletes,
-// mark_media_storage_deleted, mark_media_storage_delete_failed, and the
-// cleanup-media-storage Edge Function. Convex can delete a blob inside a
-// mutation, so claim, delete, and mark happen in one transaction.
+// Convex can delete a blob inside a mutation, so claim, delete, and mark happen in one transaction.
 
 const STORAGE_DELETE_RETRY_MS = 15 * 60_000;
 const STORAGE_DELETE_MAX_ATTEMPTS = 5;
@@ -904,7 +900,7 @@ function sweepPageSize(limit: number, maximum: number): number {
   return Math.min(limit, maximum);
 }
 
-/** Port of `claim_expired_pending_uploads`. A pending upload has no blob attached, so it is marked deleted directly. */
+/** A pending upload has no blob attached, so it is marked deleted directly. */
 export async function expirePendingUploads(ctx: MutationCtx, now: string, limit: number): Promise<number> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) fail("23514", "pending upload claim limit is out of range");
   const expired = await ctx.db
@@ -950,8 +946,7 @@ async function deleteOldExpiredReservations(ctx: MutationCtx, now: string, limit
 }
 
 /**
- * Port of `claim_media_storage_deletes` plus the Edge Function loop. Deletes the
- * blob of every queued asset that nothing live references. A `pending` asset starts
+ * Deletes the blob of every queued asset that nothing live references. A `pending` asset starts
  * a round of `STORAGE_DELETE_MAX_ATTEMPTS` tries, `STORAGE_DELETE_RETRY_MS` apart, and `storage_delete_attempts`
  * counts the tries of that round. A round that runs out, or an asset something still shows, is
  * left `failed`, and `sweep_orphan_storage` looks at it again 6 hours later.

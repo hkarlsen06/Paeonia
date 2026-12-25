@@ -255,7 +255,7 @@ export function isStoredBreak(
 }
 
 /**
- * Port of `internal.apply_couple_activity`. Records an auditable activity event
+ * Records an auditable activity event
  * and advances the shared streak once both partners have contributed to the
  * couple day. Returns the event id (the existing id when the dedupe key repeats).
  */
@@ -588,7 +588,7 @@ async function streakBreakChange(
 }
 
 /**
- * Port of `internal.detect_streak_break`. Stores what a passed deadline does:
+ * Stores what a passed deadline does:
  * uses a free freeze, restarts a short streak, or opens the save and restore offer.
  */
 export async function detectStreakBreak(ctx: WriterCtx, coupleId: string): Promise<void> {
@@ -698,7 +698,7 @@ export type CoupleStreak = {
 };
 
 /**
- * Port of `internal.get_couple_streak_for_couple`, without the writes. Reports
+ * Like `getCoupleStreakForCouple`, without the writes. Reports
  * the state `detectStreakBreak` would store right now: a zone-moved deadline, a
  * freeze that covers a missed day, and a streak that just broke as count 0 with
  * its save or restore offer open. Safe in a query. The streak cron persists the same state, so a subscribed query flips
@@ -774,7 +774,7 @@ function restInstants(
   };
 }
 
-/** Port of `internal.get_couple_streak_for_couple`. Persists a break and its offer first, then reads. */
+/** Persists a break and its offer first, then reads. */
 export async function getCoupleStreakForCouple(
   ctx: WriterCtx,
   coupleId: string | null | undefined,
@@ -810,7 +810,6 @@ export async function getCoupleStreakParticipationForDay(
   };
 }
 
-/** Port of `internal.get_couple_streak_participation_for_user`. */
 export async function getCoupleStreakParticipationForUser(
   ctx: ReaderCtx,
   coupleId: string,
@@ -846,8 +845,7 @@ type DeviceSnapshot = {
 };
 
 /**
- * Port of the `refresh_streak_after_device_time_zone_change` trigger. Call after
- * inserting or updating a user_devices row. Pass the row as it was before the
+ * Call after inserting or updating a user_devices row. Pass the row as it was before the
  * update (omit on insert) so unchanged updates are skipped.
  */
 export async function refreshStreakAfterDeviceTimeZoneChange(
@@ -868,8 +866,7 @@ export async function refreshStreakAfterDeviceTimeZoneChange(
 }
 
 /**
- * Port of the `refresh_streak_after_profile_time_zone_change` trigger. Call
- * after updating `profiles.time_zone_id` on an existing row.
+ * Call after updating `profiles.time_zone_id` on an existing row.
  */
 export async function refreshStreakAfterProfileTimeZoneChange(
   ctx: WriterCtx,
@@ -899,7 +896,6 @@ export type StreakRestoreResult =
   | { ok: true; restoredCount: number; replayed: boolean }
   | { ok: false; error: string; status: number };
 
-/** Port of `internal.apply_streak_restore`. Result keys match the SQL jsonb. */
 export async function applyStreakRestore(
   ctx: WriterCtx,
   args: {

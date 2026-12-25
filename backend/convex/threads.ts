@@ -48,7 +48,6 @@ import { isUsableMediaAsset } from "./lib/mediaAssetState";
 
 const nullableMediaIds = v.optional(v.union(v.null(), v.array(v.string())));
 
-/** Port of `assert_conversation_thread_allowed`. */
 async function assertConversationThreadAllowed(ctx: ReaderCtx, coupleId: string, creatorUserId: string): Promise<void> {
   if (!(await isActiveCoupleMember(ctx, creatorUserId, coupleId))) {
     fail("23514", "thread creator must be an active couple member");
@@ -83,7 +82,6 @@ async function assertThreadMessageAllowed(ctx: ReaderCtx, threadId: string, send
   }
 }
 
-/** Port of `assert_thread_message_media_allowed`. */
 async function assertThreadMessageMediaAllowed(ctx: ReaderCtx, messageId: string, mediaAssetId: string): Promise<void> {
   const message = await getByUuid(ctx, "thread_messages", messageId);
   if (!message) fail("23503", "thread message was not found");
@@ -124,7 +122,7 @@ export async function insertConversationThread(
 }
 
 /**
- * Port of the `handle_thread_message_created` trigger. Records the streak
+ * Records the streak
  * activity, then queues the partner alert. Push problems never fail the send.
  * A message to a chat the list hides, such as a memory moderation hid or a question
  * whose answers are gone, is kept for when the chat shows again, but sends no push.
@@ -277,7 +275,7 @@ export async function canWriteInThread(
 }
 
 /**
- * Port of `internal.insert_thread_message`. Returns the new message id. `fixed` gives a text
+ * Returns the new message id. `fixed` gives a text
  * message the id and the time its caller already chose, as a reply sent with a declined call does
  * (`calls:decline_call`). `viewOnce` makes the message one photo or video that the partner opens once.
  */

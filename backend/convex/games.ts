@@ -29,8 +29,8 @@ import { gameRoom, gameRoomUsers, setPresent } from "./lib/presence";
 import { addMs, nowIso } from "./lib/time";
 import { GAME_KINDS, gameKind, gameLanguage, gamePlayStyle } from "./lib/validators";
 
-// Functions every game shares: settings, the overview, invites, presence, the relay ticket, and
-// the crons. Each game's own functions are in its module (drawAndGuess.ts). What a game plugs
+// Functions every game shares: settings, the overview, invites, presence, and the relay ticket.
+// Each game's own functions are in its module (drawAndGuess.ts). What a game plugs
 // into this file is in lib/gameRegistry.ts. This file must not import the registry, because that loads every
 // game on each call. The jobs that need it are in gameHooks.ts.
 

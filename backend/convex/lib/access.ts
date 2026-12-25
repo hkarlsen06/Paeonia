@@ -31,7 +31,6 @@ export async function listActiveMembers(
   return couple?.status === "active" ? members : [];
 }
 
-/** Port of `internal.is_active_couple_member`. */
 export async function isActiveCoupleMember(
   ctx: ReaderCtx,
   userId: string,
@@ -78,7 +77,6 @@ async function firstEntitledMember(
   return await firstEntitledInMembers(ctx, members);
 }
 
-/** Port of `internal.can_access_couple_content`. */
 export async function canAccessCoupleContent(
   ctx: ReaderCtx,
   userId: string,
@@ -110,7 +108,6 @@ export async function findCurrentCouple(
   return current;
 }
 
-/** Port of `internal.get_entitled_couple_id_for_user`. */
 export async function getEntitledCoupleIdForUser(
   ctx: ReaderCtx,
   userId: string,
@@ -144,7 +141,7 @@ export async function findEntitledCouple(
   return null;
 }
 
-/** Port of `internal.get_current_entitled_couple_id`. Fails with 42501 when there is none. */
+/** Fails with 42501 when there is none. */
 export async function getCurrentEntitledCoupleId(ctx: ReaderCtx, userId: string): Promise<string> {
   const coupleId = await getEntitledCoupleIdForUser(ctx, userId);
   if (!coupleId) {
@@ -167,7 +164,7 @@ export type CoupleEntitlement = {
   updated_at: string | null;
 };
 
-/** Port of `internal.resolve_current_couple_entitlement`. Returns null when the user has no active couple. */
+/** Returns null when the user has no active couple. */
 export async function resolveCurrentCoupleEntitlement(
   ctx: ReaderCtx,
   userId: string,
@@ -212,7 +209,7 @@ export async function resolveCurrentCoupleEntitlement(
   };
 }
 
-/** Port of `internal.has_active_relationship_block`. A block that was taken back has no row. */
+/** A block that was taken back has no row. */
 export async function hasRelationshipBlock(ctx: ReaderCtx, pairId: string): Promise<boolean> {
   const block = await ctx.db
     .query("relationship_blocks")
@@ -236,7 +233,6 @@ function orderedPair(first: string, second: string): { low: string; high: string
   return first < second ? { low: first, high: second } : { low: second, high: first };
 }
 
-/** Port of `internal.find_relationship_pair_id`. */
 export async function findRelationshipPairId(
   ctx: ReaderCtx,
   firstUserId: string | null | undefined,
@@ -253,7 +249,6 @@ export async function findRelationshipPairId(
   return pair?.id ?? null;
 }
 
-/** Port of `internal.get_or_create_relationship_pair`. */
 export async function getOrCreateRelationshipPair(
   ctx: WriterCtx,
   firstUserId: string | null | undefined,

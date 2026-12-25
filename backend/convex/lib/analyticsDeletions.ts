@@ -3,11 +3,11 @@ import { components, internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
 import { nowIso } from "./time";
 
-/** About 8.5 hours of tries, like the Clerk delete of an account. */
 // Its own pool, one at a time, so a run of withdrawals cannot hold up account deletions and report
 // copies on `backgroundWorkpool`.
 const analyticsWorkpool = new Workpool(components.analyticsWorkpool, { maxParallelism: 1 });
 
+/** About 8.5 hours of tries, like the Clerk delete of an account. */
 const ANALYTICS_DELETE_RETRY = { maxAttempts: 10, initialBackoffMs: 60_000, base: 2 };
 
 /**

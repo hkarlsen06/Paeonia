@@ -423,7 +423,7 @@ export async function ownAnswerPage(
 }
 
 /**
- * Port of `internal.get_daily_questions_history`: the instances of one page of the viewer's answers
+ * The instances of one page of the viewer's answers
  * (`ownAnswerPage`), newest local day first. The app asks for pages until `next_before` is null.
  */
 export async function getDailyQuestionsHistory(

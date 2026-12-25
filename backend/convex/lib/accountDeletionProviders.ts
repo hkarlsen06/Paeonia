@@ -1,6 +1,6 @@
 // The outbound HTTP calls of account deletion (Clerk Backend API, Apple's
 // Sign in with Apple REST API, and PostHog's person API). Kept apart from the mutations so tests stub `fetch`
-// in one place. Port of supabase/functions/_shared/appleSignInDeletion.ts.
+// in one place.
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const CLERK_API = "https://api.clerk.com/v1";

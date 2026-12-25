@@ -21,8 +21,6 @@ export type CoupleDayAnchor = {
 };
 
 /**
- * Port of `internal.resolve_couple_day_anchor_at`.
- *
  * The couple day follows the active member whose local wall clock is earliest
  * (the westmost zone), ties broken by zone name. Members without a valid
  * profile zone count as UTC.
@@ -62,7 +60,6 @@ export async function resolveCoupleDayAnchorAt(
   };
 }
 
-/** Port of `internal.resolve_couple_day_anchor`. */
 export function resolveCoupleDayAnchor(ctx: ReaderCtx, coupleId: string): Promise<CoupleDayAnchor> {
   return resolveCoupleDayAnchorAt(ctx, coupleId, nowIso());
 }
@@ -115,7 +112,7 @@ export async function coupleDayAt(
   };
 }
 
-/** Port of `internal.get_or_create_couple_day_at`. Returns the couple day id. */
+/** Returns the couple day id. */
 export async function getOrCreateCoupleDayAt(
   ctx: WriterCtx,
   coupleId: string,

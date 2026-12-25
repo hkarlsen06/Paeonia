@@ -16,7 +16,7 @@ export function exportRow(row: Doc<"data_exports">) {
   return {
     id: row.id,
     user_id: row.user_id,
-    // Build 20261217.1735 still reads this. Every download is assembled on the phone.
+    // Released builds (v1.0.0 and later) require this field. Every download is assembled on the phone.
     device_assembly: true,
     status: row.status,
     progress: row.progress,

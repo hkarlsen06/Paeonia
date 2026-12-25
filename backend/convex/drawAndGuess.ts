@@ -370,7 +370,6 @@ export const submit_drawing = readerMutation("drawAndGuess:submit_drawing", {
   },
 });
 
-/** Records when the guesser first saw the drawing. The first call wins. The speed bonus counts from it. */
 /**
  * "Keep drawing": the drawer takes a sent drawing back to the canvas. The round returns to
  * `drawing` and the turn to the drawer, as before the send, and the sent file is queued for
@@ -420,6 +419,7 @@ export const reopen_drawing = readerMutation("drawAndGuess:reopen_drawing", {
   },
 });
 
+/** Records when the guesser first saw the drawing. The first call wins. The speed bonus counts from it. */
 export const mark_round_seen = readerMutation("drawAndGuess:mark_round_seen", {
   args: { p_round_id: v.string() },
   handler: async (ctx, args) => {
@@ -754,12 +754,14 @@ async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
 /**
  * Each partner's numbers, the caller first. `solves` counts rounds they solved as the guesser.
  * `first_try_solves` counts the solves that earned the first-try bonus. `average_solve_ms` covers
- * hint-free solves of 10 minutes or less, and `fastest_solve_ms` with `fastest_solve_word` covers
- * every hint-free solve. Both are null with none. `drawings_solved` counts rounds they drew that
+ * hint-free solves of 10 minutes or less, and `fastest_solve_ms` covers every
+ * hint-free solve. Both are null with none. `drawings_solved` counts rounds they drew that
  * the partner solved.
  *
  * Result: `{ partners: [{ user_id, solves, first_try_solves, average_solve_ms, fastest_solve_ms,
- * fastest_solve_word, drawings_solved }] }`.
+ * fastest_solve_word, fastest_solve_sealed_word, drawings_solved }] }`. `fastest_solve_word` is always
+ * null. When the fastest round is sealed, `fastest_solve_sealed_word` is `{ round_id, drawer_user_id,
+ * sealed_word }` for the phone to open.
  */
 export const get_draw_and_guess_records = readerQuery("drawAndGuess:get_draw_and_guess_records", {
   args: {},

@@ -568,7 +568,7 @@ describe("relationship cleanup jobs", () => {
   });
 
   test("a couple with thousands of messages is cleaned and purged in chunks that each read a bounded number of rows", async () => {
-    // Every chunk before the fix read all of a thread's messages, so 3,000 of them broke this limit.
+    // A chunk that read all of a thread's messages would break this limit, because there are 3,000.
     const t = newTest({ enforceLimits: { documentsRead: 2000 } });
     const couple = await endedCouple(t, "2026-10-09T00:00:00.000Z");
     const threadId = newUuid();

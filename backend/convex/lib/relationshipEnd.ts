@@ -36,8 +36,7 @@ const REASON_FOR_PARTNER: Record<RelationshipEndReason, RelationshipEndReason> =
 };
 
 /**
- * Port of the `delete_latest_locations_on_relationship_end` trigger. Call when
- * a couple stops being active.
+ * Call when a couple stops being active.
  */
 export async function deleteLatestLocationsForCouple(ctx: WriterCtx, coupleId: string): Promise<void> {
   const rows = await ctx.db
@@ -74,7 +73,7 @@ export async function clearPartnerNicknames(ctx: WriterCtx, coupleId: string): P
 }
 
 /**
- * Port of `internal.end_relationship_for_pair`. Ends the pair's active couple,
+ * Ends the pair's active couple,
  * marks the initiator as left and the partner as ended_notice_pending, writes a
  * relationship_ended sync event per member, and removes shared locations, together days and presence.
  * Returns false when the pair has no active couple.
@@ -107,7 +106,6 @@ export async function endRelationshipForPair(
     .collect();
   const initiator = members.find((member) => member.user_id === initiatedByUserId);
   if (initiator?.status !== "active") {
-    // The SQL raised after updating the couple row. The transaction rolled back, so nothing persists.
     return fail("42501", "initiating user is not an active member of the relationship");
   }
 

@@ -190,7 +190,7 @@ export const detect_couple_streak_break = internalMutation({
 });
 
 /**
- * Port of `internal.enqueue_due_streak_reminders`. Queues a check-in reminder for
+ * Queues a check-in reminder for
  * each partner who has not contributed today, for streaks whose deadline falls
  * within the next hour. It skips a partner for whom it is night
  * (`lastHourReminderAllowed`) and a partner who already got the evening reminder

@@ -1,7 +1,7 @@
 import type { Doc, TableNames } from "../_generated/dataModel";
 
 // The one list of what "Download my data" contains. Every table in schema.ts has an entry here, and
-// the type below makes `tsc` fail for a table without one. `dataExport.test.ts` also checks each
+// the type below makes `tsc` fail for a table without one. `dataExportRegistry.test.ts` also checks each
 // entry against the schema. A new table is either exported, with the field that ties its rows to a
 // person or couple, or excluded with a reason.
 //

@@ -22,11 +22,7 @@ import { findRestorableCouple, isActiveAccount, reopenCouple, standingRestoreReq
 import { canUseLocator, dropInvitePreview, inviteSecret, recordPrivateInvite } from "./lib/privateInvites";
 import { retireTypedSlots } from "./lib/relationshipRecords";
 
-/**
- * Port of `internal.assert_pairing_invite_attempt_allowed`. The SQL counted
- * logged attempts in a ten-minute window. The rate limiter keeps the same budget:
- * `recordAttempt` takes from it where the SQL logged a row.
- */
+/** Checks the attempt limits. `recordAttempt` takes from them. */
 async function assertPairingInviteAttemptAllowed(ctx: MutationCtx, userId: string, codeHashPrefix: string): Promise<void> {
   if (!(await rateLimiter.check(ctx, "pairingInviteAttempt", { key: userId })).ok) {
     fail("53300", "too many invite attempts");

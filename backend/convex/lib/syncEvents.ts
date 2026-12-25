@@ -27,7 +27,7 @@ export type RelationshipSyncEventInput = {
   local_purge_scope?: Record<string, unknown> | null;
 };
 
-/** Port of `internal.create_relationship_sync_event`. Returns the new event id. */
+/** Returns the new event id. */
 export async function createRelationshipSyncEvent(
   ctx: WriterCtx,
   input: RelationshipSyncEventInput,

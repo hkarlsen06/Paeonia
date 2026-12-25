@@ -61,7 +61,7 @@ const reportArgs = {
 
 type ReportArgs = ObjectType<typeof reportArgs>;
 
-/** Port of `internal.submit_content_report`. Returns the report id. */
+/** Returns the report id. */
 async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRelationship: boolean): Promise<string> {
   const userId = await requireUserId(ctx);
   const reason = args.p_reason.trim().toLowerCase();
@@ -258,7 +258,6 @@ export const create_report_evidence_upload = mutation({
   },
 });
 
-/** Port of the public `submit_leave_and_report` wrapper. */
 export const submit_leave_and_report = mutation({
   args: reportArgs,
   handler: (ctx, args) => submitContentReport(ctx, args, true),

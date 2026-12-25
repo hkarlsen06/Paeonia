@@ -47,7 +47,7 @@ const cursorArg = v.union(v.null(), v.string());
  * without a subscription. Limited to a few a day.
  */
 export const request_data_export = mutation({
-  // `p_device_assembly` is still sent by TestFlight build 20261217.1735. Every export is assembled on the phone, so it is ignored.
+  // Released builds (v1.0.0 and later) still send `p_device_assembly`. Every export is assembled on the phone, so it is ignored.
   args: { p_include_files: v.boolean(), p_language: v.string(), p_device_assembly: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const userId = await requireUserIdIncludingBanned(ctx);

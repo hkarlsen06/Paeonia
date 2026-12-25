@@ -276,7 +276,7 @@ export const mark_story_seen = mutation({
 });
 
 /**
- * Sets the caller's note, or removes it when `p_text` is null or blank. A new note replaces the
+ * Sets the caller's note, or removes it when `p_text` is null. A new note replaces the
  * old one and starts its 24 hours again. A late retry that a newer write from the same phone
  * already replaced changes nothing. Returns the note as stored now, or null when there is none.
  */

@@ -21,9 +21,8 @@ async function findUserByClerkSubject(ctx: QueryCtx, subject: string): Promise<D
  * The Paeonia uuid for a Clerk subject, or null when it was never provisioned,
  * its account deletion finished, or it is banned. The `users` row outlives
  * deletion (it blocks re-provisioning), and a Clerk token can stay valid for a
- * short while after the Clerk user is gone. Supabase got this for free from the
- * deleted auth user, so every session lookup must go through here. A ban works
- * the same way, so no function needs its own ban check.
+ * short while after the Clerk user is gone. So every session lookup must
+ * go through here. A ban works the same way, so no function needs its own ban check.
  */
 export async function activeUserIdForSubject(
   ctx: QueryCtx,
@@ -88,7 +87,7 @@ export async function getCurrentUserId(ctx: QueryCtx): Promise<string | null> {
   return await activeUserIdForSubject(ctx, identity.subject);
 }
 
-/** Port of the `auth.uid() is null` guard: fails with 42501 `authenticated user required`. */
+/** Fails with 42501 `authenticated user required`. */
 export async function requireUserId(ctx: QueryCtx): Promise<string> {
   const userId = await getCurrentUserId(ctx);
   if (!userId) {
@@ -125,9 +124,8 @@ export function authProviderFromIdentity(identity: UserIdentity): AuthProvider {
 }
 
 /**
- * Provisions the signed-in user on first call and returns their uuid. Replaces
- * the `auth.users` trigger `create_profile_for_new_user` (profile row plus
- * default notification preferences). The server keeps no copy of the provider name: the app
+ * Provisions the signed-in user on first call and returns their uuid, with a profile
+ * row and default notification preferences. The server keeps no copy of the provider name: the app
  * seals it on the device once its keys exist. Idempotent. Mutations only.
  */
 export async function ensureCurrentUserWithStatus(

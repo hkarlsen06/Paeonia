@@ -25,8 +25,6 @@ const protectedPrefix = "p1:";
 const supportReport = (kind: string) => kind === "send_problem_report" || kind === "submit_content_report";
 
 /**
- * Port of `begin_client_operation` + `complete_client_operation`.
- *
  * A mutation is one transaction, so begin, the work, and complete commit
  * together. If `work` throws, the whole mutation rolls back and no operation
  * row remains, so the client can retry.

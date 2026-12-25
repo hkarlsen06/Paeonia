@@ -78,8 +78,7 @@ async function drop(
 }
 
 /**
- * Port of the preference `case` in `claim_notification_batch`. A missing
- * preference row blocks the kinds that have a preference and allows the rest.
+ * A missing preference row blocks the kinds that have a preference and allows the rest.
  */
 function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notification_preferences"> | null): boolean {
   switch (row.kind) {
@@ -255,7 +254,6 @@ export async function prepareNotification(
   let row = await pendingRow(ctx, "notification_outbox", outboxId);
   if (!row) return null;
   const device = await getByUuid(ctx, "user_devices", row.target_device_id);
-  // A deleted device cascaded its outbox rows in Postgres, so a missing one is ineligible too.
   if (!device || device.disabled_at !== undefined || row.recipient_user_id !== device.user_id) {
     return await drop(ctx, row, TARGET_INELIGIBLE);
   }
@@ -364,8 +362,7 @@ export async function prepareWidgetPush(ctx: WriterCtx, outboxId: string): Promi
 /**
  * Like `prepareNotification` for an ActivityKit push. A start or an update goes out only while its
  * activity still runs, and carries the game the partner is in now and whose turn it is. A start also
- * needs the viewer to still have the couple and game pushes. A start and an alert carry the name the
- * viewer calls the partner. An end needs only its token, and names the game of its outbox row with no turn.
+ * needs the viewer to still have the couple and game pushes. An end needs only its token, and names the game of its outbox row with no turn.
  */
 export async function prepareLiveActivityPush(ctx: WriterCtx, outboxId: string): Promise<PreparedLiveActivityPush | null> {
   const row = await pendingRow(ctx, "live_activity_push_outbox", outboxId);

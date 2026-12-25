@@ -13,8 +13,8 @@ import { chatPlaceOf, isChatSubjectAvailable, threadIdOfSubject, threadSubjectAr
 import { nowIso } from "./lib/time";
 import { refreshThreadSummary } from "./lib/threadSummary";
 
-// Typing dots, the open chat and read receipts for chats, and the "seen" mark on a partner's answer. New in
-// Convex; there was no SQL version. A chat is named by its subject (`lib/threadSubjects.ts`): a
+// Typing dots, the open chat and read receipts for chats, and the "seen" mark on a partner's answer.
+// A chat is named by its subject (`lib/threadSubjects.ts`): a
 // daily question, a memory, a story, a game kind, or the couple chat, which has no id. Typing is kept by the presence component
 // (lib/presence.ts), and chat reads are small rows. The app writes both while a chat is open and
 // reads them through one live query, `get_chat_presence`. Seen answers show up in the daily

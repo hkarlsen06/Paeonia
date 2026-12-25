@@ -16,7 +16,7 @@ export type StorekitStatus = (typeof STOREKIT_STATUSES)[number];
 export const STOREKIT_ENVIRONMENTS = ["xcode", "sandbox", "production"] as const;
 export type StorekitEnvironment = (typeof STOREKIT_ENVIRONMENTS)[number];
 
-/** Result of the record_* functions. Failures are values, not exceptions, like the SQL jsonb results. */
+/** Result of the record_* functions. Failures are values, not exceptions. */
 export type StorekitRecordResult =
   | ({ ok: true } & Record<string, unknown>)
   | { ok: false; error: string; status: number };
@@ -34,7 +34,6 @@ function assertEnvironment(value: string): StorekitEnvironment {
 
 // ---- app account tokens ----
 
-/** Port of `internal.get_user_id_by_app_account_token`. */
 export async function findAppAccountTokenOwner(ctx: ReaderCtx, token: string): Promise<string | null> {
   const row = await ctx.db
     .query("app_account_tokens")
@@ -126,8 +125,7 @@ export async function findStorekitTransaction(
 }
 
 /**
- * Port of the `invalidate_subscription_trial_reminder` trigger body: deletes
- * the unsent, unfailed trial reminders queued for one subscription. The queue
+ * Deletes the unsent, unfailed trial reminders queued for one subscription. The queue
  * builds dedupe keys as `subscription_trial_reminder:<subscription id>:<device id>`.
  */
 export async function invalidateSubscriptionTrialReminder(ctx: WriterCtx, subscriptionId: string): Promise<void> {
@@ -154,9 +152,8 @@ export type StorekitTransactionFields = Omit<
 >;
 
 /**
- * Write helper for every `storekit_transactions` patch. Replaces the
- * `set_updated_at` trigger and the update half of
- * `invalidate_trial_reminder_after_storekit_update`.
+ * Write helper for every `storekit_transactions` patch. It stamps `updated_at` and drops the
+ * queued reminders and notices the change makes stale.
  */
 export async function patchStorekitTransaction(
   ctx: WriterCtx,
@@ -339,7 +336,6 @@ async function findActiveProduct(
   return product;
 }
 
-/** Port of `internal.record_verified_storekit_transaction`. */
 export async function recordVerifiedStorekitTransaction(
   ctx: WriterCtx,
   input: VerifiedTransactionInput,
@@ -427,7 +423,6 @@ export type VerifiedStreakRestoreInput = {
   p_payload_json?: unknown;
 };
 
-/** Port of `internal.record_verified_streak_restore`. */
 export async function recordVerifiedStreakRestore(
   ctx: WriterCtx,
   input: VerifiedStreakRestoreInput,
@@ -520,7 +515,6 @@ async function resolveExistingTransactionOwner(
   return related[0]?.user_id ?? null;
 }
 
-/** Port of `internal.record_storekit_server_notification`. */
 export async function recordStorekitServerNotification(
   ctx: WriterCtx,
   input: ServerNotificationInput,

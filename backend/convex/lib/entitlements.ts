@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./db";
 import { nowIso } from "./time";
 
-/** One row of the SQL `user_entitlements` view. */
+/** One StoreKit transaction or grant, as the access checks read it. */
 export type EntitlementRow = {
   user_id: string;
   source: string;
@@ -105,7 +105,7 @@ export function statusRank(status: string | null): number {
   }
 }
 
-/** Sort order shared with SQL: `current_period_end desc nulls first`, then `updated_at desc`. */
+/** Sort order: `current_period_end desc nulls first`, then `updated_at desc`. */
 export function compareByPeriodAndUpdate(
   a: { current_period_end: string | null; updated_at: string | null },
   b: { current_period_end: string | null; updated_at: string | null },
@@ -175,7 +175,6 @@ export async function resolveDirectAccess(
   return { is_entitled: true, current_period_end: grantingGrace[0]!.current_period_end };
 }
 
-/** Port of `internal.resolve_user_entitlement`. */
 export async function resolveUserEntitlement(
   ctx: ReaderCtx,
   userId: string,
@@ -273,7 +272,6 @@ export function accessEndsAt(entitlements: ResolvedEntitlement[]): string | null
   return end;
 }
 
-/** Port of `internal.user_has_direct_entitlement`. */
 export async function userHasDirectEntitlement(ctx: ReaderCtx, userId: string): Promise<boolean> {
   return (await resolveDirectAccess(ctx, userId)).is_entitled;
 }

@@ -3,8 +3,8 @@ import { canAccessCoupleContent } from "./access";
 import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { fail } from "./errors";
-import { canReadCorpseAsset } from "./exquisiteCorpse"; // Exquisite corpse
-import { canReadGuessMySpotPhoto } from "./guessMySpot"; // Guess my spot
+import { canReadCorpseAsset } from "./exquisiteCorpse";
+import { canReadGuessMySpotPhoto } from "./guessMySpot";
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { isAskedToRestoreBy } from "./relationshipRestore";
 import { isChatSubjectAvailable, subjectOfThread } from "./threadSubjects";
@@ -338,9 +338,9 @@ export async function canReadMediaAsset(ctx: ReaderCtx, userId: string, asset: D
       return asset.bucket === "widget-drawings" && (await canReadWidgetPayload(ctx, userId, asset));
     case "game_move":
       return asset.bucket === "game-drawings" && (await canReadGameDrawing(ctx, userId, asset));
-    case "guess_my_spot_round": // Guess my spot
+    case "guess_my_spot_round":
       return asset.bucket === "couple-media" && (await canReadGuessMySpotPhoto(ctx, userId, asset));
-    case "exquisite_corpse_part": // Exquisite corpse
+    case "exquisite_corpse_part":
       return asset.bucket === "game-drawings" && (await canReadCorpseAsset(ctx, userId, asset));
     default:
       return false;

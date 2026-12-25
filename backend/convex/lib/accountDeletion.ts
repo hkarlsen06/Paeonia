@@ -2,7 +2,6 @@ import { fail } from "./errors";
 import type { ReaderCtx } from "./db";
 
 /**
- * Port of `internal.reject_pending_account_client_operation`.
  * Call before writing client_operations, latest_partner_locations,
  * location_sharing_preferences, notification_preferences, privacy_requests
  * (insert), user_devices, and widget_push_devices for `userId`.

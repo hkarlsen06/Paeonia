@@ -438,7 +438,7 @@ async function deleteCoupleFavoritesAndReactions(chunk: Chunk): Promise<boolean>
 }
 
 /**
- * Port of `internal.cleanup_expired_relationship_content` for one couple: hides
+ * Cleans up one couple whose content expired: hides
  * the content, queues the media for storage deletion, drops shared locations,
  * marks the couple deleted, and tells each member. Orphan queueing is skipped on purpose:
  * the media step queues every file of the couple.
@@ -657,8 +657,7 @@ const PURGE_STEPS: ((chunk: Chunk) => Promise<boolean>)[] = [
 ];
 
 /**
- * Port of `internal.purge_deleted_relationship_content` for one couple. Hard
- * deletes the couple's content. Each report target keeps its snapshot and loses
+ * Hard deletes one couple's content. Each report target keeps its snapshot and loses
  * its live reference first.
  *
  * It changes at most `budget.left` rows. When the budget runs out it returns `done: false`
