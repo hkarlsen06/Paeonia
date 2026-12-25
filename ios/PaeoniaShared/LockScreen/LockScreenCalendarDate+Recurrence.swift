@@ -43,7 +43,7 @@ nonisolated extension LockScreenCalendarDate {
     }
 
     /// The day `dayNumber` days after 1970-01-01, the inverse of `dayNumber`.
-    private init(dayNumber: Int) {
+    init(dayNumber: Int) {
         let shifted = dayNumber + 719_468
         let era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097
         let dayOfEra = shifted - era * 146_097
@@ -58,7 +58,7 @@ nonisolated extension LockScreenCalendarDate {
         )
     }
 
-    private static func daysIn(month: Int, year: Int) -> Int {
+    static func daysIn(month: Int, year: Int) -> Int {
         switch month {
         case 2: isLeap(year) ? 29 : 28
         case 4, 6, 9, 11: 30

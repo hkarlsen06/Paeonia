@@ -5,12 +5,6 @@ package nonisolated enum UTCTimestamp {
     private static let fallbackFractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     private static let fallbackWhole = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
 
-    private struct CivilDate {
-        let year: Int
-        let month: Int
-        let day: Int
-    }
-
     package static func format(_ date: Date) -> String {
         let totalMillis = Int64((date.timeIntervalSince1970 * 1_000).rounded())
         var millis = Int(totalMillis % 1_000)
@@ -25,7 +19,7 @@ package nonisolated enum UTCTimestamp {
             daySeconds += 86_400
             days -= 1
         }
-        let civil = civilFromDays(days)
+        let civil = LockScreenCalendarDate(dayNumber: Int(days))
         guard civil.year >= 0, civil.year <= 9_999 else {
             return Date(timeIntervalSince1970: (Double(totalMillis) + 0.5) / 1_000)
                 .formatted(fallbackFractional)
@@ -43,31 +37,7 @@ package nonisolated enum UTCTimestamp {
         return try? Date(string, strategy: fallbackWhole)
     }
 
-    /// Howard Hinnant's civil-from-days algorithm (exact proleptic Gregorian calendar).
-    private static func civilFromDays(_ days: Int64) -> CivilDate {
-        let shifted = days + 719_468
-        let era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097
-        let doe = Int(shifted - era * 146_097)
-        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
-        let baseYear = yoe + Int(era) * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let day = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        return CivilDate(year: baseYear + (month <= 2 ? 1 : 0), month: month, day: day)
-    }
-
-    /// Howard Hinnant's days-from-civil algorithm.
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int64 {
-        let adjYear = year - (month <= 2 ? 1 : 0)
-        let era = (adjYear >= 0 ? adjYear : adjYear - 399) / 400
-        let yoe = adjYear - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return Int64(era) * 146_097 + Int64(doe) - 719_468
-    }
-
-    private static func encode(civil: CivilDate, daySeconds: Int, millis: Int) -> String {
+    private static func encode(civil: LockScreenCalendarDate, daySeconds: Int, millis: Int) -> String {
         let hour = daySeconds / 3_600
         let minute = (daySeconds % 3_600) / 60
         let second = daySeconds % 60
@@ -123,13 +93,11 @@ package nonisolated enum UTCTimestamp {
               let hour = parseDigits(bytes, start: 11, length: 2),
               let minute = parseDigits(bytes, start: 14, length: 2),
               let second = parseDigits(bytes, start: 17, length: 2),
-              isValidDateTime(
-                  CivilDate(year: year, month: month, day: day), hour: hour, minute: minute, second: second
-              ),
               let fracSeconds = parseFractionalSeconds(bytes, count: count)
         else { return nil }
-        let days = daysFromCivil(year: year, month: month, day: day)
-        let wholeSeconds = days * 86_400 + Int64(hour * 3_600 + minute * 60 + second)
+        let civil = LockScreenCalendarDate(year: year, month: month, day: day)
+        guard isValidDateTime(civil, hour: hour, minute: minute, second: second) else { return nil }
+        let wholeSeconds = Int64(civil.dayNumber) * 86_400 + Int64(hour * 3_600 + minute * 60 + second)
         return Date(timeIntervalSince1970: Double(wholeSeconds) + fracSeconds)
     }
 
@@ -158,20 +126,10 @@ package nonisolated enum UTCTimestamp {
         return frac
     }
 
-    private static func isValidDateTime(_ civil: CivilDate, hour: Int, minute: Int, second: Int) -> Bool {
+    private static func isValidDateTime(_ civil: LockScreenCalendarDate, hour: Int, minute: Int, second: Int) -> Bool {
         guard civil.month >= 1, civil.month <= 12, civil.day >= 1, hour <= 23, minute <= 59, second <= 59 else {
             return false
         }
-        let maxDay: Int
-        switch civil.month {
-        case 2:
-            let year = civil.year
-            maxDay = ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) ? 29 : 28
-        case 4, 6, 9, 11:
-            maxDay = 30
-        default:
-            maxDay = 31
-        }
-        return civil.day <= maxDay
+        return civil.day <= LockScreenCalendarDate.daysIn(month: civil.month, year: civil.year)
     }
 }
