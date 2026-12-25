@@ -128,23 +128,17 @@ final class UsageSharingModel {
         guard let userID else {
             return
         }
-        await answer(shares, for: userID)
-    }
-
-    private func answer(_ shares: Bool, for userID: String) async {
         var unsent = unsentAnswers()
         unsent[userID] = shares
         saveUnsent(unsent)
-        if userID == self.userID {
-            let withdrew = self.shares == true && !shares
-            generation &+= 1
-            self.shares = shares
-            isUnanswered = false
-            if withdrew {
-                PaeoniaAnalytics.stopSharingAndDeleteQueued()
-            } else if !shares {
-                PaeoniaAnalytics.share(as: nil)
-            }
+        let withdrew = self.shares == true && !shares
+        generation &+= 1
+        self.shares = shares
+        isUnanswered = false
+        if withdrew {
+            PaeoniaAnalytics.stopSharingAndDeleteQueued()
+        } else if !shares {
+            PaeoniaAnalytics.share(as: nil)
         }
         await sendUnsent(for: userID)
     }
