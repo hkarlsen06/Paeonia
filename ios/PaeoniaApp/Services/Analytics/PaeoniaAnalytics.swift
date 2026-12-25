@@ -47,19 +47,13 @@ enum PaeoniaAnalytics {
     /// deleted them.
     private static var isHeldUntilRelaunch = false
 
-    /// Old builds may have queued error messages or crash text. Delete them before
-    /// starting the SDK, even if sharing remained on across the upgrade.
+    /// Deletes what PostHog still held when sharing stopped in an earlier run, before
+    /// the SDK starts.
     static func configure() {
-        let migratedKey = "analytics.codeOnlyDiagnostics"
-        let defaults = UserDefaults.standard
-        guard let key = projectKey,
-              !defaults.bool(forKey: migratedKey) || defaults.bool(forKey: deletesLocalDataKey) else {
+        guard let key = projectKey, UserDefaults.standard.bool(forKey: deletesLocalDataKey) else {
             return
         }
         deleteLocalData(projectKey: key)
-        if !isHeldUntilRelaunch {
-            defaults.set(true, forKey: migratedKey)
-        }
     }
 
     /// Counts this person's use from now on, or nobody's when `userID` is nil.
