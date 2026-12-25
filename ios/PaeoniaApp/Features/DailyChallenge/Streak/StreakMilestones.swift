@@ -144,31 +144,3 @@ package nonisolated struct StreakStem: Equatable, Sendable {
     /// The longest streak, only while it is longer than the current one.
     package let record: Record?
 }
-
-/// Decides when this phone celebrates a milestone. Each phone shows each milestone
-/// once per streak. When the streak falls below a milestone (it broke), that
-/// milestone can be celebrated again the next time the couple reaches it.
-package nonisolated enum StreakMilestoneTracker {
-    /// The milestone to celebrate at `count`, if any, and the updated set of shown
-    /// milestones. A count of zero is ignored: the app shows zero before the streak
-    /// has loaded as well as after a break, so it must not reset anything.
-    package static func claim(count: Int, shown: Set<Int>) -> (shown: Set<Int>, milestone: Int?) {
-        guard count > 0 else { return (shown, nil) }
-        var kept = shown.filter { $0 <= count }
-        guard StreakMilestones.isMilestone(count), !kept.contains(count) else { return (kept, nil) }
-        kept.insert(count)
-        return (kept, count)
-    }
-
-    /// Marks every milestone up to a restored count as shown. A streak bought back
-    /// has its own celebration, so the milestones it skips over are not celebrated.
-    package static func markRestored(upTo count: Int, shown: Set<Int>) -> Set<Int> {
-        var updated = shown
-        var milestone = StreakMilestones.next(after: 0)
-        while milestone <= count {
-            updated.insert(milestone)
-            milestone = StreakMilestones.next(after: milestone)
-        }
-        return updated
-    }
-}

@@ -2,34 +2,9 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// Covers when a phone celebrates a streak milestone and how it remembers that.
+/// Covers how a phone remembers which free saves of a streak it has celebrated.
 @MainActor
 struct StreakMilestoneTests {
-    @Test func eachMilestoneIsClaimedOnce() {
-        let first = StreakMilestoneTracker.claim(count: 7, shown: [3])
-        #expect(first.milestone == 7)
-        #expect(first.shown == [3, 7])
-
-        let again = StreakMilestoneTracker.claim(count: 7, shown: first.shown)
-        #expect(again.milestone == nil)
-        #expect(StreakMilestoneTracker.claim(count: 8, shown: first.shown).milestone == nil)
-    }
-
-    @Test func aBreakLetsTheCoupleCelebrateAgain() {
-        // The streak broke and restarted, so 3 and 7 are no longer behind them.
-        let restarted = StreakMilestoneTracker.claim(count: 2, shown: [3, 7])
-        #expect(restarted.shown.isEmpty)
-        #expect(StreakMilestoneTracker.claim(count: 3, shown: restarted.shown).milestone == 3)
-    }
-
-    @Test func zeroNeverResetsShownMilestones() {
-        // Zero shows before the streak loads, so it must not forget anything.
-        let result = StreakMilestoneTracker.claim(count: 0, shown: [3, 7])
-
-        #expect(result.shown == [3, 7])
-        #expect(result.milestone == nil)
-    }
-
     /// Runs `body` with a store on its own UserDefaults suite, removed afterwards.
     private static func withStore(_ body: (StreakMilestoneStore) throws -> Void) throws {
         let suiteName = "StreakMilestoneTests.\(UUID().uuidString)"
@@ -38,41 +13,15 @@ struct StreakMilestoneTests {
         try body(StreakMilestoneStore(defaults: defaults))
     }
 
-    @Test func storeKeepsShownMilestonesPerUser() throws {
-        try Self.withStore { store in
-            let user = UUID()
-            let partner = UUID()
-
-            #expect(store.claim(count: 7, userID: user) == 7)
-            #expect(store.claim(count: 7, userID: user) == nil)
-            // The partner's phone keeps its own record.
-            #expect(store.claim(count: 7, userID: partner) == 7)
-            store.markRestored(upTo: 14, userID: user)
-            #expect(store.claim(count: 14, userID: user) == nil)
-        }
-    }
-
-    @Test func aFreeSaveIsCelebratedOnceAndSkipsTheMilestonesItBringsBack() throws {
+    @Test func aFreeSaveIsCelebratedOncePerUser() throws {
         try Self.withStore { store in
             let user = UUID()
 
-            #expect(store.claimSave(on: "2026-10-12", count: 7, userID: user))
-            #expect(!store.claimSave(on: "2026-10-12", count: 7, userID: user))
-            // The save has its own moment, so reaching 7 with it is not a second one.
-            #expect(store.claim(count: 7, userID: user) == nil)
+            #expect(store.claimSave(on: "2026-10-12", userID: user))
+            #expect(!store.claimSave(on: "2026-10-12", userID: user))
+            #expect(store.claimSave(on: "2026-10-12", userID: UUID()))
             // A later save is a new moment.
-            #expect(store.claimSave(on: "2026-11-02", count: 4, userID: user))
-        }
-    }
-
-    @Test func eachCountedDayIsCelebratedOncePerUser() throws {
-        try Self.withStore { store in
-            let user = UUID()
-
-            #expect(store.claimDay("2026-11-28", userID: user))
-            #expect(!store.claimDay("2026-11-28", userID: user))
-            #expect(store.claimDay("2026-11-28", userID: UUID()))
-            #expect(store.claimDay("2026-11-29", userID: user))
+            #expect(store.claimSave(on: "2026-11-02", userID: user))
         }
     }
 }

@@ -17,7 +17,7 @@ extension MainTabView {
     func openStreakDetails() {
         let streak = dailyChallengeViewModel.streak
         if let day = streak.freshSaveDay, !streak.isRestorable, let userID = identity.currentUserID,
-           StreakMilestoneStore().claimSave(on: day, count: streak.currentCount, userID: userID) {
+           StreakMilestoneStore().claimSave(on: day, userID: userID) {
             streakMilestone = StreakMilestoneMoment(days: streak.currentCount, kind: .save)
             return
         }

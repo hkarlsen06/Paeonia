@@ -1,10 +1,7 @@
 import SwiftUI
 
 /// The streak moment: the flame fills and counts up to the streak, then a title.
-/// Shown as a sheet once per counted day, the first time the screen is free after
-/// both partners have shown up. A milestone or a free save of a broken streak is the
-/// same moment with its own words, and the streak pill replays a milestone for the
-/// rest of that streak day.
+/// Opens from the streak button, for a milestone or a free save of a broken streak.
 struct StreakMilestoneView: View {
     let days: Int
     var kind = StreakMilestoneMoment.Kind.milestone
@@ -77,7 +74,6 @@ struct StreakMilestoneView: View {
 
     private var title: LocalizedStringResource {
         switch kind {
-        case .day: .streakDayTitle
         case .milestone: StreakMilestoneCopy.title(days: days)
         case .save: .streakSavedEyebrow
         }
@@ -102,8 +98,6 @@ struct StreakMilestoneView: View {
 /// A streak moment to present.
 struct StreakMilestoneMoment: Identifiable, Equatable {
     enum Kind: String {
-        /// Both partners showed up today, so the streak counted.
-        case day
         case milestone
         /// A free save brought a broken streak back.
         case save
@@ -138,11 +132,6 @@ enum StreakMilestoneCopy {
 #if DEBUG
 #Preview("One week") {
     StreakMilestoneView(days: 7)
-        .preferredColorScheme(.dark)
-}
-
-#Preview("Day") {
-    StreakMilestoneView(days: 12, kind: .day)
         .preferredColorScheme(.dark)
 }
 #endif

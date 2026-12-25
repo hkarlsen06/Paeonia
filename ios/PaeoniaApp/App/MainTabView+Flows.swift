@@ -169,11 +169,7 @@ extension MainTabView {
         return StreakRestoreViewModel(
             streak: dailyChallengeViewModel.streak,
             userID: identity.currentUserID?.uuidString,
-            onRestored: { [identity] count in
-                // A streak bought back has its own celebration, so skip the milestones it passes.
-                if let userID = identity.currentUserID {
-                    StreakMilestoneStore().markRestored(upTo: count, userID: userID)
-                }
+            onRestored: { count in
                 dailyChallengeViewModel.applyRestoredStreak(count)
                 await dailyChallengeViewModel.refreshStreak()
             },
