@@ -146,7 +146,7 @@ struct StoryChainViewModelLiveTests {
         await viewModel.start()
         let lineID = UUID()
         environment.connection.receive(draftMessage())
-        environment.clock.advance(by: StoryChainViewModel.draftLifetime + 1)
+        environment.clock.advance(StoryChainViewModel.draftLifetime + 1)
         viewModel.recompute()
         #expect(viewModel.page.ghost == nil)
 

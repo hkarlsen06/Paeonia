@@ -6,19 +6,14 @@ import Testing
 /// lines flow into one paragraph.
 @MainActor
 struct StoryChainPageDareRangeTests {
-    private func line(
-        _ text: String,
-        mine: Bool = true,
-        dare: String? = nil,
-        author: String = "Robin"
-    ) -> StoryChainPageLine {
+    private func line(_ text: String, dare: String? = nil) -> StoryChainPageLine {
         StoryChainPageLine(
             id: UUID(),
             number: 1,
             text: text,
-            isMine: mine,
+            isMine: true,
             usedDare: dare,
-            authorName: author,
+            authorName: "Robin",
             createdAt: Date(timeIntervalSince1970: 1_000)
         )
     }

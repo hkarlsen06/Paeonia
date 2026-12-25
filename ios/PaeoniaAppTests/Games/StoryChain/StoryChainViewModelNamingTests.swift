@@ -44,7 +44,7 @@ struct StoryChainViewModelNamingTests {
         ))
 
         // A tick or another read keeps it, and the date does not move.
-        environment.clock.advance(by: 60)
+        environment.clock.advance(60)
         viewModel.recompute()
         await viewModel.reload()
         #expect(viewModel.phase == .finished(storyID: Fixture.storyID))
@@ -81,7 +81,7 @@ struct StoryChainViewModelNamingTests {
             titledBy: Fixture.partner,
             seenByMe: false
         )
-        let state = Env.state(Fixture.game(.choosingOpening, turn: Fixture.partner), current: finished)
+        let state = Fixture.state(Fixture.game(.choosingOpening, turn: Fixture.partner), current: finished)
         let environment = Env(state: state)
         let viewModel = environment.viewModel()
         await viewModel.reload()

@@ -272,8 +272,6 @@ struct StoryChainResolverTests {
         #expect(!resolve(state, pending: marks).isWaitingToSend)
         #expect(resolve(state, pending: move).isWaitingToSend)
     }
-
-    // MARK: Live role
 }
 
 // MARK: - Attention

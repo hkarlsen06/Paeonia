@@ -9,25 +9,6 @@ struct StoryChainHubModelTests {
     private typealias Fixture = StoryChainFixture
     private typealias Env = StoryChainTestEnvironment
 
-    private func game(
-        _ state: StoryChainGameState,
-        turn: UUID,
-        finished: Int = 0,
-        current: UUID? = Fixture.storyID
-    ) -> RemoteStoryChainGame {
-        RemoteStoryChainGame(
-            id: Fixture.gameID,
-            state: state,
-            turnUserID: turn,
-            turnNumber: 3,
-            currentStoryID: current,
-            storyCount: finished + 1,
-            finishedCount: finished,
-            turnStartedAt: Fixture.now,
-            version: 1
-        )
-    }
-
     private func openHub(_ environment: Env) async -> StoryChainHubModel {
         let hub = environment.hubModel()
         hub.configure(participants: Env.participants)
@@ -58,9 +39,12 @@ struct StoryChainHubModelTests {
         let myLine = [Env.line(1, by: Fixture.partner)]
         let partnerLines = Fixture.lines(8, starter: Fixture.partner)
         let myLines = Fixture.lines(8, starter: Fixture.me)
+        func choosing(turn: UUID) -> RemoteStoryChainState {
+            Fixture.state(Fixture.game(.choosingOpening, turn: turn, current: nil))
+        }
         let cases = [
-            TurnCase(Env.state(game(.choosingOpening, turn: Fixture.me, current: nil)), .yourTurnToStart, true),
-            TurnCase(Env.state(game(.choosingOpening, turn: Fixture.partner, current: nil)), .waitingForPartner, false),
+            TurnCase(choosing(turn: Fixture.me), .yourTurnToStart, true),
+            TurnCase(choosing(turn: Fixture.partner), .waitingForPartner, false),
             TurnCase(Env.writing(turn: Fixture.me, lines: myLine), .yourTurnToWrite, true),
             TurnCase(Env.writing(turn: Fixture.partner, lines: theirLine), .partnerTurn, false),
             TurnCase(Env.titling(turn: Fixture.me, lines: myLines), .yourTurnToName, true),
@@ -78,13 +62,13 @@ struct StoryChainHubModelTests {
         // The partner named the story and starts the next one. I have not read the ending.
         let unseen = Fixture.story(.finished, lines: Fixture.lines(8, starter: Fixture.partner), seenByMe: false)
         let seen = Fixture.story(.finished, lines: Fixture.lines(8, starter: Fixture.partner), seenByMe: true)
-        let choosing = game(.choosingOpening, turn: Fixture.partner)
+        let choosing = Fixture.game(.choosingOpening, turn: Fixture.partner)
 
-        let unseenHub = await openHub(Env(state: Env.state(choosing, current: unseen)))
+        let unseenHub = await openHub(Env(state: Fixture.state(choosing, current: unseen)))
         #expect(unseenHub.summary?.status == .readEnding)
         #expect(unseenHub.isYourTurn)
 
-        let seenHub = await openHub(Env(state: Env.state(choosing, current: seen)))
+        let seenHub = await openHub(Env(state: Fixture.state(choosing, current: seen)))
         #expect(seenHub.summary?.status == .waitingForPartner)
         #expect(!seenHub.isYourTurn)
     }
@@ -92,8 +76,8 @@ struct StoryChainHubModelTests {
     // MARK: Finished stories
 
     @Test func theCardCountsTheStoriesFinished() async {
-        let state = Env.state(
-            game(.choosingOpening, turn: Fixture.me, finished: 3),
+        let state = Fixture.state(
+            Fixture.game(.choosingOpening, turn: Fixture.me, finished: 3),
             current: Fixture.story(.finished, number: 3, seenByMe: true)
         )
 
@@ -105,8 +89,8 @@ struct StoryChainHubModelTests {
     }
 
     @Test func aTitleSavedOnThePhoneCountsAsFinished() async throws {
-        let environment = Env(state: Env.state(
-            game(.titling, turn: Fixture.me, finished: 2),
+        let environment = Env(state: Fixture.state(
+            Fixture.game(.titling, turn: Fixture.me, finished: 2),
             current: Fixture.story(.titling, number: 3, lines: Fixture.lines(8, starter: Fixture.me))
         ))
         let hub = await openHub(environment)

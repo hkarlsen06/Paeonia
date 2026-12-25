@@ -2,24 +2,6 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// A clock the tests move by hand.
-final class StoryChainTestClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current: Date
-
-    init(_ start: Date) {
-        current = start
-    }
-
-    var now: Date {
-        lock.withLock { current }
-    }
-
-    func advance(by seconds: TimeInterval) {
-        lock.withLock { current = current.addingTimeInterval(seconds) }
-    }
-}
-
 /// A live connection that keeps the game messages sent on it and feeds the game
 /// messages a test hands it, instead of opening a socket.
 @MainActor
@@ -64,106 +46,6 @@ final class StoryChainRecordingConnection: WidgetLiveConnection {
     }
 }
 
-/// Records the calls the Story Chain screen makes and answers with what a test sets.
-final class ScriptedStoryChainGateway: StoryChainGateway, @unchecked Sendable {
-    struct Failure: Error {}
-
-    private let lock = NSLock()
-    private var recorded: [String] = []
-    private var stateToLoad: RemoteStoryChainState?
-    private var failsEnsure = false
-
-    var calls: [String] {
-        lock.withLock { recorded }
-    }
-
-    func setStateToLoad(_ state: RemoteStoryChainState?) {
-        lock.withLock { stateToLoad = state }
-    }
-
-    func setEnsureFails(_ fails: Bool) {
-        lock.withLock { failsEnsure = fails }
-    }
-
-    private func record(_ call: String) {
-        lock.withLock { recorded.append(call) }
-    }
-
-    // swiftlint:disable async_without_await
-    func ensureStoryChainGame() async throws -> RemoteEnsureStoryChainResult {
-        record("ensure")
-        if lock.withLock({ failsEnsure }) {
-            throw Failure()
-        }
-        return RemoteEnsureStoryChainResult(gameID: StoryChainFixture.gameID, created: true)
-    }
-
-    func loadStoryChain() async throws -> RemoteStoryChainState {
-        record("load")
-        guard let state = lock.withLock({ stateToLoad }) else {
-            throw Failure()
-        }
-        return state
-    }
-
-    // The rest of the protocol is not used by the view model. Each call fails.
-    func loadStory(id _: UUID) async throws -> RemoteStoryChainStory? {
-        throw Failure()
-    }
-
-    func startStory(_: StoryChainQueuedStart, operation _: SyncClientOperation) async throws -> RemoteStartStoryResult {
-        throw Failure()
-    }
-
-    func addStoryLine(
-        _: StoryChainQueuedLine,
-        operation _: SyncClientOperation
-    ) async throws -> RemoteAddStoryLineResult {
-        throw Failure()
-    }
-
-    func nameStory(_: StoryChainQueuedName, operation _: SyncClientOperation) async throws -> RemoteNameStoryResult {
-        throw Failure()
-    }
-
-    func markStorySeen(storyID _: UUID) async throws {
-        throw Failure()
-    }
-
-    func loadStoryChainHistory(
-        starredOnly _: Bool,
-        beforeStoryNumber _: Int?,
-        limit _: Int
-    ) async throws -> RemoteStoryChainHistoryPage {
-        throw Failure()
-    }
-
-    func setSettings(playStyle _: GamePlayStyle, language _: GameLanguage) async throws -> RemoteGameSettings {
-        throw Failure()
-    }
-
-    func markSettingsSeen() async throws -> RemoteGameSettings {
-        throw Failure()
-    }
-
-    func loadOverview() async throws -> RemoteGamesOverview {
-        throw Failure()
-    }
-
-    func setPresence(_: GameKind, isPresent _: Bool) async throws {
-        throw Failure()
-    }
-
-    func sendInvite(_: GameKind) async throws -> RemoteInviteResult {
-        throw Failure()
-    }
-
-    func hideWaitingGame(_: GameKind) async throws {
-        throw Failure()
-    }
-    // swiftlint:enable async_without_await
-}
-
 /// Everything a Story Chain test needs, in memory. The signed-in person is
 /// `Fixture.me`, named Alex, and the partner is Robin.
 @MainActor
@@ -179,12 +61,12 @@ struct StoryChainTestEnvironment {
 
     /// Presence and invites go through the shared Games gateway.
     let gateway = ScriptedGamesGateway()
-    let storyGateway = ScriptedStoryChainGateway()
+    let storyGateway = ScriptedStoryChainDataGateway()
     let cache: InMemoryStoryChainCache
     let gamesCache: InMemoryGamesCache
     let pending = InMemoryPendingSyncOperationRepository()
     let operations = DeveloperScenarioOperationProvider()
-    let clock = StoryChainTestClock(GameFixture.now)
+    let clock = SimClock(start: GameFixture.now)
     let connection = StoryChainRecordingConnection()
     let room: WidgetLiveDrawing
 
@@ -295,26 +177,6 @@ struct StoryChainTestEnvironment {
         )
     }
 
-    static func state(
-        _ game: RemoteStoryChainGame?,
-        current: RemoteStoryChainStory? = nil,
-        previous: RemoteStoryChainStory? = nil,
-        openings: [RemoteStoryOpening]? = nil,
-        words: [RemoteStoryDareWord]? = nil
-    ) -> RemoteStoryChainState {
-        RemoteStoryChainState(
-            userID: Fixture.me,
-            partnerUserID: Fixture.partner,
-            coupleID: Fixture.couple,
-            dataEpoch: "",
-            game: game,
-            currentStory: current,
-            previousStory: previous,
-            openingChoices: openings,
-            wordChoices: words
-        )
-    }
-
     /// A story being written. `turn` writes the next line.
     static func writing(
         turn: UUID,
@@ -323,7 +185,7 @@ struct StoryChainTestEnvironment {
         words: [RemoteStoryDareWord]? = nil,
         version: Int = 1
     ) -> RemoteStoryChainState {
-        state(
+        Fixture.state(
             Fixture.game(.writing, turn: turn, version: version),
             current: Fixture.story(.writing, lines: lines, opening: opening),
             words: words
@@ -332,7 +194,7 @@ struct StoryChainTestEnvironment {
 
     /// The story is written to its last line and `turn` gives it a title.
     static func titling(turn: UUID, lines: [RemoteStoryLine]) -> RemoteStoryChainState {
-        state(Fixture.game(.titling, turn: turn), current: Fixture.story(.titling, lines: lines))
+        Fixture.state(Fixture.game(.titling, turn: turn), current: Fixture.story(.titling, lines: lines))
     }
 
     /// The partner writes line 2 after my line 1.
@@ -348,7 +210,7 @@ struct StoryChainTestEnvironment {
     /// My turn to start a story, with the openings the server offers.
     static func choosing(openings: [RemoteStoryOpening]?) -> StoryChainTestEnvironment {
         let game = Fixture.game(.choosingOpening, turn: Fixture.me, current: nil, stories: 0)
-        return StoryChainTestEnvironment(state: state(game, openings: openings))
+        return StoryChainTestEnvironment(state: Fixture.state(game, openings: openings))
     }
 
     static let openings = [

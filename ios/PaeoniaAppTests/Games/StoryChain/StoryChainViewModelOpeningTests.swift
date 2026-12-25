@@ -43,8 +43,8 @@ struct StoryChainViewModelOpeningTests {
     // MARK: Creating the game
 
     @Test func aMissingGameIsCreatedOncePerAppearance() async {
-        let environment = Env(state: Env.state(nil))
-        let created = Env.state(
+        let environment = Env(state: Fixture.state(nil))
+        let created = Fixture.state(
             Fixture.game(.choosingOpening, turn: Fixture.me, current: nil, stories: 0),
             openings: Env.openings
         )
@@ -61,8 +61,8 @@ struct StoryChainViewModelOpeningTests {
     }
 
     @Test func aFailedCreateSaysSoAndIsNotRepeated() async {
-        let environment = Env(state: Env.state(nil))
-        environment.storyGateway.setEnsureFails(true)
+        let environment = Env(state: Fixture.state(nil))
+        environment.storyGateway.fail("ensure")
         let viewModel = environment.viewModel()
 
         await viewModel.start()

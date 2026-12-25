@@ -28,6 +28,7 @@ enum StoryChainFixture {
         turn: UUID,
         current: UUID? = storyID,
         stories: Int = 1,
+        finished: Int = 0,
         version: Int = 1,
         id: UUID = gameID
     ) -> RemoteStoryChainGame {
@@ -38,7 +39,7 @@ enum StoryChainFixture {
             turnNumber: 3,
             currentStoryID: current,
             storyCount: stories,
-            finishedCount: 0,
+            finishedCount: finished,
             turnStartedAt: now,
             version: version
         )
@@ -95,6 +96,8 @@ enum StoryChainFixture {
         _ game: RemoteStoryChainGame?,
         current: RemoteStoryChainStory? = nil,
         previous: RemoteStoryChainStory? = nil,
+        openings: [RemoteStoryOpening]? = nil,
+        words: [RemoteStoryDareWord]? = nil,
         userID: UUID = me
     ) -> RemoteStoryChainState {
         RemoteStoryChainState(
@@ -105,8 +108,8 @@ enum StoryChainFixture {
             game: game,
             currentStory: current,
             previousStory: previous,
-            openingChoices: nil,
-            wordChoices: nil
+            openingChoices: openings,
+            wordChoices: words
         )
     }
 
