@@ -296,6 +296,13 @@ actor InMemoryStoriesCache {
 
 extension InMemoryStoriesCache: StoriesCaching {}
 
+extension StoriesCaching {
+    /// Replaces the whole snapshot, to start a test from.
+    func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) async {
+        _ = await update(ownerUserID: ownerUserID, ifGeneration: purgeGeneration) { $0 = snapshot }
+    }
+}
+
 actor FakeStoriesGateway {
     nonisolated struct Post: Equatable, Sendable {
         let id: UUID

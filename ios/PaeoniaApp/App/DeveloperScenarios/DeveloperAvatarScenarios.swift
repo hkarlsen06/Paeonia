@@ -137,7 +137,6 @@ actor DeveloperAvatarStoriesCache: StoriesCaching {
 
     init(_ value: StoriesSnapshot) { self.value = value }
     func snapshot(ownerUserID: UUID) -> StoriesSnapshot { value }
-    func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) { value = snapshot }
     func update(
         ownerUserID: UUID, ifGeneration generation: Int, _ change: @Sendable (inout StoriesSnapshot) -> Void
     ) -> Bool {

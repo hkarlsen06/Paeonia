@@ -7,8 +7,6 @@ protocol StoriesCaching: Actor {
     /// The same, but throws when the phone can't read it now, such as while it is locked. For
     /// work that would post a deleted story, or delete a kept video, on an empty answer.
     func savedSnapshot(ownerUserID: UUID) throws -> StoriesSnapshot
-    /// Replaces the whole snapshot. The live feed applies its pages through `update` instead.
-    func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) async
     /// Counts the privacy purges. A change this phone started reads it first.
     var purgeGeneration: Int { get }
     /// A positive result permits removing the only other copy from the outbox.
@@ -128,15 +126,6 @@ actor FileStoriesCache: StoriesCaching {
         guard envelope.schemaVersion == Self.schemaVersion else { return nil }
         cachedSnapshots[ownerUserID] = envelope.snapshot
         return envelope.snapshot
-    }
-
-    func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) async {
-        let generation = purgeGeneration
-        guard let current = try? loadSnapshot(ownerUserID: ownerUserID) ?? StoriesSnapshot() else { return }
-        await evictPhotos(shownIn: current, notIn: snapshot)
-        // A purge that ran during the eviction must not get the couple's stories back.
-        guard generation == purgeGeneration, snapshot != current else { return }
-        _ = write(snapshot, ownerUserID: ownerUserID)
     }
 
     private func write(_ snapshot: StoriesSnapshot, ownerUserID: UUID) -> Bool {

@@ -135,9 +135,9 @@
           let story = Story(
             id: UUID(), authorUserID: DeveloperScenarioFixture.partnerUserID,
             mediaAssetID: DeveloperMailFixture.photo, caption: nil, createdAt: .now, mediaType: .image)
-          guard var snapshot = await stories?.snapshot(ownerUserID: owner) else { return }
-          snapshot.stories.append(story)
-          await stories?.save(snapshot, ownerUserID: owner)
+          guard let stories else { return }
+          let generation = await stories.purgeGeneration
+          _ = await stories.update(ownerUserID: owner, ifGeneration: generation) { $0.stories.append(story) }
           LocalStoreChanges.post(.stories, ownerUserID: owner)
         case .gameInvite:
           PaeoniaAppDelegate.presentInForeground(DeveloperForegroundPush.partnerWantsToPlay)
