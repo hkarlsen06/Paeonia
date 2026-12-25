@@ -30,11 +30,8 @@ export type CoupleDayAnchor = {
 export async function resolveCoupleDayAnchorAt(
   ctx: ReaderCtx,
   coupleId: string,
-  observedAt: string | null | undefined,
+  observedAt: string,
 ): Promise<CoupleDayAnchor> {
-  if (!observedAt) {
-    return fail("23514", "daily operation timestamp is required");
-  }
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
@@ -122,11 +119,8 @@ export async function coupleDayAt(
 export async function getOrCreateCoupleDayAt(
   ctx: WriterCtx,
   coupleId: string,
-  observedAt: string | null | undefined,
+  observedAt: string,
 ): Promise<string> {
-  if (!observedAt) {
-    return fail("23514", "daily operation timestamp is required");
-  }
   const day = await coupleDayAt(ctx, coupleId, observedAt);
   if ("id" in day) {
     return day.id;
@@ -134,25 +128,6 @@ export async function getOrCreateCoupleDayAt(
   const id = newUuid();
   await ctx.db.insert("couple_days", { id, couple_id: coupleId, ...day, created_at: nowIso() });
   return id;
-}
-
-/** Port of `internal.get_or_create_today_couple_day`. */
-export function getOrCreateTodayCoupleDay(ctx: WriterCtx, coupleId: string): Promise<string> {
-  return getOrCreateCoupleDayAt(ctx, coupleId, nowIso());
-}
-
-/** Port of `internal.user_local_date`: the user's local calendar date, or the UTC date without a valid profile zone. */
-export async function userLocalDate(
-  ctx: ReaderCtx,
-  userId: string,
-  observedAt: string,
-): Promise<string> {
-  const profile = await ctx.db
-    .query("profiles")
-    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
-    .unique();
-  const timeZone = isValidTimeZone(profile?.time_zone_id) ? profile.time_zone_id : "UTC";
-  return localDateOf(observedAt, timeZone);
 }
 
 /**

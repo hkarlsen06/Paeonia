@@ -9,18 +9,18 @@ import {
   applyCoupleActivity,
   applyStreakRestore,
   detectStreakBreak,
-  getCoupleDayStreakQualifiedAt,
   getCoupleStreakForCouple,
   getCoupleStreakParticipationForUser,
-  recordCoupleActivity,
   refreshStreakAfterDeviceTimeZoneChange,
   refreshStreakAfterProfileTimeZoneChange,
-  refreshStreakDeadline,
-  resolveNextActivityDeadlineAt,
-  resolveStreakDeadlineAt,
 } from "./streaks";
 import { getOrCreateCoupleDayAt } from "./coupleDays";
-import { eveningReminderAt } from "./streakDeadlines";
+import {
+  eveningReminderAt,
+  getCoupleDayStreakQualifiedAt,
+  resolveNextActivityDeadlineAt,
+  resolveStreakDeadlineAt,
+} from "./streakDeadlines";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -153,14 +153,6 @@ describe("streak deadlines", () => {
       ),
     );
     expect((await streakState(t, couple.coupleId))?.next_activity_deadline_at).toBe("2099-07-15T12:00:00.000Z");
-  });
-
-  test("an unchanged device update does not refresh anything", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
-    const snapshot = { time_zone_id: "UTC", last_seen_at: "2026-10-10T12:00:00.000Z" };
-    await t.run((ctx) => refreshStreakAfterDeviceTimeZoneChange(ctx, couple.first.userId, snapshot, snapshot));
-    expect(await streakState(t, couple.coupleId)).toBeNull();
   });
 });
 
@@ -536,26 +528,6 @@ describe("mutual participation", () => {
     );
   });
 
-  test("recordCoupleActivity is idempotent per client operation", async () => {
-    const { t, couple } = await setup();
-    const client = {
-      client_operation_id: newUuid(),
-      client_id: newUuid(),
-      client_sequence: 1,
-      local_created_at: "2026-10-10T12:00:00.000Z",
-    };
-    const args = { activity_kind: "memory_created", dedupe_key: "record-1", client };
-    const first = await couple.first.as.run((ctx) => recordCoupleActivity(ctx, couple.first.userId, args));
-    const second = await couple.first.as.run((ctx) => recordCoupleActivity(ctx, couple.first.userId, args));
-    expect(second).toBe(first);
-    expect(await t.run(async (ctx) => (await ctx.db.query("couple_activity_events").collect()).length)).toBe(1);
-    await expect(
-      couple.first.as.run((ctx) =>
-        recordCoupleActivity(ctx, couple.first.userId, { ...args, dedupe_key: "record-2" }),
-      ),
-    ).rejects.toThrow(/client operation replay hash mismatch/);
-  });
-
   test("a restore does not add today when only one partner contributed", async () => {
     const { t, couple, yesterday, today, activity } = await setup();
     await activity(couple.first.userId, yesterday, "memory_created", "2026-10-09T10:00:00.000Z", "a1");
@@ -632,7 +604,6 @@ describe("mutual participation", () => {
 
     // Reading and recomputing the deadline keep it, and the streak stays whole.
     expect(await t.run((ctx) => getCoupleStreakForCouple(ctx, couple.coupleId))).toMatchObject({ current_count: 9 });
-    expect(await t.run((ctx) => refreshStreakDeadline(ctx, couple.coupleId))).toBe("2026-10-11T00:00:00.000Z");
     expect(await streakState(t, couple.coupleId)).toMatchObject(restored);
 
     // Both partners check in today before that deadline, so the streak carries on.

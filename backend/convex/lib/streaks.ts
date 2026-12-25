@@ -1,8 +1,7 @@
 import type { WithoutSystemFields } from "convex/server";
 import type { Doc } from "../_generated/dataModel";
-import { coupleHasEntitledMember, getCurrentEntitledCoupleId, listActiveMembers } from "./access";
+import { coupleHasEntitledMember, listActiveMembers } from "./access";
 import { findCoupleDayAt, getOrCreateCoupleDayAt } from "./coupleDays";
-import { runClientOperation, type ClientOperationInput } from "./clientOperations";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { checkViolation, fail } from "./errors";
@@ -40,14 +39,6 @@ import {
   TOGETHER_LOOKBACK_DAYS,
   type TogetherDays,
 } from "./together";
-
-export {
-  FREEZE_COOLDOWN_DAYS,
-  getCoupleDayStreakQualifiedAt,
-  MIN_PROTECTED_STREAK,
-  resolveNextActivityDeadlineAt,
-  resolveStreakDeadlineAt,
-} from "./streakDeadlines";
 
 export const ACTIVITY_KINDS = [
   "daily_answer_submitted",
@@ -486,66 +477,14 @@ export async function applyCoupleActivity(
 }
 
 /**
- * Port of `internal.record_couple_activity`: the app-callable wrapper with a
- * client operation. Returns the activity event id.
- */
-export async function recordCoupleActivity(
-  ctx: WriterCtx,
-  userId: string,
-  args: {
-    activity_kind: string;
-    couple_day_id?: string | null;
-    occurred_at?: string | null;
-    dedupe_key: string;
-    client: Omit<ClientOperationInput, "operation_kind" | "idempotency_scope" | "request">;
-  },
-): Promise<string> {
-  const occurredAt = args.occurred_at ?? nowIso();
-  const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-  const coupleDayId = args.couple_day_id ?? (await getOrCreateCoupleDayAt(ctx, coupleId, occurredAt));
-
-  const stored = await runClientOperation(
-    ctx,
-    userId,
-    {
-      ...args.client,
-      operation_kind: "record_couple_activity",
-      idempotency_scope: "activity",
-      request: [
-        "record_couple_activity",
-        coupleId,
-        userId,
-        coupleDayId,
-        args.activity_kind,
-        occurredAt,
-        args.dedupe_key,
-      ],
-    },
-    async () => {
-      const eventId = await applyCoupleActivity(ctx, {
-        couple_id: coupleId,
-        user_id: userId,
-        couple_day_id: coupleDayId,
-        activity_kind: args.activity_kind,
-        occurred_at: occurredAt,
-        dedupe_key: args.dedupe_key,
-        metadata: {},
-      });
-      return { activity_event_id: eventId };
-    },
-  );
-  return stored.activity_event_id;
-}
-
-/**
- * The deadline `refreshStreakDeadline` would store and how it came about. `qualifiedAt` is when
+ * The deadline `refreshLiveDeadline` would store and how it came about. `qualifiedAt` is when
  * both partners showed up on the last qualified day, null for a broken streak and for a day a paid
  * restore filled in. Those keep their stored deadline, and together days do not move it.
  */
 type LiveDeadline = { deadline: string | null; frozen: boolean; qualifiedAt: string | null; rests: Rests | null };
 
 /**
- * The deadline `refreshStreakDeadline` would store: the live deadline from the
+ * The deadline `refreshLiveDeadline` would store: the live deadline from the
  * last qualified day and the current partner zones, one day later when a freeze
  * covers the missed day, or the stored one when it cannot be recomputed. Reads only.
  * `frozen` is true when a freeze moved the deadline. Together days (`days`) move each
@@ -610,14 +549,6 @@ export async function streakReminderDay(
   const needed = live.rests?.needed[index];
   const usual = live.rests === null ? undefined : addDaysToDate(live.rests.last, index + 1);
   return { moved: false, day: needed === usual ? day : `${day}:${needed}` };
-}
-
-/**
- * Port of `internal.refresh_streak_deadline`. Recomputes the live deadline from
- * the last qualified day and current partner zones. Returns the deadline or null.
- */
-export async function refreshStreakDeadline(ctx: WriterCtx, coupleId: string): Promise<string | null> {
-  return (await refreshLiveDeadline(ctx, coupleId)).live.deadline;
 }
 
 type StreakBreakChange = Partial<

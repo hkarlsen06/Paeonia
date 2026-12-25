@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createCouple, newTest, setTimeZone } from "../test.setup";
 import {
   getOrCreateCoupleDayAt,
-  getOrCreateTodayCoupleDay,
   resolveCoupleDayAnchor,
   resolveCoupleDayAnchorAt,
-  userLocalDate,
 } from "./coupleDays";
 
 beforeEach(() => {
@@ -38,7 +36,7 @@ describe("couple day anchor", () => {
     expect(anchor.local_date).toBe("2026-01-10");
   });
 
-  test("uses the current time by default and rejects a missing timestamp", async () => {
+  test("uses the current time by default", async () => {
     vi.setSystemTime(new Date("2026-03-29T10:00:00.000Z"));
     const t = newTest();
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
@@ -48,9 +46,6 @@ describe("couple day anchor", () => {
       starts_at: "2026-03-28T23:00:00.000Z",
       ends_at: "2026-03-29T22:00:00.000Z",
     });
-    await expect(t.run((ctx) => resolveCoupleDayAnchorAt(ctx, couple.coupleId, null))).rejects.toThrow(
-      /23514.*daily operation timestamp is required/,
-    );
   });
 
   test("fails without active members", async () => {
@@ -101,21 +96,10 @@ describe("get or create couple day", () => {
     vi.setSystemTime(new Date("2026-10-25T12:00:00.000Z"));
     const t = newTest();
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    const id = await t.run((ctx) => getOrCreateTodayCoupleDay(ctx, couple.coupleId));
+    const id = await t.run((ctx) => getOrCreateCoupleDayAt(ctx, couple.coupleId, new Date().toISOString()));
     const day = await t.run((ctx) => ctx.db.query("couple_days").first());
     expect(day).toMatchObject({ id, local_date: "2026-10-25" });
     expect(Date.parse(day!.ends_at) - Date.parse(day!.starts_at)).toBe(25 * 3_600_000);
   });
 });
 
-describe("userLocalDate", () => {
-  test("uses the profile zone and falls back to UTC", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Pacific/Auckland", "Mars/Olympus"] });
-    const result = await t.run(async (ctx) => ({
-      auckland: await userLocalDate(ctx, couple.first.userId, "2026-06-15T14:00:00.000Z"),
-      unknown: await userLocalDate(ctx, couple.second.userId, "2026-06-15T23:59:00.000Z"),
-    }));
-    expect(result).toEqual({ auckland: "2026-06-16", unknown: "2026-06-15" });
-  });
-});
