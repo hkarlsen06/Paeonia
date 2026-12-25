@@ -42,9 +42,4 @@ nonisolated enum EncryptionCode {
     static func isComplete(_ input: String) -> Bool {
         !isInvalid(input) && normalized(input).count == length
     }
-
-    /// True when someone typed the code this phone shows instead of the other phone's.
-    static func isSame(_ input: String, as shown: String) -> Bool {
-        isComplete(input) && normalized(input) == normalized(shown)
-    }
 }

@@ -145,8 +145,6 @@ struct EncryptionWaitingStep: View {
     }
 }
 
-/// The check can have started on another device. Wait for the person here
-/// to ask for the code before displaying it.
 /// A short set of choices on one surface, one row each, like a settings group.
 struct EncryptionChoiceGroup<Content: View>: View {
     @ViewBuilder let content: Content

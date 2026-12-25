@@ -33,10 +33,4 @@ struct EncryptionCodeEntryTests {
             try VerificationCode.check(EncryptionCode.normalized(VerificationCode.display("other")), expected: shown)
         }
     }
-
-    @Test func ownCodeIsRecognisedOnlyWhenComplete() {
-        #expect(EncryptionCode.isSame(shown.lowercased(), as: shown))
-        #expect(!EncryptionCode.isSame(String(shown.prefix(8)), as: shown))
-        #expect(!EncryptionCode.isSame(VerificationCode.display("other"), as: shown))
-    }
 }
