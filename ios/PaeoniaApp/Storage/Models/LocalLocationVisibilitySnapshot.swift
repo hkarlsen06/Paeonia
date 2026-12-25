@@ -58,6 +58,15 @@ final class LocalLocationVisibilitySnapshot {
         )
     }
 
+    func clearPartnerLocation() {
+        partnerLatitude = nil
+        partnerLongitude = nil
+        partnerAccuracyMeters = nil
+        partnerCapturedAt = nil
+        partnerLocationUpdatedAt = nil
+        partnerLocationIsStale = false
+    }
+
     func update(from snapshot: LocationVisibilitySnapshot) {
         ownerUserID = snapshot.ownerUserID
         coupleID = snapshot.coupleID

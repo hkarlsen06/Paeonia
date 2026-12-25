@@ -302,15 +302,6 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
         }
     }
 
-    private func clearPartnerLocation(_ row: LocalLocationVisibilitySnapshot) {
-        row.partnerLatitude = nil
-        row.partnerLongitude = nil
-        row.partnerAccuracyMeters = nil
-        row.partnerCapturedAt = nil
-        row.partnerLocationUpdatedAt = nil
-        row.partnerLocationIsStale = false
-    }
-
     private func applyViewerSharing(
         ownerUserID: UUID,
         coupleID: UUID,
@@ -322,7 +313,7 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             existing.viewerSharingEnabled = choice.isEnabled
             existing.viewerPausedUntil = choice.pausedUntil
             if !choice.isEnabled || choice.pausedUntil != nil {
-                clearPartnerLocation(existing)
+                existing.clearPartnerLocation()
             }
             let oldState = PartnerLocationVisibilityState(rawValue: existing.visibilityStateRawValue)
             if !choice.isEnabled {

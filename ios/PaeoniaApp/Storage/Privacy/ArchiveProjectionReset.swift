@@ -17,12 +17,7 @@ nonisolated enum ArchiveProjectionReset {
                 row.viewerPausedUntil = nil
                 row.visibilityStateRawValue = PartnerLocationVisibilityState.disabled.rawValue
             }
-            row.partnerLatitude = nil
-            row.partnerLongitude = nil
-            row.partnerAccuracyMeters = nil
-            row.partnerCapturedAt = nil
-            row.partnerLocationUpdatedAt = nil
-            row.partnerLocationIsStale = false
+            row.clearPartnerLocation()
         }
 
         let locations = FetchDescriptor<LocalOwnLocationSnapshot>(predicate: #Predicate {
