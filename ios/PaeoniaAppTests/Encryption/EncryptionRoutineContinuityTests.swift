@@ -205,7 +205,7 @@ nonisolated struct EncryptionRoutineContinuityTests {
             phone: RestorePhone(user: pair.alice.user, peer: pair.bob.user, server: pair.server),
             board: ApprovalBoard(server: pair.server)
         )
-        try deliverKeychain(from: pair.alice, to: fresh.phone)
+        try pair.alice.deliverKeychain(to: fresh.phone)
         let enrolled = try await fresh.resolve()
         #expect(enrolled.state.phase == .ready)
         let joined = try #require(enrolled.session)
@@ -236,7 +236,7 @@ nonisolated struct EncryptionRoutineContinuityTests {
             try requireManual(await phone.resolve(.startOver))
         }
         try requireManual(await pair.alice.resolve())
-        try deliverKeychain(from: pair.bob, to: replacement)
+        try pair.bob.deliverKeychain(to: replacement)
         let delayed = try await phone.resolve()
         try requireManual(delayed)
         let offer = try #require(delayed.state.earlierKey)
@@ -253,13 +253,6 @@ nonisolated struct EncryptionRoutineContinuityTests {
         #expect(resolution.state.checkedPair == nil && resolution.verifiedDirectory == nil)
         let personal = try #require(resolution.session)
         #expect(personal.identity.epochID == nil && personal.epochs.isEmpty)
-    }
-
-    private func deliverKeychain(from old: RestorePhone, to next: RestorePhone) throws {
-        for name in try old.storage.names(synchronized: true) {
-            let value = try #require(try old.storage.read(name, synchronized: true))
-            try next.storage.insert(value, name: name, synchronized: true)
-        }
     }
 
     private func note(_ text: String, from session: EncryptionSession) throws -> ContentCipher {

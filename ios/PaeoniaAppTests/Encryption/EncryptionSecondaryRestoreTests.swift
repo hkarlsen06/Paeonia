@@ -62,11 +62,7 @@ struct EncryptionSecondaryRestoreTests {
     }
 
     private func enroll(from original: RestorePhone) async throws -> RestorePhone {
-        let phone = RestorePhone(user: original.user, peer: original.peer, server: original.server)
-        for name in try original.storage.names(synchronized: true) {
-            let data = try #require(try original.storage.read(name, synchronized: true))
-            try phone.storage.insert(data, name: name, synchronized: true)
-        }
+        let phone = try original.copiedCloud()
         let cloud = ApprovingPhone(phone: phone, board: ApprovalBoard(server: original.server))
         _ = try await cloud.resolve()
         return phone

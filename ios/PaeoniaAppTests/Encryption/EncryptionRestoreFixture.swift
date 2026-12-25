@@ -46,6 +46,21 @@ nonisolated struct RestorePhone: EncryptionRemote {
         return try await EncryptionCoordinator(vault: vault, remote: self, endOtherSignIns: {}).resolve(action)
     }
 
+    /// Copies what iCloud Keychain synchronizes to `phone`.
+    func deliverKeychain(to phone: RestorePhone) throws {
+        for name in try storage.names(synchronized: true) {
+            let data = try #require(try storage.read(name, synchronized: true))
+            try phone.storage.insert(data, name: name, synchronized: true)
+        }
+    }
+
+    /// Another installation of the same person, with what iCloud Keychain synchronized.
+    func copiedCloud() throws -> RestorePhone {
+        let copy = RestorePhone(user: user, peer: peer, server: server)
+        try deliverKeychain(to: copy)
+        return copy
+    }
+
     func ready() async throws -> EncryptionSession {
         let result = try await resolve()
         try #require(result.state.phase == .ready)

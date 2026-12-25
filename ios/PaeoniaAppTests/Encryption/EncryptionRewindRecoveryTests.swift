@@ -17,7 +17,7 @@ nonisolated struct EncryptionRewindRecoveryTests {
         let next = try #require(verified.session)
         #expect(next.archiveID != old.alice.archiveID)
         #expect(!verified.state.cloudRecoveryEnabled)
-        let tablet = try copiedCloud(from: pair.alice)
+        let tablet = try pair.alice.copiedCloud()
         let vault = EncryptionVault(user: tablet.user, storage: tablet.storage)
         #expect(try vault.secret(for: next.archiveID, synchronized: true) == nil)
         #expect(try vault.installation(for: next.archiveID) == nil)
@@ -35,7 +35,7 @@ nonisolated struct EncryptionRewindRecoveryTests {
         let old = try await pair.confirm()
         let snapshot = await pair.server.state
         let next = try #require(try await pair.alice.resolve(.rotate).session)
-        let tablet = try copiedCloud(from: pair.alice)
+        let tablet = try pair.alice.copiedCloud()
         let vault = EncryptionVault(user: tablet.user, storage: tablet.storage)
         await pair.server.rewind(snapshot)
         let owner = await tablet.directory().account
@@ -55,7 +55,7 @@ nonisolated struct EncryptionRewindRecoveryTests {
         let old = try await pair.confirm()
         let snapshot = await pair.server.state
         let current = try #require(try await pair.alice.resolve(.rotate).session)
-        let tablet = try copiedCloud(from: pair.alice)
+        let tablet = try pair.alice.copiedCloud()
         await pair.server.rewind(snapshot)
         let gated = try await tablet.resolve()
         guard case .missingRepairKey(let offer) = gated.state.phase else { throw RestoreError.unexpected }
@@ -87,7 +87,7 @@ nonisolated struct EncryptionRewindRecoveryTests {
         let pair = try await RestorePair()
         let before = await pair.server.state
         let next = try #require(try await pair.alice.resolve(.rotate).session)
-        let tablet = try copiedCloud(from: pair.alice)
+        let tablet = try pair.alice.copiedCloud()
         await pair.server.rewind(before)
         guard case .missingRepairKey(let offer) = try await tablet.resolve().state.phase else {
             throw RestoreError.unexpected
@@ -103,14 +103,5 @@ nonisolated struct EncryptionRewindRecoveryTests {
         _ = try await pair.alice.resolve()
         #expect(try await tablet.directory().account.current()?.archiveID == next.archiveID)
         #expect(await pair.server.attempts == [.replace])
-    }
-
-    private func copiedCloud(from source: RestorePhone) throws -> RestorePhone {
-        let tablet = RestorePhone(user: source.user, peer: source.peer, server: source.server)
-        for name in try source.storage.names(synchronized: true) {
-            let data = try #require(try source.storage.read(name, synchronized: true))
-            try tablet.storage.insert(data, name: name, synchronized: true)
-        }
-        return tablet
     }
 }

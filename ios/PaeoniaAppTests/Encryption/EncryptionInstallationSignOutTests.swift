@@ -53,7 +53,7 @@ nonisolated struct EncryptionInstallationSignOutTests {
         _ = try await pair.confirm()
         let snapshot = await pair.server.state
         _ = try await pair.alice.resolve(.rotate)
-        let tablet = try copiedCloud(from: pair.alice)
+        let tablet = try pair.alice.copiedCloud()
         await pair.server.rewind(snapshot)
         let signIns = SignIns()
         let client = EncryptionCoordinator(
@@ -142,7 +142,7 @@ nonisolated struct EncryptionInstallationSignOutTests {
     @Test func aSignedOutInstallationLeavesTheListUntilItSignsInAgain() async throws {
         let pair = try await RestorePair()
         let phone = try await pair.confirm().alice
-        let tablet = try ApprovingPhone(phone: copiedCloud(from: pair.alice), board: ApprovalBoard(server: pair.server))
+        let tablet = try ApprovingPhone(phone: pair.alice.copiedCloud(), board: ApprovalBoard(server: pair.server))
         let added = try await tablet.resolve()
         try #require(added.state.phase == .ready)
         let tabletID = try #require(added.state.devices.first(where: \.current)?.id)
@@ -173,7 +173,7 @@ nonisolated struct EncryptionInstallationSignOutTests {
     @Test func aRefreshWhileSigningOutKeepsTheInstallationOffTheList() async throws {
         let pair = try await RestorePair()
         let phone = try await pair.confirm().alice
-        let tablet = try ApprovingPhone(phone: copiedCloud(from: pair.alice), board: ApprovalBoard(server: pair.server))
+        let tablet = try ApprovingPhone(phone: pair.alice.copiedCloud(), board: ApprovalBoard(server: pair.server))
         let tabletID = try #require(try await tablet.resolve().state.devices.first(where: \.current)?.id)
 
         let keys = PaeoniaEncryption.inMemory()
@@ -193,15 +193,5 @@ nonisolated struct EncryptionInstallationSignOutTests {
         try keys.purge()
         _ = try await signingOut.resolve()
         #expect(try await Set(tablet.resolve().state.devices.map(\.id)) == [phone.identity.deviceID, tabletID])
-    }
-
-    /// Another installation of the same person, with what iCloud Keychain synchronized.
-    private func copiedCloud(from source: RestorePhone) throws -> RestorePhone {
-        let copy = RestorePhone(user: source.user, peer: source.peer, server: source.server)
-        for name in try source.storage.names(synchronized: true) {
-            let data = try #require(try source.storage.read(name, synchronized: true))
-            try copy.storage.insert(data, name: name, synchronized: true)
-        }
-        return copy
     }
 }

@@ -11,7 +11,7 @@ struct ContentRotationTests {
         defer { try? service.purge() }
         let pair = EncryptionFixture.Pair()
         let original = pair.session(for: pair.alice)
-        let next = rotated(pair, previous: original)
+        let next = MemoryRotationTests.rotated(pair, previous: original)
         let history = ContentBinding("draw_guess_history", object: "game", revision: "turn", audience: .personal)
         let seed = ContentBinding("piccante_seed", object: "game", revision: "hide", audience: .personal)
         service.install(original)
@@ -34,7 +34,7 @@ struct ContentRotationTests {
             #expect(unchanged == oldSeed)
             // A lost reply on the second attempt still uses the same salts.
             #expect(try service.sealText("piccante_seed", for: seed) == oldSeed)
-            let third = rotated(pair, previous: next)
+            let third = MemoryRotationTests.rotated(pair, previous: next)
             service.install(third)
             let previousEpoch = try #require(next.identity.epochID)
             try PaeoniaEncryption.$pendingIdentity.withValue(third.identity) {
@@ -80,7 +80,7 @@ struct ContentRotationTests {
         defer { try? service.purge() }
         let pair = EncryptionFixture.Pair()
         let old = pair.session(for: pair.alice)
-        let next = rotated(pair, previous: old)
+        let next = MemoryRotationTests.rotated(pair, previous: old)
         let binding = ContentBinding("note", object: pair.alice.id.encryptionID, revision: UUID().encryptionID)
         let text = "synthetic original"
         service.install(old)
@@ -130,27 +130,6 @@ struct ContentRotationTests {
         service.install(pair.session(for: pair.alice))
         #expect(try service.sealText("original", for: binding) == value)
     }
-
-    private func rotated(_ pair: EncryptionFixture.Pair, previous: EncryptionSession) -> EncryptionSession {
-        let device = UUID()
-        let epoch = UUID()
-        let signing = P256.Signing.PrivateKey()
-        let archive = UUID()
-        let secret = SymmetricKey(size: .bits256)
-        var archives = previous.archives
-        archives[archive] = secret
-        var epochs = previous.epochs
-        epochs[epoch] = SymmetricKey(size: .bits256)
-        var signers = previous.signers
-        signers[device] = VerifiedSigner(author: pair.alice.id, archive: archive, key: signing.publicKey)
-        return EncryptionSession(
-            identity: EncryptionIdentity(
-                userID: pair.alice.id, deviceID: device, coupleID: pair.couple, partnerID: pair.bob.id, epochID: epoch
-            ),
-            archiveID: archive, archiveKey: secret, signingKey: signing,
-            archives: archives, epochs: epochs, signers: signers
-        )
-    }
 }
 
 extension ContentRotationTests {
@@ -167,7 +146,7 @@ extension ContentRotationTests {
         )
         service.install(old)
         let saved = try service.sealText("original", for: binding)
-        let replacement = personal ? rotated(pair, previous: old) : enrolled(pair, alongside: old)
+        let replacement = personal ? MemoryRotationTests.rotated(pair, previous: old) : enrolled(pair, alongside: old)
         service.install(replacement)
         #expect(throws: ContentProtectionError.revoked) { try service.sealText("original", for: binding) }
         PaeoniaEncryption.$pendingIdentity.withValue(replacement.identity) {
