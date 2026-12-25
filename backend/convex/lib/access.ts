@@ -89,23 +89,24 @@ export async function canAccessCoupleContent(
   return (await firstEntitledInMembers(ctx, members)) !== null;
 }
 
-/** The newest active couple that `userId` actively belongs to, or null. */
-export async function findCurrentCouple(
-  ctx: ReaderCtx,
-  userId: string,
-): Promise<Doc<"couples"> | null> {
+/** The active couples that `userId` actively belongs to, newest first. */
+async function activeCouplesOf(ctx: ReaderCtx, userId: string): Promise<Doc<"couples">[]> {
   const memberships = await ctx.db
     .query("couple_members")
     .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId).eq("status", "active"))
     .collect();
   const loaded = await Promise.all(memberships.map((membership) => getByUuid(ctx, "couples", membership.couple_id)));
-  let current: Doc<"couples"> | null = null;
-  for (const couple of loaded) {
-    if (couple && couple.status === "active" && (!current || couple.created_at > current.created_at)) {
-      current = couple;
-    }
-  }
-  return current;
+  return loaded
+    .filter((couple): couple is Doc<"couples"> => couple !== null && couple.status === "active")
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+}
+
+/** The newest active couple that `userId` actively belongs to, or null. */
+export async function findCurrentCouple(
+  ctx: ReaderCtx,
+  userId: string,
+): Promise<Doc<"couples"> | null> {
+  return (await activeCouplesOf(ctx, userId))[0] ?? null;
 }
 
 export async function getEntitledCoupleIdForUser(
@@ -123,16 +124,7 @@ export async function findEntitledCouple(
   ctx: ReaderCtx,
   userId: string,
 ): Promise<{ coupleId: string; accessUntil: string | null } | null> {
-  const memberships = await ctx.db
-    .query("couple_members")
-    .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId).eq("status", "active"))
-    .collect();
-  const loaded = await Promise.all(memberships.map((membership) => getByUuid(ctx, "couples", membership.couple_id)));
-  const couples: Doc<"couples">[] = loaded.filter(
-    (couple): couple is Doc<"couples"> => couple !== null && couple.status === "active",
-  );
-  couples.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
-  for (const couple of couples) {
+  for (const couple of await activeCouplesOf(ctx, userId)) {
     const entitlement = await firstEntitledMember(ctx, couple.id);
     if (entitlement) {
       return { coupleId: couple.id, accessUntil: entitlement.current_period_end };
