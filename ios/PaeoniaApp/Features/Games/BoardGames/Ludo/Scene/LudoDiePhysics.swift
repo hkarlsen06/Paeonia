@@ -52,7 +52,7 @@ nonisolated struct LudoToss: Codable, Equatable, Sendable {
         target: SIMD2<Float>,
         orientation: simd_quatf? = nil
     ) -> LudoToss {
-        var random = LudoRandom(seed: seed)
+        var random = DrawAndGuessSeededGenerator(seed: seed)
         let start = rest + SIMD3(0, LudoSceneStyle.dieHoldLift, 0)
         let aim = target - SIMD2(start.x, start.z)
         let turnAside = random.float(in: -0.5...0.5)
@@ -83,7 +83,7 @@ nonisolated struct LudoToss: Codable, Equatable, Sendable {
 
     /// The same toss with a different spin and a slightly different speed. The
     /// fingers set the direction. The spin is the part nobody can see.
-    func varied(using random: inout LudoRandom) -> LudoToss {
+    func varied(using random: inout DrawAndGuessSeededGenerator) -> LudoToss {
         var toss = self
         toss.spin += random.vector(length: LudoSceneStyle.tossSpinJitter)
         let change = SIMD3(
@@ -174,7 +174,7 @@ nonisolated struct LudoDieFlight: Equatable, Sendable {
 /// die really rolls there. If none does, the faces are swapped round under the throw.
 nonisolated enum LudoDiePhysics {
     static func flight(for toss: LudoToss, showing value: Int, in tray: LudoDieTray) -> LudoDieFlight {
-        var random = LudoRandom(seed: toss.seed)
+        var random = DrawAndGuessSeededGenerator(seed: toss.seed)
         var first: LudoDieFlight?
         for attempt in 0..<LudoSceneStyle.tossAttempts {
             let candidate = attempt == 0 ? toss : toss.varied(using: &random)
@@ -378,23 +378,8 @@ nonisolated enum LudoDiePhysics {
     }
 }
 
-/// A small random number maker that gives the same numbers for the same seed on
-/// every phone (SplitMix64).
-nonisolated struct LudoRandom: Sendable {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-
+/// Gives the same throw for the same seed on every phone.
+private nonisolated extension DrawAndGuessSeededGenerator {
     mutating func float(in range: ClosedRange<Float>) -> Float {
         let unit = Float(next() >> 40) / Float(1 << 24)
         return range.lowerBound + (range.upperBound - range.lowerBound) * unit

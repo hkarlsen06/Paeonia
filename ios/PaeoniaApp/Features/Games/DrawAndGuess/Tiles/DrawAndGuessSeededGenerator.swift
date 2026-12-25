@@ -2,10 +2,10 @@ import Foundation
 
 /// SplitMix64. The same seed gives the same numbers on every phone and every
 /// OS version, unlike `SystemRandomNumberGenerator` and `Hasher`.
-nonisolated struct DrawAndGuessSeededGenerator: RandomNumberGenerator, Sendable {
+package nonisolated struct DrawAndGuessSeededGenerator: RandomNumberGenerator, Sendable {
     private var state: UInt64
 
-    init(seed: UInt64) {
+    package init(seed: UInt64) {
         state = seed
     }
 
@@ -18,7 +18,7 @@ nonisolated struct DrawAndGuessSeededGenerator: RandomNumberGenerator, Sendable 
         self.init(seed: hash)
     }
 
-    mutating func next() -> UInt64 {
+    package mutating func next() -> UInt64 {
         state &+= 0x9e37_79b9_7f4a_7c15
         var value = state
         value = (value ^ (value >> 30)) &* 0xbf58_476d_1ce4_e5b9
