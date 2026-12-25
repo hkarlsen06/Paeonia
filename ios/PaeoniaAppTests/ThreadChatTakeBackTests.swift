@@ -5,17 +5,6 @@ import Testing
 /// Taking back a message that may have reached the server, and one the partner took back.
 @MainActor
 struct ThreadChatTakeBackTests {
-    private func makeService(
-        _ fixture: ChatTestFixture,
-        mediaCache: (any MediaCacheEvicting)? = nil
-    ) -> ThreadChatService {
-        ThreadChatService(
-            gateway: fixture.gateway,
-            cache: fixture.cache,
-            pendingOperationStore: fixture.pendingStore,
-            mediaCache: mediaCache
-        )
-    }
 
     // MARK: - A send that may have reached the server
 
@@ -55,7 +44,7 @@ struct ThreadChatTakeBackTests {
 
     @Test func aMessageTriedBeforeStaysInTheQueueAndItsDeleteWaitsBehindIt() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
 
         let (send, _) = try await takeBackATriedMessage(fixture, service: service, body: "Maybe sent")
 
@@ -71,7 +60,7 @@ struct ThreadChatTakeBackTests {
 
     @Test func theServersCopyOfATakenBackMessageShowsAsDeletedBeforeTheDeleteRuns() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         _ = try await takeBackATriedMessage(fixture, service: service, body: "Maybe sent")
         await fixture.gateway.setRemote(
             summaries: [fixture.summary],
@@ -90,7 +79,7 @@ struct ThreadChatTakeBackTests {
 
     @Test func aDeleteBehindASendWaitsForTheSendThenDeletesWhatTheServerMade() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let (send, _) = try await takeBackATriedMessage(fixture, service: service, body: "Maybe sent")
         let delete = try #require(await fixture.queuedOperations(.deleteThreadMessage).first)
         let handler = DeleteChatMessageOperationHandler(gateway: fixture.gateway, cache: fixture.cache)
@@ -111,7 +100,7 @@ struct ThreadChatTakeBackTests {
 
     @Test func aTakenBackVideoThatNeverFinishedUploadingLosesItsFileAndIsNeverSent() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let file = ThreadChatMediaFiles.url(named: "\(UUID().uuidString.lowercased()).mp4")
         try FileManager.default.createDirectory(at: ThreadChatMediaFiles.directory, withIntermediateDirectories: true)
         try Data("a prepared video".utf8).write(to: file)
@@ -149,7 +138,7 @@ struct ThreadChatTakeBackTests {
 
     @Test func aTakenBackMessageDropsTheCachedCopiesOfItsFinishedUploads() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let photoReserve = fixture.operationProvider.makeOperation()
         let unfinishedReserve = fixture.operationProvider.makeOperation()
         let lastReserve = fixture.operationProvider.makeOperation()
@@ -194,7 +183,7 @@ struct ThreadChatTakeBackTests {
 
     @Test func aDeleteBehindASendThatNeverReachedTheServerHasNothingToDelete() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let (send, _) = try await takeBackATriedMessage(fixture, service: service, body: "Never arrived")
         try await fixture.pendingStore.markTerminalFailure(
             clientOperationID: send.id,
@@ -218,7 +207,7 @@ struct ThreadChatTakeBackTests {
     @Test func aTakenBackMessageNamedInAPushLosesItsTextAndFilesInTheCachedHistory() async throws {
         let fixture = ChatTestFixture()
         let evictions = EvictionRecorder()
-        let service = makeService(fixture, mediaCache: evictions)
+        let service = fixture.makeService(mediaCache: evictions)
         let assetID = UUID()
         var old = fixture.partnerMessage(body: "Secret", id: fixture.messageID, at: 1)
         old.attachments = [ThreadChatAttachment(kind: .photo, mediaAssetID: assetID)]

@@ -3,7 +3,6 @@ import Testing
 @testable import PaeoniaApp
 
 /// What the long-press menu offers on every kind of row, and the days the list splits rows into.
-/// Before the chat left ExyteChat, these were checked to match ExyteChat's menu and days.
 @MainActor
 struct ThreadChatMenuItemsTests {
     private let me = UUID()

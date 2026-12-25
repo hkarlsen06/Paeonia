@@ -34,22 +34,10 @@ struct ThreadChatDeleteTests {
         return message
     }
 
-    private func makeService(
-        _ fixture: ChatTestFixture,
-        mediaCache: (any MediaCacheEvicting)? = nil
-    ) -> ThreadChatService {
-        ThreadChatService(
-            gateway: fixture.gateway,
-            cache: fixture.cache,
-            pendingOperationStore: fixture.pendingStore,
-            mediaCache: mediaCache
-        )
-    }
-
     @Test func aSentMessageShowsAsDeletedAtOnceAndTheDeleteWaitsInTheQueue() async throws {
         let fixture = ChatTestFixture()
         let evictions = EvictionRecorder()
-        let service = makeService(fixture, mediaCache: evictions)
+        let service = fixture.makeService(mediaCache: evictions)
         let assetID = UUID()
         let message = ownSentMessage(fixture, photoAssetID: assetID)
         await fixture.cache.saveMessages([message], ownerUserID: fixture.ownerUserID, subjectID: message.subjectID)
@@ -71,7 +59,7 @@ struct ThreadChatDeleteTests {
 
     @Test func aServerResultThatStillShowsTheMessageDoesNotBringItBack() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let message = ownSentMessage(fixture)
         await fixture.cache.saveMessages([message], ownerUserID: fixture.ownerUserID, subjectID: message.subjectID)
         try await service.deleteMessage(
@@ -93,7 +81,7 @@ struct ThreadChatDeleteTests {
     @Test func aMessageThePartnerTookBackLeavesTheFilesOnThisPhone() async throws {
         let fixture = ChatTestFixture()
         let evictions = EvictionRecorder()
-        let service = makeService(fixture, mediaCache: evictions)
+        let service = fixture.makeService(mediaCache: evictions)
         let assetID = UUID()
         let shown = fixture.partnerMessage(body: "", id: fixture.messageID)
         var withPhoto = shown
@@ -115,7 +103,7 @@ struct ThreadChatDeleteTests {
 
     @Test func aMessageStillWaitingToSendIsPulledFromTheQueueAndNeverSent() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let sending = try await service.queueMessage(
             ownerUserID: fixture.ownerUserID,
             coupleID: fixture.question.coupleID,
@@ -143,7 +131,7 @@ struct ThreadChatDeleteTests {
 
     @Test func aMessageThatIsSendingRightNowIsTakenBackAndItsDeleteWaitsBehindTheSend() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let sending = try await service.queueMessage(
             ownerUserID: fixture.ownerUserID,
             coupleID: fixture.question.coupleID,
@@ -184,7 +172,7 @@ struct ThreadChatDeleteTests {
 
     @Test func theFirstMessageStaysWhileLaterMessagesWaitForItsChat() async throws {
         let fixture = ChatTestFixture()
-        let service = makeService(fixture)
+        let service = fixture.makeService()
         let first = try await service.queueMessage(
             ownerUserID: fixture.ownerUserID,
             coupleID: fixture.question.coupleID,

@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import PaeoniaApp
 
-/// The chat list's table behaviors the owner's ExyteChat fork fixed, on a real table with
+/// How the chat list scrolls and keeps its place, on a real table with
 /// 44-point rows in a 200-point window. The table is upside down: offset 0 shows the newest row.
 @MainActor
 struct ThreadChatListTests {
