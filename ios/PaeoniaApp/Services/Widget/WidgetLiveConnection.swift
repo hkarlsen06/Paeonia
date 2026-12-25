@@ -304,7 +304,7 @@ extension WidgetLiveConnection {
         }
     }
 
-    private nonisolated static func sleepOrReconnect(for duration: Duration) async -> Bool {
+    nonisolated static func sleepOrReconnect(for duration: Duration) async -> Bool {
         await withTaskGroup(of: Bool.self) { group in
             group.addTask {
                 try? await Task.sleep(for: duration)

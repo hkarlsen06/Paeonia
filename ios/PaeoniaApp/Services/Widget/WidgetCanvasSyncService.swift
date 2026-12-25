@@ -445,7 +445,8 @@ private extension WidgetCanvasSyncService {
         guard pendingRetryTask == nil, !Task.isCancelled, privacyResetCount == 0 else { return }
         let generation = privacyGeneration
         pendingRetryTask = Task { [weak self] in
-            await Self.waitBeforePendingRetry()
+            // Retry after a short delay or immediately when the network path changes.
+            _ = await WidgetLiveConnection.sleepOrReconnect(for: .seconds(5))
             await self?.retryIfCurrent(identity, generation: generation)
         }
     }
@@ -455,21 +456,6 @@ private extension WidgetCanvasSyncService {
         pendingRetryTask = nil
         if pendingStore.hasPending {
             await sync(identity: identity, privacyGeneration: generation)
-        }
-    }
-
-    nonisolated static func waitBeforePendingRetry() async {
-        // Retry after a short delay or immediately when the network path changes.
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await Task.sleep(for: .seconds(5)) }
-            group.addTask {
-                for await _ in NetworkReconnectSignal.shared.reconnects() {
-                    return
-                }
-                try? await Task.sleep(for: .seconds(86_400))
-            }
-            _ = await group.next()
-            group.cancelAll()
         }
     }
 }
