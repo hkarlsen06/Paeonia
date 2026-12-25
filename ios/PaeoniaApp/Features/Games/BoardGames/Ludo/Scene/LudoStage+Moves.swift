@@ -161,9 +161,6 @@ extension LudoStage {
         board: LudoBoard
     ) {
         let duration = LudoSceneStyle.fadeDuration
-        let half = duration / 2
-        let rest = pawn.rest
-        let restScale = pawn.restScale
         let reachesHome = transition.path.last == .home(pawn.player)
         let player = pawn.player
         let wins = board.outcome?.winner == player
@@ -175,6 +172,20 @@ extension LudoStage {
                 self?.pulseHome(of: player, holds: wins)
             }
         }]
+        add(fadeClip(pawn, from: start, start: begin, events: events))
+    }
+
+    /// Fades the pawn out where it was and in where it rests.
+    private func fadeClip(
+        _ pawn: LudoPawnNode,
+        from start: (SIMD3<Float>, Float),
+        start begin: Double,
+        events: [LudoClip.Event]
+    ) -> LudoClip {
+        let duration = LudoSceneStyle.fadeDuration
+        let half = duration / 2
+        let rest = pawn.rest
+        let restScale = pawn.restScale
         let clip = LudoClip(owner: .pawn(pawn.index), start: begin, duration: duration, events: events) { time in
             if time < half {
                 pawn.apply(position: start.0, scale: start.1)
@@ -185,7 +196,7 @@ extension LudoStage {
             }
         }
         clip.onFinish = { pawn.fade = 1 }
-        add(clip)
+        return clip
     }
 
     /// A partner pawn that was sent home pops up, arcs back to its base and settles.
@@ -208,17 +219,7 @@ extension LudoStage {
         }
         let clip: LudoClip
         if reduceMotion {
-            let half = duration / 2
-            clip = LudoClip(owner: .pawn(pawn.index), start: begin, duration: duration, events: [tap]) { time in
-                if time < half {
-                    pawn.apply(position: start.0, scale: start.1)
-                    pawn.fade = Float(1 - time / half)
-                } else {
-                    pawn.apply(position: rest, scale: restScale)
-                    pawn.fade = Float((time - half) / half)
-                }
-            }
-            clip.onFinish = { pawn.fade = 1 }
+            clip = fadeClip(pawn, from: start, start: begin, events: [tap])
         } else {
             clip = LudoClip(owner: .pawn(pawn.index), start: begin, duration: duration, events: [tap]) { time in
                 let position = LudoMotion.sendHome(from: start.0, to: rest, elapsed: time, duration: duration)
