@@ -90,6 +90,8 @@ struct CountdownEditorView: View {
             // A tap-to-dismiss gesture on the screen would swallow the calendar's taps,
             // so picking a day puts the keyboard away instead.
             .onChange(of: day) { PaeoniaKeyboard.dismiss() }
+            // Only a countdown that repeats can start in the past.
+            .onChange(of: repeats) { day = max(day, earliestPickableDay) }
 
             repeatPicker
 
