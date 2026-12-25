@@ -11,6 +11,7 @@
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertNoGenderedPronoun } from './lib/caption-pronouns.mjs';
 import { launch, MODELS, openPage, renderDevices, threeImports } from './lib/device3d.mjs';
 import { chromium } from './lib/render-deps.mjs';
 
@@ -23,13 +24,8 @@ const devices = process.argv[5]?.split(',') ?? Object.keys(config.devices);
 for (const name of devices) {
   if (!config.devices[name] || !MODELS[name]) throw new Error(`No device ${name} in the config and lib/device3d.mjs`);
 }
-// Captions say "your partner", never a gendered pronoun, in English or Norwegian.
-const gendered = /\b(he|him|his|she|her|hers|han|ham|hans|hun|henne|hennes)\b/i;
 for (const [locale, panels] of Object.entries(config.panels)) {
-  for (const text of panels.flat()) {
-    const match = text.replace(/<[^>]+>/g, ' ').match(gendered);
-    if (match) throw new Error(`Gendered pronoun "${match[0]}" in a ${locale} caption. Say "your partner": ${text}`);
-  }
+  for (const text of panels.flat()) assertNoGenderedPronoun(text, locale);
 }
 
 // A soft light behind every device, at the centre renderDevices placed it.

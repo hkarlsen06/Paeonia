@@ -32,50 +32,12 @@ export const MODELS = {
 export const launch = chromium =>
   chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
-// Put this in the page's HTML so renderDevices can reach three.js.
-export const threeImports = `
-    <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
-    <script type="module">
-      import * as THREE from 'three';
-      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-      import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-      window.lib = { THREE, RoomEnvironment, RoundedBoxGeometry, mergeVertices };
-    </script>`;
-
-// Opens a page of the given size that serves html at /, three.js, captures under /capture/ and the font under /font.
-export async function openPage(browser, { width, height, html, captures, font }) {
-  const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-  await tab.route('http://render.local/**', async route => {
-    const [scope, ...rest] = decodeURIComponent(new URL(route.request().url()).pathname).slice(1).split('/');
-    const file = scope === 'three' ? path.join(threeDir, ...rest)
-      : scope === 'capture' ? path.join(captures, ...rest)
-      : scope.startsWith('font') && font ? font : null;
-    await route.fulfill(file
-      ? { body: await readFile(file), contentType: types[path.extname(file)] }
-      : { body: html, contentType: types['.html'] });
-  });
-  await tab.goto('http://render.local/');
-  await tab.waitForFunction(() => window.lib);
-  return tab;
-}
-
-// Runs in the page. Fits each panel's caption, then builds the model, one of MODELS, renders each
-// capture on it into its own transparent canvas and places that canvas on the strip. A panel is the
-// model's capture size; spec.x and spec.height are fractions of it. A device's visual centre, the
-// middle of its outline on screen, sits halfway between the bottom of its panel's caption and the
-// bottom of the panel. A spec with spotlight dims the screen around spotlights[spec.screen], an
-// element's frame in capture pixels. Its { dim, padding, radius, feather, lift, glow, scale } are the
-// darkening (0 to 1), the room left around the element, the corner radius and the soft edge in
-// pixels, how much larger the lit element is drawn, the colour of its glowing outline and sparkles,
-// and an optional size factor for the outline, shadow and sparkles. Returns the centres in pixels;
-// throws if the layout is broken.
-export async function renderDevices({ model, layout, finish, captures, spotlights }) {
-  const { THREE, RoomEnvironment, RoundedBoxGeometry, mergeVertices } = window.lib;
+// Runs in the page, where threeImports puts it on window. Builds the model, one of MODELS, with the
+// frame and buttons in the given material. glassMaterial takes the screen's texture as its map.
+function buildDevice(model, metal) {
+  const { THREE, RoundedBoxGeometry, mergeVertices } = window.lib;
   const { width, height, depth, radius, bevel: B } = model;
-  const [W, H] = model.capture;
   const glassW = width - 2 * B, glassH = height - 2 * B;
-  const pxPerMm = model.ppi / 25.4;
   const outline = (w, h, r) => {
     const s = new THREE.Shape(), x = w / 2, y = h / 2;
     s.moveTo(-x + r, -y);
@@ -86,23 +48,7 @@ export async function renderDevices({ model, layout, finish, captures, spotlight
     return s;
   };
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  const gl = renderer.getContext();
-  const gpu = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
-  if (!/swiftshader/i.test(gpu)) throw new Error(`WebGL is not on SwiftShader (${gpu}); output would vary by GPU`);
-  renderer.setPixelRatio(1);
-  renderer.setClearColor(0, 0);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-
-  const scene = new THREE.Scene();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  const key = new THREE.DirectionalLight('#ffffff', 2.5);
-  key.position.set(-1.5, 2, 3);
-  scene.add(key);
-
   const device = new THREE.Group();
-  scene.add(device);
-  const metal = new THREE.MeshPhysicalMaterial({ color: finish, metalness: 1, roughness: 0.32, clearcoat: 0.4 });
   let frame = new THREE.ExtrudeGeometry(outline(glassW, glassH, radius - B), {
     depth: depth - 2 * B, bevelEnabled: true, bevelSize: B, bevelThickness: B, bevelSegments: 12, curveSegments: 32,
   });
@@ -134,6 +80,71 @@ export async function renderDevices({ model, layout, finish, captures, spotlight
   const glass = new THREE.Mesh(glassGeometry, glassMaterial);
   glass.position.z = depth / 2 + 0.01;
   device.add(glass);
+  return { device, frame, glassMaterial };
+}
+
+// Put this in the page's HTML so renderDevices can reach three.js and buildDevice.
+export const threeImports = `
+    <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+    <script type="module">
+      import * as THREE from 'three';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+      import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+      window.buildDevice = ${buildDevice};
+      window.lib = { THREE, RoomEnvironment, RoundedBoxGeometry, mergeVertices };
+    </script>`;
+
+// Opens a page of the given size that serves html at /, three.js, captures under /capture/ and the font under /font.
+export async function openPage(browser, { width, height, html, captures, font }) {
+  const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  await tab.route('http://render.local/**', async route => {
+    const [scope, ...rest] = decodeURIComponent(new URL(route.request().url()).pathname).slice(1).split('/');
+    const file = scope === 'three' ? path.join(threeDir, ...rest)
+      : scope === 'capture' ? path.join(captures, ...rest)
+      : scope.startsWith('font') && font ? font : null;
+    await route.fulfill(file
+      ? { body: await readFile(file), contentType: types[path.extname(file)] }
+      : { body: html, contentType: types['.html'] });
+  });
+  await tab.goto('http://render.local/');
+  await tab.waitForFunction(() => window.lib);
+  return tab;
+}
+
+// Runs in the page. Fits each panel's caption, then builds the model, one of MODELS, renders each
+// capture on it into its own transparent canvas and places that canvas on the strip. A panel is the
+// model's capture size; spec.x and spec.height are fractions of it. A device's visual centre, the
+// middle of its outline on screen, sits halfway between the bottom of its panel's caption and the
+// bottom of the panel. A spec with spotlight dims the screen around spotlights[spec.screen], an
+// element's frame in capture pixels. Its { dim, padding, radius, feather, lift, glow, scale } are the
+// darkening (0 to 1), the room left around the element, the corner radius and the soft edge in
+// pixels, how much larger the lit element is drawn, the colour of its glowing outline and sparkles,
+// and an optional size factor for the outline, shadow and sparkles. Returns the centres in pixels;
+// throws if the layout is broken.
+export async function renderDevices({ model, layout, finish, captures, spotlights }) {
+  const { THREE, RoomEnvironment } = window.lib;
+  const { width, height, bevel: B } = model;
+  const [W, H] = model.capture;
+  const glassW = width - 2 * B, glassH = height - 2 * B;
+  const pxPerMm = model.ppi / 25.4;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  const gl = renderer.getContext();
+  const gpu = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+  if (!/swiftshader/i.test(gpu)) throw new Error(`WebGL is not on SwiftShader (${gpu}); output would vary by GPU`);
+  renderer.setPixelRatio(1);
+  renderer.setClearColor(0, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const key = new THREE.DirectionalLight('#ffffff', 2.5);
+  key.position.set(-1.5, 2, 3);
+  scene.add(key);
+
+  const metal = new THREE.MeshPhysicalMaterial({ color: finish, metalness: 1, roughness: 0.32, clearcoat: 0.4 });
+  const { device, frame, glassMaterial } = window.buildDevice(model, metal);
+  scene.add(device);
 
   // Darkens the screen around element, an element's frame in capture pixels, so the element is the
   // first thing the eye finds even in the small preview strip. The element is drawn again a little

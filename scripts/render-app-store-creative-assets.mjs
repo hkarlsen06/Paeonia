@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkPNG } from './lib/app-store-connect.mjs';
+import { assertNoGenderedPronoun } from './lib/caption-pronouns.mjs';
 import { launch, MODELS, threeImports } from './lib/device3d.mjs';
 import { chromium, threeDir } from './lib/render-deps.mjs';
 
@@ -56,26 +57,15 @@ const SEARCH_LOCALES = {
   'en-US': {
     headline: 'Built for <em>two.</em>',
     subline: 'And we intend to keep it that way.',
-    appName: 'Paeonia: For Couples',
-    appSubtitle: 'Questions, drawings and games',
-    getLabel: 'Get',
   },
   no: {
     headline: 'Laget for <em>to.</em>',
     subline: 'Og sånn skal vi ha det',
-    appName: 'Paeonia: For par',
-    appSubtitle: 'Spørsmål, tegninger og spill',
-    getLabel: 'Hent',
   },
 };
 
-// Keep gendered pronouns out of App Store copy, matching scripts/render-3d-screenshots.mjs.
-const GENDERED = /\b(he|him|his|she|her|hers|han|ham|hans|hun|henne|hennes)\b/i;
 for (const [locale, copy] of Object.entries(SEARCH_LOCALES)) {
-  for (const text of [copy.headline, copy.subline]) {
-    const match = text.replace(/<[^>]+>/g, ' ').match(GENDERED);
-    if (match) throw new Error(`Gendered pronoun "${match[0]}" in ${locale}: ${text}`);
-  }
+  for (const text of [copy.headline, copy.subline]) assertNoGenderedPronoun(text, locale);
 }
 
 function defaultCapturesDir() {
@@ -136,7 +126,6 @@ async function openAssetPage(browser, { width, height, html, capturesDir, extraA
     });
   });
   await tab.goto('http://creative.local/');
-  await tab.waitForFunction(() => document.readyState === 'complete');
   return tab;
 }
 
@@ -147,23 +136,11 @@ async function renderPhoneDataURLs(browser, capturesDir, specs) {
   await tab.waitForFunction(() => Boolean(window.lib));
 
   const results = await tab.evaluate(async ({ model, specs }) => {
-    const { THREE, RoomEnvironment, RoundedBoxGeometry, mergeVertices } = window.lib;
-    const { width, height, depth, radius, bevel: B } = model;
+    const { THREE, RoomEnvironment } = window.lib;
+    const { width, height, bevel: B } = model;
     const glassW = width - 2 * B;
     const glassH = height - 2 * B;
     const pxPerMm = model.ppi / 25.4;
-
-    const outline = (w, h, r) => {
-      const s = new THREE.Shape();
-      const x = w / 2;
-      const y = h / 2;
-      s.moveTo(-x + r, -y);
-      s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r);
-      s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
-      s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r);
-      s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
-      return s;
-    };
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1);
@@ -179,44 +156,9 @@ async function renderPhoneDataURLs(browser, capturesDir, specs) {
     rim.position.set(2.4, 1.2, 1.8);
     scene.add(rim);
 
-    const device = new THREE.Group();
-    scene.add(device);
-
     const metal = new THREE.MeshPhysicalMaterial({ color: '#d5ccd3', metalness: 1, roughness: 0.28, clearcoat: 0.45 });
-    let frame = new THREE.ExtrudeGeometry(outline(glassW, glassH, radius - B), {
-      depth: depth - 2 * B,
-      bevelEnabled: true,
-      bevelSize: B,
-      bevelThickness: B,
-      bevelSegments: 12,
-      curveSegments: 32,
-    });
-    frame.deleteAttribute('uv');
-    frame.deleteAttribute('normal');
-    frame = mergeVertices(frame);
-    frame.computeVertexNormals();
-    frame.translate(0, 0, -(depth - 2 * B) / 2);
-    device.add(new THREE.Mesh(frame, metal));
-
-    const sapphire = new THREE.MeshPhysicalMaterial({ color: '#111318', metalness: 0.2, roughness: 0.1, clearcoat: 1 });
-    const { width: bw, depth: bd, radius: br } = model.button;
-    for (const [edge, offset, length, isSapphire] of model.buttons) {
-      const inset = 0.1 + (isSapphire ? 0.4 : 0);
-      const material = isSapphire ? sapphire : metal;
-      const button = new THREE.Mesh(new RoundedBoxGeometry(bw, length, bd, 4, br), material);
-      button.position.set((edge === 'left' ? -1 : 1) * (width / 2 - inset), height / 2 - offset, 0);
-      device.add(button);
-    }
-
-    const glassGeometry = new THREE.ShapeGeometry(outline(glassW, glassH, radius - B), 32);
-    const uv = glassGeometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i) / glassW + 0.5, uv.getY(i) / glassH + 0.5);
-    }
-    const glassMaterial = new THREE.MeshBasicMaterial({ toneMapped: false });
-    const glass = new THREE.Mesh(glassGeometry, glassMaterial);
-    glass.position.z = depth / 2 + 0.01;
-    device.add(glass);
+    const { device, glassMaterial } = window.buildDevice(model, metal);
+    scene.add(device);
 
     const fov = 17;
     const out = {};
@@ -932,49 +874,32 @@ async function main() {
     });
 
     console.log('Rendering 3D iPhone models for Search Results (3840 x 2560)...');
-    const enPhones = await renderPhoneDataURLs(browser, capturesDir, [
-      { id: 'widget', capture: 'en-US/iPhone-01-widget.png', heightPx: 1790, rotate: [2, -13, -4] },
-      { id: 'ludo', capture: 'en-US/iPhone-03-ludo.png', heightPx: 1620, rotate: [3, 14, 11] },
-      { id: 'draw', capture: 'en-US/iPhone-06-draw.png', heightPx: 1580, rotate: [3, 20, -10] },
-      { id: 'widgetCenter', capture: 'en-US/iPhone-01-widget.png', heightPx: 1790, rotate: [2, 0, 0] },
-      { id: 'ludoRight', capture: 'en-US/iPhone-03-ludo.png', heightPx: 1580, rotate: [3, -20, 10] },
-    ]);
-    await renderSearchResults(browser, {
-      locale: 'en-US',
-      variant: 'localized',
-      phones: { widget: enPhones.widget, ludo: enPhones.ludo },
-      capturesDir,
-      outPath: outputs.searchEn,
-    });
-    await renderSearchResults(browser, {
-      locale: null,
-      variant: 'universal',
-      phones: { draw: enPhones.draw, widget: enPhones.widgetCenter, ludo: enPhones.ludoRight },
-      capturesDir,
-      outPath: outputs.searchShowcaseEn,
-    });
-
-    const noPhones = await renderPhoneDataURLs(browser, capturesDir, [
-      { id: 'widget', capture: 'no/iPhone-01-widget.png', heightPx: 1790, rotate: [2, -13, -4] },
-      { id: 'ludo', capture: 'no/iPhone-03-ludo.png', heightPx: 1620, rotate: [3, 14, 11] },
-      { id: 'draw', capture: 'no/iPhone-06-draw.png', heightPx: 1580, rotate: [3, 20, -10] },
-      { id: 'widgetCenter', capture: 'no/iPhone-01-widget.png', heightPx: 1790, rotate: [2, 0, 0] },
-      { id: 'ludoRight', capture: 'no/iPhone-03-ludo.png', heightPx: 1580, rotate: [3, -20, 10] },
-    ]);
-    await renderSearchResults(browser, {
-      locale: 'no',
-      variant: 'localized',
-      phones: { widget: noPhones.widget, ludo: noPhones.ludo },
-      capturesDir,
-      outPath: outputs.searchNo,
-    });
-    await renderSearchResults(browser, {
-      locale: null,
-      variant: 'universal',
-      phones: { draw: noPhones.draw, widget: noPhones.widgetCenter, ludo: noPhones.ludoRight },
-      capturesDir,
-      outPath: outputs.searchShowcaseNo,
-    });
+    for (const [locale, localized, showcase] of [
+      ['en-US', outputs.searchEn, outputs.searchShowcaseEn],
+      ['no', outputs.searchNo, outputs.searchShowcaseNo],
+    ]) {
+      const phones = await renderPhoneDataURLs(browser, capturesDir, [
+        { id: 'widget', capture: `${locale}/iPhone-01-widget.png`, heightPx: 1790, rotate: [2, -13, -4] },
+        { id: 'ludo', capture: `${locale}/iPhone-03-ludo.png`, heightPx: 1620, rotate: [3, 14, 11] },
+        { id: 'draw', capture: `${locale}/iPhone-06-draw.png`, heightPx: 1580, rotate: [3, 20, -10] },
+        { id: 'widgetCenter', capture: `${locale}/iPhone-01-widget.png`, heightPx: 1790, rotate: [2, 0, 0] },
+        { id: 'ludoRight', capture: `${locale}/iPhone-03-ludo.png`, heightPx: 1580, rotate: [3, -20, 10] },
+      ]);
+      await renderSearchResults(browser, {
+        locale,
+        variant: 'localized',
+        phones: { widget: phones.widget, ludo: phones.ludo },
+        capturesDir,
+        outPath: localized,
+      });
+      await renderSearchResults(browser, {
+        locale: null,
+        variant: 'universal',
+        phones: { draw: phones.draw, widget: phones.widgetCenter, ludo: phones.ludoRight },
+        capturesDir,
+        outPath: showcase,
+      });
+    }
 
     const previewPath = path.join(previewDir, 'preview-app-store-mockups.png');
     console.log('Rendering safe-area & iPhone App Store mockup preview sheet...');
