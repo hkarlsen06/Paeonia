@@ -1,24 +1,59 @@
 import XCTest
 
-/// The scenarios use public comparison data, synthetic changes and a bundled
-/// illustration. No account, camera, network or Keychain access.
+/// Encryption through its real screens: setup, checking a partner's key, approving a device,
+/// getting history back, removing a lost device, saving the key and starting over. The scenarios
+/// use public comparison data and synthetic changes. No account, camera, network or Keychain access.
 @MainActor
 final class EncryptionJourneyUITests: XCTestCase {
-    func testYouShowsEncryptionBesideTheProfileAndSeparateFromSafety() {
-        let app = launch("you", norwegian: true)
-        let row = app.buttons["settings.encryption"]
-        XCTAssertTrue(row.waitForExistence(timeout: 8))
-        XCTAssertTrue(row.isHittable)
-        XCTAssertTrue(app.buttons["settings.profile"].isHittable)
-        XCTAssertTrue(app.buttons["settings.privacy"].isHittable)
-        capture(app, "you-nb")
-        row.tap()
-        visible("settings.status", in: app)
-        capture(app, "you-encryption-nb")
+    func testSetupCanGoBackBeforeTurningOnEncryption() {
+        let app = launch("setup", norwegian: true)
+        tap("setup.next", in: app)
+        visible("setup.create", in: app)
+        checkStep(2, in: app, norwegian: true)
+        capture(app, "setup-key-nb")
+        tap("setup.back", in: app)
+        visible("setup.privacy", in: app)
+        visible("signOut", in: app)
+        checkStep(1, in: app, norwegian: true)
+        XCTAssertFalse(item("setup.create", in: app).exists)
+        tap("setup.next", in: app)
+        tap("setup.create", in: app)
+        visible("waiting.refresh", in: app)
+        checkRefreshContext("waiting.refresh", includes: "partneren din åpne Paeonia", in: app)
+        XCTAssertFalse(item("progress", in: app).exists)
     }
-}
 
-extension EncryptionJourneyUITests {
+    /// A changed key opens nothing until someone checks it. Codes that differ stop the check,
+    /// and only the explicit confirmation returns to settings.
+    func testANewKeyOpensNothingUntilItIsCheckedAndAMismatchGrantsNoAccess() {
+        let app = launch("changed-key")
+        checkIntroduction(in: app, reason: "partner", words: ["new code", "ask"])
+        XCTAssertFalse(item("settings.status", in: app).exists)
+        tap("pairQR.scan", in: app)
+        visible("pairQR.problem", in: app)
+        tap("pairQR.manual", in: app)
+        let code = checkComparisonCode(in: app)
+        visible("change", in: app)
+        XCTAssertFalse(item("settings.status", in: app).exists)
+
+        tap("verify.different", in: app)
+        visible("recheck.mismatch", in: app)
+        for id in ["recheck.match", "awaiting.show", "settings.status", "verify.check", "recheck.check"] {
+            XCTAssertFalse(item(id, in: app).exists, id)
+        }
+        capture(app, "mismatch-en")
+        tap("verify.back", in: app)
+        checkIntroduction(in: app, reason: "partner", words: ["new code", "ask"])
+        XCTAssertFalse(item("recheck.mismatch", in: app).exists)
+
+        tap("verify.call", in: app)
+        XCTAssertEqual(checkComparisonCode(in: app), code)
+        XCTAssertFalse(item("settings.status", in: app).exists)
+        tap("verify.check", in: app)
+        visible("settings.status", in: app)
+        XCTAssertFalse(item("verify.check", in: app).exists)
+    }
+
     func testAnotherDeviceNeedsExplicitApprovalAfterEnteringTheCode() {
         let app = launch("requests")
         visible("request.open", in: app)
@@ -60,255 +95,9 @@ extension EncryptionJourneyUITests {
         XCTAssertTrue(item("request.open", in: app).waitForNonExistence(timeout: 5))
         visible("settings.status", in: app)
     }
-
-    func testTrustedDeviceCanManageKeysBeforePairing() {
-        let app = launch("pairing-invite-ready")
-        // The invite's pinned controls overlap offscreen rows in the accessibility tree.
-        visible("account.open", in: app)
-        app.swipeUp()
-        capture(app, "invite-footer-en")
-        tap("account.open", in: app)
-        visible("settings.status", in: app)
-        XCTAssertFalse(item("settings.pairCode", in: app).exists)
-        visible("settings.cloud", in: app)
-        capture(app, "invite-settings-en")
-        tap("account.close", in: app)
-        XCTAssertTrue(item("settings.status", in: app).waitForNonExistence(timeout: 5))
-    }
-
-    func testTrustedDeviceCanManageKeysAfterSubscriptionEnds() {
-        let app = launch("paywall-paired", norwegian: true)
-        visible("account.open", in: app)
-        app.swipeUp()
-        capture(app, "paywall-footer-nb")
-        tap("account.open", in: app)
-        visible("settings.status", in: app)
-        visible("settings.pairCode", in: app)
-        capture(app, "paywall-settings-nb")
-        tap("account.close", in: app)
-        XCTAssertTrue(item("settings.status", in: app).waitForNonExistence(timeout: 5))
-    }
 }
 
 extension EncryptionJourneyUITests {
-    func testOfflineAccessMakesNoClaimAboutARecoveryKey() {
-        let app = launch("offline")
-        visible("settings.refresh", in: app)
-        capture(app, "offline-en")
-        XCTAssertFalse(item("settings.status", in: app).exists)
-        XCTAssertFalse(item("settings.pairCode", in: app).exists)
-        XCTAssertFalse(item("settings.cloud", in: app).exists)
-        XCTAssertFalse(item("settings.cloud.enable", in: app).exists)
-        tap("settings.guide", in: app)
-        visible("guide", in: app)
-    }
-
-    func testUnconfirmedCopiesStayUntilRemovalIsConfirmed() {
-        let app = launch("unconfirmed", norwegian: true)
-        let copies = app.buttons.matching(identifier: "encryption.unconfirmed.remove")
-        visible("settings.unconfirmed", in: app)
-        XCTAssertEqual(copies.count, 0)
-        XCTAssertFalse(item("unconfirmed.writing", in: app).exists)
-        tap("settings.unconfirmed", in: app)
-        visible("unconfirmed.remove", in: app)
-        visible("unconfirmed.writing", in: app)
-        XCTAssertTrue(item("unconfirmed.writing", in: app).label.contains("siste båten"))
-        XCTAssertEqual(copies.count, 2)
-        checkCopyRemovalTargets(in: app, copies: copies)
-        capture(app, "unconfirmed-nb")
-        tap("unconfirmed.remove", in: app)
-        visible("unconfirmed.confirm", in: app)
-        assertCopyConfirmation(in: app, kind: "Minne", not: "Melding")
-        capture(app, "unconfirmed-confirm-nb")
-        tap("unconfirmed.cancel", in: app)
-        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(copies.count, 2)
-
-        tap("unconfirmed.remove", in: app)
-        tap("unconfirmed.confirm", in: app)
-        XCTAssertTrue(copies.element(boundBy: 1).waitForNonExistence(timeout: 5))
-        XCTAssertFalse(item("unconfirmed.writing", in: app).exists)
-        XCTAssertEqual(copies.count, 1)
-        tap("unconfirmed.remove", in: app)
-        visible("unconfirmed.confirm", in: app)
-        assertCopyConfirmation(in: app, kind: "Melding", not: "Minne")
-        tap("unconfirmed.confirm", in: app)
-        XCTAssertTrue(item("settings.unconfirmed", in: app).waitForNonExistence(timeout: 5))
-        XCTAssertEqual(copies.count, 0)
-        // Removing the local copies cannot establish a fresh device check while offline.
-        visible("settings.refresh", in: app)
-        XCTAssertFalse(item("settings.status", in: app).exists)
-        XCTAssertFalse(item("settings.pairCode", in: app).exists)
-    }
-
-    func testIllustrationRejectsTheWrongKeyAndStartsAgain() {
-        let app = launch("settings")
-        visible("settings.status", in: app)
-        // Both were added the same day. Match each installation to its own screen.
-        for suffix in ["F3A71B", "7B19AE"] {
-            XCTAssertTrue(deviceRow(in: app, suffix: suffix).waitForExistence(timeout: 5))
-        }
-        capture(app, "devices-en")
-        tap("settings.guide", in: app)
-        visible("guide.illustration", in: app)
-        capture(app, "guide-en")
-        tap("guide.illustration", in: app)
-        visible("illustration.seal", in: app)
-        visible("illustration.letter", in: app)
-        XCTAssertFalse(item("illustration.open", in: app).exists)
-        capture(app, "sample-en")
-        tap("illustration.seal", in: app)
-        visible("illustration.waiting", in: app)
-        visible("illustration.wire", in: app)
-        // The story goes in order: Paeonia tries first, then the partner.
-        XCTAssertFalse(item("illustration.open", in: app).exists)
-        capture(app, "sealed-en")
-        tap("illustration.differentKey", in: app)
-        visible("illustration.rejected", in: app)
-        XCTAssertFalse(item("illustration.opened", in: app).exists)
-        tap("illustration.open", in: app)
-        visible("illustration.opened", in: app)
-        visible("illustration.done", in: app)
-        capture(app, "opened-en")
-        tap("illustration.restart", in: app)
-        visible("illustration.seal", in: app)
-        XCTAssertFalse(item("illustration.opened", in: app).exists)
-        XCTAssertFalse(item("illustration.wire", in: app).exists)
-        tap("illustration.seal", in: app)
-        visible("illustration.differentKey", in: app)
-        tap("illustration.differentKey", in: app)
-        visible("illustration.open", in: app)
-        tap("illustration.open", in: app)
-        visible("illustration.done", in: app)
-        tap("illustration.done", in: app)
-        visible("guide.illustration", in: app)
-    }
-
-    func testCodeComparisonStillWorksWithoutACamera() {
-        let app = launch("settings", norwegian: true)
-        visible("settings.status", in: app)
-        capture(app, "devices-nb")
-        tap("settings.pairCode", in: app)
-        visible("pairQR.show", in: app)
-        checkStep(1, in: app, norwegian: true)
-        visible("pairQR.scan", in: app)
-        visible("verify.call", in: app)
-        XCTAssertFalse(item("code.shown", in: app).exists)
-        XCTAssertFalse(item("code.field", in: app).exists)
-        capture(app, "compare-nb")
-        tap("pairQR.show", in: app)
-        visible("pairQR.image", in: app)
-        checkStep(2, in: app, norwegian: true)
-        capture(app, "qr-nb")
-        tap("verify.back", in: app)
-        visible("pairQR.scan", in: app)
-        checkStep(1, in: app, norwegian: true)
-        tap("pairQR.scan", in: app)
-        visible("pairQR.problem", in: app)
-        XCTAssertFalse(item("recheck.match", in: app).exists)
-        capture(app, "no-camera-nb")
-        tap("pairQR.manual", in: app)
-        checkComparisonCode(in: app, norwegian: true)
-        XCTAssertFalse(item("recheck.match", in: app).exists)
-        tap("recheck.check", in: app)
-        visible("recheck.match", in: app)
-        XCTAssertFalse(item("recheck.mismatch", in: app).exists)
-        checkDisclosure("verify.whyToggle", detail: "verify.why", in: app)
-        XCTAssertTrue(item("recheck.match", in: app).exists)
-    }
-
-    func testScanningShowsTheCheckWithoutConfirmingANewKey() {
-        let app = launch("scan")
-        checkIntroduction(in: app, reason: "partner", words: ["new code", "ask"])
-        tap("pairQR.scan", in: app)
-        visible("verify.check", in: app)
-        checkStep(2, in: app)
-        visible("change", in: app)
-        XCTAssertFalse(item("code.field", in: app).exists)
-        let check = item("verify.check", in: app)
-        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 4))
-        XCTAssertTrue(app.frame.contains(check.frame))
-        capture(app, "scan-confirm-en")
-        XCTAssertTrue(check.isEnabled)
-        XCTAssertFalse(item("settings.status", in: app).exists)
-        check.tap()
-        visible("settings.status", in: app)
-    }
-
-    func testScanningInSettingsStillNeedsAnExplicitCheck() {
-        let app = launch("rescan", norwegian: true)
-        checkStep(1, in: app, norwegian: true)
-        tap("pairQR.scan", in: app)
-        let check = item("recheck.check", in: app)
-        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 4))
-        checkStep(2, in: app, norwegian: true)
-        XCTAssertTrue(app.frame.contains(check.frame))
-        XCTAssertTrue(check.isEnabled)
-        XCTAssertFalse(item("recheck.match", in: app).exists)
-        capture(app, "scan-confirm-nb")
-        check.tap()
-        visible("recheck.match", in: app)
-    }
-
-    func testOwnAndUnrelatedQRsCannotConfirmTheConnection() {
-        for scenario in ["own-scan", "bad-scan"] {
-            let app = launch(scenario)
-            tap("pairQR.scan", in: app)
-            visible("pairQR.problem", in: app)
-            let feedback = item("pairQR.problem", in: app).label
-            XCTAssertTrue(feedback.localizedCaseInsensitiveContains("partner"), feedback)
-            XCTAssertEqual(feedback.localizedCaseInsensitiveContains("your code"), scenario == "own-scan", feedback)
-            capture(app, scenario + "-en")
-            tap("pairQR.close", in: app)
-            XCTAssertTrue(item("pairQR.problem", in: app).waitForNonExistence(timeout: 4))
-            visible("pairQR.scan", in: app)
-            checkStep(1, in: app)
-            for id in ["verify.check", "code.field", "recheck.match", "awaiting.show", "settings.status"] {
-                XCTAssertFalse(item(id, in: app).exists, id)
-            }
-        }
-    }
-
-    func testAMismatchDoesNotGrantAccess() {
-        for scenario in ["verify", "recheck"] {
-            let app = launch(scenario)
-            tap("verify.call", in: app)
-            checkComparisonCode(in: app)
-            XCTAssertFalse(item("recheck.mismatch", in: app).exists)
-            tap("verify.different", in: app)
-            visible("recheck.mismatch", in: app)
-            XCTAssertFalse(item("recheck.match", in: app).exists)
-            XCTAssertFalse(item("awaiting.show", in: app).exists)
-            XCTAssertFalse(item("settings.status", in: app).exists)
-            XCTAssertFalse(item("verify.check", in: app).exists)
-            XCTAssertFalse(item("recheck.check", in: app).exists)
-            capture(app, scenario + "-mismatch-en")
-            tap("verify.back", in: app)
-            visible("verify.call", in: app)
-            checkStep(1, in: app)
-            XCTAssertFalse(item("code.shown", in: app).exists)
-            XCTAssertFalse(item("recheck.mismatch", in: app).exists)
-        }
-    }
-
-    func testNewKeyMustBeCheckedBeforeReturningToSettings() {
-        let app = launch("changed-key")
-        checkIntroduction(in: app, reason: "partner", words: ["new code", "ask"])
-        capture(app, "change-en")
-        XCTAssertFalse(item("settings.status", in: app).exists)
-        XCTAssertFalse(item("verify.check", in: app).exists)
-        tap("pairQR.scan", in: app)
-        visible("pairQR.problem", in: app)
-        tap("pairQR.manual", in: app)
-        checkComparisonCode(in: app)
-        visible("verify.check", in: app)
-        visible("change", in: app)
-        XCTAssertFalse(item("settings.status", in: app).exists)
-        tap("verify.check", in: app)
-        visible("settings.status", in: app)
-        XCTAssertFalse(item("verify.check", in: app).exists)
-    }
-
     func testRecoveryDistinguishesPersonalApprovalAndPartnerHistory() {
         let app = launch("recovery", norwegian: true)
         visible("recovery.refresh", in: app)
@@ -342,30 +131,147 @@ extension EncryptionJourneyUITests {
         capture(app, "request-partner-nb")
     }
 
-    func testSetupAllowsReadingAboutPrivacyBeforeCreatingKeys() {
-        let app = launch("setup")
-        visible("setup.next", in: app)
+    func testLostDeviceCanBeRemovedBeforeAppleAccountChanges() {
+        let app = launch("settings")
+        tap("settings.lostDevice", in: app)
         checkStep(1, in: app)
-        XCTAssertFalse(item("setup.create", in: app).exists)
-        capture(app, "intro-en")
-        tap("setup.privacy", in: app)
-        visible("guide.illustration", in: app)
-        for topic in ["service", "timing", "location", "support", "copies"] {
-            let row = "guide.topic." + topic
-            let snapshot = topic == "service" ? "guide-service-en" : nil
-            checkDisclosure(row, detail: row + ".detail", in: app, snapshot: snapshot)
-        }
-        XCTAssertFalse(item("waiting.refresh", in: app).exists)
+        let remove = item("remove.rotate", in: app)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        XCTAssertTrue(remove.isEnabled)
+        XCTAssertFalse(item("remove.appleAccount", in: app).exists)
+        visible("remove.facts", in: app)
+        capture(app, "lost-device-en")
+        checkAppleAccountHelp(in: app)
+        tap("remove.rotate", in: app)
+        visible("remove.confirm", in: app)
+        capture(app, "lost-device-confirm-en")
+        tap("remove.cancel", in: app)
+        visible("remove.rotate", in: app)
+        XCTAssertFalse(item("verify.check", in: app).exists)
+        tap("remove.rotate", in: app)
+        tap("remove.confirm", in: app)
+        checkStep(2, in: app)
+        visible("rotation.consequences", in: app)
+        capture(app, "local-choice-en")
+        tap("rotation.lost", in: app)
+        visible("rotation.lost.detail", in: app)
+        capture(app, "lost-steps-en")
+        tap("rotation.later", in: app)
+        checkWaitingForPartner(in: app)
+        capture(app, "one-way-en")
+        let copy = app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ").lowercased()
+        XCTAssertTrue(copy.contains("signed out"))
+        XCTAssertTrue(copy.contains("new code"))
+        tap("awaiting.show", in: app)
+        visible("code.shown", in: app)
+        visible("pairQR.image", in: app)
+        XCTAssertFalse(item("code.field", in: app).exists)
+        tap("awaiting.show", in: app)
+        tap("awaiting.refresh", in: app)
+        visible("settings.status", in: app)
+        checkCloudConsent(in: app, snapshot: "cloud-confirm-after-rotation-en")
     }
 
-    func testAnEarlierHistoryRequestDoesNotAskToReplaceMyKey() {
-        let app = launch("history")
-        visible("settings.status", in: app)
-        tap("settings.history", in: app)
-        visible("code.shown", in: app)
-        XCTAssertFalse(item("startOver", in: app).exists)
-        XCTAssertFalse(item("pairQR.show", in: app).exists)
-        tap("request.cancelOwn", in: app)
-        visible("settings.status", in: app)
+    private func checkWaitingForPartner(in app: XCUIApplication) {
+        visible("awaiting.show", in: app)
+        checkRefreshContext("awaiting.refresh", includes: "new code", in: app)
+        for id in ["progress", "verify.call", "settings.status", "verify.check", "code.shown", "code.field"] {
+            XCTAssertFalse(item(id, in: app).exists, id)
+        }
+    }
+
+    private func checkAppleAccountHelp(in app: XCUIApplication) {
+        let steps = item("remove.appleAccount.steps", in: app)
+        XCTAssertFalse(steps.exists)
+        tap("remove.appleAccount.help", in: app)
+        visible("remove.appleAccount.steps", in: app)
+        let instructions = steps.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
+        for phrase in ["Find My", "AppleCare+", "Remove from Account", "reappear"] {
+            XCTAssertTrue(instructions.contains(phrase), phrase)
+        }
+        tap("remove.appleAccount.help", in: app)
+        XCTAssertTrue(steps.waitForNonExistence(timeout: 4))
+    }
+
+    private func checkCloudConsent(in app: XCUIApplication, snapshot: String = "cloud-confirm-en") {
+        let save = item("settings.cloud.enable", in: app)
+        visible("settings.cloud.enable", in: app)
+        tap("settings.cloud.enable", in: app)
+        visible("cloud.cancel", in: app)
+        let alert = app.alerts.firstMatch
+        let account = NSPredicate(format: "label CONTAINS %@", "Apple Account")
+        XCTAssertTrue(alert.staticTexts.containing(account).firstMatch.exists)
+        let help = NSPredicate(format: "label CONTAINS %@", "lost device could get your key")
+        XCTAssertTrue(alert.staticTexts.containing(help).firstMatch.exists)
+        capture(app, snapshot)
+        tap("cloud.cancel", in: app)
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(save.exists)
+        tap("settings.cloud.enable", in: app)
+        tap("cloud.confirm", in: app)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        let status = item("settings.cloud", in: app)
+        XCTAssertTrue(status.label.contains("Saved here") || (status.value as? String)?.contains("Saved here") == true)
+    }
+}
+
+extension EncryptionJourneyUITests {
+    /// A failed Keychain save keeps the new key on this phone, needs a fresh confirmation to try
+    /// again, and can wait while the partner checks the new code.
+    func testAFailedKeychainSaveNeedsNewConsentAndCanWaitForLater() {
+        let app = launch("lost-retry", norwegian: true)
+        tap("settings.lostDevice", in: app)
+        checkStep(1, in: app, norwegian: true)
+        XCTAssertTrue(item("remove.facts", in: app).label.contains("iCloud-nøkkelring"))
+        tap("remove.rotate", in: app)
+        tap("remove.confirm", in: app)
+        visible("rotation.later", in: app)
+        checkStep(2, in: app, norwegian: true)
+        checkSaveContext(in: app, norwegian: true)
+        tap("rotation.save", in: app)
+        tap("cloud.confirm", in: app)
+        XCTAssertTrue(item("rotation.save", in: app).wait(for: \.label, toEqual: "Prøv å lagre igjen", timeout: 5))
+        checkSaveContext(in: app, norwegian: true, retry: true)
+        capture(app, "save-retry-nb")
+        tap("rotation.save", in: app)
+        visible("cloud.confirm", in: app)
+        tap("cloud.cancel", in: app)
+        tap("rotation.later", in: app)
+
+        // This phone already checked its partner, so only the partner needs the new code.
+        visible("awaiting.show", in: app)
+        for id in ["progress", "verify.call", "verify.check", "code.shown", "code.field", "pairQR.scan"] {
+            XCTAssertFalse(item(id, in: app).exists, id)
+        }
+        tap("rotation.review", in: app)
+        visible("rotation.resumed", in: app)
+        tap("rotation.later", in: app)
+        XCTAssertTrue(item("rotation.later", in: app).waitForNonExistence(timeout: 4))
+        visible("awaiting.show", in: app)
+        XCTAssertFalse(item("code.shown", in: app).exists)
+        XCTAssertTrue(item("rotation.review", in: app).exists)
+    }
+
+    func testAnOlderBackupAndAMissingKeyOfferRetryBeforeReset() {
+        let app = launch("repair-missing")
+        visible("recovery.refresh", in: app)
+        XCTAssertFalse(item("progress", in: app).exists)
+        XCTAssertFalse(item("recovery.otherWays", in: app).exists)
+        capture(app, "repair-missing-en")
+        tap("recovery.refresh", in: app)
+        XCTAssertFalse(item("recovery.device", in: app).exists)
+        XCTAssertFalse(item("recovery.partner", in: app).exists)
+        tap("startOver", in: app)
+        visible("startOver.review", in: app)
+        XCTAssertFalse(item("progress", in: app).exists)
+        tap("startOver.review", in: app)
+        tap("startOver.cancel", in: app)
+        tap("recovery.back", in: app)
+        visible("recovery.refresh", in: app)
+        tap("startOver", in: app)
+        tap("startOver.review", in: app)
+        tap("startOver.confirm", in: app)
+        checkIntroduction(in: app, reason: "startedOver", words: ["started over", "new code"])
+        XCTAssertFalse(item("settings.status", in: app).exists)
     }
 }

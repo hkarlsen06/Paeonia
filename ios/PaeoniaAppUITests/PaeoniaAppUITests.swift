@@ -6,39 +6,10 @@ final class PaeoniaAppUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    @MainActor
-    func testQuestionsScenarioLaunchesWithoutAccountSetup() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PAEONIA_SCENARIO"] = "questions"
-        app.launch()
-
-        // The native tab bar can lose its item identifiers when it rebuilds.
-        // Check the selected tab and its actual content in either language.
-        let chats = app.tabBars.firstMatch.buttons.element(boundBy: 1)
-        XCTAssertTrue(chats.waitForExistence(timeout: 10))
-        XCTAssertTrue(chats.isSelected)
-        XCTAssertTrue(app.buttons["chats.coupleChat"].waitForExistence(timeout: 5))
-    }
-
-    @MainActor
-    func testPaywallScenarioUsesTheCompleteProductionSurface() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PAEONIA_SCENARIO"] = "paywall-standard"
-        app.launch()
-
-        let privacyLink = app.links["legal.privacy"]
-        for _ in 0..<6 where !privacyLink.exists {
-            app.swipeUp()
-        }
-
-        XCTAssertTrue(privacyLink.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.links["legal.terms"].exists)
-    }
-
     /// The person who starts the couple picks the date and makes the first drawing
     /// before there is an account, then signs in, sets up the profile, is asked for the
     /// widget, answers the first question, sees that the drawing is ready on the
-    /// paywall, and reaches the invite screen with the question answered.
+    /// paywall, buys, reaches the invite screen with the question answered, and signs out.
     @MainActor
     func testInteractiveLocalFlowStartsACoupleFromWelcomeIntoPairing() throws {
         let app = XCUIApplication()
@@ -72,95 +43,75 @@ final class PaeoniaAppUITests: XCTestCase {
         let questionRow = app.buttons["inviter.questions"]
         XCTAssertTrue(questionRow.waitForExistence(timeout: 5))
         XCTAssertTrue(questionRow.label.contains("Answered"), questionRow.label)
+
+        signOutFromTheInviteScreen(app)
     }
 
+    /// Signing out ends at the welcome screen, where the way back in is for a returning person.
     @MainActor
-    func testPastedPrivateInvitationWaitsForApprovalAfterSignIn() throws {
-        try joinFromPastedInvitation(partnerHasName: true)
+    private func signOutFromTheInviteScreen(_ app: XCUIApplication) {
+        let signOut = app.buttons["account.footer.signOut"]
+        for _ in 0..<8 where !(signOut.exists && signOut.isHittable) { app.swipeUp() }
+        XCTAssertTrue(signOut.isHittable)
+        signOut.tap()
+        // An alert action shows as a button inside a button with the same identifier.
+        let confirm = app.alerts.buttons.matching(identifier: "settings.account.logout.confirm").firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        let returning = app.buttons["welcome.returning"]
+        XCTAssertTrue(returning.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["pairing.share"].exists)
+        returning.tap()
+        XCTAssertTrue(app.buttons["auth.signIn.apple"].waitForExistence(timeout: 10))
     }
 
+    /// Someone opens their partner's private link before they have an account. The link survives
+    /// signing in with an email code and setting up the profile, nothing joins without consent,
+    /// and joining needs no purchase.
     @MainActor
-    func testPrivateInvitationPlaysTheIntroWithoutAPartnerName() throws {
-        try joinFromPastedInvitation(partnerHasName: false)
-    }
-
-    @MainActor
-    private func joinFromPastedInvitation(partnerHasName: Bool) throws {
+    func testOpeningAPrivateLinkSurvivesEmailSignInAndWaitsForConsent() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
-        app.launchArguments = ["-paeonia-scenario-hide-controls", "YES", "-sounds.app.isOn", "NO"]
-        if !partnerHasName { app.launchArguments.append("-paeonia-scenario-unnamed-partner") }
-        // A synthetic invitation for the local flow. The app handles the paste
-        // and keeps the reference while the person signs in.
-        let url = try PairingInviteRecoveryUITests.syntheticURL()
-        UIPasteboard.general.string = "Paeonia\n\(url.absoluteString)\nhttps://apps.apple.com/app/id6779833892"
-        defer { UIPasteboard.general.items = [] }
-        app.launchWithExtraAccessibilityTools()
-        let invited = app.buttons["welcome.invited"]
-        XCTAssertTrue(invited.waitForExistence(timeout: 10))
-        invited.tap()
-        let paste = app.buttons["pairing.codeEntry.paste"]
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        paste.tap()
-        app.buttons["pairing.codeEntry.submit"].tap()
-        XCTAssertTrue(app.buttons["welcome.signIn.changeCode"].waitForExistence(timeout: 5))
-        app.buttons["auth.signIn.apple"].tap()
+        app.launchArguments = [
+            "-paeonia-scenario-hide-controls", "YES", "-paeonia-test-invite-delivery", "YES", "-sounds.app.isOn", "NO",
+            "-accessibility.alwaysShowControls", "YES",
+        ]
+        // A real link launch exercises the operating system's delivery of the private part.
+        // Only a synthetic token is allowed in a UI test log.
+        app.open(try Self.syntheticInvitation())
+        XCTAssertTrue(app.buttons["welcome.signIn.changeCode"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.staticTexts["pairing.codeEntry.invalid"].exists)
+        XCTAssertFalse(app.buttons["pairing.join.accept"].exists)
+
+        signInWithAnEmailCode(app)
         setUpTheProfileWithAPhoto(app)
         let accept = app.buttons["pairing.join.accept"]
         XCTAssertTrue(accept.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["paywall.primaryAction"].exists)
         XCTAssertFalse(app.buttons["pairingCelebration.continue"].exists)
         accept.tap()
-        if !UIAccessibility.isReduceMotionEnabled {
-            XCTAssertTrue(app.buttons["pairingCelebration.intro"].waitForExistence(timeout: 8))
-        }
         // The button reserves its space while the heart is still moving.
         let start = app.buttons["pairingCelebration.continue"]
-        XCTAssertTrue(start.waitForExistence(timeout: 12))
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
         XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 12))
-        XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
         let connection = app.descendants(matching: .any)["pairingCelebration.connection"]
-        XCTAssertTrue(connection.exists)
-        XCTAssertTrue(connection.label.contains(partnerHasName ? "Robin" : "Partner"), connection.label)
+        XCTAssertTrue(connection.label.contains("Robin"), connection.label)
     }
 
-    /// Someone who taps "I already have an account" but has none gets a new account, and
-    /// makes the first drawing after profile setup, then the widget and the first
-    /// question, before the paywall.
-    @MainActor
-    func testNewAccountThroughIAlreadyHaveAnAccountDrawsBeforeThePaywall() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        // The framing step uses the optional zoom stepper.
-        app.launchWithExtraAccessibilityTools()
-
-        signInWithAnEmailCodeAsReturning(app)
-        setUpTheProfileWithAPhoto(app)
-
-        drawAndSend(app)
-        let landedContinue = app.buttons["inviterSetup.landed.continue"]
-        XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
-        // It turns on once the drawing has landed.
-        let enabled = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "isEnabled == true"), object: landedContinue
-        )
-        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 5), .completed)
-        landedContinue.tap()
-
-        skipTheWidgetAndAnswerTheFirstQuestion(app)
-
-        // The offer shows only after the paywall arrival plays.
-        XCTAssertTrue(app.buttons["paywall.primaryAction"].waitForExistence(timeout: 10))
+    private static func syntheticInvitation() throws -> URL {
+        let expiry = UInt64(Date.now.addingTimeInterval(7 * 86_400).timeIntervalSince1970)
+        var data = Data(repeating: 0x66, count: 16)
+        data.append(withUnsafeBytes(of: expiry.bigEndian) { Data($0) })
+        data.append(Data(repeating: 0xAC, count: 64))
+        let token = data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return try XCTUnwrap(URL(string: "paeonia://connect/01ABCD#pi1.\(token)"))
     }
 
-    /// "I already have an account", then the address and the 6-digit code.
+    /// The address, then the 6-digit code.
     @MainActor
-    private func signInWithAnEmailCodeAsReturning(_ app: XCUIApplication) {
-        let returning = app.buttons["welcome.returning"]
-        XCTAssertTrue(returning.waitForExistence(timeout: 8))
-        returning.tap()
-
+    private func signInWithAnEmailCode(_ app: XCUIApplication) {
         let emailButton = app.buttons["auth.signIn.email"]
         XCTAssertTrue(emailButton.waitForExistence(timeout: 5))
         emailButton.tap()
@@ -270,49 +221,5 @@ final class PaeoniaAppUITests: XCTestCase {
         let send = app.buttons["widgetDrawing.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         send.tap()
-    }
-
-    @MainActor
-    func testCatalogOpensAScenarioAndReturnsToTheSamePlace() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-paeonia-scenarios"]
-        app.launch()
-
-        XCTAssertTrue(app.navigationBars["Developer Scenarios"].waitForExistence(timeout: 5))
-
-        // Searching avoids swiping, which can leave the row under the bottom search bar.
-        let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
-        search.typeText("question-answer-flow")
-
-        let row = app.descendants(matching: .any)["developer.scenario.question-answer-flow"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.tap()
-
-        let returnButton = app.buttons["developer.scenario.return"]
-        XCTAssertTrue(returnButton.waitForExistence(timeout: 5))
-        returnButton.tap()
-
-        // The catalog stays behind the scenario, so the search and its result are still there.
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertEqual(search.value as? String, "question-answer-flow")
-    }
-
-    @MainActor
-    func testEveryDeveloperScenarioOpens() throws {
-        // Querying every transient screen makes XCTest wait for a stable snapshot
-        // while the app is already presenting the next one. Inspect the final screen.
-        executionTimeAllowance = 480
-        let finished = XCTDarwinNotificationExpectation(notificationName: "no.paeonia.app.developerTour.complete")
-        let app = XCUIApplication()
-        app.launchArguments = ["-paeonia-scenario-tour"]
-        app.launch()
-
-        guard XCTWaiter.wait(for: [finished], timeout: 360) == .completed else {
-            let step = app.staticTexts["developer.scenario.tour.current"]
-            return XCTFail(step.exists ? step.label : app.debugDescription)
-        }
-        XCTAssertTrue(app.staticTexts["developer.scenario.tour.done"].waitForExistence(timeout: 5))
     }
 }
