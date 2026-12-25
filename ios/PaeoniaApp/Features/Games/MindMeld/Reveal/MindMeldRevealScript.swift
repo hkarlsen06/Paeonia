@@ -24,14 +24,14 @@ nonisolated struct MindMeldRevealSchedule: Sendable {
     var partnerFlip: TimeInterval = 1.55
     var verdict: TimeInterval = 2.10
     /// The sliding cards of a meld touch. It is the verdict plus
-    /// `MindMeldRevealTimeline.slideDuration`, and a test keeps the two in step.
+    /// `MindMeldRevealTimeline.slideDuration`. Change the two together.
     var contact: TimeInterval = 2.34
     var title: TimeInterval = 2.60
     /// The stats line, for a meld only.
     var stats: TimeInterval = 2.90
     var actions: TimeInterval = 3.00
     /// How long the petal bloom runs. It is `GamePetalBloom.duration`,
-    /// which is main-actor isolated, and a test keeps the two equal.
+    /// which is main-actor isolated. Change the two together.
     var bloomDuration: TimeInterval = 0.9
 
     static let standard = Self()

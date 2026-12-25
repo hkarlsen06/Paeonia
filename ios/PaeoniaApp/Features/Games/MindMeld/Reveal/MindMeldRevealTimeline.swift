@@ -1,54 +1,15 @@
 import Foundation
 import SwiftUI
 
-/// The haptics and sounds of the reveal, injected so tests can record them.
-struct MindMeldRevealHaptics {
-    /// The build-up pulses and the card flips.
-    var tick: @MainActor (CGFloat) -> Void
-    /// A meld lands.
-    var celebrated: @MainActor () -> Void
-    /// A near miss lands, and the meld stats appear.
-    var continued: @MainActor () -> Void
-    /// A miss lands.
-    var soft: @MainActor () -> Void
-
-    static let live = Self(
-        tick: { intensity in
-            PaeoniaHaptics.streakTick(intensity: intensity)
-            // The pulses stay below the flips' strength, so the strength tells them apart.
-            if intensity >= MindMeldRevealScript.flipIntensity {
-                GameSound.flip.play()
-            } else {
-                GameSound.tick.play(intensity: intensity + 0.3)
-            }
-        },
-        celebrated: {
-            PaeoniaHaptics.streakCelebrated()
-            GameSound.win.play()
-        },
-        continued: {
-            PaeoniaHaptics.streakContinued()
-            GameSound.bonus.play()
-        },
-        soft: {
-            PaeoniaHaptics.partnerDrawingReceived()
-            GameSound.soft.play()
-        }
-    )
-}
-
 /// Runs the reveal of a round and owns every value the view draws from it. The
 /// view calls `begin` once. The beats then play on a schedule, or the settled
 /// state shows at once (Reduce Motion, a tap, or `showSettled`).
 ///
 /// Every run has an id and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped. The schedule, the
-/// haptics, the clock and the sleep are injected, so tests run it fast.
+/// haptic can happen after the timeline settled or stopped.
 @Observable
 final class MindMeldRevealTimeline {
     typealias Plan = MindMeldRevealPlan
-    typealias Schedule = MindMeldRevealSchedule
-    typealias Haptics = MindMeldRevealHaptics
     typealias Event = MindMeldRevealEvent
     typealias Step = MindMeldRevealStep
 
@@ -78,25 +39,9 @@ final class MindMeldRevealTimeline {
     private(set) var actionsShown = false
     private(set) var isSettled = false
 
-    @ObservationIgnored private let schedule: Schedule
-    @ObservationIgnored private let haptics: Haptics
-    @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var plan: Plan?
     @ObservationIgnored private var runID = 0
     @ObservationIgnored private var task: Task<Void, Never>?
-
-    init(
-        schedule: Schedule = .standard,
-        haptics: Haptics? = nil,
-        now: @escaping () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-    ) {
-        self.schedule = schedule
-        self.haptics = haptics ?? .live
-        self.now = now
-        self.sleep = sleep
-    }
 
     var hasBegun: Bool { plan != nil }
 
@@ -114,7 +59,7 @@ final class MindMeldRevealTimeline {
             playVerdictHaptic(plan.outcome)
             return
         }
-        start(MindMeldRevealScript.steps(for: plan, schedule: schedule))
+        start(MindMeldRevealScript.steps(for: plan, schedule: .standard))
     }
 
     /// Opens straight in the settled state with no haptics, for a game whose
@@ -158,7 +103,7 @@ final class MindMeldRevealTimeline {
             return
         }
         isSettled = false
-        start(MindMeldRevealScript.meldFromNearSteps(schedule: schedule))
+        start(MindMeldRevealScript.meldFromNearSteps(schedule: .standard))
     }
 
     // MARK: Script
@@ -176,7 +121,7 @@ final class MindMeldRevealTimeline {
         for step in steps {
             let wait = step.at - elapsed
             if wait > 0 {
-                try? await sleep(.seconds(wait))
+                try? await Task.sleep(for: .seconds(wait))
                 elapsed = step.at
             }
             guard id == runID, !Task.isCancelled else { return }
@@ -206,17 +151,17 @@ final class MindMeldRevealTimeline {
             }
         case let .pulse(intensity):
             pulse += 1
-            haptics.tick(intensity)
+            playTick(intensity)
             withAnimation(PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionDefault)) {
                 glow = Self.restingGlow + Self.pulseGlowStep * Double(pulse)
             }
         case .flipMine:
-            haptics.tick(MindMeldRevealScript.flipIntensity)
+            playTick(MindMeldRevealScript.flipIntensity)
             withAnimation(PaeoniaMotion.standardCurve(duration: Self.flipDuration)) {
                 myCardFlipped = true
             }
         case .flipPartner:
-            haptics.tick(MindMeldRevealScript.flipIntensity)
+            playTick(MindMeldRevealScript.flipIntensity)
             withAnimation(PaeoniaMotion.standardCurve(duration: Self.flipDuration)) {
                 partnerCardFlipped = true
             }
@@ -246,8 +191,8 @@ final class MindMeldRevealTimeline {
             }
         case .contact:
             joined = true
-            bloomStart = now()
-            haptics.celebrated()
+            bloomStart = Date()
+            playCelebration()
             withAnimation(PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)) {
                 glow = Self.peakGlow
             }
@@ -269,7 +214,7 @@ final class MindMeldRevealTimeline {
                 titleShown = true
             }
         case .stats:
-            haptics.continued()
+            playBonus()
             withAnimation(PaeoniaMotion.celebrationReveal) {
                 statsShown = true
             }
@@ -335,10 +280,35 @@ private extension MindMeldRevealTimeline {
 
     func playVerdictHaptic(_ outcome: MindMeldRevealOutcome) {
         switch outcome {
-        case .meld: haptics.celebrated()
-        case .near: haptics.continued()
-        case .miss, .gotAway: haptics.soft()
+        case .meld: playCelebration()
+        case .near: playBonus()
+        case .miss, .gotAway:
+            PaeoniaHaptics.partnerDrawingReceived()
+            GameSound.soft.play()
         }
+    }
+
+    /// A build-up pulse or a card flip.
+    func playTick(_ intensity: CGFloat) {
+        PaeoniaHaptics.streakTick(intensity: intensity)
+        // The pulses stay below the flips' strength, so the strength tells them apart.
+        if intensity >= MindMeldRevealScript.flipIntensity {
+            GameSound.flip.play()
+        } else {
+            GameSound.tick.play(intensity: intensity + 0.3)
+        }
+    }
+
+    /// A meld lands.
+    func playCelebration() {
+        PaeoniaHaptics.streakCelebrated()
+        GameSound.win.play()
+    }
+
+    /// A near miss lands, or the meld stats appear.
+    func playBonus() {
+        PaeoniaHaptics.streakContinued()
+        GameSound.bonus.play()
     }
 }
 
