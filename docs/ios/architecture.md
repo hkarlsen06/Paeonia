@@ -18,6 +18,7 @@ Five static libraries hold code that needs nothing from the app. The files stay 
 
 - A change inside a function in a module leaves every file outside it cached. A new or changed `package` declaration recompiles what uses the module, and a change in the app recompiles only the app.
 - A new file in a folder that a list covers with `*` joins that module. In the other module folders the repo check fails until you add the file to a list. Anywhere else a new file is part of the app. Put a new rule engine in the `PaeoniaGameRules` list.
+- Start a new feature modular: from its first commit, put the models, rules and services that need nothing from the app in a module. Use an existing module when the code fits its row above, and add one when it doesn't. Pass in app state as values and closures, so only screens, app strings and the other app-owned types listed below stay in the app target.
 - Mark `package` only what code outside the module uses. A struct built outside needs a written `package init`.
 - You need no `import` for a module, because `ios/PaeoniaShared/ModuleImports/` imports them for everyone. A test that reaches a module's internals adds `@testable import` with that module's name.
 - App strings, app images, SwiftData models and App Intents stay in the app, because their generated symbols, stored names and metadata belong to it.

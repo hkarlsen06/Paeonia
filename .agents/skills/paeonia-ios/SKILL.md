@@ -11,7 +11,7 @@ Read the guide for the kind of change. Paths are relative to the repository root
 
 | Change | Read |
 |---|---|
-| Architecture, state, persistence, concurrency, launch readiness | `docs/ios/architecture.md` |
+| New features, modules, architecture, state, persistence, concurrency, launch readiness | `docs/ios/architecture.md` |
 | Visual, interaction, motion, accessibility or widget | `docs/ios/design.md` |
 | A new screen or feature, or a developer scenario | `docs/ios/developer-scenarios.md` |
 | A screen the developer names as users see it (Us, Chats, Games, You) | `docs/ios/screens.md`, which maps it to code names |
