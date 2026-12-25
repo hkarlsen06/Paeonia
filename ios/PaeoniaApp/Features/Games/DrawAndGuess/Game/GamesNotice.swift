@@ -13,7 +13,6 @@ nonisolated enum GamesNotice: Equatable, Sendable {
     case wordRejectedDrawingKept
     /// A drawing could not be sent and is back on the canvas.
     case drawingRejected
-    case drawingUnavailable
     /// The drawing is bigger than the server accepts.
     case drawingTooBig
     /// A guess or give up was refused for good. The round is still open.
@@ -54,7 +53,6 @@ nonisolated enum GamesNotice: Equatable, Sendable {
         case .piccanteSniffFailed: .piccanteSniffFailedTitle
         case .wordRejected, .wordRejectedDrawingKept: .gamesNoticeWordRejectedTitle
         case .drawingRejected: .gamesNoticeDrawingRejectedTitle
-        case .drawingUnavailable: .gamesNoticeDrawingUnavailableTitle
         case .drawingTooBig: .gamesNoticeDrawingTooBigTitle
         case .moveRejected: .gamesNoticeMoveRejectedTitle
         case .couldNotSaveMove: .gamesNoticeMoveFailedTitle
@@ -78,7 +76,6 @@ nonisolated enum GamesNotice: Equatable, Sendable {
         case .wordRejected: .gamesNoticeWordRejectedMessage
         case .wordRejectedDrawingKept: .gamesNoticeWordRejectedKeptDrawingMessage
         case .drawingRejected: .gamesNoticeDrawingRejectedMessage
-        case .drawingUnavailable: .gamesNoticeDrawingUnavailableMessage
         case .drawingTooBig: .gamesNoticeDrawingTooBigMessage
         case .moveRejected: .gamesNoticeMoveRejectedMessage
         case .couldNotSaveMove: .gamesNoticeMoveFailedMessage
