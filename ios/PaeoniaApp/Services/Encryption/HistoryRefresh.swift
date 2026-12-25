@@ -44,7 +44,7 @@ actor HistoryRefresh {
     func refresh(
         owner: UUID, couple: UUID?, history: EncryptionAccessState.HistoryAccess? = nil
     ) async throws -> Bool {
-        guard couple != nil, let access = history else { return false }
+        guard let couple, let access = history else { return false }
         let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
         // Two account observations can arrive during the same file write.
         if running { await withCheckedContinuation { waiting.append($0) } }
@@ -53,14 +53,12 @@ actor HistoryRefresh {
             if waiting.isEmpty { running = false } else { waiting.removeFirst().resume() }
         }
         try Task.checkCancellation()
-        let scope = SyncStreamScope(kind: couple == nil ? .user : .couple, id: couple)
+        let scope = SyncStreamScope(kind: .couple, id: couple)
         let revision = Self.revision(access)
         guard try state(.historyRefresh, owner, scope, in: ModelContext(container))?.lastTieID != revision else {
             return false
         }
-        if let couple {
-            try await rewind(owner: owner, couple: couple, scope: scope, access: access, token: token)
-        }
+        try await rewind(owner: owner, couple: couple, scope: scope, access: access, token: token)
         // File writes are idempotent. A failure before this commit leaves the refresh retryable.
         try Task.checkCancellation()
         try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
