@@ -65,6 +65,9 @@ struct PairedHomeView: View {
     /// The save day whose card this person closed, by its `saveDeadline`. A later broken
     /// streak has a new deadline, so its card shows again.
     @AppStorage("home.streakSave.dismissed") var dismissedStreakSaveDeadline: Double = 0
+    /// The kind of location notice this person said "Not now" to. It shows again once the
+    /// reason for having no map changes.
+    @AppStorage("home.locationNotice.dismissed") private var dismissedMapNotice = ""
     /// This person turned the partner's name in notifications on once, or closed the card.
     @AppStorage(PartnerNameNotifications.offerAnsweredKey) var partnerNameOfferAnswered = false
     /// The next visit and the couple's list (`HomeVisitCard`). Nil hides the card.
@@ -224,6 +227,7 @@ extension PairedHomeView {
             onRefresh: onRefresh,
             cardsColumnWidth: mapCardsColumnWidth,
             gameLeft: gameLeft,
+            dismissedNotice: $dismissedMapNotice,
             mapIsVisible: $mapIsVisible
         ) { place in
             mapBarRow(place)
@@ -340,6 +344,7 @@ extension PairedHomeView {
             popUps: HomePopUpOrder(shownPopUps, whileReading: reading?.popUps),
             unreadChats: unreadChats,
             mapNotice: HomeMapNotice.id(for: locationMapState),
+            dismissedMapNotice: dismissedMapNotice,
             hasDeferredGift: deferredGift != nil,
             accessNotice: shownAccessNotice,
             streakSaveDeadline: shownStreakSaveDeadline,
@@ -371,6 +376,8 @@ private struct HomeCardLayout: Equatable {
     let popUps: HomePopUpOrder
     let unreadChats: [UnreadChatRow]
     let mapNotice: String
+    /// "Not now" on the location notice closes it, and the cards move up into its place.
+    let dismissedMapNotice: String
     let hasDeferredGift: Bool
     var accessNotice: AccessNotice?
     let streakSaveDeadline: Date?

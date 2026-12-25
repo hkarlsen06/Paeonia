@@ -23,6 +23,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     /// map fills the screen. Nil puts the cards under the map, as on the phone.
     var cardsColumnWidth: CGFloat?
     let gameLeft: Bool
+    /// The kind of notice the person said "Not now" to (`HomeMapNotice.id`).
+    @Binding var dismissedNotice: String
     @Binding var mapIsVisible: Bool
     /// The bar's row, which places what the map shows in the bar, if anything, between its buttons.
     @ViewBuilder let header: (AnyView?) -> Header
@@ -30,9 +32,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
 
     let avatarSize: Double = 72
-    /// The kind of notice the person said "Not now" to. It shows again once the reason
-    /// for having no map changes.
-    @AppStorage("home.locationNotice.dismissed") private var dismissedNotice = ""
     @Environment(\.avatarStyling) var avatarStyling
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
@@ -506,9 +505,7 @@ extension HomeMapLayout {
             state: mapState, partnerName: partnerName, onPromptCurrentLocation: onPromptCurrentLocation
         ), notice.id != dismissedNotice {
             HomeMapNoticeView(notice: notice) {
-                withAnimation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange) {
-                    dismissedNotice = notice.id
-                }
+                dismissedNotice = notice.id
             }
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space24)
