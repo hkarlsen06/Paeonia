@@ -163,10 +163,11 @@ struct DailyChallengeReadCard: View {
     }
 
     /// Until both answers are in and seen: who has answered and what's next on the left, the
-    /// question on the right, and the date over the chevron at the edge, so the card is only
-    /// as tall as the question.
+    /// question and its date on the right, then the answer with the chevron. Without an answer to
+    /// show, the chevron goes under the date, so the card is only as tall as the question.
     private func answerStageRow(_ status: Text) -> some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
+        let hasPreviewLine = visiblePreview != nil && !isAnswerable
+        return HStack(spacing: PaeoniaSpacing.space12) {
             answerersColumn(status)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 topicTitleText
@@ -174,13 +175,23 @@ struct DailyChallengeReadCard: View {
                     promptText
                     VStack(alignment: .trailing, spacing: PaeoniaSpacing.space8) {
                         activityDateText
-                        ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
+                        if !hasPreviewLine { accessory }
                     }
                     .fixedSize()
                 }
-                previewText
+                if hasPreviewLine {
+                    HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                        previewText
+                        Spacer(minLength: 0)
+                        accessory
+                    }
+                }
             }
         }
+    }
+
+    private var accessory: some View {
+        ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
     }
 
     /// Once both answers are in and seen, the question and the chat's newest message get the
@@ -194,7 +205,7 @@ struct DailyChallengeReadCard: View {
                     .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
-                ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
+                accessory
             }
         }
     }
@@ -246,7 +257,7 @@ struct DailyChallengeReadCard: View {
             HStack {
                 DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
                 Spacer(minLength: PaeoniaSpacing.space12)
-                ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
+                accessory
             }
             if let statusText {
                 statusText
