@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Checks how calls compress their media: runs ios/Scripts/call-media-probe.swift, a call
-# between two WebRTC connections in one Mac process, against the app's real CallCodecs.swift,
-# CallStatsLog.swift, CallStatsSample+Line.swift, CallVideoRole.swift, CallTurns.swift, CallCameraLens.swift,
-# CallVoiceLevel.swift and CallUplink.swift and the pinned LiveKitWebRTC build.
+# between two WebRTC connections in one Mac process, against the app's real call code listed in
+# SOURCES and the pinned LiveKitWebRTC build.
 # Takes about a minute and a half, less once its build is kept, and more for the 2-minute holds.
 #
 #   scripts/call-media-probe             checks the app's codec choices

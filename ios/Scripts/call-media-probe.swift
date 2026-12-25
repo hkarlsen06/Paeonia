@@ -99,7 +99,7 @@ enum CallMediaProbe {
             }
             return readings
         }
-        let samples = await record(peers, for: callSeconds, microphone) { _, _ in }
+        let samples = await record(peers, for: callSeconds, microphone)
         reader.cancel()
         return (samples, await reader.value)
     }
@@ -108,15 +108,13 @@ enum CallMediaProbe {
     static func record(
         _ peers: [Peer],
         for seconds: Double,
-        _ microphone: FakeMicrophone,
-        onSample: (Peer, CallStatsSample) -> Void
+        _ microphone: FakeMicrophone
     ) async -> [String: [Timed]] {
         var samples: [String: [Timed]] = [:]
         let start = ContinuousClock.now
         while ContinuousClock.now - start < .seconds(seconds) {
             for peer in peers {
                 let sample = await CallStatsSample.read(peer.connection)
-                onSample(peer, sample)
                 samples[peer.name, default: []].append(Timed(microphone.seconds, sample))
             }
             try? await Task.sleep(for: sampleInterval)
@@ -386,7 +384,7 @@ extension CallMediaProbe {
                 CallCodecs.limitScreen(caller.screenSender, to: screenLimits)
                 caller.screen.setMaxFramesPerSecond(screenLimits.maxFramesPerSecond)
             }
-            let samples = await record([caller], for: screenSeconds, microphone) { _, _ in }[caller.name] ?? []
+            let samples = await record([caller], for: screenSeconds, microphone)[caller.name] ?? []
             phases.append((phase, samples))
         }
         return phases
@@ -477,23 +475,23 @@ extension CallMediaProbe {
         let limits = CallVideoLimits.screen()
         CallCodecs.limitScreen(sharer.screenSender, to: limits)
         // WebRTC's own probing after the connection ends first, so it cannot lift the estimate.
-        _ = await record([sharer], for: 3, microphone) { _, _ in }
+        _ = await record([sharer], for: 3, microphone)
         sharer.connection.setBweMinBitrateBps(nil, currentBitrateBps: NSNumber(value: 300_000), maxBitrateBps: nil)
-        let voice = await record([sharer], for: 2, microphone) { _, _ in }[sharer.name] ?? []
+        let voice = await record([sharer], for: 2, microphone)[sharer.name] ?? []
         let available = voice.last?.sample.availableOutgoingBitsPerSecond
         CallCodecs.startVideoEstimate(sharer.connection, available: available, limits: limits)
         try? await Task.sleep(for: captureStart)
         let lifted = await CallStatsSample.read(sharer.connection).availableOutgoingBitsPerSecond
         sharer.screenSender.track = sharer.screenTrack
         sharer.screen.start()
-        let share = await record([sharer], for: afterVoiceSeconds, microphone) { _, _ in }[sharer.name] ?? []
+        let share = await record([sharer], for: afterVoiceSeconds, microphone)[sharer.name] ?? []
         return AfterVoice(voice: available, lifted: lifted, share: share)
     }
 
     static func afterVoiceChecks(_ run: AfterVoice?) -> [Check] {
         guard let run else { return [] }
         let widths = run.share.compactMap(\.sample.video[.screen].frameWidth)
-        let sent = peakBitsPerSecond(run.share, over: 1) { $0.video[.screen].sent.bytesSent }
+        let sent = peakBitsPerSecond(run.share.map(\.sample), over: 1) { $0.video[.screen].sent.bytesSent }
         let start = min(CallCodecs.videoStartBitsPerSecond, CallVideoLimits.screen().maxBitsPerSecond)
         say("screen after voice alone: estimate \(Int((run.voice ?? 0) / 1_000)) kbps after voice, "
             + "\(Int((run.lifted ?? 0) / 1_000)) kbps after the lift; the screen then sent up to "
@@ -1528,7 +1526,7 @@ struct BothAtOnce {
 struct BothCameras {
     /// The caller's stats while both lanes sent.
     let sent: [CallStatsSample]
-    /// The caller's stats once the other lane's strip changed.
+    /// What the partner showed on each lane.
     let shown: CallByLane<FrameCounter>
     let firstLaneGap: Double
     /// How long after the second lane started or stopped the first lane's longest gap ended.
@@ -1555,13 +1553,7 @@ struct LaneRun {
         let rates = sent.compactMap(\.framesPerSecond).sorted()
         typicalRate = rates.isEmpty ? 0 : rates[rates.count / 2]
         target = sent.compactMap(\.sent.targetBitsPerSecond).max() ?? 0
-        var peak = 0.0
-        for (index, earlier) in settled.enumerated() {
-            guard let later = settled[index...].first(where: { $0.seconds - earlier.seconds >= 2 }) else { break }
-            let bytes = later.video[.camera(lane)].sent.bytesSent - earlier.video[.camera(lane)].sent.bytesSent
-            peak = max(peak, Double(bytes) * 8 / (later.seconds - earlier.seconds))
-        }
-        self.peak = peak
+        peak = peakBitsPerSecond(settled, over: 2) { $0.video[.camera(lane)].sent.bytesSent }
         let shapes = sent.compactMap { stream in
             stream.frameWidth.flatMap { width in stream.frameHeight.map { (width, $0) } }
         }
@@ -1617,7 +1609,7 @@ struct ScreenRun {
         typicalRate = rates.isEmpty ? 0 : rates[rates.count / 2]
         fastestRate = rates.last ?? 0
         cameraRate = cameras.compactMap(\.framesPerSecond).max() ?? 0
-        peakTogether = peakBitsPerSecond(settled, over: 5) {
+        peakTogether = peakBitsPerSecond(settled.map(\.sample), over: 5) {
             $0.video[.camera(.first)].sent.bytesSent + $0.video[.screen].sent.bytesSent
         }
         limitations = Set(screens.compactMap(\.qualityLimitation)).sorted()
@@ -1763,16 +1755,16 @@ struct AudioTurns {
 }
 
 func peakVideoBitsPerSecond(_ samples: [Timed], over window: Double) -> Double {
-    peakBitsPerSecond(samples, over: window) { $0.video[.camera(.first)].sent.bytesSent }
+    peakBitsPerSecond(samples.map(\.sample), over: window) { $0.video[.camera(.first)].sent.bytesSent }
 }
 
-func peakBitsPerSecond(_ samples: [Timed], over window: Double, bytes: (CallStatsSample) -> Int) -> Double {
+func peakBitsPerSecond(_ samples: [CallStatsSample], over window: Double, bytes: (CallStatsSample) -> Int) -> Double {
     var peak = 0.0
     for (index, earlier) in samples.enumerated() {
-        let windowEnd = samples[index...].first { $0.sample.seconds - earlier.sample.seconds >= window }
+        let windowEnd = samples[index...].first { $0.seconds - earlier.seconds >= window }
         guard let later = windowEnd else { break }
-        let bits = Double(bytes(later.sample) - bytes(earlier.sample)) * 8
-        peak = max(peak, bits / (later.sample.seconds - earlier.sample.seconds))
+        let bits = Double(bytes(later) - bytes(earlier)) * 8
+        peak = max(peak, bits / (later.seconds - earlier.seconds))
     }
     return peak
 }
