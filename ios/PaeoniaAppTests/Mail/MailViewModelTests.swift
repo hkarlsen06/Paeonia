@@ -12,7 +12,7 @@ struct MailViewModelTests {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     /// Answers `get_older_letters` with `olderPage`. While `holds` is set, the answer waits for `release()`.
-    private actor Server: MailGateway {
+    private actor Server: TestMailGateway {
         private let olderPage: MailPage
         private var holds: Bool
         private var held: CheckedContinuation<Void, Never>?
@@ -34,22 +34,12 @@ struct MailViewModelTests {
             if holds { await withCheckedContinuation { held = $0 } }
             return olderPage
         }
-
-        // swiftlint:disable async_without_await
-        func send(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? { nil }
-        func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-        func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
-        func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
-            nil
-        }
-        // swiftlint:enable async_without_await
     }
 
     /// Stores each letter once by its id, like `send_letter`, and answers with the letter as it
     /// was first stored. While `holds` is set a send waits for `release()`, and while
     /// `losesAnswers` is set its answer never arrives.
-    private actor Mailroom: MailGateway {
+    private actor Mailroom: TestMailGateway {
         private(set) var stored: [LetterSend] = []
         private var holds: Bool
         private var held: CheckedContinuation<Void, Never>?
@@ -82,21 +72,11 @@ struct MailViewModelTests {
                 )
             }
         }
-
-        // swiftlint:disable async_without_await
-        func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-        func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
-        func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
-        func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
-            nil
-        }
-        // swiftlint:enable async_without_await
     }
 
     /// Refuses every letter for the next meeting, as when the visit went since the composer read
     /// the options. The first options read names a visit, and every read after it fails.
-    private actor Refusal: MailGateway {
+    private actor Refusal: TestMailGateway {
         private var reads = 0
         private let beforeFirstReply: @Sendable () async -> Void
 
@@ -114,13 +94,6 @@ struct MailViewModelTests {
         // swiftlint:disable async_without_await
         func send(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
             throw PaeoniaConvexError.server(code: "55000", message: "a letter for the next meeting needs a visit ahead")
-        }
-
-        func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-        func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
-        func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
-            nil
         }
         // swiftlint:enable async_without_await
     }
@@ -157,12 +130,6 @@ struct MailViewModelTests {
         return mail
     }
 
-    private func waitFor(_ condition: () async -> Bool) async throws {
-        for _ in 0..<500 where !(await condition()) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     @Test func aPhotoFromAnOlderPageLeavesThePhoneWhenTheMailboxCloses() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let photo = UUID()
@@ -178,7 +145,7 @@ struct MailViewModelTests {
         #expect(mail.received.count == 2)
 
         mail.presentation = nil
-        try await waitFor { await !evictions.ids.isEmpty }
+        #expect(await waitUntil { await !evictions.ids.isEmpty })
         #expect(await evictions.ids == [photo])
     }
 
@@ -221,7 +188,7 @@ struct MailViewModelTests {
         let mail = await mail(server, Evictions())
 
         let loading = Task { await mail.loadOlder(.received) }
-        try await waitFor { await server.askedForOlder }
+        #expect(await waitUntil { await server.askedForOlder })
         newest.state = .opened
         await cache.save(MailSnapshot(received: page([newest], hasMore: true)), ownerUserID: me)
         await mail.reload()
@@ -289,7 +256,6 @@ struct MailViewModelTests {
         let notes = await server.stored.map(\.content.trimmedBody)
         #expect(notes == ["See you.", "See you. P.S. I booked the train for Friday."])
     }
-
 }
 
 extension MailViewModelTests {
@@ -405,10 +371,10 @@ extension MailViewModelTests {
 
         try setFileModes(0o600)
         // Posted until it is heard, since the observer starts on its own time.
-        try await waitFor {
+        #expect(await waitUntil {
             center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
             return mail.composer.draft != nil
-        }
+        })
         #expect(mail.received.map(\.id) == [received.id])
         #expect(mail.composer.draft == unsent)
         #expect(mail.composer.photo == Data("photo".utf8))

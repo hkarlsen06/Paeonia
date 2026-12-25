@@ -52,7 +52,7 @@ struct PairingJoinViewModelTests {
     }
 
     @Test func aSecondCheckWhileOneIsPendingIsIgnored() async throws {
-        let gate = JoinFlowGate()
+        let gate = JoinTestGate()
         let service = JoinFlowPairingService(preview: makePreview(), previewGate: gate)
         let viewModel = makeViewModel(service: service)
 
@@ -72,7 +72,7 @@ struct PairingJoinViewModelTests {
     }
 
     @Test func aLatePreviewCannotReplaceTheInviteThatOpenedWhileItWasLoading() async throws {
-        let gate = JoinFlowGate()
+        let gate = JoinTestGate()
         let service = JoinFlowPairingService(preview: makePreview(), previewGate: gate)
         let model = makeViewModel(service: service)
         let old = Task { await model.checkCode(partnerCode, currentUserID: userID) }
@@ -281,34 +281,6 @@ extension PairingJoinViewModelTests {
     }
 }
 
-private actor JoinFlowGate {
-    private var waiter: CheckedContinuation<Void, Never>?
-    private var startWatcher: CheckedContinuation<Void, Never>?
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            waiter = continuation
-            startWatcher?.resume()
-            startWatcher = nil
-        }
-    }
-
-    func waitUntilWaiting() async {
-        if waiter != nil {
-            return
-        }
-
-        await withCheckedContinuation { continuation in
-            startWatcher = continuation
-        }
-    }
-
-    func open() {
-        waiter?.resume()
-        waiter = nil
-    }
-}
-
 private struct JoinFlowAcceptedJoin: Equatable {
     let code: String
     let startedOn: PairingStartDate?
@@ -320,14 +292,14 @@ private struct JoinFlowAcceptedJoin: Equatable {
 // swiftlint:disable async_without_await unavailable_function
 private actor JoinFlowPairingService: PairingServicing {
     private let preview: PairingInvitePreview?
-    private let previewGate: JoinFlowGate?
+    private let previewGate: JoinTestGate?
 
     private(set) var previewedCodes = [String]()
     private(set) var acceptedJoins = [JoinFlowAcceptedJoin]()
 
     init(
         preview: PairingInvitePreview? = nil,
-        previewGate: JoinFlowGate? = nil
+        previewGate: JoinTestGate? = nil
     ) {
         self.preview = preview
         self.previewGate = previewGate

@@ -184,7 +184,7 @@ struct PairingInviteJoinTests {
         PairingInviteViewModel(
             userID: userID,
             pairingService: service,
-            operationProvider: JoinTestOperationProvider(),
+            operationProvider: StaticPairingOperationProvider(),
             inviteStore: store,
             now: { Self.now }
         )
@@ -193,7 +193,7 @@ struct PairingInviteJoinTests {
 
 // MARK: - Test doubles
 
-private actor JoinTestGate {
+actor JoinTestGate {
     private var waiter: CheckedContinuation<Void, Never>?
     private var startWatcher: CheckedContinuation<Void, Never>?
 
@@ -224,11 +224,9 @@ private actor JoinTestGate {
 // swiftlint:disable async_without_await
 private actor JoinTestPairingService: PairingServicing {
     private let createdInvite: PairingInvite
-    private let rotatedInvite: PairingInvite
     private let validationError: (any Error)?
     private let rotateError: (any Error)?
     private let createGate: JoinTestGate?
-    private let rotateGate: JoinTestGate?
 
     private(set) var createCallCount = 0
     private(set) var rotateCallCount = 0
@@ -240,18 +238,14 @@ private actor JoinTestPairingService: PairingServicing {
 
     init(
         createdInvite: PairingInvite = JoinTestPairingService.defaultInvite,
-        rotatedInvite: PairingInvite = JoinTestPairingService.defaultInvite,
         validationError: (any Error)? = nil,
         rotateError: (any Error)? = nil,
-        createGate: JoinTestGate? = nil,
-        rotateGate: JoinTestGate? = nil
+        createGate: JoinTestGate? = nil
     ) {
         self.createdInvite = createdInvite
-        self.rotatedInvite = rotatedInvite
         self.validationError = validationError
         self.rotateError = rotateError
         self.createGate = createGate
-        self.rotateGate = rotateGate
     }
 
     static let defaultInvite = PairingInvite(
@@ -292,12 +286,11 @@ private actor JoinTestPairingService: PairingServicing {
         expiresAt: Date
     ) async throws -> PairingInvite {
         rotateCallCount += 1
-        await rotateGate?.wait()
         if let rotateError {
             throw rotateError
         }
 
-        return rotatedInvite
+        return Self.defaultInvite
     }
 
     func acceptInvite(
@@ -315,13 +308,6 @@ private actor JoinTestPairingService: PairingServicing {
     }
 }
 // swiftlint:enable async_without_await
-
-@MainActor
-private final class JoinTestOperationProvider: SyncClientOperationProviding {
-    func makeOperation() -> PairingClientOperation {
-        PairingClientOperation(clientID: UUID(), clientSequence: 1)
-    }
-}
 
 @MainActor
 private final class JoinTestInviteStore: PairingInviteStoring {

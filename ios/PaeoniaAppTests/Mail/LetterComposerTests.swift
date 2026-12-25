@@ -16,7 +16,7 @@ struct LetterComposerTests {
     }
 
     /// Records each send. While `hangs` is set, a send never hears back, as when the app closes.
-    private actor Server: MailGateway {
+    private actor Server: TestMailGateway {
         private(set) var sends: [LetterSend] = []
         private var hangs: Bool
         private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -39,22 +39,11 @@ struct LetterComposerTests {
             }
             return nil
         }
-
-        // The protocol's calls go to a server, so they are async even where this fake answers at once.
-        // swiftlint:disable async_without_await
-        func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-        func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
-        func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
-        func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
-            nil
-        }
-        // swiftlint:enable async_without_await
     }
 
     /// Keeps each letter once by its id, like `send_letter`, and refuses an operation sent again
     /// with another request. While `losesAnswers` is set, it keeps the letter and the answer never arrives.
-    private actor Mailroom: MailGateway {
+    private actor Mailroom: TestMailGateway {
         private(set) var letterIDs: [UUID] = []
         private var requests: [UUID: LetterContent] = [:]
         var losesAnswers = true
@@ -73,14 +62,6 @@ struct LetterComposerTests {
             if !letterIDs.contains(letter.id) { letterIDs.append(letter.id) }
             if losesAnswers { throw URLError(.networkConnectionLost) }
             return nil
-        }
-
-        func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-        func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
-        func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
-        func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
-            nil
         }
         // swiftlint:enable async_without_await
     }

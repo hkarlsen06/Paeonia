@@ -52,16 +52,9 @@ struct PaywallViewModelTests {
             userID: "user-1",
             storeKitService: storeKit ?? PaywallTestStoreKit(restoreResult: .success(false)),
             pairingService: PaywallTestPairing(),
-            operationProvider: PaywallTestOperationProvider(),
+            operationProvider: StaticPairingOperationProvider(),
             firstPresentationDeadline: deadline
         )
-    }
-}
-
-@MainActor
-private func waitUntil(_ condition: () async -> Bool) async {
-    for _ in 0..<200 where !(await condition()) {
-        try? await Task.sleep(for: .milliseconds(10))
     }
 }
 
@@ -157,13 +150,6 @@ private actor PaywallTestPairing: PairingServicing {
 
     func leaveRelationship(operation: PairingClientOperation) async throws -> Bool {
         fatalError("unused")
-    }
-}
-
-@MainActor
-private final class PaywallTestOperationProvider: SyncClientOperationProviding {
-    func makeOperation() -> PairingClientOperation {
-        SyncClientOperation(clientID: UUID(), clientSequence: 1)
     }
 }
 

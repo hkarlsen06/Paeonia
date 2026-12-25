@@ -48,7 +48,7 @@ struct LetterBirthdayDeliveryTests {
 /// operation is a replay. A letter that arrived is refused with `40001`, a missing one with
 /// `P0002`. While `offline`, nothing reaches it. While `losesAnswers`, it applies the change
 /// and the answer never arrives.
-private actor Post: MailGateway {
+private actor Post: TestMailGateway {
     private(set) var letters: [UUID: Letter] = [:]
     private(set) var sends: [LetterSend] = []
     private(set) var changes: [LetterSend] = []
@@ -94,11 +94,6 @@ private actor Post: MailGateway {
         if losesAnswers { throw URLError(.timedOut) }
         return letters[letter.id]
     }
-
-    func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-    func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-    func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
-    func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
     // swiftlint:enable async_without_await
 }
 
@@ -358,7 +353,7 @@ struct MailChangeTests {
     private let me = UUID()
 
     /// Changes a letter as `edit_letter` does, keeping the photo the change names.
-    private actor Server: MailGateway {
+    private actor Server: TestMailGateway {
         // swiftlint:disable async_without_await
         func change(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
             Letter(
@@ -369,12 +364,6 @@ struct MailChangeTests {
                 createdAt: .now
             )
         }
-
-        func send(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? { nil }
-        func open(id: UUID) async throws -> Letter { throw URLError(.badServerResponse) }
-        func delete(id: UUID, unsending: Bool, operation: SyncClientOperation) async throws {}
-        func olderLetters(in list: MailboxTab, before: LetterCursor, limit: Int) async throws -> MailPage { MailPage() }
-        func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions { MailDeliveryOptions() }
         // swiftlint:enable async_without_await
     }
 

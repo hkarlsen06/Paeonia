@@ -5,10 +5,8 @@ import Foundation
 actor FakePairingGateway: PairingGateway {
     private let createdInvite: CreatedPairingInvite
     private let preview: PairingInvitePreview?
-    private let validation: PairingInviteValidation
     private let acceptedCoupleID: UUID
     private let rotatedInvite: CreatedPairingInvite
-    private let leaveResult: Bool
     private(set) var createdOperation: PairingClientOperation?
     private(set) var createdExpiresAt: Date?
     private(set) var previewedInviteCode: String?
@@ -22,21 +20,13 @@ actor FakePairingGateway: PairingGateway {
     init(
         createdInvite: CreatedPairingInvite = CreatedPairingInvite(id: UUID(), code: "01ABCD"),
         preview: PairingInvitePreview? = nil,
-        validation: PairingInviteValidation = PairingInviteValidation(
-            inviteID: nil,
-            status: .notFound,
-            expiresAt: nil
-        ),
         acceptedCoupleID: UUID = UUID(),
-        rotatedInvite: CreatedPairingInvite = CreatedPairingInvite(id: UUID(), code: "02BCDE"),
-        leaveResult: Bool = true
+        rotatedInvite: CreatedPairingInvite = CreatedPairingInvite(id: UUID(), code: "02BCDE")
     ) {
         self.createdInvite = createdInvite
         self.preview = preview
-        self.validation = validation
         self.acceptedCoupleID = acceptedCoupleID
         self.rotatedInvite = rotatedInvite
-        self.leaveResult = leaveResult
     }
 
     func createInvite(
@@ -49,7 +39,7 @@ actor FakePairingGateway: PairingGateway {
     }
 
     func validateInvite(inviteID: UUID, inviteCode: String) async throws -> PairingInviteValidation {
-        validation
+        PairingInviteValidation(inviteID: nil, status: .notFound, expiresAt: nil)
     }
 
     func previewInvite(inviteCode: String) async throws -> PairingInvitePreview? {
@@ -90,7 +80,7 @@ actor FakePairingGateway: PairingGateway {
     }
 
     func leaveRelationship(operation: PairingClientOperation) async throws -> Bool {
-        leaveResult
+        true
     }
 }
 // swiftlint:enable async_without_await
@@ -98,7 +88,6 @@ actor FakePairingGateway: PairingGateway {
 @MainActor
 final class StaticPairingOperationProvider: SyncClientOperationProviding {
     private let operation: PairingClientOperation
-    private(set) var makeOperationCallCount = 0
 
     init(
         operation: PairingClientOperation = PairingClientOperation(
@@ -110,8 +99,7 @@ final class StaticPairingOperationProvider: SyncClientOperationProviding {
     }
 
     func makeOperation() -> PairingClientOperation {
-        makeOperationCallCount += 1
-        return operation
+        operation
     }
 }
 
