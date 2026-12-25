@@ -93,7 +93,23 @@ enum ThreadChatReplySwipeResolver {
 /// the page, and the chat rows built from it, alone.
 @Observable
 final class ThreadChatTimestampReveal {
-    var offset: CGFloat = 0
+    private(set) var offset: CGFloat = 0
+
+    func drag(_ value: ThreadChatDragValue) {
+        guard let offset = ThreadChatTimestampRevealResolver.clampedRevealOffset(
+            horizontal: value.translation.width,
+            vertical: value.translation.height
+        ) else { return }
+        self.offset = offset
+    }
+
+    func release(_ value: ThreadChatDragValue, reduceMotion: Bool) {
+        if !value.isCancelled { drag(value) }
+        guard offset != 0 else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
+            offset = 0
+        }
+    }
 }
 
 enum ThreadChatTimestampRevealResolver {

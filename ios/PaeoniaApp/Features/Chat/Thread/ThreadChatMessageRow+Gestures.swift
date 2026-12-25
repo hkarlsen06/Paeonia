@@ -17,8 +17,8 @@ extension ThreadChatMessageRow {
                     targetKind: .timestampRevealGutter,
                     minimumDistance: ThreadChatTimestampRevealResolver.minimumDistance,
                     direction: .left,
-                    onChanged: handleTimestampRevealChanged,
-                    onEnded: handleTimestampRevealEnded
+                    onChanged: { timestampReveal.drag($0) },
+                    onEnded: { timestampReveal.release($0, reduceMotion: reduceMotion) }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(width: timestampSurfaceWidth)
@@ -51,22 +51,6 @@ extension ThreadChatMessageRow {
     private var timestampSurfaceWidth: CGFloat? {
         guard isCurrentUser, onReply != nil, row.message != nil || row.isAnswer else { return nil }
         return max(0, payloadLeading ?? PaeoniaSpacing.space40)
-    }
-
-    private func handleTimestampRevealChanged(_ value: ThreadChatDragValue) {
-        guard let offset = ThreadChatTimestampRevealResolver.clampedRevealOffset(
-            horizontal: value.translation.width,
-            vertical: value.translation.height
-        ) else { return }
-        timestampReveal.offset = offset
-    }
-
-    private func handleTimestampRevealEnded(_ value: ThreadChatDragValue) {
-        if !value.isCancelled { handleTimestampRevealChanged(value) }
-        guard timestampReveal.offset != 0 else { return }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
-            timestampReveal.offset = 0
-        }
     }
 
     // MARK: - Reply swipe

@@ -114,18 +114,10 @@ extension ThreadChatView {
     // MARK: - Revealing times
 
     func handleBackgroundTimestampRevealChanged(_ value: ThreadChatDragValue) {
-        guard let offset = ThreadChatTimestampRevealResolver.clampedRevealOffset(
-            horizontal: value.translation.width,
-            vertical: value.translation.height
-        ) else { return }
-        timestampReveal.offset = offset
+        timestampReveal.drag(value)
     }
 
     func handleBackgroundTimestampRevealEnded(_ value: ThreadChatDragValue) {
-        handleBackgroundTimestampRevealChanged(value)
-        guard timestampReveal.offset != 0 else { return }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
-            timestampReveal.offset = 0
-        }
+        timestampReveal.release(value, reduceMotion: reduceMotion)
     }
 }
