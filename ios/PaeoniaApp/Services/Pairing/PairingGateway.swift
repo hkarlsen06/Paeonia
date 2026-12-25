@@ -148,7 +148,7 @@ actor LivePairingGateway: PairingGateway {
 
         return try await client.mutation(
             "relationship:leave_relationship",
-            args: LeaveRelationshipRequest(operation: operation)
+            args: ClientOperationFields(operation)
         )
     }
 }
@@ -300,27 +300,6 @@ nonisolated private struct AnswerRelationshipRestoreRequest: Encodable {
         case inviteID = "p_invite_id"
         case requesterUserID = "p_requester_user_id"
         case restore = "p_restore"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
-    }
-}
-
-nonisolated private struct LeaveRelationshipRequest: Encodable {
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
-
-    init(operation: PairingClientOperation) {
-        self.clientOperationID = operation.id
-        self.clientID = operation.clientID
-        self.clientSequence = operation.clientSequence
-        self.localCreatedAt = operation.localCreatedAt
-    }
-
-    enum CodingKeys: String, CodingKey {
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
