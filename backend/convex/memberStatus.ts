@@ -23,9 +23,7 @@ import {
   writeMemberStatus,
 } from "./lib/memberStatus";
 import {
-  enqueueLockScreenRefreshForPartner,
   enqueueNotificationForUser,
-  LOCK_SCREEN_REFRESH_DELAY_SECONDS,
 } from "./lib/notifications";
 import { findProfile, updateProfile } from "./lib/profiles";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
@@ -209,13 +207,7 @@ export const set_shares_battery = mutation({
       shares_battery: args.p_shares,
       battery_choice_at: nextChoice(profile.battery_choice_at, nowIso()),
     });
-    if (!args.p_shares && (await clearMemberStatusPart(ctx, coupleId, userId, "battery"))) {
-      await enqueueLockScreenRefreshForPartner(ctx, {
-        couple_id: coupleId,
-        actor_user_id: userId,
-        delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
-      });
-    }
+    if (!args.p_shares) await clearMemberStatusPart(ctx, coupleId, userId, "battery");
     return { shares_battery: args.p_shares };
   },
 });
