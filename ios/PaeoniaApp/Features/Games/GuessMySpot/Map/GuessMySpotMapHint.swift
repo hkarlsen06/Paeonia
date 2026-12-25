@@ -4,6 +4,8 @@ import SwiftUI
 /// the map's logo and Legal link, which must stay visible.
 struct GuessMySpotMapHint: View {
     let text: LocalizedStringResource
+    /// VoiceOver reads the hint. Off where the map itself says the same.
+    var isSpoken = false
 
     var body: some View {
         Text(text)
@@ -15,6 +17,6 @@ struct GuessMySpotMapHint: View {
             .padding(PaeoniaSpacing.space12)
             .padding(.bottom, PaeoniaMapAttribution.height)
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .accessibilityHidden(!isSpoken)
     }
 }

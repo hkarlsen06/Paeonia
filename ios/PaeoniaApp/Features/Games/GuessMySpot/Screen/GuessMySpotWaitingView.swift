@@ -124,18 +124,7 @@ struct GuessMySpotWaitingView: View {
                 showsSatelliteButton: false
             )
             .overlay(alignment: .bottom) {
-                Text(.guessMySpotWaitPreviewHint)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space8)
-                    .paeoniaGlassEffect(
-                        .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule()
-                    )
-                    .padding(PaeoniaSpacing.space12)
-                    // The map's logo and Legal link must stay visible.
-                    .padding(.bottom, PaeoniaMapAttribution.height)
-                    .allowsHitTesting(false)
+                GuessMySpotMapHint(text: .guessMySpotWaitPreviewHint, isSpoken: true)
             }
         } footer: {
             heldLine
