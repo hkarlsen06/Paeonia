@@ -169,10 +169,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="app-sounds-") as scratch:
         rendered = {name: render(name, libraries[name], spec["theme"], Path(scratch)) for name in names}
         for name, outputs in rendered.items():
-            if name in NORMALIZED:
+            files = sorted(path.name for path in outputs.glob("*.caf"))
+            # A library with only recorded sounds renders nothing.
+            if name in NORMALIZED and files:
                 subprocess.run([sys.executable, str(NORMALIZER), "--write", "--library", name,
-                                "--directory", str(outputs), "--only",
-                                *sorted(path.name for path in outputs.glob("*.caf"))], check=True)
+                                "--directory", str(outputs), "--only", *files], check=True)
         for name, outputs in rendered.items():
             install(libraries[name], outputs)
     return 0
