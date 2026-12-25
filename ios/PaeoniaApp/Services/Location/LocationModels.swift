@@ -129,18 +129,13 @@ nonisolated struct LocationVisibilitySnapshot: Codable, Equatable, Sendable {
 }
 
 /// What the person chose for their own sharing: on or off, and for how long it is paused.
-/// A bare `true` or `false` means a choice without a pause.
-nonisolated struct ViewerSharingChoice: Equatable, Sendable, ExpressibleByBooleanLiteral {
+nonisolated struct ViewerSharingChoice: Equatable, Sendable {
     let isEnabled: Bool
     let pausedUntil: Date?
 
     init(isEnabled: Bool, pausedUntil: Date? = nil) {
         self.isEnabled = isEnabled
         self.pausedUntil = isEnabled ? pausedUntil : nil
-    }
-
-    init(booleanLiteral value: Bool) {
-        self.init(isEnabled: value)
     }
 
     /// The state to show once this choice replaces the one `state` was based on. Nil means no known state.

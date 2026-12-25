@@ -52,7 +52,8 @@ struct LocationSharingFlowTests {
         let pending = InMemoryPendingSyncOperationRepository()
         let capture = ControlledLocationCapture(authorizationState: .denied)
         try await visibility.setViewerSharing(
-            ownerUserID: ownerUserID, coupleID: coupleID, choice: true, updatedAt: .now, isPendingConfirmation: false
+            ownerUserID: ownerUserID, coupleID: coupleID, choice: ViewerSharingChoice(isEnabled: true),
+            updatedAt: .now, isPendingConfirmation: false
         )
         let model = makeViewModel(visibilityStore: visibility, pendingStore: pending, capture: capture)
         await model.configure(identity: identity)
@@ -75,7 +76,8 @@ struct LocationSharingFlowTests {
         ).first)
 
         try await cache.confirmViewerSharing(
-            ownerUserID: ownerUserID, coupleID: coupleID, confirmation: ViewerSharingConfirmation(false),
+            ownerUserID: ownerUserID, coupleID: coupleID,
+            confirmation: ViewerSharingConfirmation(ViewerSharingChoice(isEnabled: false)),
             updatedAt: .now, otherChoicesPending: false
         )
         try await pending.markSucceeded(clientOperationID: removal.operation.id, at: .now)
@@ -139,13 +141,13 @@ struct LocationSharingFlowTests {
         let ownKey = LocalLocationVisibilitySnapshot.storageKey(ownerUserID: ownerUserID, coupleID: coupleID)
         let otherKey = LocalLocationVisibilitySnapshot.storageKey(ownerUserID: otherUserID, coupleID: coupleID)
         ledger.withChoices { choices in
-            choices[ownKey] = true
-            choices[otherKey] = false
+            choices[ownKey] = ViewerSharingChoice(isEnabled: true)
+            choices[otherKey] = ViewerSharingChoice(isEnabled: false)
         }
 
         ledger.removeChoices(ownerUserID: ownerUserID)
 
-        #expect(ledger.withChoices { $0 } == [otherKey: false])
+        #expect(ledger.withChoices { $0 } == [otherKey: ViewerSharingChoice(isEnabled: false)])
     }
 
     // MARK: - Helpers

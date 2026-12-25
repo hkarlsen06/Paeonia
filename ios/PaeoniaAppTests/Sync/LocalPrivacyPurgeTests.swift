@@ -45,12 +45,12 @@ struct LocalPrivacyPurgeTests {
         let ownerUserID = UUID()
         let key = LocalLocationVisibilitySnapshot.storageKey(ownerUserID: ownerUserID, coupleID: UUID())
         let ledger = PendingSharingChoiceLedger.shared
-        ledger.withChoices { $0[key] = false }
+        ledger.withChoices { $0[key] = ViewerSharingChoice(isEnabled: false) }
         defer { ledger.removeChoices(ownerUserID: ownerUserID) }
         let purger = SwiftDataLocalPrivacyRecordStore(container: store.container)
 
         try await purger.hideRelationshipAccess(ownerUserID: ownerUserID)
-        #expect(ledger.withChoices { $0[key] } == false)
+        #expect(ledger.withChoices { $0[key] } == ViewerSharingChoice(isEnabled: false))
 
         try await purger.purgeRelationshipContent(ownerUserID: ownerUserID, clearAccessSnapshot: false)
         #expect(ledger.withChoices { $0[key] } == nil)
