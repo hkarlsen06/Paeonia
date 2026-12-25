@@ -52,11 +52,16 @@ struct StreakRestoreView: View {
         }
     }
 
+    /// An offer without a deadline can't be bought either.
+    nonisolated static func hasEnded(deadline: Date?, now: Date) -> Bool {
+        deadline.map { $0 <= now } ?? true
+    }
+
     private func restoreOfferContent(now: Date) -> some View {
         // Once the deadline passes there is nothing left to buy, so the countdown and
         // the buy button give way to a calm note. The flame stays in the same place in
         // the stack so it does not replay its drain.
-        let hasEnded = StreakRestoreDeadlineState.resolve(deadline: restoreDeadline, now: now).blocksPurchase
+        let hasEnded = Self.hasEnded(deadline: restoreDeadline, now: now)
 
         return PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth, fillsHeight: true) {
             VStack(spacing: PaeoniaSpacing.space24) {
@@ -229,21 +234,6 @@ struct StreakRestoreView: View {
                 _ = await viewModel.purchase()
             }
         }
-    }
-}
-
-nonisolated enum StreakRestoreDeadlineState: Equatable {
-    case unavailable
-    case active
-    case expired
-
-    static func resolve(deadline: Date?, now: Date) -> StreakRestoreDeadlineState {
-        guard let deadline else { return .unavailable }
-        return deadline > now ? .active : .expired
-    }
-
-    var blocksPurchase: Bool {
-        self != .active
     }
 }
 

@@ -57,31 +57,21 @@ extension StreakRestoreViewModelTests {
 
     // MARK: - Deadline
 
-    @Test func deadlineStateIsUnavailableWithoutDeadline() {
-        let now = Date(timeIntervalSince1970: 1_000)
-
-        #expect(StreakRestoreDeadlineState.resolve(deadline: nil, now: now) == .unavailable)
-        #expect(StreakRestoreDeadlineState.resolve(deadline: nil, now: now).blocksPurchase)
+    @Test func offerWithoutDeadlineHasEnded() {
+        #expect(StreakRestoreView.hasEnded(deadline: nil, now: Date(timeIntervalSince1970: 1_000)))
     }
 
-    @Test func deadlineStateIsActiveBeforeDeadline() {
+    @Test func offerIsOpenBeforeItsDeadline() {
         let now = Date(timeIntervalSince1970: 1_000)
 
-        let state = StreakRestoreDeadlineState.resolve(
-            deadline: now.addingTimeInterval(60),
-            now: now
-        )
-
-        #expect(state == .active)
-        #expect(!state.blocksPurchase)
+        #expect(!StreakRestoreView.hasEnded(deadline: now.addingTimeInterval(60), now: now))
     }
 
-    @Test func deadlineStateExpiresAtDeadline() {
+    @Test func offerEndsAtItsDeadline() {
         let now = Date(timeIntervalSince1970: 1_000)
 
-        #expect(StreakRestoreDeadlineState.resolve(deadline: now, now: now) == .expired)
-        #expect(StreakRestoreDeadlineState.resolve(deadline: now.addingTimeInterval(-1), now: now) == .expired)
-        #expect(StreakRestoreDeadlineState.resolve(deadline: now, now: now).blocksPurchase)
+        #expect(StreakRestoreView.hasEnded(deadline: now, now: now))
+        #expect(StreakRestoreView.hasEnded(deadline: now.addingTimeInterval(-1), now: now))
     }
 
     @Test func countdownShowsDaysFromADayUp() {
