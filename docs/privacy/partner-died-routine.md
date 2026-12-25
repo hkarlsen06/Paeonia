@@ -27,7 +27,7 @@ Don't offer more in the first answer, and don't set a deadline.
 They tap "Copy support code" in You and send it. The code is their account ID. Then check two things, read only:
 
 - They are in an active couple.
-- The subscription belongs to the other person in it. The other person's row in `storekit_transactions` is the newest, and they have none of their own that is active.
+- The other person bought the couple's latest subscription, and the writer has no active one of their own (`storekit_transactions`).
 
 If both fit, Hjalmar runs `entitlementGrants:create_entitlement_grant` with the kind `lifetime` and the reason "support". The reason never mentions a death. A false claim costs one subscription.
 
