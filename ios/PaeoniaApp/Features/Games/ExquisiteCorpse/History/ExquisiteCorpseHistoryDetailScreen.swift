@@ -112,7 +112,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
                     if viewModel.drawingState == .failed {
                         // Retry uses the full column. The four-part figure can be only 96 pt wide.
                         GameDrawingPlaceholder(loadFailed: true) {
-                            Task { await viewModel.retryLoading(showsAtOnce: reduceMotion) }
+                            Task { await viewModel.load(showsAtOnce: reduceMotion) }
                         }
                     } else {
                         figure(side: side(in: proxy))

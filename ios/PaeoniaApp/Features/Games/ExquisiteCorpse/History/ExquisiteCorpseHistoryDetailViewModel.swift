@@ -31,13 +31,10 @@ final class ExquisiteCorpseHistoryDetailViewModel {
     init(
         figure: RemoteExquisiteCorpseFigure,
         participants: GameParticipants,
-        drawings: GameHistoryDrawings,
-        timeline: ExquisiteCorpseRevealTimeline? = nil,
-        player: ExquisiteCorpseFigurePlayer? = nil
+        drawings: GameHistoryDrawings
     ) {
-        // Built here and not as default arguments, which are not main actor code.
-        let timeline = timeline ?? ExquisiteCorpseRevealTimeline(haptics: .silent)
-        let player = player ?? ExquisiteCorpseFigurePlayer(selection: {})
+        let timeline = ExquisiteCorpseRevealTimeline(haptics: .silent)
+        let player = ExquisiteCorpseFigurePlayer(selection: {})
         self.figure = figure
         self.participants = participants
         self.drawings = drawings
@@ -81,10 +78,6 @@ final class ExquisiteCorpseHistoryDetailViewModel {
         }
         drawingState = .ready
         timeline.begin(reduceMotion: self.showsAtOnce)
-    }
-
-    func retryLoading(showsAtOnce: Bool) async {
-        await load(showsAtOnce: showsAtOnce)
     }
 
     /// The `.pkdrawing` bytes of each part the phone has or can download. A part

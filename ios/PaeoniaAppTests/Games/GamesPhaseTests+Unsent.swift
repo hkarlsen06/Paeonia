@@ -22,7 +22,6 @@ extension GamesPhaseTests {
 
         #expect(resolution.phase == .drawing)
         #expect(resolution.round?.word == "pizza")
-        #expect(resolution.round?.isOnlyOnThisPhone == true)
         #expect(resolution.isWaitingToSend)
     }
 

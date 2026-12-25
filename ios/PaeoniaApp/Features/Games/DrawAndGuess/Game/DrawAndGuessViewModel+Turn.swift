@@ -278,11 +278,6 @@ extension DrawAndGuessViewModel {
         slots.remove(at: index)
     }
 
-    func clearGuess() {
-        guard !isShowingWrongGuess else { return }
-        slots.clear()
-    }
-
     private func submitFullGuess() {
         guard let round else { return }
         let guess = slots.filledWord

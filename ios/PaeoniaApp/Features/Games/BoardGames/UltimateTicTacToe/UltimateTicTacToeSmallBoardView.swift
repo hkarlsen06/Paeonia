@@ -74,7 +74,9 @@ struct UltimateTicTacToeSmallBoardView: View {
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : UltimateTicTacToeMotion.close, value: content.state)
         .animation(PaeoniaMotion.stateChange, value: emphasis)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(boardLabel)
+        .accessibilityLabel(
+            Self.boardLabel(index, state: content.state, me: access.me, partnerName: access.partnerName)
+        )
         .accessibilityHint(access.isUsable ? Text(.ultimateTicTacToeBoardHintA11Y) : Text(verbatim: ""))
         .accessibilityIdentifier("ultimateTicTacToe.board.\(index)")
     }
@@ -217,7 +219,10 @@ struct UltimateTicTacToeSmallBoardView: View {
                 .frame(width: center.width, height: center.height)
                 .position(x: center.midX, y: center.midY)
                 .accessibilityElement()
-                .accessibilityLabel(cellLabel(cell))
+                .accessibilityLabel(Self.cellLabel(
+                    index * 9 + cell, owner: content.cells[cell], isLastTurn: lastTurnCells.contains(cell),
+                    me: access.me, partnerName: access.partnerName
+                ))
                 .accessibilityAddTraits(access.selectedCell == cell ? .isSelected : [])
                 .accessibilityAddTraits(access.playableCells.contains(cell) ? .isButton : [])
                 .accessibilityAction {
@@ -230,35 +235,36 @@ struct UltimateTicTacToeSmallBoardView: View {
         }
     }
 
-    private var boardLabel: Text {
+    static func boardLabel(
+        _ index: Int, state: UltimateTicTacToeBoard.SmallBoard, me: BoardPlayer, partnerName: String
+    ) -> Text {
         let number = index + 1
-        switch content.state {
+        switch state {
         case .open:
-            return Text(.ultimateTicTacToeBoardOpenA11Y(number, String(localized: Self.positions[index])))
+            return Text(.ultimateTicTacToeBoardOpenA11Y(number, String(localized: positions[index])))
         case .won(let player):
-            if player == access.me {
+            if player == me {
                 return Text(.ultimateTicTacToeBoardWonByYouA11Y(number))
             }
-            return Text(.ultimateTicTacToeBoardWonByPartnerA11Y(number, access.partnerName))
+            return Text(.ultimateTicTacToeBoardWonByPartnerA11Y(number, partnerName))
         case .full:
             return Text(.ultimateTicTacToeBoardFullA11Y(number))
         }
     }
 
-    private func cellLabel(_ cell: Int) -> Text {
-        let row = cell / 3 + 1
-        let column = cell % 3 + 1
-        let owner = content.cells[cell]
+    static func cellLabel(
+        _ move: Int, owner: BoardPlayer?, isLastTurn: Bool, me: BoardPlayer, partnerName: String
+    ) -> Text {
         let state = if owner == nil {
             String(localized: .gamesCellEmpty)
-        } else if owner == access.me {
+        } else if owner == me {
             String(localized: .gamesCellYours)
-        } else if lastTurnCells.contains(cell) {
-            String(localized: .boardGamesLastTurnA11Y(access.partnerName))
+        } else if isLastTurn {
+            String(localized: .boardGamesLastTurnA11Y(partnerName))
         } else {
-            access.partnerName
+            partnerName
         }
-        return Text(.ultimateTicTacToeBoardCell(index + 1, row, column, state))
+        return Text(.ultimateTicTacToeBoardCell(move / 9 + 1, move % 9 / 3 + 1, move % 3 + 1, state))
     }
 }
 

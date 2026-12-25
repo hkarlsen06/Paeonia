@@ -13,8 +13,8 @@ import SwiftUI
 /// in the pending operations). `DrawAndGuessResolver` turns them into `phase`.
 /// Every move is written to the pending operations first, so it works offline.
 ///
-/// Files: this file holds the state and the lifecycle. The turn actions, the
-/// guess handling, the reveal, and the partner/live parts are in the extensions.
+/// Files: this file holds the state. The lifecycle, the turn actions, the guess
+/// handling, the reveal, and the partner/live parts are in the extensions.
 @Observable
 final class DrawAndGuessViewModel {
     // MARK: - State the screens read
@@ -302,10 +302,8 @@ final class DrawAndGuessViewModel {
         updatePresenceState()
         updatePartnerGuess()
         updatePartnerNextRound()
-        if phase == .preparing || phase == .needsSetup {
-            if phase != .preparing {
-                startFailure = nil
-            }
+        if phase == .needsSetup {
+            startFailure = nil
         }
 
         syncRoundState()

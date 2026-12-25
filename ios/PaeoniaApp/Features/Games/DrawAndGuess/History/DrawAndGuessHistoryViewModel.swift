@@ -181,10 +181,6 @@ final class DrawAndGuessHistoryViewModel {
         await records
     }
 
-    func retry() async {
-        await refresh()
-    }
-
     private func readCache() async {
         guard !hasReadCache, let userID = currentUserID else { return }
         hasReadCache = true
@@ -286,8 +282,8 @@ final class DrawAndGuessHistoryViewModel {
         } catch {
             guard currentUserID == userID else { return }
             listings[filter]?.isLoadingMore = false
-            // A cancelled read says nothing about the network. The next cell that
-            // appears asks again.
+            // A cancelled read says nothing about the network. The next scroll
+            // near the end asks again.
             listings[filter]?.loadMoreFailed = !error.isCancellation
         }
     }

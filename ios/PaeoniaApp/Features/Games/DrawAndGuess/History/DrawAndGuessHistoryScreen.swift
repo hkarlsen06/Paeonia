@@ -107,7 +107,7 @@ struct DrawAndGuessHistoryScreen: View {
         }
     }
 
-    /// The last cell's own load runs once, so this button is the way to try again.
+    /// A failed page is not asked for again by itself, so this button is the way to try again.
     private var loadMoreFailedRow: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(.gamesDrawAndGuessHistoryLoadMoreFailed)
@@ -148,7 +148,7 @@ struct DrawAndGuessHistoryScreen: View {
             failedMessage: .gamesDrawAndGuessHistoryFailedMessage
         ) {
             Button {
-                Task { await viewModel.retry() }
+                Task { await viewModel.refresh() }
             } label: {
                 Text(.commonTryAgain)
             }

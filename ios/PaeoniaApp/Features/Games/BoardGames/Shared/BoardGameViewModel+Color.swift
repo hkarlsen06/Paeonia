@@ -48,7 +48,9 @@ extension BoardGameViewModel {
     /// Updates the color circles from the colors on screen.
     func updateColors() {
         let choice = canPickColor
-            ? BoardGameColorChoice(colors: ludoColors, partnerName: partnerName, partnerInitial: partnerInfo.style.initial)
+            ? BoardGameColorChoice(
+                colors: ludoColors, partnerName: partnerName, partnerInitial: partnerInfo.style.initial
+            )
             : nil
         if colorChoice != choice {
             colorChoice = choice

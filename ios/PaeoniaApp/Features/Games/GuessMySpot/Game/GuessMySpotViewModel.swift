@@ -86,7 +86,6 @@ final class GuessMySpotViewModel {
     /// Shown once on the picker when a picked photo can't be read.
     var pickFailed = false
     var draftReadFailed = false
-    var prefersReducedMotion = false
     /// The round whose reveal reached its verdict on screen.
     @ObservationIgnored var settledRevealRoundID: UUID?
 
@@ -182,18 +181,11 @@ final class GuessMySpotViewModel {
             sleep: sleep
         )
         (me, partner) = participants.players
-        myStyle = BoardPieceStyle(
-            color: .boardGameMine,
-            mark: nil,
-            initial: BoardPieceStyle.initial(of: participants.currentName),
-            owner: .one
+        let styles = BoardMarkImages().coupleStyles(
+            participants: participants, currentUserID: participants.currentUserID, partnerUserID: nil
         )
-        partnerStyle = BoardPieceStyle(
-            color: .boardGamePartner,
-            mark: nil,
-            initial: BoardPieceStyle.initial(of: participants.partnerName),
-            owner: .two
-        )
+        myStyle = styles.mine
+        partnerStyle = styles.partner
         now = dependencies.now()
         draftStorageTicket = participants.currentUserID.map {
             dependencies.guessMySpotPhotos.draftTicket(ownerUserID: $0)

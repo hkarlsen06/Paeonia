@@ -42,7 +42,7 @@ struct GuessMySpotRevealHaptics {
 ///
 /// The comments here tell the guesser's reveal, from the guess pin to the real
 /// pin. The sender's phone plays the same beats the other way round, from the real
-/// pin to the guess (`GuessMySpotRevealView.ends`).
+/// pin to the guess (`GuessMySpotRevealFraming.ends`).
 ///
 /// Every run has an id and each step checks it after sleeping, so no step or
 /// haptic can happen after the timeline settled or stopped.
@@ -82,8 +82,6 @@ final class GuessMySpotRevealTimeline {
     private(set) var dropped = false
     /// How far above its spot the real pin still floats while it drops, in points.
     private(set) var dropLift: CGFloat = 0
-    /// The real pin has hit the map, and the screen holds still before the flight down.
-    private(set) var planted = false
     /// How far the distance has counted, in steps of `schedule.distanceSteps`.
     private(set) var distanceStep = 0
     private(set) var verdict: GuessMySpotVerdict?
@@ -257,7 +255,6 @@ final class GuessMySpotRevealTimeline {
         lineProgress = 1
         dropped = true
         dropLift = 0
-        planted = true
         distanceStep = schedule.distanceSteps
         verdict = plan.verdict
         bloomStart = nil
@@ -288,7 +285,6 @@ final class GuessMySpotRevealTimeline {
             dropLift = Self.dropHeight * (1 - fraction * fraction)
             // The last step is the only one at 1.
             if fraction >= 1 {
-                planted = true
                 haptics.landed()
             }
         }

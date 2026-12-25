@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// The round's photo with where and when it was taken over its lower edge, as the
-/// reveal and "Our guesses" show it once the spot is known.
+/// reveal's card shows it once the spot is known.
 struct GuessMySpotPhotoCaption: View {
     let image: UIImage?
     let placeName: String?
     let takenOn: String?
-    var height: CGFloat = 180
+    let height: CGFloat
 
     var body: some View {
         // The caption can make a short photo taller for a long place name.

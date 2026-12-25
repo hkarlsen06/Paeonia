@@ -107,6 +107,8 @@ extension MindMeldViewModel {
 
     /// How long after the last change the person still counts as typing.
     static let typingIdleDelay: Duration = .seconds(3)
+    /// How long the partner's "typing" lasts without a new typing message.
+    static let typingTimeout: Duration = .seconds(4)
     /// A person who keeps typing repeats the message this often, so the partner's
     /// phone does not time it out.
     static let typingRepeatDelay: Duration = .seconds(2)
@@ -149,7 +151,7 @@ extension MindMeldViewModel {
         if message.isTyping {
             partnerTypingRound = message.roundNumber
             partnerTypingTask?.cancel()
-            partnerTypingTask = Task { [weak self, sleep, timeout = typingTimeout] in
+            partnerTypingTask = Task { [weak self, sleep, timeout = Self.typingTimeout] in
                 try? await sleep(timeout)
                 guard !Task.isCancelled, let self else { return }
                 partnerTypingRound = nil

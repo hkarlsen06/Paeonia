@@ -80,7 +80,7 @@ private struct ExquisiteCorpseShareCard: View {
         .background(.paeoniaBackgroundPrimary)
         .overlay(alignment: .top) {
             ZStack(alignment: .top) {
-                ForEach(Array(1..<max(parts.count, 2)), id: \.self) { index in
+                ForEach(1..<parts.count, id: \.self) { index in
                     Rectangle()
                         .fill(.paeoniaTextTertiary.paeoniaShade(.soft))
                         .frame(height: Self.hairline)

@@ -43,7 +43,9 @@ struct UltimateTicTacToeNativeControls: View {
             // Each board remains inspectable in a native scrolling list, including closed boards.
             Picker(selection: $inspectedBoard) {
                 ForEach(0..<9) { index in
-                    boardLabel(index)
+                    UltimateTicTacToeSmallBoardView.boardLabel(
+                        index, state: board.boards[index], me: me, partnerName: partnerName
+                    )
                         .fixedSize(horizontal: false, vertical: true)
                         .tag(index)
                         .accessibilityIdentifier("ultimateTicTacToe.native.board.\(index)")
@@ -55,7 +57,9 @@ struct UltimateTicTacToeNativeControls: View {
             .pickerStyle(.navigationLink)
             .accessibilityIdentifier("ultimateTicTacToe.native.board")
         } header: {
-            boardLabel(inspectedBoard)
+            UltimateTicTacToeSmallBoardView.boardLabel(
+                inspectedBoard, state: board.boards[inspectedBoard], me: me, partnerName: partnerName
+            )
         }
 
         Section {
@@ -65,7 +69,10 @@ struct UltimateTicTacToeNativeControls: View {
                     guard canPlay, board.isLegal(move) else { return }
                     onPick(move)
                 } label: {
-                    selectionLabel(cellLabel(move), selected: selectedMove == move)
+                    selectionLabel(UltimateTicTacToeSmallBoardView.cellLabel(
+                        move, owner: board.cells[move], isLastTurn: partnerLastTurn.contains(move),
+                        me: me, partnerName: partnerName
+                    ), selected: selectedMove == move)
                         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 }
                 .disabled(!canPlay || !board.isLegal(move))
@@ -103,33 +110,5 @@ struct UltimateTicTacToeNativeControls: View {
                     .accessibilityHidden(true)
             }
         }
-    }
-
-    private func boardLabel(_ index: Int) -> Text {
-        switch board.boards[index] {
-        case .open:
-            return Text(.ultimateTicTacToeBoardOpenA11Y(
-                index + 1, String(localized: UltimateTicTacToeSmallBoardView.positions[index])
-            ))
-        case .won(let player):
-            if player == me { return Text(.ultimateTicTacToeBoardWonByYouA11Y(index + 1)) }
-            return Text(.ultimateTicTacToeBoardWonByPartnerA11Y(index + 1, partnerName))
-        case .full:
-            return Text(.ultimateTicTacToeBoardFullA11Y(index + 1))
-        }
-    }
-
-    private func cellLabel(_ move: Int) -> Text {
-        let owner = board.cells[move]
-        let state = if owner == nil {
-            String(localized: .gamesCellEmpty)
-        } else if owner == me {
-            String(localized: .gamesCellYours)
-        } else if partnerLastTurn.contains(move) {
-            String(localized: .boardGamesLastTurnA11Y(partnerName))
-        } else {
-            partnerName
-        }
-        return Text(.ultimateTicTacToeBoardCell(inspectedBoard + 1, move % 9 / 3 + 1, move % 3 + 1, state))
     }
 }

@@ -45,8 +45,6 @@ extension GameHubModel {
         false
     }
 
-    func setLocalChangeSyncHandler(_: (@MainActor @Sendable () async -> Void)?) {}
-
     // swiftlint:disable:next async_without_await
     func takeNotice() async -> GamesNotice? {
         nil

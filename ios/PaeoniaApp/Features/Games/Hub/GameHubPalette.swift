@@ -103,27 +103,13 @@ nonisolated struct GameHubPalette: Hashable, Sendable {
                     let red = Double(base[index]) * invAlpha
                     let green = Double(base[index + 1]) * invAlpha
                     let blue = Double(base[index + 2]) * invAlpha
-                    let high = max(red, max(green, blue))
-                    if high >= 0.35 {
-                        let low = min(red, min(green, blue))
-                        let range = high - low
-                        let saturation = range / high
-                        if saturation >= 0.2 {
-                            let sector: Double = if high == red {
-                                (green - blue) / range
-                            } else if high == green {
-                                2.0 + (blue - red) / range
-                            } else {
-                                4.0 + (red - green) / range
-                            }
-                            var hue = (sector / 6.0).truncatingRemainder(dividingBy: 1.0)
-                            if sector < 0 { hue += 1.0 }
-                            let band = min(max(Int(hue * bandScale), 0), maxBand)
-                            bands[band].weight += saturation
-                            bands[band].red += red * saturation
-                            bands[band].green += green * saturation
-                            bands[band].blue += blue * saturation
-                        }
+                    let hsb = HSB(Pixel(red: red, green: green, blue: blue))
+                    if hsb.brightness >= 0.35, hsb.saturation >= 0.2 {
+                        let band = min(max(Int(hsb.hue * bandScale), 0), maxBand)
+                        bands[band].weight += hsb.saturation
+                        bands[band].red += red * hsb.saturation
+                        bands[band].green += green * hsb.saturation
+                        bands[band].blue += blue * hsb.saturation
                     }
                 }
                 index += 4

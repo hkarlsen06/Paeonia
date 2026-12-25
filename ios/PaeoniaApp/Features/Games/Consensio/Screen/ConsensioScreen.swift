@@ -31,8 +31,6 @@ struct ConsensioScreen: View {
         .gameMenuInviteHost()
         .preferredColorScheme(.dark)
         .task { await viewModel.start() }
-        .onAppear { viewModel.prefersReducedMotion = reduceMotion }
-        .onChange(of: reduceMotion) { _, newValue in viewModel.prefersReducedMotion = newValue }
         .onDisappear { viewModel.stop(preservingPresentation: chatContext.preservesGamePresentation(.consensio)) }
         .onChange(of: scenePhase) { _, phase in
             guard phase != .inactive else { return }

@@ -44,7 +44,7 @@ struct ExquisiteCorpseHistoryDetailTests {
 
         // The legs can be downloaded now.
         environment.transfer.setFile(CorpseDrawings.part(2).dataRepresentation(), for: try assetID(2))
-        await detail.retryLoading(showsAtOnce: false)
+        await detail.load(showsAtOnce: false)
 
         #expect(detail.drawingState == .ready)
         detail.stop()

@@ -114,10 +114,6 @@ final class DrawAndGuessHistoryDetailViewModel {
         startReplay(showsAtOnce: showsAtOnce)
     }
 
-    func retryLoading(showsAtOnce: Bool) async {
-        await load(showsAtOnce: showsAtOnce)
-    }
-
     /// "Play again".
     func replay() {
         startReplay(showsAtOnce: false)

@@ -130,8 +130,8 @@ struct MindMeldRevealView: View {
 
     private func stage(wide: Bool) -> some View {
         MindMeldRevealStage(
-            me: (name: viewModel.me.name, photoAssetID: viewModel.me.photoAssetID),
-            partner: (name: viewModel.partner.name, photoAssetID: viewModel.partner.photoAssetID),
+            me: viewModel.me,
+            partner: viewModel.partner,
             myWord: viewModel.round?.myWord ?? "",
             partnerWord: viewModel.round?.partnerWord ?? "",
             myCardFlipped: timeline.myCardFlipped,

@@ -47,12 +47,7 @@ struct DrawAndGuessReplayCanvas: View {
         ZStack {
             DrawAndGuessReplayProgressLine(viewModel: viewModel, side: side, onFinished: onFinished)
             if viewModel.isFastForwarding {
-                Image(systemName: "forward.fill")
-                    .font(.title3)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .padding(PaeoniaSpacing.space12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .accessibilityHidden(true)
+                GameFastForwardMark()
             }
         }
         .allowsHitTesting(false)

@@ -19,8 +19,6 @@ struct ExquisiteCorpseRevealView: View {
     let reduceMotion: Bool
     let continuation: GameContinuation?
     let onContinue: () -> Void
-    /// Called after the strokes start playing again. The view replays them itself.
-    let onPlayAgain: (() -> Void)?
 
     @State private var timeline: ExquisiteCorpseRevealTimeline
     @State private var player: ExquisiteCorpseFigurePlayer
@@ -36,26 +34,21 @@ struct ExquisiteCorpseRevealView: View {
     @ScaledMetric(relativeTo: .body) private var captionReserve: CGFloat = 72
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// `timeline` and `player` are for previews and tests, which want to step them.
     init(
         content: ExquisiteCorpseRevealContent,
         nameDraft: Binding<String>,
         reduceMotion: Bool,
         continuation: GameContinuation? = nil,
         onContinue: @escaping () -> Void,
-        onSettled: @escaping @MainActor () -> Void = {},
-        onPlayAgain: (() -> Void)? = nil,
-        timeline: ExquisiteCorpseRevealTimeline? = nil,
-        player: ExquisiteCorpseFigurePlayer? = nil
+        onSettled: @escaping @MainActor () -> Void = {}
     ) {
         self.content = content
         _nameDraft = nameDraft
         self.reduceMotion = reduceMotion
         self.continuation = continuation
         self.onContinue = onContinue
-        self.onPlayAgain = onPlayAgain
-        _timeline = State(initialValue: timeline ?? ExquisiteCorpseRevealTimeline(onSettled: onSettled))
-        _player = State(initialValue: player ?? ExquisiteCorpseFigurePlayer())
+        _timeline = State(initialValue: ExquisiteCorpseRevealTimeline(onSettled: onSettled))
+        _player = State(initialValue: ExquisiteCorpseFigurePlayer())
     }
 
     var body: some View {
@@ -268,7 +261,7 @@ extension ExquisiteCorpseRevealView {
     /// The buttons keep their space from the start, so the figure never moves
     /// when they appear.
     private var buttons: some View {
-        let isShown = timeline.showsButtons
+        let isShown = timeline.showsTitle
         return VStack(spacing: PaeoniaSpacing.space12) {
             Button {
                 PaeoniaHaptics.gameContinued()
@@ -351,7 +344,6 @@ extension ExquisiteCorpseRevealView {
     private func playAgain() {
         guard timeline.isSettled, content.isReady else { return }
         player.playInSequence()
-        onPlayAgain?()
     }
 
     // MARK: Constants

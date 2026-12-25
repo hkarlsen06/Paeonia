@@ -254,6 +254,5 @@ struct GamesPendingOperationTests {
 
         #expect(work.hasResultSeen(roundID: GameFixture.roundID))
         #expect(!work.hasMoveWaiting)
-        #expect(!work.isEmpty)
     }
 }

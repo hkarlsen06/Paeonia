@@ -20,9 +20,6 @@ nonisolated enum ConsensioPartnerStatus: Equatable, Sendable {
 /// saved on this phone that have not been sent (the pending operations), and what
 /// this person has already seen. `ConsensioResolver` turns them into `phase`.
 /// Every move is written to the pending operations first, so it works offline.
-///
-/// Files: this file holds the state, reading, and starting the game. The moves
-/// are in `+Moves`, and the partner, the live room and the marks in `+Partner`.
 @Observable
 final class ConsensioViewModel {
     // MARK: - State the screens read
@@ -57,7 +54,6 @@ final class ConsensioViewModel {
     /// The placement or guess on this phone, while the screen shows it as waiting.
     var sendState = GameSendState.nothingWaiting
     var notice: GamesNotice?
-    var prefersReducedMotion = false
     /// The round whose reveal reached its verdict on screen.
     @ObservationIgnored var settledRevealRoundID: UUID?
 
@@ -131,18 +127,11 @@ final class ConsensioViewModel {
             sleep: sleep
         )
         (me, partner) = participants.players
-        myStyle = BoardPieceStyle(
-            color: .boardGameMine,
-            mark: nil,
-            initial: BoardPieceStyle.initial(of: participants.currentName),
-            owner: .one
+        let styles = BoardMarkImages().coupleStyles(
+            participants: participants, currentUserID: participants.currentUserID, partnerUserID: nil
         )
-        partnerStyle = BoardPieceStyle(
-            color: .boardGamePartner,
-            mark: nil,
-            initial: BoardPieceStyle.initial(of: participants.partnerName),
-            owner: .two
-        )
+        myStyle = styles.mine
+        partnerStyle = styles.partner
         now = dependencies.now()
         if let coupleID = participants.coupleID, let room = dependencies.makeConsensioLive(coupleID) {
             attach(room)

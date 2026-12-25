@@ -114,7 +114,7 @@ final class MindMeldRevealTimeline {
             playVerdictHaptic(plan.outcome)
             return
         }
-        start(Self.steps(for: plan, schedule: schedule))
+        start(MindMeldRevealScript.steps(for: plan, schedule: schedule))
     }
 
     /// Opens straight in the settled state with no haptics, for a game whose
@@ -162,11 +162,6 @@ final class MindMeldRevealTimeline {
     }
 
     // MARK: Script
-
-    /// The beats of a reveal in order. Pure, so tests read the script itself.
-    nonisolated static func steps(for plan: Plan, schedule: Schedule) -> [Step] {
-        MindMeldRevealScript.steps(for: plan, schedule: schedule)
-    }
 
     private func start(_ steps: [Step]) {
         runID += 1

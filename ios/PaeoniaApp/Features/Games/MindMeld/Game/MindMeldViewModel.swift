@@ -77,8 +77,6 @@ final class MindMeldViewModel {
     @ObservationIgnored var settledRevealRoundID: UUID?
     /// Show it through the banner center, then call `clearNotice()`.
     var notice: GamesNotice?
-    /// The screen sets this from Reduce Motion.
-    var prefersReducedMotion = false
 
     // MARK: - Dependencies
 
@@ -88,8 +86,6 @@ final class MindMeldViewModel {
     /// The loops that run while the screen is open: heartbeat, data changes and the clock.
     @ObservationIgnored let loops: GameScreenLoops
     @ObservationIgnored let tickInterval: Duration
-    /// How long the partner's "typing" lasts without a new typing message.
-    @ObservationIgnored let typingTimeout: Duration
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored var syncAfterLocalChange: (@MainActor @Sendable () async -> Void)?
 
@@ -142,13 +138,11 @@ final class MindMeldViewModel {
         participants: GameParticipants = GameParticipants(),
         heartbeatInterval: Duration = GamePresence.heartbeatInterval,
         tickInterval: Duration = .seconds(15),
-        typingTimeout: Duration = .seconds(4),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.dependencies = dependencies
         self.participants = participants
         self.tickInterval = tickInterval
-        self.typingTimeout = typingTimeout
         self.sleep = sleep
         loops = GameScreenLoops(
             kind: .mindMeld,

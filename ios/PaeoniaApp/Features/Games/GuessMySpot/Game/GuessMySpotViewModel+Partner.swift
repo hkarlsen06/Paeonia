@@ -63,9 +63,7 @@ extension GuessMySpotViewModel {
         isStopped = true
         attentionCue.reset()
         loops.cancelFollowing()
-        for task in [startTask] {
-            task?.cancel()
-        }
+        startTask?.cancel()
         startTask = nil
         loops.endHeartbeat()
         stopLive()
@@ -134,7 +132,7 @@ extension GuessMySpotViewModel {
         }
     }
 
-    private var isWaitingForGuess: Bool {
+    var isWaitingForGuess: Bool {
         if case .waitingForGuess = phase { return true }
         return false
     }

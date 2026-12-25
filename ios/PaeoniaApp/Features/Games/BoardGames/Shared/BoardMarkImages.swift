@@ -51,4 +51,20 @@ extension BoardMarkImages {
         )
         return (mine, partner)
     }
+
+    /// One person's pin: their color with their drawn mark, or their initial.
+    static func coupleStyle(isMine: Bool, name: String, mark: UIImage?) -> BoardPieceStyle {
+        BoardPieceStyle(
+            color: isMine ? .boardGameMine : .boardGamePartner,
+            mark: mark,
+            initial: BoardPieceStyle.initial(of: name),
+            owner: isMine ? .one : .two
+        )
+    }
+
+    /// `key` names the owner. The drawing's date makes a redrawn mark a new image.
+    static func image(of mark: RemoteBoardGameMark?, key: String) async -> UIImage? {
+        guard let mark, let data = Data(base64Encoded: mark.drawing) else { return nil }
+        return await BoardMarkRenderer.image(from: data, cacheKey: "\(key):\(mark.updatedAt.timeIntervalSince1970)")
+    }
 }

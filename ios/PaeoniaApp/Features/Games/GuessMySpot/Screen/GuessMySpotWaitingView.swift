@@ -13,18 +13,13 @@ struct GuessMySpotWaitingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var camera = GuessMySpotCamera.world
 
-    private var isWaitingForGuess: Bool {
-        if case .waitingForGuess = viewModel.phase { return true }
-        return false
-    }
-
     private var partnerIsHere: Bool {
         viewModel.partnerStatus != .away
     }
 
     var body: some View {
         Group {
-            if isWaitingForGuess, let round = viewModel.round {
+            if viewModel.isWaitingForGuess, let round = viewModel.round {
                 waitingForGuess(round)
             } else {
                 waitingForPhoto
@@ -39,7 +34,7 @@ struct GuessMySpotWaitingView: View {
         .animation(stateChange, value: viewModel.partnerStatus)
         .animation(stateChange, value: viewModel.sendState.isHeldOnPhone)
         .gamePartnerSounds(isHere: viewModel.partnerStatus != .away)
-        .keepsScreenAwake(isWaitingForGuess && viewModel.partnerStatus == .guessing)
+        .keepsScreenAwake(viewModel.isWaitingForGuess && viewModel.partnerStatus == .guessing)
     }
 
     private var stateChange: Animation {
@@ -188,7 +183,7 @@ struct GuessMySpotWaitingView: View {
                 ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
                 : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
             layout {
-                if isWaitingForGuess {
+                if viewModel.isWaitingForGuess {
                     GameAvatar(player: viewModel.partner, isMe: false, size: 24)
                         .accessibilityHidden(true)
                 }
@@ -206,20 +201,22 @@ struct GuessMySpotWaitingView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(isWaitingForGuess ? "guessMySpot.waiting.guess" : "guessMySpot.waiting.photo")
+        .accessibilityIdentifier(
+            viewModel.isWaitingForGuess ? "guessMySpot.waiting.guess" : "guessMySpot.waiting.photo"
+        )
         .accessibilityValue(Text(partnerIsHere ? .gamesPresenceHere : .gamesPresenceAway))
     }
 
     private var title: LocalizedStringResource {
         switch viewModel.partnerStatus {
-        case .guessing where isWaitingForGuess: .guessMySpotWaitGuessing(viewModel.partnerName)
-        case .picking where !isWaitingForGuess: .guessMySpotWaitChoosing(viewModel.partnerName)
+        case .guessing where viewModel.isWaitingForGuess: .guessMySpotWaitGuessing(viewModel.partnerName)
+        case .picking where !viewModel.isWaitingForGuess: .guessMySpotWaitChoosing(viewModel.partnerName)
         default: .guessMySpotWaitTitle(viewModel.partnerName)
         }
     }
 
     private var hint: LocalizedStringResource {
-        if partnerIsHere, isWaitingForGuess { return .guessMySpotWaitHintLive(viewModel.partnerName) }
-        return isWaitingForGuess ? .guessMySpotWaitHintGuess(viewModel.partnerName) : .guessMySpotWaitHintTurn
+        if partnerIsHere, viewModel.isWaitingForGuess { return .guessMySpotWaitHintLive(viewModel.partnerName) }
+        return viewModel.isWaitingForGuess ? .guessMySpotWaitHintGuess(viewModel.partnerName) : .guessMySpotWaitHintTurn
     }
 }

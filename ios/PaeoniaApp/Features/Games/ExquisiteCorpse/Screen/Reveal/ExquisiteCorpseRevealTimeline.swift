@@ -103,7 +103,6 @@ final class ExquisiteCorpseRevealTimeline {
     /// The petals fly and the glow shows.
     private(set) var showsBloom = false
     private(set) var showsTitle = false
-    private(set) var showsButtons = false
 
     /// `begin` was called and `reset` has not been since.
     private(set) var hasBegun = false
@@ -202,7 +201,6 @@ final class ExquisiteCorpseRevealTimeline {
         isZoomedOut = false
         showsBloom = false
         showsTitle = false
-        showsButtons = false
     }
 
     // MARK: Steps
@@ -234,7 +232,6 @@ final class ExquisiteCorpseRevealTimeline {
             after(schedule.bloomToTitle) { [self] in
                 withAnimation(PaeoniaMotion.celebrationReveal) {
                     showsTitle = true
-                    showsButtons = true
                 }
                 stage = .settled
                 onSettled()
@@ -247,7 +244,6 @@ final class ExquisiteCorpseRevealTimeline {
         openParts = Set(Part.allCases)
         isZoomedOut = true
         showsTitle = true
-        showsButtons = true
         awaitedPart = nil
     }
 

@@ -145,16 +145,11 @@ struct DrawAndGuessHistoryDetailScreen: View {
                     GameReplaySurface(frames: viewModel.frames, side: side)
                         .allowsHitTesting(false)
                     if viewModel.isFastForwarding {
-                        Image(systemName: "forward.fill")
-                            .font(.title3)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                            .padding(PaeoniaSpacing.space12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                            .accessibilityHidden(true)
+                        GameFastForwardMark()
                     }
                 case .loading, .failed:
                     GameDrawingPlaceholder(loadFailed: viewModel.drawingState == .failed) {
-                        Task { await viewModel.retryLoading(showsAtOnce: reduceMotion) }
+                        Task { await viewModel.load(showsAtOnce: reduceMotion) }
                     }
                 }
             }

@@ -143,7 +143,6 @@ nonisolated struct UnavailableGamesGateway: GamesGateway {
     }
 }
 
-// Each built game adds its own `extension UnavailableGamesGateway` here.
 nonisolated extension UnavailableGamesGateway: DrawAndGuessGateway {
     func ensureDrawAndGuessGame() async throws -> RemoteEnsureGameResult {
         throw Unavailable()

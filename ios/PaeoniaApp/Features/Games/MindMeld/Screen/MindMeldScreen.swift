@@ -58,9 +58,7 @@ struct MindMeldScreen: View {
         }
         .preferredColorScheme(.dark)
         .task { await viewModel.start() }
-        .onAppear { viewModel.prefersReducedMotion = reduceMotion }
         .onChange(of: reduceMotion) { _, newValue in
-            viewModel.prefersReducedMotion = newValue
             if newValue { wordFlight = nil }
         }
         .onChange(of: dynamicTypeSize) { wordFlight = nil }

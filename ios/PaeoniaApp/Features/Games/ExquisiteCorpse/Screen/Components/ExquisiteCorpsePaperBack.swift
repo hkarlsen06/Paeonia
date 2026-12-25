@@ -3,7 +3,7 @@ import SwiftUI
 /// The back of a folded sheet of paper, seen from the front. A soft vertical
 /// gradient with a 1 pt highlight along the bottom edge, where the fold is, so
 /// the sheet reads as folded toward the viewer. The folded paper, the small
-/// progress paper and the hub artwork all use it.
+/// progress paper and the reveal figure all use it.
 struct ExquisiteCorpsePaperBack: View {
     var body: some View {
         LinearGradient(

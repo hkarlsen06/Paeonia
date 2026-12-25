@@ -285,8 +285,12 @@ private struct ScaleAccessibility: ViewModifier {
         if let editable {
             content
                 .accessibilityLabel(Text(verbatim: subject))
-                .accessibilityValue(Text(Self.value(editable.position, leftEnd: leftEnd, rightEnd: rightEnd)))
-                .accessibilityHint(Text(.consensioScaleHint(Self.inSentence(leftEnd), Self.inSentence(rightEnd))))
+                .accessibilityValue(Text(
+                    ConsensioScaleValue.text(editable.position, leftEnd: leftEnd, rightEnd: rightEnd)
+                ))
+                .accessibilityHint(Text(.consensioScaleHint(
+                    ConsensioEndText.inSentence(leftEnd), ConsensioEndText.inSentence(rightEnd)
+                )))
                 .accessibilityAdjustableAction { direction in
                     let current = editable.position ?? ConsensioRules.middle
                     switch direction {
@@ -308,20 +312,16 @@ private struct ScaleAccessibility: ViewModifier {
                 .accessibilityValue(Text(verbatim: readOnlyPins.filter { $0.opacity > 0 }.map { pin in
                     let owner = pin.ownerLabel.isEmpty
                         ? String(localized: pin.id == "mine" ? .gamesCellYours : .gamesCellPartner) : pin.ownerLabel
-                    return String(localized: .consensioPinPosition(owner, pin.position,
-                        String(localized: Self.value(pin.position, leftEnd: leftEnd, rightEnd: rightEnd))))
+                    return String(localized: .consensioPinPosition(
+                        owner, pin.position,
+                        String(localized: ConsensioScaleValue.text(pin.position, leftEnd: leftEnd, rightEnd: rightEnd))
+                    ))
                 }.joined(separator: ". ")))
-                .accessibilityHint(Text(.consensioScaleRange(Self.inSentence(leftEnd), Self.inSentence(rightEnd))))
+                .accessibilityHint(Text(.consensioScaleRange(
+                    ConsensioEndText.inSentence(leftEnd), ConsensioEndText.inSentence(rightEnd)
+                )))
                 .accessibilityIdentifier("consensio.scale")
         }
-    }
-
-    static func value(_ position: Int?, leftEnd: String, rightEnd: String) -> LocalizedStringResource {
-        ConsensioScaleValue.text(position, leftEnd: leftEnd, rightEnd: rightEnd)
-    }
-
-    static func inSentence(_ end: String) -> String {
-        ConsensioEndText.inSentence(end)
     }
 }
 

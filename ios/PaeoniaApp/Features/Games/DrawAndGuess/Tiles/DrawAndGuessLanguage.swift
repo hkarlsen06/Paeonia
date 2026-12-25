@@ -17,10 +17,6 @@ package nonisolated enum DrawAndGuessLanguage: String, CaseIterable, Codable, Se
         }
     }
 
-    package var alphabet: Set<Character> {
-        Set(decoyWeights.map(\.letter))
-    }
-
     private static let englishWeights: [(letter: Character, weight: Double)] = [
         ("E", 12.7), ("T", 9.1), ("A", 8.2), ("O", 7.5), ("I", 7.0), ("N", 6.7),
         ("S", 6.3), ("H", 6.1), ("R", 6.0), ("D", 4.3), ("L", 4.0), ("C", 2.8),

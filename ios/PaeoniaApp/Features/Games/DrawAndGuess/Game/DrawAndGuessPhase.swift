@@ -221,7 +221,6 @@ nonisolated struct DrawAndGuessResolver: Sendable {
            let partnerID = state.partnerUserID {
             return DrawAndGuessRoundView(
                 pick: pick,
-                number: game.turnNumber,
                 drawerUserID: userID,
                 guesserUserID: partnerID
             )

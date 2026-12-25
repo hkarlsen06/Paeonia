@@ -13,10 +13,9 @@ import SwiftUI
 /// - With Reduce Motion there are no pulses, slides or bloom. Cards cross-fade and
 ///   the other states change at once.
 struct MindMeldRevealStage: View {
-    typealias Person = (name: String, photoAssetID: UUID?)
 
-    let me: Person
-    let partner: Person
+    let me: MindMeldPlayer
+    let partner: MindMeldPlayer
     let myWord: String
     let partnerWord: String
     let myCardFlipped: Bool
@@ -138,7 +137,7 @@ struct MindMeldRevealStage: View {
             : .mindMeldRevealCardFacedownA11Y(partner.name)
     }
 
-    private func avatar(_ person: Person, tint: Color) -> some View {
+    private func avatar(_ person: MindMeldPlayer, tint: Color) -> some View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: person.photoAssetID,
             name: person.name,
@@ -362,8 +361,8 @@ private extension View {
 }
 
 #if DEBUG
-private let previewMe: MindMeldRevealStage.Person = (name: "Alex", photoAssetID: nil)
-private let previewPartner: MindMeldRevealStage.Person = (name: "Robin", photoAssetID: nil)
+private let previewMe = MindMeldPlayer(name: "Alex")
+private let previewPartner = MindMeldPlayer(name: "Robin")
 
 private struct MindMeldRevealStagePreview: View {
     var myWord = "Ocean"

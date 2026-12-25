@@ -166,7 +166,6 @@ struct GameHubPlacement {
 struct GameHubObject: View {
     let image: ImageResource
     let placement: GameHubPlacement
-    var tilt: Double = 0
     var shadow = true
 
     var body: some View {
@@ -183,7 +182,6 @@ struct GameHubObject: View {
                 .resizable()
                 .accessibilityHidden(true)
                 .frame(width: placement.width, height: placement.height)
-                .rotationEffect(.degrees(tilt), anchor: .bottom)
                 .position(x: base.x, y: base.y - placement.height / 2)
         }
     }

@@ -52,11 +52,11 @@ struct DrawAndGuessDrawingPlaceholder: View {
 
 /// The canonical drawing scaled to the square it is shown in.
 struct DrawAndGuessFinalDrawingView: View {
-    let drawing: DrawAndGuessFinalDrawing?
+    let drawing: DrawAndGuessFinalDrawing
     let side: CGFloat
 
     var body: some View {
-        GameStaticDrawing(drawing: drawing?.drawing ?? PKDrawing(), side: side)
+        GameStaticDrawing(drawing: drawing.drawing, side: side)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

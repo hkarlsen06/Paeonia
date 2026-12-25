@@ -298,17 +298,13 @@ nonisolated private struct QueuedFigureWrite: Decodable {
 }
 
 /// Whether this person has a write of `kind` for the figure that has not reached
-/// the server. With `earlierOnly`, only one queued before `operation` counts.
+/// the server.
 private func hasQueuedWrite(
     _ kind: SyncPendingOperationKind,
     forFigure figureID: UUID,
     of operation: PendingSyncOperationSnapshot,
-    earlierOnly: Bool = false,
     context: SyncContext
 ) async throws -> Bool {
-    let order = { (snapshot: PendingSyncOperationSnapshot) in
-        (snapshot.operation.localCreatedAt, snapshot.operation.clientSequence)
-    }
     let decoder = JSONDecoder()
     let figureOf = { (snapshot: PendingSyncOperationSnapshot) in
         snapshot.requestData.flatMap { try? decoder.decode(QueuedFigureWrite.self, from: $0) }?.figureID
@@ -316,7 +312,6 @@ private func hasQueuedWrite(
     return try await context.pendingOperationStore
         .inFlightOperations(ownerUserID: operation.ownerUserID, kind: kind)
         .contains { other in
-            guard other.operation.id != operation.operation.id, figureOf(other) == figureID else { return false }
-            return !earlierOnly || order(other) < order(operation)
+            other.operation.id != operation.operation.id && figureOf(other) == figureID
         }
 }

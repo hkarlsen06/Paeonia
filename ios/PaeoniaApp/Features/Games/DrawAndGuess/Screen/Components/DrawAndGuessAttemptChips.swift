@@ -31,7 +31,7 @@ struct DrawAndGuessAttemptChips: View {
                 lineSpacing: PaeoniaSpacing.space8
             ) {
                 ForEach(wrongAttempts) { attempt in
-                    chip(attempt.text.uppercased(), isCorrect: false)
+                    chip(attempt.text.uppercased())
                         .transition(chipTransition)
                 }
                 if let correctWord {
@@ -58,13 +58,13 @@ struct DrawAndGuessAttemptChips: View {
             : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.92))
     }
 
-    private func chip(_ text: String, isCorrect: Bool) -> some View {
+    private func chip(_ text: String) -> some View {
         Text(text)
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(isCorrect ? .paeoniaTextInverse : .paeoniaTextPrimary)
+            .foregroundStyle(.paeoniaTextPrimary)
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space8)
-            .background(isCorrect ? .paeoniaSuccess : .paeoniaSurfacePrimary, in: Capsule(style: .continuous))
+            .background(.paeoniaSurfacePrimary, in: Capsule(style: .continuous))
     }
 
     /// The right word. Its letters light up one after another, like the answer slots.

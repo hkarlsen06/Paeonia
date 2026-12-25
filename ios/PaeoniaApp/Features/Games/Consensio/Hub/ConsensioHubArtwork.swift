@@ -32,8 +32,6 @@ private struct ConsensioHubScene: View, Animatable {
     /// `GameHubConsensioPin` at the size of the rail's pink pin, which stands 0.654 of the rail's height.
     private static let pinHeight: CGFloat = 196
     private static let pinAspect: CGFloat = 0.688
-    /// Where the stem's tip is, as a fraction of the pin image's height.
-    private static let tipDown: CGFloat = 1.0
     private static let dropHeight: CGFloat = 150
 
     var body: some View {
@@ -57,7 +55,7 @@ private struct ConsensioHubScene: View, Animatable {
             // A squash on planting, anchored at the stem's tip so it stays in the rail.
             .scaleEffect(x: 1 + 0.08 * landing, y: 1 - 0.08 * landing, anchor: .bottom)
             .opacity(appear)
-            .position(x: Self.plant.x, y: tipY - Self.pinHeight * Self.tipDown / 2)
+            .position(x: Self.plant.x, y: tipY - Self.pinHeight / 2)
     }
 }
 

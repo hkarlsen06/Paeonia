@@ -95,10 +95,8 @@ extension ExquisiteCorpseViewModel {
             failedWhileOnline: pending.lastSendFailedWhileOnline
         )
         settings = overview?.settings
-        if phase == .preparing || phase == .needsSetup {
-            if phase != .preparing {
-                startFailure = nil
-            }
+        if phase == .needsSetup {
+            startFailure = nil
         }
 
         updatePresenceState()

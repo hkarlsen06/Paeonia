@@ -52,11 +52,8 @@ final class ConsensioHistoryViewModel {
     /// or their initial.
     func style(of userID: UUID) -> BoardPieceStyle {
         let isMine = userID == currentUserID
-        return BoardPieceStyle(
-            color: isMine ? .boardGameMine : .boardGamePartner,
-            mark: isMine ? myMark : partnerMark,
-            initial: BoardPieceStyle.initial(of: isMine ? me.name : partner.name),
-            owner: isMine ? .one : .two
+        return BoardMarkImages.coupleStyle(
+            isMine: isMine, name: isMine ? me.name : partner.name, mark: isMine ? myMark : partnerMark
         )
     }
 
@@ -109,17 +106,11 @@ final class ConsensioHistoryViewModel {
     /// The marks both partners drew for the board games.
     private func readMarks(for userID: UUID) async {
         let marks = await dependencies.boardGamesCache.document(ownerUserID: userID).marks
-        let mine = await Self.image(of: marks?.mine, key: "\(userID.uuidString):mine")
-        let theirs = await Self.image(of: marks?.partner, key: "\(userID.uuidString):partner")
+        let mine = await BoardMarkImages.image(of: marks?.mine, key: "\(userID.uuidString):mine")
+        let theirs = await BoardMarkImages.image(of: marks?.partner, key: "\(userID.uuidString):partner")
         guard currentUserID == userID else { return }
         myMark = mine
         partnerMark = theirs
-    }
-
-    /// `key` names the owner. The drawing's date makes a redrawn mark a new image.
-    private static func image(of mark: RemoteBoardGameMark?, key: String) async -> UIImage? {
-        guard let mark, let data = Data(base64Encoded: mark.drawing) else { return nil }
-        return await BoardMarkRenderer.image(from: data, cacheKey: "\(key):\(mark.updatedAt.timeIntervalSince1970)")
     }
 
     private func readCache(for userID: UUID) async {

@@ -212,8 +212,8 @@ extension SimDriver {
         round: DrawAndGuessRoundView,
         isRight: Bool
     ) async {
-        if viewModel.slots.slots.contains(where: { $0.tile != nil && !$0.isHint }) {
-            viewModel.clearGuess()
+        for slot in viewModel.slots.slots where slot.tile != nil && !slot.isHint {
+            viewModel.removeTile(atSlot: slot.id)
         }
         // A hint locks its slot, so the person fills only the open ones.
         let open = viewModel.slots.slots.filter { !$0.isGap && $0.tile == nil }

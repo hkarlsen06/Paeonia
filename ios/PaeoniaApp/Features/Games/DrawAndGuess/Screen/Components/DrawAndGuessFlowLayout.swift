@@ -5,7 +5,6 @@ import SwiftUI
 struct DrawAndGuessFlowLayout: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
-    var alignsLeading = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
@@ -18,7 +17,7 @@ struct DrawAndGuessFlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         var y = bounds.minY
         for row in rows(in: bounds.width, subviews: subviews) {
-            var x = alignsLeading ? bounds.minX : bounds.minX + (bounds.width - row.width) / 2
+            var x = bounds.minX + (bounds.width - row.width) / 2
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))

@@ -58,7 +58,6 @@ struct GuessMySpotSpotSheet: View {
 struct GuessMySpotThumbnail: View {
     let round: RemoteGuessMySpotRound
     let history: GuessMySpotHistoryViewModel
-    var size: CGFloat = 48
 
     @State private var image: UIImage?
 
@@ -71,7 +70,7 @@ struct GuessMySpotThumbnail: View {
                     .scaledToFill()
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: 48, height: 48)
         .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
         .accessibilityHidden(true)
         .task(id: round.id) { image = await history.photo(of: round) }
