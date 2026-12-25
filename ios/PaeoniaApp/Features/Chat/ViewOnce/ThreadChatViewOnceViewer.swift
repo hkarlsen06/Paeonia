@@ -29,6 +29,7 @@ struct ThreadChatViewOnceViewer: View {
     }
 
     @State private var content = Content.loading
+    @State private var loadAttempt = 0
     @State private var player = AVQueuePlayer()
     @State private var looper: AVPlayerLooper?
     /// The viewer's own copy of the video, so a cache cleanup while it plays can't stop it.
@@ -62,7 +63,8 @@ struct ThreadChatViewOnceViewer: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .accessibilityAction(.escape, close)
-        .task { await load() }
+        // Try again loads here too, so closing the viewer also stops a retry.
+        .task(id: loadAttempt) { await load() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
             noteScreenshot()
         }
@@ -112,7 +114,7 @@ struct ThreadChatViewOnceViewer: View {
             case let .failed(failure):
                 PaeoniaImageViewerLoadFailure(failure: failure, description: attachment.accessibilityText) {
                     content = .loading
-                    Task { await load() }
+                    loadAttempt += 1
                 }
             }
         }
