@@ -9,15 +9,9 @@ enum PaeoniaHapticPattern {
     private static var isEngineStarted = false
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Haptics")
 
-    /// Returns the player, so a pattern can stop early when its animation does.
+    /// Returns the playback, so a pattern can stop early when its animation does.
     @discardableResult
     static func play(
-        _ events: [CHHapticEvent], curves: [CHHapticParameterCurve] = []
-    ) -> (any CHHapticPatternPlayer)? {
-        playPlayback(events, curves: curves)?.player
-    }
-
-    private static func playPlayback(
         _ events: [CHHapticEvent], curves: [CHHapticParameterCurve] = []
     ) -> PaeoniaHapticPlayback? {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return nil }
@@ -87,7 +81,7 @@ enum PaeoniaHapticPattern {
                 )
             }
         }
-        return playPlayback(events, curves: curves)
+        return play(events, curves: curves)
     }
 
     private static func makeEngine() throws -> CHHapticEngine {

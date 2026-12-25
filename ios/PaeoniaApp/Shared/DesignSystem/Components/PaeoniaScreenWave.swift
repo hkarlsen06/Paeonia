@@ -52,7 +52,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
     static let soundRelease: TimeInterval = 0.5
 
     @State private var run: Run?
-    @State private var haptic: (any CHHapticPatternPlayer)?
+    @State private var haptic: PaeoniaHapticPlayback?
     /// The whole window, in global coordinates.
     @State private var frame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -142,7 +142,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
 
     private func finish(_ id: UUID, animated: Bool = true) {
         guard let run, run.id == id else { return }
-        try? haptic?.stop(atTime: CHHapticTimeImmediate)
+        haptic?.stop()
         haptic = nil
         GameSound.wave.stop()
         guard animated else {
@@ -167,7 +167,7 @@ struct PaeoniaScreenWaveHost: ViewModifier {
 /// strongest moment, so the pull stays near half its strength and stops just before it:
 /// a buzz right up to a tap masks the tap.
 private enum ScreenWaveHaptics {
-    static func play(for style: DistortionWaveStyle) -> (any CHHapticPatternPlayer)? {
+    static func play(for style: DistortionWaveStyle) -> PaeoniaHapticPlayback? {
         let launch = style.anticipation
         let pullEnd = launch - 0.06
         let swell = style.travel * 0.4
