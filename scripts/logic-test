@@ -276,6 +276,15 @@ def swift():
     return [*queue, toolchain]
 
 
+def drop_abandoned_packages():
+    """Deletes the packages of worktrees that are gone. Each takes about 250 MB."""
+    PACKAGE.mkdir(parents=True, exist_ok=True)
+    (PACKAGE / "worktree").write_text(str(ROOT))
+    for owner in PACKAGE.parent.glob("*/worktree"):
+        if not Path(owner.read_text()).exists():
+            shutil.rmtree(owner.parent, ignore_errors=True)
+
+
 def write_package(files):
     app = {path for path in files if not path.is_relative_to(IOS / TESTS)}
     if any("LocalizedStringResource" in path.read_text(encoding="utf-8") for path in app):
@@ -293,6 +302,7 @@ def write_package(files):
 
 
 def run(sources, files, names):
+    drop_abandoned_packages()
     common = ["--package-path", str(PACKAGE), "--jobs", "4", "-Xswiftc", f"-I{PAIRING}/include", "-Xlinker", f"-L{PAIRING}/macosx"]
     for _ in range(ROUNDS):
         write_package(files)
