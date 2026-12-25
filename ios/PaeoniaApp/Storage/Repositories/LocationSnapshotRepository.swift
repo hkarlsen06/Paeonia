@@ -66,55 +66,6 @@ extension LocationVisibilitySnapshotPersisting {
             isPendingConfirmation: true
         )
     }
-
-    func setViewerSharingEnabled(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        isEnabled: Bool,
-        updatedAt: Date,
-        isPendingConfirmation: Bool
-    ) async throws {
-        try await setViewerSharing(
-            ownerUserID: ownerUserID,
-            coupleID: coupleID,
-            choice: ViewerSharingChoice(isEnabled: isEnabled),
-            updatedAt: updatedAt,
-            isPendingConfirmation: isPendingConfirmation
-        )
-    }
-
-    /// A confirmation where the server kept the choice as it was sent.
-    func confirmViewerSharing(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        choice: ViewerSharingChoice,
-        updatedAt: Date,
-        otherChoicesPending: Bool
-    ) async throws {
-        try await confirmViewerSharing(
-            ownerUserID: ownerUserID,
-            coupleID: coupleID,
-            confirmation: ViewerSharingConfirmation(choice),
-            updatedAt: updatedAt,
-            otherChoicesPending: otherChoicesPending
-        )
-    }
-
-    func confirmViewerSharing(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        isEnabled: Bool,
-        updatedAt: Date,
-        otherChoicesPending: Bool
-    ) async throws {
-        try await confirmViewerSharing(
-            ownerUserID: ownerUserID,
-            coupleID: coupleID,
-            choice: ViewerSharingChoice(isEnabled: isEnabled),
-            updatedAt: updatedAt,
-            otherChoicesPending: otherChoicesPending
-        )
-    }
 }
 
 // ponytail: kept in memory and keyed by owner and couple. A relaunch loses it,

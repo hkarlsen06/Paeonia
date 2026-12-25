@@ -153,7 +153,7 @@ struct LocationSharingChoiceRaceTests {
         try await viewModelSide.confirmViewerSharing(
             ownerUserID: owner,
             coupleID: couple,
-            isEnabled: false,
+            confirmation: ViewerSharingConfirmation(ViewerSharingChoice(isEnabled: false)),
             updatedAt: Date(),
             otherChoicesPending: false
         )
@@ -166,10 +166,10 @@ struct LocationSharingChoiceRaceTests {
         try await store.save(serverSnapshot(viewerSharing: true))
         try await optOut(in: store)
 
-        try await store.setViewerSharingEnabled(
+        try await store.setViewerSharing(
             ownerUserID: liveOwnerID,
             coupleID: liveCoupleID,
-            isEnabled: true,
+            choice: ViewerSharingChoice(isEnabled: true),
             updatedAt: Date(),
             isPendingConfirmation: false
         )

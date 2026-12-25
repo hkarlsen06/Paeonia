@@ -51,8 +51,8 @@ struct LocationSharingFlowTests {
         let visibility = InMemoryLocationVisibilityRepository()
         let pending = InMemoryPendingSyncOperationRepository()
         let capture = ControlledLocationCapture(authorizationState: .denied)
-        try await visibility.setViewerSharingEnabled(
-            ownerUserID: ownerUserID, coupleID: coupleID, isEnabled: true, updatedAt: .now, isPendingConfirmation: false
+        try await visibility.setViewerSharing(
+            ownerUserID: ownerUserID, coupleID: coupleID, choice: true, updatedAt: .now, isPendingConfirmation: false
         )
         let model = makeViewModel(visibilityStore: visibility, pendingStore: pending, capture: capture)
         await model.configure(identity: identity)
@@ -75,7 +75,8 @@ struct LocationSharingFlowTests {
         ).first)
 
         try await cache.confirmViewerSharing(
-            ownerUserID: ownerUserID, coupleID: coupleID, choice: false, updatedAt: .now, otherChoicesPending: false
+            ownerUserID: ownerUserID, coupleID: coupleID, confirmation: ViewerSharingConfirmation(false),
+            updatedAt: .now, otherChoicesPending: false
         )
         try await pending.markSucceeded(clientOperationID: removal.operation.id, at: .now)
         await reopened.reload()

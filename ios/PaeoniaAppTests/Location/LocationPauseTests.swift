@@ -122,7 +122,9 @@ struct LocationPauseSharingChoiceTests {
         try await store.confirmViewerSharing(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
-            choice: ViewerSharingChoice(isEnabled: true, pausedUntil: end.addingTimeInterval(0.4)),
+            confirmation: ViewerSharingConfirmation(
+                ViewerSharingChoice(isEnabled: true, pausedUntil: end.addingTimeInterval(0.4))
+            ),
             updatedAt: now,
             otherChoicesPending: false
         )
