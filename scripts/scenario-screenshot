@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Screenshots one developer scenario of this worktree's Debug build on a shared
+# Screenshots developer scenarios of this worktree's Debug build on a shared
 # simulator, to check how a change looks. scripts/scenario-record records it
 # instead, to check how a change moves.
 #
-#   scripts/scenario-screenshot <scenario-id> [--out <file.png>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--call-place here|away] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
+#   scripts/scenario-screenshot <scenario-id>... [--out <file.png or folder>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--call-place here|away] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
 #   scripts/scenario-record <scenario-id> [--out <dir>] [--wait <seconds>] [--seconds <seconds>] [--then '<command>'] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--call-place here|away] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]
 #
 # It builds the App scheme through the machine-wide build queue, into the
@@ -11,11 +11,17 @@
 # scripts/xcode-test-agent.sh use for this worktree, so a build by one of the
 # three serves the others. It then takes a simulator with scripts/lock,
 # installs the app, launches the scenario with its debug controls hidden, waits
-# --wait seconds after the scenario opens (default 8, for map tiles and
-# fade-ins) and then until two screenshots a second apart match, saves the
+# until the screen has held still for two seconds, 8 s at most, saves the
 # screenshot, uninstalls the app and releases the simulator. It prints the PNG's
-# path last. --no-build reuses the last build, from this script or from either
-# wrapper, and stops when this worktree's sources under ios/ have changed since.
+# path last. --wait waits that many seconds after the scenario opens instead,
+# for a screen that holds still and then changes.
+# Name every scenario you need in one run: they share one build, one lock and
+# one install, so each one after the first takes a few seconds instead of 30.
+# --out is then a folder, which gets <scenario-id>.png for each. One that
+# fails to open does not stop the rest, and the run exits 1.
+# When this worktree's sources under ios/ have not changed since its last build,
+# from this script or from either wrapper, it uses that build and skips the
+# queue. --no-build never builds, and stops when they have changed.
 # --language runs the app in another language, such as nb, without changing
 # the shared simulator's settings. --partner-name gives the partner in the Games
 # scenarios another name than Robin, such as a longer one. --call-hud starts a call
@@ -71,35 +77,45 @@ usage() {
   if [[ $record == 1 ]]; then
     echo "usage: scripts/scenario-record <scenario-id> [--out <dir>] [--wait <seconds>] [--seconds <seconds>] [--then '<command>'] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--call-place here|away] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
   else
-    echo "usage: scripts/scenario-screenshot <scenario-id> [--out <file.png>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--call-place here|away] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
+    echo "usage: scripts/scenario-screenshot <scenario-id>... [--out <file.png or folder>] [--wait <seconds>] [--language <code>] [--partner-name <name>] [--call-hud shown|hidden] [--call-place here|away] [--ipad [--landscape] | --duo [--fold <pose>]] [--no-build]" >&2
   fi
   exit 64
 }
 
 [[ $# -ge 1 && $1 != -* ]] || usage
-scenario=$1
-shift
+scenarios=()
+while [[ $# -gt 0 && $1 != -* ]]; do
+  scenarios+=("$1")
+  shift
+done
+scenario=${scenarios[0]}
+[[ $record == 0 || ${#scenarios[@]} == 1 ]] || usage
 root=$(git rev-parse --show-toplevel)
 # The app opens the scenario list for an id it doesn't know, so a typo would
 # otherwise build, launch and screenshot the list without an error.
 scenarios_dir=$root/ios/PaeoniaApp/App/DeveloperScenarios
-if [[ $scenario != menu ]] && ! grep -rqF "\"$scenario\"" "$scenarios_dir"; then
-  echo "Unknown scenario id: $scenario" >&2
-  kebab=$(printf '%s' "$scenario" | sed -E 's/([a-z0-9])([A-Z])/\1-\2/g' | tr '[:upper:]' '[:lower:]')
-  if grep -rqF "\"$kebab\"" "$scenarios_dir"; then
-    echo "Did you mean: $kebab" >&2
-  else
-    echo "Scenario ids are the first string of each scenario in ios/PaeoniaApp/App/DeveloperScenarios/." >&2
-    echo "An id built at run time is not found: write each id out as a string." >&2
+for scenario in "${scenarios[@]}"; do
+  if [[ $scenario != menu ]] && ! grep -rqF "\"$scenario\"" "$scenarios_dir"; then
+    echo "Unknown scenario id: $scenario" >&2
+    kebab=$(printf '%s' "$scenario" | sed -E 's/([a-z0-9])([A-Z])/\1-\2/g' | tr '[:upper:]' '[:lower:]')
+    if grep -rqF "\"$kebab\"" "$scenarios_dir"; then
+      echo "Did you mean: $kebab" >&2
+    else
+      echo "Scenario ids are the first string of each scenario in ios/PaeoniaApp/App/DeveloperScenarios/." >&2
+      echo "An id built at run time is not found: write each id out as a string." >&2
+    fi
+    exit 64
   fi
-  exit 64
-fi
+done
+scenario=${scenarios[0]}
 worktree_key=$(printf '%s' "$root" | shasum | cut -c1-10)
 scratch=/tmp/paeonia-scenario-$worktree_key
 shots=$HOME/agent-shots/paeonia/$(date +%F)-$(basename "$root" | tr ' ' '-')
 out=$scenario.png
+[[ ${#scenarios[@]} == 1 ]] || out=$shots
 [[ $record == 0 ]] || out=$scenario-motion
-wait_seconds=8
+wait_seconds=""
+longest_wait=8
 record_seconds=""
 then_command=""
 build=1
@@ -208,12 +224,19 @@ fi
 bundle_id=no.paeonia.app
 destination='generic/platform=iOS Simulator'
 xcode_args=(-project "$root/ios/Paeonia.xcodeproj" -scheme App -configuration Debug -destination "$destination")
-if [[ $record == 1 ]]; then
+if [[ $record == 1 || ${#scenarios[@]} -gt 1 ]]; then
   mkdir -p "$scratch" "$out"
 else
   mkdir -p "$scratch" "$(dirname "$out")"
 fi
 
+products=$(xa_derived_data ios/Paeonia.xcodeproj)
+[[ -z $products ]] || products+=/Build/Products/Debug-iphonesimulator
+note=$(xa_build_note Debug "$destination")
+if [[ $build == 1 && -n $products ]] && xa_unchanged_since "$note" "$products/PaeoniaApp.app" && [[ $(cat "$note") == "$(xa_sources)" ]]; then
+  build=0
+  echo "[scenario-screenshot] no source under ios/ changed since the last build, so using it" >&2
+fi
 if [[ $build == 1 ]]; then
   log=$scratch/build.log
   "$root/scripts/generate-ios-build-number.sh" --if-missing >/dev/null
@@ -233,10 +256,13 @@ if [[ $build == 1 ]]; then
     exit 1
   fi
 fi
-app=$("${XA_XCODEBUILD[@]}" "${xcode_args[@]}" -showBuildSettings 2>/dev/null |
-  awk -F' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)/PaeoniaApp.app
+# A first build has just made the folder.
+[[ -n $products ]] || products=$(xa_derived_data ios/Paeonia.xcodeproj)
+[[ -z $products || $products == */Debug-iphonesimulator ]] || products+=/Build/Products/Debug-iphonesimulator
+[[ -n $products ]] || products=$("${XA_XCODEBUILD[@]}" "${xcode_args[@]}" -showBuildSettings 2>/dev/null |
+  awk -F' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)
+app=$products/PaeoniaApp.app
 [[ -d $app ]] || { echo "No build at $app. Run without --no-build." >&2; exit 1; }
-note=$(xa_build_note Debug "$destination")
 if [[ $build == 0 ]] && [[ ! -f $note || $(cat "$note") != "$(xa_sources)" ]]; then
   echo "This worktree's last finished build is older than its sources under ios/, or its last build failed, so --no-build would show an older app. Run without --no-build." >&2
   exit 1
@@ -252,7 +278,7 @@ fi
 
 # A tool that taps is an accessibility client, and the app shows extra controls
 # to one, so a recording asks for the screen people without one see.
-launch_args=(-paeonia-scenario "$scenario" -paeonia-scenario-hide-controls YES)
+launch_args=(-paeonia-scenario-hide-controls YES)
 [[ $record == 0 ]] || launch_args+=(-paeonia-scenario-assistive-technology none)
 # Home's map credit fades five seconds after launch, so a screenshot starts with it gone.
 # A recording shows it.
@@ -266,8 +292,9 @@ done < <(sed -nE 's/^ *case [A-Za-z]+ = "([a-z_]+)"$/\1/p' ios/PaeoniaApp/Featur
 learned_swipe="<$(printf '%s' '{"peekCount":0,"hasSwiped":true,"buttonOpensAfterPeeks":0,"tipIsDue":false,"tipShown":false,"lessonShown":true}' | xxd -p | tr -d '\n')>"
 launch_args+=(-paeonia.games.chatSwipeLessons.v1 "$learned_swipe" -paeonia.chats.justUsSwipeLessons.v1 "$learned_swipe")
 launch() {
+  shown_token=$$-$RANDOM
   xcrun simctl launch --terminate-running-process "$sim" "$bundle_id" \
-    "${launch_args[@]}" ${language_args[@]+"${language_args[@]}"} ${partner_args[@]+"${partner_args[@]}"} ${hud_args[@]+"${hud_args[@]}"} ${place_args[@]+"${place_args[@]}"} >/dev/null
+    -paeonia-scenario "$scenario" -paeonia-scenario-shown "$shown_token" "${launch_args[@]}" ${language_args[@]+"${language_args[@]}"} ${partner_args[@]+"${partner_args[@]}"} ${hud_args[@]+"${hud_args[@]}"} ${place_args[@]+"${place_args[@]}"} >/dev/null
 }
 
 # Bash runs a trap only once the foreground command ends, but it interrupts
@@ -280,31 +307,49 @@ pause() {
 # A busy Mac, or a simulator that just booted, can take longer than --wait to
 # open the app, and a screenshot would then catch the launch screen or a screen
 # the scenario covers a moment later. So the app writes the token it was
-# launched with once the scenario is up, and --wait counts from then. The
-# scenario has loaded once two screenshots a second apart match, and one that
-# never stops moving gets 5 s.
-shown_token=$$-$RANDOM
-launch_args+=(-paeonia-scenario-shown "$shown_token")
+# launched with once the scenario is up, and every wait counts from then.
+shown_token=""
 wait_for_shown() {
   local current=$scratch/current-screen.png polls=0
   until [[ $(cat "$shown_file" 2>/dev/null) == "$shown_token" ]]; do
     if (( polls == 600 )); then
       xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1 || true
       echo "The app did not open $scenario on $sim within 2 minutes. It may have crashed. The screen: $current" >&2
-      exit 1
+      return 1
     fi
     pause 0.2
     polls=$((polls + 1))
   done
 }
 
+capture() {
+  xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$1" >/dev/null 2>&1
+}
+
+# Leaves the settled screen in $scratch/current-screen.png. With --wait, the scenario has loaded once two
+# screenshots a second apart match, and one that never stops moving gets 5 s more. Without it, the scenario
+# has loaded once the screen has not changed for two seconds.
 wait_for_scenario() {
-  local current=$scratch/current-screen.png previous=$scratch/previous-screen.png
-  rm -f "$previous"
-  wait_for_shown
+  local current=$scratch/current-screen.png previous=$scratch/previous-screen.png started still
+  rm -f "$current" "$previous"
+  wait_for_shown || return 1
+  if [[ -z $wait_seconds ]]; then
+    started=$SECONDS
+    still=$SECONDS
+    while :; do
+      capture "$current"
+      if ! cmp -s "$previous" "$current"; then
+        still=$SECONDS
+        cp "$current" "$previous"
+      fi
+      # SECONDS counts whole seconds, so 3 of them are at least two seconds.
+      (( SECONDS - still < 3 && SECONDS - started < longest_wait )) || return 0
+      pause 0.4
+    done
+  fi
   pause "$wait_seconds"
-  for polls in 1 2 3 4 5; do
-    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$current" >/dev/null 2>&1
+  for _ in 1 2 3 4 5; do
+    capture "$current"
     cmp -s "$previous" "$current" && return
     cp "$current" "$previous"
     pause 1
@@ -359,25 +404,36 @@ echo "$installing" >&2
 xcrun simctl install "$sim" "$app"
 shown_file=$(xcrun simctl get_app_container "$sim" "$bundle_id" data)/tmp/paeonia-scenario-shown
 rm -f "$shown_file"
-if [[ $record == 0 ]]; then
-  launch
-  wait_for_scenario
-  if [[ -f $out && -x $HOME/.local/bin/agent-contact-sheet ]]; then
-    new_shot=$scratch/new-shot.png
-    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$new_shot" >/dev/null 2>&1
-    diff_out=$("$HOME/.local/bin/agent-contact-sheet" --diff "$out" "$new_shot" 2>/dev/null || true)
+# Saves the settled screen as $1, unless a file there already shows the same.
+save_shot() {
+  local target=$1 new_shot=$scratch/current-screen.png diff_out
+  if [[ -f $target && -x $HOME/.local/bin/agent-contact-sheet ]]; then
+    diff_out=$("$HOME/.local/bin/agent-contact-sheet" --diff "$target" "$new_shot" 2>/dev/null || true)
     if [[ $diff_out == UNCHANGED* ]]; then
-      rm -f "$new_shot"
-      echo "[scenario-screenshot] UNCHANGED (0.00% pixels differ from existing $out; skip re-Read)" >&2
-    else
-      mv "$new_shot" "$out"
-      [[ -z $diff_out ]] || echo "[scenario-screenshot] $diff_out" >&2
+      echo "[scenario-screenshot] UNCHANGED (0.00% pixels differ from existing $target; skip re-Read)" >&2
+      echo "$target"
+      return
     fi
-  else
-    xcrun simctl io "$sim" screenshot ${display_args[@]+"${display_args[@]}"} "$out" >/dev/null 2>&1
+    [[ -z $diff_out ]] || echo "[scenario-screenshot] $diff_out" >&2
   fi
-  echo "$out"
-  exit 0
+  cp "$new_shot" "$target"
+  echo "$target"
+}
+
+if [[ $record == 0 ]]; then
+  failed=0
+  for scenario in "${scenarios[@]}"; do
+    target=$out
+    [[ ${#scenarios[@]} == 1 ]] || target=$out/$scenario.png
+    if launch && wait_for_scenario; then
+      save_shot "$target"
+    else
+      failed=1
+      [[ ${#scenarios[@]} == 1 ]] || echo "[scenario-screenshot] no screenshot of $scenario" >&2
+    fi
+    rm -f "$shown_file"
+  done
+  exit "$failed"
 fi
 
 now() {
@@ -412,7 +468,7 @@ action_args=()
 then_status=0
 if [ -n "$then_command" ]; then
   launch
-  wait_for_scenario
+  wait_for_scenario || exit 1
   start_recorder
   action_start=$(since "$(now)" "$recording_started")
   SCENARIO_SIMULATOR=$sim bash -c "$then_command" || then_status=$?
@@ -421,7 +477,7 @@ if [ -n "$then_command" ]; then
 else
   start_recorder
   launch
-  wait_for_shown
+  wait_for_shown || exit 1
   action_args=(--opened "$(since "$(now)" "$recording_started")")
   pause "${record_seconds:-20}"
 fi

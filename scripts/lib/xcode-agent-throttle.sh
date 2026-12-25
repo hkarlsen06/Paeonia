@@ -162,11 +162,33 @@ xa_build_starts() {
   XA_NOTE="$(xa_build_note "$1" "$2")"
   XA_NOTED_SOURCES="$(xa_sources)"
   mkdir -p "$(dirname "$XA_NOTE")"
-  rm -f "$XA_NOTE"
+  rm -f "$XA_NOTE" "$XA_NOTE-tests"
 }
 
 xa_build_ends() {
   [ "$1" -ne 0 ] || printf '%s\n' "$XA_NOTED_SOURCES" >"$XA_NOTE"
+}
+
+# xa_derived_data <project> prints the DerivedData folder of this worktree's
+# project, or nothing when it has none or several. Asking xcodebuild instead
+# loads the whole project, which takes 5 to 20 seconds.
+xa_derived_data() {
+  local record project found=""
+  project="$(cd "$XA_ROOT/$(dirname "$1")" && pwd -P)/$(basename "$1")"
+  for record in "$HOME"/Library/Developer/Xcode/DerivedData/*/info.plist; do
+    [ -f "$record" ] || continue
+    [ "$(plutil -extract WorkspacePath raw -o - "$record" 2>/dev/null || true)" = "$project" ] || continue
+    [ -z "$found" ] || return 0
+    found="$(dirname "$record")"
+  done
+  [ -z "$found" ] || printf '%s\n' "$found"
+}
+
+# xa_unchanged_since <note> <app> succeeds when the app is the one the noted
+# build made. A build outside the wrappers, such as one in the Xcode app,
+# leaves files newer than the note.
+xa_unchanged_since() {
+  [ -f "$1" ] && [ -d "$2" ] && [ -z "$(find "$2" -maxdepth 1 -newer "$1" -print -quit)" ]
 }
 
 # ios-agent keeps one line here for the xcodebuild it is running for us:
