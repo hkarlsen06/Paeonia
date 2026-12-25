@@ -138,7 +138,7 @@ actor FileMailCache: MailCaching {
         syncCacheVersion()
         if let draft {
             // The file still holds the draft before this one, which may name another photo.
-            guard write(draft, to: draftURL(ownerUserID), ownerUserID: ownerUserID) else { return true }
+            guard write(draft, to: draftURL(ownerUserID), ownerUserID: ownerUserID) else { return false }
         } else {
             try? FileManager.default.removeItem(at: draftURL(ownerUserID))
         }
