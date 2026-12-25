@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// This person's Mail as the server last sent it, and the letter they are writing, for one
 /// signed-in person. Only what `letters:get_letters` returned is stored, so a sealed letter,
@@ -45,7 +44,7 @@ actor FileMailCache: MailCaching {
     /// Bump when a stored type gains a required field. A file with another version reads as empty.
     private static let schemaVersion = 5
     private static let draftPhotoSuffix = ".draft-photo"
-    private static let mutationVersion = Mutex<UInt64>(0)
+    private static let writes = CacheWrites()
 
     private let directoryURL: URL
     private let encoder = JSONEncoder()
@@ -55,7 +54,7 @@ actor FileMailCache: MailCaching {
     /// Known `.draft-photo` filenames per user, loaded lazily so text-only draft saves
     /// skip `contentsOfDirectory` completely when no orphaned photo files exist.
     private var knownDraftPhotoFiles: [UUID: Set<String>] = [:]
-    private var cacheVersion: UInt64 = FileMailCache.mutationVersion.withLock { $0 }
+    private var version = CacheVersion(FileMailCache.writes)
     private(set) var purgeGeneration = 0
     private(set) var draftGeneration = 0
 
@@ -64,29 +63,17 @@ actor FileMailCache: MailCaching {
     }
 
     private func syncCacheVersion() {
-        let current = Self.mutationVersion.withLock { $0 }
-        if cacheVersion != current {
-            cachedSnapshots.removeAll()
-            cachedTrackedPhotos.removeAll()
-            knownDraftPhotoFiles.removeAll()
-            cacheVersion = current
-        }
+        if version.missedWrites() { dropCache() }
     }
 
     private func finishMutation(keepOwnCache: () -> Void) {
-        let expected = cacheVersion &+ 1
-        let next = Self.mutationVersion.withLock { version -> UInt64 in
-            version &+= 1
-            return version
-        }
-        if next == expected {
-            keepOwnCache()
-        } else {
-            cachedSnapshots.removeAll()
-            cachedTrackedPhotos.removeAll()
-            knownDraftPhotoFiles.removeAll()
-        }
-        cacheVersion = next
+        if version.addWrite() { dropCache() } else { keepOwnCache() }
+    }
+
+    private func dropCache() {
+        cachedSnapshots.removeAll()
+        cachedTrackedPhotos.removeAll()
+        knownDraftPhotoFiles.removeAll()
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {

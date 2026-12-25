@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 nonisolated struct RecapCacheEntry: Codable, Equatable, Sendable {
     var coupleID: UUID?
@@ -17,12 +16,12 @@ nonisolated final class FileRecapCache: @unchecked Sendable, RecapCaching {
     static let shared = FileRecapCache()
 
     private static let schemaVersion = 1
-    private static let mutationVersion = Mutex<UInt64>(0)
+    private static let writes = CacheWrites()
     private let directoryURL: URL
     private let lock = NSLock()
     private var purges = 0
     private var cachedEntries: [UUID: RecapCacheEntry?] = [:]
-    private var cacheVersion: UInt64 = FileRecapCache.mutationVersion.withLock { $0 }
+    private var version = CacheVersion(FileRecapCache.writes)
 
     init(directoryURL: URL = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -31,25 +30,11 @@ nonisolated final class FileRecapCache: @unchecked Sendable, RecapCaching {
     }
 
     private func syncCacheVersionLocked() {
-        let current = Self.mutationVersion.withLock { $0 }
-        if cacheVersion != current {
-            cachedEntries.removeAll()
-            cacheVersion = current
-        }
+        if version.missedWrites() { cachedEntries.removeAll() }
     }
 
     private func finishMutationLocked(keepOwnCache: () -> Void) {
-        let expected = cacheVersion &+ 1
-        let next = Self.mutationVersion.withLock { version -> UInt64 in
-            version &+= 1
-            return version
-        }
-        if next == expected {
-            keepOwnCache()
-        } else {
-            cachedEntries.removeAll()
-        }
-        cacheVersion = next
+        if version.addWrite() { cachedEntries.removeAll() } else { keepOwnCache() }
     }
 
     func load(ownerUserID: UUID, coupleID: UUID?) -> RecapCacheEntry? {

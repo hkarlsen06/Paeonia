@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// The couple's visits and list as the server last sent them, for one signed-in person, so
 /// the Us tab card and the visit screen show them offline and right after launch. It also
@@ -79,38 +78,24 @@ actor FileVisitsCache: VisitsCaching {
 
     /// Bump when a stored type gains a required field. A file with another version reads as empty.
     private static let schemaVersion = 3
-    private static let mutationVersion = Mutex<UInt64>(0)
+    private static let writes = CacheWrites()
 
     private let directoryURL: URL
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var cachedStates: [UUID: VisitsLocalState] = [:]
-    private var cacheVersion: UInt64 = FileVisitsCache.mutationVersion.withLock { $0 }
+    private var version = CacheVersion(FileVisitsCache.writes)
 
     init(directoryURL: URL = FileVisitsCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
     }
 
     private func syncCacheVersion() {
-        let current = Self.mutationVersion.withLock { $0 }
-        if cacheVersion != current {
-            cachedStates.removeAll()
-            cacheVersion = current
-        }
+        if version.missedWrites() { cachedStates.removeAll() }
     }
 
     private func finishMutation(keepOwnCache: () -> Void) {
-        let expected = cacheVersion &+ 1
-        let next = Self.mutationVersion.withLock { version -> UInt64 in
-            version &+= 1
-            return version
-        }
-        if next == expected {
-            keepOwnCache()
-        } else {
-            cachedStates.removeAll()
-        }
-        cacheVersion = next
+        if version.addWrite() { cachedStates.removeAll() } else { keepOwnCache() }
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {

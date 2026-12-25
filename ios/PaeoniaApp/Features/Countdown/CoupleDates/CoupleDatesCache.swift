@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// The couple's countdowns and birthdays as the server last sent them, for one
 /// signed-in person, so the timeline shows them offline and right after launch.
@@ -19,38 +18,24 @@ actor FileCoupleDatesCache: CoupleDatesCaching {
     /// Bump when a stored type gains a required field. A file with another
     /// version reads as empty.
     private static let schemaVersion = 2
-    private static let mutationVersion = Mutex<UInt64>(0)
+    private static let writes = CacheWrites()
 
     private let directoryURL: URL
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var cachedDates: [UUID: CoupleDates] = [:]
-    private var cacheVersion: UInt64 = FileCoupleDatesCache.mutationVersion.withLock { $0 }
+    private var version = CacheVersion(FileCoupleDatesCache.writes)
 
     init(directoryURL: URL = FileCoupleDatesCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
     }
 
     private func syncCacheVersion() {
-        let current = Self.mutationVersion.withLock { $0 }
-        if cacheVersion != current {
-            cachedDates.removeAll()
-            cacheVersion = current
-        }
+        if version.missedWrites() { cachedDates.removeAll() }
     }
 
     private func finishMutation(keepOwnCache: () -> Void) {
-        let expected = cacheVersion &+ 1
-        let next = Self.mutationVersion.withLock { version -> UInt64 in
-            version &+= 1
-            return version
-        }
-        if next == expected {
-            keepOwnCache()
-        } else {
-            cachedDates.removeAll()
-        }
-        cacheVersion = next
+        if version.addWrite() { cachedDates.removeAll() } else { keepOwnCache() }
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {

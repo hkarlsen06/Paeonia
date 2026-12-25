@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// This person's favorites as the server last sent them, so stars are right offline and
 /// right after launch. The live feed writes the whole list. A favorite the server just
@@ -23,38 +22,24 @@ actor FileFavoritesCache: FavoritesCaching {
     /// Bump when a stored type gains a required field. A file with another
     /// version reads as empty.
     private static let schemaVersion = 1
-    private static let mutationVersion = Mutex<UInt64>(0)
+    private static let writes = CacheWrites()
 
     private let directoryURL: URL
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var cachedEnvelopes: [UUID: Envelope] = [:]
-    private var cacheVersion: UInt64 = FileFavoritesCache.mutationVersion.withLock { $0 }
+    private var version = CacheVersion(FileFavoritesCache.writes)
 
     init(directoryURL: URL = FileFavoritesCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
     }
 
     private func syncCacheVersion() {
-        let current = Self.mutationVersion.withLock { $0 }
-        if cacheVersion != current {
-            cachedEnvelopes.removeAll()
-            cacheVersion = current
-        }
+        if version.missedWrites() { cachedEnvelopes.removeAll() }
     }
 
     private func finishMutation(keepOwnCache: () -> Void) {
-        let expected = cacheVersion &+ 1
-        let next = Self.mutationVersion.withLock { version -> UInt64 in
-            version &+= 1
-            return version
-        }
-        if next == expected {
-            keepOwnCache()
-        } else {
-            cachedEnvelopes.removeAll()
-        }
-        cacheVersion = next
+        if version.addWrite() { cachedEnvelopes.removeAll() } else { keepOwnCache() }
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {

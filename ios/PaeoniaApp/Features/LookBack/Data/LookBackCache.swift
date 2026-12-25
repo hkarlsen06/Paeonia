@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// What the last successful look-back read returned, so Home can show the card on the first
 /// frame of a cold launch instead of waiting for the network.
@@ -28,37 +27,23 @@ nonisolated final class FileLookBackCache: @unchecked Sendable, LookBackCaching 
     static let shared = FileLookBackCache()
 
     private static let schemaVersion = 1
-    private static let mutationVersion = Mutex<UInt64>(0)
+    private static let writes = CacheWrites()
     private let directoryURL: URL
     private let lock = NSLock()
     private var purges = 0
     private var cachedEntries: [UUID: LookBackCacheEntry?] = [:]
-    private var cacheVersion: UInt64 = FileLookBackCache.mutationVersion.withLock { $0 }
+    private var version = CacheVersion(FileLookBackCache.writes)
 
     nonisolated init(directoryURL: URL = FileLookBackCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
     }
 
     private nonisolated func syncCacheVersionLocked() {
-        let current = Self.mutationVersion.withLock { $0 }
-        if cacheVersion != current {
-            cachedEntries.removeAll()
-            cacheVersion = current
-        }
+        if version.missedWrites() { cachedEntries.removeAll() }
     }
 
     private nonisolated func finishMutationLocked(keepOwnCache: () -> Void) {
-        let expected = cacheVersion &+ 1
-        let next = Self.mutationVersion.withLock { version -> UInt64 in
-            version &+= 1
-            return version
-        }
-        if next == expected {
-            keepOwnCache()
-        } else {
-            cachedEntries.removeAll()
-        }
-        cacheVersion = next
+        if version.addWrite() { cachedEntries.removeAll() } else { keepOwnCache() }
     }
 
     nonisolated static func defaultDirectoryURL() -> URL {
