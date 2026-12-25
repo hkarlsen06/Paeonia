@@ -28,7 +28,7 @@
 <PageHead title={`${meta.title} - Paeonia`} description={meta.description} page={{ locale, path }} />
 
 <SiteShell {locale} {path}>
-  <main class="page-shell narrow">
+  <main class="page-shell">
     {#if label}<p class="label">{label}</p>{/if}
     <h1>{title}</h1>
     <p class="lede">{lede}</p>

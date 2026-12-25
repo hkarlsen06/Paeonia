@@ -12,7 +12,6 @@ export const marketingEn = {
     ogImageAlt: `Paeonia. ${tagline} ${subtitle}`,
   },
   hero: {
-    brandName: 'Paeonia',
     title: tagline,
     titleEmphasis: 'two.',
     subtitle,

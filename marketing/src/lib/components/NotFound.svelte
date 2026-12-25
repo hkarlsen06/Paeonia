@@ -1,4 +1,4 @@
-<main class="page-shell narrow">
+<main class="page-shell">
   <h1>Page not found / Siden finnes ikke</h1>
   <p>This page does not exist. / Denne siden finnes ikke.</p>
   <p>

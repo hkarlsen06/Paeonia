@@ -2,12 +2,8 @@
 
 @theme {
   /* Paeonia brand palette (plum-led, pink connection accents) */
-  --color-brand-gradient-start: hsl(334 83% 63%);
-  --color-brand-gradient-mid: hsl(333 80% 72%);
-  --color-brand-gradient-end: hsl(342 70% 64%);
   --color-brand-highlight: hsl(333 80% 72%);
   --color-brand-pink: #ef5094;
-  --color-surface-primary: hsl(325 50% 13%);
   --color-surface-secondary: hsl(327 42% 18%);
   --color-text-primary: hsl(326 60% 99%);
   --color-text-secondary: hsl(330 30% 92%);
@@ -15,7 +11,6 @@
   --color-text-inverse: hsl(323 58% 12%);
   --color-border-subtle: hsl(327 22% 30%);
   --color-background: hsl(323 56% 10%);
-  --color-background-secondary: hsl(324 56% 8%);
 }
 
 @layer base {
@@ -35,10 +30,6 @@
 }
 
 @layer base {
-  * {
-    border-color: var(--color-border-subtle);
-  }
-
   html {
     scroll-behavior: smooth;
   }
@@ -86,13 +77,9 @@
 /* Inner content pages (privacy, terms, support). */
 
 .page-shell {
-  width: min(calc(100% - 40px), 760px);
+  width: min(calc(100% - 40px), 680px);
   margin: clamp(32px, 6vw, 72px) auto clamp(64px, 10vw, 116px);
   color: var(--color-text-primary);
-}
-
-.page-shell.narrow {
-  max-width: 680px;
 }
 
 .page-shell h1 {
@@ -329,10 +316,6 @@
     radial-gradient(ellipse 39% 40% at 39% 43%, #ef50947a, transparent),
     radial-gradient(ellipse 38% 38% at 62% 57%, #aa7bf270, transparent);
   pointer-events: none;
-}
-
-.hero-art .phone-pair {
-  transition: none;
 }
 
 .phone-pair > div {
