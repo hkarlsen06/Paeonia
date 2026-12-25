@@ -105,7 +105,6 @@ async function countFunctions() {
   return {
     scheduled: () => total(counts.scheduled),
     mutations: () => total(counts.mutations),
-    report: () => ({ scheduled: Object.fromEntries(counts.scheduled), mutations: Object.fromEntries(counts.mutations) }),
   };
 }
 
@@ -153,7 +152,6 @@ test("a burst of pushes goes out over one connection per APNs host, in a few sch
   await queue(t, target, burst);
   await runDueNow(t);
 
-  console.log(JSON.stringify({ burst, sessions: apns.sessions.length, maxInFlight: apns.maxInFlight, ...counts.report() }));
   expect(await sentCount(t)).toBe(burst);
   expect(apns.requests).toBe(burst);
   expect(apns.sessions.sort()).toEqual(["https://api.push.apple.com", "https://api.sandbox.push.apple.com"]);

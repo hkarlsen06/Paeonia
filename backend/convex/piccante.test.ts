@@ -33,8 +33,8 @@ async function sealedHide(member: Member, gameId: string, gameNumber: number, si
   };
 }
 
-async function setup(pair?: Awaited<ReturnType<typeof encryptedPair>>) {
-  const p = pair ?? await encryptedPair();
+async function setup() {
+  const p = await encryptedPair();
   const { t, alice: a, bob: b, coupleId } = p;
   await a.as.mutation(api.games.set_game_settings, { p_play_style: "against", p_language: "en" });
   const initial = await a.as.mutation(api.piccante.ensure_piccante_game, {});

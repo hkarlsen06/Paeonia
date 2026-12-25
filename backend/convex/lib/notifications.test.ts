@@ -253,7 +253,6 @@ describe("enqueueNotificationForUser", () => {
     const [row] = await outbox(t);
     // The row holds no copy. The service extension shows "Your partner" until the app has the name.
     expect([row.title, row.body]).toEqual([undefined, undefined]);
-    expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "thread_message_sent", {}, "en"))).toBe("Your partner");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

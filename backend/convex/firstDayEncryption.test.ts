@@ -58,7 +58,6 @@ test("a first-day answer stays personal before a pair, never entering an answer 
   const widget = await alice.as.query(api.firstDay.get_first_day_draft, { p_drawing_only: true });
   expect(widget).toMatchObject({ question: null, started_on: null });
   expect(JSON.stringify(widget)).not.toContain("p1.");
-  expect(personal.split(".")[11]).toBe("-");
   expect(await bob.as.query(api.firstDay.get_first_day_draft, {})).toBeNull();
   const [drafts, answers, operations] = await t.run((ctx) => Promise.all([
     ctx.db.query("first_day_drafts").collect(), ctx.db.query("daily_question_answers").collect(),

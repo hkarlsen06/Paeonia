@@ -312,17 +312,16 @@ describe("the photo", () => {
   test("must be the sender's finalized upload for this round", async () => {
     const s = await startGame();
     const roundId = newUuid();
-    const usable = (promise: Promise<unknown>) => failure(promise);
 
     const otherRound = await uploadPhoto(s, s.a, newUuid());
-    expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: otherRound }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
+    expect(await failure(send(s, s.a, BERGEN, { roundId, assetId: otherRound }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
 
     const story = (await uploadAsset(s.t, s.a, { ...photo(s.couple.coupleId, "story", "story_photo"), parentId: roundId })).assetId;
-    expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: story }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
+    expect(await failure(send(s, s.a, BERGEN, { roundId, assetId: story }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
 
     const partners = await uploadPhoto(s, s.b, roundId);
-    expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: partners }))).toEqual({ code: "42501", message: "guess my spot photo is not available" });
-    expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: newUuid() }))).toEqual({ code: "42501", message: "guess my spot photo is not available" });
+    expect(await failure(send(s, s.a, BERGEN, { roundId, assetId: partners }))).toEqual({ code: "42501", message: "guess my spot photo is not available" });
+    expect(await failure(send(s, s.a, BERGEN, { roundId, assetId: newUuid() }))).toEqual({ code: "42501", message: "guess my spot photo is not available" });
 
     const pending = await s.a.as.mutation(api.media.create_pending_media_upload, await sealedReservation(s.a, s.couple.coupleId, {
       p_reserved_parent_kind: "guess_my_spot_round",
@@ -330,7 +329,7 @@ describe("the photo", () => {
       p_upload_purpose: "guess_my_spot_photo",
       p_media_type: "image",
     }));
-    expect(await usable(send(s, s.a, BERGEN, { roundId, assetId: pending[0].media_asset_id }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
+    expect(await failure(send(s, s.a, BERGEN, { roundId, assetId: pending[0].media_asset_id }))).toEqual({ code: "23514", message: "guess my spot photo is not usable" });
 
     const first = await send(s, s.a, BERGEN, { roundId });
     const used = (await view(s.a)).current_round!.photo_media_asset_id;

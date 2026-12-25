@@ -193,7 +193,7 @@ async function fillOtherCouple(t: TestConvex, marker: string) {
 describe("Download my data", () => {
   test("holds the person's own data and the shared things, and nothing of the partner's or another couple's", async () => {
     const pair = await encryptedPair();
-    const { t, alice, bob, coupleId } = pair;
+    const { t, alice, coupleId } = pair;
     const other = await fillOtherCouple(t, "ZZZ");
     const mine = await fillCouple(pair, "AAA");
     // A field added to an existing table needs no change to the export.
@@ -255,7 +255,6 @@ describe("Download my data", () => {
     for (const marker of ["ZZZ", other.coupleId, other.pairId, other.first.userId, other.second.userId, other.memoryId]) {
       expect(text, `leaked ${marker}`).not.toContain(marker);
     }
-    expect(bob.userId).not.toBe(alice.userId);
 
     // The README and the manifest explain it.
     expect(textOf(zip, "README.md")).toContain("Datatilsynet");

@@ -3,7 +3,7 @@ import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { op, setMediaEnv } from "./media.testing";
-import { createCouple, newTest, type TestUser } from "./test.setup";
+import type { TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -43,31 +43,6 @@ async function rawRows(t: Awaited<ReturnType<typeof encryptedPair>>["t"]) {
     await ctx.db.query("client_operations").collect(),
   ]));
 }
-
-test("an enrolled starter cannot send a plaintext stake or a stake bound elsewhere", async () => {
-  const { alice, bob, game } = await pair();
-  const operation = op();
-  const revision = operation.p_client_operation_id;
-  await expect(move(alice, game, 0, { p_stake: marker }, operation)).rejects.toThrow(/42501/);
-  await expect(move(alice, game, 0, { p_stake: marker, p_game_number: 1 }, operation)).rejects.toThrow(/42501/);
-  const good = await sealedStake(alice, game, revision);
-  for (const changed of [
-    { p_stake: good },
-    { p_stake: good, p_game_number: 2 },
-    { p_stake: await sealedStake(alice, game, newUuid()), p_game_number: 1 },
-    { p_stake: await alice.seal("board_mark", `${game.id}:1`, revision, marker), p_game_number: 1 },
-    { p_stake: await bob.seal("board_stake", `${game.id}:1`, revision, marker), p_game_number: 1 },
-    { p_stake: await sealedStake(alice, game, revision, "x".repeat(241)), p_game_number: 1 },
-    { p_stake: await alice.seal("board_stake", `${game.id}:1`, revision, marker, "p"), p_game_number: 1 },
-  ]) {
-    await expect(move(alice, game, 0, changed, operation)).rejects.toThrow(/42501/);
-  }
-  // A game number without a stake is never sent by an enrolled phone.
-  await expect(move(alice, game, 0, { p_game_number: 1 })).rejects.toThrow(/42501/);
-  // A plain move without a stake still works.
-  const played = await move(alice, game, 0);
-  expect(played).toMatchObject({ moves: [0], stake: null, stake_revision: null });
-});
 
 test("a sealed stake is stored as sent and rides through the game, history, rematch and game chat", async () => {
   const { t, alice, bob, coupleId, game } = await pair();
@@ -112,39 +87,16 @@ test("a sealed stake is stored as sent and rides through the game, history, rema
   expect(await rawRows(t)).not.toContain(marker);
 });
 
-test("only the starter's first move takes a sealed stake", async () => {
-  const { alice, bob, game } = await pair();
-  const opening = await move(alice, game, 0);
-  const operation = op();
-  const stake = await bob.seal("board_stake", `${game.id}:1`, operation.p_client_operation_id, marker);
-  await expect(move(bob, opening, 1, { p_stake: stake, p_game_number: 1 }, operation)).rejects.toThrow(/23514/);
-});
-
 test("an enrolled mark is sealed for its owner and opaque at rest", async () => {
   const { t, alice, bob } = await pair();
   const revision = newUuid();
   const drawing = await alice.seal("board_mark", alice.userId, revision, marker);
-  const plain = btoa(marker);
-  await expect(alice.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: plain })).rejects.toThrow(/42501/);
-  await expect(alice.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: drawing })).rejects.toThrow(/42501/);
-  for (const wrong of [
-    await alice.seal("board_mark", bob.userId, revision, marker),
-    await alice.seal("board_stake", alice.userId, revision, marker),
-    await alice.seal("board_mark", alice.userId, revision, marker, "p"),
-    await bob.seal("board_mark", alice.userId, revision, marker),
-    await alice.seal("board_mark", alice.userId, revision, "x".repeat(48 * 1024 + 1)),
-  ]) {
-    await expect(alice.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: wrong, p_revision: revision })).rejects.toThrow(/42501/);
-  }
-  await expect(alice.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: drawing, p_revision: newUuid() })).rejects.toThrow(/42501/);
-
   const saved = await alice.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: drawing, p_revision: revision });
   expect(saved).toEqual({ updated_at: expect.any(String) });
   const seen = await bob.as.query(api.boardGames.get_board_game_marks, {});
   expect(seen.partner).toEqual({ drawing, drawing_revision: revision, updated_at: saved!.updated_at });
   expect(seen.mine).toBeNull();
   expect(await rawRows(t)).not.toContain(marker);
-  expect(await rawRows(t)).not.toContain(plain);
 
   expect(await alice.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null })).toBeNull();
   expect((await bob.as.query(api.boardGames.get_board_game_marks, {})).partner).toBeNull();

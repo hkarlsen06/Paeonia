@@ -6,7 +6,7 @@ import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import type { CountdownRepeat } from "./lib/validators";
 import { endCouple, failure, op, sealedCouple, setMediaEnv, uploadAsset, sealedFix, sealedSharingChoice, widgetPayloadArgs, type SealingUser } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, transactionClock, transactionIso, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, transactionClock, type TestConvex, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -856,7 +856,7 @@ describe("Lock Screen pushes to the partner", () => {
   });
 
   test("a countdown change queues one delayed push for the partner and none for the author", async () => {
-    const { t, coupleId, first, second } = await pairWithWidgets();
+    const { t, first, second } = await pairWithWidgets();
     const id = newUuid();
     await save(first, id);
     const [push, ...rest] = await lockScreenPushes(t);

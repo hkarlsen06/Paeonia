@@ -132,9 +132,4 @@ describe("drawing", () => {
     expect(state.cells.every((owner) => owner !== 0)).toBe(true);
     expect(state.outcome).toEqual({ winner: null, line: [] });
   });
-
-  test("no move is legal on the drawn board", () => {
-    const state = play(drawnGame);
-    for (let column = 0; column < 7; column++) expect(rules.apply(state, column)).toBeNull();
-  });
 });

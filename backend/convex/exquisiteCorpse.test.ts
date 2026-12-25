@@ -17,9 +17,6 @@ import {
   type TestConvex,
 } from "./test.setup";
 
-// These tests need the registry line `exquisite_corpse: exquisiteCorpseBackend` in lib/gameRegistry.ts,
-// because the push drain, the reminder cron, and the relationship cleanup reach the game through it.
-
 const START = Date.parse("2026-10-10T12:00:00.000Z");
 
 beforeEach(() => {

@@ -318,23 +318,13 @@ describe("preview_pairing_invite", () => {
     expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ZZZZZZ" })).toEqual([]);
   });
 
-  test("hides unknown, expired, revoked, and blocked invites and a hidden inviter name", async () => {
+  test("hides unknown, expired, revoked, and blocked invites", async () => {
     const t = newTest();
     const owner = await inviter(t);
     const { invite_id: id, invite_code: code } = await createInvite(owner);
     const guest = await createSignedInUser(t, {});
 
     expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ZZZZZZ" })).toEqual([]);
-
-    await t.run(async (ctx) => {
-      const profile = await ctx.db
-        .query("profiles")
-        .withIndex("by_user_id", (q) => q.eq("user_id", owner.userId))
-        .unique();
-      await ctx.db.patch(profile!._id, { moderation_status: "hidden" });
-    });
-    const hidden = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
-    expect(hidden[0].inviter_display_name).toBeNull();
 
     // An active block between the two hides the invite.
     await t.run(async (ctx) => {

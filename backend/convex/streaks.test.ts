@@ -785,7 +785,6 @@ describe("enqueue_due_streak_reminders", () => {
     await answerAll(t, a);
     await answerAll(t, b);
     vi.setSystemTime(new Date("2026-10-12T00:00:00.000Z"));
-    await a.as.query(api.streaks.get_couple_streak, {});
     expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, {})).toBe(0);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });

@@ -99,7 +99,10 @@ describe("Piccante rules", () => {
     expect(a.sealed.openings).toEqual([]);
     const b = piccanteView(state, game, "b");
     expect(b.sealed.sniff).toMatchObject({ tile: 0, user_id: "a", value: "o0" });
-    expect(JSON.stringify(a)).not.toContain("b-rev\",\"chili");
+    expect(a.sealed.hiders).toHaveLength(2);
+    for (const hider of a.sealed.hiders) {
+      for (const key of ["chili", "note", "openings"]) expect(hider).not.toHaveProperty(key);
+    }
     expect(JSON.stringify(a.sealed)).not.toContain("o5");
     const bitten = apply(state, "b", { kind: "bite", tile: 0 });
     expect(piccanteView(bitten, game, "a").sealed.pending_bite).toEqual({ tile: 0, user_id: "b" });

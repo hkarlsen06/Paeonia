@@ -257,7 +257,7 @@ describe("answering", () => {
     expect((await failure(send({ ...first.p_payload, option_choice: "a" }))).code).toBe("42501");
     expect((await failure(send({ answer_id: first.p_payload.answer_id, text: first.p_payload.text }))).code).toBe("23514");
     const sent = await send(first.p_payload);
-    expect(JSON.stringify(await topicOf(bob, topic.key))).not.toContain("p1.");
+    expect(JSON.stringify(await bob.as.query(api.topics.get_topic, { p_topic_key: topic.key }))).not.toContain("p1.");
     await consent(bob);
     const second = await request(bob, "b");
     const reply = await bob.as.mutation(api.topics.submit_topic_answer, second);
@@ -279,7 +279,7 @@ describe("answering", () => {
     const rows = await t.run((ctx) => ctx.db.query("daily_question_answers").collect());
     expect(JSON.stringify(rows)).not.toContain("topic-canary");
     await consent(bob, false);
-    expect(JSON.stringify(await topicOf(bob, topic.key))).not.toContain("p1.");
+    expect(JSON.stringify(await bob.as.query(api.topics.get_topic, { p_topic_key: topic.key }))).not.toContain("p1.");
     expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toHaveLength(1);
   });
 

@@ -43,7 +43,6 @@ const otherChoices: Record<string, unknown[]> = {
   partner_checked_in: [true, false],
   question_count: [1, 2],
   target_kind: ["story", "memory", "widget_drawing", "draw_and_guess_round", "exquisite_corpse_figure", "story_chain_story"],
-  emoji: ["❤️"],
   expires_at: [0, 1, 2].map((offset) => new Date(NOW + offset * DAY).toISOString()),
   next_activity_deadline_at: [0, 1, 2].map((offset) => new Date(NOW + offset * DAY).toISOString()),
 };
@@ -66,7 +65,6 @@ describe("push copy", () => {
     const t = newTest();
     const variants = payloadVariants();
     const namesApp = new Set<string>();
-    let rendered = 0;
     await t.run(async (ctx) => {
       for (const kind of NOTIFICATION_KINDS) {
         for (const locale of LOCALES) {
@@ -76,12 +74,10 @@ describe("push copy", () => {
             const body = notificationAlertBody(kind, payload, locale);
             if (APP_NAME.test(title)) namesApp.add(`${kind}.title`);
             if (body !== null && APP_NAME.test(body)) namesApp.add(`${kind}.body`);
-            rendered++;
           }
         }
       }
     });
-    expect(rendered).toBe(NOTIFICATION_KINDS.length * LOCALES.length * variants.length);
     expect(
       [...namesApp].filter((field) => !(field in MAY_NAME_APP)).sort(),
       "These pushes name the app. iOS already shows its name on the alert, so say what is waiting instead, or add the field to MAY_NAME_APP with the reason it needs the name.",

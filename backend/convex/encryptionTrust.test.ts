@@ -7,7 +7,7 @@ import {
 } from "./encryptionTrust.testing";
 import { newUuid } from "./lib/ids";
 import { failure, op } from "./media.testing";
-import { createSignedInUser, grantLifetime, newTest, type TestUser } from "./test.setup";
+import { createSignedInUser, newTest, type TestUser } from "./test.setup";
 
 const directory = (user: TestUser) => user.as.query(api.encryption.directory_state, {});
 const readRequest = (user: TestUser, id: string) => user.as.query(api.encryption.device_request, { id });

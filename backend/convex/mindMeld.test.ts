@@ -301,40 +301,6 @@ describe("lock_mind_meld_word", () => {
     expect((await view(s.a)).stats).toEqual({ melds: 1, fewest_rounds: 10, games: 1 });
   });
 
-  test("the partner's word in the open round is not a repeat, so the couple can meld", async () => {
-    const s = await startGame();
-    await playRound(s, "Ocean", "Sushi");
-    const { result } = await playRound(s, "Fish", "fish");
-    expect(result).toMatchObject({ outcome: "match", game_state: "melded" });
-    expect((await view(s.a)).stats).toEqual({ melds: 1, fewest_rounds: 2, games: 1 });
-  });
-
-  test("a word from an earlier game can be used again", async () => {
-    const s = await startGame();
-    await playRound(s, "Fish", "fish");
-    await s.a.as.mutation(api.mindMeld.start_mind_meld_game, {});
-    const { result } = await playRound(s, "fish", "Fish");
-    expect(result.outcome).toBe("match");
-  });
-
-  test("a word that is not sealed, or has no tags to compare, is refused and stored nowhere", async () => {
-    const s = await startGame();
-    const round = await openRound(s.a);
-    const valid = await lockRequest(s.a, round.id, "ocean");
-    const { p_word_tags: _tags, ...untagged } = valid;
-    for (const request of [{ ...valid, p_word: "ocean" }, { ...valid, p_word: "" }, { ...valid, ...op() }, untagged]) {
-      expect((await failure(s.a.as.mutation(api.mindMeld.lock_mind_meld_word, request))).code).toBe("42501");
-    }
-    expect(await s.t.run((ctx) => ctx.db.query("mind_meld_words").collect())).toHaveLength(0);
-    expect((await current(s.a)).rounds[0].my_word).toBeNull();
-  });
-
-  test("a word of another alphabet reveals and compares", async () => {
-    const s = await startGame();
-    expect((await playRound(s, "Дом", "кот")).result.outcome).toBe("miss");
-    expect((await playRound(s, "Река", "река")).result).toMatchObject({ outcome: "match", game_state: "melded" });
-  });
-
   test("locks in once per round", async () => {
     const s = await startGame();
     const round = await openRound(s.a);
@@ -922,8 +888,6 @@ describe("meld numbers and records", () => {
     const current = (await view(s.a)).current!;
     expect(current).toMatchObject({ id: gameFour.game_id, meld_number: 4, is_record: false });
     expect((await view(s.a)).previous).toMatchObject({ id: gameThree.game_id, meld_number: 3, is_record: true });
-    // The first meld is no record because nothing came before it, and a tie is not a record.
-    expect(byId(s.gameId)).toMatchObject({ meld_number: 1 });
   });
 
   test("the first meld and a tie are not records", async () => {

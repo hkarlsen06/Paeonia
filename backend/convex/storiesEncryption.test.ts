@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
-import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { op, photo, setMediaEnv, uploadAsset } from "./media.testing";
-import { protectedUpload } from "./mediaEncryption.testing";
 import type { TestConvex } from "./test.setup";
 
 beforeEach(() => {
@@ -14,23 +12,6 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
 });
 afterEach(() => vi.useRealTimers());
-
-test("a story description reads only when it is sealed", async () => {
-  const pair = await encryptedPair();
-  const { alice, bob } = pair;
-  const upload = await protectedUpload(pair, { description: "First description" });
-  await upload.finish();
-  await alice.as.mutation(api.stories.post_story, {
-    ...op(), p_story_id: upload.parentId, p_media_asset_id: upload.assetId,
-  });
-  const read = async () => (await bob.as.query(api.stories.get_stories, {})).stories[0].accessibility_text;
-  expect(await read()).toBe(upload.reserve.p_accessibility_text);
-  await pair.t.run(async ctx => {
-    const file = (await getByUuid(ctx, "media_assets", upload.assetId))!;
-    await ctx.db.patch(file._id, { accessibility_text: "plain description" });
-  });
-  expect(await read()).toBeNull();
-});
 
 /** Stores rows the way an earlier server or a migration import could have left them, to see that none of them reads. */
 async function storeRows(

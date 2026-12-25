@@ -380,6 +380,3 @@ export async function endCouple(t: TestConvex, coupleId: string, leaverUserId: s
     }
   });
 }
-
-/** A user who belongs to no couple. */
-export { createSignedInUser } from "./test.setup";

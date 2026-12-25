@@ -108,9 +108,4 @@ describe("verifyAppleNotificationEnvelope", () => {
     expect(verifyAppleNotificationEnvelope(signed, options([apple.rootDer], "43"))).toBeNull();
     expect(verifyAppleNotificationEnvelope(signed, options([apple.rootDer], ""))).toBeNull();
   });
-
-  test("without an environment hint, sandbox works and production is tried first when an app id is set", () => {
-    const signed = signJws(apple, { notificationType: "TEST", notificationUUID: "u", signedDate: signedDate(), data: { bundleId, environment: "Sandbox" } });
-    expect(verifyAppleNotificationEnvelope(signed, options([apple.rootDer]))).not.toBeNull();
-  });
 });

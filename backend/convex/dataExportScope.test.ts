@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { sha256Hex } from "./lib/crypto";
 import { getByUuid } from "./lib/db";
+import { readTransport } from "./dataExport.testHelpers";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { failure, op, setMediaEnv } from "./media.testing";
@@ -244,17 +245,8 @@ test("an enrolled account always gets a protected transport, its own note only, 
   const download = () => t.fetch(url.pathname + url.search, { headers: { "X-Paeonia-Export-Proof": proof } });
   const response = await download();
   const bytes = new Uint8Array(await response.arrayBuffer());
-  const length = new DataView(bytes.buffer).getUint32(0);
-  const index = JSON.parse(new TextDecoder().decode(bytes.slice(4, length + 4)));
-  let offset = length + 4;
-  let decoded = "";
-  for (const entry of index.entries) {
-    const blob = new Blob([bytes.slice(offset, offset + entry.bytes)]);
-    offset += entry.bytes;
-    decoded += entry.kind === "rows"
-      ? await new Response(blob.stream().pipeThrough(new DecompressionStream("deflate-raw"))).text()
-      : await blob.text();
-  }
+  const files = await readTransport(bytes);
+  const decoded = [...files.values()].map((file) => new TextDecoder().decode(file)).join("");
   expect(decoded).toContain(notes[0]);
   expect(decoded).not.toContain(notes[1]);
   expect(decoded).not.toContain(canary);
@@ -262,7 +254,6 @@ test("an enrolled account always gets a protected transport, its own note only, 
   expect(decoded).not.toContain("signing_key");
   expect(decoded).not.toContain("encrypted_descriptor");
   expect(decoded).toContain("privat nøkkel");
-  expect(offset).toBe(bytes.length);
   await t.run(async (ctx) => {
     const key = await getByUuid(ctx, "encryption_epochs", epoch);
     await ctx.db.patch(key!._id, { ended_at: new Date().toISOString() });

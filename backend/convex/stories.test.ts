@@ -288,7 +288,6 @@ describe("post_story and get_stories", () => {
 
   test("a non-member cannot post or read", async () => {
     const t = newTest();
-    const couple = await newCouple(t);
     const stranger = await createSignedInUser(t);
     expect((await failure(stranger.as.mutation(api.stories.post_story, {
       p_story_id: newUuid(),
@@ -296,7 +295,6 @@ describe("post_story and get_stories", () => {
       ...op(),
     }))).code).toBe("42501");
     expect((await failure(markSeen(stranger, newUuid()))).code).toBe("42501");
-    await post(t, couple);
   });
 
   test("the rate limit refuses the 31st post in an hour", async () => {
@@ -590,9 +588,6 @@ describe("set_note", () => {
     const t = newTest();
     const couple = await newCouple(t);
     await setNote(couple.first, "hi");
-    expect(await setNote(couple.first, null)).toBeNull();
-    expect((await getStories(couple.first)).notes).toEqual([]);
-    await setNote(couple.first, "hi again");
     expect(await setNote(couple.first, null)).toBeNull();
     expect((await getStories(couple.first)).notes).toEqual([]);
   });

@@ -20,7 +20,7 @@ async function correction(couple: Couple, target: Target, text: string, user = c
   return { ...write, p_target: target, p_text: await user.seal("media_description", objectOf(target), write.p_client_operation_id, text, "g") };
 }
 
-const stamps = (couple: Couple) => ({ created_at: NOW, updated_at: NOW, moderation_status: "visible" as const, coupleId: couple.coupleId });
+const stamps = { created_at: NOW, updated_at: NOW, moderation_status: "visible" as const };
 
 async function setup(kind: Target["kind"]) {
   const couple = await sealedCouple();
@@ -30,7 +30,7 @@ async function setup(kind: Target["kind"]) {
 }
 
 async function chat(t: TestConvex, couple: Couple, media = photo) {
-  const { created_at, updated_at, moderation_status } = stamps(couple);
+  const { created_at, updated_at, moderation_status } = stamps;
   const messageId = newUuid();
   const threadId = newUuid();
   const upload = await uploadAsset(t, couple.first, { ...media(couple.coupleId, "thread_message_media", "thread_media"), parentId: messageId });
@@ -53,7 +53,7 @@ async function chat(t: TestConvex, couple: Couple, media = photo) {
 }
 
 async function story(t: TestConvex, couple: Couple, media = photo) {
-  const { created_at, updated_at } = stamps(couple);
+  const { created_at, updated_at } = stamps;
   const storyId = newUuid();
   const upload = await uploadAsset(t, couple.first, { ...media(couple.coupleId, "story", "story_photo"), parentId: storyId });
   await t.run(ctx => ctx.db.insert("stories", {
@@ -69,7 +69,7 @@ async function story(t: TestConvex, couple: Couple, media = photo) {
 }
 
 async function daily(t: TestConvex, couple: Couple) {
-  const { created_at, updated_at, moderation_status } = stamps(couple);
+  const { created_at, updated_at, moderation_status } = stamps;
   const answerId = newUuid();
   const instanceId = newUuid();
   const upload = await uploadAsset(t, couple.first, {
