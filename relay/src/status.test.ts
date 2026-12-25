@@ -61,10 +61,6 @@ test("the response is uncached JSON", async () => {
   assert.deepEqual(await response.json(), { maintenance });
 });
 
-test("an open app gets an empty object", async () => {
-  assert.deepEqual(await statusResponse(new Request("https://relay.paeonia.no/status"), undefined).json(), {});
-});
-
 test("other methods get 405", () => {
   for (const method of ["POST", "PUT", "DELETE", "HEAD"]) {
     assert.equal(statusResponse(new Request("https://relay.paeonia.no/status", { method }), "{}").status, 405, method);

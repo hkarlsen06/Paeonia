@@ -1,3 +1,5 @@
+import { anyCaseUuid, uuid } from "./sealed.ts";
+
 /**
  * Tickets come from `widget:create_widget_live_ticket`, `games:create_game_live_ticket`,
  * `calls:create_call_live_ticket` and `appPresence:create_presence_live_ticket` in Convex:
@@ -112,7 +114,7 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
   if (!claims || claims.rv !== undefined) return null;
   if (!isId(claims.c) || !isId(claims.u) || typeof claims.e !== "number") return null;
   if (claims.e <= now) return null;
-  if (typeof claims.ep !== "string" || !epochPattern.test(claims.ep)) return null;
+  if (typeof claims.ep !== "string" || !uuid.test(claims.ep)) return null;
   if (claims.ch !== undefined && !isAllowedChannel(claims.ch)) return null;
   return {
     coupleId: claims.c,
@@ -124,17 +126,15 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
   };
 }
 
-const epochPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 /** 128 bits of the signature's 256, in hex. */
 const TICKET_ID_CHARS = 32;
-const idPattern = /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/;
 
 /**
  * A couple or user id is a UUID. A room is named `<couple>` or `<couple>:<channel>`, so a couple id
  * with a colon in it could name another couple's room, and the phones seal frames for UUIDs only.
  */
 function isId(value: unknown): value is string {
-  return typeof value === "string" && idPattern.test(value);
+  return typeof value === "string" && anyCaseUuid.test(value);
 }
 
 function isAllowedChannel(channel: unknown): channel is string {
