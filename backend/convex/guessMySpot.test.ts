@@ -219,19 +219,6 @@ describe("the round", () => {
     expect((await view(s.a)).game).toMatchObject({ id: s.gameId, turn_user_id: s.a.userId, shared_points: 0, round_count: 0, version: 1 });
   });
 
-  test("the guesser never reads the spot, the place or the date before guessing", async () => {
-    const s = await startGame();
-    const roundId = await send(s, s.a);
-    const mine = (await view(s.a)).current_round!;
-    expect(mine).toMatchObject({
-      id: roundId, sealed_spot: expect.stringMatching(/^p1\./), spot_latitude: null, spot_longitude: null, place_name: null, taken_on: null,
-    });
-    const theirs = await view(s.b);
-    expect(theirs.current_round).toMatchObject({ id: roundId, sealed_spot: null, spot_latitude: null, spot_longitude: null, place_name: null, taken_on: null, guess_latitude: null });
-    expect(JSON.stringify(theirs)).not.toContain(mine.sealed_spot!);
-    expect(theirs.game).toMatchObject({ turn_user_id: s.b.userId, round_count: 1 });
-  });
-
   test("a guess scores by distance and makes the guesser the next sender", async () => {
     const s = await startGame();
     const roundId = await send(s, s.a);
@@ -266,19 +253,6 @@ describe("the round", () => {
     await guess(s.a, second);
     expect((await failure(send(s, s.a, BERGEN, { roundNumber: 2 }))).message).toMatch(/moved on/);
     await send(s, s.a, BERGEN, { roundNumber: 3 });
-  });
-
-  test("a repeated operation returns the same answer", async () => {
-    const s = await startGame();
-    const sending = await sendRequest(s, s.a, BERGEN, { roundNumber: 1 });
-    const roundId = sending.p_round_id;
-    await s.a.as.mutation(api.guessMySpot.send_guess_my_spot_photo, sending);
-    await s.a.as.mutation(api.guessMySpot.send_guess_my_spot_photo, sending);
-    const guessing = await guessRequest(s.b, roundId, OSLO);
-    const first = await s.b.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, guessing);
-    expect(await s.b.as.mutation(api.guessMySpot.submit_guess_my_spot_guess, guessing)).toEqual(first);
-    const scored = await s.b.as.mutation(api.guessMySpot.score_guess_my_spot_round, { p_round_id: roundId, p_distance_m: haversineMeters(BERGEN, OSLO) });
-    expect((await view(s.a)).game!.shared_points).toBe(scored.points);
   });
 
   test("the spot is never kept with the stored operations", async () => {

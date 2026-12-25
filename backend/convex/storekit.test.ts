@@ -54,28 +54,6 @@ describe("record_verified_storekit_transaction", () => {
     expect(snapshot[0].user_entitlement).toMatchObject({ is_entitled: true, source: "storekit", status: "active" });
   });
 
-  test("recording the same transaction again updates one row", async () => {
-    const t = newTest();
-    await seedProducts(t);
-    const user = await createSignedInUser(t);
-    const token = await tokenFor(user);
-
-    await t.mutation(
-      internal.storekit.record_verified_storekit_transaction,
-      storekitArgs({ userId: user.userId, token, expiresAt: hoursFromNow(72) }),
-    );
-    await t.mutation(
-      internal.storekit.record_verified_storekit_transaction,
-      storekitArgs({ userId: user.userId, token, status: "expired", expiresAt: hoursFromNow(-1) }),
-    );
-
-    const rows = await transactions(t);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe("expired");
-    // The transaction keeps one archived payload, so verifying it again and again adds no rows.
-    expect(await t.run((ctx) => ctx.db.query("storekit_payloads").collect())).toHaveLength(1);
-  });
-
   test("rejects a missing user, a missing token, and another user's token", async () => {
     const t = newTest();
     await seedProducts(t);

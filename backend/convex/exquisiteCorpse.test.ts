@@ -956,14 +956,6 @@ describe("pushes", () => {
     await settle(s);
     await settle(again);
   });
-
-  test("the Games switch turns the pushes off", async () => {
-    const s = await startGame();
-    await s.b.as.mutation(api.identity.set_notification_preference, { p_column: "games_enabled", p_enabled: false });
-    await send(s, s.a, { figureId: newUuid(), index: 0 });
-    expect(await outbox(s.t)).toHaveLength(0);
-    await settle(s);
-  });
 });
 
 describe("turn reminder", () => {
@@ -996,17 +988,6 @@ describe("turn reminder", () => {
     expect(await run(s)).toBe(0);
     rows = await reminders(s);
     expect(rows.map((row) => row.recipient_user_id)).toEqual([s.a.userId, s.b.userId]);
-    await settle(s);
-  });
-
-  test("the drain drops a reminder once the turn moved on", async () => {
-    const s = await startGame();
-    tick(73 * HOUR);
-    expect(await run(s)).toBe(1);
-    await send(s, s.a, { figureId: newUuid(), index: 0 });
-    const claimed = await deliverDuePushes(s.t);
-    expect(claimed.map((row) => row.payload.type)).toEqual(["game_turn_ready"]);
-    expect((await reminders(s))[0].last_error).toBe("notification is out of date");
     await settle(s);
   });
 

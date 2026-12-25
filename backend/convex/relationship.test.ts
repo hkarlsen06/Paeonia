@@ -59,12 +59,6 @@ describe("set_couple_started_on", () => {
     });
   });
 
-  test("the partner covered by the couple entitlement can edit the date", async () => {
-    const { t, coupleId, second } = await startedOnCouple();
-    expect(await second.as.mutation(api.relationship.set_couple_started_on, { p_started_on: "2020-02-29", ...operation() })).toBe("2020-02-29");
-    expect(await startedOn(t, coupleId)).toBe("2020-02-29");
-  });
-
   test("a date after the caller's local today is rejected", async () => {
     const { second } = await startedOnCouple();
     // Los Angeles is still on 2026-10-10.

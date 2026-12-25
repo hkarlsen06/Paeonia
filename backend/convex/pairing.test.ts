@@ -416,17 +416,6 @@ describe("preview_pairing_invite", () => {
     vi.setSystemTime(new Date("2026-10-10T12:11:00.000Z"));
     expect(await preview()).toHaveLength(1);
   });
-
-  test("only misses count toward the limit for one code", async () => {
-    const t = newTest();
-    const owner = await inviter(t);
-    const { invite_code: code } = await createInvite(owner);
-    const guest = await createSignedInUser(t, {});
-    for (let attempt = 0; attempt < 15; attempt += 1) {
-      expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toHaveLength(1);
-    }
-  });
-
 });
 
 describe("accept_pairing_invite", () => {

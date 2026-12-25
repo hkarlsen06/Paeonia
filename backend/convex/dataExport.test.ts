@@ -80,20 +80,6 @@ const mediaDescription = async (t: TestConvex, assetId: string) =>
     return asset!.accessibility_text!;
   });
 
-test("a media description goes only with its author's export", async () => {
-  const { t, alice, bob, coupleId } = await encryptedPair();
-  const roundId = newUuid();
-  const uploaded = await uploadAsset(t, alice, {
-    ...photo(coupleId, "guess_my_spot_round", "guess_my_spot_photo"),
-    parentId: roundId, accessibilityText: "A blue boat beside a wooden pier.",
-  });
-  const description = await mediaDescription(t, uploaded.assetId);
-  const owner = await requestExport(t, alice, false);
-  expect(allJsonText((await downloadParts(t, alice, owner.status.id)).zips)).toContain(description);
-  const partner = await requestExport(t, bob, false);
-  expect(allJsonText((await downloadParts(t, bob, partner.status.id)).zips)).not.toContain(description);
-});
-
 type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 
 /**

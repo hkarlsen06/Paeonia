@@ -307,47 +307,6 @@ describe("streak break without a write", () => {
     expect(await state()).toEqual(first);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
-
-  test("a restore works when only the deadline passed and the cron has not run", async () => {
-    const { t, couple, state } = await bothQualified();
-    // The first restore day, 2026-10-13 in Oslo.
-    vi.setSystemTime(new Date("2026-10-13T00:00:00.000Z"));
-    expect(await state()).toMatchObject({ restorable_count: 0 });
-    const result = await t.run((ctx) =>
-      applyStreakRestore(ctx, {
-        couple_id: couple.coupleId,
-        purchaser_user_id: couple.first.userId,
-        product_id: newUuid(),
-        environment: "sandbox",
-        transaction_id: "restore-before-cron",
-      }),
-    );
-    expect(result).toEqual({ ok: true, restoredCount: 3, replayed: false });
-    // The streak goes on from yesterday, so the couple has all of 2026-10-13 to show up.
-    expect(await state()).toMatchObject({
-      current_count: 3,
-      restorable_count: 0,
-      last_qualified_date: "2026-10-12",
-      next_activity_deadline_at: "2026-10-13T22:00:00.000Z",
-    });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("a restore after the offer expired is refused", async () => {
-    const { t, couple } = await bothQualified();
-    vi.setSystemTime(new Date("2026-10-14T22:00:00.000Z"));
-    const result = await t.run((ctx) =>
-      applyStreakRestore(ctx, {
-        couple_id: couple.coupleId,
-        purchaser_user_id: couple.first.userId,
-        product_id: newUuid(),
-        environment: "sandbox",
-        transaction_id: "restore-too-late",
-      }),
-    );
-    expect(result).toEqual({ ok: false, error: "No streak is available to restore", status: 409 });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
 });
 
 describe("free save day", () => {

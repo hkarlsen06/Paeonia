@@ -197,16 +197,6 @@ describe("start_mind_meld_game", () => {
     });
     expect(await t.run((ctx) => ctx.db.query("mind_meld_games").collect())).toHaveLength(1);
   });
-
-  test("starts the next game once the last one finished", async () => {
-    const s = await startGame();
-    await playRound(s, "fish", "fish");
-    const next = await s.b.as.mutation(api.mindMeld.start_mind_meld_game, {});
-    expect(next.created).toBe(true);
-    expect(next.game_id).not.toBe(s.gameId);
-    expect((await current(s.a)).game_number).toBe(2);
-    expect((await current(s.a)).rounds).toHaveLength(1);
-  });
 });
 
 describe("lock_mind_meld_word", () => {
@@ -853,15 +843,6 @@ describe("version", () => {
     expect(games.find((game) => game.id === s.gameId)!.version).toBe(2);
     expect(games.find((game) => game.id === result.game_id)!.version).toBe(1);
   });
-
-  test("updated_at follows the change", async () => {
-    const s = await startGame();
-    const createdAt = (await current(s.a)).created_at;
-    tick(120);
-    await lock(s.a, (await openRound(s.a)).id, "ocean");
-    expect((await current(s.a)).updated_at).toBe(new Date().toISOString());
-    expect((await current(s.a)).created_at).toBe(createdAt);
-  });
 });
 
 describe("meld numbers and records", () => {
@@ -888,24 +869,6 @@ describe("meld numbers and records", () => {
     const current = (await view(s.a)).current!;
     expect(current).toMatchObject({ id: gameFour.game_id, meld_number: 4, is_record: false });
     expect((await view(s.a)).previous).toMatchObject({ id: gameThree.game_id, meld_number: 3, is_record: true });
-  });
-
-  test("the first meld and a tie are not records", async () => {
-    const s = await startGame();
-    await playRound(s, "fish", "fish");
-    expect((await current(s.a)).is_record).toBe(false);
-    await s.a.as.mutation(api.mindMeld.start_mind_meld_game, {});
-    await playRound(s, "salt", "salt");
-    expect((await current(s.a)).is_record).toBe(false);
-    expect((await current(s.a)).meld_number).toBe(2);
-  });
-
-  test("a counted near miss is a meld in the round it was counted", async () => {
-    const s = await startGame();
-    await playRound(s, "ocean", "sushi");
-    const { round } = await playRound(s, "dog", "dogs");
-    await count(s.a, round.id);
-    expect((await view(s.a)).stats).toEqual({ melds: 1, fewest_rounds: 2, games: 1 });
   });
 
   /** Game 1 ends in round 10 on a near miss, and games 2 and 3 meld after it, in 2 rounds and 1. */

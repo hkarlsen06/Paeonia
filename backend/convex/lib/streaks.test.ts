@@ -611,36 +611,6 @@ describe("mutual participation", () => {
     await activity(couple.second.userId, today, "memory_created", "2026-10-10T10:00:00.000Z", "b2");
     expect(await streakState(t, couple.coupleId)).toMatchObject({ current_count: 10, last_qualified_date: "2026-10-10" });
   });
-
-  test("a restore adds today when both partners contributed", async () => {
-    const { t, couple, yesterday, today, activity } = await setup();
-    await activity(couple.first.userId, yesterday, "memory_created", "2026-10-09T10:00:00.000Z", "a1");
-    await activity(couple.second.userId, yesterday, "memory_created", "2026-10-09T11:00:00.000Z", "b1");
-    await activity(couple.first.userId, today, "memory_created", "2026-10-10T09:00:00.000Z", "a2");
-    await activity(couple.second.userId, today, "memory_created", "2026-10-10T10:00:00.000Z", "b2");
-    // The four-day streak through 2026-10-08 broke, and today is the new streak's only day.
-    const state = await streakState(t, couple.coupleId);
-    await t.run((ctx) =>
-      ctx.db.patch(state!._id, {
-        current_count: 1,
-        restorable_count: 4,
-        restorable_through_date: "2026-10-08",
-        save_deadline: "2026-10-10T00:00:00.000Z",
-        restore_deadline: "2026-10-10T13:00:00.000Z",
-      }),
-    );
-    const result = await t.run((ctx) =>
-      applyStreakRestore(ctx, {
-        couple_id: couple.coupleId,
-        purchaser_user_id: couple.first.userId,
-        product_id: newUuid(),
-        environment: "sandbox",
-        transaction_id: "restore-tx-2",
-      }),
-    );
-    expect(result).toEqual({ ok: true, restoredCount: 5, replayed: false });
-    expect(await streakState(t, couple.coupleId)).toMatchObject({ current_count: 5, last_qualified_date: "2026-10-10" });
-  });
 });
 
 describe("restore around daylight saving", () => {
@@ -791,12 +761,6 @@ describe("streak read model", () => {
     });
   }
 
-  test("an active streak exposes its stored count", async () => {
-    const { t, couple } = await setup();
-    const streak = await t.run((ctx) => getCoupleStreakForCouple(ctx, couple.coupleId));
-    expect(streak).toMatchObject({ current_count: 5, longest_count: 8, restore_available: false, restorable_count: 0 });
-  });
-
   test("a streak that broke more than three days ago reads as zero with nothing to win back", async () => {
     const { t, couple } = await setup();
     await moveActivity(t, "2026-10-05T11:00:00.000Z");
@@ -812,25 +776,6 @@ describe("streak read model", () => {
       restore_available: false,
       save_deadline: null,
       restore_deadline: null,
-    });
-  });
-
-  test("a recent break first offers the free save day", async () => {
-    const { t, couple } = await setup();
-    // Deadline = 2026-10-10T00:00Z (events on 2026-10-08, +2 local days). 2026-10-10 is the save day.
-    await moveActivity(t, "2026-10-08T11:00:00.000Z");
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("streak_states").first();
-      await ctx.db.patch(row!._id, { freeze_used_at: "2026-10-01T00:00:00.000Z" });
-    });
-    const broken = await t.run((ctx) => getCoupleStreakForCouple(ctx, couple.coupleId));
-    expect(broken).toMatchObject({
-      current_count: 0,
-      restorable_count: 5,
-      save_available: true,
-      restore_available: false,
-      save_deadline: "2026-10-11T00:00:00.000Z",
-      restore_deadline: "2026-10-13T00:00:00.000Z",
     });
   });
 

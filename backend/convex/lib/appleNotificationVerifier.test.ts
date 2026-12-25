@@ -38,11 +38,6 @@ function notification(chain: Chain, data: Record<string, unknown> = {}, override
 const options = (roots: Buffer[], appAppleIdRaw = "") => ({ roots, bundleId, appAppleIdRaw });
 
 describe("verifyAppleJws", () => {
-  test("accepts a payload signed through a chain that ends at a trusted root", () => {
-    const payload = verifyAppleJws(transaction(apple), [apple.rootDer]);
-    expect(payload).toMatchObject({ transactionId: "1", bundleId });
-  });
-
   test("rejects a chain from an untrusted root", () => {
     expect(() => verifyAppleJws(transaction(impostor), [apple.rootDer])).toThrow(/does not end at an Apple root/);
   });

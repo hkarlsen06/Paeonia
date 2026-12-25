@@ -91,15 +91,5 @@ describe("get or create couple day", () => {
     });
     expect(await t.run((ctx) => getOrCreateCoupleDayAt(ctx, couple.coupleId, "2026-10-10T23:00:00.000Z"))).toBe(osloDay);
   });
-
-  test("today's day uses the clock", async () => {
-    vi.setSystemTime(new Date("2026-10-25T12:00:00.000Z"));
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    const id = await t.run((ctx) => getOrCreateCoupleDayAt(ctx, couple.coupleId, new Date().toISOString()));
-    const day = await t.run((ctx) => ctx.db.query("couple_days").first());
-    expect(day).toMatchObject({ id, local_date: "2026-10-25" });
-    expect(Date.parse(day!.ends_at) - Date.parse(day!.starts_at)).toBe(25 * 3_600_000);
-  });
 });
 

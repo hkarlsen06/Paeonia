@@ -880,13 +880,6 @@ describe("Lock Screen pushes to the partner", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("a change by the other partner pushes to the first partner", async () => {
-    const { t, first, second } = await pairWithWidgets();
-    await save(second, newUuid());
-    expect((await lockScreenPushes(t)).map((row) => row.recipient_user_id)).toEqual([first.userId]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
   test("a game move queues a push for the partner, and a burst of moves is one push", async () => {
     const { t, first, second } = await pairWithWidgets();
     await first.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });

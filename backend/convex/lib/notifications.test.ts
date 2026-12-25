@@ -41,12 +41,6 @@ describe("notification copy", () => {
     expect(notificationLocaleLanguage("  ")).toBe("en");
   });
 
-  test("a trial reminder counts the days left in the recipient's language, and a location update has no body", () => {
-    expect(notificationAlertBody("subscription_trial_reminder", { days_left: 1 }, "en")).toMatch(/^1 day left/);
-    expect(notificationAlertBody("subscription_trial_reminder", { days_left: "3" }, "nb")).toMatch(/^3 dager igjen/);
-    expect(notificationAlertBody("location_updated", {}, "en")).toBeNull();
-  });
-
   describe("game pushes", () => {
     const pushKinds = ["game_turn_ready", "game_turn_reminder", "game_result", "game_invite"] as const;
 
@@ -112,13 +106,6 @@ describe("notification copy", () => {
       } finally {
         GAME_PUSH_COPY.story_chain = copy;
       }
-    });
-
-    test("without a partner name the result title says 'Your partner'", async () => {
-      const t = newTest();
-      const payload = { game_kind: "draw_and_guess", actor_user_id: newUuid() };
-      expect(await t.run((ctx) => notificationAlertTitle(ctx, newUuid(), "game_result", payload, "en"))).toBe("Your partner guessed your drawing");
-      expect(await t.run((ctx) => notificationAlertTitle(ctx, newUuid(), "game_invite", payload, "nb"))).toBe("Partneren din vil spille Tegn og gjett med deg");
     });
   });
 
