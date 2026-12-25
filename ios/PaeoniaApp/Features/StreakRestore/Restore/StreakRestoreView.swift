@@ -8,9 +8,6 @@ struct StreakRestoreView: View {
     @State private var viewModel: StreakRestoreViewModel
     var onClose: () -> Void = {}
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     private var restoreDeadline: Date? {
         viewModel.streak.restoreDeadline
     }
@@ -47,8 +44,9 @@ struct StreakRestoreView: View {
     }
 
     private var restoreOffer: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            restoreOfferContent(now: context.date)
+        // Draws again when the deadline passes, so the offer goes away while the screen is open.
+        DatedView(dates: [restoreDeadline].compactMap(\.self)) { now in
+            restoreOfferContent(now: now)
         }
     }
 
@@ -58,17 +56,12 @@ struct StreakRestoreView: View {
     }
 
     private func restoreOfferContent(now: Date) -> some View {
-        // Once the deadline passes there is nothing left to buy, so the countdown and
-        // the buy button give way to a calm note. The flame stays in the same place in
-        // the stack so it does not replay its drain.
+        // Once the deadline passes there is nothing left to buy, so the offer gives way to a
+        // calm note. The flame stays in the same place in the stack so it does not replay its drain.
         let hasEnded = Self.hasEnded(deadline: restoreDeadline, now: now)
 
         return PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth, fillsHeight: true) {
             VStack(spacing: PaeoniaSpacing.space24) {
-                if !hasEnded {
-                    deadlineCountdown(now: now)
-                }
-
                 Spacer(minLength: 0)
 
                 PaeoniaStreakFlame(
@@ -82,10 +75,15 @@ struct StreakRestoreView: View {
                         .font(PaeoniaTypography.heroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
 
-                    Text(message(hasEnded: hasEnded))
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        Text(message(hasEnded: hasEnded))
+                        if !hasEnded, let restoreDeadline {
+                            Text(deadlineLine(restoreDeadline))
+                        }
+                    }
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.center)
 
@@ -129,31 +127,21 @@ struct StreakRestoreView: View {
         hasEnded ? .streakRestoreExpiredMessage : .streakRestoreMessage
     }
 
-    @ViewBuilder
-    private func deadlineCountdown(now: Date) -> some View {
-        if let deadline = restoreDeadline,
-           let text = StreakRestoreCountdownText.format(deadline: deadline, now: now) {
-            Text(verbatim: text)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .monospacedDigit()
-                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
-                .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: text)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.85)
-                .accessibilityLabel(Text(verbatim: spokenTimeLeft(until: deadline, now: now)))
-                .accessibilityAddTraits(.updatesFrequently)
-        }
+    /// "You have until Saturday at 11:59 PM.", in this person's own time zone. The offer lasts two days,
+    /// so the weekday is enough. The day and the time are two arguments, because a weekday formatted
+    /// together with a time leaves out "at" and "kl.".
+    private func deadlineLine(_ deadline: Date) -> LocalizedStringResource {
+        let lastMoment = Self.lastMoment(before: deadline)
+        return .streakRestoreDeadline(
+            lastMoment.formatted(.dateTime.weekday(.wide)), lastMoment.formatted(.dateTime.hour().minute())
+        )
     }
 
-    /// "2 days, 23 hours, 41 minutes left", rounded up to the minute so VoiceOver does not
-    /// read a changing number of seconds.
-    private func spokenTimeLeft(until deadline: Date, now: Date) -> String {
-        let minutesLeft = Int(ceil(max(0, deadline.timeIntervalSince(now)) / 60))
-        let duration = Duration.seconds(minutesLeft * 60)
-        let text = duration.formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
-        return String(localized: .streakRestoreCountdownAccessibilityLabel(text))
+    /// The time to write for `deadline`, which is midnight in one partner's time zone. Someone at
+    /// that midnight would read "Sunday at 00:00" as having all of Sunday, when the offer is gone
+    /// as Sunday starts. They see the last minute of Saturday instead.
+    nonisolated static func lastMoment(before deadline: Date, calendar: Calendar = .current) -> Date {
+        calendar.startOfDay(for: deadline) == deadline ? deadline.addingTimeInterval(-60) : deadline
     }
 
     private func actions(hasEnded: Bool) -> some View {
@@ -234,24 +222,6 @@ struct StreakRestoreView: View {
                 _ = await viewModel.purchase()
             }
         }
-    }
-}
-
-/// "05:12:33" under a day, "2 days, 05:12:33" from a day up, so a long window does not
-/// read as hundreds of hours.
-nonisolated enum StreakRestoreCountdownText {
-    static func format(deadline: Date?, now: Date, locale: Locale = .current) -> String? {
-        guard let deadline else { return nil }
-
-        let secondsRemaining = max(0, Int(ceil(deadline.timeIntervalSince(now))))
-        let days = secondsRemaining / 86_400
-        let clock = Duration.seconds(secondsRemaining % 86_400)
-            .formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 2)))
-        guard days > 0 else { return clock }
-
-        var text = LocalizedStringResource.streakRestoreCountdownDays(days: days, clock)
-        text.locale = locale
-        return String(localized: text)
     }
 }
 

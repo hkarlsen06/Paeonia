@@ -66524,82 +66524,20 @@
         }
       }
     },
-    "streakRestore.countdown.accessibilityLabel" : {
-      "comment" : "VoiceOver label for the restore countdown. The argument is a spoken duration such as 23 hours, 41 minutes.",
+    "streakRestore.deadline" : {
+      "comment" : "Line under the streak-restore message. The arguments are the weekday and the time it can last be bought, such as Saturday and 11:59 PM. It fits on one line on the narrowest iPhone. Keep it calm, without urgency.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ left"
+            "value" : "You have until %1$@ at %2$@."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ igjen"
-          }
-        }
-      }
-    },
-    "streakRestore.countdown.days" : {
-      "comment" : "Restore countdown when a day or more is left, such as 2 days, 05:12:33. The first argument is the whole days left, the second the hours, minutes and seconds that tick down after them.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$#@days@, %2$@"
-          },
-          "substitutions" : {
-            "days" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg day"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg days"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$#@days@, %2$@"
-          },
-          "substitutions" : {
-            "days" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg dag"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg dager"
-                    }
-                  }
-                }
-              }
-            }
+            "value" : "Fristen er %1$@ kl. %2$@."
           }
         }
       }
@@ -66737,13 +66675,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One-time purchase to restore your streak before time runs out."
+            "value" : "A one-time purchase brings it back."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Et engangskjøp henter rekken tilbake før fristen går ut."
+            "value" : "Et engangskjøp henter rekken tilbake."
           }
         }
       }

@@ -74,19 +74,17 @@ extension StreakRestoreViewModelTests {
         #expect(StreakRestoreView.hasEnded(deadline: now.addingTimeInterval(-1), now: now))
     }
 
-    @Test func countdownShowsDaysFromADayUp() {
-        let now = Date(timeIntervalSince1970: 1_000)
-        let left = { (seconds: TimeInterval, locale: String) in
-            StreakRestoreCountdownText.format(
-                deadline: now.addingTimeInterval(seconds),
-                now: now,
-                locale: Locale(identifier: locale)
-            )
-        }
+    /// The deadline is 27 December 00:00 in Oslo, which is 08:00 in Tokyo.
+    @Test func midnightDeadlineIsWrittenAsTheDayBefore() throws {
+        let deadline = try Date("2026-12-26T23:00:00Z", strategy: .iso8601)
+        var oslo = Calendar(identifier: .gregorian)
+        oslo.timeZone = try #require(TimeZone(identifier: "Europe/Oslo"))
+        var tokyo = oslo
+        tokyo.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
 
-        #expect(left(86_399, "en") == "23:59:59")
-        #expect(left(86_400, "en") == "1 day, 00:00:00")
-        #expect(left(29 * 86_400 + 17 * 3_600 + 28 * 60 + 41, "en") == "29 days, 17:28:41")
-        #expect(left(2 * 86_400 + 3, "nb") == "2 dager, 00:00:03")
+        let inOslo = StreakRestoreView.lastMoment(before: deadline, calendar: oslo)
+        let written = oslo.dateComponents([.day, .hour, .minute], from: inOslo)
+        #expect(written == DateComponents(day: 26, hour: 23, minute: 59))
+        #expect(StreakRestoreView.lastMoment(before: deadline, calendar: tokyo) == deadline)
     }
 }
