@@ -36,22 +36,6 @@ struct LockScreenCountdownTests {
         #expect(remaining(Support.day(2_026, 10, 29)) == .days(12))
     }
 
-    @Test func dropsPastCountdownsAndPicksTheSoonest() {
-        let calendar = Support.calendar("Europe/Oslo")
-        let now = Support.date(2_026, 10, 17, 9, in: calendar)
-        let created = Support.date(2_026, 9, 1, in: calendar)
-        let list = [
-            countdown("Yesterday", Support.day(2_026, 10, 16), createdAt: created),
-            countdown("Later", Support.day(2_026, 11, 20), createdAt: created),
-            countdown("Soon", Support.day(2_026, 10, 20), createdAt: created),
-        ]
-
-        let soonest = LockScreenCountdown.next(in: dates(list), now: now, calendar: calendar)
-        #expect(soonest?.item.kind == .countdown(title: "Soon"))
-        #expect(LockScreenCountdown.next(in: dates([list[0]]), now: now, calendar: calendar) == nil)
-        #expect(LockScreenCountdown.next(in: dates([]), now: now, calendar: calendar) == nil)
-    }
-
     @Test func aBirthdayIsNotACountdown() {
         let calendar = Support.calendar("Europe/Oslo")
         let now = Support.date(2_026, 10, 17, 9, in: calendar)

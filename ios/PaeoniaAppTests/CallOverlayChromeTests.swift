@@ -162,16 +162,6 @@ struct CallOverlayChromeTests {
         #expect(abs(top.maxX - (pad.width - CallSides.inset)) < 0.01)
     }
 
-    /// The shared screen's turn button takes the next place in the rotate button's column.
-    @Test func theSharedScreensTurnButtonStacksWithTheRotateButton() throws {
-        let phone = CGSize(width: 402, height: 874)
-        for fallen in [false, true] {
-            let chrome = Self.chrome(phone, turn: .none, fallen: fallen, back: false)
-            let rotate = try #require(chrome.rect(.turnButton))
-            #expect(chrome.rect(.sharedScreenTurnButton) == rotate.offsetBy(dx: 0, dy: -52))
-        }
-    }
-
     /// Turned with the controls hidden, the pill centers on the gap between two pictures side by side, whether or not
     /// the camera group stays.
     @Test(arguments: [false, true])

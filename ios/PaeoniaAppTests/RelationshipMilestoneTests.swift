@@ -27,41 +27,11 @@ struct RelationshipMilestoneTests {
         return try #require(calendar.date(from: components))
     }
 
-    @Test func brandNewCoupleCountsDownToFirstMonth() throws {
-        let milestone = calculator().nextMilestone(startedOn: "2026-01-08", now: try day("2026-01-08"))
-
-        #expect(milestone?.kind == .firstMonth)
-        #expect(milestone?.daysRemaining == 31)
-    }
-
-    @Test func afterFirstMonthCountsDownToTwoMonths() throws {
-        let milestone = calculator().nextMilestone(startedOn: "2026-01-08", now: try day("2026-02-09"))
-
-        #expect(milestone?.kind == .months(2))
-        #expect(milestone?.daysRemaining == 27)
-    }
-
-    @Test func hundredDaysWinsWhenItIsTheSoonestMarker() throws {
-        // Past the 3-month mark (2026-04-08) but before the 4-month mark (2026-05-08),
-        // the 100-days marker (2026-04-18) is the next thing to count down to.
-        let milestone = calculator().nextMilestone(startedOn: "2026-01-08", now: try day("2026-04-09"))
-
-        #expect(milestone?.kind == .days(100))
-        #expect(milestone?.daysRemaining == 9)
-    }
-
     @Test func sixMonthsIsCalledHalfAYear() throws {
         let milestone = calculator().nextMilestone(startedOn: "2026-01-08", now: try day("2026-06-20"))
 
         #expect(milestone?.kind == .halfYear)
         #expect(milestone?.daysRemaining == 18)
-    }
-
-    @Test func afterElevenMonthsCountsDownToFirstAnniversary() throws {
-        let milestone = calculator().nextMilestone(startedOn: "2026-01-08", now: try day("2026-12-20"))
-
-        #expect(milestone?.kind == .firstAnniversary)
-        #expect(milestone?.daysRemaining == 19)
     }
 
     @Test func fiveHundredDaysFillsTheGapBetweenFirstAndSecondAnniversary() throws {

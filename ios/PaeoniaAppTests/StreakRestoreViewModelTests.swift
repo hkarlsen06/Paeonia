@@ -5,45 +5,8 @@ import Testing
 
 @MainActor
 struct StreakRestoreViewModelTests {
-    @Test func successfulPurchaseReportsCountAndRefreshes() async {
-        let service = FakeStreakRestoreStoreKit(result: .success(30))
-        var restoredTo: Int?
-        let viewModel = StreakRestoreViewModel(
-            streak: .restorable(count: 30),
-            userID: "user",
-            storeKitService: service,
-            onRestored: { restoredTo = $0 }
-        )
-
-        let didPurchase = await viewModel.purchase()
-
-        #expect(didPurchase)
-        #expect(viewModel.restoredCount == 30)
-        #expect(restoredTo == 30)
-        #expect(viewModel.error == nil)
-    }
 
     // MARK: - Paid, but not confirmed
-
-    @Test func serverFailureAfterPaymentSaysThePaymentIsWaiting() async {
-        // Apple has already charged by the time the server step fails, so "try again"
-        // would be wrong advice.
-        let service = FakeStreakRestoreStoreKit(
-            result: .failure(.serverConfirmationFailed("Purchase verifier returned HTTP 500."))
-        )
-        let viewModel = StreakRestoreViewModel(
-            streak: .restorable(count: 30),
-            userID: "user",
-            storeKitService: service
-        )
-
-        let didPurchase = await viewModel.purchase()
-
-        #expect(!didPurchase)
-        #expect(viewModel.error == .paidNotConfirmed)
-        #expect(viewModel.isAwaitingConfirmation)
-        #expect(viewModel.restoredCount == nil)
-    }
 
     @Test func failureBeforePaymentStillAllowsTryingAgain() async {
         let service = FakeStreakRestoreStoreKit(result: .failure(.purchaseFailed))

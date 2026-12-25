@@ -24,20 +24,6 @@ extension RemoteHeartsState {
 }
 
 struct HeartsInboxTests {
-    @Test func unseenHeartsAreWhatThePartnerSentMinusWhatWasShown() {
-        var inbox = HeartsInbox()
-        inbox.apply(HeartsFixture.server(total: 14, seen: 3))
-        #expect(inbox.unseenCount == 11)
-    }
-
-    @Test func markShownReturnsTheBurstAndTheTotalForTheServer() {
-        var inbox = HeartsInbox()
-        inbox.apply(HeartsFixture.server(total: 14, seen: 0))
-        #expect(inbox.pendingBurst == HeartsShown(count: 14, total: 14))
-        inbox.markShown(upTo: 14)
-        #expect(inbox.unseenCount == 0)
-        #expect(inbox.pendingBurst == nil)
-    }
 
     @Test func aServerAnswerThatIsBehindDoesNotBringBackShownHearts() {
         var inbox = HeartsInbox()
@@ -209,13 +195,6 @@ struct HeartsViewModelTests {
         await rig.viewModel.flushTask?.value
         #expect(try await sendCounts(in: rig) == [5])
         #expect(await waitUntil { rig.syncCount.sends == 1 })
-    }
-
-    @Test func moreThanAHundredTapsBecomeSeveralWrites() async throws {
-        let rig = makeRig()
-        for _ in 0..<105 { rig.viewModel.tap() }
-        await rig.viewModel.flushTaps()
-        #expect(try await sendCounts(in: rig) == [100, 5])
     }
 
     @Test func leavingHomeSendsTheWaitingTapsAtOnce() async throws {

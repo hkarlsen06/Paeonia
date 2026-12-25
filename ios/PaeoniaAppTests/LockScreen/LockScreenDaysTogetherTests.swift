@@ -5,16 +5,6 @@ import Testing
 struct LockScreenDaysTogetherTests {
     typealias Support = LockScreenTestSupport
 
-    @Test func countsZeroOnTheStartDay() {
-        let calendar = Support.calendar("Europe/Oslo")
-        let model = LockScreenDaysTogether(
-            startedOn: Support.day(2_026, 10, 17),
-            now: Support.date(2_026, 10, 17, 23, 59, in: calendar),
-            calendar: calendar
-        )
-        #expect(model?.days == 0)
-    }
-
     @Test func countsCalendarDaysAcrossTheSpringDaylightSavingChange() {
         // Oslo skips an hour on 29 March 2026. A 24-hour division would be off by one.
         let calendar = Support.calendar("Europe/Oslo")

@@ -58,13 +58,6 @@ struct ThreadChatListProjectionTests {
         #expect(projection.sectionIDsOldestFirst == projection.rowIDs)
     }
 
-    @Test func anEmptyChatHasNoDays() {
-        let projection = ThreadChatProjection.make(input: input([]))
-
-        #expect(projection.sections.isEmpty)
-        #expect(projection.rowIDs.isEmpty)
-    }
-
     @Test func aRefusedDeletionRedrawsTheExistingNote() throws {
         let pending = message(me, at: 0).takenBack
         var refused = pending

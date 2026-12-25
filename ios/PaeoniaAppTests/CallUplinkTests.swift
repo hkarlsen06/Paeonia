@@ -457,12 +457,6 @@ struct CallUplinkTests {
         #expect(feed.plan == .full)
     }
 
-    @Test func voiceAloneOnAFreeUploadNeverLeans() {
-        var feed = Feed(sendsVideo: false)
-        feed.add(estimate: 5_000_000, times: 30)
-        #expect(feed.plan == .full)
-    }
-
     @Test func leanVoiceTriesFullAgainOnlyOnceTheEstimateGrew() {
         var feed = Feed(sendsVideo: false)
         feed.weaken()

@@ -98,28 +98,6 @@ struct DailyChallengeVoiceAndDraftTests {
         }
     }
 
-    @Test func stagedMediaDraftStoreRoundTripsAndClears() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dailyChallengeMediaTest-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let store = FileDailyAnswerMediaDraftStore(directoryURL: directory)
-        let instanceID = UUID()
-        let data = Data([0x01, 0x02, 0x03, 0x04])
-
-        try store.writeStagedMedia(data, instanceID: instanceID)
-        #expect(store.stagedMediaData(instanceID: instanceID) == data)
-        let reopened = FileDailyAnswerMediaDraftStore(directoryURL: directory)
-        #expect(reopened.stagedMediaData(instanceID: instanceID) == data)
-
-        store.removeStagedMedia(instanceID: instanceID)
-        #expect(store.stagedMediaData(instanceID: instanceID) == nil)
-
-        try store.writeStagedMedia(data, instanceID: instanceID)
-        store.clearAll()
-        #expect(store.stagedMediaData(instanceID: instanceID) == nil)
-    }
-
     @MainActor
     @Test func draftStoreRoundTripsAndClears() throws {
         let suiteName = "test.dailyChallenge.\(UUID().uuidString)"

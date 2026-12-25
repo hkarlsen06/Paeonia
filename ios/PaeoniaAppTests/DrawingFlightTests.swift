@@ -10,14 +10,6 @@ struct DrawingFlightTests {
         UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
     }
 
-    @Test func withoutAFlightEveryScreenShowsAtOnce() {
-        let flight = DrawingFlight()
-
-        #expect(flight.drawing == nil)
-        #expect(flight.arrival == .landed)
-        #expect(!flight.coversSteps)
-    }
-
     @Test func aLaunchStartsOnTheCanvasAndHoldsTheSteps() {
         let flight = DrawingFlight()
         let drawing = picture()

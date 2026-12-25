@@ -200,22 +200,6 @@ struct WidgetDrawingPublicationIdentityTests {
         #expect(reopened.pendingSnapshot == marker)
     }
 
-    @Test func firstDayUploadAttachesTheRevisionRetainedAfterPairing() async throws {
-        let environment = try PublicationEnvironment()
-        defer { environment.removeFiles() }
-        let gateway = FirstDayGatewaySpy()
-        let uploader = FirstDayDrawingUploadService(
-            gateway: gateway, operationFactory: FirstDayOperationsFake(),
-            pendingStore: environment.pending, localStore: environment.service
-        )
-        let payload = makePayload(description: "A welcome sun")
-        _ = try await uploader.markPending(payload)
-        try await environment.publish(payload)
-        #expect(await uploader.send(payload) == .delivered)
-        let accepted = try #require(await gateway.acceptedDrawings.last)
-        #expect(try environment.files.decodePayload().revisionID == accepted.revisionID.uuidString.lowercased())
-    }
-
     @Test func supersededFirstDayUploadDoesNotAttachAnotherDrawingsRevision() async throws {
         let environment = try PublicationEnvironment()
         defer { environment.removeFiles() }

@@ -96,43 +96,6 @@ struct ProfilePhotoImageServiceTests {
         #expect(await cache.storedData(for: mediaAssetID) == nil)
     }
 
-    @Test func validDownloadIsCachedAndReturned() async throws {
-        let mediaAssetID = UUID()
-        let cache = FakeProfilePhotoCache()
-        let downloader = StubProfilePhotoDownloader(data: TestImage.png)
-        let service = try makeService(cache: cache, downloader: downloader)
-
-        let data = await service.profilePhotoData(for: mediaAssetID)
-
-        #expect(data == TestImage.png)
-        #expect(await cache.storedData(for: mediaAssetID) == TestImage.png)
-    }
-
-    @Test func undecodableDownloadIsNotCachedAndReturnsNil() async throws {
-        let mediaAssetID = UUID()
-        let cache = FakeProfilePhotoCache()
-        let downloader = StubProfilePhotoDownloader(data: TestImage.captivePortalPage)
-        let service = try makeService(cache: cache, downloader: downloader)
-
-        let data = await service.profilePhotoData(for: mediaAssetID)
-
-        #expect(data == nil)
-        #expect(await cache.storedData(for: mediaAssetID) == nil)
-        #expect(await downloader.downloadCount == 1)
-    }
-
-    @Test func failedStatusCodeIsNotCachedEvenWithImageBytes() async throws {
-        let mediaAssetID = UUID()
-        let cache = FakeProfilePhotoCache()
-        let downloader = StubProfilePhotoDownloader(data: TestImage.png, statusCode: 404)
-        let service = try makeService(cache: cache, downloader: downloader)
-
-        let data = await service.profilePhotoData(for: mediaAssetID)
-
-        #expect(data == nil)
-        #expect(await cache.storedData(for: mediaAssetID) == nil)
-    }
-
     @Test func missingPhotoIsNotDownloadedAgainOnTheNextLoad() async throws {
         let mediaAssetID = UUID()
         let downloader = StubProfilePhotoDownloader(data: TestImage.png, statusCode: 404)

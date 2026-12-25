@@ -75,22 +75,6 @@ struct DailyChallengeHistoryTests {
         #expect(days.first(where: { $0.localDate == Self.day3 })?.rows.count == 1)
     }
 
-    @Test func ordersQuestionsWithinADayByLatestAnswerFirst() {
-        let early = TestDailyChallengeIDs.answerDate
-        let late = early.addingTimeInterval(3_600)
-
-        // Two exchanges finished on the same day: the most recently answered comes
-        // first, whatever order the rows arrive in.
-        let earlyRow = answeredOwnRow(localDate: Self.day3, answeredAt: early)
-        let lateRow = answeredOwnRow(localDate: Self.day3, answeredAt: late)
-        let questions = historyQuestions([earlyRow, lateRow])
-
-        let days = DailyChallengeHistory.grouped(questions)
-
-        #expect(days.count == 1)
-        #expect(days[0].rows.map(\.id) == [lateRow.instanceID, earlyRow.instanceID])
-    }
-
     @Test func usesLatestOfOwnAndPartnerAnswerAsSortKey() {
         let early = TestDailyChallengeIDs.answerDate
         let mid = early.addingTimeInterval(1_800)

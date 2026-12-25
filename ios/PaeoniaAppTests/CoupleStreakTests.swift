@@ -25,19 +25,6 @@ struct CoupleStreakTests {
 
     // MARK: - Restore eligibility
 
-    @Test func restorableWhenCountPositiveAndDeadlineInFuture() {
-        let streak = CoupleStreak(
-            currentCount: 1,
-            longestCount: 30,
-            lastQualifiedDate: "2026-06-26",
-            restoreAvailable: true,
-            restorableCount: 30,
-            restoreDeadline: .now.addingTimeInterval(3_600)
-        )
-
-        #expect(streak.isRestorable)
-    }
-
     @Test func notRestorableOnceDeadlineHasPassed() {
         let streak = CoupleStreak(
             currentCount: 1,

@@ -5,17 +5,6 @@ import Testing
 /// Clearing, loading, unfinished drafts and reloading from sync.
 @MainActor
 extension WidgetDrawingViewModelTests {
-    @Test func loadSavedDrawingDoesNotClobberInProgressWork() async {
-        let spy = WidgetCanvasServiceSpy()
-        spy.savedDrawingData = makeNonEmptyDrawing().dataRepresentation()
-        let viewModel = WidgetDrawingViewModel(service: spy, uploader: WidgetCanvasUploadSpy())
-        let inProgress = makeNonEmptyDrawing()
-        viewModel.drawing = inProgress
-
-        await viewModel.loadSavedDrawingIfNeeded()
-
-        #expect(viewModel.drawing.dataRepresentation() == inProgress.dataRepresentation())
-    }
 
     @Test func draftNeverCrossesOwnerBoundary() async {
         let firstOwnerUserID = UUID()

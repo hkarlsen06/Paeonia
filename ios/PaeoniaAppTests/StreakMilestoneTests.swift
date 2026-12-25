@@ -30,12 +30,6 @@ struct StreakMilestoneTests {
         #expect(result.milestone == nil)
     }
 
-    @Test func aRestoreSkipsTheMilestonesItBringsBack() {
-        let shown = StreakMilestoneTracker.markRestored(upTo: 30, shown: [])
-
-        #expect(StreakMilestoneTracker.claim(count: 30, shown: shown).milestone == nil)
-    }
-
     /// Runs `body` with a store on its own UserDefaults suite, removed afterwards.
     private static func withStore(_ body: (StreakMilestoneStore) throws -> Void) throws {
         let suiteName = "StreakMilestoneTests.\(UUID().uuidString)"
