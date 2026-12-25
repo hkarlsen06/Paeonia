@@ -35,7 +35,7 @@ nonisolated struct ThreadChatFetchOrder {
     }
 }
 
-extension FileThreadChatCache {
+extension ThreadChatCaching {
     @discardableResult
     func saveLiveMessages(
         _ messages: [ThreadChatMessage],
@@ -80,7 +80,7 @@ extension FileThreadChatCache {
     ) -> Bool {
         guard generation == purgeGeneration() else { return false }
         fetchOrder.overrideFetches(of: .rounds(ownerUserID: ownerUserID, subjectID: subjectID))
-        updateSubject(ownerUserID, subjectID.uuidString) { $0.rounds = rounds }
+        saveRounds(rounds, ownerUserID: ownerUserID, subjectID: subjectID)
         return true
     }
 
@@ -93,7 +93,7 @@ extension FileThreadChatCache {
     ) -> Bool {
         guard fetchOrder.acceptFetch(ticket, of: .rounds(ownerUserID: ownerUserID, subjectID: subjectID))
         else { return false }
-        updateSubject(ownerUserID, subjectID.uuidString) { $0.rounds = rounds }
+        saveRounds(rounds, ownerUserID: ownerUserID, subjectID: subjectID)
         return true
     }
 }

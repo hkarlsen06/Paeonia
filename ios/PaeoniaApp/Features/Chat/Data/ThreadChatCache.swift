@@ -1,6 +1,7 @@
 import Foundation
 
 protocol ThreadChatCaching: Actor {
+    var fetchOrder: ThreadChatFetchOrder { get set }
     func updateMediaAlternative(_ edit: MediaAlternativeEdit, ownerUserID: UUID, unlessPurgedSince generation: Int)
     func summaries(ownerUserID: UUID) -> [ThreadChatSummary]
     func messages(ownerUserID: UUID, subjectID: UUID) -> [ThreadChatMessage]
@@ -105,6 +106,8 @@ protocol ThreadChatCaching: Actor {
     ) -> Bool
     /// The question's rounds as the server last sent them, so the page opens offline.
     func rounds(ownerUserID: UUID, subjectID: UUID) -> DailyQuestionChatRoundsRow?
+    /// Writes the rounds in any order. Callers use `saveLiveRounds` or `saveFetchedRounds`.
+    func saveRounds(_ rounds: DailyQuestionChatRoundsRow, ownerUserID: UUID, subjectID: UUID)
     /// The live feed's write of the question's rounds. It wins over every one-shot read of
     /// them that started before it. Writes nothing when `clearAll()` ran after `generation`
     /// was read. Returns whether it wrote.
@@ -360,6 +363,10 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     func rounds(ownerUserID: UUID, subjectID: UUID) -> DailyQuestionChatRoundsRow? {
         subjectDocument(ownerUserID, subjectID.uuidString).rounds
+    }
+
+    func saveRounds(_ rounds: DailyQuestionChatRoundsRow, ownerUserID: UUID, subjectID: UUID) {
+        updateSubject(ownerUserID, subjectID.uuidString) { $0.rounds = rounds }
     }
 
     func readMarks(ownerUserID: UUID) -> [UUID: ThreadChatMessageCursor] {
