@@ -1,7 +1,6 @@
 import AuthenticationServices
 import CryptoKit
 import Foundation
-import Security
 import UIKit
 
 enum AppleSignInError: Error, Equatable {
@@ -87,29 +86,10 @@ final class AppleSignInService: NSObject, AppleSignInProviding {
         }
     }
 
-    private static func randomNonceString(length: Int = 32) -> String {
-        precondition(length > 0)
+    /// 32 characters picked evenly from 64 with the system's secure random generator.
+    private static func randomNonceString() -> String {
         let charset = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
-        var result = ""
-        var remainingLength = length
-
-        while remainingLength > 0 {
-            var randomBytes = [UInt8](repeating: 0, count: 16)
-            let status = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
-
-            if status != errSecSuccess {
-                fatalError("Unable to generate a secure random nonce.")
-            }
-
-            for randomByte in randomBytes where remainingLength > 0 {
-                if Int(randomByte) < charset.count {
-                    result.append(charset[Int(randomByte)])
-                    remainingLength -= 1
-                }
-            }
-        }
-
-        return result
+        return String((0..<32).map { _ in charset[Int.random(in: charset.indices)] })
     }
 
     private static func sha256(_ input: String) -> String {
