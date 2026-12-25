@@ -1,8 +1,6 @@
-import type { ConvexError } from "convex/values";
 import { describe, expect, test } from "vitest";
 import { canEndAt, mustEndAt, STORY_OPENINGS, STORY_WORDS } from "./storyChain";
 import type { GameLanguage } from "./gameWords";
-import { collapseWhitespace, requireGameTitle } from "./text";
 
 const LANGUAGES = ["en", "nb"] as const satisfies readonly GameLanguage[];
 
@@ -29,15 +27,6 @@ const BLOCKED_NB = [
 ];
 const BLOCKED_NB_ENDINGS = ["bok", "mann", "hånd", "fot", "tann", "natt", "bror", "datter", "stang", "rot", "and", "tå"];
 
-function failure(fn: () => unknown): ConvexError<{ code: string; message: string }> {
-  try {
-    fn();
-  } catch (error) {
-    return error as ConvexError<{ code: string; message: string }>;
-  }
-  throw new Error("expected the call to throw");
-}
-
 const codePoints = (text: string) => [...text].length;
 
 describe.each(LANGUAGES)("openings %s", (language) => {
@@ -58,7 +47,7 @@ describe.each(LANGUAGES)("openings %s", (language) => {
         !opening.text.endsWith(".") ||
         /[.!?]/.test(opening.text.slice(0, -1)) ||
         !/^\p{Lu}/u.test(opening.text) ||
-        opening.text !== collapseWhitespace(opening.text),
+        opening.text !== opening.text.trim().replace(/\s+/g, " "),
     );
     expect(bad).toEqual([]);
   });
@@ -108,43 +97,6 @@ describe("dare words whose forms keep the stem", () => {
     expect(words.filter((word) => BLOCKED_NB.includes(word))).toEqual([]);
     expect(words.filter((word) => BLOCKED_NB_ENDINGS.some((ending) => word.endsWith(ending)))).toEqual([]);
     expect(words.filter((word) => /(?:el|er|en|e)$/.test(word))).toEqual([]);
-  });
-});
-
-describe("collapseWhitespace", () => {
-  test.each([
-    ["  hello  ", "hello"],
-    ["a   b", "a b"],
-    ["a\n\nb", "a b"],
-    ["  one\ttwo \r\n three\n", "one two three"],
-    ["a  b", "a b"],
-    ["", ""],
-    [" \n\t ", ""],
-  ])("%j", (input, expected) => {
-    expect(collapseWhitespace(input)).toBe(expected);
-  });
-});
-
-describe("requireGameTitle", () => {
-  const message = "story title must be 1 to 40 characters";
-
-  test("returns the normalized title", () => {
-    expect(requireGameTitle("  The  goat\nand the bus ", "story title")).toBe("The goat and the bus");
-    expect(requireGameTitle("Å", "story title")).toBe("Å");
-  });
-
-  test.each([[""], ["   "], ["\n\t"]])("rejects %j", (input) => {
-    expect(failure(() => requireGameTitle(input, "story title")).data).toEqual({ code: "23514", message });
-  });
-
-  test("accepts 40 characters and rejects 41", () => {
-    expect(requireGameTitle("a".repeat(40), "story title")).toBe("a".repeat(40));
-    expect(failure(() => requireGameTitle("a".repeat(41), "story title")).data).toEqual({ code: "23514", message });
-  });
-
-  test("counts emoji as one character each", () => {
-    expect(requireGameTitle("😀".repeat(40), "story title")).toBe("😀".repeat(40));
-    expect(failure(() => requireGameTitle("😀".repeat(41), "story title")).data).toEqual({ code: "23514", message });
   });
 });
 

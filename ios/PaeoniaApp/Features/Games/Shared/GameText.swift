@@ -2,10 +2,7 @@ import Foundation
 
 /// Text rules several games share: how a typed text is tidied before it is
 /// sent, and the name a partner gives a finished game item, such as a Story
-/// Chain story's title or an Odd Creatures creature's name. They mirror
-/// `collapseWhitespace` and `requireGameTitle` in `backend/convex/lib/text.ts`,
-/// which check the same rules again on the server, so change both sides
-/// together. Lengths count Unicode code points (`unicodeScalars`), not the
+/// Chain story's title or an Odd Creatures creature's name. Lengths count Unicode code points (`unicodeScalars`), not the
 /// characters a person sees, so a family emoji made of three people joined by
 /// two joiners counts as 5.
 package nonisolated enum GameText {
