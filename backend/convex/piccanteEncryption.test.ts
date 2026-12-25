@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { buildAppApsPayload } from "./lib/apns";
-import { sha256Hex } from "./lib/crypto";
 import { getByUuid } from "./lib/db";
 import { TURN_REMINDER_AFTER_MS } from "./lib/games";
 import { newUuid } from "./lib/ids";
 import { newPiccanteState, piccanteBackend } from "./lib/piccante";
 import { nowIso } from "./lib/time";
 import { failure, op } from "./media.testing";
+import { sealedHide } from "./piccante.testHelpers";
 import { deliverDuePushes } from "./push.testing";
 import schema from "./schema";
 import { addDevice } from "./test.setup";
@@ -17,27 +17,7 @@ type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 type Member = Pair["alice"];
 const NOTE = "CANARY-PICCANTE-NOTE";
 
-const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 const view = (m: Member) => m.as.query(api.piccante.get_piccante, {});
-
-/** An independent writer for the hide format the Swift client sends. */
-async function sealedHide(member: Member, gameId: string, gameNumber: number, size: number, chili: number, operation: string, note = "") {
-  const salts = Array.from({ length: size * size }, () => hex(crypto.getRandomValues(new Uint8Array(16))));
-  const object = `${gameId}:${gameNumber}`;
-  // The server only reads envelope sizes, so the fixture's 17 plaintext bytes are ASCII.
-  const opening = (tile: number) => `${tile === chili ? 1 : 0}${salts[tile].slice(0, 16)}`;
-  const commitments = await Promise.all(salts.map((salt, tile) =>
-    sha256Hex(`piccante_tile:${gameId}:${gameNumber}:${member.userId}:${tile}:${tile === chili ? 1 : 0}:${salt}`)));
-  const openings = await Promise.all(salts.map((_, tile) => member.seal("piccante_tile", `${object}:${tile}`, operation, opening(tile), "g")));
-  return {
-    salts,
-    hide: {
-      revision: operation, commitments, openings,
-      chili: await member.seal("piccante_chili", object, operation, `${String.fromCharCode(65 + chili)}${"s".repeat(16)}`, "g"),
-      note: await member.seal("piccante_note", object, operation, note.padEnd(240, " "), "g"),
-    },
-  };
-}
 
 async function setup() {
   const p = await encryptedPair();

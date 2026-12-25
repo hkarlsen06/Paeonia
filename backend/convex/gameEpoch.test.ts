@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
-import { acceptance, activate, makePeriod, makeVault, paired, replacement, signedItem } from "./encryptionTrust.testing";
+import { readerProof } from "./encryption.testHelpers";
+import { acceptance, activate, makePeriod, makeVault, paired, protectedMember, replacement, signedItem } from "./encryptionTrust.testing";
+import { haversineMeters } from "./guessMySpot.testHelpers";
 import { getGame } from "./lib/drawAndGuess";
 import { getCoupleGame as getTopic, newestRounds as topics } from "./lib/consensio";
 import { getCoupleGame as getSpot, newestRounds as places, pointsFor } from "./lib/guessMySpot";
@@ -10,7 +12,7 @@ import { newestGame } from "./lib/mindMeld";
 import { getPiccanteGame, newPiccanteState } from "./lib/piccante";
 import { nowIso } from "./lib/time";
 import { op } from "./media.testing";
-import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
+import { protectedUpload } from "./mediaEncryption.testing";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -151,30 +153,9 @@ type Period = Players["period"];
 const spot = api.guessMySpot;
 const real = { latitude: 60, longitude: 10 };
 const pin = { latitude: 60.05, longitude: 9.91 };
-/** The great-circle distance in whole metres, as the phone measures it before it reports the score. */
-function haversineMeters(a: typeof real, b: typeof real) {
-  const rad = Math.PI / 180;
-  const dLat = (b.latitude - a.latitude) * rad;
-  const dLng = (b.longitude - a.longitude) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * 6371.0088 * 1000 * Math.asin(Math.min(1, Math.sqrt(h))));
-}
 
 async function reader(owner: Player, period: Period, route: string) {
-  const prefix = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id,
-    period.epoch.couple_id, period.epoch.id, "guessMySpot:" + route].join(".");
-  return { p_reader: prefix + "." + await owner.phone.sign(prefix) };
-}
-
-// Adapt the trust fixture to the existing signed media upload helper. The ciphertexts,
-// reservations, sends, guesses and device changes all go through their public mutations.
-function player(owner: Player, period: Period): ProtectedPair["alice"] {
-  return {
-    ...owner, archiveId: owner.account.archive_id, deviceId: owner.phone.device.id,
-    root: { publicKey: owner.account.signing_key, sign: owner.issuer.sign },
-    device: { publicKey: owner.phone.device.signing_key, sign: owner.phone.sign },
-    seal: (kind, id, revision, text, audience = "s") => signedItem(owner, period, kind, id, revision, text, audience),
-  };
+  return await readerProof(owner, period.epoch.couple_id, period.epoch.id, `guessMySpot:${route}`);
 }
 
 async function sendSpot(p: Players, sender: Player, guesser: Player, period: Period, number: number) {
@@ -182,7 +163,7 @@ async function sendSpot(p: Players, sender: Player, guesser: Player, period: Per
   const round = newUuid();
   const pairId = await t.run(async ctx => (await getByUuid(ctx, "couples", coupleId))!.pair_id);
   const upload = await protectedUpload({
-    t, coupleId, pairId, epoch: period.epoch.id, alice: player(sender, period), bob: player(guesser, period),
+    t, coupleId, pairId, epoch: period.epoch.id, alice: protectedMember(sender, period), bob: protectedMember(guesser, period),
   }, { purpose: "guess_my_spot_photo", kind: "guess_my_spot_round", parentId: round, audience: "g" });
   await upload.finish();
   const send = op();

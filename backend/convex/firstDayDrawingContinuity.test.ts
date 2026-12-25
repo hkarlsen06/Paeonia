@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { readerProof } from "./encryption.testHelpers";
 import {
-  acceptance, activate, approval, makePeriod, makeVault, pair, provision, replacement, request, signedItem,
+  acceptance, activate, approval, makePeriod, makeVault, pair, protectedMember, provision, replacement, request, signedItem,
 } from "./encryptionTrust.testing";
 import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { failure, op, setMediaEnv } from "./media.testing";
-import { protectedUpload, type ProtectedPair } from "./mediaEncryption.testing";
+import { protectedUpload } from "./mediaEncryption.testing";
 import { grantLifetime, newTest, type TestConvex } from "./test.setup";
 
 type Owner = Awaited<ReturnType<typeof provision>>;
@@ -25,19 +26,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function signer(owner: Owner, period: Period): ProtectedPair["alice"] {
-  return {
-    ...owner, archiveId: owner.account.archive_id, deviceId: owner.phone.device.id,
-    root: { publicKey: owner.account.signing_key, sign: owner.issuer.sign },
-    device: { publicKey: owner.phone.device.signing_key, sign: owner.phone.sign },
-    seal: (kind, id, revision, text, audience = "s") => signedItem(owner, period, kind, id, revision, text, audience),
-  };
-}
-
 async function draw(t: TestConvex, owner: Owner, peer: Owner, period: Period, canvas?: string) {
-  const alice = signer(owner, period);
+  const alice = protectedMember(owner, period);
   const upload = await protectedUpload({
-    t, alice, bob: signer(peer, period), epoch: period.epoch.id, coupleId: period.epoch.couple_id, pairId: newUuid(),
+    t, alice, bob: protectedMember(peer, period), epoch: period.epoch.id, coupleId: period.epoch.couple_id, pairId: newUuid(),
   }, {
     kind: "widget_drawing_revision", purpose: "widget_drawing_payload", type: "drawing_payload",
     audience: canvas ? "s" : "p", pathContext: canvas ? { canvas_id: canvas } : { first_day_draft: true },
@@ -120,10 +112,8 @@ test("loss before the first verification frees the canvas only at mutual approva
   expect(history.find(row => row.revision_id === top.parentId)).toMatchObject({ payload_media_asset_id: null, bounds: null });
   const file = { p_media_asset_id: top.assetId };
   expect((await failure(alice.as.mutation(api.media.get_media_signed_url, file))).code).toBe("42501");
-  const prefix = ["read1", next.userId, next.account.archive_id, next.phone.device.id,
-    couple, current.epoch.id, "media:get_media_signed_url"].join(".");
   const [own] = await next.as.mutation(api.media.get_media_signed_url, {
-    ...file, p_reader: prefix + "." + await next.phone.sign(prefix),
+    ...file, ...await readerProof(next, couple, current.epoch.id, "media:get_media_signed_url"),
   });
   expect(own.media?.encrypted_descriptor).toBe(top.descriptor);
 });

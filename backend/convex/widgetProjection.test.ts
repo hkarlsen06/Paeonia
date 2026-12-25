@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { readerProof } from "./encryption.testHelpers";
 import { acceptance, makePeriod, makeVault, paired, replacement } from "./encryptionTrust.testing";
 import { getByUuid } from "./lib/db";
 import { retireEpoch } from "./lib/encryptionTrust";
@@ -24,8 +25,7 @@ const canvasRoute = "widget:get_widget_canvas";
 const denied = async (result: Promise<unknown>) => expect(await failure(result)).toMatchObject({ code: "42501" });
 
 async function proof(owner: Vault, couple: string, route = photoRoute, epoch = "-") {
-  const text = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id, couple, epoch, route].join(".");
-  return { p_reader: text + "." + await owner.phone.sign(text) };
+  return await readerProof(owner, couple, epoch, route);
 }
 
 async function projection(owner: Vault, partner: string, couple: string, epoch: string) {

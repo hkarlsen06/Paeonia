@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { pick } from "./drawAndGuess.testHelpers";
-import { enrollPair } from "./encryption.testHelpers";
+import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op, setMediaEnv, uploadAsset } from "./media.testing";
-import { createCouple, createSignedInUser, newTest, type TestConvex } from "./test.setup";
+import { createSignedInUser, type TestConvex } from "./test.setup";
 
-type Pair = Awaited<ReturnType<typeof enrollPair>>;
+type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 type Member = Pair["alice"];
 
 beforeEach(() => {
@@ -36,7 +36,7 @@ async function description(user: Member, object: string, text: string) {
 }
 
 async function drawRound() {
-  const pair = await encryptedPairWithDevices();
+  const pair = await encryptedPair();
   const { t, alice: first } = pair;
   await first.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
   const { game_id } = await first.as.mutation(api.drawAndGuess.ensure_draw_and_guess_game, {});
@@ -46,13 +46,8 @@ async function drawRound() {
   return { t, couple: { first, second: pair.bob, coupleId: pair.coupleId }, gameId: game_id, roundId, asset, text };
 }
 
-async function encryptedPairWithDevices() {
-  const t = newTest();
-  return await enrollPair(t, await createCouple(t));
-}
-
 async function creature() {
-  const pair = await encryptedPairWithDevices();
+  const pair = await encryptedPair();
   const { t, alice: first } = pair;
   await first.as.mutation(api.games.set_game_settings, { p_play_style: "together", p_language: "en" });
   const { game_id } = await first.as.mutation(api.exquisiteCorpse.ensure_exquisite_corpse_game, {});

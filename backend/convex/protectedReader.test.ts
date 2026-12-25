@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { readerProof } from "./encryption.testHelpers";
 import { activate, makePeriod, makeVault, paired, replacement, signedItem } from "./encryptionTrust.testing";
 import { newUuid } from "./lib/ids";
 import { failure, op } from "./media.testing";
@@ -18,11 +19,7 @@ type Vault = Awaited<ReturnType<typeof makeVault>>;
 type Period = Awaited<ReturnType<typeof makePeriod>>;
 
 async function authorization(owner: Vault, current: Period, route = "letters:get_letters") {
-  const header = [
-    "read1", owner.userId, owner.account.archive_id, owner.phone.device.id,
-    current.epoch.couple_id, current.epoch.id, route,
-  ].join(".");
-  return { p_reader: header + "." + await owner.phone.sign(header) };
+  return await readerProof(owner, current.epoch.couple_id, current.epoch.id, route);
 }
 
 const refused = async (call: Promise<unknown>) => {

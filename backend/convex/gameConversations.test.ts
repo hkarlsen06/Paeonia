@@ -7,8 +7,8 @@ import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
 import { endCouple, failure, op } from "./media.testing";
-import { enrollPair } from "./encryption.testHelpers";
-import { sealedSend } from "./sealedChat.testHelpers";
+import { enrollPair, readerProof } from "./encryption.testHelpers";
+import { sealedSend as send } from "./sealedChat.testHelpers";
 import { addDevice, createCouple, newTest, type TestConvex, type TestCouple } from "./test.setup";
 
 const now = "2026-10-27T12:00:00.000Z";
@@ -35,8 +35,6 @@ async function enrolled(t: TestConvex, options: { entitled?: boolean } = {}): Pr
   return { first: alice, second: bob, coupleId };
 }
 
-/** The arguments of a sealed game chat send. `reply` is the result the message answers. */
-const send = sealedSend;
 const replyRoute = (source: GameChatSource) =>
   "id" in source ? `game:${source.kind}:${source.id}` : `game:${source.kind}:${source.couple_id}:${source.game_number}`;
 
@@ -152,9 +150,7 @@ type Owner = Awaited<ReturnType<typeof makeVault>>;
 type Period = Awaited<ReturnType<typeof makePeriod>>;
 
 async function proof(owner: Owner, period: Period, route: string) {
-  const prefix = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id,
-    period.epoch.couple_id, period.epoch.id, route].join(".");
-  return { p_reader: prefix + "." + await owner.phone.sign(prefix) };
+  return await readerProof(owner, period.epoch.couple_id, period.epoch.id, route);
 }
 
 function standaloneRead(owner: Owner, source: GameChatSource, reader: { p_reader: string }): Promise<unknown> {
@@ -419,7 +415,7 @@ test("result replies are typed, validated before the first send and included in 
     })).toEqual(first);
   }
   // The same operation without the reply is another request.
-  const withoutReply = { ...args, ...await sealedSend(couple.first, route, "That was close", "", op(operation.p_client_operation_id)) };
+  const withoutReply = { ...args, ...await send(couple.first, route, "That was close", "", op(operation.p_client_operation_id)) };
   expect((await failure(couple.first.as.mutation(api.threads.create_game_thread_with_message, withoutReply))).code).toBe("23505");
   const threadId = first[0].thread_id;
   const reply = async (source: GameChatSource | undefined, text: string, extra: Record<string, string> = {}) =>
@@ -428,7 +424,7 @@ test("result replies are typed, validated before the first send and included in 
   const answer = await reply(mind, "Agreed");
   const second = await couple.second.as.mutation(api.threads.send_thread_message, answer);
   expect(await couple.second.as.mutation(api.threads.send_thread_message, answer)).toEqual(second);
-  const unlinkedAnswer = { p_thread_id: threadId, ...await sealedSend(couple.second, `thread:${threadId}`, "Agreed", "", op(answer.p_client_operation_id)) };
+  const unlinkedAnswer = { p_thread_id: threadId, ...await send(couple.second, `thread:${threadId}`, "Agreed", "", op(answer.p_client_operation_id)) };
   expect((await failure(couple.second.as.mutation(api.threads.send_thread_message, unlinkedAnswer))).code).toBe("23505");
   for (const source of [draw, foreign]) {
     expect((await failure(couple.second.as.mutation(api.threads.send_thread_message, await reply(source, "no")))).code).toBe("23514");

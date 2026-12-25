@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { readerProof } from "./encryption.testHelpers";
 import { activate, makePeriod, makeVault, paired, replacement, request, signedItem } from "./encryptionTrust.testing";
 import { newUuid } from "./lib/ids";
 import { piccanteCommitment } from "./lib/piccanteProtection";
@@ -48,9 +49,7 @@ test("archive loss preserves a sealed hide without releasing it to the other pla
   expect((await history(t)).hides).toEqual([]);
   const current = await makePeriod(alice, next, coupleId, period);
   await activate(alice, next, current);
-  const prefix = ["read1", next.userId, next.account.archive_id, next.phone.device.id,
-    coupleId, current.epoch.id, "piccante:get_piccante"].join(".");
-  const partner = await next.as.query(game.get_piccante, { p_reader: prefix + "." + await next.phone.sign(prefix) });
+  const partner = await next.as.query(game.get_piccante, await readerProof(next, coupleId, current.epoch.id, "piccante:get_piccante"));
   expect(partner).toMatchObject({ game: { game_number: 2, partner_hidden: false }, unseen_result: null });
   const payload = JSON.stringify(partner);
   for (const value of [hide.chili, hide.note, ...hide.openings]) expect(payload).not.toContain(value);

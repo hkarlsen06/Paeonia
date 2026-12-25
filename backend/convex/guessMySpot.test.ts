@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FunctionArgs } from "convex/server";
 import { api, internal } from "./_generated/api";
 import { encryptedPair, enrollPair } from "./encryption.testHelpers";
+import { haversineMeters } from "./guessMySpot.testHelpers";
 import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { newUuid } from "./lib/ids";
@@ -31,15 +32,6 @@ type Spot = { latitude: number; longitude: number };
 
 const BERGEN = { latitude: 60.3913, longitude: 5.3221 };
 const OSLO = { latitude: 59.9139, longitude: 10.7522 };
-
-/** The great-circle distance in whole metres, as the phone measures it before it reports the score. */
-function haversineMeters(a: Spot, b: Spot) {
-  const rad = Math.PI / 180;
-  const dLat = (b.latitude - a.latitude) * rad;
-  const dLng = (b.longitude - a.longitude) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * 6371.0088 * 1000 * Math.asin(Math.min(1, Math.sqrt(h))));
-}
 
 /** The spot of each round the tests sent, which only the phones know. */
 const spots = new Map<string, Spot>();

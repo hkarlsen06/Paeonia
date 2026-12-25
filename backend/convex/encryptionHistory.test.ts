@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { b64, wrappingKey } from "./encryption.testHelpers";
+import { b64, readerProof, wrappingKey } from "./encryption.testHelpers";
 import {
   activate, approval, challenge, makePeriod, makeVault, paired, replacement, request, signedItem,
 } from "./encryptionTrust.testing";
@@ -152,10 +152,7 @@ async function approveNewPhone({ alice, bob, next, r, grant_id, page, period, co
   const renewed = await makePeriod(next, bob, coupleId, period);
   await activate(next, bob, renewed);
 
-  const reader = async (route: string) => {
-    const proof = ["read1", alice.userId, next.account.archive_id, next.phone.device.id, coupleId, renewed.epoch.id, route].join(".");
-    return `${proof}.${await next.phone.sign(proof)}`;
-  };
+  const reader = async (route: string) => (await readerProof(next, coupleId, renewed.epoch.id, route)).p_reader;
   return { granted, reader };
 }
 

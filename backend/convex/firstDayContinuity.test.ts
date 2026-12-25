@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { seedCatalog } from "./daily.setup";
+import { readerProof } from "./encryption.testHelpers";
 import { activate, makePeriod, makeVault, pair, provision, replacement, signedItem } from "./encryptionTrust.testing";
 import { FIRST_DAY_QUESTION_KEY, findFirstDayDraft } from "./lib/firstDay";
 import { newUuid } from "./lib/ids";
@@ -21,9 +22,7 @@ afterEach(() => {
 });
 
 async function proof(owner: Owner, period: Period, path: string) {
-  const prefix = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id,
-    period.epoch.couple_id, period.epoch.id, path].join(".");
-  return { p_reader: prefix + "." + await owner.phone.sign(prefix) };
+  return await readerProof(owner, period.epoch.couple_id, period.epoch.id, path);
 }
 
 async function pending(owner: Owner, period: Period) {

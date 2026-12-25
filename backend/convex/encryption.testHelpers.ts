@@ -47,6 +47,15 @@ export async function wrappingKey(epochKey: CryptoKey, header: string): Promise<
   );
 }
 
+/** The `p_reader` proof an owner's phone signs to read `route` in the couple's period. */
+export async function readerProof(
+  owner: { userId: string; account: { archive_id: string }; phone: { device: { id: string }; sign: (text: string) => Promise<string> } },
+  coupleId: string, epochId: string, route: string,
+) {
+  const text = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id, coupleId, epochId, route].join(".");
+  return { p_reader: `${text}.${await owner.phone.sign(text)}` };
+}
+
 /** What each envelope `seal` produced holds, so a test can compare a read back to what it wrote. */
 const sealedPlaintext = new Map<string, string>();
 export const unsealed = <T>(value: T): T => (typeof value === "string" ? (sealedPlaintext.get(value) ?? value) : value) as T;

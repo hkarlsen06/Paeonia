@@ -4,6 +4,7 @@ import { b64, encrypt, freshKey, signingKey, wrappingKey } from "./encryption.te
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { op } from "./media.testing";
+import type { ProtectedPair } from "./mediaEncryption.testing";
 import { createSignedInUser, grantLifetime, newTest, type TestConvex, type TestUser } from "./test.setup";
 
 // Write the client transcripts independently of the Convex verifier. HPKE packets are opaque to Convex.
@@ -182,6 +183,16 @@ export async function paired({ accepted = true } = {}) {
   const period = await makePeriod(alice, bob, coupleId);
   if (accepted) await activate(alice, bob, period);
   return { t, alice, bob, coupleId, period };
+}
+
+/** A vault as `protectedUpload` takes it, sealing for `period`. */
+export function protectedMember(owner: Vault, period: Period): ProtectedPair["alice"] {
+  return {
+    ...owner, archiveId: owner.account.archive_id, deviceId: owner.phone.device.id,
+    root: { publicKey: owner.account.signing_key, sign: owner.issuer.sign },
+    device: { publicKey: owner.phone.device.signing_key, sign: owner.phone.sign },
+    seal: (kind, id, revision, text, audience = "s") => signedItem(owner, period, kind, id, revision, text, audience),
+  };
 }
 
 export async function signedItem(

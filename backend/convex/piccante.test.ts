@@ -1,37 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import { enrollPair, encryptedPair } from "./encryption.testHelpers";
-import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { getByUuid } from "./lib/db";
 import { piccanteBackend } from "./lib/piccante";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import type { GameChatSource } from "./lib/gameChatSubjects";
 import { endCouple, failure, op } from "./media.testing";
+import { sealedHide } from "./piccante.testHelpers";
 import { createCouple, createSignedInUser, newTest } from "./test.setup";
 
 type Member = Awaited<ReturnType<typeof encryptedPair>>["alice"];
 const NOTE = "CANARY-PICCANTE-NOTE";
-const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 const view = (u: Member) => u.as.query(api.piccante.get_piccante, {});
-
-/** The hide the phone sends: a commitment and a gated opening for every tile, the chili's tile and the note, all sealed. */
-async function sealedHide(member: Member, gameId: string, gameNumber: number, size: number, chili: number, operation: string, note = "") {
-  const salts = Array.from({ length: size * size }, () => hex(crypto.getRandomValues(new Uint8Array(16))));
-  const object = `${gameId}:${gameNumber}`;
-  const opening = (tile: number) => `${tile === chili ? 1 : 0}${salts[tile].slice(0, 16)}`;
-  const commitments = await Promise.all(salts.map((salt, tile) =>
-    sha256Hex(`piccante_tile:${gameId}:${gameNumber}:${member.userId}:${tile}:${tile === chili ? 1 : 0}:${salt}`)));
-  const openings = await Promise.all(salts.map((_, tile) => member.seal("piccante_tile", `${object}:${tile}`, operation, opening(tile), "g")));
-  return {
-    salts,
-    hide: {
-      revision: operation, commitments, openings,
-      chili: await member.seal("piccante_chili", object, operation, `${String.fromCharCode(65 + chili)}${"s".repeat(16)}`, "g"),
-      note: await member.seal("piccante_note", object, operation, note.padEnd(240, " "), "g"),
-    },
-  };
-}
 
 async function setup() {
   const p = await encryptedPair();
