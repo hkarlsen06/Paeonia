@@ -26,23 +26,20 @@ nonisolated enum ConvexTokenStore {
 
     /// The saved token for `sessionID` while more than `minimumLifetime` seconds of it are left.
     static func token(sessionID: String, minimumLifetime: TimeInterval, now: Date = .now) -> String? {
-        guard currentEntry()?.sessionID == sessionID else {
+        guard let entry = currentEntry(), entry.sessionID == sessionID else {
             return nil
         }
-        return lastToken(minimumLifetime: minimumLifetime, now: now)
+        return unexpiredToken(of: entry, minimumLifetime: minimumLifetime, now: now)
     }
 
     /// The token of the session that ended last while more than `minimumLifetime` seconds of it
     /// are left, even after Clerk's logout cleared it. Only for asking the server whether the
     /// account behind that session was deleted (`ClerkAuthService.accountWasDeleted`).
     static func endedSessionToken(minimumLifetime: TimeInterval, now: Date = .now) -> String? {
-        guard let entry = ended.withLock({ $0 }) ?? currentEntry(),
-              let expiresAt = ConvexTokenSchedule.expiry(ofJWT: entry.token),
-              expiresAt.timeIntervalSince(now) > minimumLifetime
-        else {
+        guard let entry = ended.withLock({ $0 }) ?? currentEntry() else {
             return nil
         }
-        return entry.token
+        return unexpiredToken(of: entry, minimumLifetime: minimumLifetime, now: now)
     }
 
     /// The saved token, read from the keychain again, because another process, such as the app
@@ -56,9 +53,8 @@ nonisolated enum ConvexTokenStore {
         return entry
     }
 
-    private static func lastToken(minimumLifetime: TimeInterval, now: Date) -> String? {
-        guard let entry = currentEntry(),
-              let expiresAt = ConvexTokenSchedule.expiry(ofJWT: entry.token),
+    private static func unexpiredToken(of entry: Entry, minimumLifetime: TimeInterval, now: Date) -> String? {
+        guard let expiresAt = ConvexTokenSchedule.expiry(ofJWT: entry.token),
               expiresAt.timeIntervalSince(now) > minimumLifetime
         else {
             return nil
