@@ -8,6 +8,7 @@ import { canAccessCoupleContent, findCurrentCouple, getCurrentEntitledCoupleId, 
 import { consumeRateLimit } from "./lib/rateLimits";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
+import { clientOperationArgs } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
@@ -66,7 +67,6 @@ function locationRow(
   };
 }
 
-/** Port of the `delete_latest_locations_on_preference_disable` trigger body. */
 async function deleteLatestLocationForUser(ctx: WriterCtx, coupleId: string, userId: string): Promise<void> {
   const rows = await ctx.db
     .query("latest_partner_locations")
@@ -104,10 +104,7 @@ export const update_latest_partner_location = mutation({
     p_accuracy_m: nullable(v.number()),
     p_captured_at: nullable(v.string()),
     p_source: nullable(v.string()),
-    p_client_operation_id: v.string(),
-    p_client_id: v.string(),
-    p_client_sequence: v.number(),
-    p_local_created_at: v.string(),
+    ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -131,10 +128,7 @@ export const update_latest_partner_location = mutation({
     });
     const position = { sealed_fix: args.p_sealed_fix };
 
-    const preference = await ctx.db
-      .query("location_sharing_preferences")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-      .unique();
+    const preference = await locationPreference(ctx, coupleId, userId);
     if (!preference?.is_enabled) {
       fail("42501", "location sharing must be enabled before updating location");
     }
@@ -245,10 +239,7 @@ export const update_location_sharing_preference = mutation({
     p_source: nullable(v.string()),
     // Pauses sharing until this time. Only valid with `p_is_enabled: true`. Omitted or null ends a pause.
     p_paused_until: nullable(v.string()),
-    p_client_operation_id: v.string(),
-    p_client_id: v.string(),
-    p_client_sequence: v.number(),
-    p_local_created_at: v.string(),
+    ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -427,10 +418,7 @@ export const get_own_location_sharing = query({
     const userId = await requireUserId(ctx);
     const couple = await findCurrentCouple(ctx, userId);
     if (!couple) return null;
-    const preference = await ctx.db
-      .query("location_sharing_preferences")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id).eq("user_id", userId))
-      .unique();
+    const preference = await locationPreference(ctx, couple.id, userId);
     return {
       couple_id: couple.id, is_enabled: preference?.is_enabled ?? false,
       choice_at: preference?.choice_at ?? null, device_state_at: preference?.device_state_reported_at ?? null,
@@ -501,10 +489,7 @@ export const report_location_device_state = mutation({
     }
     await assertNoPendingAccountDeletion(ctx, userId);
 
-    const existing = await ctx.db
-      .query("location_sharing_preferences")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-      .unique();
+    const existing = await locationPreference(ctx, coupleId, userId);
     if (args.p_updates_while_closed) {
       const expected = optionalTimestampArg(args.p_expected_choice_at);
       const deviceState = optionalTimestampArg(args.p_expected_device_state_at);
@@ -540,9 +525,6 @@ export const report_location_device_state = mutation({
   },
 });
 
-const VIEWER_STATUSES = ["active", "left", "ended_notice_pending", "ended_notice_seen"];
-
-/** Port of `get_partner_location_visibility`. */
 export const get_partner_location_visibility = query({
   args: { p_couple_id: v.optional(v.union(v.null(), v.string())) },
   handler: async (ctx, args) => {
@@ -559,7 +541,7 @@ export const get_partner_location_visibility = query({
           .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
           .unique()
       : null;
-    if (!couple || !viewer || !VIEWER_STATUSES.includes(viewer.status)) {
+    if (!couple || !viewer) {
       fail("42501", "relationship was not found");
     }
 
@@ -609,13 +591,8 @@ export const get_partner_location_visibility = query({
       fail("42501", "active entitled couple access is required");
     }
 
-    const preferenceFor = (memberId: string) =>
-      ctx.db
-        .query("location_sharing_preferences")
-        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", memberId))
-        .unique();
-    const viewerPreference = await preferenceFor(userId);
-    const partnerPreference = await preferenceFor(partner.user_id);
+    const viewerPreference = await locationPreference(ctx, coupleId, userId);
+    const partnerPreference = await locationPreference(ctx, coupleId, partner.user_id);
     const viewerEnabled = viewerPreference?.is_enabled ?? false;
     const partnerEnabled = partnerPreference?.is_enabled ?? false;
     // Without a location, updated_at is the newest sharing preference change, so the value is stable between writes.

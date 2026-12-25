@@ -5,6 +5,7 @@ import { type MutationCtx, type QueryCtx } from "./_generated/server";
 import { canAccessCoupleContent } from "./lib/access";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { requireUserId } from "./lib/auth";
+import { clientOperationArgs } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
@@ -53,10 +54,7 @@ const reportArgs = {
   p_evidence: reportEvidenceArg,
   /** The consent text the reporter agreed to. Required with evidence. */
   p_disclosure_version: v.optional(v.union(v.null(), v.number())),
-  p_client_operation_id: v.string(),
-  p_client_id: v.string(),
-  p_client_sequence: v.number(),
-  p_local_created_at: v.string(),
+  ...clientOperationArgs,
 };
 
 type ReportArgs = ObjectType<typeof reportArgs>;
