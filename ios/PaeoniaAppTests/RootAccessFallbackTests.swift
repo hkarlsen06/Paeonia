@@ -189,6 +189,7 @@ extension RootAccessFallbackTests {
         #expect(try await !phone.hasAny(words))
         #expect(try phone.letters.letter(ownerUserID: phone.owner) == nil)
         #expect(phone.owners.unsavedCoupleID == nil)
+        #expect(phone.owners.heldCoupleID == nil)
         await phone.close(model)
     }
 }

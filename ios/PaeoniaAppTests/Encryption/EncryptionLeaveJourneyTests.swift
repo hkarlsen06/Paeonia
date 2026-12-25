@@ -106,6 +106,32 @@ struct EncryptionLeaveJourneyTests {
         await relaunch.syncService.stop()
     }
 
+    /// Bob's phone still held a former couple when his keys for Alice opened. Deleting that couple's
+    /// content locks them, and the check after it opens them again.
+    @Test func deletingAFormerCouplesContentKeepsTheKeysForTheNextOne() async throws {
+        let phone = try LeavePhone()
+        defer { phone.cleanUp() }
+        let pair = try await RestorePair()
+        _ = try await pair.confirm()
+        let bob = pair.bob.user
+        let couple = try #require(await pair.server.state.couple)
+        phone.owners.ownerUserID = bob.uuidString
+        phone.owners.heldCoupleID = UUID()
+        let access = phone.access(ServerLink(phone: pair.bob, encryption: phone.encryption), user: bob)
+        await access.open(user: bob) { nil }
+        try #require(access.canOpen(user: bob, couple: couple))
+
+        let model = try phone.model(owner: bob, access: [.pairedForFlowTest(ownerUserID: bob, coupleID: couple)])
+        await model.start()
+        #expect(model.state == .paired)
+        #expect(phone.owners.heldCoupleID == couple)
+        #expect(!model.keysOpen(access, for: bob))
+        await access.perform(.refresh)
+        #expect(model.keysOpen(access, for: bob))
+        #expect(access.issue == nil)
+        await model.syncService.stop()
+    }
+
     /// What the server answers the person who left: the ended couple, with their member row left.
     private static func left(_ owner: UUID, couple: UUID) -> AccessRouteResolution {
         let paired = AccessSyncSnapshot.testPaired(ownerUserID: owner, coupleID: couple)

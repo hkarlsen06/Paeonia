@@ -115,7 +115,8 @@ extension RootViewModel {
                 for: session,
                 hasPendingInvite: inviteStore.loadInvite(for: session.id) != nil
               ),
-              resolution.route == .paired
+              resolution.route == .paired,
+              deviceOwnerStore.canOpen(resolution.keyedCoupleID)
         else {
             return nil
         }
@@ -179,6 +180,7 @@ extension RootViewModel {
                     hasPendingInvite: self.inviteStore.loadInvite(for: session.id) != nil
                   ),
                   saved.route == .paired,
+                  self.deviceOwnerStore.canOpen(saved.keyedCoupleID),
                   !Task.isCancelled,
                   generation == self.accessResolutionGeneration,
                   case .resolvingAccess(let currentSession, .none, let holding) = self.route,
@@ -229,6 +231,9 @@ extension RootViewModel {
             for: session,
             hasPendingInvite: hasPendingInvite
         ) else {
+            // What was saved names another couple than the server did. It is either older, such as after
+            // a new start date, or newer. The server knows which.
+            if deviceOwnerStore.unsavedCoupleID != nil { await refreshRouteFromServer() }
             return
         }
 
@@ -273,10 +278,11 @@ extension RootViewModel {
             isBanned: snapshot.isBanned
         )
 
-        return AccessRouteResolution(
+        let resolution = AccessRouteResolution(
             route: AccessRouteResolver().route(for: routeSnapshot),
             snapshot: routeSnapshot
         )
+        return deviceOwnerStore.isOver(resolution.keyedCoupleID) ? nil : resolution
     }
 
     private func fallbackAccessResolution(
@@ -298,7 +304,7 @@ extension RootViewModel {
             return syncedResolution
         }
 
-        if let previous {
+        if let previous, !deviceOwnerStore.isOver(previous.keyedCoupleID) {
             return previous
         }
 

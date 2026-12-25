@@ -184,6 +184,7 @@ final class RootViewModel {
         if await privacyLifecycle.retryPending() {
             // A purge that is still pending could leave data of an ended
             // relationship behind, so the saved state is not shown until it is done.
+            await noteHeldCoupleAfterUpdate()
             await showSavedLaunchPreview()
         }
         await refreshAuthRoute()

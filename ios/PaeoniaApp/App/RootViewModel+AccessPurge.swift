@@ -17,8 +17,23 @@ extension RootViewModel {
         switch source {
         case .server: deviceOwnerStore.unsavedCoupleID = resolution.keyedCoupleID
         case .feed: deviceOwnerStore.unsavedCoupleID = nil
-        case .fallback: break
+        // The saved state can be older than what an earlier build opened here, so it notes nothing.
+        case .fallback: return
         }
+        if let couple = resolution.keyedCoupleID { deviceOwnerStore.heldCoupleID = couple }
+    }
+
+    /// The first launch after an update from a build that kept no `heldCoupleID`. The saved state
+    /// tells it, unless the keys of another couple ever opened here. That build could open a newer
+    /// couple before it saved it, and then nobody can tell whose the drafts are.
+    func noteHeldCoupleAfterUpdate() async {
+        guard deviceOwnerStore.heldCoupleID == nil, deviceOwnerStore.unsavedCoupleID == nil,
+              let owner = deviceOwnerStore.ownerUserID.flatMap(UUID.init(uuidString:)), let accessSnapshotStore,
+              let saved = try? await accessSnapshotStore.load(ownerUserID: owner)?.relationshipState,
+              saved.isActiveRelationship,
+              (try? await accessSnapshotStore.openedCoupleIDs(ownerUserID: owner)) == [saved.coupleID]
+        else { return }
+        deviceOwnerStore.heldCoupleID = saved.coupleID
     }
 
     func forgetSavedCouple(for session: AuthSession) async {
@@ -50,13 +65,22 @@ extension RootViewModel {
         // Register the purge before waiting on calls or Live Activities. An
         // account switch during either await must join this whole transition.
         let purgeID = UUID()
+        let nextCouple = resolution.keyedCoupleID
+        // Noted first, so an app that is killed before the content is gone never opens on it again.
+        if permanently, let nextCouple { deviceOwnerStore.unsavedCoupleID = nextCouple }
         let purgeTask = Task {
-            if permanently { await systemSideEffects.endCall() }
+            // The server ended a former couple's call together with the couple, so with a next couple
+            // this can only be theirs, such as the one the person just answered.
+            if permanently, nextCouple == nil { await systemSideEffects.endCall() }
             await systemSideEffects.endGameLiveActivities()
-            return await syncService.purgeRelationshipAccess(
+            let result = await syncService.purgeRelationshipAccess(
                 ownerUserID: ownerUserID,
                 permanently: permanently
             )
+            // Not before, so an app killed on the way here starts over. Work that is left is on the
+            // phone's list by now, and a couple opens only once that is empty.
+            if permanently, result != .recordsFailedWithoutDurableRetry { deviceOwnerStore.heldCoupleID = nextCouple }
+            return result
         }
         inFlightAccessPrivacyPurge = (purgeID, purgeTask)
         let purgeResult = await purgeTask.value
@@ -77,27 +101,33 @@ extension RootViewModel {
     ///
     /// While the server has named a couple that this phone has not saved, only the server can end
     /// it. Without an answer, an older saved state hides the couple's content and deletes nothing.
+    ///
+    /// A person is in one couple at a time. So once the server or the live feed names another one than
+    /// this phone holds, the held one is over, and all of it goes before the new one opens. By then
+    /// nothing here is the new couple's, except what a purge always leaves: the waiting letter and
+    /// what the person made for their first day.
     private func purgePermanence(
         for resolution: AccessRouteResolution,
         from source: AccessSource,
         ownerUserID: UUID,
         previous: AccessRouteResolution?
     ) async -> Bool? {
+        if !deviceOwnerStore.canOpen(resolution.keyedCoupleID) { return true }
         let hasUnsavedCouple = deviceOwnerStore.unsavedCoupleID != nil
-        // At most hidden so far, even when the older state on screen already showed an end.
-        let endsUnsavedCouple = source != .fallback && hasUnsavedCouple && resolution.keyedCoupleID == nil
-        if !endsUnsavedCouple, Self.alreadyPurged(resolution, previous: previous) { return nil }
+        // At most hidden so far, even when the older state on screen already showed an end, or the app
+        // was killed before all of it was gone.
+        let endsHeldCouple = source != .fallback && resolution.keyedCoupleID == nil
+            && (hasUnsavedCouple || deviceOwnerStore.heldCoupleID != nil)
+        if !endsHeldCouple, Self.alreadyPurged(resolution, previous: previous) { return nil }
         let permanently = source != .fallback || !hasUnsavedCouple
         switch resolution.route {
         case .pairedPaywalled:
             // Entitlement can return. Hide downloaded relationship surfaces,
             // but keep canonical local drafts, memories, and pending writes.
             return false
-        case .relationshipEndedNotice:
-            return permanently
-        case .accountClosed:
-            // The ban ended the relationship, and the server no longer answers
-            // this account, so the ended notice never arrives to clear it.
+        case .relationshipEndedNotice, .accountClosed:
+            // A ban ended the relationship too, and the server no longer answers
+            // that account, so the ended notice never arrives to clear it.
             return permanently
         case .limitedAuthenticated, .unpaired, .invitePending:
             if let relationshipState = resolution.snapshot.relationshipState {
@@ -107,7 +137,7 @@ extension RootViewModel {
             // snapshot is intentionally empty. The prior in-memory or persisted
             // snapshot is the only cold-launch proof that this is access loss
             // rather than a person who has never paired.
-            let hadRelationship = if endsUnsavedCouple { true } else {
+            let hadRelationship = if endsHeldCouple { true } else {
                 await hadPriorRelationship(ownerUserID: ownerUserID, previous: previous)
             }
             return hadRelationship ? permanently : nil

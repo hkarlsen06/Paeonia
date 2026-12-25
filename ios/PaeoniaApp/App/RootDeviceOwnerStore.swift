@@ -6,18 +6,37 @@ import Foundation
 /// person's data the way a sign-out would. If someone else's data is still
 /// here when a session starts, the root clears it first.
 protocol RootDeviceOwnerStoring: AnyObject {
-    /// Setting anyone but the same person also clears `unsavedCoupleID`.
+    /// Setting anyone but the same person also clears the couples below.
     var ownerUserID: String? { get set }
     /// The couple the server named when the app asked, while the access state saved on this phone is
     /// from before that. The live feed saves the state a little later. Until then a saved state that
     /// shows no relationship, or an ended one, says nothing about how this couple stands.
     var unsavedCoupleID: UUID? { get set }
+    /// The couple whose content this phone holds, noted before anything of theirs shows. Drafts don't
+    /// say whose they are, so this does. Nil when no couple has opened here since the last one's
+    /// content was deleted, and after an update from a build that kept no such note, until the server
+    /// or the live feed names a couple.
+    var heldCoupleID: UUID? { get set }
+}
+
+extension RootDeviceOwnerStoring {
+    /// False while this phone still holds the content of another couple than `couple`.
+    func canOpen(_ couple: UUID?) -> Bool {
+        couple == nil || heldCoupleID == nil || heldCoupleID == couple
+    }
+
+    /// The server has named another couple since `couple` was saved or shown here.
+    func isOver(_ couple: UUID?) -> Bool {
+        guard let couple, let unsavedCoupleID else { return false }
+        return couple != unsavedCoupleID
+    }
 }
 
 final class UserDefaultsRootDeviceOwnerStore: RootDeviceOwnerStoring {
     private let defaults: UserDefaults
     private let key = "paeonia.root.deviceOwnerUserID"
     private let unsavedCoupleKey = "paeonia.root.unsavedCoupleID"
+    private let heldCoupleKey = "paeonia.root.heldCoupleID"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -26,7 +45,10 @@ final class UserDefaultsRootDeviceOwnerStore: RootDeviceOwnerStoring {
     var ownerUserID: String? {
         get { defaults.string(forKey: key) }
         set {
-            if !isSamePerson(ownerUserID, newValue) { unsavedCoupleID = nil }
+            if !isSamePerson(ownerUserID, newValue) {
+                unsavedCoupleID = nil
+                heldCoupleID = nil
+            }
             defaults.set(newValue, forKey: key)
         }
     }
@@ -35,15 +57,24 @@ final class UserDefaultsRootDeviceOwnerStore: RootDeviceOwnerStoring {
         get { defaults.string(forKey: unsavedCoupleKey).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: unsavedCoupleKey) }
     }
+
+    var heldCoupleID: UUID? {
+        get { defaults.string(forKey: heldCoupleKey).flatMap(UUID.init(uuidString:)) }
+        set { defaults.set(newValue?.uuidString, forKey: heldCoupleKey) }
+    }
 }
 
 final class InMemoryRootDeviceOwnerStore: RootDeviceOwnerStoring {
     var ownerUserID: String? {
         didSet {
-            if !isSamePerson(oldValue, ownerUserID) { unsavedCoupleID = nil }
+            if !isSamePerson(oldValue, ownerUserID) {
+                unsavedCoupleID = nil
+                heldCoupleID = nil
+            }
         }
     }
     var unsavedCoupleID: UUID?
+    var heldCoupleID: UUID?
 
     init(ownerUserID: String? = nil) {
         self.ownerUserID = ownerUserID

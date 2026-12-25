@@ -159,11 +159,13 @@ nonisolated enum NotificationQuickActionHandler {
         await CallFollowUp.flush(from: account)
     }
 
-    /// The couple the signed-in person is in, as this phone last read it.
+    /// The couple the signed-in person is in, as this phone last read it. Nil while the phone still
+    /// holds a former couple's content, because the app deletes every unsent reply along with that.
     private static func currentCoupleID(ownerUserID: UUID) async -> UUID? {
         guard let local = PaeoniaLocalStore.sharedIfAvailable else { return nil }
         let store = SwiftDataAccessSyncSnapshotRepository(container: local.container)
-        return try? await store.load(ownerUserID: ownerUserID)?.relationshipState?.coupleID
+        let couple = try? await store.load(ownerUserID: ownerUserID)?.relationshipState?.coupleID
+        return await UserDefaultsRootDeviceOwnerStore().canOpen(couple) ? couple : nil
     }
 
     // MARK: - Reply

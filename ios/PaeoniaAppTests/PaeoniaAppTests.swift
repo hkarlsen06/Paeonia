@@ -505,7 +505,8 @@ struct RootLiveAccessTests {
         let viewModel = fixture.makeViewModel(route: .paired)
         await viewModel.start()
 
-        try await fixture.store.save(.testPaywalled(ownerUserID: fixture.userID))
+        let coupleID = try #require(viewModel.currentActiveCoupleID)
+        try await fixture.store.save(.testPaywalled(ownerUserID: fixture.userID, coupleID: coupleID))
 
         #expect(await waitUntil { @MainActor in viewModel.state == .pairedPaywalled })
         #expect(await fixture.syncService.relationshipAccessPurgePermanence == [false])

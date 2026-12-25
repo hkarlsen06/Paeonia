@@ -264,9 +264,12 @@ struct LocalPrivacyPurgeTests {
 struct LivePurgeFixture {
     let localStore: PaeoniaLocalStore
     let purger: LocalPrivacyPurgeService
+    let contents: LiveLocalPrivateContentPurger
+    let ledger = InMemoryLocalPrivacyPurgeRetryStore()
 
     init(widgetCanvas: WidgetCanvasService, memoryMediaURL: URL,
          dailyDrafts: any DailyAnswerMediaDraftStoring = FileDailyAnswerMediaDraftStore.live(),
+         chats: any ThreadChatCaching = FileThreadChatCache.shared,
          drawings: any GameDrawingStoring = FileGameDrawingStore.shared,
          guessMySpotPhotos: any GuessMySpotPhotoStoring = FileGuessMySpotPhotoStore.shared,
          mailCache: any MailCaching = FileMailCache.shared,
@@ -280,26 +283,28 @@ struct LivePurgeFixture {
             tokenProvider: { nil }
         )
         localStore = try PaeoniaLocalStore(inMemory: true)
+        contents = LiveLocalPrivateContentPurger(
+            widgetSync: NoOpWidgetCanvasSync(),
+            widgetCanvas: widgetCanvas,
+            partnerAvatar: nil,
+            dailyAnswerMediaCache: nil,
+            memoryMediaCache: MemoryMediaImageService(client: client, directoryURL: memoryMediaURL),
+            profilePhotoCache: nil,
+            dailyAnswerMediaDraftStore: dailyDrafts,
+            threadChatCache: chats,
+            gameDrawingStore: drawings,
+            guessMySpotPhotos: guessMySpotPhotos,
+            mailCache: mailCache,
+            recapCache: recapCache,
+            partnerNameNotifications: partnerNameNotifications,
+            waitingLetters: waitingLetters,
+            forgetPartnerContact: forgetPartnerContact
+        )
         purger = LocalPrivacyPurgeService(
             recordStore: SwiftDataLocalPrivacyRecordStore(container: localStore.container),
-            privateContentPurger: LiveLocalPrivateContentPurger(
-                widgetSync: NoOpWidgetCanvasSync(),
-                widgetCanvas: widgetCanvas,
-                partnerAvatar: nil,
-                dailyAnswerMediaCache: nil,
-                memoryMediaCache: MemoryMediaImageService(client: client, directoryURL: memoryMediaURL),
-                profilePhotoCache: nil,
-                dailyAnswerMediaDraftStore: dailyDrafts,
-                gameDrawingStore: drawings,
-                guessMySpotPhotos: guessMySpotPhotos,
-                mailCache: mailCache,
-                recapCache: recapCache,
-                partnerNameNotifications: partnerNameNotifications,
-                waitingLetters: waitingLetters,
-                forgetPartnerContact: forgetPartnerContact
-            ),
+            privateContentPurger: contents,
             entityIndex: FakeSpotlightIndex(),
-            retryStore: InMemoryLocalPrivacyPurgeRetryStore(),
+            retryStore: ledger,
             automaticallyRetry: false
         )
     }

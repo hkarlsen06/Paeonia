@@ -1,6 +1,7 @@
 // Only a simulator's throwaway test host may hold the shared caches that a purge clears.
 #if os(iOS) && targetEnvironment(simulator)
 import Foundation
+import SwiftData
 import SwiftUI
 import Testing
 @testable import PaeoniaApp
@@ -20,10 +21,14 @@ final class PairingPhone {
     let saved: SwiftDataAccessSyncSnapshotRepository
     let queue: SwiftDataPendingSyncOperationRepository
     let letters: WaitingLetterStore
+    let mail: FileMailCache
+    let chats: FileThreadChatCache
+    let drawings: FileGameDrawingStore
+    let effects = CountingSideEffects()
     private let root = URL.temporaryDirectory.appending(path: "RootAccessFallback-\(UUID().uuidString)")
     private let widgets = WidgetCanvasTestEnvironment()
-    private let fixture: LivePurgeFixture
-    private let photos: FileDailyAnswerMediaDraftStore
+    let fixture: LivePurgeFixture
+    let photos: FileDailyAnswerMediaDraftStore
     private var socket = RecordingLiveTransport()
     private let defaultsName = "RootAccessFallbackTests.\(UUID().uuidString)"
     private let defaults: UserDefaults
@@ -32,9 +37,12 @@ final class PairingPhone {
         defaults = try #require(UserDefaults(suiteName: defaultsName))
         letters = WaitingLetterStore(directoryURL: root.appending(path: "letters"))
         photos = FileDailyAnswerMediaDraftStore(directoryURL: root.appending(path: "daily"))
+        mail = FileMailCache(directoryURL: root.appending(path: "mail"))
+        chats = FileThreadChatCache(directoryURL: root.appending(path: "chats"))
+        drawings = FileGameDrawingStore(directoryURL: root.appending(path: "drawings"))
         fixture = try LivePurgeFixture(
             widgetCanvas: widgets.makeService(), memoryMediaURL: root.appending(path: "memory"),
-            dailyDrafts: photos, waitingLetters: letters
+            dailyDrafts: photos, chats: chats, drawings: drawings, mailCache: mail, waitingLetters: letters
         )
         let container = fixture.localStore.container
         saved = SwiftDataAccessSyncSnapshotRepository(container: container, profilePhotoCache: nil)
@@ -45,12 +53,14 @@ final class PairingPhone {
     var owners: UserDefaultsRootDeviceOwnerStore { UserDefaultsRootDeviceOwnerStore(defaults: defaults) }
 
     func cleanUp() {
+        removeSharedDrafts()
         defaults.removePersistentDomain(forName: defaultsName)
         try? FileManager.default.removeItem(at: root)
         try? FileManager.default.removeItem(at: widgets.containerURL.deletingLastPathComponent())
     }
 
-    func launch() -> RootViewModel {
+    /// `opensSaved` lets the app open on what this phone saved, before the server answers.
+    func launch(opensSaved: Bool = false, purger: (any LocalPrivacyPurging)? = nil) -> RootViewModel {
         socket = RecordingLiveTransport()
         let feeds = LiveSyncCoordinator(
             feeds: [AccessLiveFeed(snapshotStore: saved)], live: LiveQueryService(transport: socket)
@@ -59,12 +69,13 @@ final class PairingPhone {
         return RootViewModel(
             syncService: PaeoniaSyncService(
                 streams: [RecordingSyncStream(streamKey: .relationship)], stateStore: InMemorySyncStateRepository(),
-                pendingOperationStore: queue, localPrivacyPurger: fixture.purger, liveSync: feeds
+                pendingOperationStore: queue, localPrivacyPurger: purger ?? fixture.purger, liveSync: feeds
             ),
-            authService: FlowAuthService(restoredSession: session),
+            authService: FlowAuthService(restoredSession: session, storedSession: opensSaved ? session : nil),
             accessRouteService: RemoteAccessRouteService(gateway: server), accessSnapshotStore: saved,
             inviteStore: TestPairingInviteStore(), pairingCelebrationStore: TestPairingCelebrationStore(),
-            systemSideEffects: NoOpRootSystemSideEffects(), liveSync: feeds, deviceOwnerStore: owners
+            systemSideEffects: effects, liveSync: feeds, deviceOwnerStore: owners,
+            savedAccessGracePeriod: opensSaved ? .milliseconds(20) : .seconds(1)
         )
     }
 
@@ -162,6 +173,25 @@ final class PairingPhone {
     /// One value, so that the feed can save exactly what is already on screen.
     private(set) lazy var paired = access(state(couple, .active, .active))
 
+    func pairedWith(_ next: UUID) -> RemoteAccessSnapshot { access(state(next, .active, .active)) }
+
+    func unpaid(_ next: UUID) -> RemoteAccessSnapshot {
+        RemoteAccessSnapshot(
+            userEntitlement: nil, coupleEntitlement: nil, relationshipState: state(next, .active, .active)
+        )
+    }
+
+    /// The keys of `couples` opened on this phone, which leaves a receipt for each.
+    func open(_ couples: [UUID]) throws {
+        let context = ModelContext(fixture.localStore.container)
+        for couple in couples {
+            context.insert(LocalSyncState(
+                ownerUserID: owner, scopeKind: .couple, scopeID: couple, streamKey: .approvedArchive
+            ))
+        }
+        try context.save()
+    }
+
     func ended(_ end: RootAccessFallbackTests.End) -> RemoteAccessSnapshot {
         switch end {
         case .left: access(state(couple, .ended, .left, endedAt: 1_800_000_000))
@@ -175,7 +205,7 @@ final class PairingPhone {
     }
 
     private func access(_ state: RemoteRelationshipState?) -> RemoteAccessSnapshot {
-        let entitled = AccessSyncSnapshot.testPaired(ownerUserID: owner, coupleID: couple)
+        let entitled = AccessSyncSnapshot.testPaired(ownerUserID: owner, coupleID: state?.coupleID ?? couple)
         return RemoteAccessSnapshot(
             userEntitlement: entitled.userEntitlement,
             coupleEntitlement: state?.isActiveRelationship == true ? entitled.coupleEntitlement : nil,
@@ -197,16 +227,33 @@ final class PairingPhone {
     private let partner = UUID()
 }
 
+@MainActor
+final class CountingSideEffects: RootSystemSideEffecting {
+    private(set) var hangUps = 0
+
+    func endCall() { hangUps += 1 }
+    func resetPushRegistrationState() {}
+    func endLiveActivitySession() {}
+    func endGameLiveActivities() {}
+    func reconcileDeliveredNotifications() {}
+    func clearAppBadge() {}
+    func leaveAppPresence() {}
+    func forgetSeenPartnerAnswers(ownerUserID _: UUID) {}
+}
+
 /// Answers `access:get_access_snapshot` as the server would, or fails as without a connection.
 actor AccessServer: AccessGateway {
     private var current: RemoteAccessSnapshot?
+    private var isSlow = false
 
     func answer(_ access: RemoteAccessSnapshot) { current = access }
+    func holdAnswers(_ hold: Bool) { isSlow = hold }
     func goOffline() { current = nil }
 
     // The protocol's calls go to a server, so they are async even where this fake answers at once.
     // swiftlint:disable async_without_await
     func loadAccessSnapshot() async throws -> RemoteAccessSnapshot {
+        while isSlow { try await Task.sleep(for: .milliseconds(5)) }
         guard let current else { throw URLError(.notConnectedToInternet) }
         return current
     }

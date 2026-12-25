@@ -33,9 +33,13 @@ nonisolated struct AccessSyncSnapshot: Equatable, Sendable {
 protocol AccessSyncSnapshotPersisting: Actor {
     func save(_ snapshot: AccessSyncSnapshot) async throws
     func load(ownerUserID: UUID) async throws -> AccessSyncSnapshot?
+    /// The couples whose keys opened on this phone since a purge last ran.
+    func openedCoupleIDs(ownerUserID: UUID) async throws -> Set<UUID>
 }
 
 extension AccessSyncSnapshotPersisting {
+    func openedCoupleIDs(ownerUserID _: UUID) -> Set<UUID> { [] }
+
     /// Changes the date in the current relationship. Right after a pairing the saved one can still be
     /// an earlier relationship that ended. The date isn't that one's, and saving it again would tell
     /// Root that the couple is over.
@@ -151,6 +155,15 @@ actor SwiftDataAccessSyncSnapshotRepository: AccessSyncSnapshotPersisting {
             isBanned: snapshot.isBanned,
             refreshedAt: snapshot.refreshedAt
         )
+    }
+
+    /// A couple's keys open only after `HistoryRefresh` left its receipt, which is one of these rows.
+    func openedCoupleIDs(ownerUserID: UUID) throws -> Set<UUID> {
+        let couple = SyncScopeKind.couple.rawValue
+        let rows = try ModelContext(container).fetch(FetchDescriptor<LocalSyncState>(
+            predicate: #Predicate { $0.ownerUserID == ownerUserID && $0.scopeKindRawValue == couple }
+        ))
+        return Set(rows.compactMap(\.scopeID))
     }
 
     private func fetchSnapshot(

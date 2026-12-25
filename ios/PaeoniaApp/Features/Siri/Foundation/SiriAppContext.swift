@@ -57,6 +57,8 @@ extension RootViewModel {
                 for: session,
                 hasPendingInvite: inviteStore.loadInvite(for: session.id) != nil
             )
+            // A former couple's content is still here, and Root deletes it before it opens the next.
+            if !deviceOwnerStore.canOpen(resolution?.keyedCoupleID) { resolution = nil }
         }
         return SiriAccess.decide(
             session: session,
