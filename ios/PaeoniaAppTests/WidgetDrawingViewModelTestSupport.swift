@@ -48,13 +48,10 @@ final class WidgetCanvasServiceSpy: WidgetCanvasManaging, @unchecked Sendable {
     func acceptPublication(_: WidgetCanvasPublicationTicket, revisionID _: UUID) {}
 
     private(set) var saveCount = 0
-    private(set) var loadCount = 0
-    private(set) var clearCount = 0
     private(set) var lastSavedData: Data?
     var saveError: Error?
     var savedDrawingData: Data?
     var savedAuthorName: String?
-    var savedCreatedAt: Date?
     var savedAccessibilityText: String?
 
     func loadSavedDrawing() async -> Data? {
@@ -62,14 +59,13 @@ final class WidgetCanvasServiceSpy: WidgetCanvasManaging, @unchecked Sendable {
     }
 
     func loadSavedSnapshot() async -> WidgetCanvasSnapshot? {
-        loadCount += 1
         guard let savedDrawingData else {
             return nil
         }
         return WidgetCanvasSnapshot(
             drawingData: savedDrawingData,
             authorName: savedAuthorName,
-            createdAt: savedCreatedAt,
+            createdAt: nil,
             accessibilityText: savedAccessibilityText
         )
     }
@@ -95,14 +91,11 @@ final class WidgetCanvasServiceSpy: WidgetCanvasManaging, @unchecked Sendable {
         savedAccessibilityText = accessibilityText
     }
 
-    func clearForPrivacy() async {
-        clearCount += 1
-    }
+    func clearForPrivacy() async {}
 }
 
 final class WidgetCanvasUploadSpy: WidgetCanvasUploading, @unchecked Sendable {
     private(set) var enqueued: [WidgetDrawingUploadPayload] = []
-    private(set) var events: [String] = []
     var outcome: WidgetDrawingDelivery = .delivered
     var pendingUpload = false
 
@@ -111,12 +104,10 @@ final class WidgetCanvasUploadSpy: WidgetCanvasUploading, @unchecked Sendable {
     }
 
     func markPending(_: WidgetDrawingUploadPayload) -> WidgetPendingUploadSnapshot? {
-        events.append("markPending")
-        return nil
+        nil
     }
 
     func send(_ payload: WidgetDrawingUploadPayload) -> WidgetDrawingDelivery {
-        events.append("send")
         enqueued.append(payload)
         return outcome
     }

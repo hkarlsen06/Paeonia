@@ -280,10 +280,6 @@ struct WidgetCanvasTestEnvironment {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(WidgetSharePayload.self, from: data)
     }
-
-    func loadedDrawingIsNil(_ service: WidgetCanvasService) async -> Bool {
-        await service.loadSavedDrawing() == nil
-    }
 }
 
 /// Avoids PencilKit's Metal renderer in tests that only exercise persistence,

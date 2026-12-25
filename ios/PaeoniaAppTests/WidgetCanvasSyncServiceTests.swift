@@ -167,7 +167,7 @@ struct WidgetCanvasSyncServiceTests {
     }
 
     @Test func syncCoalescesDuplicateInFlightRequests() async throws {
-        let downloadedData = SyncEnvironment.makeDrawing().dataRepresentation()
+        let downloadedData = makeNonEmptyDrawing(seed: 10).dataRepresentation()
         let downloader = SyncSuspendingDownloaderSpy(data: downloadedData)
         let env = SyncEnvironment(downloadedData: downloadedData, downloader: downloader)
         let partnerID = UUID()
@@ -197,7 +197,7 @@ struct WidgetCanvasSyncServiceTests {
     /// A partner's drawing that finished downloading after the person saved
     /// their own drawing used to overwrite it on the widget and canvas.
     @Test func partnerDrawingDownloadedWhileTheUserSavedIsNotApplied() async throws {
-        let downloadedData = SyncEnvironment.makeDrawing().dataRepresentation()
+        let downloadedData = makeNonEmptyDrawing(seed: 10).dataRepresentation()
         let downloader = SyncSuspendingDownloaderSpy(data: downloadedData)
         let env = SyncEnvironment(downloadedData: downloadedData, downloader: downloader)
         let partnerID = UUID()
@@ -288,7 +288,7 @@ struct WidgetCanvasSyncServiceTests {
     }
 
     @Test func privacyClearPreventsWaitingDifferentIdentityFromRestartingSync() async {
-        let downloadedData = SyncEnvironment.makeDrawing().dataRepresentation()
+        let downloadedData = makeNonEmptyDrawing(seed: 10).dataRepresentation()
         let downloader = SyncSuspendingDownloaderSpy(data: downloadedData)
         let env = SyncEnvironment(downloadedData: downloadedData, downloader: downloader)
         let partnerID = UUID()
@@ -338,7 +338,7 @@ final class SyncEnvironment {
         downloader: (any WidgetPayloadDownloading)? = nil,
         store: (any WidgetCanvasSyncStore)? = nil
     ) {
-        let drawingData = downloadedData ?? Self.makeDrawing().dataRepresentation()
+        let drawingData = downloadedData ?? makeNonEmptyDrawing(seed: 10).dataRepresentation()
         self.downloadedData = drawingData
         let suite = UUID().uuidString
         guard let reader = UserDefaults(suiteName: suite), let writer = UserDefaults(suiteName: suite),

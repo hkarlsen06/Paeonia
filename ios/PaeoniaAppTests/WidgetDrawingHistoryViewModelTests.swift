@@ -99,24 +99,21 @@ struct WidgetDrawingHistoryViewModelTests {
     }
 
     private func makeSummary(
-        id: UUID = UUID(),
-        author: UUID? = UUID(),
         mediaAsset: UUID? = UUID(),
-        createdAt: Date,
-        canvasSide: Double = 320
+        createdAt: Date
     ) -> WidgetDrawingRevisionSummary {
         WidgetDrawingRevisionSummary(
-            revisionID: id,
-            authorUserID: author,
+            revisionID: UUID(),
+            authorUserID: UUID(),
             payloadMediaAssetID: mediaAsset,
-            bounds: WidgetDrawingBounds(x: 0, y: 0, width: 10, height: 10, canvasSide: canvasSide),
+            bounds: WidgetDrawingBounds(x: 0, y: 0, width: 10, height: 10, canvasSide: 320),
             createdAt: createdAt
         )
     }
 
-    private func makeState(canvasID: UUID = UUID()) -> WidgetCanvasState {
+    private func makeState() -> WidgetCanvasState {
         WidgetCanvasState(
-            canvasID: canvasID,
+            canvasID: UUID(),
             activeRevisionID: nil,
             activeRevisionAuthorUserID: nil,
             payloadMediaAssetID: nil,
@@ -131,7 +128,7 @@ struct WidgetDrawingHistoryViewModelTests {
 }
 
 /// Records the cursors it was asked for and replays canned pages in order.
-private nonisolated final class StubGateway: WidgetCanvasGateway, @unchecked Sendable {
+nonisolated final class StubGateway: WidgetCanvasGateway, @unchecked Sendable {
     var canvasState: WidgetCanvasState?
     var listError: (any Error)?
     private let pages: [[WidgetDrawingRevisionSummary]]

@@ -283,58 +283,6 @@ struct WidgetDrawingHistoryLoadingTests {
     }
 }
 
-/// Records the cursors it was asked for and replays canned pages in order.
-private nonisolated final class StubGateway: WidgetCanvasGateway, @unchecked Sendable {
-    var canvasState: WidgetCanvasState?
-    private let pages: [[WidgetDrawingRevisionSummary]]
-    private var index = 0
-    private(set) var listCursors: [(before: Date?, revisionID: UUID?)] = []
-
-    init(canvasState: WidgetCanvasState?, pages: [[WidgetDrawingRevisionSummary]]) {
-        self.canvasState = canvasState
-        self.pages = pages
-    }
-
-    func getCanvasState() throws -> WidgetCanvasState? {
-        return canvasState
-    }
-
-    func listRevisions(
-        canvasID: UUID,
-        limit: Int,
-        createdBefore: Date?,
-        createdBeforeRevisionID: UUID?
-    ) throws -> [WidgetDrawingRevisionSummary] {
-        listCursors.append((createdBefore, createdBeforeRevisionID))
-        defer { index += 1 }
-        return index < pages.count ? pages[index] : []
-    }
-
-    // Unused by the history timeline.
-    func getOrCreateCanvas() throws -> WidgetCanvasReference {
-        throw WidgetCanvasGatewayError.emptyResponse
-    }
-    func reserveDrawingUpload(
-        coupleID: UUID, canvasID: UUID, revisionID: UUID, operation: WidgetCanvasClientOperation
-    ) throws -> MediaUploadReservation {
-        throw WidgetCanvasGatewayError.emptyResponse
-    }
-    func uploadPayload(reservation: MediaUploadReservation, data: Data) throws -> String {
-        throw WidgetCanvasGatewayError.emptyResponse
-    }
-    func finalizeDrawingUpload(
-        _ input: WidgetDrawingFinalizeInput, operation: WidgetCanvasClientOperation
-    ) throws {
-        throw WidgetCanvasGatewayError.emptyResponse
-    }
-    func submitRevision(
-        _ submission: WidgetDrawingRevisionSubmission, operation: WidgetCanvasClientOperation
-    ) throws -> WidgetDrawingRevisionResult {
-        throw WidgetCanvasGatewayError.emptyResponse
-    }
-    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
-}
-
 /// Suspends one chosen `listRevisions` call until the test releases it and serves
 /// every other call from canned pages in order. Lets a test start a second load
 /// while the first is still waiting on the network.

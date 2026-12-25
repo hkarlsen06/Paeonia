@@ -348,7 +348,6 @@ private func makeStroke(x: CGFloat, createdAt: Date, pointCount: Int = 3) -> PKS
     return PKStroke(ink: PKInk(.pen, color: .red), path: PKStrokePath(controlPoints: points, creationDate: createdAt))
 }
 
-/// `[x, y, timeOffset, azimuth, altitude]`.
 /// 24 touches around a slightly flat circle of radius 50 at (100, 100),
 /// `step` seconds apart.
 private func roughCircle(step: TimeInterval) -> [InkSample] {
@@ -367,6 +366,7 @@ private func overTheWire(_ message: WidgetLiveMessage) throws -> WidgetLiveMessa
     try JSONDecoder().decode(WidgetLiveMessage.self, from: JSONEncoder().encode(message))
 }
 
+/// `[x, y, timeOffset, azimuth, altitude]`.
 private let livePoint: [Double] = [10, 10, 0, 0, 1.571]
 
 private func liveMessage(id: String, points: [[Double]]) -> WidgetLiveMessage {

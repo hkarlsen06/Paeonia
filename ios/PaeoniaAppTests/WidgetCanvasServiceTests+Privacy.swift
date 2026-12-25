@@ -23,7 +23,7 @@ extension WidgetCanvasServiceTests {
         #expect(!FileManager.default.fileExists(atPath: environment.canonicalURL.path))
         #expect(!FileManager.default.fileExists(atPath: environment.payloadURL.path))
         #expect(environment.previewFiles.isEmpty)
-        #expect(await environment.loadedDrawingIsNil(service))
+        #expect(await service.loadSavedDrawing() == nil)
         // One reload for the save, one for the clear.
         #expect(environment.reloader.reloadCount == 2)
     }

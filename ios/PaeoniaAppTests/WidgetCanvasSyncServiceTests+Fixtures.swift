@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import PencilKit
 @testable import PaeoniaApp
 
 extension WidgetCanvasSyncServiceTests {
@@ -100,19 +99,3 @@ actor SyncSuspendingDownloaderSpy {
 }
 
 extension SyncSuspendingDownloaderSpy: WidgetPayloadDownloading {}
-
-extension SyncEnvironment {
-    static func makeDrawing() -> PKDrawing {
-        let point = PKStrokePoint(
-            location: CGPoint(x: 10, y: 10),
-            timeOffset: 0,
-            size: CGSize(width: 4, height: 4),
-            opacity: 1,
-            force: 1,
-            azimuth: 0,
-            altitude: 0
-        )
-        let path = PKStrokePath(controlPoints: [point], creationDate: Date())
-        return PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: .black), path: path)])
-    }
-}

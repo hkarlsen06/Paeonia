@@ -107,7 +107,6 @@ struct WidgetDrawingSendFlowTests {
         await viewModel.save()
 
         #expect(viewModel.delivery == .waiting)
-        #expect(viewModel.delivery != .sent)
         #expect(!viewModel.showsWaiting)
         await viewModel.checkWaitingUpload()
         #expect(viewModel.showsWaiting)
@@ -333,7 +332,7 @@ extension WidgetDrawingSendFlowTests {
     }
 }
 
-private func flowDrawing(at origin: CGFloat) -> PKDrawing {
+func flowDrawing(at origin: CGFloat) -> PKDrawing {
     let locations = [CGPoint(x: origin, y: origin), CGPoint(x: origin + 10, y: origin + 10)]
     let points = locations.enumerated().map { index, location in
         PKStrokePoint(
