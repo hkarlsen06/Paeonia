@@ -368,7 +368,8 @@ def compiled_modules(arguments):
             with tempfile.TemporaryDirectory(dir=f"{ANSWERS}/modules") as temporary:
                 output = f"{temporary}/interface"
                 os.mkdir(output)
-                command = ["xcrun", "swiftc", *flags, *(flag for name in folders for flag in ("-I", name)),
+                # These folders come first, because the build's own folder holds the modules as they were then.
+                command = ["xcrun", "swiftc", *(flag for name in folders for flag in ("-I", name)), *flags,
                            "-module-name", module["name"], "-default-isolation", module["isolation"],
                            "-module-cache-path", MODULE_CACHE, "-whole-module-optimization", "-emit-module",
                            "-emit-module-path", f"{output}/{module['name']}.swiftmodule", *module["files"]]
