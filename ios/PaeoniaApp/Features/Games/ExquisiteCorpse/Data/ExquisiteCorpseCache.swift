@@ -4,8 +4,6 @@ import Foundation
 nonisolated enum ExquisiteCorpseStoredNotice: String, Codable, Equatable, Sendable {
     /// A part could not be sent. It is back on the canvas.
     case partRejected
-    /// A queued write other than a part was refused for good.
-    case moveRejected
 }
 
 /// What this phone keeps for one signed-in person. `state` is the last result of

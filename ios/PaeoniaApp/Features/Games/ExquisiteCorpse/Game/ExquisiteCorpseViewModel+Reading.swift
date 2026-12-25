@@ -211,7 +211,6 @@ nonisolated extension GamesNotice {
     init(_ stored: ExquisiteCorpseStoredNotice) {
         switch stored {
         case .partRejected: self = .exquisiteCorpsePartRejected
-        case .moveRejected: self = .moveRejected
         }
     }
 }

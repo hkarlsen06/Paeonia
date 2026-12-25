@@ -213,9 +213,8 @@ struct ExquisiteCorpseCacheContentTests {
 
         await cache.recordNotice(.partRejected, ownerUserID: me)
         await cache.recordNotice(.partRejected, ownerUserID: me)
-        await cache.recordNotice(.moveRejected, ownerUserID: me)
 
-        #expect(await cache.takeNotices(ownerUserID: me) == [.partRejected, .moveRejected])
+        #expect(await cache.takeNotices(ownerUserID: me) == [.partRejected])
         #expect(await cache.takeNotices(ownerUserID: me).isEmpty)
         #expect(await cache.takeNotices(ownerUserID: Fixture.partner).isEmpty)
     }
