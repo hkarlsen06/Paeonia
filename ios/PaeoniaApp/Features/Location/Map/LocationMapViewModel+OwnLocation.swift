@@ -28,7 +28,10 @@ extension LocationMapViewModel {
         }
 
         do {
-            try await captureAndQueueOwnLocation(
+            let location = try await captureCurrentLocation()
+            try ensureCurrent()
+            try await queueOwnLocationIfDue(
+                location,
                 source: source,
                 ownerUserID: currentUserID,
                 coupleID: coupleID,
@@ -43,23 +46,6 @@ extension LocationMapViewModel {
             guard source != .foregroundOpen else { return }
             show(notice(for: error))
         }
-    }
-
-    private func captureAndQueueOwnLocation(
-        source: LocationSharingSource,
-        ownerUserID: UUID,
-        coupleID: UUID,
-        ensureCurrent: () throws -> Void
-    ) async throws {
-        let location = try await captureCurrentLocation()
-        try ensureCurrent()
-        try await queueOwnLocationIfDue(
-            location,
-            source: source,
-            ownerUserID: ownerUserID,
-            coupleID: coupleID,
-            ensureCurrent: ensureCurrent
-        )
     }
 
     private func queueOwnLocationIfDue(
