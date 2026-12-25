@@ -22,7 +22,6 @@ final class PaywallViewModel {
     /// purchase, a restore and leaving the relationship never overlap.
     private(set) var runningAction: PaywallAction?
     private(set) var error: PaywallError?
-    private(set) var purchaseSucceeded = false
 
     /// Last fully resolved eligibility snapshot. Keep it in place while StoreKit
     /// refreshes so an already-presented paywall never flips between trial and
@@ -118,9 +117,7 @@ final class PaywallViewModel {
 
         do {
             // `false` means the user closed the App Store sheet, so say nothing.
-            let succeeded = try await purchase()
-            purchaseSucceeded = succeeded
-            return succeeded
+            return try await purchase()
         } catch let error as PaeoniaPurchaseError {
             self.error = Self.paywallError(forPurchaseError: error)
             return false
@@ -142,7 +139,6 @@ final class PaywallViewModel {
 
         do {
             let restored = try await storeKitService.restorePurchases()
-            purchaseSucceeded = restored
             if !restored {
                 error = .noPurchasesToRestore
             }
@@ -287,13 +283,6 @@ extension PaywallViewModel {
         }
 
         return trials
-    }
-}
-
-private extension String {
-    var nilIfBlank: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

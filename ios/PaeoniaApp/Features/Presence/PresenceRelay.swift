@@ -119,7 +119,7 @@ nonisolated struct PresenceRelayRoom: Equatable, Sendable {
             awaitingPeers = nil
             departedUntil = nil
         case let .partnerJoined(socketID):
-            if case .leaving = sockets[socketID] {} else if sockets[socketID] == nil { sockets[socketID] = .joined }
+            if sockets[socketID] == nil { sockets[socketID] = .joined }
         case let .partnerLeft(socketID, reason):
             guard let socket = sockets.removeValue(forKey: socketID) else {
                 awaitingPeers = awaitingPeers?.less

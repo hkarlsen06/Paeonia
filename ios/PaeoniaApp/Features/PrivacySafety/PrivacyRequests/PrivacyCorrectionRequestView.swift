@@ -27,7 +27,9 @@ struct PrivacyCorrectionRequestView: View {
 
     private var correctionContent: some View {
         PaeoniaReadableScroll(alignment: .leading) {
-            formContent
+            detailsField
+                .padding(.top, PaeoniaSpacing.screenTopSpacing)
+                .padding(.bottom, PaeoniaSpacing.space24)
         }
         .scrollBounceBehavior(.basedOnSize)
         .paeoniaScreenBackground()
@@ -50,14 +52,6 @@ struct PrivacyCorrectionRequestView: View {
                 .tint(.paeoniaTextPrimary)
             }
         }
-    }
-
-    private var formContent: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-            detailsField
-        }
-        .padding(.top, PaeoniaSpacing.screenTopSpacing)
-        .padding(.bottom, PaeoniaSpacing.space24)
     }
 
     private var detailsField: some View {

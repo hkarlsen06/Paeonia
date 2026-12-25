@@ -65,7 +65,7 @@ nonisolated struct AnniversaryRecap: Codable, Equatable, Identifiable, Sendable 
 nonisolated enum RecapCalendar {
     private static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        calendar.timeZone = .gmt
         return calendar
     }()
 
