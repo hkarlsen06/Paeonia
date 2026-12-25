@@ -297,19 +297,7 @@ struct MindMeldTestEnvironment {
 
     /// Queues a write the way the view model does, with the order of `sequence`.
     func enqueue(_ kind: SyncPendingOperationKind, _ payload: some Encodable, sequence: Int64) async throws {
-        try await pending.enqueue(
-            PendingSyncOperationRequest(
-                ownerUserID: GameFixture.me,
-                operation: SyncClientOperation(
-                    clientID: UUID(),
-                    clientSequence: sequence,
-                    localCreatedAt: GameFixture.now
-                ),
-                operationKind: kind,
-                idempotencyScope: "mind-meld",
-                requestData: try JSONEncoder().encode(payload)
-            )
-        )
+        try await pending.enqueue(queuedGameWrite(kind, payload, sequence: sequence, scope: "mind-meld"))
     }
 
     /// Runs `handler` on a write made at `sequence`, with this environment's queue.

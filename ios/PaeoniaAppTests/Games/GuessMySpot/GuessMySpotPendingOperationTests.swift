@@ -163,13 +163,7 @@ struct GuessMySpotPendingOperationTests {
     }
 
     private func enqueue(_ kind: SyncPendingOperationKind, _ payload: some Encodable, sequence: Int64) async throws {
-        try await pending.enqueue(PendingSyncOperationRequest(
-            ownerUserID: GameFixture.me,
-            operation: SyncClientOperation(clientID: UUID(), clientSequence: sequence, localCreatedAt: GameFixture.now),
-            operationKind: kind,
-            idempotencyScope: "guess-my-spot",
-            requestData: try JSONEncoder().encode(payload)
-        ))
+        try await pending.enqueue(queuedGameWrite(kind, payload, sequence: sequence, scope: "guess-my-spot"))
     }
 
     private func send(

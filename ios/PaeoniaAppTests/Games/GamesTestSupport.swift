@@ -437,6 +437,19 @@ func snapshot(
     )
 }
 
+/// A write of `me` for the queue, at a place in the order.
+func queuedGameWrite(
+    _ kind: SyncPendingOperationKind, _ payload: some Encodable, sequence: Int64, scope: String
+) throws -> PendingSyncOperationRequest {
+    PendingSyncOperationRequest(
+        ownerUserID: GameFixture.me,
+        operation: SyncClientOperation(clientID: UUID(), clientSequence: sequence, localCreatedAt: GameFixture.now),
+        operationKind: kind,
+        idempotencyScope: scope,
+        requestData: try JSONEncoder().encode(payload)
+    )
+}
+
 func syncContext(_ store: any PendingSyncOperationPersisting) -> SyncContext {
     SyncContext(
         session: SyncSession(userID: GameFixture.me),

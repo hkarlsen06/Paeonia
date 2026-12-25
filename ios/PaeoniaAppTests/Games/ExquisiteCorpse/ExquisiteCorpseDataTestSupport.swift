@@ -16,6 +16,7 @@ extension ExquisiteCorpseFixture {
         figure: Int = 2,
         partIndex: Int = 0,
         idea: RemoteExquisiteCorpseIdea? = nil,
+        createdAt: Date = now,
         renewedAt: Date? = nil
     ) -> ExquisiteCorpseSubmitPartPayload {
         func upload(_ data: Data, sequence: Int64) -> ExquisiteCorpseQueuedUpload {
@@ -34,7 +35,7 @@ extension ExquisiteCorpseFixture {
             drawing: upload(Data([1, 1, 1]), sequence: 10),
             strip: partIndex < 3 ? upload(Data([2, 2]), sequence: 20) : nil,
             idea: idea,
-            createdAt: now,
+            createdAt: createdAt,
             renewedAt: renewedAt
         )
     }

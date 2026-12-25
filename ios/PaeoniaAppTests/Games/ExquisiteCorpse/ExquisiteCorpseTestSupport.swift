@@ -115,24 +115,7 @@ enum ExquisiteCorpseFixture {
         partIndex: Int,
         idea: RemoteExquisiteCorpseIdea? = nil
     ) -> ExquisiteCorpseSubmitPartPayload {
-        func upload() -> ExquisiteCorpseQueuedUpload {
-            ExquisiteCorpseQueuedUpload(
-                data: Data([1, 2, 3]),
-                reserveOperation: SyncClientOperation(clientID: UUID(), clientSequence: 1),
-                finalizeOperation: SyncClientOperation(clientID: UUID(), clientSequence: 2)
-            )
-        }
-        return ExquisiteCorpseSubmitPartPayload(
-            gameID: gameID,
-            figureID: figureID(number),
-            partID: ExquisiteCorpseIDs.part(gameID: gameID, figureNumber: number, partIndex: partIndex, drawerID: me),
-            partIndex: partIndex,
-            coupleID: couple,
-            drawing: upload(),
-            strip: partIndex < 3 ? upload() : nil,
-            idea: idea,
-            createdAt: now.addingTimeInterval(100)
-        )
+        distinctPart(figure: number, partIndex: partIndex, idea: idea, createdAt: now.addingTimeInterval(100))
     }
 
     static func pending(
