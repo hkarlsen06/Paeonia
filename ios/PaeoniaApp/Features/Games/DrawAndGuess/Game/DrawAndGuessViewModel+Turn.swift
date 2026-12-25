@@ -367,35 +367,4 @@ extension DrawAndGuessViewModel {
         await syncAfterLocalChange?()
         await refresh()
     }
-
-    /// Saves a move in the pending operations, shows its effect, and nudges the
-    /// sync to send it now.
-    @discardableResult
-    func enqueue(
-        _ kind: SyncPendingOperationKind,
-        scope: String,
-        payload: some Encodable,
-        privacyToken: LocalPrivacyWriteGuard.Token? = nil
-    ) async -> Bool {
-        guard let userID = currentUserID, let data = try? JSONEncoder().encode(payload) else { return false }
-        do {
-            try await dependencies.pendingOperationStore.enqueue(
-                PendingSyncOperationRequest(
-                    ownerUserID: userID,
-                    operation: dependencies.operationProvider.makeOperation(),
-                    operationKind: kind,
-                    idempotencyScope: scope,
-                    requestData: data, privacyToken: privacyToken
-                )
-            )
-        } catch {
-            notice = .couldNotSaveMove
-            return false
-        }
-        await reload()
-        if let sync = syncAfterLocalChange {
-            Task { await sync() }
-        }
-        return true
-    }
 }

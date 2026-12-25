@@ -21,7 +21,7 @@ nonisolated enum ConsensioPartnerStatus: Equatable, Sendable {
 /// this person has already seen. `ConsensioResolver` turns them into `phase`.
 /// Every move is written to the pending operations first, so it works offline.
 @Observable
-final class ConsensioViewModel {
+final class ConsensioViewModel: GameMoveSaving {
     // MARK: - State the screens read
 
     var phase: ConsensioPhase = .loading

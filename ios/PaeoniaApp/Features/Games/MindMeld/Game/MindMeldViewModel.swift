@@ -40,7 +40,7 @@ extension GameParticipants {
 /// Files: this file holds the state, reading, and starting a game. The
 /// lifecycle, the partner and live room, and the moves are in the extensions.
 @Observable
-final class MindMeldViewModel {
+final class MindMeldViewModel: GameMoveSaving {
     // MARK: - State the screens read
     //
     // Screens only read these. The view model and its extensions write them.

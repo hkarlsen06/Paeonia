@@ -18,7 +18,7 @@ import SwiftUI
 /// (presence and invite), the live room, the canvas, the ideas, the strip and the
 /// reveal are in the extensions.
 @Observable
-final class ExquisiteCorpseViewModel {
+final class ExquisiteCorpseViewModel: GameMoveSaving {
     // MARK: - State the screens read
     //
     // Screens only read these. The view model and its extensions write them.

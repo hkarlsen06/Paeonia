@@ -16,7 +16,7 @@ import SwiftUI
 /// Files: this file holds the state. The lifecycle, the turn actions, the guess
 /// handling, the reveal, and the partner/live parts are in the extensions.
 @Observable
-final class DrawAndGuessViewModel {
+final class DrawAndGuessViewModel: GameMoveSaving {
     // MARK: - State the screens read
     //
     // Screens only read these. The view model and its extensions write them.

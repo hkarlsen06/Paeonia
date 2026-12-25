@@ -172,35 +172,4 @@ extension ConsensioViewModel {
             await work()
         }
     }
-
-    /// Saves a move in the pending operations, shows its effect, and nudges the
-    /// sync to send it now. Returns false when it could not be saved.
-    @discardableResult
-    func enqueue(
-        _ kind: SyncPendingOperationKind,
-        scope: String,
-        payload: some Encodable,
-        operation: SyncClientOperation? = nil
-    ) async -> Bool {
-        guard let userID = currentUserID, let data = try? JSONEncoder().encode(payload) else { return false }
-        do {
-            try await dependencies.pendingOperationStore.enqueue(
-                PendingSyncOperationRequest(
-                    ownerUserID: userID,
-                    operation: operation ?? dependencies.operationProvider.makeOperation(),
-                    operationKind: kind,
-                    idempotencyScope: scope,
-                    requestData: data
-                )
-            )
-        } catch {
-            notice = .couldNotSaveMove
-            return false
-        }
-        await reload()
-        if let sync = syncAfterLocalChange {
-            Task { await sync() }
-        }
-        return true
-    }
 }
