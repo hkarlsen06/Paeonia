@@ -61,8 +61,8 @@ struct DrawAndGuessSimulationTests {
         if let steps = environmentNumber("DNG_SIM_STEPS") {
             config.steps = Int(steps)
         }
-        if let faults = environmentNumber("DNG_SIM_FAULT_SCALE") {
-            config.faultScale = Double(faults)
+        if let faults = ProcessInfo.processInfo.environment["DNG_SIM_FAULT_SCALE"].flatMap(Double.init) {
+            config.faultScale = faults
         }
         if let chaos = environmentNumber("DNG_SIM_CHAOS_PERCENT") {
             config.chaosRate = Double(chaos) / 100

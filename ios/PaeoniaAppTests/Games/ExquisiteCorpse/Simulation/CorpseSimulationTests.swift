@@ -38,8 +38,8 @@ struct CorpseSimulationTests {
         if let steps = environmentNumber("CORPSE_SIM_STEPS") {
             config.steps = Int(steps)
         }
-        if let faults = environmentNumber("CORPSE_SIM_FAULT_SCALE") {
-            config.faultScale = Double(faults)
+        if let faults = ProcessInfo.processInfo.environment["CORPSE_SIM_FAULT_SCALE"].flatMap(Double.init) {
+            config.faultScale = faults
         }
         if let chaos = environmentNumber("CORPSE_SIM_CHAOS_PERCENT") {
             config.chaosRate = Double(chaos) / 100
