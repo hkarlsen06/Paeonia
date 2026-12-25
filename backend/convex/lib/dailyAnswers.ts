@@ -4,7 +4,7 @@ import { runClientOperation } from "./clientOperations";
 import { getOrCreateCoupleDayAt } from "./coupleDays";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
-import { checkViolation, fail, uniqueViolation } from "./errors";
+import { fail, uniqueViolation } from "./errors";
 import { newUuid, uuidArg } from "./ids";
 import { deleteFavoritesOfTarget } from "./favoriteRows";
 import { jsonbByteLength, jsonbText } from "./json";
@@ -261,44 +261,6 @@ async function instanceContext(
   return { instance, day };
 }
 
-/** Port of the `assert_daily_answer_media_allowed` trigger, then the insert. */
-async function insertAnswerMedia(
-  ctx: WriterCtx,
-  answer: Doc<"daily_question_answers">,
-  instance: Doc<"daily_question_instances">,
-  mediaAssetId: string,
-  sortOrder: number,
-) {
-  const asset = await getByUuid(ctx, "media_assets", mediaAssetId);
-  const requiredKind = asset?.media_type === "image" ? "photo" : asset?.media_type === "voice" ? "voice" : null;
-  if (
-    !asset ||
-    requiredKind === null ||
-    asset.owner_user_id !== answer.user_id ||
-    asset.couple_id !== instance.couple_id ||
-    asset.reserved_parent_kind !== "daily_answer_media" ||
-    asset.reserved_parent_id !== answer.id ||
-    (asset.upload_purpose !== "daily_answer_media" && asset.upload_purpose !== "voice_note") ||
-    !isUsableMediaAsset(asset)
-  ) {
-    fail("23514", "daily answer media asset is not usable for this answer");
-  }
-  if (!(await answerKindsOf(ctx, instance.question_version_id)).includes(requiredKind)) {
-    fail("23514", "media answer kind is not allowed for this question");
-  }
-  if (sortOrder < 1 || sortOrder > 10) {
-    checkViolation("daily_answer_media", "daily_answer_media_sort_order_check");
-  }
-  const duplicate = await ctx.db
-    .query("daily_answer_media")
-    .withIndex("by_answer_id_media_asset_id", (q) => q.eq("answer_id", answer.id).eq("media_asset_id", mediaAssetId))
-    .first();
-  if (duplicate) {
-    uniqueViolation("daily_answer_media_primary_key");
-  }
-  await ctx.db.insert("daily_answer_media", { answer_id: answer.id, media_asset_id: mediaAssetId, sort_order: sortOrder });
-}
-
 export type ClientOperationArgs = {
   clientOperationId: string;
   clientId: string;
@@ -496,7 +458,7 @@ export async function insertDailyAnswer(
   const answer = (await ctx.db.get(answerDocId))!;
 
   for (const [index, mediaAssetId] of input.mediaAssetIds.entries()) {
-    await insertAnswerMedia(ctx, answer, instance, mediaAssetId, index + 1);
+    await ctx.db.insert("daily_answer_media", { answer_id: answer.id, media_asset_id: mediaAssetId, sort_order: index + 1 });
   }
   await touchQuestionThread(ctx, instance.couple_id, instance.question_id);
 
