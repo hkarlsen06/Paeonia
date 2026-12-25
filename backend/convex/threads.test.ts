@@ -1125,6 +1125,44 @@ describe("reads", () => {
     expect(rows[1]).toMatchObject({ body: null, moderation_status: "hidden" });
   });
 
+  test("an open chat reads the same page from the newest rows, the window's names and the rows it lacks", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    const [{ thread_id, message_id }] = await memoryThread(couple.first, await createMemory(t, couple), "m1");
+    for (const body of ["m2", "m3", "m4"]) {
+      tick();
+      await send(couple.second, thread_id, { p_body: body });
+    }
+    type Row = { message_id: string; digest: string };
+    const read = async (args: object) =>
+      (await couple.first.as.query(api.threads.get_thread_messages, { p_thread_id: thread_id, p_limit: 3, ...args })) as
+        { messages: Row[]; has_more: boolean; window?: string[] };
+    const idOf = (name: string) => name.split(":")[0];
+    const before = await read({ p_newest: 2 });
+    expect(before.messages.map((row) => `${row.message_id}:${row.digest}`)).toEqual(before.window!.slice(-2));
+    expect(before.has_more).toBe(true);
+
+    // A reaction leaves the message row alone, and a moderator's change leaves `updated_at` alone.
+    const [reacted, hidden, untouched] = before.window!.map(idOf);
+    await couple.first.as.mutation(api.reactions.set_reaction, await sealedReaction(couple.first, "thread_message", reacted, "❤️"));
+    await t.run(async (ctx) => {
+      await ctx.db.patch((await getByUuid(ctx, "thread_messages", hidden))!._id, { moderation_status: "hidden" });
+    });
+    const after = await read({ p_newest: 0 });
+    expect(after.messages).toEqual([]);
+    expect(after.window!.filter((name) => !before.window!.includes(name)).map(idOf)).toEqual([reacted, hidden]);
+    const lacking = await read({ p_message_ids: [reacted, hidden, untouched] });
+    expect(lacking.messages.map((row) => `${row.message_id}:${row.digest}`)).toEqual(after.window);
+    expect(lacking.messages.map(({ digest: _, ...row }) => row)).toEqual((await read({})).messages);
+
+    // Only this chat's messages, and only for its couple.
+    const [other] = await memoryThread(couple.first, await createMemory(t, couple), "elsewhere");
+    expect((await read({ p_message_ids: [other.message_id, message_id] })).messages.map((row) => row.message_id)).toEqual([message_id]);
+    const stranger = await createSignedInUser(t);
+    expect(await stranger.as.query(api.threads.get_thread_messages, { p_thread_id: thread_id, p_limit: 3, p_message_ids: [message_id] }))
+      .toEqual({ messages: [], has_more: false });
+  });
+
   test("strangers and former partners get nothing", async () => {
     const t = newTest();
     const couple = await newCouple(t);

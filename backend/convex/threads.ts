@@ -18,6 +18,7 @@ import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { dailyQuestionThreadLink, isSharedRound, loadQuestionRounds } from "./lib/dailyQuestionRounds";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withUpdatedAt } from "./lib/db";
+import { sha256Hex } from "./lib/crypto";
 import { fail, uniqueViolation } from "./lib/errors";
 import { coupleChatDeepLink, memoryDeepLink, storyDeepLink } from "./lib/deepLinks";
 import { newUuid, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
@@ -1026,10 +1027,23 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
 
 const MAX_MESSAGE_PAGE = 100;
 
+/** Adds to each row 64 bits of a hash of everything the app reads from it. */
+async function withDigests<Row extends { message_id: string }>(rows: Row[]) {
+  return await Promise.all(rows.map(async (row) => ({ ...row, digest: (await sha256Hex(JSON.stringify(row))).slice(0, 16) })));
+}
+
 /**
  * One page of a thread's messages, oldest first. Without a cursor it is the newest page.
  * `p_before_created_at` and `p_before_message_id` are the oldest message the app has, and
  * give the page just before it. `has_more` is true when older messages remain.
+ *
+ * Convex sends a whole result again when any part of it changes, so an open chat asks for less.
+ * With `p_newest`, only that many of the newest rows come in full, and `window` names every row of
+ * the page as `<message id>:<digest>`. The digest covers the whole projected row, so any change to
+ * it shows. The app keeps the rows it has and reads one it lacks with `p_message_ids`. Rows sent
+ * either way carry their `digest`. Opening a chat loads the page with `p_newest` equal to `p_limit`,
+ * and the live chat then asks for the rows it lacks with the same arguments, so Convex answers both
+ * from one run. Older builds send neither argument.
  */
 export const get_thread_messages = readerQuery("threads:get_thread_messages", {
   args: {
@@ -1037,6 +1051,8 @@ export const get_thread_messages = readerQuery("threads:get_thread_messages", {
     p_limit: v.number(),
     p_before_created_at: v.optional(v.union(v.null(), v.string())),
     p_before_message_id: v.optional(v.union(v.null(), v.string())),
+    p_newest: v.optional(v.number()),
+    p_message_ids: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -1044,6 +1060,13 @@ export const get_thread_messages = readerQuery("threads:get_thread_messages", {
     const limit = Math.min(Math.floor(args.p_limit), MAX_MESSAGE_PAGE);
     const thread = await getByUuid(ctx, "conversation_threads", uuidArg(args.p_thread_id));
     if (!thread || !(await canAccessCoupleContent(ctx, userId, thread.couple_id))) return { messages: [], has_more: false };
+
+    if (args.p_message_ids) {
+      const ids = [...new Set(args.p_message_ids.slice(0, limit).map(uuidArg))];
+      const found = await Promise.all(ids.map((id) => getByUuid(ctx, "thread_messages", id)));
+      const messages = found.filter((message) => message !== null && message.thread_id === thread.id) as Doc<"thread_messages">[];
+      return { messages: await withDigests(await projectThreadMessages(ctx, thread, messages, userId)), has_more: false };
+    }
 
     const beforeAt = args.p_before_created_at ? timestampArg(args.p_before_created_at) : null;
     const beforeId = args.p_before_message_id ? uuidArg(args.p_before_message_id) : "";
@@ -1066,7 +1089,13 @@ export const get_thread_messages = readerQuery("threads:get_thread_messages", {
     }
     messages.reverse();
     const rows = await projectThreadMessages(ctx, thread, messages, userId);
-    return { messages: rows, has_more: hasMore };
+    if (args.p_newest === undefined) return { messages: rows, has_more: hasMore };
+    const digested = await withDigests(rows);
+    return {
+      messages: digested.slice(Math.max(0, digested.length - Math.max(0, Math.floor(args.p_newest)))),
+      has_more: hasMore,
+      window: digested.map((row) => `${row.message_id}:${row.digest}`),
+    };
   },
 });
 

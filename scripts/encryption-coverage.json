@@ -2408,7 +2408,8 @@
     "threads.get_thread_messages": {
       "kind": "query", "proof": ["p_reader?"],
       "metadata": [
-        "p_thread_id", "p_limit:number", "p_before_created_at?:null|string", "p_before_message_id?:null|string"
+        "p_thread_id", "p_limit:number", "p_before_created_at?:null|string", "p_before_message_id?:null|string",
+        "p_newest?:number", "p_message_ids?[]"
       ]
     },
     "threads.send_thread_message": {
