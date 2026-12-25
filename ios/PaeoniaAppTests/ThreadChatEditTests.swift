@@ -55,6 +55,15 @@ struct ThreadChatEditTests {
         #expect(viewModel.editTarget == nil)
     }
 
+    /// The edit ends by itself when the message is deleted, here or on another phone.
+    @Test func anEditThatEndsPutsBackWhatWasTypedBefore() {
+        var draft = ThreadChatEditDraft()
+        #expect(draft.text(editing: "secret", over: "hello") == "secret")
+        #expect(draft.text(editing: nil, over: "secret, changed") == "hello")
+        #expect(draft.text(editing: "other", over: "") == "other")
+        #expect(draft.text(editing: nil, over: "other").isEmpty)
+    }
+
     @Test func aFailedSaveKeepsEditingAndSaysSo() async {
         let fixture = ChatTestFixture()
         let viewModel = fixture.makeViewModel()

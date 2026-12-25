@@ -49,8 +49,7 @@ struct ThreadChatComposer: View {
     /// Set when the microphone is tapped during a call, which explains why nothing records.
     /// Each tap starts the hint's time again.
     @State var callRecordHint: UUID?
-    /// What the field held before an edit started, put back when the edit ends.
-    @State private var draftBeforeEdit: String?
+    @State private var editDraft = ThreadChatEditDraft()
     @State private var expiredCorrection: String?
     @Namespace private var glassNamespace
 
@@ -82,7 +81,7 @@ struct ThreadChatComposer: View {
     private var rows: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             if editingMessage != nil {
-                ThreadChatEditBanner(onCancel: cancelEdit)
+                ThreadChatEditBanner(onCancel: onCancelEdit)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             } else if let replyPreview {
                 replyBanner(replyPreview)
@@ -123,11 +122,10 @@ struct ThreadChatComposer: View {
             .animation(reduceMotion ? nil : PaeoniaMotion.keyboard, value: showsDrawer)
             .animation(reduceMotion ? nil : PaeoniaMotion.keyboard, value: keyboardSpace)
             .onChange(of: focusRequest) { isFocused = true }
-            .onChange(of: editingMessage?.id) { oldID, newID in
-                guard newID != nil, let editingMessage else { return }
-                if oldID == nil { draftBeforeEdit = text.wrappedValue }
-                staging.isDrawerOpen = false
-                text.wrappedValue = editingMessage.body
+            // An edit also ends without the composer, when the message is deleted.
+            .onChange(of: editingMessage?.id) {
+                if editingMessage != nil { staging.isDrawerOpen = false }
+                text.wrappedValue = editDraft.text(editing: editingMessage?.body, over: text.wrappedValue)
             }
             .onChange(of: text.wrappedValue) { _, newText in
                 // A hardware keyboard can type without showing a software keyboard.
@@ -438,24 +436,13 @@ extension ThreadChatComposer {
         isSubmitting = true
         Task {
             switch await onSaveEdit(body) {
-            case .saved:
-                text.wrappedValue = draftBeforeEdit ?? ""
-                draftBeforeEdit = nil
-            case .failed:
+            case .saved, .failed:
                 break
             case .windowClosed:
                 expiredCorrection = body
-                text.wrappedValue = draftBeforeEdit ?? ""
-                draftBeforeEdit = nil
             }
             isSubmitting = false
         }
-    }
-
-    private func cancelEdit() {
-        text.wrappedValue = draftBeforeEdit ?? ""
-        draftBeforeEdit = nil
-        onCancelEdit()
     }
 
     private func replyBanner(_ preview: ThreadChatReplyPreview) -> some View {
