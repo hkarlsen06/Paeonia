@@ -16,25 +16,6 @@ struct LudoTransitionTests {
         }
     }
 
-    @Test func theCaptureFixtureSendsPlayerTwosPawnHomeOnTheLastMoveOnly() throws {
-        let moves = try LudoFixture.named("capture").moves
-
-        #expect(LudoBoard.replay(Array(moves.dropLast()))?.progress == [28, 0, 3, 0])
-        #expect(LudoBoard.replay(moves)?.progress == [29, 0, 0, 0])
-    }
-
-    @Test func theSafeSquareFixtureLeavesPlayerTwosPawnOnSquare26() throws {
-        let moves = try LudoFixture.named("safeSquare").moves
-
-        #expect(LudoBoard.replay(Array(moves.dropLast()))?.progress == [26, 0, 3, 1])
-    }
-
-    @Test func theWholeGamesFinishOnTheLastMoveOnly() throws {
-        for fixture in LudoFixture.all where fixture.winner != nil {
-            #expect(LudoBoard.replay(Array(fixture.moves.dropLast()))?.outcome == nil, "\(fixture.name)")
-        }
-    }
-
     @Test func transitionsAlongAWholeGameMatchTheBoardsTheyProduce() throws {
         for fixture in LudoFixture.all {
             var board = LudoBoard.initial

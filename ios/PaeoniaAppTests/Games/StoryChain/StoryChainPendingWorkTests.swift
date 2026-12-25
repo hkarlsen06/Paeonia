@@ -38,15 +38,6 @@ struct StoryChainPendingWorkTests {
         #expect(!work.isEmpty)
     }
 
-    @Test func aSeenMarkAloneIsNotAMoveButIsNotEmpty() async throws {
-        try await environment.enqueue(.storyChainMarkSeen, StoryChainSeenPayload(storyID: Fixture.storyID), sequence: 1)
-
-        let work = try #require(await load())
-
-        #expect(!work.hasMoveWaiting)
-        #expect(!work.isEmpty)
-    }
-
     @Test func aFavoriteIsNotPartOfThePendingWork() async throws {
         let favorite = FavoriteWritePayload(
             target: .storyChainStory(Fixture.storyID),

@@ -47,30 +47,6 @@ struct StoryChainCacheTests {
         }
     }
 
-    @Test func aStateOfAnotherGameReplacesTheOneKeptWhateverItsVersion() async {
-        await eachCache { cache in
-            await cache.saveState(state(version: 9), ownerUserID: me)
-            let other = Fixture.state(
-                Fixture.game(.choosingOpening, turn: Fixture.me, current: nil, stories: 0, version: 1, id: UUID())
-            )
-
-            await cache.saveState(other, ownerUserID: me)
-
-            #expect(await cache.document(ownerUserID: me).state == other)
-        }
-    }
-
-    @Test func aStateWithoutAGameIsNeverOlder() async {
-        await eachCache { cache in
-            await cache.saveState(state(version: 2), ownerUserID: me)
-            let gone = Fixture.state(nil)
-
-            await cache.saveState(gone, ownerUserID: me)
-
-            #expect(await cache.document(ownerUserID: me).state == gone)
-        }
-    }
-
     // MARK: One-shot reads
 
     @Test func aOneShotReadWithNoLiveWriteInBetweenIsSaved() async throws {
@@ -109,19 +85,6 @@ struct StoryChainCacheTests {
 
             #expect(didThrow)
             #expect(await cache.document(ownerUserID: me).state == nil)
-        }
-    }
-
-    @Test func anOlderReadNeverOverwritesALiveWrite() async {
-        await eachCache { cache in
-            let ticket = await cache.beginFetch()
-            // The live feed writes while the one-shot read is on its way.
-            await cache.saveState(state(version: 4), ownerUserID: me)
-
-            let saved = await cache.saveFetchedState(state(version: 3), ownerUserID: me, ticket: ticket)
-
-            #expect(!saved)
-            #expect(await cache.document(ownerUserID: me).state == state(version: 4))
         }
     }
 

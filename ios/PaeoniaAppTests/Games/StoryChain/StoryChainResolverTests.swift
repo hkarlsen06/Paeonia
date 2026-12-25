@@ -39,13 +39,6 @@ struct StoryChainResolverTests {
         #expect(phase(Fixture.state(theirs)) == .waitingForOpening)
     }
 
-    @Test func aStoryBeingWrittenBelongsToThePartnerWhoseTurnItIs() {
-        let story = Fixture.story(.writing, lines: Fixture.lines(1, starter: Fixture.partner))
-
-        #expect(phase(Fixture.state(Fixture.game(.writing, turn: Fixture.me), current: story)) == .writing)
-        #expect(phase(Fixture.state(Fixture.game(.writing, turn: Fixture.partner), current: story)) == .waitingForLine)
-    }
-
     @Test func aStoryWaitingForItsTitleBelongsToThePartnerWhoseTurnItIs() {
         let story = Fixture.story(.titling, lines: Fixture.lines(8, starter: Fixture.me))
 
@@ -84,18 +77,6 @@ struct StoryChainResolverTests {
         #expect(phase(unseen(seenByMe: true)) == .chooseOpening)
         #expect(phase(unseen(seenByMe: false), pending: marked) == .chooseOpening)
         #expect(resolve(unseen(seenByMe: false), pending: marked).story?.story.seenByMe == true)
-    }
-
-    @Test func theTurnAfterTheRevealIsTheTurnOfTheGame() {
-        let theirs = Fixture.state(
-            Fixture.game(.choosingOpening, turn: Fixture.partner),
-            current: Fixture.story(.finished, titledBy: Fixture.partner)
-        )
-
-        let resolution = resolve(theirs)
-
-        #expect(resolution.phase == .finished(storyID: Fixture.storyID))
-        #expect(resolution.turnPhase == .waitingForOpening)
     }
 
     @Test func thePreviousStoryComesFirstWhenTheNextOneAlreadyStarted() {

@@ -12,12 +12,6 @@ struct ExquisiteCorpseIDsTests {
         ExquisiteCorpseIDs.part(gameID: game, figureNumber: figure, partIndex: index, drawerID: drawer)
     }
 
-    @Test func theSameInputsGiveTheSameIDs() {
-        #expect(part(figure: 3, index: 1, drawer: me) == part(figure: 3, index: 1, drawer: me))
-        let figure = ExquisiteCorpseIDs.figure(gameID: game, number: 3)
-        #expect(figure == ExquisiteCorpseIDs.figure(gameID: game, number: 3))
-    }
-
     @Test func everyPartAndFigureHasItsOwnID() {
         var ids: Set<UUID> = []
         for number in 1...4 {

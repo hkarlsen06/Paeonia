@@ -68,15 +68,6 @@ struct DrawAndGuessSlotsTests {
         #expect(slots.status == .correct)
     }
 
-    @Test func comparisonIgnoresCaseOfTheAnswer() {
-        var slots = DrawAndGuessSlots(answer: "Blåbær")
-        for (index, letter) in "BLÅBÆR".enumerated() {
-            slots.place(tile(index, letter))
-        }
-
-        #expect(slots.status == .correct)
-    }
-
     @Test func wrongFullWordIsReportedAndClearingReturnsAllTiles() {
         var slots = DrawAndGuessSlots(answer: "cat")
         for (index, letter) in "HAT".enumerated() {

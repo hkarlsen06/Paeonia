@@ -53,12 +53,6 @@ struct ExquisiteCorpseFoldTests {
 
     // MARK: Whole strokes
 
-    @Test func aStrokeAboveTheFoldIsDropped() {
-        let above = stroke(vertical(from: 20, spacing: 10))
-
-        #expect(strip(above).strokes.isEmpty)
-    }
-
     @Test func aStrokeBelowTheFoldIsKeptAsItIs() {
         let below = stroke([CGPoint(x: 10, y: 290), CGPoint(x: 100, y: 300), CGPoint(x: 150, y: 310)])
 

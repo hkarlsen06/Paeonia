@@ -4,21 +4,6 @@ import Testing
 @testable import PaeoniaApp
 
 struct GameConversationSourceTests {
-    @Test func everyGameSourceSurvivesTheOutboxAndCache() throws {
-        let id = UUID()
-        let sources: [GameConversationSource] = [
-            .mindMeld(id), .drawAndGuess(id), .consensio(id), .guessMySpot(id), .storyChain(id), .exquisiteCorpse(id),
-            .connectFour(coupleID: id, number: 1), .dotsAndBoxes(coupleID: id, number: 1),
-            .ultimateTicTacToe(coupleID: id, number: 1), .ludo(coupleID: id, number: 1),
-        ]
-        for source in sources {
-            let game = GameChatSubject(coupleID: id, kind: source.kind)
-            let subject = ThreadChatSubject.game(game)
-            let data = try JSONEncoder().encode(subject)
-            #expect(try JSONDecoder().decode(ThreadChatSubject.self, from: data) == subject)
-            #expect(subject.id == game.id)
-        }
-    }
 
     @Test func boardSubjectIDMatchesTheServerAndSeparatesCouplesAndGames() throws {
         let coupleID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))

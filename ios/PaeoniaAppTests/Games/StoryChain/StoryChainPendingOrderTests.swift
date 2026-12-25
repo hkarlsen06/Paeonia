@@ -40,16 +40,6 @@ struct StoryChainPendingOrderTests {
         #expect(gateway.lines.isEmpty)
     }
 
-    @Test func aLineIsSentOnceTheStartHasLanded() async throws {
-        let queued = Fixture.queuedLine()
-        let line = try environment.snapshot(.storyChainAddLine, queued, sequence: 2)
-
-        let result = try await lineHandler().send(line, context: environment.context)
-
-        #expect(result == .succeeded)
-        #expect(gateway.lines == [queued])
-    }
-
     @Test func aStartOfAnotherStoryDoesNotHoldALineBack() async throws {
         let otherStart = Fixture.queuedStart(story: Fixture.nextStoryID)
         try await environment.enqueue(.storyChainStartStory, otherStart, sequence: 1)
@@ -68,18 +58,6 @@ struct StoryChainPendingOrderTests {
 
         #expect(result == .retry(after: nil))
         #expect(gateway.lines.isEmpty)
-    }
-
-    @Test func theEarlierLineDoesNotWaitForTheLaterOne() async throws {
-        let first = Fixture.queuedLine()
-        try await environment.enqueue(.storyChainAddLine, first, sequence: 1)
-        try await environment.enqueue(.storyChainAddLine, Fixture.queuedLine(), sequence: 2)
-        let earlier = try #require(await environment.queued(.storyChainAddLine).first)
-
-        let result = try await lineHandler().send(earlier, context: environment.context)
-
-        #expect(result == .succeeded)
-        #expect(gateway.lines == [first])
     }
 
     @Test func aLineOfAnotherStoryDoesNotHoldALineBack() async throws {

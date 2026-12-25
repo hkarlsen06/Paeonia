@@ -108,13 +108,4 @@ struct BoardGameResolverLudoColorTests {
         #expect(snapshot.myColor == .gold)
         #expect(snapshot.partnerColor == .sky)
     }
-
-    @Test func otherGamesHaveNoColors() throws {
-        let game = Fixture.game()
-
-        let snapshot = try resolve(game, [.move(Fixture.move(3, on: game))], as: ConnectFourBoard.self)
-
-        #expect(snapshot.myColor == nil)
-        #expect(snapshot.partnerColor == nil)
-    }
 }

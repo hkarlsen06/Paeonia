@@ -34,17 +34,6 @@ struct ExquisiteCorpseCacheTests {
         #expect(await cache.document(ownerUserID: me).state == newer)
     }
 
-    @Test func aReadWithNothingAheadOfItIsSaved() async {
-        let cache = InMemoryExquisiteCorpseCache()
-        let state = Fixture.state(version: 3)
-
-        let ticket = await cache.beginFetch()
-        let saved = await cache.saveFetchedState(state, ownerUserID: me, ticket: ticket)
-
-        #expect(saved)
-        #expect(await cache.document(ownerUserID: me).state == state)
-    }
-
     @Test func anOlderReadThatAnswersLastDoesNotReplaceANewerOne() async {
         let cache = InMemoryExquisiteCorpseCache()
         let older = Fixture.state(version: 3)

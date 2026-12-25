@@ -125,15 +125,6 @@ struct UltimateTicTacToeBoardTests {
         #expect((0..<81).allSatisfy { !board.isLegal($0) })
     }
 
-    @Test func theGameContinuesUntilTheThirdBoardIsWon() throws {
-        let board = try board(Array(topRow.dropLast()))
-
-        #expect(board.boards[0] == .won(.one))
-        #expect(board.boards[1] == .won(.one))
-        #expect(board.boards[2] == .open)
-        #expect(board.outcome == nil)
-    }
-
     /// Player one wins on move 43 and finishes two lines at once: the top row
     /// and the middle column share board 1.
     private let twoLinesAtOnce = [

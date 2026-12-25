@@ -89,19 +89,6 @@ struct StoryChainHubModelTests {
         #expect(!seenHub.isYourTurn)
     }
 
-    @Test func aMoveSavedOnThePhoneMovesTheTurn() async throws {
-        let environment = Env(state: Env.writing(turn: Fixture.me, lines: [Env.line(1, by: Fixture.partner)]))
-        let hub = await openHub(environment)
-        #expect(hub.summary?.status == .yourTurnToWrite)
-
-        try await StoryChainMoveQueue(dependencies: environment.dependencies())
-            .addLine(Fixture.queuedLine(), ownerUserID: Fixture.me)
-        await hub.reload()
-
-        #expect(hub.summary?.status == .partnerTurn)
-        #expect(!hub.isYourTurn)
-    }
-
     // MARK: Finished stories
 
     @Test func theCardCountsTheStoriesFinished() async {

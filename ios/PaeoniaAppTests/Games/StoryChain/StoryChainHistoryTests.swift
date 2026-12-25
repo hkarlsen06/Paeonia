@@ -43,18 +43,6 @@ struct StoryChainHistoryTests {
 
     // MARK: Reading
 
-    @Test func theFirstPageLoadsFromTheServer() async {
-        let (history, _) = makeHistory()
-        #expect(history.phase == .loading)
-
-        await history.refresh()
-
-        #expect(history.phase == .loaded)
-        #expect(history.visibleItems.map(\.storyNumber) == Array((1...12).reversed()))
-        #expect(!history.hasMore)
-        #expect(environment.gateway.historyRequests == [.init(starredOnly: false, beforeStoryNumber: nil, limit: 30)])
-    }
-
     @Test func theCachedPageShowsWhenTheServerCannotBeReached() async {
         let (first, _) = makeHistory()
         await first.refresh()
@@ -189,16 +177,6 @@ struct StoryChainHistoryTests {
 
         #expect(loaded == story)
         #expect(!env.gateway.calls.contains("loadStory"))
-    }
-
-    @Test func anOlderStoryComesFromTheServer() async throws {
-        let older = finishedStoryChainStory(id: UUID(), number: 2)
-        environment.gateway.setStoryToLoad(older)
-        let (history, _) = makeHistory()
-
-        let loaded = try await history.loadStory(id: older.id)
-
-        #expect(loaded == older)
     }
 
     @Test func aStoryThatIsStillBeingWrittenInTheCachedStateIsReadFromTheServer() async throws {

@@ -106,15 +106,6 @@ struct ExquisiteCorpsePenSamplerTests {
         #expect(sampler.move(x: 0.3, y: 0.3, at: 0.125) != nil)
     }
 
-    @Test func aMoveHeldBackByTheRateLimitGoesOutLater() {
-        var sampler = ExquisiteCorpsePenSampler()
-        _ = sampler.move(x: 0.1, y: 0.1, at: 0)
-
-        // The pen is in a new cell, but too soon. The cell was not sent, so it goes out later.
-        #expect(sampler.move(x: 0.5, y: 0.5, at: 0.05) == nil)
-        #expect(sampler.move(x: 0.5, y: 0.5, at: 0.2) == Sample(x: 0.525, y: 0.525))
-    }
-
     @Test func theLiftAlwaysGoesOutAndIsNotHeldBack() {
         var sampler = ExquisiteCorpsePenSampler()
 

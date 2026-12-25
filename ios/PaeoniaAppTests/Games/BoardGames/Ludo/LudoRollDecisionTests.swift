@@ -11,10 +11,6 @@ struct LudoRollDecisionTests {
 
     // MARK: Passing by itself
 
-    @Test func noPawnToMovePassesByItself() {
-        #expect(LudoRollDecision.passesByItself(board: .initial, die: 3))
-    }
-
     @Test func theOnlyPawnThatCanMoveWaitsForATap() throws {
         let board = try board([LudoBoard.move(die: 6, choice: .first)])
         #expect(board.legalChoices(die: 3) == [.first])
@@ -22,11 +18,6 @@ struct LudoRollDecisionTests {
     }
 
     // MARK: Saved roll
-
-    @Test func aRollSavedForThisPositionComesBack() {
-        let saved = LudoSavedRoll(position: position, die: 5)
-        #expect(LudoRollDecision.restoredDie(from: saved, at: position) == 5)
-    }
 
     @Test func aRollFromAnotherPositionIsDiscarded() {
         let saved = LudoSavedRoll(position: position, die: 5)

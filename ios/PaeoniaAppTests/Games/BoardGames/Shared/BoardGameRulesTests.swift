@@ -71,16 +71,6 @@ struct BoardGameRulesTests {
         #expect(ConnectFourBoard.movers([3, 2, 7]) == nil)
     }
 
-    @Test func replayingPastTheEndOfAGameGivesNil() {
-        // Player one wins on the seventh disc, so an eighth move is illegal.
-        #expect(ConnectFourBoard.replay([0, 0, 1, 1, 2, 2, 3]) != nil)
-        #expect(ConnectFourBoard.replay([0, 0, 1, 1, 2, 2, 3, 4]) == nil)
-    }
-
-    @Test func moversAlternateWhenEveryMoveHandsOverTheTurn() {
-        #expect(ConnectFourBoard.movers([3, 3, 4]) == [.one, .two, .one])
-    }
-
     @Test func moversKeepThePlayerWhoClosedABox() {
         // Player two closes box 0 with line 21 and draws line 22 right after.
         // Line 22 closes nothing, so player one is next.

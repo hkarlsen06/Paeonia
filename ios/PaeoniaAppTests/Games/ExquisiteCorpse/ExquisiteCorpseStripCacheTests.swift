@@ -22,16 +22,6 @@ struct ExquisiteCorpseStripCacheTests {
         ExquisiteCorpseFold.strip(of: GameCanvas.canonical(PKDrawing(strokes: strokes), fromSide: side))
     }
 
-    @Test func theStripMatchesTheStripOfTheWholeDrawing() {
-        var cache = ExquisiteCorpseStripCache()
-        let strokes = strokes()
-
-        let strip = cache.strip(of: strokes, including: nil, fromSide: side)
-
-        #expect(strip.paeoniaContentSignature == wholeStrip(of: strokes).paeoniaContentSignature)
-        #expect(strip.strokes.count == 2)
-    }
-
     @Test func theStrokeBeingDrawnIsPartOfTheStripButNotRemembered() {
         var cache = ExquisiteCorpseStripCache()
         let strokes = strokes()

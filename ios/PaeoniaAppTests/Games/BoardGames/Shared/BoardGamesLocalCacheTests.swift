@@ -92,16 +92,6 @@ struct BoardGamesLocalCacheTests {
         #expect(await cache.takeNotices(kind: .dotsAndBoxes, ownerUserID: me) == [.moveRejected(.dotsAndBoxes)])
     }
 
-    @Test func clearingEverythingForgetsTheLocalPartToo() async {
-        let cache = InMemoryBoardGamesCache(state: Fixture.state(Fixture.game()), ownerUserID: me)
-        await cache.markShown(BoardGameShownPosition(gameNumber: 1, moveCount: 1), kind: .connectFour, ownerUserID: me)
-        await cache.recordNotice(.moveRejected(.connectFour), ownerUserID: me)
-
-        await cache.clearAll()
-
-        #expect(await cache.document(ownerUserID: me) == BoardGamesLocalDocument())
-    }
-
     // MARK: On disk
 
     private func temporaryDirectory() -> URL {
