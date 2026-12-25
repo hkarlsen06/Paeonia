@@ -2,6 +2,8 @@
 // Sign in with Apple REST API, and PostHog's person API). Kept apart from the mutations so tests stub `fetch`
 // in one place.
 
+import { signEs256Jwt } from "./apns";
+
 const APPLE_ISSUER = "https://appleid.apple.com";
 const CLERK_API = "https://api.clerk.com/v1";
 // The app's usage statistics project on PostHog EU Cloud.
@@ -170,39 +172,14 @@ export async function fetchClerkEmailAddresses(): Promise<{ emails: string[]; wi
 
 // ---- Sign in with Apple ----
 
-function base64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function textBase64Url(value: unknown): string {
-  return base64Url(new TextEncoder().encode(JSON.stringify(value)));
-}
-
 async function makeAppleClientSecret(config: AppleConfig): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
   try {
-    const pem = config.privateKey
-      .replace(/\\n/g, "\n")
-      .replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "")
-      .replace(/\s+/g, "");
-    const der = Uint8Array.from(atob(pem), (char) => char.charCodeAt(0));
-    const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-    const now = Math.floor(Date.now() / 1000);
-    const signingInput = `${textBase64Url({ alg: "ES256", kid: config.keyId })}.${textBase64Url({
-      iss: config.teamId,
-      sub: config.clientId,
-      aud: APPLE_ISSUER,
-      iat: now,
-      exp: now + 300,
-    })}`;
-    // WebCrypto returns the raw r||s signature that JWS ES256 uses.
-    const signature = await crypto.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
-      key,
-      new TextEncoder().encode(signingInput),
+    return await signEs256Jwt(
+      { alg: "ES256", kid: config.keyId },
+      { iss: config.teamId, sub: config.clientId, aud: APPLE_ISSUER, iat: now, exp: now + 300 },
+      config.privateKey,
     );
-    return `${signingInput}.${base64Url(new Uint8Array(signature))}`;
   } catch {
     throw new ProviderError("client_secret_invalid");
   }

@@ -619,12 +619,12 @@ export async function buildProviderJwt(credentials: ApnsCredentials, nowSeconds:
 }
 
 /**
- * A JWT signed with an Apple `.p8` key, for APNs and WeatherKit. WebCrypto signs ECDSA as raw r||s,
+ * A JWT signed with an Apple `.p8` key, for APNs, WeatherKit, the App Store Server API and Sign in with Apple. WebCrypto signs ECDSA as raw r||s,
  * which is the JWS format.
  */
 export async function signEs256Jwt(
-  header: Record<string, string>,
-  claims: Record<string, string | number>,
+  header: Record<string, string | undefined>,
+  claims: Record<string, string | number | undefined>,
   privateKey: string,
 ): Promise<string> {
   const key = await crypto.subtle.importKey(

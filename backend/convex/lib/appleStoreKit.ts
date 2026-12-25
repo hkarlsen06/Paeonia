@@ -4,6 +4,7 @@
 // Apple's signed notification payloads needs Node's X.509 support and lives
 // in storekitNode.ts.
 import { ConvexError } from "convex/values";
+import { signEs256Jwt } from "./apns";
 import { fail } from "./errors";
 
 export const APPLE_PRODUCTION_URL = "https://api.storekit.itunes.apple.com";
@@ -151,46 +152,21 @@ function base64UrlDecode(value: string): Uint8Array {
   return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
 }
 
-function base64UrlEncode(bytes: Uint8Array | string): string {
-  const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
-  let binary = "";
-  for (const byte of data) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** Signs the ES256 JWT the App Store Server API expects. WebCrypto's ECDSA output is the raw r||s form JWS needs. */
+/** Signs the ES256 JWT the App Store Server API expects. */
 export async function generateAppleJWT(): Promise<string> {
-  const pem = (process.env.APPLE_IAP_PRIVATE_KEY ?? "").replace(/\\n/g, "\n");
-  const body = pem.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
-  const key = await crypto.subtle.importKey(
-    "pkcs8",
-    base64UrlDecode(body) as BufferSource,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
   const issuedAt = Math.floor(Date.now() / 1000);
-  const header = base64UrlEncode(
-    JSON.stringify({ alg: "ES256", kid: process.env.APPLE_IAP_KEY_ID, typ: "JWT" }),
-  );
-  const payload = base64UrlEncode(
-    JSON.stringify({
+  return await signEs256Jwt(
+    { alg: "ES256", kid: process.env.APPLE_IAP_KEY_ID, typ: "JWT" },
+    {
       bid: appleBundleId(),
       nonce: crypto.randomUUID(),
       iss: process.env.APPLE_IAP_ISSUER_ID,
       aud: "appstoreconnect-v1",
       iat: issuedAt,
       exp: issuedAt + 20 * 60,
-    }),
+    },
+    process.env.APPLE_IAP_PRIVATE_KEY ?? "",
   );
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    key,
-    new TextEncoder().encode(`${header}.${payload}`),
-  );
-  return `${header}.${payload}.${base64UrlEncode(new Uint8Array(signature))}`;
 }
 
 async function fetchWithTimeout(input: string, init: RequestInit = {}): Promise<Response> {
