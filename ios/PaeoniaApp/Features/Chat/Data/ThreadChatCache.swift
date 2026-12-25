@@ -179,39 +179,6 @@ extension ThreadChatCaching {
         saveMessages(kept, ownerUserID: ownerUserID, subjectID: subjectID)
         return true
     }
-
-    func gameTimeline(ownerUserID _: UUID, subjectID _: UUID) -> GameChatTimeline? { nil }
-    func saveGameTimeline(_: GameChatTimeline, ownerUserID _: UUID, subjectID _: UUID,
-                          older _: Bool, unlessPurgedSince _: Int) -> Bool { false }
-    func gameResult(ownerUserID _: UUID, subjectID _: UUID) -> GameConversationResult? { nil }
-    func saveGameResult(_: GameConversationResult?, ownerUserID _: UUID, subjectID _: UUID, unlessPurgedSince _: Int)
-        -> Bool
-    { false }
-    func rounds(ownerUserID _: UUID, subjectID _: UUID) -> DailyQuestionChatRoundsRow? { nil }
-    @discardableResult
-    func saveLiveRounds(
-        _: DailyQuestionChatRoundsRow,
-        ownerUserID _: UUID,
-        subjectID _: UUID,
-        unlessPurgedSince _: Int
-    ) -> Bool { false }
-    @discardableResult
-    func saveFetchedRounds(
-        _: DailyQuestionChatRoundsRow,
-        ownerUserID _: UUID,
-        subjectID _: UUID,
-        ticket _: Int
-    ) -> Bool { false }
-    func readMarks(ownerUserID _: UUID) -> [UUID: ThreadChatMessageCursor] { [:] }
-    @discardableResult
-    func markRead(ownerUserID _: UUID, threadID _: UUID, through _: ThreadChatMessageCursor) -> Bool { false }
-    func seenPartnerAnswers(ownerUserID _: UUID) -> Set<UUID> { [] }
-    @discardableResult
-    func markPartnerAnswerSeen(ownerUserID _: UUID, instanceID _: UUID) -> Bool { false }
-    func hiddenExchange(ownerUserID _: UUID) -> UUID? { nil }
-    func hideExchange(ownerUserID _: UUID, instanceID _: UUID) {}
-    func hidingTipExchange(ownerUserID _: UUID) -> UUID? { nil }
-    func saveHidingTip(ownerUserID _: UUID, instanceID _: UUID) {}
 }
 
 /// Keeps the chat on disk, one file per user for the summaries and marks, and one file per
