@@ -14,15 +14,9 @@ import SwiftUI
 /// - `ornamentShown`: pass it to `StoryChainOrnament`.
 ///
 /// Every run has an id, and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped. The schedule, the
-/// haptics, the clock and the sleep are injected, so tests run it fast.
+/// haptic can happen after the timeline settled or stopped.
 @Observable
 final class StoryChainRevealTimeline {
-    typealias Schedule = StoryChainRevealSchedule
-    typealias Haptics = StoryChainRevealHaptics
-    typealias Event = StoryChainRevealEvent
-    typealias Step = StoryChainRevealStep
-
     // MARK: State the screen draws
 
     /// The page scrolls to the top and the bottom fades out.
@@ -45,24 +39,8 @@ final class StoryChainRevealTimeline {
     /// The story being revealed. The bloom uses it as its seed.
     private(set) var storyID: UUID?
 
-    @ObservationIgnored private let schedule: Schedule
-    @ObservationIgnored private let haptics: Haptics
-    @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var runID = 0
     @ObservationIgnored private var task: Task<Void, Never>?
-
-    init(
-        schedule: Schedule = .standard,
-        haptics: Haptics? = nil,
-        now: @escaping () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-    ) {
-        self.schedule = schedule
-        self.haptics = haptics ?? .live
-        self.now = now
-        self.sleep = sleep
-    }
 
     var hasBegun: Bool { storyID != nil }
 
@@ -71,18 +49,18 @@ final class StoryChainRevealTimeline {
 
     // MARK: Entry points
 
-    /// Starts the reveal. Later calls do nothing, until `reset`.
+    /// Starts the reveal. Later calls do nothing.
     func begin(storyID: UUID, reduceMotion: Bool) {
         guard self.storyID == nil else { return }
         self.storyID = storyID
         if reduceMotion {
             applySettledState()
-            haptics.answerRevealed()
+            playAnswerRevealed()
             return
         }
         runID += 1
         let id = runID
-        let steps = Self.steps(schedule: schedule)
+        let steps = StoryChainRevealScript.steps(schedule: .standard)
         task = Task { [weak self] in
             await self?.run(steps, id: id)
         }
@@ -106,17 +84,12 @@ final class StoryChainRevealTimeline {
 
     // MARK: Script
 
-    /// The beats of the reveal in order. Pure, so tests read the script itself.
-    nonisolated static func steps(schedule: Schedule) -> [Step] {
-        StoryChainRevealScript.steps(schedule: schedule)
-    }
-
-    private func run(_ steps: [Step], id: Int) async {
+    private func run(_ steps: [StoryChainRevealStep], id: Int) async {
         var elapsed: TimeInterval = 0
         for step in steps {
             let wait = step.at - elapsed
             if wait > 0 {
-                try? await sleep(.seconds(wait))
+                try? await Task.sleep(for: .seconds(wait))
                 elapsed = step.at
             }
             guard id == runID, !Task.isCancelled else { return }
@@ -126,21 +99,22 @@ final class StoryChainRevealTimeline {
         isSettled = true
     }
 
-    private func apply(_ event: Event) {
+    private func apply(_ event: StoryChainRevealEvent) {
         switch event {
         case .scrollTop:
             withAnimation(PaeoniaMotion.meaningfulMoment) {
                 scrolledToTop = true
             }
         case .title:
-            haptics.selection()
+            PaeoniaHaptics.selection()
+            GameSound.page.play()
             titleShown = true
-            withAnimation(.linear(duration: schedule.titleDuration)) {
+            withAnimation(.linear(duration: StoryChainRevealSchedule.standard.titleDuration)) {
                 titleProgress = 1
             }
         case .bloom:
-            bloomStart = now()
-            haptics.answerRevealed()
+            bloomStart = Date()
+            playAnswerRevealed()
         case .byline:
             withAnimation(PaeoniaMotion.meaningfulMoment) {
                 bylineShown = true
@@ -158,6 +132,11 @@ final class StoryChainRevealTimeline {
                 actionsShown = true
             }
         }
+    }
+
+    private func playAnswerRevealed() {
+        PaeoniaHaptics.answerRevealed()
+        GameSound.chime.play()
     }
 
     private func applySettledState() {

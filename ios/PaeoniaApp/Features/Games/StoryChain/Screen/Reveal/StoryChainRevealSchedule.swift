@@ -24,23 +24,6 @@ nonisolated struct StoryChainRevealSchedule: Equatable, Sendable {
     static let standard = Self()
 }
 
-/// The haptics and sounds of the reveal, injected so tests can record them.
-struct StoryChainRevealHaptics {
-    var selection: @MainActor () -> Void
-    var answerRevealed: @MainActor () -> Void
-
-    static let live = Self(
-        selection: {
-            PaeoniaHaptics.selection()
-            GameSound.page.play()
-        },
-        answerRevealed: {
-            PaeoniaHaptics.answerRevealed()
-            GameSound.chime.play()
-        }
-    )
-}
-
 nonisolated enum StoryChainRevealEvent: Equatable, Sendable {
     case scrollTop
     case title
@@ -59,7 +42,7 @@ nonisolated struct StoryChainRevealStep: Equatable, Sendable {
 /// The beats of the reveal, in order.
 nonisolated enum StoryChainRevealScript {
     static func steps(schedule: StoryChainRevealSchedule) -> [StoryChainRevealStep] {
-        let steps = [
+        [
             StoryChainRevealStep(at: schedule.scrollTop, event: .scrollTop),
             StoryChainRevealStep(at: schedule.title, event: .title),
             StoryChainRevealStep(at: schedule.bloom, event: .bloom),
@@ -68,9 +51,5 @@ nonisolated enum StoryChainRevealScript {
             StoryChainRevealStep(at: schedule.stats, event: .stats),
             StoryChainRevealStep(at: schedule.actions, event: .actions),
         ]
-        // Stable by time, so beats at the same moment keep the order above.
-        return steps.enumerated()
-            .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }
-            .map(\.element)
     }
 }
