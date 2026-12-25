@@ -49,7 +49,10 @@ private struct LookBackRefreshModifier: ViewModifier {
             .onChange(of: coupleID) { _, coupleID in
                 viewModel?.updateCouple(coupleID)
             }
-            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            // The system doesn't promise which thread posts this.
+            .onReceive(
+                NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)
+            ) { _ in
                 dayChanges += 1
             }
     }

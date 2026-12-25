@@ -39,7 +39,10 @@ private struct RecapLifecycle: ViewModifier {
             .onChange(of: people, initial: true) { _, people in
                 recap.people = people
             }
-            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            // The system doesn't promise which thread posts this.
+            .onReceive(
+                NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)
+            ) { _ in
                 dayChanges += 1
             }
             .sheet(item: $recap.presented) { shown in
