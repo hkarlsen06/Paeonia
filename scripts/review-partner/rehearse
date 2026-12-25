@@ -9,15 +9,57 @@ import runpy
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
-SUPPORT = runpy.run_path(str(ROOT / "scripts/encryption-proof/support.py"))
-helpers = SUPPORT["helpers"]
-check = SUPPORT["check"]
+isolated = runpy.run_path(str(ROOT / "scripts/encryption-proof/isolated.py"))
+helpers = isolated["helpers"]
 binary = ROOT / ".build/review-partner/Partner"
+
+
+class Failure(Exception):
+    """Only fixed labels and route names may appear in the failure report."""
+
+
+def check(condition, label):
+    if not condition:
+        raise Failure(label)
+
+
+class NeverRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise Failure("HTTP redirect refused")
+
+
+class ExistingFixtures(helpers["Clerk"]):
+    """Allow lookup of the two development fixtures and ticket sign-in only."""
+
+    permitted = frozenset()
+
+    def api(self, method, path, payload=None):
+        if method == "GET" and path in {
+            "/users?" + urllib.parse.urlencode({"external_id": account["external_id"]})
+            for account in helpers["ACCOUNTS"]
+        }:
+            users = super().api(method, path)
+            check(len(users) == 1 and users[0].get("email_addresses"), "missing existing test account")
+            return users
+        check(method == "POST" and path == "/sign_in_tokens" and payload["user_id"] in self.permitted,
+              "refused account change")
+        return super().api(method, path, payload)
+
+    def tickets(self):
+        accounts = helpers["ACCOUNTS"]
+        check([user["external_id"] for user in accounts] == ["paeonia-test-first", "paeonia-test-second"],
+              "expected development fixtures")
+        # The shared helper verifies the external id, test flag and absence of linked providers.
+        ids = [self.ensure_user(account) for account in accounts]
+        check(len(set(ids)) == 2, "test accounts must be distinct")
+        self.permitted = frozenset(ids)
+        return [self.convex_token(user) for user in ids]
 
 
 def exercise(db, tokens, purchase):
@@ -40,7 +82,7 @@ def exercise(db, tokens, purchase):
             for line in result.stdout.splitlines():
                 if re.fullmatch(r"[a-zA-Z0-9 :,()_.-]{1,90}", line):
                     print(line)
-            raise SUPPORT["Failure"](f"{stage} exited {result.returncode}, expected {expected}")
+            raise Failure(f"{stage} exited {result.returncode}, expected {expected}")
 
     if purchase:
         (first / "purchase").touch()
@@ -150,16 +192,16 @@ def exercise(db, tokens, purchase):
 if __name__ == "__main__":
     os.umask(0o077)
     os.chdir(ROOT)
-    urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({}), SUPPORT["NeverRedirect"]()))
+    urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({}), NeverRedirect()))
     if sys.argv[1:] not in ([], ["--purchase"]) or not binary.is_file():
         sys.exit("Run scripts/review-partner/build first, then scripts/review-partner/rehearse")
     try:
         issuer = helpers["hosted_env_get"]("CLERK_DEV_JWT_ISSUER_DOMAIN")
         check(re.fullmatch(r"https://[a-z0-9-]+\.clerk\.accounts\.dev", issuer), "development issuer required")
-        with SUPPORT["isolated"]["temporary_backend"](issuer, daily=("text",)) as db:
-            creds = SUPPORT["ExistingFixtures"](helpers["hosted_env_get"]("CLERK_DEV_SECRET_KEY"), issuer)
+        with isolated["temporary_backend"](issuer, daily=("text",)) as db:
+            creds = ExistingFixtures(helpers["hosted_env_get"]("CLERK_DEV_SECRET_KEY"), issuer)
             exercise(db, creds.tickets(), bool(sys.argv[1:]))
-    except SUPPORT["Failure"] as error:
+    except Failure as error:
         sys.exit(str(error))
     except (Exception, SystemExit) as error:
         sys.exit("Rehearsal failed at " + str(error.__traceback__.tb_lineno) + " (" + type(error).__name__ + ")")
