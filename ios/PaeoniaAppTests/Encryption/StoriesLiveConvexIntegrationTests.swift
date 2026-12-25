@@ -115,16 +115,6 @@ struct StoriesLiveConvexIntegrationTests {
     }
 }
 
-/// The app's LiveConvexConnection owns the current Clerk SDK login. Supply the existing ephemeral
-/// proof session directly to the same native client without changing the app's signed-in account.
-private struct ProofAuth: ConvexMobile.AuthProvider {
-    let token: String
-    func login(onIdToken: @Sendable @escaping (String?) -> Void) -> Bool { true }
-    func loginFromCache(onIdToken: @Sendable @escaping (String?) -> Void) -> Bool { true }
-    func extractIdToken(from authResult: Bool) -> String { token }
-    func logout() {}
-}
-
 private struct Note: Sendable {
     let text = UUID().encryptionID
     let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
@@ -153,7 +143,7 @@ private final class ProofSocket: LiveQueryTransport, @unchecked Sendable {
 
     init(config: SimulatorProof, author: EncryptionIdentity, rotated: Bool) throws {
         client = ConvexClientWithAuth(
-            deploymentUrl: config.host.absoluteString, authProvider: ProofAuth(token: config.second.token)
+            deploymentUrl: config.host.absoluteString, authProvider: TokenAuth(token: config.second.token)
         )
         self.author = author
         self.rotated = rotated

@@ -26,7 +26,6 @@ struct SimulatorProof: Decodable {
     let rotated: Bool?
     let automaticInvite: AutomaticInvite?
     let typedHandoff: Bool?
-    let frame: Data?
     let first: Login
     let second: Login
 

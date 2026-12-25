@@ -304,7 +304,7 @@ private struct LostAnswers: MailGateway {
 }
 
 /// The app's live connection signs in through Clerk. This one hands the test's token to the same client.
-nonisolated private struct TokenAuth: ConvexMobile.AuthProvider {
+nonisolated struct TokenAuth: ConvexMobile.AuthProvider {
     let token: String
     func login(onIdToken: @Sendable @escaping (String?) -> Void) -> Bool { true }
     func loginFromCache(onIdToken: @Sendable @escaping (String?) -> Void) -> Bool { true }

@@ -43,7 +43,6 @@ nonisolated struct TypedInvitationFixture {
     let preview: EncryptionInvitationStore.Preview
     let slot: UUID
     let code: TypedInvitation.Code
-    let staged: TypedInvitation.Code
     let recipient: TypedInvitation.Binding
     let issuer: TypedInvitation.Binding
 
@@ -98,7 +97,7 @@ nonisolated struct TypedInvitationFixture {
         snapshot.privateInvite = route
         await devices.server.rewind(snapshot)
         (phones, self.inviter, self.joiner) = (devices, inviter, joiner)
-        (preview, self.slot, code, self.staged, recipient) = (invite, slot, generated, staged, receiver)
+        (preview, self.slot, code, recipient) = (invite, slot, generated, receiver)
         issuer = sender
     }
 
