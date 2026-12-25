@@ -138,6 +138,7 @@ import type * as lib_mediaEncryption from "../lib/mediaEncryption.js";
 import type * as lib_mediaLinks from "../lib/mediaLinks.js";
 import type * as lib_mediaOrphans from "../lib/mediaOrphans.js";
 import type * as lib_mediaRotation from "../lib/mediaRotation.js";
+import type * as lib_mediaRules from "../lib/mediaRules.js";
 import type * as lib_mediaStorage from "../lib/mediaStorage.js";
 import type * as lib_mediaTransfers from "../lib/mediaTransfers.js";
 import type * as lib_memberStatus from "../lib/memberStatus.js";
@@ -383,6 +384,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mediaLinks": typeof lib_mediaLinks;
   "lib/mediaOrphans": typeof lib_mediaOrphans;
   "lib/mediaRotation": typeof lib_mediaRotation;
+  "lib/mediaRules": typeof lib_mediaRules;
   "lib/mediaStorage": typeof lib_mediaStorage;
   "lib/mediaTransfers": typeof lib_mediaTransfers;
   "lib/memberStatus": typeof lib_memberStatus;
