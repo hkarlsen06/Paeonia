@@ -83,7 +83,7 @@ These paths can interfere under the conditions below. I did not reproduce each t
 
 ## How to verify a fix
 
-Two test defaults hide these problems. [FirstStepsJourneyUITests](../../ios/PaeoniaAppUITests/FirstStepsJourneyUITests.swift) starts on the tabs and scrolls until the row is hittable. It can pass even when Continue moves the whole page. The [scenario capture script](../../scripts/scenario-screenshot) marks the swipe lessons and game tutorials as learned. Exercise first use with those defaults unset.
+No UI test covers these problems, and one capture default hides them. The [scenario capture script](../../scripts/scenario-screenshot) marks the swipe lessons and game tutorials as learned. Exercise first use with that default unset.
 
 For a repeatable inviter test, start with the [paired local flow](../../ios/PaeoniaApp/App/DeveloperScenarios/DeveloperLocalFlow.swift). Keep game and topic marked done in the [local store](../../ios/PaeoniaApp/App/DeveloperScenarios/DeveloperLocalFlowCelebrationStore.swift) so the list can load, but start with the celebration unseen and first day unfinished. This is the fixture I used. The existing `home-first-steps-finished` scenario covers the other scroll.
 
