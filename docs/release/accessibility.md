@@ -12,7 +12,7 @@ Our goals go beyond Apple's labels: comfortable AX5 layouts, 44-point custom tar
 
 ## Task matrix
 
-`S` means source inspected, `J` a simulator journey without assistive technology, `A` a completed automated audit, `U` a passing automated journey, `R` passing assertions recovered from the incomplete AX5 run, and `P` runtime verification still to do. `U` and `R` cover only the named assertions, never a whole workflow. Every row is still pending for real assistive technology and for iPad. The scenario for each task is in `ios/PaeoniaApp/App/DeveloperScenarios/DeveloperScenario+App.swift`.
+`S` means source inspected, `J` a simulator journey without assistive technology, `A` a completed automated audit, `U` a passing automated journey, `R` passing assertions recovered from the incomplete AX5 run, and `P` runtime verification still to do. `U` and `R` cover only the named assertions, never a whole workflow. Most of the UI tests behind `A`, `U` and `R` were removed in December 2026, so those letters record past results and nothing repeats them. Every row is still pending for real assistive technology and for iPad. The scenario for each task is in `ios/PaeoniaApp/App/DeveloperScenarios/DeveloperScenario+App.swift`.
 
 For each row, cover ready, empty, loading, offline, failure, disabled, completed and interrupted states, and record any state that does not apply with a reason. Check English and Norwegian Bokmål, long names, AX5, Bold Text, Reduce Motion, Increase Contrast with Reduce Transparency, and grayscale. Check focus after presentation, error, live update and dismissal. Locked answers, secret targets, unfinished creature parts and private nickname sources must never reach speech, braille, the tree or announcements.
 
@@ -65,12 +65,12 @@ For each row, cover ready, empty, loading, offline, failure, disabled, completed
 
 ## November 2026 checks
 
-These ran on simulators without assistive technology, so they close no `P` cell. `AccessibilityReleaseChecksUITests` repeats the touch target, paste, location, keyboard and microphone checks. Run it with `XCODE_TEST_AGENT_KEEP_ARTIFACTS=1 ./scripts/xcode-test-agent.sh --ui -- -only-testing:PaeoniaAppUITests/AccessibilityReleaseChecksUITests`.
+These ran on simulators without assistive technology, so they close no `P` cell. No automated test repeats them. Check a changed screen in the running app at Large and AX5, in both languages.
 
 - **Small screens.** The Duo folded closed (466 by 678 points) is the pool's shortest screen, close to the iPhone SE's 667-point height. Welcome, sign-in, code entry, invite, paywall, Us, Chats, the daily answer, the drawing widget, the memory editor, You and Games fit at Large in Norwegian and reflow at AX5. The pool has no 375-point-wide iPhone, so that width is unchecked.
 - **Contrast.** Every text token passes 4.5:1 on every plum surface, except `accent` on `plumPressed` at 4.48:1, which no text uses. `pink`, `petalWarm`, `petalPressed` and `coralBright` fall to 3.3 to 3.9:1 on raised surfaces and appear there only as glyphs, tints and pressed fills, where 3:1 applies. Apple's audit flagged 28 texts at Large. `swift scripts/accessibility-contrast.swift <screenshot> <x> <y> <width> <height>` measured them at 5.2:1 to 16.5:1, except a disabled Send at 2.8:1, which WCAG exempts. Control borders (1.17:1) are decorative, because fields also differ by fill, and Increase Contrast raises them.
 - **Touch targets.** The system paste button, sliders, switches, the compact date picker, navigation bar buttons and the links inside the sign-in sentence keep their system sizes. A `UIColorWell` takes taps only inside its own small frame, so the custom color is a cell that opens the system picker.
-- **Sheets and keyboards.** Every sheet that blocks swipe-to-dismiss has Cancel, Not now or two answers, or blocks only while it saves. A vertical `TextField` never calls `onSubmit`, so `PaeoniaMultilineTextField(onReturn:)` handles Return. The shared iPhones have a hardware keyboard connected, so there the test checks focus and Return only.
+- **Sheets and keyboards.** Every sheet that blocks swipe-to-dismiss has Cancel, Not now or two answers, or blocks only while it saves. A vertical `TextField` never calls `onSubmit`, so `PaeoniaMultilineTextField(onReturn:)` handles Return. The shared iPhones have a hardware keyboard connected. Check there only focus and Return.
 
 ## Label recommendations, not submitted
 
@@ -91,8 +91,7 @@ Recommended App Store Connect answers today: support none of the nine labels on 
 ## Release gate
 
 - [ ] Verify with real VoiceOver, Voice Control and Switch Control, before launch and during open editors. Verify the settings route with Full Keyboard Access, and that hiding fields keeps authored content.
-- [ ] Re-verify later source changes and the affected actual-size UI groups. Record the commit, build, device, OS, language, size and preferences.
-- [ ] Run cohorts with `XCODE_TEST_AGENT_KEEP_ARTIFACTS=1 ./scripts/xcode-test-agent.sh [--ui] -- -collect-test-diagnostics never`, split so each finishes within 600 seconds. A stalled wrapper is not a pass.
+- [ ] Re-verify later source changes at Large and AX5 in the running app. Record the commit, build, device, OS, language, size and preferences.
 - [ ] Resolve or substantiate every audit finding and runtime frame warning. An unavailable element is unresolved, not a false positive.
 - [ ] Complete every matrix task on iPhone and iPad with proficient VoiceOver, including private content in speech, braille, the tree and notifications.
 - [ ] Complete the matrix with Voice Control alone, including real Apple and Google sign-in and sandbox purchase, cancellation, pending purchase, restore and access changes.
@@ -103,7 +102,7 @@ Recommended App Store Connect answers today: support none of the nine labels on 
 - [ ] Verify authored media alternatives through creation, editing, interrupted upload, sharing, display, export and deletion. Do not send intimate media externally without explicit consent.
 - [ ] Reconcile the public statement and App Store answers with the final tested build, and publish only through the normal release process.
 
-For actual-size cohorts, take the simulator lock, set Large or `accessibility-extra-extra-extra-large` with the Device panel, close the panel before the wrapper, and leave `XCODE_TEST_AGENT_DESTINATION` unset. The wrapper puts the simulator back to Large when the run ends. Physical assistive-technology checks need an authorized device session.
+For an actual-size check, take the simulator lock and set Large or `accessibility-extra-extra-extra-large` with the Device panel. Set it back to Large before you release the lock. Physical assistive-technology checks need an authorized device session.
 
 ## Usability protocol, pending
 
