@@ -48,6 +48,20 @@ nonisolated enum EncryptionDeviceChange: Equatable {
 extension EncryptionAccess {
     var isWorking: Bool { activity != nil }
 
+    func canOpen(user: UUID, couple: UUID?) -> Bool {
+        guard userID == user, state.phase == .ready, state.cloudRecoveryOffer == nil,
+              offlineMembership == nil,
+              let identity = activeIdentity, identity.userID == user,
+              (try? encryption.requireOnlineIdentity()) == identity else { return false }
+        return couple == nil || identity.coupleID == couple
+    }
+
+    func canReadOffline(_ member: OfflineMembership?) -> Bool {
+        guard let member, offlineMembership == member, encryption.isOffline, state.phase == .ready,
+              let identity = activeIdentity, member.matches(identity) else { return false }
+        return (try? encryption.requireIdentity()) == identity
+    }
+
     /// The incoming list contains requests this device can approve. The
     /// requester watches its own approval only until the challenge expires.
     func waitForApproval() async {

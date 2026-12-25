@@ -35,7 +35,9 @@ When two or more stored properties together say what stage something is in, such
 
 ## Stable first presentation
 
-Keep the launch screen up until the first screen has a stable layout. Its view model exposes `isPresentationReady`. It turns true once every input that can change the first layout, offer, eligibility, entitlement, pairing or primary action has loaded or failed for good. The system and the app center the same mark. After a second `LaunchScreenCanvas` shows a spinner under it. The encryption check keeps the mark in place until the keys open or the person has a choice to make.
+Keep the launch screen up until the first screen has a stable layout. Its view model exposes `isPresentationReady`. It turns true once every input that can change the first layout, offer, eligibility, entitlement, pairing or primary action has loaded or failed for good. The system and the app center the same mark. After a second `LaunchScreenCanvas` shows a spinner under it. The encryption check keeps the mark in place only on a phone with nothing saved to open, until the keys open or the person has a choice to make.
+
+A paired phone never waits for that check. `EncryptionAccess.openSaved` opens the keys this phone saved after its last check, for reading only, and the check runs behind the app. Until it answers, `PaeoniaConvexClient` calls and `LiveQueryService` subscriptions wait in `waitUntilConfirmed()`, so screens load as they do on a slow connection. Call it yourself before `requireOnlineIdentity()` or a seal that runs outside a client call. If the check can't reach the server, the app stays readable, shows the offline notice and tries again. If the server says the device was removed, the keys lock and the saved approval is deleted.
 
 On a cold launch, the tabs keep the mark over Home (`LaunchScreenHold`) for up to one second while the question, visits, calendar and location load. Today's question can open in place of Home. Creating a new day's question shares that same deadline. Otherwise Home opens with the portraits in place and the map animates behind them. Map tiles and later updates never hold up launch.
 

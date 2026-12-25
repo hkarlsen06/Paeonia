@@ -31,7 +31,7 @@ final class EncryptionAccess {
     /// leaves `lastChecked` unchanged, so the idle gate waits instead of retrying in a loop.
     /// The directory feed, returning to the app and Try again still check meanwhile.
     @ObservationIgnored private var reopenedAfter: Date??
-    private let encryption: PaeoniaEncryption
+    let encryption: PaeoniaEncryption
     private let approvals: OfflineApprovalStore
     @ObservationIgnored private let retry: EncryptionCheckRetry
 
@@ -92,20 +92,6 @@ final class EncryptionAccess {
         cloudSave = EncryptionCloudSave()
     }
 
-    func canOpen(user: UUID, couple: UUID?) -> Bool {
-        guard userID == user, state.phase == .ready, state.cloudRecoveryOffer == nil,
-              offlineMembership == nil,
-              let identity = activeIdentity, identity.userID == user,
-              (try? encryption.requireOnlineIdentity()) == identity else { return false }
-        return couple == nil || identity.coupleID == couple
-    }
-
-    func canReadOffline(_ member: OfflineMembership?) -> Bool {
-        guard let member, offlineMembership == member, encryption.isOffline, state.phase == .ready,
-              let identity = activeIdentity, member.matches(identity) else { return false }
-        return (try? encryption.requireIdentity()) == identity
-    }
-
     /// Later is a local decision. Even a temporarily unavailable Keychain must
     /// not prevent continuing to the actual pairing step.
     func deferCloudRecovery(for device: UUID) {
@@ -128,6 +114,7 @@ final class EncryptionAccess {
         }
         eligibility = eligible
         self.prepareHistory = prepareHistory
+        await openSaved(user: user)
         await perform(.refresh)
     }
 
@@ -191,6 +178,8 @@ final class EncryptionAccess {
             needsRefresh = false
             await perform(.refresh)
         }
+        // Another check may have started. It ends the wait itself.
+        if !isWorking { encryption.stopConfirming() }
     }
 
     private func submit(_ action: EncryptionAction, user: UUID) async throws -> EncryptionResolution {
@@ -235,6 +224,8 @@ final class EncryptionAccess {
     ) async -> EncryptionAccessIssue? {
         let failure = handle(error, action: action)
         guard action.isRefresh else { return failure }
+        // The saved content is already open. The notice over it says there is no connection.
+        if offlineMembership != nil, encryption.isConfirming { issue = nil }
         if PaeoniaFailure(error) == .offline {
             await readOfflineIfEligible(ticket: ticket)
         }
@@ -361,14 +352,35 @@ extension EncryptionAccess {
         await perform(.refresh)
     }
 
-    private func readOfflineIfEligible(ticket: UInt64) async {
+    /// Opens what this phone saved before the first check asks the server, so a slow connection
+    /// never holds the launch. The keys only read until the check approves them, and a device that
+    /// was removed locks as soon as the server says so.
+    private func openSaved(user: UUID) async {
+        guard !isWorking, !hasSeenDirectory, activeIdentity == nil, (try? controller(user: user)) != nil else { return }
+        let token = generation
+        // Holds back a check from another caller, because opening the keys would drop its reply.
+        activity = .observing
+        await readOfflineIfEligible(ticket: approvals.generation, confirming: true)
+        guard generation == token else { return }
+        activity = nil
+        needsRefresh = false
+        guard offlineMembership != nil else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: EncryptionGateContent.checkLimit)
+            guard let self, generation == token, offlineMembership != nil, encryption.isConfirming else { return }
+            needsConnection = true
+            encryption.stopConfirming()
+        }
+    }
+
+    private func readOfflineIfEligible(ticket: UInt64, confirming: Bool = false) async {
         guard !hasSeenDirectory, activeIdentity == nil, let eligibility, let coordinator,
               let member = await eligibility(), member.owner == userID,
               let cached = try? await approvals.read(vault: coordinator.vault, membership: member, ifCurrent: ticket),
               await eligibility() == member, member.owner == userID, !hasSeenDirectory, !Task.isCancelled
         else { return }
         do {
-            try approvals.ifCurrent(ticket) { encryption.installOffline(cached.session) }
+            try approvals.ifCurrent(ticket) { encryption.installOffline(cached.session, confirming: confirming) }
         } catch {
             return
         }
@@ -376,7 +388,7 @@ extension EncryptionAccess {
         offlineMembership = member
         state = EncryptionAccessState(phase: .ready)
         lastChecked = cached.checkedAt
-        needsConnection = true
+        needsConnection = !confirming
         issue = nil
     }
 

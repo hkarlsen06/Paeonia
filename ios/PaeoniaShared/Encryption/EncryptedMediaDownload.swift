@@ -182,6 +182,7 @@ nonisolated extension PaeoniaConvexClient {
     package func authorizedMedia(
         for mediaAssetID: UUID, use: MediaDownloadUse, expiresInSeconds: Int = 900
     ) async throws -> EncryptedMediaDownload? {
+        await encryption.waitUntilConfirmed()
         let requester = try encryption.requireIdentity()
         let rows: [MediaSignedURLRow] = try await mutation(
             "media:get_media_signed_url",

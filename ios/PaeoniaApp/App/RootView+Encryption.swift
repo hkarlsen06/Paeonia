@@ -44,6 +44,12 @@ extension RootView {
         return encryptionUser == nil || unlockedIdentity != nil
     }
 
+    /// Also true while the server checks saved keys, and without a connection. Then content is
+    /// read only, and calls to the server wait or fail.
+    var mayReadProtectedContent: Bool {
+        mayPresentProtectedContent || EncryptionAccess.shared.canReadOffline(viewModel.offlineMembership)
+    }
+
     private var unlockedIdentity: EncryptionIdentity? {
         let access = EncryptionAccess.shared
         guard let user = encryptionUser, viewModel.keysOpen(access, for: user) else {
@@ -193,7 +199,7 @@ extension RootView {
         }
         // A successful check can be the first evidence of recovery on an unchanged network path.
         .onChange(of: access.lastChecked) { _, checked in
-            guard checked != nil, !access.needsConnection else { return }
+            guard checked != nil, !access.needsConnection, access.offlineMembership == nil else { return }
             bannerCenter.networkRestored()
             bannerCenter.keysChecked(phase: access.state.phase)
         }
@@ -232,7 +238,7 @@ extension RootView {
                 } else if allowed {
                     routedRootContent
                         .safeAreaInset(edge: .top, spacing: 0) {
-                            if offline { offlineNotice }
+                            if offline, access.needsConnection { offlineNotice }
                         }
                 }
             })

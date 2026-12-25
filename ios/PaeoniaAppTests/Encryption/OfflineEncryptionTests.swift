@@ -5,7 +5,7 @@ import Testing
 @testable import PaeoniaCrypto
 
 struct OfflineEncryptionTests {
-    private struct Saved {
+    struct Saved {
         let pair: RestorePair
         let vault: EncryptionVault
         let approved: EncryptionResolution
@@ -251,7 +251,7 @@ extension OfflineEncryptionTests {
         }
     }
 
-    @Test func aTimeoutCannotAuthorizeOfflineUseAndLosingMembershipForgetsApproval() async throws {
+    @Test func savedContentStaysOpenAfterATimeoutUntilMembershipIsLost() async throws {
         let saved = try await Saved()
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -259,7 +259,10 @@ extension OfflineEncryptionTests {
         try await store.save(saved.approved, checkedAt: saved.when, ifCurrent: store.generation)
         let timedOut = try disconnected(saved, store: store, error: .timedOut)
         await timedOut.open(user: saved.member.owner) { saved.member }
-        #expect(timedOut.activeIdentity == nil)
+        #expect(timedOut.canReadOffline(saved.member))
+        #expect(!timedOut.canOpen(user: saved.member.owner, couple: saved.member.couple))
+        #expect(timedOut.needsConnection)
+        #expect(timedOut.issue == nil)
         let offline = try disconnected(saved, store: store)
         await offline.open(user: saved.member.owner) { saved.member }
         try #require(offline.canReadOffline(saved.member))
@@ -325,7 +328,7 @@ extension OfflineEncryptionTests {
         return try #require(displaced.state.earlierKey)
     }
 
-    private func disconnected(
+    func disconnected(
         _ saved: Saved, store: OfflineApprovalStore, error: URLError.Code = .notConnectedToInternet
     ) throws -> EncryptionAccess {
         let keys = PaeoniaEncryption.inMemory()

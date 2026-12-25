@@ -50,6 +50,7 @@ nonisolated struct LiveStoriesGateway: StoriesGateway {
     func submitNote(
         _ text: String?, owner: UUID, couple: UUID, operation: SyncClientOperation
     ) async throws -> StoryNote? {
+        await client.encryption.waitUntilConfirmed()
         let current = try client.encryption.requireOnlineIdentity()
         guard current.userID == owner, current.coupleID == couple, current.epochID != nil else {
             throw ContentProtectionError.revoked

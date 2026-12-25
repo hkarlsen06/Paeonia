@@ -104,10 +104,13 @@ package nonisolated struct OfflineEncryption: Sendable {
         try verify(directory, receipt: receipt, pin: pin, vault: vault)
         let release = archive.released
         let history = release?.coupleID == membership.couple ? release?.epochs ?? [:] : [:]
-        let session = try directory.session(
+        var session = try directory.session(
             archive: archive, installation: keys, pin: pin, received: history.mapValues { .init(data: $0) }
         )
         guard membership.matches(session.identity) else { throw ContentProtectionError.wrongContext }
+        // Lets the server's approval of these same keys keep reads that already started. History
+        // granted by a partner is not saved here, so a phone with grants still starts those again.
+        session.updateHistoryRevision(grants: [])
         return Self(session: session, checkedAt: snapshot.checkedAt)
     }
 

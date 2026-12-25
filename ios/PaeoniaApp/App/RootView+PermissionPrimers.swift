@@ -4,8 +4,9 @@ import SwiftUI
 /// `RootPairingPermissionPrimerCoordinator` decides which primer is due; this
 /// extension supplies the paired identity, the sheets, and their actions.
 extension RootView {
+    /// Home shows the portraits and places saved on this phone before the server has approved it.
     var locationIdentity: LocationIdentity {
-        guard mayPresentProtectedContent else { return LocationIdentity(currentUserID: nil, coupleID: nil) }
+        guard mayReadProtectedContent else { return LocationIdentity(currentUserID: nil, coupleID: nil) }
         return LocationIdentity(
             currentUserID: viewModel.currentSession.flatMap { UUID(uuidString: $0.id) },
             coupleID: viewModel.currentActiveCoupleID
@@ -15,7 +16,7 @@ extension RootView {
     /// The paired identity once Home is actually on screen: after launch work,
     /// and never under the pairing celebration or the first day sequence.
     var stablePairedLocationIdentity: LocationIdentity? {
-        guard hasFinishedPostLaunchWork,
+        guard hasFinishedPostLaunchWork, mayPresentProtectedContent,
               viewModel.state == .paired,
               !viewModel.isPairingCelebrationPresented,
               !viewModel.isFirstDayPresented,

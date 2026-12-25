@@ -211,6 +211,7 @@ actor LiveThreadChatGateway: ThreadChatGateway {
 
     func editMessage(_ request: EditThreadMessageRequest) async throws {
         try await PaeoniaSignedIn.require(isSignedIn)
+        await client.encryption.waitUntilConfirmed()
         guard let identity = request.identity, try client.encryption.requireOnlineIdentity() == identity else {
             throw ContentProtectionError.revoked
         }

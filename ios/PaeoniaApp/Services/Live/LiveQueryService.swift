@@ -1,6 +1,7 @@
 @preconcurrency import ConvexMobile
 import Foundation
 import os
+import Synchronization
 
 /// One item from a live subscription.
 nonisolated enum LiveResult<Value: Sendable>: Sendable {
@@ -152,16 +153,42 @@ nonisolated final class LiveQueryService: Sendable {
         args: [String: ConvexEncodable?] = [:],
         as type: Value.Type = Value.self
     ) -> AsyncStream<LiveResult<Value>> {
+        guard let encoded = try? args.mapValues({ try $0?.convexEncode() ?? "null" }) else {
+            return Self.invalidArguments()
+        }
+        guard encryption.isConfirming, !ContentWire.availableDuringOfflineRead(path) else {
+            return open(path, args: encoded, as: type)
+        }
+        // This device's saved keys are open and the server still checks them. Open after the answer.
+        let opened = Mutex<AsyncStream<LiveResult<Value>>?>(nil)
+        return AsyncStream(unfolding: { [self] in
+            if opened.withLock({ $0 == nil }) {
+                await encryption.waitUntilConfirmed()
+                guard !Task.isCancelled else { return nil }
+                let stream = open(path, args: encoded, as: type)
+                opened.withLock { $0 = stream }
+            }
+            guard let stream = opened.withLock({ $0 }) else { return nil }
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next()
+        }, onCancel: { opened.withLock { $0 = nil } })
+    }
+
+    private static func invalidArguments<Value>() -> AsyncStream<LiveResult<Value>> {
+        AsyncStream { continuation in
+            continuation.yield(.failure(LiveQueryError.invalidArguments))
+            continuation.finish()
+        }
+    }
+
+    private func open<Value: Decodable & Sendable>(
+        _ path: String, args: [String: String], as type: Value.Type
+    ) -> AsyncStream<LiveResult<Value>> {
         let isCurrent = accessCheck(for: path)
         guard !encryption.isOffline || ContentWire.availableDuringOfflineRead(path) else {
             return AsyncStream { $0.finish() }
         }
-        guard let encodedArgs = try? encodedArguments(args, for: path) else {
-            return AsyncStream { continuation in
-                continuation.yield(.failure(LiveQueryError.invalidArguments))
-                continuation.finish()
-            }
-        }
+        guard let encodedArgs = try? signedArguments(args, for: path) else { return Self.invalidArguments() }
 
         // Only wire data waits in the buffer. A decoded result must never
         // outlive the account or relationship that started the subscription.
@@ -200,8 +227,8 @@ nonisolated final class LiveQueryService: Sendable {
         return { [encryption] in generation == nil || generation == encryption.accessGeneration }
     }
 
-    private func encodedArguments(_ args: [String: ConvexEncodable?], for path: String) throws -> [String: String] {
-        var encoded = try args.mapValues { try $0?.convexEncode() ?? "null" }
+    private func signedArguments(_ args: [String: String], for path: String) throws -> [String: String] {
+        var encoded = args
         if let reader = try encryption.readerProof(for: path) {
             encoded["p_reader"] = try reader.convexEncode()
         }

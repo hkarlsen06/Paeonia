@@ -27,8 +27,17 @@ package nonisolated final class PaeoniaEncryption: Sendable {
     private struct State {
         var keys: EncryptionSession?
         var offline = false
+        /// The keys are open for reading while the server still checks this device.
+        var confirming = false
+        var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
         var generation: UInt64 = 0
         var signingOut = false
+
+        mutating func endConfirming() -> [CheckedContinuation<Void, Never>] {
+            confirming = false
+            defer { waiting = [:] }
+            return Array(waiting.values)
+        }
     }
 
     private let session = Mutex(State())
@@ -55,29 +64,64 @@ package nonisolated final class PaeoniaEncryption: Sendable {
     package func cancelSignOut() { session.withLock { $0.signingOut = false } }
 
     package func install(_ keys: EncryptionSession) {
-        install(keys, offline: false)
+        install(keys, offline: false, confirming: false)
     }
 
-    package func installOffline(_ keys: EncryptionSession) {
-        install(keys, offline: true)
+    /// With `confirming`, calls that need the server's approval wait for the check
+    /// (`waitUntilConfirmed`) instead of failing. End it with `install`, `lock` or `stopConfirming`.
+    package func installOffline(_ keys: EncryptionSession, confirming: Bool = false) {
+        install(keys, offline: true, confirming: confirming)
     }
 
-    private func install(_ keys: EncryptionSession, offline: Bool) {
-        session.withLock {
+    private func install(_ keys: EncryptionSession, offline: Bool, confirming: Bool) {
+        let waiting = session.withLock {
+            // The check approved the keys that are already open, so reads and waiting calls go on.
+            let approved = $0.confirming && !offline
             if $0.keys?.identity != keys.identity || $0.keys?.archiveID != keys.archiveID ||
-                $0.keys?.historyRevision != keys.historyRevision || $0.offline != offline {
+                $0.keys?.historyRevision != keys.historyRevision || ($0.offline != offline && !approved) {
                 $0.generation &+= 1
             }
             $0.offline = offline
             $0.keys = keys
+            let waiting = $0.endConfirming()
+            $0.confirming = confirming
+            return waiting
         }
+        waiting.forEach { $0.resume() }
     }
 
     package func lock() {
-        session.withLock {
+        let waiting = session.withLock {
             $0.generation &+= 1
             $0.keys = nil
             $0.offline = false
+            return $0.endConfirming()
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    package var isConfirming: Bool { session.withLock { $0.confirming } }
+
+    /// The check could not reach the server. The keys stay open for reading only.
+    package func stopConfirming() {
+        session.withLock { $0.endConfirming() }.forEach { $0.resume() }
+    }
+
+    /// Returns at once unless a check of already open keys is running. The caller still checks its
+    /// access afterwards, because the check can lock the keys or leave them offline.
+    package func waitUntilConfirmed() async {
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let waits = session.withLock {
+                    guard $0.confirming, !Task.isCancelled else { return false }
+                    $0.waiting[id] = continuation
+                    return true
+                }
+                if !waits { continuation.resume() }
+            }
+        } onCancel: {
+            session.withLock { $0.waiting.removeValue(forKey: id) }?.resume()
         }
     }
 

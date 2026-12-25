@@ -78,7 +78,7 @@ extension RootView {
     /// A notification tap or link that arrives while the app is locked waits for
     /// the unlock. Handling it again when the lock opens routes it then.
     var isHeldByAppLock: Bool {
-        !mayPresentProtectedContent || (allowsSystemIntegrations && AppLockModel.shared.isLocked)
+        !mayReadProtectedContent || (allowsSystemIntegrations && AppLockModel.shared.isLocked)
     }
 
     /// The link the tabs see. Nothing while the lock is closed, so the tabs open

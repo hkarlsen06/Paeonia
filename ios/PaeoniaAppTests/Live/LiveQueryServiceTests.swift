@@ -395,4 +395,37 @@ extension LiveQueryServiceTests {
         #expect(!replayed)
         #expect(await iterator.next() == nil)
     }
+
+    /// Screens open on saved content while the server still checks the keys. Their feeds must
+    /// start once it answers, because a screen subscribes only once.
+    @Test(arguments: [true, false])
+    func aFeedOpenedDuringTheCheckStartsOnlyWithTheServersApproval(approved: Bool) async throws {
+        let pair = EncryptionFixture.Pair()
+        var session = pair.session(for: pair.alice)
+        session.hasReplacedKeys = true
+        let keys = PaeoniaEncryption.inMemory()
+        keys.installOffline(session, confirming: true)
+        let transport = ScriptedTransport([.init(values: ["null"], ending: .stayOpen)])
+        let service = LiveQueryService(transport: transport, encryption: keys, reconnects: nil)
+        let stream = service.subscribe("stories:get_stories", as: Int?.self)
+        let first = Task {
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next()
+        }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(transport.openedPaths.value.isEmpty)
+
+        if approved { keys.install(session) } else { keys.stopConfirming() }
+        let received = await first.value
+        if approved {
+            guard case .value? = received else {
+                Issue.record("Expected the first result")
+                return
+            }
+            #expect(transport.openedArgs.value.first?["p_reader"] != nil)
+        } else {
+            #expect(received == nil)
+            #expect(transport.openedPaths.value.isEmpty)
+        }
+    }
 }

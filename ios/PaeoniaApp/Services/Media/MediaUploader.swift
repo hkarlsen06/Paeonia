@@ -47,6 +47,7 @@ nonisolated struct MediaUploader: Sendable {
         _ upload: MediaUpload, operation: SyncClientOperation, replacing: Bool = false
     ) async throws -> MediaUploadReservation {
         let encryption = client.encryption
+        await encryption.waitUntilConfirmed()
         let context = try upload.context(for: operation, encryption: encryption)
         var request = upload
         request.mediaAssetID = context.item.id

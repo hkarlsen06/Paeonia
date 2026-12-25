@@ -64,6 +64,28 @@ struct ContentKeyAccessTests {
         #expect(throws: ContentProtectionError.locked) { try service.requireIdentity() }
     }
 
+    @Test func aWaitForTheCheckEndsWithEveryOutcome() async throws {
+        let pair = EncryptionFixture.Pair()
+        let keys = pair.session(for: pair.alice)
+        let outcomes: [@Sendable (PaeoniaEncryption) -> Void] = [
+            { $0.install(keys) }, { $0.stopConfirming() }, { $0.lock() }
+        ]
+        for outcome in outcomes {
+            let service = PaeoniaEncryption.inMemory()
+            await service.waitUntilConfirmed()
+            service.installOffline(keys, confirming: true)
+            #expect(throws: ContentProtectionError.locked) { try service.sealText("later", for: message) }
+            let waiting = Task { await service.waitUntilConfirmed() }
+            let cancelled = Task { await service.waitUntilConfirmed() }
+            cancelled.cancel()
+            await cancelled.value
+            #expect(service.isConfirming)
+            outcome(service)
+            await waiting.value
+            #expect(!service.isConfirming)
+        }
+    }
+
     private let message = ContentBinding("thread_body", object: UUID().encryptionID, revision: UUID().encryptionID)
     private let draft = ContentBinding(
         "draft", object: UUID().encryptionID, revision: UUID().encryptionID, audience: .personal
