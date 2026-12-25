@@ -11467,24 +11467,6 @@
         }
       }
     },
-    "chats.coupleChat.swipeHint" : {
-      "comment" : "Words beside the edge of Just us while it peeks in from the right on Us, after the first tap on the Just us button. Three arrows next to them light up toward the screen's middle. Teaches that the chat opens by swiping in from the screen's edge.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swipe from the edge anytime"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sveip inn fra kanten når som helst"
-          }
-        }
-      }
-    },
     "chats.coupleChat.swipeTip" : {
       "comment" : "Tip that shows once on the Chats tab, as Just us closes, after the person has opened Just us with its card several times and never with the swipe in from the right edge",
       "extractionState" : "manual",
@@ -39921,24 +39903,6 @@
         }
       }
     },
-    "mail.mailbox.emptyReceived.message" : {
-      "comment" : "Line in the empty received list. %@ is the partner's name",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When %@ writes to you, the letter shows up here."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Når %@ skriver til deg, dukker brevet opp her."
-          }
-        }
-      }
-    },
     "mail.mailbox.emptyReceived.title" : {
       "comment" : "Title in the mailbox when no letter has arrived yet",
       "extractionState" : "manual",
@@ -58079,24 +58043,6 @@
         }
       }
     },
-    "settings.location.pause.dialogTitle" : {
-      "comment" : "Title of the dialog that asks how long to pause location sharing.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause sharing for how long?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hvor lenge skal delingen være på pause?"
-          }
-        }
-      }
-    },
     "settings.location.pause.footer" : {
       "comment" : "Under the pause button in location settings. Two short sentences. Say plainly that the partner can notice, and never promise that they can't. It doesn't say what else the partner sees, so it is true whatever the server hides during a pause. The privacy policy has the details. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -62468,60 +62414,6 @@
         }
       }
     },
-    "store.recovery.dismiss" : {
-      "comment" : "Dismiss the local recovery notice.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Got it"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skjønner"
-          }
-        }
-      }
-    },
-    "store.recovery.message" : {
-      "comment" : "Privacy notice when the previous on-device queue may contain unsent content.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This phone kept a separate copy of older data. Nothing from it will be sent automatically. Contact support before signing out if you’re missing changes. Signing out removes the copy."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Telefonen har beholdt en egen kopi av eldre data. Ingenting fra kopien sendes automatisk. Kontakt brukerstøtte før du logger ut hvis du savner endringer. Kopien slettes når du logger ut."
-          }
-        }
-      }
-    },
-    "store.recovery.title" : {
-      "comment" : "An older copy of local storage contains a write or could not be inspected.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some earlier changes may be unsent"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noen tidligere endringer er kanskje ikke sendt"
-          }
-        }
-      }
-    },
     "store.unavailable.message" : {
       "comment" : "Local database failed to open. Existing data is retained.",
       "extractionState" : "manual",
@@ -65878,24 +65770,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, slutter snart"
-          }
-        }
-      }
-    },
-    "streakDay.title" : {
-      "comment" : "Title of the full-screen streak moment shown once a day, after both partners did something for the streak today. The flame above it shows the streak's day count.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You both checked in today"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dere har begge vært med i dag"
           }
         }
       }
