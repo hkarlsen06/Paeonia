@@ -87,7 +87,7 @@ struct SubjectConversationCard: View {
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer(minLength: 0)
-                accessory
+                ChatRowAccessory(isUnread: conversation.isUnread)
             }
         }
     }
@@ -141,19 +141,5 @@ struct SubjectConversationCard: View {
             return Text(verbatim: title)
         }
         return Text(.questionsMemoryChatUntitled(header.detail ?? ""))
-    }
-
-    private var accessory: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if conversation.isUnread {
-                Circle()
-                    .fill(.paeoniaAccentPrimary)
-                    .frame(width: 10, height: 10)
-            }
-            Image(systemName: "chevron.right")
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextTertiary)
-        }
-        .accessibilityHidden(true)
     }
 }

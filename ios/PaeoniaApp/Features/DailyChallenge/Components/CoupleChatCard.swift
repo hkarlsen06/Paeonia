@@ -33,14 +33,14 @@ struct CoupleChatCard: View {
                     avatars
                     HStack(spacing: PaeoniaSpacing.space12) {
                         textContent
-                        accessory
+                        ChatRowAccessory(isUnread: isUnread)
                     }
                 }
             } else {
                 HStack(spacing: PaeoniaSpacing.space12) {
                     avatars
                     textContent
-                    accessory
+                    ChatRowAccessory(isUnread: isUnread)
                 }
             }
         }
@@ -128,20 +128,6 @@ struct CoupleChatCard: View {
             .overlay(Circle().strokeBorder(Color.paeoniaSurfaceSecondary, lineWidth: 2))
             .offset(y: avatarSize * 0.22)
             .accessibilityHidden(true)
-    }
-
-    private var accessory: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if isUnread {
-                Circle()
-                    .fill(.paeoniaAccentPrimary)
-                    .frame(width: 10, height: 10)
-            }
-            Image(systemName: "chevron.right")
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextTertiary)
-        }
-        .accessibilityHidden(true)
     }
 
     /// What VoiceOver reads: "Robin: Miss you" for the newest message, or the line that invites the first one. A call

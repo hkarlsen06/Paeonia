@@ -174,7 +174,7 @@ struct DailyChallengeReadCard: View {
                     promptText
                     VStack(alignment: .trailing, spacing: PaeoniaSpacing.space8) {
                         activityDateText
-                        accessory
+                        ChatRowAccessory(isUnread: isNew, showsChevron: isAnswerable || opensPage)
                     }
                     .fixedSize()
                 }
@@ -194,7 +194,7 @@ struct DailyChallengeReadCard: View {
                     .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
-                accessory
+                ChatRowAccessory(isUnread: isNew, showsChevron: isAnswerable || opensPage)
             }
         }
     }
@@ -246,7 +246,7 @@ struct DailyChallengeReadCard: View {
             HStack {
                 DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
                 Spacer(minLength: PaeoniaSpacing.space12)
-                accessory
+                ChatRowAccessory(isUnread: isNew, showsChevron: isAnswerable || opensPage)
             }
             if let statusText {
                 statusText
@@ -255,23 +255,6 @@ struct DailyChallengeReadCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    @ViewBuilder
-    private var accessory: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if isNew {
-                Circle()
-                    .fill(.paeoniaAccentPrimary)
-                    .frame(width: 10, height: 10)
-            }
-            if isAnswerable || opensPage {
-                Image(systemName: "chevron.right")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextTertiary)
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 
