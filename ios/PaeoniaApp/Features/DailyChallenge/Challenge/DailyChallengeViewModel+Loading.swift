@@ -108,13 +108,6 @@ extension DailyChallengeViewModel {
         }
     }
 
-    /// A refresh can fail after the screen already has a usable, previously-loaded
-    /// challenge. Keep that state quietly; the debug log still captures the network
-    /// failure, but the user should not see a banner for content that stayed usable.
-    var shouldSurfaceLoadFailureNotice: Bool {
-        !(hasResolvedTodayState && snapshot.hasAnyQuestions)
-    }
-
     func cancelInFlightReload() {
         reloadTask?.cancel()
         reloadTask = nil

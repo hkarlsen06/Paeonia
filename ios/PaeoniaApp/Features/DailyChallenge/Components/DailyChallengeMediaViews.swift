@@ -50,28 +50,23 @@ struct DailyAnswerKindPicker: View {
 /// pick, and/or a text caption — so the user sees what they saved is safe (even
 /// offline) while it finishes sending. A combined answer shows all of its parts.
 struct DailySendingAnswerView: View {
-    var mediaKind: DailyChallengeAnswerKind = .photo
-    var mediaData: Data?
-    var voiceDurationMs: Int?
-    var partnerChoiceName: String?
-    var text: String?
-    var mediaAccessibilityText: String?
+    let preview: DailySendingPreview
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             mediaPreview
-            if mediaData != nil {
-                MediaAlternativeReadout(text: mediaAccessibilityText, isVoice: mediaKind == .voice)
+            if preview.mediaData != nil {
+                MediaAlternativeReadout(text: preview.mediaAccessibilityText, isVoice: preview.mediaKind == .voice)
             }
 
-            if let partnerChoiceName {
+            if let partnerChoiceName = preview.partnerChoiceName {
                 Text(partnerChoiceName)
                     .font(PaeoniaTypography.body.weight(.semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
             }
 
-            if let text, !text.isEmpty {
+            if let text = preview.text, !text.isEmpty {
                 Text(text)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -83,11 +78,11 @@ struct DailySendingAnswerView: View {
 
     @ViewBuilder
     private var mediaPreview: some View {
-        if mediaKind == .voice {
-            if let mediaData {
-                DailyVoicePlaybackView(source: .data(mediaData), fallbackDurationMs: voiceDurationMs)
+        if preview.mediaKind == .voice {
+            if let mediaData = preview.mediaData {
+                DailyVoicePlaybackView(source: .data(mediaData), fallbackDurationMs: preview.voiceDurationMs)
             }
-        } else if let mediaData {
+        } else if let mediaData = preview.mediaData {
             DailyDecodedPhoto(data: mediaData) { uiImage in
                 // Sized by the rectangle, with the photo as a clipped overlay — so a
                 // `scaledToFill` photo crops within these bounds rather than widening the

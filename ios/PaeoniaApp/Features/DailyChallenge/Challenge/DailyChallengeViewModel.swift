@@ -345,7 +345,10 @@ extension DailyChallengeViewModel {
                 if snapshot.todayQuestion == nil {
                     // The card owns the error and retry. Avoid repeating it in a banner.
                     todayLoadFailure = failure
-                } else if shouldSurfaceLoadFailureNotice {
+                } else if !hasResolvedTodayState {
+                    // A refresh can fail after the screen already has a usable, previously-loaded
+                    // challenge. Keep that state quietly; the debug log still captures the network
+                    // failure, but the user should not see a banner for content that stayed usable.
                     notice = .loadFailed(failure)
                 }
             }

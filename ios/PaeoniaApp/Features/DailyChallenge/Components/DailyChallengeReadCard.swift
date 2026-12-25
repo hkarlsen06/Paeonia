@@ -95,14 +95,7 @@ struct DailyChallengeReadCard: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             if let sending {
                 questionHeading
-                DailySendingAnswerView(
-                    mediaKind: sending.mediaKind,
-                    mediaData: sending.mediaData,
-                    voiceDurationMs: sending.voiceDurationMs,
-                    partnerChoiceName: sending.partnerChoiceName,
-                    text: sending.text,
-                    mediaAccessibilityText: sending.mediaAccessibilityText
-                )
+                DailySendingAnswerView(preview: sending)
             } else if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     questionHeading

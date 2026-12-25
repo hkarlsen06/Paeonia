@@ -15,14 +15,7 @@ struct DailyChatSendingAnswerRow: View {
             .font(PaeoniaTypography.caption.weight(.semibold))
             .foregroundStyle(Color.paeoniaTextSecondary)
 
-            DailySendingAnswerView(
-                mediaKind: answer.mediaKind,
-                mediaData: answer.mediaData,
-                voiceDurationMs: answer.voiceDurationMs,
-                partnerChoiceName: answer.partnerChoiceName,
-                text: answer.text,
-                mediaAccessibilityText: answer.mediaAccessibilityText
-            )
+            DailySendingAnswerView(preview: answer)
         }
         .padding(.horizontal, ThreadChatBubbleMetrics.horizontalInset)
         .padding(.vertical, ThreadChatBubbleMetrics.verticalInset)
