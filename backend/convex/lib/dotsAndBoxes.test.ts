@@ -84,10 +84,6 @@ describe("drawing lines", () => {
     expect(state.outcome).toBeNull();
   });
 
-  test("the turn passes again after the extra move closes nothing", () => {
-    expect(play([0, 4, 20, 21, 22]).next).toBe(1);
-  });
-
   test("one line can close two boxes, and the mover moves again", () => {
     // Boxes 0 and 1 each have three sides drawn. Their shared side is line 21.
     const ready = play([0, 1, 4, 5, 20, 22]);

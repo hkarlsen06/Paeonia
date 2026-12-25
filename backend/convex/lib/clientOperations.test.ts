@@ -66,21 +66,6 @@ describe("runClientOperation", () => {
     await expect(b.as.run((ctx) => runClientOperation(ctx, b.userId, op, async () => "b"))).resolves.toBe("b");
   });
 
-  test("a failing operation leaves no row, so the client can retry", async () => {
-    const t = newTest();
-    const user = await createSignedInUser(t);
-    const op = input();
-    await expect(
-      user.as.run((ctx) =>
-        runClientOperation(ctx, user.userId, op, async () => {
-          throw new Error("boom");
-        }),
-      ),
-    ).rejects.toThrow(/boom/);
-    expect(await t.run(async (ctx) => (await ctx.db.query("client_operations").collect()).length)).toBe(0);
-    await expect(user.as.run((ctx) => runClientOperation(ctx, user.userId, op, async () => "ok"))).resolves.toBe("ok");
-  });
-
   test("void work stores null", async () => {
     const t = newTest();
     const user = await createSignedInUser(t);

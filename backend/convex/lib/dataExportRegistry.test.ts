@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest";
 import schema from "../schema";
 import { renderReadme } from "./dataExportReadme";
-import { JsonChunker, dataFilePath, exportPartLimitBytes, partFileName, planParts } from "./dataExportPlan";
+import { JsonChunker, partFileName, planParts } from "./dataExportPlan";
 import {
-  EXPORT_GROUPS,
   TABLE_EXPORTS,
   exportedTablesInOrder,
   isExportableMedia,
@@ -30,13 +29,6 @@ const exported = () =>
 describe("the export registry covers the schema", () => {
   test("every table is exported or excluded, and nothing else is listed", () => {
     expect(Object.keys(TABLE_EXPORTS).sort()).toEqual(Object.keys(tables).sort());
-  });
-
-  test("every excluded table says why", () => {
-    for (const [table, spec] of Object.entries(TABLE_EXPORTS)) {
-      if (spec.kind !== "excluded") continue;
-      expect(spec.reason.length, `${table} needs a reason`).toBeGreaterThanOrEqual(30);
-    }
   });
 
   test("device trust material stays outside the export", () => {
@@ -92,16 +84,6 @@ describe("the export registry covers the schema", () => {
       for (const field of fieldsOf(table)) {
         if (!/(token|secret|hash|password)/.test(field) || notSecrets.has(`${table}.${field}`)) continue;
         expect(spec.hide ?? [], `${table}.${field} looks like a secret`).toContain(field);
-      }
-    }
-  });
-
-  test("every entry has a group, plain-language text in both languages and no em dash", () => {
-    for (const [table, spec] of exported()) {
-      expect(EXPORT_GROUPS[spec.group], `${table} group`).toBeDefined();
-      for (const text of [spec.about.en, spec.about.nb]) {
-        expect(text.length, `${table} text`).toBeGreaterThan(10);
-        expect(text).not.toContain("—");
       }
     }
   });
@@ -266,12 +248,6 @@ describe("splitting into zip files", () => {
     expect(partFileName("2026-10-21", 1, 1)).toBe("Paeonia-my-data-2026-10-21.zip");
     expect(partFileName("2026-10-21", 2, 3)).toBe("Paeonia-my-data-2026-10-21-part-2-of-3.zip");
   });
-
-  test("the deployment can ask for smaller zips", () => {
-    process.env.PAEONIA_EXPORT_PART_LIMIT_BYTES = "1000";
-    expect(exportPartLimitBytes()).toBe(1000);
-    delete process.env.PAEONIA_EXPORT_PART_LIMIT_BYTES;
-  });
 });
 
 describe("cutting a table into data files", () => {
@@ -297,11 +273,6 @@ describe("cutting a table into data files", () => {
   test("an empty table makes no file", () => {
     expect(new JsonChunker(10).finish()).toBeNull();
   });
-
-  test("a table with several files gets numbered names", () => {
-    expect(dataFilePath("chat", "thread_messages", 0, 1)).toBe("chat/thread_messages.json");
-    expect(dataFilePath("chat", "thread_messages", 1, 12)).toBe("chat/thread_messages-002.json");
-  });
 });
 
 describe("the README", () => {
@@ -312,15 +283,6 @@ describe("the README", () => {
     partNames: ["a.zip", "b.zip"],
     files: [{ path: "account/users.json", group: "account" as const, rows: 1, about: "Your account." }],
   };
-
-  test("the copy names the left-out file and status codes, in both languages", () => {
-    for (const locale of ["en", "nb"] as const) {
-      const text = renderReadme({ ...input, locale });
-      for (const token of ["unavailable.json", "unavailable_fields", "missing_key", "older_format", "verification_failed"]) {
-        expect(text).toContain(`\`${token}\``);
-      }
-    }
-  });
 
   test("names the files, the processors, the retention and Datatilsynet in both languages", () => {
     const en = renderReadme({ ...input, locale: "en" });

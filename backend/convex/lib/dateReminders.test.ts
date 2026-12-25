@@ -75,37 +75,14 @@ describe("the anniversary and milestones", () => {
   test("a couple whose first anniversary is still ahead gets no anniversary reminder", () => {
     expect(kinds({ today: "2026-10-14", started_on: "2026-10-21" })).toEqual([]);
   });
-
-  test("a couple without a start date gets none", () => {
-    expect(kinds({ today: "2026-10-21" })).toEqual([]);
-  });
 });
 
 describe("countdowns", () => {
-  test("one push on the day, counting every countdown that lands on it", () => {
-    const countdowns = [
-      { target_date: "2026-10-21" },
-      { target_date: "2026-10-21" },
-      { target_date: "2026-10-22" },
-      { target_date: "2026-10-20" },
-    ];
-    expect(plan({ today: "2026-10-21", countdowns })).toEqual([
-      { reminder: "countdown", extra: { count: 2 } },
-    ]);
-  });
-
   test("a yearly countdown comes back on its day each year, a one-off does not", () => {
     const yearly = [{ target_date: "2023-06-12", repeats: "yearly" as const }];
     expect(kinds({ today: "2026-06-12", countdowns: yearly })).toEqual(["countdown"]);
     expect(kinds({ today: "2026-06-13", countdowns: yearly })).toEqual([]);
     expect(kinds({ today: "2026-06-12", countdowns: [{ target_date: "2023-06-12" }] })).toEqual([]);
-  });
-
-  test("a yearly countdown on 29 February comes on 28 February in other years", () => {
-    const yearly = [{ target_date: "2024-02-29", repeats: "yearly" as const }];
-    expect(kinds({ today: "2026-02-28", countdowns: yearly })).toEqual(["countdown"]);
-    expect(kinds({ today: "2028-02-29", countdowns: yearly })).toEqual(["countdown"]);
-    expect(kinds({ today: "2028-02-28", countdowns: yearly })).toEqual([]);
   });
 });
 

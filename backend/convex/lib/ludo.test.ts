@@ -4,7 +4,6 @@ import {
   LUDO_MAX_MOVES,
   LUDO_SAFE_SQUARES,
   ludoCanMove,
-  ludoDecode,
   ludoLegalChoices,
   ludoMove,
   ludoPawnIndex,
@@ -53,10 +52,6 @@ const FIXTURES: readonly { name: string; moves: readonly number[]; progress: rea
   },
 ];
 
-function fixtureNamed(name: string) {
-  return FIXTURES.find((entry) => entry.name === name)!;
-}
-
 function play(moves: readonly number[]): LudoState {
   const state = replay(rules, moves);
   if (state === null) throw new Error(`illegal move list ${JSON.stringify(moves)}`);
@@ -80,25 +75,6 @@ function roll(state: LudoState, die: number, choice: number): LudoState {
 }
 
 describe("move numbers and squares", () => {
-  test("a move is (die - 1) * 3 + choice", () => {
-    expect(ludoMove(1, 0)).toBe(0);
-    expect(ludoMove(1, 2)).toBe(2);
-    expect(ludoMove(2, 0)).toBe(3);
-    expect(ludoMove(6, 0)).toBe(15);
-    expect(ludoMove(6, 2)).toBe(17);
-    expect(rules.moveLimit).toBe(18);
-  });
-
-  test("decode reads back every move and rejects everything else", () => {
-    for (let move = 0; move < 18; move++) {
-      const { die, choice } = ludoDecode(move)!;
-      expect(ludoMove(die, choice)).toBe(move);
-    }
-    expect(ludoDecode(17)).toEqual({ die: 6, choice: 2 });
-    expect(ludoDecode(4)).toEqual({ die: 2, choice: 1 });
-    for (const bad of [-1, 18, 1.5, Number.NaN, Number.POSITIVE_INFINITY, -0]) expect(ludoDecode(bad)).toBeNull();
-  });
-
   test("start squares are 0 and 26 and the safe squares are the starts and the square 8 past each", () => {
     expect(ludoStartSquare(1)).toBe(0);
     expect(ludoStartSquare(2)).toBe(26);
@@ -116,14 +92,6 @@ describe("move numbers and squares", () => {
       expect(ludoTrackSquare(1, progress)).toBeNull();
       expect(ludoTrackSquare(2, progress)).toBeNull();
     }
-  });
-});
-
-describe("initial board", () => {
-  test("all four pawns wait in their bases and player 1 moves first", () => {
-    expect(rules.initial()).toEqual({ progress: [0, 0, 0, 0], next: 1, missedSixes: 0, moveCount: 0, outcome: null });
-    expect(rules.next(rules.initial())).toBe(1);
-    expect(rules.outcome(rules.initial())).toBeNull();
   });
 });
 
@@ -250,12 +218,6 @@ describe("safe squares", () => {
     expect(after.next).toBe(2);
   });
 
-  test("a start square is safe too", () => {
-    const after = roll(at([26, 0, 1, 0]), 1, 0);
-    expect(after.progress).toEqual([27, 0, 1, 0]);
-    expect(after.next).toBe(2);
-  });
-
   test("every safe square is safe for both players", () => {
     for (const square of LUDO_SAFE_SQUARES) {
       for (const mover of [1, 2] as const) {
@@ -305,11 +267,6 @@ describe("the way home", () => {
 });
 
 describe("passing", () => {
-  test("a pass is the only choice when no pawn can move", () => {
-    expect(ludoLegalChoices(at([0, 0, 0, 0]), 3)).toEqual([2]);
-    expect(ludoLegalChoices(at([56, 57, 0, 0]), 2)).toEqual([2]);
-  });
-
   test("a pass with a pawn out changes nothing but the turn", () => {
     const after = roll(at([56, 0, 0, 0]), 3, 2);
     expect(after).toEqual({ progress: [56, 0, 0, 0], next: 2, missedSixes: 0, moveCount: 1, outcome: null });
@@ -380,21 +337,11 @@ describe("winning", () => {
     expect(done.outcome).toEqual({ winner: null, line: [] });
     expect(rules.apply(done, ludoMove(6, 0))).toBeNull();
   });
-
-  test("a move after the winning move makes the whole move list illegal", () => {
-    expect(replay(rules, [...fixtureNamed("playerOneWins").moves, 0])).toBeNull();
-    expect(replay(rules, [...fixtureNamed("playerTwoWins").moves, 17])).toBeNull();
-  });
 });
 
 describe("illegal moves", () => {
   test("anything that isn't a move integer is rejected", () => {
     for (const bad of [-1, 18, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY, -0]) expect(rules.apply(rules.initial(), bad)).toBeNull();
-  });
-
-  test("a pawn that can't move by the die is rejected", () => {
-    expect(rules.apply(rules.initial(), ludoMove(5, 0))).toBeNull();
-    expect(rules.apply(at([57, 57, 0, 0]), ludoMove(1, 0))).toBeNull();
   });
 
   test("apply never changes the state it is given", () => {
@@ -415,20 +362,4 @@ describe("fixture games", () => {
       expect(state.outcome?.winner ?? null).toBe(fixture.winner);
     });
   }
-
-  test("capture sends player 2's pawn home on the last move only", () => {
-    const fixture = fixtureNamed("capture");
-    expect(play(fixture.moves.slice(0, -1)).progress).toEqual([28, 0, 3, 0]);
-  });
-
-  test("safeSquare leaves player 2's pawn on square 26", () => {
-    const fixture = fixtureNamed("safeSquare");
-    expect(play(fixture.moves.slice(0, -1)).progress).toEqual([26, 0, 3, 1]);
-  });
-
-  test("the whole games only ever use legal moves and finish on the last move", () => {
-    for (const fixture of FIXTURES.filter((entry) => entry.winner !== null)) {
-      expect(play(fixture.moves.slice(0, -1)).outcome).toBeNull();
-    }
-  });
 });

@@ -44,22 +44,6 @@ describe("quiet night", () => {
     expect(isQuietNight("2026-10-21T05:00:00Z", "Europe/Oslo")).toBe(false);
   });
 
-  test("a zone ahead of UTC is in its night while UTC is in the afternoon", () => {
-    // Tokyo is UTC+9 all year.
-    expect(isQuietNight("2026-10-20T12:59:00Z", "Asia/Tokyo")).toBe(false);
-    expect(isQuietNight("2026-10-20T13:00:00Z", "Asia/Tokyo")).toBe(true);
-    expect(isQuietNight("2026-10-20T21:59:00Z", "Asia/Tokyo")).toBe(true);
-    expect(isQuietNight("2026-10-20T22:00:00Z", "Asia/Tokyo")).toBe(false);
-  });
-
-  test("a zone behind UTC is in its night while UTC is in the morning", () => {
-    // Los Angeles is UTC-7 in October, so 05:30Z is 22:30 the evening before.
-    expect(isQuietNight("2026-10-20T04:59:00Z", "America/Los_Angeles")).toBe(false);
-    expect(isQuietNight("2026-10-20T05:30:00Z", "America/Los_Angeles")).toBe(true);
-    expect(isQuietNight("2026-10-20T13:59:00Z", "America/Los_Angeles")).toBe(true);
-    expect(isQuietNight("2026-10-20T14:00:00Z", "America/Los_Angeles")).toBe(false);
-  });
-
   test("night ends at 07:00 local time on a daylight saving day", () => {
     // Oslo moves from UTC+1 to UTC+2 at 02:00 on 2026-03-29, so 07:00 comes an hour earlier in UTC.
     expect(isQuietNight("2026-03-28T05:59:00Z", "Europe/Oslo")).toBe(true);

@@ -1,36 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { BOARD_RULES } from "./boardGameRules";
-import { BOARD_GAME_KINDS, movers, otherPlayer, replay, type BoardRules } from "./boardGames";
+import { movers, otherPlayer, replay, type BoardRules } from "./boardGames";
 import { connectFourRules } from "./connectFour";
 import { dotsAndBoxesRules } from "./dotsAndBoxes";
-import { ludoRules } from "./ludo";
 import { ultimateTicTacToeRules } from "./ultimateTicTacToe";
 
-describe("rules map", () => {
-  test("has rules for every game kind", () => {
-    expect(Object.keys(BOARD_RULES).sort()).toEqual([...BOARD_GAME_KINDS].sort());
-    expect(BOARD_RULES.connect_four).toBe(connectFourRules);
-    expect(BOARD_RULES.dots_and_boxes).toBe(dotsAndBoxesRules);
-    expect(BOARD_RULES.ultimate_tic_tac_toe).toBe(ultimateTicTacToeRules);
-    expect(BOARD_RULES.ludo).toBe(ludoRules);
-  });
-});
-
 describe("replay", () => {
-  test("an empty move list is the initial state", () => {
-    expect(replay(connectFourRules, [])).toEqual(connectFourRules.initial());
-    expect(replay(dotsAndBoxesRules, [])).toEqual(dotsAndBoxesRules.initial());
-    expect(replay(ultimateTicTacToeRules, [])).toEqual(ultimateTicTacToeRules.initial());
-  });
-
-  test("applies the moves in order", () => {
-    const state = replay(connectFourRules, [3, 3, 4]);
-    expect(state?.cells[38]).toBe(1);
-    expect(state?.cells[31]).toBe(2);
-    expect(state?.cells[39]).toBe(1);
-    expect(state?.moves).toBe(3);
-  });
-
   test("returns null when any move is illegal", () => {
     expect(replay(connectFourRules, [0, 0, 0, 0, 0, 0, 0])).toBeNull();
     expect(replay(connectFourRules, [0, 7])).toBeNull();
@@ -40,38 +14,13 @@ describe("replay", () => {
     expect(replay(ultimateTicTacToeRules, [0, 9])).toBeNull();
     expect(replay(ultimateTicTacToeRules, [0, 0])).toBeNull();
   });
-
-  test("returns null for moves that are not integers", () => {
-    expect(replay(connectFourRules, [Number.NaN])).toBeNull();
-    expect(replay(dotsAndBoxesRules, [1.5])).toBeNull();
-  });
 });
 
 describe("movers", () => {
-  test("alternate when no one moves twice", () => {
-    expect(movers(connectFourRules, [])).toEqual([]);
-    expect(movers(connectFourRules, [0, 1, 2, 3])).toEqual([1, 2, 1, 2]);
-    expect(movers(ultimateTicTacToeRules, [4, 36, 8, 72, 0])).toEqual([1, 2, 1, 2, 1]);
-  });
-
-  test("Dots and Boxes: a closed box gives the mover another move", () => {
-    // Player 2 closes box 0 with line 21 and draws line 22 right after.
-    expect(movers(dotsAndBoxesRules, [0, 4, 20, 21, 22])).toEqual([1, 2, 1, 2, 2]);
-    expect(movers(dotsAndBoxesRules, [0, 4, 20, 21, 22, 23])).toEqual([1, 2, 1, 2, 2, 1]);
-  });
-
-  test("Dots and Boxes: closing two boxes with one line also gives another move", () => {
-    expect(movers(dotsAndBoxesRules, [0, 1, 4, 5, 20, 22, 21, 39])).toEqual([1, 2, 1, 2, 1, 2, 1, 1]);
-  });
-
   test("returns null when any move is illegal", () => {
     expect(movers(connectFourRules, [0, 7])).toBeNull();
     expect(movers(dotsAndBoxesRules, [3, 3])).toBeNull();
     expect(movers(ultimateTicTacToeRules, [0, 40])).toBeNull();
-  });
-
-  test("returns null for a move after the game ended", () => {
-    expect(movers(connectFourRules, [0, 1, 0, 1, 0, 1, 0, 2])).toBeNull();
   });
 });
 

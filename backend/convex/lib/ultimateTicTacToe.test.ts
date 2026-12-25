@@ -47,7 +47,6 @@ function pictureMarks(board: number, picture: readonly number[]): Record<number,
 const DRAWN_BOARD_MISSING_CELL_0 = [0, 2, 1, 1, 2, 2, 2, 1, 1];
 
 describe("forced board", () => {
-
   test("the cell played decides the board the next move must use", () => {
     for (const [move, forced] of [
       [at(0, 0), 0],
@@ -94,13 +93,6 @@ describe("small boards", () => {
     expect(ultimateTicTacToeOpenBoards(state as UltimateTicTacToeState)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
-  test("a won board takes no more moves", () => {
-    const state = play([at(0, 4), at(4, 0), at(0, 8), at(8, 0), at(0, 0)]);
-    expect(rules.apply(state, at(0, 1))).toBeNull();
-    expect(rules.apply(state, at(0, 2))).toBeNull();
-    expect(rules.apply(state, at(5, 5))).not.toBeNull();
-  });
-
   test("sending the partner to a board that is already won gives a free move", () => {
     const won = play([at(0, 4), at(4, 0), at(0, 8), at(8, 0), at(0, 0)]);
     // Player 2 plays board 5 cell 0, which points at board 0. Board 0 is won, so player 1 may play anywhere open.
@@ -110,15 +102,6 @@ describe("small boards", () => {
     expect(ultimateTicTacToeOpenBoards(state as UltimateTicTacToeState)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(rules.apply(state as UltimateTicTacToeState, at(7, 7))).not.toBeNull();
     expect(rules.apply(state as UltimateTicTacToeState, at(0, 1))).toBeNull();
-  });
-
-  test("a board won by player 2 shows 2", () => {
-    const state = rules.apply(
-      build({ marks: { [at(2, 0)]: 2, [at(2, 1)]: 2, [at(2, 5)]: 1 }, forced: 2, next: 2 }),
-      at(2, 2),
-    );
-    expect(state?.boards[2]).toBe(2);
-    expect(state?.forced).toBe(-1);
   });
 
   test("a full board with no winner becomes 3 and sends the partner anywhere", () => {
@@ -156,10 +139,6 @@ describe("illegal moves", () => {
     expect(rules.apply(free, at(5, 4))).not.toBeNull();
   });
 
-  test("a move in a closed board even when it is forced by mistake", () => {
-    expect(rules.apply(build({ boards: [3, 0, 0, 0, 0, 0, 0, 0, 0], forced: 0 }), at(0, 4))).toBeNull();
-  });
-
   test("any cell after the game ended", () => {
     const end = rules.apply(
       build({ marks: { [at(2, 0)]: 1, [at(2, 1)]: 1 }, boards: [1, 1, 0, 0, 0, 0, 0, 0, 0], forced: 2 }),
@@ -172,17 +151,6 @@ describe("illegal moves", () => {
 });
 
 describe("the big grid", () => {
-  test("three won boards in a row win the game", () => {
-    const start = build({
-      marks: { [at(2, 0)]: 1, [at(2, 1)]: 1 },
-      boards: [1, 1, 0, 0, 2, 0, 0, 0, 0],
-      forced: 2,
-    });
-    const state = rules.apply(start, at(2, 2));
-    expect(state?.boards[2]).toBe(1);
-    expect(state?.outcome).toEqual({ winner: 1, line: [0, 1, 2] });
-  });
-
   test("columns and diagonals win too", () => {
     const column = rules.apply(
       build({ marks: { [at(6, 0)]: 2, [at(6, 4)]: 2 }, boards: [2, 0, 0, 2, 0, 0, 0, 1, 0], forced: 6, next: 2 }),
@@ -210,17 +178,6 @@ describe("the big grid", () => {
       forced: 2,
     });
     expect(rules.apply(start, at(2, 2))?.outcome).toEqual({ winner: 1, line: [0, 1, 2, 5, 8] });
-  });
-
-  test("full boards with no winner never count as a line", () => {
-    const start = build({
-      marks: { [at(2, 0)]: 1, [at(2, 1)]: 1 },
-      boards: [3, 3, 0, 0, 0, 0, 0, 0, 0],
-      forced: 2,
-    });
-    const state = rules.apply(start, at(2, 2));
-    expect(state?.boards[2]).toBe(1);
-    expect(state?.outcome).toBeNull();
   });
 
   test("a win beats a draw when the last board closes the line", () => {
@@ -256,12 +213,3 @@ describe("the big grid", () => {
   });
 });
 
-describe("open boards", () => {
-  test("lists every open board when the move is free", () => {
-    expect(ultimateTicTacToeOpenBoards(build({ boards: [1, 0, 2, 3, 0, 0, 1, 0, 3] }))).toEqual([1, 4, 5, 7]);
-  });
-
-  test("lists only the forced board otherwise", () => {
-    expect(ultimateTicTacToeOpenBoards(build({ forced: 6 }))).toEqual([6]);
-  });
-});

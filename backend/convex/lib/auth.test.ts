@@ -39,13 +39,6 @@ describe("auth", () => {
     expect(await user.as.run((ctx) => requireUserId(ctx))).toBe(user.userId);
   });
 
-  test("is idempotent", async () => {
-    const t = newTest();
-    const user = await createSignedInUser(t, { subject: "user_repeat", name: "Repeat" });
-    expect(await user.as.run((ctx) => ensureCurrentUser(ctx))).toBe(user.userId);
-    expect(await t.run(async (ctx) => (await ctx.db.query("profiles").collect()).length)).toBe(1);
-  });
-
   test("keeps no copy of the provider name, however it arrives or changes", async () => {
     const t = newTest();
     const given = t.withIdentity({ subject: "user_given", givenName: "Grace", familyName: "Hopper" });

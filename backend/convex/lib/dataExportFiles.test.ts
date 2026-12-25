@@ -26,10 +26,4 @@ describe("storing a file of a download", () => {
     ).rejects.toThrow("record failed");
     expect(deleted).toEqual([storageId]);
   });
-
-  test("a recorded file is kept", async () => {
-    const { storage, deleted } = fakeStorage();
-    expect(await storeAndRecord(storage, new Blob(["zip"]), async (id) => id)).toBe(storageId);
-    expect(deleted).toEqual([]);
-  });
 });

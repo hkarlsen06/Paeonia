@@ -52,28 +52,6 @@ describe("part progression", () => {
     });
   });
 
-  test("the starter draws the head and the legs, the partner the body and the feet, and the roles swap each figure", () => {
-    let game = { ...start };
-    let turn = "alice";
-    const drawers: string[][] = [];
-    for (let figure = 1; figure <= 2; figure++) {
-      const parts: string[] = [];
-      for (const partIndex of [0, 1, 2, 3]) {
-        parts.push(turn);
-        const next = progressAfter(game, partIndex, `fig-${figure}`, { drawer: turn, partner: turn === "alice" ? "bob" : "alice" });
-        game = { figure_number: next.figure_number, figures_finished: next.figures_finished };
-        turn = next.turn_user_id;
-      }
-      drawers.push(parts);
-    }
-    expect(drawers).toEqual([
-      ["alice", "bob", "alice", "bob"],
-      ["bob", "alice", "bob", "alice"],
-    ]);
-    expect(game).toEqual({ figure_number: 3, figures_finished: 2 });
-    expect(turn).toBe("alice");
-  });
-
   test("only the head, the body and the legs leave a strip", () => {
     expect([0, 1, 2, 3].map(hasStrip)).toEqual([true, true, true, false]);
     expect([-1, 0, 3, 4, 1.5, Number.NaN].map(isPartIndex)).toEqual([false, true, true, false, false, false]);

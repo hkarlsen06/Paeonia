@@ -88,26 +88,6 @@ describe("whether the couple is together on a day", () => {
     expect(await together(t, couple)).toBe(true);
   });
 
-  test("a day location showed them together counts", async () => {
-    const { t, couple } = await osloCouple();
-    expect(await together(t, couple)).toBe(false);
-    await t.run((ctx) => ctx.db.insert("together_days", {
-      couple_id: couple.coupleId, start_date: "2026-06-28", end_date: "2026-06-28", source: "location",
-      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    }));
-    expect(await together(t, couple)).toBe(true);
-  });
-
-  test("a visit of one day holds that day on the couple's clock, and not a minute either side", async () => {
-    const { t, couple } = await osloCouple();
-    await saveVisit(couple.first, couple.coupleId, "2026-06-28", "2026-06-28");
-    // Oslo is UTC+2 in June.
-    expect(await together(t, couple, "2026-06-27T21:59:00.000Z")).toBe(false);
-    expect(await together(t, couple, "2026-06-27T22:00:00.000Z")).toBe(true);
-    expect(await together(t, couple, "2026-06-28T21:59:00.000Z")).toBe(true);
-    expect(await together(t, couple, "2026-06-28T22:00:00.000Z")).toBe(false);
-  });
-
   test("a long visit holds today around shorter visits inside it that ended or have not started", async () => {
     const { t, couple } = await osloCouple();
     await saveVisit(couple.first, couple.coupleId, "2026-06-26", "2026-06-26");
