@@ -1,16 +1,9 @@
-// Version Configuration
-// Change these values to update version across all targets.
-//
-// MARKETING_VERSION = User-visible version (e.g., 1.0.0)
-// CURRENT_PROJECT_VERSION and PAEONIA_GIT_COMMIT = Generated at build time from
-// BuildNumber.xcconfig. The commit is the short hash the app was built from.
-
 MARKETING_VERSION = 1.0.2
 
 // BuildNumber.xcconfig is generated before Xcode evaluates build settings by the
 // shared App scheme or the repository build/test wrappers. It is git-ignored and
 // never committed. The placeholder keeps project inspection usable before the
-// first generation run.
+// first generation run. PAEONIA_GIT_COMMIT is the short hash the app was built from.
 CURRENT_PROJECT_VERSION = 00000000.0000
 PAEONIA_GIT_COMMIT =
 #include? "BuildNumber.xcconfig"
