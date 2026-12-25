@@ -518,7 +518,6 @@ export default defineSchema({
   })
     .index("by_uuid", ["id"])
     .index("by_environment_transaction_id", ["environment", "transaction_id"])
-    .index("by_couple_id_restored_at", ["couple_id", "restored_at"])
     .index("by_purchased_at_created_at", ["purchased_at", "created_at"])
     .index("by_purchaser_user_id_restored_at", ["purchaser_user_id", "restored_at"])
     .index("by_raw_payload_id", ["raw_payload_id"]),
@@ -730,8 +729,7 @@ export default defineSchema({
   })
     .index("by_couple_id_user_id", ["couple_id", "user_id"])
     .index("by_couple_id_status", ["couple_id", "status"])
-    .index("by_user_id_status_couple_id", ["user_id", "status", "couple_id"])
-    .index("by_status_user_id", ["status", "user_id"]),
+    .index("by_user_id_status_couple_id", ["user_id", "status", "couple_id"]),
 
   // FK: pair_id -> relationship_pairs restrict
   couples: defineTable({
@@ -844,8 +842,7 @@ export default defineSchema({
     .index("by_couple_id_question_id", ["couple_id", "question_id"])
     .index("by_couple_id", ["couple_id"])
     .index("by_couple_id_status", ["couple_id", "status"])
-    .index("by_couple_id_topic_collection_id", ["couple_id", "topic_collection_id"])
-    .index("by_question_version_id", ["question_version_id"]),
+    .index("by_couple_id_topic_collection_id", ["couple_id", "topic_collection_id"]),
 
   // FK: couple_id, couple_day_id, question_id, skipped_instance_id, replacement_instance_id, user_id all cascade
   daily_question_shuffles: defineTable({
@@ -1852,8 +1849,7 @@ export default defineSchema({
     updated_at: ts,
   })
     .index("by_uuid", ["id"])
-    .index("by_apple_product_id", ["apple_product_id"])
-    .index("by_is_active_kind", ["is_active", "kind"]),
+    .index("by_apple_product_id", ["apple_product_id"]),
 
   // A topic question the couple put aside. It leaves the topic's total until either partner brings it back.
   // Stores no user id, so nobody can learn who skipped. FK: couple_id -> couples cascade; question_id -> questions cascade.
