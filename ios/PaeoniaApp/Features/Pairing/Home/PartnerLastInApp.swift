@@ -19,7 +19,8 @@ struct PartnerLastInApp: View {
     var body: some View {
         MinuteView { now in
             if now.timeIntervalSince(lastInAppAt) >= Self.shownAfter {
-                Text(lastInAppAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+                // Written out here, because `Text(_:format:)` keeps its old words while the date is the same.
+                Text(verbatim: lastInAppAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextPrimary)
                     // One line runs off the screen at accessibility sizes, since the portrait can sit
