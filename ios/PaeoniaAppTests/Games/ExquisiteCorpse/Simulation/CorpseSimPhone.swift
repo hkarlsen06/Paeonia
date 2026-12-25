@@ -9,7 +9,7 @@ import PencilKit
 ///
 /// The stores outlive a force quit. The view model, the tasks and the socket do not.
 @MainActor
-final class CorpseSimPhone {
+final class CorpseSimPhone: SimulatedPhone {
     static let queuedKinds: [SyncPendingOperationKind] = [
         .exquisiteCorpseSubmitPart, .exquisiteCorpseRevealSeen,
     ]

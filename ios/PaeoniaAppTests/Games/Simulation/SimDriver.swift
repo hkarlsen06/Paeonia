@@ -10,7 +10,7 @@ import PencilKit
 /// does something to it (offline, background, force quit, a dropped socket, a
 /// live feed that stalls, time passing, a request held on the network).
 @MainActor
-final class SimDriver {
+final class SimDriver: SimulatedGame {
     struct Config {
         var steps = 220
         var settleChance = 0.25
@@ -212,66 +212,10 @@ extension SimDriver {
 
     // MARK: - Waiting for quiet
 
-    /// Lets the tasks run until nothing changes for a few rounds: the relay is
-    /// idle, no request is on its way except held ones, and every phone's
-    /// screen, queue and cache stay the same.
-    func pump(minRounds: Int = 4, maxRounds: Int = 400) async {
-        var last = ""
-        var stable = 0
-        for round in 0..<maxRounds {
-            for phone in phones {
-                phone.updateScreens()
-                await phone.feedTick()
-            }
-            await timers.advance(by: .milliseconds(2))
-            var parts = ["\(server.viewVersion)", "\(relay.isIdle)"]
-            for phone in phones {
-                parts.append(await phone.fingerprint())
-            }
-            let fingerprint = parts.joined(separator: "§")
-            let isSaving = phones.contains { $0.drawingStore.hasUnfinishedBackgroundSave }
-            if fingerprint == last, relay.isIdle, !isSaving {
-                stable += 1
-                if stable >= 3, round >= minRounds { return }
-            } else {
-                stable = 0
-                last = fingerprint
-            }
-        }
-        log.add("pump did not settle")
-    }
+    var serverVersion: Int { server.viewVersion }
 
-    /// Brings the network up and the faults down, then lets every queue drain.
-    func settle() async {
-        for phone in phones {
-            phone.network.faultsEnabled = false
-            phone.setOnline(true)
-            phone.network.releaseHeld(deliverAll: true)
-            phone.isFeedOutage = false
-            phone.isFeedDelayed = false
-        }
-        relay.reapGhosts()
-        relay.expireSessions()
-        var last = ""
-        for _ in 0..<40 {
-            for phone in phones where phone.isAlive {
-                phone.reconnectRelay()
-            }
-            for phone in phones where phone.isAlive && phone.isForeground {
-                await phone.sync()
-            }
-            await pump()
-            var parts = ["\(server.viewVersion)"]
-            for phone in phones {
-                parts.append(await phone.fingerprint())
-            }
-            let fingerprint = parts.joined(separator: "§")
-            if fingerprint == last { break }
-            last = fingerprint
-        }
-        for phone in phones {
-            phone.network.faultsEnabled = true
-        }
+    func letTasksRun() async {
+        await timers.advance(by: .milliseconds(2))
     }
 
     func settleAndCheck() async throws {

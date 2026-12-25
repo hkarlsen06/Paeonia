@@ -11,7 +11,7 @@ import PencilKit
 /// background, force quit, a dropped socket, a stalled live feed, time passing, a
 /// request held on the network).
 @MainActor
-final class CorpseSimDriver {
+final class CorpseSimDriver: SimulatedGame {
     struct Config {
         var steps = 150
         var settleChance = 0.25

@@ -8,7 +8,7 @@ import Foundation
 ///
 /// The stores outlive a force quit. The view models, the tasks and the socket do not.
 @MainActor
-final class SimPhone {
+final class SimPhone: SimulatedPhone {
     let name: String
     let userID: UUID
     let server: SimServer
@@ -31,7 +31,7 @@ final class SimPhone {
     private(set) var socket: SimRelaySocket?
     private(set) var canvas: SimCanvas?
     private var gateway: SimGateway?
-    private var drain: PendingSyncOperationDrainStream?
+    private(set) var drain: PendingSyncOperationDrainStream?
     private var appTasks: [Task<Void, Never>] = []
     private var startTask: Task<Void, Never>?
 
@@ -49,8 +49,8 @@ final class SimPhone {
     private var feedWasUp = false
 
     // The sync.
-    private var syncTask: Task<Void, Never>?
-    private var syncFollowUp = false
+    var syncTask: Task<Void, Never>?
+    var syncFollowUp = false
 
     /// Notices the screens showed, in order.
     private(set) var notices: [GamesNotice] = []
@@ -306,48 +306,6 @@ extension SimPhone {
         if isScreenOpen {
             viewModel.recompute()
         }
-    }
-
-    // MARK: - Sync
-
-    /// One sync run, like `PaeoniaSyncService.performRun`: in-flight writes go
-    /// back to retrying, then the drain sends everything that waits. A request
-    /// during a run asks for one more run after it.
-    func sync() async {
-        guard isAlive else { return }
-        if let syncTask {
-            syncFollowUp = true
-            await syncTask.value
-            return
-        }
-        let task = Task { [weak self] in
-            guard let self else { return }
-            repeat {
-                syncFollowUp = false
-                await runSyncOnce()
-            } while syncFollowUp && !Task.isCancelled && isAlive
-        }
-        syncTask = task
-        await task.value
-        if syncTask == task {
-            syncTask = nil
-        }
-    }
-
-    var isSyncing: Bool {
-        syncTask != nil
-    }
-
-    private func runSyncOnce() async {
-        guard let drain else { return }
-        try? await pending.resetInFlight(ownerUserID: userID)
-        let context = SyncContext(
-            session: SyncSession(userID: userID),
-            // A settled phone has waited out every retry delay, so the run tries all writes.
-            reason: .manualRefresh,
-            pendingOperationStore: pending
-        )
-        try? await drain.push(context: context)
     }
 
     // MARK: - Live feed
