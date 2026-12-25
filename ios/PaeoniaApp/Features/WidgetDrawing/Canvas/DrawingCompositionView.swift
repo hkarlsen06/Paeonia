@@ -88,7 +88,6 @@ private struct DrawingCompositionView: View {
                       latest.paeoniaContentSignature != drawing.paeoniaContentSignature else { return }
                 drawing = latest
                 selected = nil
-                undo.removeAll()
             }
             .paeoniaGroupedList()
             .keyboardDoneBar(isFocused: isEditingDescription, surface: .paeoniaBackgroundPrimary)

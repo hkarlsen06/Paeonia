@@ -27,10 +27,6 @@ struct StoryNoteScreen: View {
     let onClose: () -> Void
 
     @State private var draft: StoryNoteDraft
-    private var text: String {
-        get { draft.text }
-        nonmutating set { draft.text = newValue }
-    }
     @State private var isOpen = false
     @State private var isClosing = false
     /// Where the avatar rests when open, in global coordinates, measured from the layout.
@@ -172,10 +168,10 @@ struct StoryNoteScreen: View {
     }
 
     private var noteText: some View {
-        Text(verbatim: text)
+        Text(verbatim: draft.text)
             .foregroundStyle(.paeoniaTextPrimary)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, text)))
+            .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, draft.text)))
     }
 
     /// Keep the start of the line still as the prompt gives way to the first
@@ -196,16 +192,16 @@ struct StoryNoteScreen: View {
 
     private var noteField: some View {
         PaeoniaMultilineTextField(
-            text: Binding(get: { text }, set: { text = $0 }),
+            text: $draft.text,
             label: .storiesNoteFieldPrompt,
             prompt: Text(dynamicTypeSize.isAccessibilitySize ? .storiesNotePlaceholder : .storiesNoteFieldPrompt)
                 .foregroundStyle(.paeoniaTextSecondary)
         )
         .focused($isFocused)
         .foregroundStyle(.paeoniaTextPrimary)
-        .onChange(of: text) { _, newText in
+        .onChange(of: draft.text) { _, newText in
             let capped = StoryNote.capped(newText)
-            if capped != newText { text = capped }
+            if capped != newText { draft.text = capped }
         }
     }
 
@@ -267,7 +263,7 @@ private extension StoryNoteScreen {
     var shareButton: some View {
         if isEditing {
             StoryNoteShareButton(isEnabled: draft.canShare, isSaving: viewModel.isSavingNote) {
-                Task { await save(text) }
+                Task { await save(draft.text) }
             }
         }
     }
@@ -329,7 +325,7 @@ private extension StoryNoteScreen {
     /// compact heights, put the text and portrait in the same scroll view instead.
     var usesScrollLayout: Bool {
         dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
-            || (!isEditing && text.contains(where: \.isNewline))
+            || (!isEditing && draft.text.contains(where: \.isNewline))
     }
 
     var scrollingNote: some View {
@@ -348,7 +344,7 @@ private extension StoryNoteScreen {
                 }
                 // At large sizes a single wrapped line can move the portrait
                 // by half its height. Keep the keyboard and toolbar independent.
-                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: text)
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: draft.text)
                 .padding(.top, isEditing ? 0 : PaeoniaSpacing.space16)
                 .padding(.bottom, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)

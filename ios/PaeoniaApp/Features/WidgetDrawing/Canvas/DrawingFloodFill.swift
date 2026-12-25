@@ -127,10 +127,6 @@ nonisolated enum DrawingFloodFill {
 
     /// Every pixel connected to `seed` whose color is close to the seed's, then
     /// grown by `growPixels`. Filled pixels hold `filled`.
-    static func fillArea(pixels: [UInt32], size: Int, seed: Int) -> [UInt8] {
-        fillAreaWithBounds(pixels: pixels, size: size, seed: seed).area
-    }
-
     private static func fillAreaWithBounds(
         pixels: [UInt32],
         size: Int,

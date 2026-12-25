@@ -51,7 +51,6 @@ final class WidgetDrawingViewModel {
     var drawingRevision = 0
     var selectedTool: WidgetDrawingTool = .pen
     private(set) var selectedLineStyle: InkLineStyle = .solid
-    var selectedColor: Color = .paeoniaWidgetDrawing
     private(set) var selectedCGColor: CGColor = UIColor.paeoniaWidgetDrawing.cgColor
     /// The tool before the current one, for Apple Pencil's "last used" double tap.
     @ObservationIgnored private var previousTool: WidgetDrawingTool?
@@ -108,9 +107,6 @@ final class WidgetDrawingViewModel {
     /// The partner sent a drawing while this canvas had changes that were not
     /// sent. The canvas keeps the changes; the screen says what sending does.
     var partnerSentWhileEditing = false
-    /// The user sent a drawing since the app started. The notification ask
-    /// waits for this.
-    @ObservationIgnored private(set) var hasSentDrawing = false
     /// Unsent work that a newer drawing on the widgets replaced on the canvas.
     /// The person can bring it back or delete it.
     var setAsideDrawing: PKDrawing?
@@ -124,8 +120,6 @@ final class WidgetDrawingViewModel {
 
     @ObservationIgnored let service: any WidgetCanvasManaging
     @ObservationIgnored let uploader: any WidgetCanvasUploading
-    /// Drafts are kept per person and relationship. Without both IDs the screen
-    /// keeps no draft at all, so a draft can never reach another couple.
     var draftSaveFailed = false
     var accessibilityText = ""
     var savedAccessibilityText = ""
@@ -135,6 +129,8 @@ final class WidgetDrawingViewModel {
         persistDraftIfNeeded()
     }
 
+    /// Drafts are kept per person and relationship. Without both IDs the screen
+    /// keeps no draft at all, so a draft can never reach another couple.
     @ObservationIgnored let draftKey: WidgetDrawingDraftKey?
     @ObservationIgnored let draftStore: any WidgetDrawingDraftStoring
     /// The store's purge count when this screen opened. A purge while the screen
@@ -296,7 +292,6 @@ final class WidgetDrawingViewModel {
             return
         }
 
-        selectedColor = choice.color
         selectedCGColor = choice.uiColor.cgColor
         selectedUIColor = choice.uiColor
         selectedColorChoiceID = choice.id
@@ -309,7 +304,6 @@ final class WidgetDrawingViewModel {
 
         let uiColor = UIColor.paeoniaDrawingColor(from: color)
 
-        selectedColor = Color(uiColor: uiColor)
         selectedCGColor = uiColor.cgColor
         selectedUIColor = uiColor
         selectedColorChoiceID = nil
@@ -370,7 +364,6 @@ extension WidgetDrawingViewModel {
             return false
         }
 
-        hasSentDrawing = true
         savedAccessibilityText = sentDescription
         // The canvas can change size while saving: on iPad the rows around it
         // change height. The baseline must be in the canvas's current size, or

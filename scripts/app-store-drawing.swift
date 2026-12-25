@@ -367,7 +367,7 @@ func outlinePixels(_ outlines: [PKStroke]) -> [UInt32] {
     return pixels
 }
 
-/// `DrawingFloodFill.fillArea`: every pixel connected to `seed` whose color is
+/// `DrawingFloodFill.fillAreaWithBounds`: every pixel connected to `seed` whose color is
 /// within `tolerance` of the seed's, grown by one pixel.
 func bucketArea(outlines: [PKStroke], seed: Int) -> [UInt8] {
     let pixels = outlinePixels(outlines)

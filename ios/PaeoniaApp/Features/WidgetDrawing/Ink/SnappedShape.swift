@@ -373,33 +373,6 @@ nonisolated enum Polyline {
     }
 }
 
-/// Point arithmetic for the shape geometry, kept to this file.
-fileprivate nonisolated extension CGPoint {
-    static func + (lhs: CGPoint, rhs: CGPoint) -> CGPoint {
-        CGPoint(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
-    }
-
-    static func - (lhs: CGPoint, rhs: CGPoint) -> CGPoint {
-        CGPoint(x: lhs.x - rhs.x, y: lhs.y - rhs.y)
-    }
-
-    static func * (lhs: CGPoint, rhs: CGFloat) -> CGPoint {
-        CGPoint(x: lhs.x * rhs, y: lhs.y * rhs)
-    }
-
-    func distance(to other: CGPoint) -> CGFloat {
-        hypot(other.x - x, other.y - y)
-    }
-
-    func interpolated(to other: CGPoint, by fraction: CGFloat) -> CGPoint {
-        CGPoint(x: x + (other.x - x) * fraction, y: y + (other.y - y) * fraction)
-    }
-
-    func rotated(by angle: CGFloat) -> CGPoint {
-        CGPoint(x: x * cos(angle) - y * sin(angle), y: x * sin(angle) + y * cos(angle))
-    }
-}
-
 fileprivate nonisolated extension CGSize {
     static func * (lhs: CGSize, rhs: CGFloat) -> CGSize {
         CGSize(width: lhs.width * rhs, height: lhs.height * rhs)

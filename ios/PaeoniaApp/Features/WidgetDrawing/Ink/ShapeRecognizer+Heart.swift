@@ -258,30 +258,3 @@ nonisolated private struct HeartPlacement {
         offset = pointMean - (anchorMean * scale).rotated(by: angle)
     }
 }
-
-/// Point arithmetic for the shape geometry, kept to this file.
-fileprivate nonisolated extension CGPoint {
-    static func - (lhs: CGPoint, rhs: CGPoint) -> CGPoint {
-        CGPoint(x: lhs.x - rhs.x, y: lhs.y - rhs.y)
-    }
-
-    static func * (lhs: CGPoint, rhs: CGFloat) -> CGPoint {
-        CGPoint(x: lhs.x * rhs, y: lhs.y * rhs)
-    }
-
-    func dot(_ other: CGPoint) -> CGFloat {
-        x * other.x + y * other.y
-    }
-
-    func cross(_ other: CGPoint) -> CGFloat {
-        x * other.y - y * other.x
-    }
-
-    func interpolated(to other: CGPoint, by fraction: CGFloat) -> CGPoint {
-        CGPoint(x: x + (other.x - x) * fraction, y: y + (other.y - y) * fraction)
-    }
-
-    func rotated(by angle: CGFloat) -> CGPoint {
-        CGPoint(x: x * cos(angle) - y * sin(angle), y: x * sin(angle) + y * cos(angle))
-    }
-}

@@ -4,8 +4,7 @@ import Foundation
 /// The size each drawing tool was last set to, as a size slider position in
 /// `0...1`. Every canvas shares these sizes, and they are kept across launches.
 enum DrawingToolSizes {
-    /// The pen and the pencil start where every tool used to. The eraser
-    /// starts bigger, because it clears areas instead of drawing lines.
+    /// The eraser starts bigger, because it clears areas instead of drawing lines.
     private static func defaultFraction(for tool: WidgetDrawingTool) -> CGFloat {
         tool.isEraser ? 0.75 : 0.4
     }

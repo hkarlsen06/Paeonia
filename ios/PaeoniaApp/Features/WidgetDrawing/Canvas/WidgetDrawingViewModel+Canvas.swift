@@ -19,12 +19,8 @@ extension WidgetDrawingViewModel {
     /// partner's drawing never replaces the canvas in the middle of a stroke.
     func setDrawingStrokeInProgress(_ inProgress: Bool) {
         isDrawingStroke = inProgress
-        if !inProgress {
-            scheduleCanvasRefreshes()
-        }
-        guard !inProgress else {
-            return
-        }
+        guard !inProgress else { return }
+        scheduleCanvasRefreshes()
         reloadIfWaiting()
     }
 

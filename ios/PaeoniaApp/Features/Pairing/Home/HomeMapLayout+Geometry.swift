@@ -338,10 +338,3 @@ extension HomeMapLayout {
         )
     }
 }
-
-private extension CGPoint {
-    /// Turned about the origin, clockwise on screen.
-    func rotated(by angle: CGFloat) -> CGPoint {
-        CGPoint(x: x * cos(angle) - y * sin(angle), y: x * sin(angle) + y * cos(angle))
-    }
-}

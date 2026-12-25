@@ -6,7 +6,6 @@ import SwiftUI
 struct WidgetDrawingReactionControl: View {
     enum Part {
         case badge
-        case button
         case both
     }
 
@@ -14,7 +13,6 @@ struct WidgetDrawingReactionControl: View {
     let shownRevisionID: String?
     var part: Part = .both
     var badgeStyle: ReactionBadge.Style = .tag
-    var buttonStyle: ReactionPickerButton.Style = .floating
 
     @Environment(ReactionStore.self) private var store: ReactionStore?
 
@@ -26,8 +24,8 @@ struct WidgetDrawingReactionControl: View {
             // Only the user reacts to the partner's drawing, and the button already shows that
             // reaction, so a badge beside it would repeat it.
             if part != .badge, reaction.isFromPartner {
-                ReactionPickerButton(target: reaction.target, style: buttonStyle)
-            } else if part != .button {
+                ReactionPickerButton(target: reaction.target, style: .floating)
+            } else {
                 StoredReactionBadge(target: reaction.target, style: badgeStyle)
             }
         }
