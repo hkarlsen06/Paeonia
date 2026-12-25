@@ -2,7 +2,8 @@
 import Foundation
 
 // Words the Lock Screen and Home Screen widgets share. A widget never gets the partner's name, so
-// the words say they, them and their (de, dem and deres in Bokmål).
+// the words say they, them and their. Bokmål says de, dem and deres, or "partneren din" where those
+// can be read as something else.
 
 extension LockScreenQuestionState {
     /// The status line, such as "They answered". It never has a word of an answer.

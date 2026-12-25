@@ -491,7 +491,7 @@
       }
     },
     "widget.home.countdown.birthdayPartner" : {
-      "comment" : "Countdown widget title for the partner's birthday, beside \"Your birthday\". Refers to the partner as their (Bokmål: deres).",
+      "comment" : "Countdown widget title for the partner's birthday, beside \"Your birthday\". Widgets never show the partner's name. Bokmål says 'Partnerens', because 'Bursdagen deres' can mean the birthday of the two of you.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -503,7 +503,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bursdagen deres"
+            "value" : "Partnerens bursdag"
           }
         }
       }
@@ -1747,7 +1747,7 @@
       }
     },
     "widget.lockScreen.question.partnerAnswered" : {
-      "comment" : "Status line in the daily question widget when the partner has answered and the viewer has not. Widgets never show the partner's name, so this refers to the partner as they (Bokmål: de).",
+      "comment" : "Status line in the daily question widget when the partner has answered and the viewer has not. Widgets never show the partner's name. Bokmål says 'Partneren din', because 'De svarte' can be read as 'the black ones'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -1759,7 +1759,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De svarte"
+            "value" : "Partneren din svarte"
           }
         }
       }
