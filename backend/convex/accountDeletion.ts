@@ -303,19 +303,11 @@ export async function requestAccountDeletion(
   });
   const job = (await getByUuid(ctx, "account_deletion_jobs", jobId))!;
 
-  const hasRemovedEvent = (
-    await ctx.db
-      .query("privacy_request_events")
-      .withIndex("by_request_id_created_at", (q) => q.eq("request_id", request.id))
-      .collect()
-  ).some((event) => event.event_kind === "account_data_removed");
-  if (!hasRemovedEvent) {
-    await addPrivacyRequestEvent(ctx, request.id, userId, "account_data_removed", {
-      relationship_ended: relationshipEnded,
-      auth_provider: resolvedProvider,
-      provider_revocation_status: job.provider_revocation_status,
-    });
-  }
+  await addPrivacyRequestEvent(ctx, request.id, userId, "account_data_removed", {
+    relationship_ended: relationshipEnded,
+    auth_provider: resolvedProvider,
+    provider_revocation_status: job.provider_revocation_status,
+  });
 
   await enqueueAuthDelete(ctx, jobId, QUEUED_AUTH_DELETE_DELAY_MS);
   return [startRow(request, job)];
@@ -908,7 +900,7 @@ export async function runDeleteAccount(
       ? appleAuthorizationCode.trim()
       : null;
   const appleLinked = appleSubjects === null ? code !== null : appleSubjects.size > 0;
-  let start: DeletionStartRow | undefined;
+  let start: DeletionStartRow;
   try {
     [start] = await ctx.runMutation(internal.accountDeletion.begin_account_deletion, {
       clerk_user_id: identity.subject,
@@ -917,10 +909,6 @@ export async function runDeleteAccount(
   } catch {
     return fail("account_deletion_failed", "Could not start account deletion");
   }
-  if (!start?.deletion_job_id) {
-    return fail("account_deletion_failed", "Could not start account deletion");
-  }
-
   if (start.auth_delete_status === "completed") return completedDeletionResponse(start);
 
   let revocationStatus = start.provider_revocation_status;
