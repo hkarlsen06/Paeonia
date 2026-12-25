@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
-import { findCurrentCouple, findRelationshipPairId, hasRelationshipBlock } from "./access";
+import { findCurrentCouple, findRelationshipPairId } from "./access";
 import { getByUuid, type ReaderCtx, type WriterCtx, withUpdatedAt } from "./db";
+import { pairIsHeld } from "./relationshipRecords";
 import { createRelationshipSyncEvent } from "./syncEvents";
 import { scheduleDailyReminders } from "./reminderTimes";
 import { scheduleEveningReminder } from "./streaks";
@@ -40,7 +41,7 @@ export async function findRestorableCouple(ctx: ReaderCtx, pairId: string, now: 
   ) {
     return null;
   }
-  if (await pairHasSafetyConcern(ctx, pairId)) return null;
+  if (await pairIsHeld(ctx, pairId)) return null;
   // Both people of the pair, because a deleted account no longer has a member row to check.
   const pair = await getByUuid(ctx, "relationship_pairs", pairId);
   if (!pair) return null;
@@ -48,20 +49,6 @@ export async function findRestorableCouple(ctx: ReaderCtx, pairId: string, now: 
     if (!(await isActiveAccount(ctx, userId))) return null;
   }
   return couple;
-}
-
-/** True when the pair has a block, a report or a safety warning, at any time. */
-async function pairHasSafetyConcern(ctx: ReaderCtx, pairId: string): Promise<boolean> {
-  if (await hasRelationshipBlock(ctx, pairId)) return true;
-  const report = await ctx.db
-    .query("content_reports")
-    .withIndex("by_pair_id", (q) => q.eq("pair_id", pairId))
-    .first();
-  const warning = await ctx.db
-    .query("pair_safety_warning_flags")
-    .withIndex("by_pair_id_created_at", (q) => q.eq("pair_id", pairId))
-    .first();
-  return report !== null || warning !== null;
 }
 
 /**
@@ -79,7 +66,7 @@ export async function standingRestoreRequest(
   const requesterUserId = invite.restore_requested_by_user_id;
   if (!requesterUserId || invite.status !== "pending") return null;
   const pairId = await findRelationshipPairId(ctx, invite.created_by_user_id, requesterUserId);
-  if (pairId === null || (await pairHasSafetyConcern(ctx, pairId))) return null;
+  if (pairId === null || (await pairIsHeld(ctx, pairId))) return null;
   for (const userId of [invite.created_by_user_id, requesterUserId]) {
     if (!(await isActiveAccount(ctx, userId)) || (await findCurrentCouple(ctx, userId)) !== null) return null;
   }
