@@ -157,8 +157,8 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
 
     /// After the save, so a read that overlapped it can't put the old rows back.
     private func clearCaches(ownerUserID: UUID) {
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
-        MemoryRecordCache.clear(ownerUserID: ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
+        MemoryRecordCache.shared.clear(ownerUserID: ownerUserID)
     }
 
     private func deleteAccessSnapshot(

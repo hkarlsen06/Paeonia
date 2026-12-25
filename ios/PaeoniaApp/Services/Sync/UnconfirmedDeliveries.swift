@@ -71,7 +71,7 @@ actor UnconfirmedDeliveryStore {
             try encryption.forgetStopped(id, for: identity)
             context.delete(operation)
             try context.save()
-            PendingSyncOperationCache.invalidate(container: local.container, ownerUserID: owner)
+            PendingSyncOperationCache.shared.invalidate(container: local.container, ownerUserID: owner)
         }
         LocalStoreChanges.post(.pendingOperations, ownerUserID: owner)
     }

@@ -108,7 +108,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             )
             try context.save()
         }
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: request.ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: request.ownerUserID)
         LocalStoreChanges.post(.pendingOperations, ownerUserID: request.ownerUserID)
     }
 
@@ -192,7 +192,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         operation.markSending(at: date)
         // No post. A write that starts sending is still waiting, so no screen changes.
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
     }
 
     func markSucceeded(clientOperationID: UUID, at date: Date) throws {
@@ -252,7 +252,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         }
         deletable.forEach(context.delete)
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
     }
 
     // Async so this wins over the protocol extension default from an async caller.
@@ -267,7 +267,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         let ownerUserID = operation.ownerUserID
         context.delete(operation)
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
         LocalStoreChanges.post(.pendingOperations, ownerUserID: ownerUserID)
         return true
     }
@@ -292,7 +292,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         }
         guard context.hasChanges else { return }
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
     }
 
     private func update(
@@ -309,7 +309,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
 
         mutate(operation)
         try context.save()
-        PendingSyncOperationCache.invalidate(container: container, ownerUserID: operation.ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: operation.ownerUserID)
         LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
     }
 
@@ -386,7 +386,7 @@ extension SwiftDataPendingSyncOperationRepository {
         ) {
             return cached
         }
-        let writes = PendingSyncOperationCache.writes
+        let writes = PendingSyncOperationCache.shared.writes
         let context = ModelContext(container)
         let queued = SyncPendingOperationStatus.queued.rawValue
         let sending = SyncPendingOperationStatus.sending.rawValue

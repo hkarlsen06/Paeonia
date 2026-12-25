@@ -57,7 +57,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         mergePolicy: MemoryRemoteMergePolicy = .preserveLocalChanges
     ) async throws {
         guard !rows.isEmpty else { return }
-        if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID),
+        if let cached = MemoryRecordCache.shared.value(for: container, ownerUserID: ownerUserID),
            allRowsUnchanged(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, cached: cached) {
             return
         }
@@ -67,7 +67,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         try await evictUnshown(candidates, ownerUserID: ownerUserID, in: context)
         if didChange {
             try context.save()
-            MemoryRecordCache.invalidate(container: container, ownerUserID: ownerUserID)
+            MemoryRecordCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
             LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
         }
     }
@@ -78,7 +78,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         let candidates = try apply(record, in: context)
         try await evictUnshown(candidates, ownerUserID: record.snapshot.ownerUserID, in: context)
         try context.save()
-        MemoryRecordCache.invalidate(container: container, ownerUserID: record.snapshot.ownerUserID)
+        MemoryRecordCache.shared.invalidate(container: container, ownerUserID: record.snapshot.ownerUserID)
         LocalStoreChanges.post(.memories, ownerUserID: record.snapshot.ownerUserID)
     }
 
@@ -258,14 +258,14 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
     }
 
     private func cachedOrFetchSnapshot(ownerUserID: UUID) throws -> OwnerMemorySnapshot {
-        if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID) {
+        if let cached = MemoryRecordCache.shared.value(for: container, ownerUserID: ownerUserID) {
             return cached
         }
-        let writes = MemoryRecordCache.writes
+        let writes = MemoryRecordCache.shared.writes
         let context = ModelContext(container)
         let all = try records(ownerUserID: ownerUserID, in: context)
         let snapshot = OwnerMemorySnapshot(all: all)
-        MemoryRecordCache.store(snapshot, for: container, ownerUserID: ownerUserID, readAt: writes)
+        MemoryRecordCache.shared.store(snapshot, for: container, ownerUserID: ownerUserID, readAt: writes)
         return snapshot
     }
 
@@ -288,7 +288,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         ownerUserID: UUID,
         memoryID: UUID
     ) throws -> MemoryRecord? {
-        if let cached = MemoryRecordCache.snapshot(for: container, ownerUserID: ownerUserID) {
+        if let cached = MemoryRecordCache.shared.value(for: container, ownerUserID: ownerUserID) {
             return cached.byID[memoryID]
         }
         let context = ModelContext(container)
@@ -357,7 +357,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         context.delete(localRecord)
         try await evictUnshown(shown, ownerUserID: ownerUserID, in: context)
         try context.save()
-        MemoryRecordCache.invalidate(container: container, ownerUserID: ownerUserID)
+        MemoryRecordCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
         LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
     }
 

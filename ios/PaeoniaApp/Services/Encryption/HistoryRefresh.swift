@@ -101,8 +101,8 @@ actor HistoryRefresh {
             try ArchiveProjectionReset.redact(owner: owner, couple: couple, lostArchive: lostArchive, in: context)
             if context.hasChanges { try context.save() }
             // After the save, so a read that overlapped it can't put the old rows back.
-            MemoryRecordCache.clear(ownerUserID: owner)
-            PendingSyncOperationCache.invalidate(container: container, ownerUserID: owner)
+            MemoryRecordCache.shared.clear(ownerUserID: owner)
+            PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: owner)
         }
         try LocalStoreCompaction.compact(container)
         LocalStoreChanges.post(.memories, ownerUserID: owner)
