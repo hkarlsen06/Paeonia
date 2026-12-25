@@ -56,6 +56,7 @@ struct UpdateCoupleDateIntent {
     @MainActor
     func perform() async throws -> some ReturnsValue<CoupleDateEntity> {
         let couple = try await coupleToActFor()
+        try CoupleDateWrites.requireWholeDate(event, span: span)
         let writes = await CoupleDateWrites(couple: couple)
         switch event.id {
         case let .countdown(id):
@@ -94,6 +95,7 @@ struct DeleteCoupleDateIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let couple = try await coupleToActFor()
+        try CoupleDateWrites.requireWholeDate(entity, span: span)
         let writes = await CoupleDateWrites(couple: couple)
         switch entity.id {
         case let .countdown(id):
@@ -131,6 +133,13 @@ struct CoupleDateWrites {
         self.couple = couple
         model.setSyncAfterLocalChange { await SiriAppContext.shared.syncAfterLocalChange() }
         await model.configure(ownerUserID: couple.ownerUserID)
+    }
+
+    /// A date that repeats is stored once, so changing or deleting only some of its times would
+    /// change them all.
+    static func requireWholeDate(_ date: CoupleDateEntity, span: CoupleDateSpan?) throws {
+        guard date.recurrence != nil, let span, span != .all else { return }
+        throw SiriFailure(.siriDatesOnlyEveryTime)
     }
 
     /// Paeonia dates repeat every week, month or year, or not at all.

@@ -60848,6 +60848,24 @@
         }
       }
     },
+    "siri.dates.onlyEveryTime" : {
+      "comment" : "What Siri says when asked to change or delete only one time of a date that repeats. Paeonia can only change or delete all of them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This date repeats. In Paeonia, you can only change or delete every time at once."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne datoen gjentas. I Paeonia kan du bare endre eller slette alle gangene samtidig."
+          }
+        }
+      }
+    },
     "siri.dates.repeatUnsupported" : {
       "comment" : "What Siri says when asked to repeat a date in a way Paeonia does not support, such as every day or every two weeks. Paeonia dates repeat every week, month or year, or never.",
       "extractionState" : "manual",
