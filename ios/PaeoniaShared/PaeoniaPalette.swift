@@ -6,11 +6,11 @@ package nonisolated enum PaeoniaPalette {
     package static let plumDeep = Color(paeoniaHex: 0x2A_0B_1E)
     package static let plum = Color(paeoniaHex: 0x38_0F_27)
     static let plumSurfaceLow = Color(paeoniaHex: 0x43_1A_30)
-    static let plumRaised = Color(paeoniaHex: 0x4F_20_3A)
+    package static let plumRaised = Color(paeoniaHex: 0x4F_20_3A)
     package static let plumPressed = Color(paeoniaHex: 0x5C_2A_47)
     static let outgoingMessage = Color(paeoniaHex: 0x68_1B_3C)
     package static let petalLight = Color("AccentColor")
-    static let petalPressed = Color(paeoniaHex: 0xD9_67_9B)
+    package static let petalPressed = Color(paeoniaHex: 0xD9_67_9B)
     package static let petalPale = Color(paeoniaHex: 0xF8_C3_DA)
     package static let rose = Color(paeoniaHex: 0xD9_A3_BC)
     package static let pink = Color(paeoniaHex: 0xEF_50_94)
@@ -27,7 +27,7 @@ package nonisolated enum PaeoniaPalette {
     package static let orange = Color(paeoniaHex: 0xE8_91_5D)
     static let mint = Color(paeoniaHex: 0x82_BA_A5)
     package static let green = Color(paeoniaHex: 0x5B_B9_8B)
-    static let plumShadow = Color(paeoniaHex: 0x14_04_0D)
+    package static let plumShadow = Color(paeoniaHex: 0x14_04_0D)
 }
 
 /// The steps of a color's scale, from a faint wash to nearly solid. Pick a step instead of

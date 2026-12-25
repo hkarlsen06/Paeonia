@@ -17,7 +17,7 @@
   /// the ringback, the ring, the connected sound and haptic, and the ended sound as `CallEngine` does.
   @MainActor
   final class DeveloperAnsweringCallEngine: CallEngineActions {
-    private weak var center: CallCenter?
+    private(set) weak var center: CallCenter?
     private let recordCall: @MainActor (ThreadChatCall) async -> Void
     private let stills = DeveloperCallEngine()
     private let sounds = CallSoundPlayer()

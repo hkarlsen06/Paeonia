@@ -27,7 +27,8 @@ import SwiftUI
 /// it is held, while the screen stays upright (`CallTurn`), and the top bar moves to the
 /// edge that is the top to the person (`CallTurnedHUD`). Each photo of the call flashes the screen white and taps the
 /// phone, like a camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under
-/// way (`CallSleepScreen`).
+/// way (`CallSleepScreen`). The quiet screen is this one in lower light, with one wide microphone button until a touch
+/// brings the others back (`CallQuietControls`).
 struct CallScreen: View {
     let center: CallCenter
     let session: CallSession
@@ -98,6 +99,7 @@ struct CallScreen: View {
     @State private var lastFlip: ContinuousClock.Instant?
     @State private var isTogetherShown = false
     @State private var isMoreOpen = false
+    @State private var quietReveal = CallQuietReveal()
     /// Measured here, because the stage ignores the safe area and reads none of its own.
     @State private var safeArea = EdgeInsets()
     /// The screen's size in points, which sizes a photo's canvas.
@@ -260,7 +262,8 @@ struct CallScreen: View {
         // toggle on the big shared screen, the only place where they hide the controls.
         ZStack {
             // A video or sleep mode covers it, so it stops drifting meanwhile.
-            CallScreenBackground(isMoving: !hasMainVideo && !session.sleep.isAsleepHere)
+            CallScreenBackground(isMoving: !hasMainVideo && !session.sleep.isAsleepHere && !session.showsQuiet)
+                .overlay { quietGround }
                 .gesture(swipeDown, including: swipeMask)
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
@@ -290,7 +293,7 @@ struct CallScreen: View {
         }
         // Every control draws a plain dark fill, never Liquid Glass (`PaeoniaGlassMode`): over live video glass
         // redraws from the video's pixels every frame, and it morphed oddly as the controls hid.
-        .environment(\.paeoniaGlassMode, .plain)
+        .environment(\.paeoniaGlassMode, session.quiet.isOn ? .faint : .plain)
         // Buttons and the callout win their own taps. While the controls are hidden they take
         // none, so the first tap only brings them back.
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
@@ -304,6 +307,7 @@ struct CallScreen: View {
                             partnerTimeZone: center.partnerTimeZone, minimize: shrink,
                             swipeDown: AnyGesture(swipeDown), swipeMask: swipeMask)
         }
+        .modifier(CallQuietKeeper(session: session, reveal: quietReveal, isMenuOpen: isMoreOpen))
         .offset(y: dragOffset)
         .onChange(of: isSwipingDown) { _, isSwiping in
             if !isSwiping { swipeDownStopped() }
@@ -361,6 +365,15 @@ struct CallScreen: View {
 
     // MARK: - Layout
 
+    @ViewBuilder
+    private var quietGround: some View {
+        // Also as the call ends, so the screen doesn't light up a dark room.
+        if session.quiet.isOn {
+            CallQuietGround(microphone: session.quietMicrophone)
+                .transition(.opacity.animation(CallQuietLook.change))
+        }
+    }
+
     /// Only while a video shows, because only videos turn.
     private var shownTurnChoice: CallTurnChoice? {
         stage.sources.isEmpty || isEnded ? nil : pinnedTurnChoice ?? turnChoice
@@ -376,7 +389,7 @@ struct CallScreen: View {
     }
 
     private var showsNotices: Bool {
-        CallNotices.showsAny(session, callout: shownCallout, together: together)
+        CallNotices.showsAny(session, callout: shownCallout, together: together) || session.quiet.isOffered
     }
 
     private func hud(_ chrome: CallOverlayChrome) -> some View {
@@ -399,12 +412,15 @@ struct CallScreen: View {
                         .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                         .rotationEffect(turn.angle)
                 }
+                .offset(y: quietReveal.drift)
                 Spacer(minLength: identityClearance(from: .bottom, chrome: chrome))
             }
             // The previous column must yield to a narrower window before we measure it again.
             bottom(chrome)
                 .frame(minWidth: 0, maxWidth: chrome.sides.columnWidth)
+                .offset(y: quietReveal.drift)
         }
+        .dynamicTypeSize(...(session.quiet.isOn ? CallQuietLook.largestText(on: displaySize) : .accessibility5))
         // The top bar spans the screen, so on an iPad it lines up with the previews in its corners.
         .padding(.horizontal, CallSides.inset)
         .padding(.bottom, Self.bottomPadding)
@@ -455,6 +471,7 @@ struct CallScreen: View {
         // Without it the chevron's accessibility frame spans the whole row once the buttons sit in it,
         // so VoiceOver outlines the row and a tap at the frame's middle misses.
         .accessibilityElement(children: .contain)
+        .opacity(session.quiet.isOn && !quietReveal.showsButtons ? CallQuietLook.rest : 1)
         .padding(.top, PaeoniaSpacing.space8)
     }
 
@@ -533,9 +550,13 @@ struct CallScreen: View {
                     writeReply: { isWritingReply = true })
                     .transition(Self.controlsSwap)
             } else {
-                CallControls(
-                    session: session, engine: center.engine,
-                    openChat: canOpenChat ? { openCallout(.place(.chat(.couple))) } : nil)
+                CallQuietControls(
+                    session: session, engine: center.engine, partnerName: participants.partnerName, reveal: quietReveal
+                ) {
+                    CallControls(
+                        session: session, engine: center.engine,
+                        openChat: canOpenChat ? { openCallout(.place(.chat(.couple))) } : nil)
+                }
                     // The Together menu's cards sit over this row, so it fades out under them.
                     .opacity(isTogetherShown ? 0 : 1)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isTogetherShown)
@@ -630,7 +651,7 @@ extension CallScreen {
             session: session, engine: center.engine, partnerName: participants.partnerName,
             callout: shownCallout, together: together, openCallout: openCallout,
             openTogether: openTogether, dismissTogether: dismissTogether, turnOffFront: toggleFrontCamera,
-            measured: { measured.notices = $0 })
+            offersQuiet: true, measured: { measured.notices = $0 })
             // A touch on a notice, such as Stop or Not now, starts the controls' wait to hide over.
             .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
             .environment(\.callNoticeMaxWidth, width)
@@ -721,6 +742,7 @@ extension CallScreen {
     private func screenTapped() {
         pendingToggle?.cancel()
         pendingToggle = nil
+        if session.showsQuiet { quietReveal.show() }
         toggleHUD()
     }
 

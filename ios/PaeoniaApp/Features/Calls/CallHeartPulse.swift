@@ -8,6 +8,8 @@ nonisolated struct CallScreenPins: Equatable, Sendable {
     var togetherShown = false
     /// The sleep screen's buttons, which otherwise hide 4 seconds after a tap.
     var sleepControlsShown = false
+    /// The quiet screen's ordinary buttons, which otherwise rest again a few seconds after a touch.
+    var quietControlsShown = false
     /// The turn button, as if Portrait Orientation Lock held the call upright on a turned phone.
     var turnChoice: CallTurnChoice?
     /// The call's controls as a script that checks frames needs them, which ignores an accessibility client

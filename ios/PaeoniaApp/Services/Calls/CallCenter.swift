@@ -59,6 +59,10 @@ protocol CallEngineActions: AnyObject {
     func wakeUpHere()
     /// Sets how long the sleeping call runs before it ends by itself, for both phones.
     func setSleepTimer(_ timer: CallSleepTimer)
+    /// Turns the quiet screen on or off on this phone while the call is under way. The microphone stays as it is.
+    func setQuietScreen(_ isOn: Bool)
+    /// Takes the offer of the quiet screen away for the rest of the call.
+    func dismissQuietOffer()
     /// Hides `CallSession.cameraOffSuggestion` for the rest of the call. The same reason does not
     /// come back, though the other reason can.
     func dismissCameraOffSuggestion()

@@ -25,6 +25,13 @@ enum CallHaptics {
         play(taps: [(0, 0.4), (0.4, 0.4), (0.8, 0.4)])
     }
 
+    /// A switch such as Mute answers the finger, the same whether it goes on or off. Not at the ear, where iOS skips
+    /// its own call taps too.
+    static func switched() {
+        guard !UIDevice.current.proximityState else { return }
+        PaeoniaHaptics.selection()
+    }
+
     private static func play(taps: [(time: TimeInterval, sharpness: Float)]) {
         PaeoniaHapticPattern.play(taps.map { .tap(at: $0.time, sharpness: $0.sharpness) })
     }

@@ -38,6 +38,8 @@ final class CallRun {
     var sleepListening = CallSleepListening()
     /// Clears `CallSession.sleepNotice` once the call has shown it for a moment.
     var sleepNotice: Task<Void, Never>?
+    /// Offers the quiet screen once both have been muted for a while.
+    var quietOffer: Task<Void, Never>?
     /// Reasons the person waved away, so they stay away for the rest of the call.
     var dismissedCameraOffSuggestions: Set<CallCameraOffSuggestion> = []
     /// System camera effects (Portrait, Center Stage or Studio Light) are currently active on a running camera.
@@ -109,5 +111,7 @@ final class CallRun {
         cameraNotice = nil
         sleepNotice?.cancel()
         sleepNotice = nil
+        quietOffer?.cancel()
+        quietOffer = nil
     }
 }

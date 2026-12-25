@@ -45,7 +45,7 @@
       callOwnCameraPartnerPlays,
       callDualOwnAway, callDualOwnSidewaysAway, callDualPartnerAway, callDualPartnerSidewaysAway,
       callDualPartnerSwapMotion, callDualOwnPartnerOff, callSweep,
-    ]
+    ] + callsQuiet
 
     // MARK: The call screen
 
@@ -623,7 +623,7 @@
     func answer(withVideo _: Bool) {}
     func decline() {}
     func end() {}
-    func setMuted(_: Bool) {}
+    func setMuted(_ isMuted: Bool) { center?.session?.isMuted = isMuted }
     func toggleSpeaker() {}
     func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
     func flipCamera() { center?.developerCameras { $0.camera.flip($0.localCameras.plan.bothBlock) } }
@@ -663,8 +663,10 @@
 
     func shareTogether(_: CallTogether) {}
 
-    /// Robin talks without a pause, in syllables about four times a second, so any screenshot shows the ring.
+    /// Robin talks without a pause while not muted, in syllables about four times a second, so any screenshot shows
+    /// the ring.
     func partnerVoice() -> CallVoiceSample? {
+      guard center?.session?.isPartnerMuted != true else { return nil }
       let now = Date.now.timeIntervalSinceReferenceDate
       let syllable = 0.2 + 0.8 * abs(sin(2 * .pi * 2 * now))
       return CallVoiceSample(

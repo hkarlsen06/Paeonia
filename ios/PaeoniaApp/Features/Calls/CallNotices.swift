@@ -3,7 +3,7 @@ import SwiftUI
 /// What the call says beside its video, newest worries first: that this person shares their screen
 /// or that their share did not start, a photo of the partner's video, an offer to turn the camera
 /// off, a weak connection, that the partner turned sleep mode on or off, what the partner opened from
-/// Together, and what the partner just did (`CallCallout`). The full call screen shows
+/// Together, what the partner just did (`CallCallout`), and the offer of the quiet screen. The full call screen shows
 /// it above its buttons and the bubble beside itself.
 struct CallNotices: View {
     let session: CallSession
@@ -17,6 +17,8 @@ struct CallNotices: View {
     let turnOffFront: () -> Void
     /// The side the stack lines up on, the bubble's side over the app.
     var alignment = HorizontalAlignment.center
+    /// The offer of the quiet screen is about the full call screen, so only that one shows it.
+    var offersQuiet = false
     /// Told each notice's size, top to bottom, so the call screen can lay them out (`CallOverlayChrome`).
     var measured: (([CGSize]) -> Void)?
 
@@ -42,7 +44,7 @@ struct CallNotices: View {
     }
 
     var body: some View {
-        if Self.showsAny(session, callout: callout, together: together) {
+        if Self.showsAny(session, callout: callout, together: together) || (offersQuiet && session.quiet.isOffered) {
             VStack(alignment: alignment, spacing: PaeoniaSpacing.space8) {
                 shareNotices
                 if let notice = session.photoNotice {
@@ -108,6 +110,11 @@ struct CallNotices: View {
         }
         if let callout {
             CallCallout(callout: callout, partnerName: partnerName, open: openCallout)
+                .callNoticeFrame()
+                .transition(Self.arrival)
+        }
+        if offersQuiet, session.quiet.isOffered {
+            CallQuietOffer(engine: engine)
                 .callNoticeFrame()
                 .transition(Self.arrival)
         }

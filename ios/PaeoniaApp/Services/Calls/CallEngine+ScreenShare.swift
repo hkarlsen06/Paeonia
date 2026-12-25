@@ -37,6 +37,7 @@ extension CallEngine {
         guard session.screenShare != share else { return }
         let wasSharing = session.isSharingScreen
         center.session?.screenShare = share
+        followQuiet(in: run)
         guard wasSharing != (share == .on) else { return }
         // The person looks at the screen they share, so the sound leaves the earpiece.
         if share == .on, CallAudio.currentRoute() == .receiver {
@@ -56,6 +57,7 @@ extension CallEngine {
         changeSharedScreenTurn { $0.heard(sideways) }
         guard center.session?.isPartnerSharingScreen != isOn else { return }
         center.session?.isPartnerSharingScreen = isOn
+        followQuiet(in: run)
         // The partner's phone sends its last frame again every second while their screen is still,
         // so frames that stop for longer mean the stream stalled.
         partnerScreen.watchForStalls(isOn, shortestStall: CallFrameGaps.stillScreenMinStall)

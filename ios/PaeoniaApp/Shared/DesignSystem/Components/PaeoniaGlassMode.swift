@@ -6,6 +6,8 @@ package nonisolated enum PaeoniaGlassMode: Sendable {
     case glass
     /// A translucent dark fill in the glass's shape, which samples nothing.
     case plain
+    /// A faint light fill, for a ground as dark as the plain one, where that one would leave a button without a face.
+    case faint
 }
 
 extension EnvironmentValues {
@@ -38,6 +40,8 @@ private struct PaeoniaGlassEffect<GlassShape: Shape>: ViewModifier {
                     shape.fill(.paeoniaSurfacePrimary)
                 } else if glass != nil, mode == .plain {
                     shape.fill(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
+                } else if glass != nil, mode == .faint {
+                    shape.fill(PaeoniaPalette.blush.paeoniaShade(.subtle))
                 }
             }
             .glassEffect(drawsGlass ? glass ?? .identity : .identity, in: shape)

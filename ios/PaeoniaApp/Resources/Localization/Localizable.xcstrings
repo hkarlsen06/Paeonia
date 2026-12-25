@@ -8299,6 +8299,222 @@
         }
       }
     },
+    "calls.quiet.bothMuted" : {
+      "comment" : "Under the partner's name on the quiet call screen while both microphones are off, and on the offer of the quiet screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're both muted"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stille hos dere begge"
+          }
+        }
+      }
+    },
+    "calls.quiet.hearEachOther" : {
+      "comment" : "Under the partner's name on the quiet call screen while both microphones are on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can hear each other"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dere hører hverandre"
+          }
+        }
+      }
+    },
+    "calls.quiet.hearsPartner" : {
+      "comment" : "Under the partner's name on the quiet call screen while only the partner's microphone is on. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can hear %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hører %@"
+          }
+        }
+      }
+    },
+    "calls.quiet.microphone.heard" : {
+      "comment" : "First line of the wide microphone button on the quiet call screen while the microphone is on. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can hear you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hører deg"
+          }
+        }
+      }
+    },
+    "calls.quiet.microphone.heard.hint" : {
+      "comment" : "Second line of the wide microphone button on the quiet call screen while the microphone is on. A tap turns it off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap when you're done"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk når du er ferdig"
+          }
+        }
+      }
+    },
+    "calls.quiet.microphone.off" : {
+      "comment" : "First line of the wide microphone button on the quiet call screen. Tap to say something is under it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your microphone is off"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofonen din er av"
+          }
+        }
+      }
+    },
+    "calls.quiet.microphone.off.hint" : {
+      "comment" : "Second line of the wide microphone button on the quiet call screen while the microphone is off. A tap turns it on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to say something"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk for å si noe"
+          }
+        }
+      }
+    },
+    "calls.quiet.microphone.on" : {
+      "comment" : "First line of the wide microphone button on the quiet call screen while the microphone is on but the partner can't hear it, such as while the call reconnects.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your microphone is on"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofonen din er på"
+          }
+        }
+      }
+    },
+    "calls.quiet.microphone.turnOff" : {
+      "comment" : "Second line of the wide microphone button on the quiet call screen while the microphone is on but the partner can't hear it. A tap turns it off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to turn off"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk for å slå av"
+          }
+        }
+      }
+    },
+    "calls.quiet.turnOff" : {
+      "comment" : "Item in a voice call's more menu while the quiet screen is on. It brings the ordinary call screen back and leaves the microphone as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regular screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vanlig skjerm"
+          }
+        }
+      }
+    },
+    "calls.quiet.turnOn" : {
+      "comment" : "Item in a voice call's more menu, and the button of an offer in a call where both are muted. It dims the call screen on this phone. The microphone stays as it is, and the partner is not told.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rolig skjerm"
+          }
+        }
+      }
+    },
+    "calls.quiet.turnOn.subtitle" : {
+      "comment" : "Small line under Quiet screen in a voice call's more menu. The microphone stays as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dims the screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demper skjermen"
+          }
+        }
+      }
+    },
     "calls.ready.call" : {
       "comment" : "Green button on the ready-to-call screen that starts a voice call to the partner.",
       "extractionState" : "manual",

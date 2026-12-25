@@ -309,6 +309,7 @@ private struct CallOverlayRoot: View {
         .animation(layerAnimation, value: model.shownLayer)
         .preferredColorScheme(.dark)
         .callAnnouncements(model)
+        .callQuietNews(model)
         // The window's layer stays the same, so VoiceOver hears of the call's callout only from here.
         .onChange(of: model.presence.callCallout) { _, callout in
             guard let callout else { return }

@@ -70,6 +70,7 @@ extension CallEngine: CallEngineActions {
         reportCapabilities(of: run)
         updateCameraOffSuggestion(in: run)
         noteSleepCamera(in: run)
+        followQuiet(in: run)
     }
 
     /// From the camera that runs (`CallCameraChoice.flip`). A flip that lands on one camera where it would bring
@@ -357,6 +358,7 @@ extension CallEngine: CallEngineActions {
         media.onPartnerMuted = { [weak self, weak run] isMuted in
             guard let self, let run, run === self.run, center?.session?.isPartnerMuted != isMuted else { return }
             center?.session?.isPartnerMuted = isMuted
+            followQuiet(in: run)
             updatePictureInPicture()
         }
     }
@@ -365,6 +367,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run else { return }
         run.media?.setMuted(isMuted)
         center?.session?.isMuted = isMuted
+        followQuiet(in: run)
     }
 
     func observeProximity() -> any NSObjectProtocol {
@@ -425,6 +428,7 @@ extension CallEngine: CallEngineActions {
         updateLocalFrameSync()
         reportCapabilities(of: run)
         noteSleepCamera(in: run)
+        followQuiet(in: run)
     }
 
     /// Empties the lanes that send nothing, so a camera that starts again later does not first show a

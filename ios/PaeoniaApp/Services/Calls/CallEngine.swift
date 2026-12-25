@@ -112,6 +112,8 @@ final class CallEngine {
     /// This screen's shapes, kept to tell a media session made after the call screen said them.
     var screenShapes = CallScreenShapes.fallback
     var framingBySurface: [CallVideoSurface: CallCameraFraming] = [:]
+    /// How long both have been muted before the call offers the quiet screen. A test makes it short.
+    var quietOfferDelay = Duration.seconds(120)
 
     /// This person's pair waits on the stage for the partner's `camera` message after giving way
     /// (`CallSession.ownPairGivingWay`): as long as the partner's second camera may take to its first
@@ -233,6 +235,7 @@ final class CallEngine {
         }
         updateHeartbeat(run)
         updateRingWatch(run)
+        if run.machine.phase != previous { followQuiet(in: run) }
     }
 
     private func publish(_ run: CallRun, previous: CallPhase) {
@@ -241,6 +244,7 @@ final class CallEngine {
         // The id changes when `start_call` joined the couple's live call instead.
         session.id = run.callID
         session.phase = run.machine.phase
+        session.hasAudio = run.machine.hasAudio
         if session != current {
             center.session = session
         }

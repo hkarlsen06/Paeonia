@@ -37,10 +37,8 @@ extension CallEngine {
 
     func watchSleep(of media: CallMediaSession, in run: CallRun) {
         media.onPartnerSleep = { [weak self, weak run] mode in
-            guard let self, let run, run === self.run, !run.isFinished, var sleep = center?.session?.sleep,
-                  sleep.receive(mode, isCaller: run.machine.isCaller)
-            else { return }
-            sleepModeChanged(to: sleep, in: run, byPartner: true)
+            guard let self, let run else { return }
+            partnerSleepHeard(mode, in: run)
         }
         media.onPartnerRest = { [weak self, weak run] rest, counter in
             guard let self, let run, run === self.run, var sleep = center?.session?.sleep,
@@ -55,6 +53,13 @@ extension CallEngine {
             center?.session?.sleep = sleep
             CallStatsLog.note("sleep: the partner's phone went away, so its rest is unknown")
         }
+    }
+
+    func partnerSleepHeard(_ mode: CallSleepMode, in run: CallRun) {
+        guard run === self.run, !run.isFinished, var sleep = center?.session?.sleep,
+              sleep.receive(mode, isCaller: run.machine.isCaller)
+        else { return }
+        sleepModeChanged(to: sleep, in: run, byPartner: true)
     }
 
     /// Carries out a change to the mode, from this person or the partner: the session, the
@@ -83,6 +88,7 @@ extension CallEngine {
             """)
         run.media?.setSleep(center.session?.sleep ?? sleep)
         updateRest(in: run)
+        followQuiet(in: run)
     }
 
     private func showSleepNotice(_ notice: CallSleepNotice?, in run: CallRun) {

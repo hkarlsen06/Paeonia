@@ -9,7 +9,7 @@ import SwiftUI
 /// the ••• button is white and Share says so, and a tap stops it, as it cancels a share that is still starting.
 /// While the partner shares, a new share takes over and the partner's stops (`CallTurns`), so the item says so
 /// under its name. Sleep mode darkens both phones (`CallSleepScreen`), which then covers this row, and says so
-/// under its name too.
+/// under its name too. A voice call has the quiet screen there as well, which leaves only the ••• button up here.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
 
@@ -53,8 +53,10 @@ struct CallTopBarButtons: View {
             }
             // The menu doesn't fade like a button does, so both leave, and the photo button keeps its place.
             if showsMenu {
-                togetherButton
-                    .transition(.opacity)
+                if !session.showsQuiet {
+                    togetherButton
+                        .transition(.opacity)
+                }
                 moreMenu
                     .transition(.opacity)
             } else {
@@ -111,6 +113,17 @@ struct CallTopBarButtons: View {
                     ? .callsSleepTurnOnSubtitle : .callsSleepTurnOnSharingSubtitle)
             ) { engine.setSleepMode(true) },
         ]
+        if session.quiet.isOn {
+            items.insert(CallMoreMenu.Item(
+                title: String(localized: .callsQuietTurnOff), symbol: CallQuietSymbol.turnOff,
+                identifier: "calls.quiet.turnOff"
+            ) { engine.setQuietScreen(false) }, at: 0)
+        } else if session.mayGoQuiet {
+            items.insert(CallMoreMenu.Item(
+                title: String(localized: .callsQuietTurnOn), symbol: CallQuietSymbol.turnOn,
+                identifier: "calls.quiet.turnOn", subtitle: String(localized: .callsQuietTurnOnSubtitle)
+            ) { engine.setQuietScreen(true) }, at: 1)
+        }
         // This person woke up on this phone, and the partner's may still be asleep.
         if session.sleep.isOn {
             items.append(CallMoreMenu.Item(

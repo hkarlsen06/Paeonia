@@ -80,6 +80,11 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var sleep = CallSleep()
     /// What the call says for a few seconds after the partner turned sleep mode on or off.
     var sleepNotice: CallSleepNotice?
+    /// The quiet screen, which each person has on their own phone alone.
+    var quiet = CallQuietMode()
+    /// The system has given this call the phone's sound. It takes it back for another call or an alarm, and then
+    /// nobody hears this person, whatever their microphone says. Only the quiet screen goes by it.
+    var hasAudio = true
     /// The call was answered before the person said whether Paeonia may use the microphone, so
     /// the partner cannot hear them until they open the app and allow it.
     var isWaitingForMicrophone = false

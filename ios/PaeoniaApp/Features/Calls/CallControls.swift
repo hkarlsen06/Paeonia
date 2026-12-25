@@ -274,10 +274,7 @@ struct CallControlButton: View {
 
     var body: some View {
         Button {
-            // A switch answers the finger. Not at the ear, where iOS skips its own call taps too.
-            if isOn != nil, !UIDevice.current.proximityState {
-                PaeoniaHaptics.selection()
-            }
+            if isOn != nil { CallHaptics.switched() }
             action()
         } label: {
             VStack(spacing: PaeoniaSpacing.space8) {
