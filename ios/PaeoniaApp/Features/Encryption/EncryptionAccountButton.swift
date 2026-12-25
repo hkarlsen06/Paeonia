@@ -30,7 +30,7 @@ struct EncryptionAccountButton: View {
             .accessibilityIdentifier("encryption.account.open")
             .sheet(isPresented: $showingSettings) {
                 NavigationStack {
-                    settings
+                    EncryptionSettingsDestination(access: .shared)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 PaeoniaToolbarClose { showingSettings = false }
@@ -49,19 +49,5 @@ struct EncryptionAccountButton: View {
         if let preview { return preview.phase == .ready }
         #endif
         return EncryptionAccess.shared.state.phase == .ready
-    }
-
-    @ViewBuilder
-    private var settings: some View {
-        #if DEBUG
-        if let preview {
-            EncryptionSettingsView(model: .init(state: preview))
-                .environment(\.encryptionCameraEnabled, false)
-        } else {
-            EncryptionSettingsScreen(access: .shared)
-        }
-        #else
-        EncryptionSettingsScreen(access: .shared)
-        #endif
     }
 }

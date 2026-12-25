@@ -11,7 +11,7 @@ struct EncryptionSettingsRow: View {
     var body: some View {
         if isReady {
             NavigationLink {
-                destination
+                EncryptionSettingsDestination(access: access)
                     .analyticsScreen("settings_encryption")
             } label: {
                 SettingsMenuLabel(.encryptionSettingsRowTitle, systemImage: "key.fill")
@@ -34,9 +34,16 @@ struct EncryptionSettingsRow: View {
         #endif
         return access.needsConnection ? 0 : access.state.requests.count
     }
+}
 
-    @ViewBuilder
-    private var destination: some View {
+/// The encryption settings, or a preview of them in a developer scenario.
+struct EncryptionSettingsDestination: View {
+    let access: EncryptionAccess
+    #if DEBUG
+    @Environment(\.encryptionAccountPreview) private var preview
+    #endif
+
+    var body: some View {
         #if DEBUG
         if let preview {
             EncryptionSettingsView(model: .init(state: preview))
