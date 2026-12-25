@@ -67,10 +67,15 @@ enum LockScreenStateService {
 
     /// Runs `refresh()` but stops waiting after `deadline`. A timeout or an
     /// error leaves the cache as it is.
-    static func refreshWithinDeadline(_ deadline: Duration = .seconds(10)) async {
+    static func refreshWithinDeadline(
+        _ deadline: Duration = .seconds(10),
+        refresh: @escaping @Sendable () async throws -> Void = { try await LockScreenStateService.refresh() }
+    ) async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await refresh() }
             group.addTask { try? await Task.sleep(for: deadline) }
+            // The first child to finish wins. Cancelling the other one stops the
+            // sleep, or stops the refresh through its cancellation handler.
             _ = await group.next()
             group.cancelAll()
         }

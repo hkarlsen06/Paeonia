@@ -72,14 +72,8 @@ struct PaeoniaWidgetTimelineProvider: TimelineProvider {
     /// widget push shows it even when the app is not running. A timeout or an
     /// error leaves the files on disk as they are.
     private static func refreshWithinDeadline() async {
-        let deadline = refreshDeadline
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await PaeoniaWidgetRefreshService.refresh() }
-            group.addTask { try? await Task.sleep(for: deadline) }
-            // The first child to finish wins. Cancelling the other one stops the
-            // sleep, or stops the refresh through its cancellation handler.
-            _ = await group.next()
-            group.cancelAll()
+        await LockScreenStateService.refreshWithinDeadline(refreshDeadline) {
+            try await PaeoniaWidgetRefreshService.refresh()
         }
     }
 }
