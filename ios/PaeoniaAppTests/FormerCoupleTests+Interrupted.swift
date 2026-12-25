@@ -76,6 +76,31 @@ extension FormerCoupleTests {
         await phone.close(model)
     }
 
+    /// The feed had saved the next couple, and the phone has no connection.
+    @Test(arguments: StoppingPurger.Stop.allCases)
+    func theAppIsKilledOnTheWayWithTheNextCoupleSaved(stop: StoppingPurger.Stop) async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        let old = try await phone.heldByACouple()
+        let next = UUID()
+        await phone.server.goOffline()
+        try await phone.save(phone.pairedWith(next))
+        let purger = StoppingPurger(fixture: phone.fixture, stop: stop)
+        let killed = phone.launch(opensSaved: true, purger: purger)
+        Task { await killed.start() }
+        #expect(await waitUntil { await purger.hasStopped })
+
+        let offline = phone.launch(opensSaved: true)
+        await offline.start()
+        #expect(offline.keyedCoupleID != phone.couple)
+        await phone.close(offline)
+
+        let model = try await phone.hears(of: next, .atLaunch, watching: old)
+        #expect(try await phone.kinds(of: old).isEmpty)
+        let things = try await phone.makeThings(for: next)
+        await phone.close(try await phone.goes(through: .offlineLaunches, from: model, keeping: things))
+    }
+
     /// The former couple's subscription had lapsed, so only the notes tell whose content is left.
     @Test func theAppIsKilledOnTheWayFromThePaywall() async throws {
         let phone = try PairingPhone()

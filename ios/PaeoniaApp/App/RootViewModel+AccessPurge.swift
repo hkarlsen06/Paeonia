@@ -97,6 +97,7 @@ extension RootViewModel {
             // this can only be theirs, such as the one the person just answered.
             if permanently, nextCouple == nil { await systemSideEffects.endCall() }
             await systemSideEffects.endGameLiveActivities()
+            let saved = try? await accessSnapshotStore?.load(ownerUserID: ownerUserID)
             let result = await syncService.purgeRelationshipAccess(
                 ownerUserID: ownerUserID,
                 permanently: permanently
@@ -104,6 +105,7 @@ extension RootViewModel {
             // Not before, so an app killed on the way here starts over. Work that is left is on the
             // phone's list by now, and a couple opens only once that is empty.
             if permanently, result != .recordsFailedWithoutDurableRetry {
+                await saveAgain(saved, for: nextCouple)
                 deviceOwnerStore.knownCoupleIDs = []
                 deviceOwnerStore.heldCoupleID = nextCouple
             }
@@ -121,6 +123,14 @@ extension RootViewModel {
         if authService is ClerkAuthService {
             Task { await EncryptionAccess.shared.perform(.refresh) }
         }
+    }
+
+    /// The purge takes the saved access state too. When that was already the next couple's, the phone
+    /// needs it to open them without a connection. The live feed may have saved a newer one by now.
+    private func saveAgain(_ saved: AccessSyncSnapshot?, for nextCouple: UUID?) async {
+        guard let saved, let nextCouple, saved.relationshipState?.coupleID == nextCouple, let accessSnapshotStore,
+              (try? await accessSnapshotStore.load(ownerUserID: saved.ownerUserID)) == nil else { return }
+        try? await accessSnapshotStore.save(saved)
     }
 
     /// Nil when `resolution` needs no purge. False hides relationship surfaces

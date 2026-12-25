@@ -44,6 +44,50 @@ struct CurrentCoupleTests {
         await phone.close(last)
     }
 
+    /// The feed had saved the next couple when the former one was deleted. The phone then opens without
+    /// a connection as often as it likes, also when the app was killed before it noted the change.
+    @Test(arguments: [FormerCoupleTests.Heard.fromTheFeed, .savedBeforeTheAppWasKilled], [true, false])
+    func theNextCoupleOpensWithoutAConnection(heard: FormerCoupleTests.Heard, isKilled: Bool) async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        _ = try await phone.heldByACouple()
+        let next = UUID()
+        var model = try await phone.hears(of: next, heard)
+        if isKilled {
+            await phone.close(model)
+            (phone.owners.heldCoupleID, phone.owners.unsavedCoupleID) = (phone.couple, next)
+            model = phone.launch(opensSaved: true)
+            await model.start()
+        }
+        let things = try await phone.makeThings(for: next)
+        for _ in 1...2 {
+            await phone.close(model)
+            model = phone.launch(opensSaved: true)
+            await model.start()
+            #expect(model.state == .paired)
+            #expect(model.keyedCoupleID == next)
+            #expect(try await phone.kinds(of: things).isSuperset(of: Belongings.Kind.kept))
+        }
+        await phone.close(model)
+    }
+
+    /// The feed runs again as soon as the purge is done, and can be first to save.
+    @Test func whatTheFeedSavesDuringThePurgeIsNewer() async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        _ = try await phone.heldByACouple()
+        let next = UUID()
+        await phone.server.goOffline()
+        try await phone.save(phone.pairedWith(next))
+        let purger = OvertakenPurger(real: phone.fixture.purger) { try? await phone.save(phone.unpaid(next)) }
+        let model = phone.launch(opensSaved: true, purger: purger)
+        await model.start()
+        let saved = try #require(try await phone.saved.load(ownerUserID: phone.owner))
+        #expect(saved.relationshipState?.coupleID == next)
+        #expect(saved.coupleEntitlement == nil)
+        await phone.close(model)
+    }
+
     /// The two of them ended it and brought it back, which keeps the couple's id.
     @Test(arguments: [true, false])
     func aRestoredCoupleKeepsEverything(phoneSawTheEnd: Bool) async throws {
@@ -279,6 +323,20 @@ extension CurrentCoupleTests {
         #expect(try await phone.kinds(of: things).isSuperset(of: Belongings.Kind.kept))
         await phone.close(model)
     }
+}
+
+/// The app's purge, with something that happens right after it.
+private struct OvertakenPurger: LocalPrivacyPurging {
+    let real: LocalPrivacyPurgeService
+    let afterwards: @Sendable () async -> Void
+
+    func purge(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) async -> LocalPrivacyPurgeResult {
+        let result = await real.purge(ownerUserID: ownerUserID, scope: scope)
+        await afterwards()
+        return result
+    }
+
+    func retryPendingPurges() async -> LocalPrivacyPurgeRetryResult { await real.retryPendingPurges() }
 }
 
 extension PairingPhone {
