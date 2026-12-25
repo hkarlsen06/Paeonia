@@ -37,6 +37,7 @@
     inviteCode = normalizedInviteCode(window.location.pathname);
     hasInvitePath = /^\/join\/[^/]+\/?$/i.test(window.location.pathname);
     language = /^(nb|no|nn)(-|$)/.test(navigator.language.toLowerCase()) ? 'nb' : 'en';
+    document.documentElement.lang = language;
   });
 
   // iOS forgets a link on the way through the App Store, so the app can't see it on
