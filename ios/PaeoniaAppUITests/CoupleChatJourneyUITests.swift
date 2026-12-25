@@ -2,14 +2,14 @@ import XCTest
 
 /// The couple chat ("Just us") through the real root, with only the chat's remote endpoint
 /// replaced: its card is pinned at the top of Chats, it opens the chat, and a sent message
-/// comes back to the card as its newest line.
+/// comes back to the card as its newest line. The same chat then slides over a game in progress.
 final class CoupleChatJourneyUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
     @MainActor
-    func testOpeningJustUsFromChatsAndSendingAMessage() throws {
+    func testSendingAMessageFromChatsAndFromOverAGameKeepsTheUnfinishedWord() throws {
         let app = launchApp()
 
         // With five tabs the system tab bar drops the tabs' identifiers, so Chats is found by its place.
@@ -39,16 +39,15 @@ final class CoupleChatJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [preview], timeout: 10), .completed, card.debugDescription)
 
         attach(app, named: "Just us pinned with the newest message")
+
+        tabs.buttons.element(boundBy: 2).tap()
+        sendFromOverAGame(in: app)
     }
 
-    /// A swipe in from the right edge pulls Just us over a game in progress, and its back
+    /// A swipe in from the right edge pulls the chat over a game in progress, and its back
     /// button returns to the game as it was, unfinished word included.
     @MainActor
-    func testSwipingInFromTheRightEdgeOpensJustUsOverAGame() throws {
-        let app = launchApp()
-        let tabs = app.tabBars.firstMatch
-        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        tabs.buttons.element(boundBy: 2).tap()
+    private func sendFromOverAGame(in app: XCUIApplication) {
         let game = app.buttons["games.hub.mindMeld"]
         XCTAssertTrue(game.waitForExistence(timeout: 10))
         game.tap()
