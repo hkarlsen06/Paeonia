@@ -16,9 +16,11 @@ struct ChatRowAccessory: View {
                     .frame(width: 10, height: 10)
             } else if let status {
                 Image(systemName: status.systemImage)
+                    .accessibilityHidden(true)
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(status == .received ? Color.paeoniaAccentPrimary : Color.paeoniaTextSecondary)
                     .contentTransition(.symbolEffect(.replace))
+                    .rotationEffect(status.rotation)
                     .animation(PaeoniaMotion.stateChange, value: status)
             }
             if showsChevron {
@@ -34,10 +36,18 @@ struct ChatRowAccessory: View {
 extension ThreadChatStatus {
     fileprivate var systemImage: String {
         switch self {
-        case .sent: "arrowshape.right.fill"
-        case .opened: "arrowshape.right"
+        case .sent: "location.north.fill"
+        case .opened: "location.north"
         case .received: "bubble.left.fill"
         case .read: "bubble.left"
+        }
+    }
+
+    /// The arrow is the compass needle on its side, a paper plane that flies off to the right.
+    fileprivate var rotation: Angle {
+        switch self {
+        case .sent, .opened: .degrees(90)
+        case .received, .read: .zero
         }
     }
 
