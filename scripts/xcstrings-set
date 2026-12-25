@@ -209,8 +209,6 @@ def update_catalog(
 
     if extraction_state is not None:
         entry["extractionState"] = extraction_state
-    elif is_new_entry and "extractionState" not in entry:
-        entry["extractionState"] = "manual"
 
     if comment is not None:
         entry["comment"] = comment
@@ -341,7 +339,6 @@ def write_and_validate(path: Path, content: str, skip_xcstringstool_check: bool)
     original_content = path.read_text(encoding="utf-8")
     try:
         path.write_text(content, encoding="utf-8")
-        json.loads(content)
         if not skip_xcstringstool_check:
             run_xcstringstool_check(path)
     except BaseException:

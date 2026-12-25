@@ -90,8 +90,7 @@ hosted_env() {
 # Written once a backend that started empty is seeded.
 seeded=.convex/local/default/seeded-from-repo
 [[ -f $seeded ]] || reseed=true
-$reseed && rm -rf "$seeded" .convex/local/default/hosted-copy-done \
-  .convex/local/default/convex_local_backend.sqlite3* .convex/local/default/convex_local_storage
+$reseed && rm -rf "$seeded" .convex/local/default/convex_local_backend.sqlite3* .convex/local/default/convex_local_storage
 
 dev_issuer=$(hosted_env CLERK_DEV_JWT_ISSUER_DOMAIN)
 [[ -n $dev_issuer ]] || { echo "CLERK_DEV_JWT_ISSUER_DOMAIN is not set on api.paeonia.no" >&2; exit 1; }

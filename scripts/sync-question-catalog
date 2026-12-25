@@ -60,7 +60,6 @@ STRIPPED_NB_RE = re.compile(
 
 @dataclass(frozen=True)
 class Localization:
-    locale: str
     prompt: str
     short_prompt: str
     option_a: str | None = None
@@ -337,7 +336,6 @@ def parse_version(version_dir: Path) -> Version:
         elif any(option is not None for option in options):
             fail(f"{locale_path} has option_a or option_b but the version has no either_or answer kind")
         localizations[locale] = Localization(
-            locale=locale,
             prompt=prompt,
             short_prompt=short_prompt,
             option_a=str(options[0]).strip() if either_or else None,

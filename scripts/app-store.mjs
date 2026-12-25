@@ -60,7 +60,7 @@ async function screenshotJobs(assets, device, locales, temporary) {
         await cp(path.join(source, file), path.join(staged, file));
         await checkPNG(path.join(staged, file), spec.sizes);
       }
-      jobs.push({ device: name, locale, path: staged, slot: spec.slot, count: files.length });
+      jobs.push({ device: name, locale, path: staged, slot: spec.slot });
     }
     if (!available.length) throw new Error(`No ${name} screenshot locales in ${directory}`);
   }
@@ -113,12 +113,12 @@ async function main() {
         // Plan the entire operation before the first write, even for --apply.
         const plan = await asc([...args, '--dry-run']);
         console.log(JSON.stringify(plan, null, 2));
-        if (command === 'metadata' && remote.attributes.copyright !== config.copyright) {
+        if (remote.attributes.copyright !== config.copyright) {
           console.log(JSON.stringify({ copyright: config.copyright, version, dryRun: !flags.apply }));
         }
         if (flags.apply) {
           console.log(JSON.stringify(await asc([...args, '--confirm']), null, 2));
-          if (command === 'metadata' && remote.attributes.copyright !== config.copyright) {
+          if (remote.attributes.copyright !== config.copyright) {
             console.log(JSON.stringify(await asc(['versions', 'update', '--version-id', remote.id, '--copyright', config.copyright])));
           }
         }

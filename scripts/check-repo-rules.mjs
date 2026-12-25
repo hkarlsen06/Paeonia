@@ -543,7 +543,7 @@ for (const [key, entry] of Object.entries(appStrings.strings)) {
   }
 }
 
-for (const path of new Set(allFiles.filter((path) => path.startsWith("ios/PaeoniaApp/Resources/")))) {
+for (const path of allFiles.filter((path) => path.startsWith("ios/PaeoniaApp/Resources/"))) {
   const asset = path.match(/\/Assets\.xcassets\/((?:[^/]+\/)*)([^/]+)\.imageset\/Contents\.json$/);
   if (asset && /GameHub/.test(asset[1] + asset[2]) && !/^GameHub[A-Z][A-Za-z0-9]+$/.test(asset[2])) {
     fail(`${path} names the asset "${asset[2]}". Name game hub art GameHub<Game><Thing> or GameHub<Thing>, such as GameHubPeonyBud.`);

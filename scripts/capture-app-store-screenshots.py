@@ -449,7 +449,7 @@ def phone_launch_arguments(locale):
 
 
 def blank_phone_caches(phone):
-    """Empties every file of QUESTION_CACHES in Paeonia's container on the phone, with Paeonia stopped.
+    """Empties every file of PHONE_QUESTION_CACHES in Paeonia's container on the phone, with Paeonia stopped.
 
     devicectl can copy a file to the phone but not delete one. The app reads a cache file it can't decode
     as no cache, so an empty file does what removing it does on a simulator."""

@@ -77,7 +77,7 @@ class Host:
     """
 
     def __init__(self, name):
-        self.name, self.container, self.state = name, "paeonia-review-" + name, "/var/lib/paeonia-review/" + name
+        self.container, self.state = "paeonia-review-" + name, "/var/lib/paeonia-review/" + name
         self.unit = f"paeonia-review@{name}.service"
 
     @staticmethod
