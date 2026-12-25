@@ -47,17 +47,10 @@ nonisolated final class DataExportWorkspace: Sendable {
         return try FileHandle(forWritingTo: url)
     }
 
-    /// Covers an interrupted share sheet and files left by the old downloader.
+    /// Covers an interrupted share sheet.
     static func purge() throws {
         let files = FileManager.default
         if files.fileExists(atPath: root.path) { try files.removeItem(at: root) }
-        for url in try files.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)
-        where url.lastPathComponent.hasPrefix("PaeoniaData-") {
-            let suffix = url.lastPathComponent.dropFirst("PaeoniaData-".count)
-            if UUID(uuidString: String(suffix)) != nil {
-                try files.removeItem(at: url)
-            }
-        }
     }
 
     func remove() {
