@@ -150,10 +150,16 @@ actor LiveThreadChatGateway: ThreadChatGateway {
         subjectID: UUID,
         before: ThreadChatMessageCursor?
     ) async throws -> ThreadChatMessagePage {
-        let row: ThreadMessagesPageRow = try await client.query(
-            "threads:get_thread_messages",
-            args: ThreadMessagesRequest(threadID: threadID, before: before)
-        )
+        var request = ThreadMessagesRequest(threadID: threadID, before: before)
+        request.sharesResultWithLiveChat = before == nil
+        let row: ThreadMessagesPageRow
+        do {
+            row = try await client.query("threads:get_thread_messages", args: request)
+        } catch where request.sharesResultWithLiveChat
+            && (error.isRefusalOfChatWindow || error.isUnexplainedServerError) {
+            request.sharesResultWithLiveChat = false
+            row = try await client.query("threads:get_thread_messages", args: request)
+        }
         return try row.checkedPage(threadID: threadID, subjectID: subjectID)
     }
 
@@ -178,7 +184,9 @@ actor LiveThreadChatGateway: ThreadChatGateway {
     nonisolated func liveMessages(threadID: UUID, subjectID: UUID) -> AsyncStream<ThreadChatMessagePage> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task { @MainActor in
-                let live = LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
+                let live = LiveQueryService(
+                    transport: ThreadChatLiveWindowTransport(base: ConvexLiveTransport(connection: .shared))
+                )
                 let results = live.subscribe(
                     "threads:get_thread_messages",
                     args: [

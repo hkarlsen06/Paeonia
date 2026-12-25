@@ -100,10 +100,14 @@ nonisolated struct ThreadMessagesRequest: Encodable {
     var limit = ThreadChatMessage.pageSize
     /// Reads the page of messages before this one. Without it, the newest page.
     var before: ThreadChatMessageCursor?
+    /// Asks for the newest page with the arguments `ThreadChatLiveWindowTransport` reads it with, so
+    /// that the server answers both from one result.
+    var sharesResultWithLiveChat = false
 
     enum CodingKeys: String, CodingKey {
         case threadID = "p_thread_id"
         case limit = "p_limit"
+        case newest = "p_newest"
         case beforeCreatedAt = "p_before_created_at"
         case beforeMessageID = "p_before_message_id"
     }
@@ -112,6 +116,7 @@ nonisolated struct ThreadMessagesRequest: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(threadID, forKey: .threadID)
         try container.encode(limit, forKey: .limit)
+        if sharesResultWithLiveChat { try container.encode(limit, forKey: .newest) }
         try container.encodeIfPresent(before?.createdAt, forKey: .beforeCreatedAt)
         try container.encodeIfPresent(before?.messageID, forKey: .beforeMessageID)
     }
