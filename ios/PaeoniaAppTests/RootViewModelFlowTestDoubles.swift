@@ -289,8 +289,8 @@ actor FlowAuthService: AuthServicing {
             provider: session.provider,
             displayName: displayName,
             timeZoneID: session.timeZoneID,
-            profilePhotoAssetID: session.profilePhotoAssetID,
-            profileStatus: session.profileStatus
+            profileStatus: session.profileStatus,
+            customProfilePhotoAssetID: session.profilePhotoAssetID
         )
         self.session = updated
         return updated

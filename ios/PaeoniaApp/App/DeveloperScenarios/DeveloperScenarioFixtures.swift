@@ -43,7 +43,6 @@
         provider: .development,
         displayName: "Alex",
         timeZoneID: "Europe/Oslo",
-        profilePhotoAssetID: nil,
         profileStatus: .complete
       )
     }
@@ -55,8 +54,8 @@
         provider: .development,
         displayName: "Alex",
         timeZoneID: "Europe/Oslo",
-        profilePhotoAssetID: DeveloperAvatarFixture.ownPhoto,
-        profileStatus: .complete
+        profileStatus: .complete,
+        customProfilePhotoAssetID: DeveloperAvatarFixture.ownPhoto
       )
     }
 

@@ -104,7 +104,6 @@ actor DevelopmentAuthService: AuthServicing {
                 AuthDisplayNamePolicy.normalizedFirstName
             ),
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
         self.session = session
@@ -117,7 +116,6 @@ actor DevelopmentAuthService: AuthServicing {
             provider: .google,
             displayName: nil,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
         self.session = session
@@ -132,7 +130,6 @@ actor DevelopmentAuthService: AuthServicing {
             provider: .email,
             displayName: nil,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
         self.session = session
@@ -181,7 +178,6 @@ actor DevelopmentAuthService: AuthServicing {
             provider: session.provider,
             displayName: displayName,
             timeZoneID: session.timeZoneID,
-            profilePhotoAssetID: nil,
             profileStatus: session.profileStatus,
             customProfilePhotoAssetID: customProfilePhotoAssetID,
             providerProfilePhotoAssetID: session.providerProfilePhotoAssetID

@@ -90,7 +90,6 @@ struct PairingInviteView: View {
             provider: .apple,
             displayName: "Alvilde",
             timeZoneID: "Europe/Oslo",
-            profilePhotoAssetID: nil,
             profileStatus: .complete
         ),
         showsManageSubscription: true,

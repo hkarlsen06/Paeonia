@@ -124,7 +124,6 @@ actor UserDefaultsAuthSessionCache: AuthSessionCaching {
                 provider: provider,
                 displayName: displayName,
                 timeZoneID: timeZoneID,
-                profilePhotoAssetID: nil,
                 profileStatus: profileStatus,
                 customProfilePhotoAssetID: customProfilePhotoAssetID,
                 providerProfilePhotoAssetID: providerProfilePhotoAssetID

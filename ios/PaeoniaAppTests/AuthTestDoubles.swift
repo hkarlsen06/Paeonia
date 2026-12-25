@@ -50,7 +50,6 @@ actor AuthServiceSpy: AuthServicing {
             provider: .apple,
             displayName: credential.givenName,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
         self.session = session
@@ -63,7 +62,6 @@ actor AuthServiceSpy: AuthServicing {
             provider: .google,
             displayName: nil,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
         self.session = session
@@ -78,7 +76,6 @@ actor AuthServiceSpy: AuthServicing {
             provider: .email,
             displayName: nil,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
         self.session = session
@@ -124,7 +121,6 @@ actor AuthServiceSpy: AuthServicing {
             provider: session.provider,
             displayName: displayName,
             timeZoneID: session.timeZoneID,
-            profilePhotoAssetID: nil,
             profileStatus: session.profileStatus,
             customProfilePhotoAssetID: assetID,
             providerProfilePhotoAssetID: session.providerProfilePhotoAssetID
@@ -168,7 +164,6 @@ extension AuthSession {
             provider: .development,
             displayName: "Test account",
             timeZoneID: profileStatus == .complete ? "Europe/Oslo" : nil,
-            profilePhotoAssetID: nil,
             profileStatus: profileStatus
         )
     }

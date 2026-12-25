@@ -90,7 +90,6 @@
         provider: session.provider,
         displayName: displayName,
         timeZoneID: session.timeZoneID,
-        profilePhotoAssetID: session.profilePhotoAssetID,
         profileStatus: session.profileStatus,
         customProfilePhotoAssetID: session.customProfilePhotoAssetID,
         providerProfilePhotoAssetID: session.providerProfilePhotoAssetID
@@ -219,8 +218,8 @@
         provider: provider,
         displayName: complete ? "Alex" : nil,
         timeZoneID: complete ? "Europe/Oslo" : nil,
-        profilePhotoAssetID: avatarScenario ? DeveloperAvatarFixture.ownPhoto : nil,
-        profileStatus: complete ? .complete : .needsOnboarding
+        profileStatus: complete ? .complete : .needsOnboarding,
+        customProfilePhotoAssetID: avatarScenario ? DeveloperAvatarFixture.ownPhoto : nil
       )
     }
   }

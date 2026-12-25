@@ -270,7 +270,6 @@ extension ClerkAuthService {
             provider: remoteSession.provider,
             displayName: displayName,
             timeZoneID: profile.timeZoneID?.trimmedNonEmpty,
-            profilePhotoAssetID: nil,
             profileStatus: profileStatus,
             customProfilePhotoAssetID: profile.profilePhotoAssetID,
             providerProfilePhotoAssetID: profile.providerProfilePhotoAssetID

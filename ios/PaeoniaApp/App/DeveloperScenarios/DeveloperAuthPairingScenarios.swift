@@ -17,7 +17,6 @@
           provider: .development,
           displayName: prefilled ? "Alex" : nil,
           timeZoneID: nil,
-          profilePhotoAssetID: nil,
           profileStatus: .needsOnboarding
         ),
         isWorking: false,

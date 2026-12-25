@@ -21,7 +21,6 @@ nonisolated struct AuthSession: Equatable, Identifiable, Sendable {
         provider: AuthProvider,
         displayName: String?,
         timeZoneID: String?,
-        profilePhotoAssetID: UUID?,
         profileStatus: AuthProfileStatus,
         customProfilePhotoAssetID: UUID? = nil,
         providerProfilePhotoAssetID: UUID? = nil
@@ -30,7 +29,7 @@ nonisolated struct AuthSession: Equatable, Identifiable, Sendable {
         self.provider = provider
         self.displayName = displayName
         self.timeZoneID = timeZoneID
-        self.customProfilePhotoAssetID = customProfilePhotoAssetID ?? profilePhotoAssetID
+        self.customProfilePhotoAssetID = customProfilePhotoAssetID
         self.providerProfilePhotoAssetID = providerProfilePhotoAssetID
         self.profileStatus = profileStatus
     }
@@ -44,7 +43,6 @@ nonisolated struct AuthSession: Equatable, Identifiable, Sendable {
             provider: provider,
             displayName: displayName,
             timeZoneID: timeZoneID,
-            profilePhotoAssetID: customProfilePhotoAssetID,
             profileStatus: .complete,
             customProfilePhotoAssetID: customProfilePhotoAssetID,
             providerProfilePhotoAssetID: providerProfilePhotoAssetID

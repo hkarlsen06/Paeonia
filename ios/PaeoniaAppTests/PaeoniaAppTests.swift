@@ -1098,7 +1098,6 @@ private actor OrderedAuthService: AuthServicing {
             provider: .google,
             displayName: nil,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
     }
@@ -1111,7 +1110,6 @@ private actor OrderedAuthService: AuthServicing {
             provider: .email,
             displayName: nil,
             timeZoneID: nil,
-            profilePhotoAssetID: nil,
             profileStatus: .needsOnboarding
         )
     }
@@ -1133,7 +1131,6 @@ private actor OrderedAuthService: AuthServicing {
             provider: .development,
             displayName: displayName,
             timeZoneID: "Europe/Oslo",
-            profilePhotoAssetID: nil,
             profileStatus: .complete
         )
     }

@@ -376,7 +376,6 @@ extension RootViewModelFlowTests {
             provider: .apple,
             displayName: "Mina",
             timeZoneID: "Europe/Oslo",
-            profilePhotoAssetID: nil,
             profileStatus: .complete
         )
     }

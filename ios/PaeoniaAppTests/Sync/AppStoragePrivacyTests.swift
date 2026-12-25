@@ -51,7 +51,7 @@ struct AppStoragePrivacyTests {
         let marker = "PRIVATE-AUTH-DISPLAY-\(UUID().uuidString)"
         let session = AuthSession(
             id: owner.uuidString.lowercased(), provider: .apple, displayName: marker,
-            timeZoneID: "Europe/Oslo", profilePhotoAssetID: UUID(), profileStatus: .complete
+            timeZoneID: "Europe/Oslo", profileStatus: .complete, customProfilePhotoAssetID: UUID()
         )
         guard let writer = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
         let cache = UserDefaultsAuthSessionCache(defaults: writer)
