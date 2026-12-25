@@ -213,6 +213,9 @@ struct MainTabPresenceObserver: View {
     /// When this person last came to the app. A turn that began before is not news.
     let startedAt: Date
     let presenceModel: PartnerPresenceModel
+    let partnerSeesYou: PartnerSeesYouLine
+    let usVisit: PartnerSeesYouLine.Visit
+    let isUsCovered: () -> Bool
     let partnerStatus: PartnerStatusModel
     let chatSummaries: ThreadChatSummaries
     let gamesViewModel: GamesViewModel
@@ -291,6 +294,7 @@ struct MainTabPresenceObserver: View {
             }
             .onChange(of: hasLaunched, initial: true) { _, launched in presenceModel.hasLaunched = launched }
             .onChange(of: viewer, initial: true) { _, viewer in presenceModel.viewer = viewer }
+            .onChange(of: usVisit, initial: true) { _, visit in partnerSeesYou.follow(visit, isCovered: isUsCovered) }
             .onChange(of: presenceFront, initial: true) { _, front in PresenceFront.shared.update(front) }
             .onDisappear { PresenceFront.shared.update(.unknown) }
             .onChange(of: unreadPartnerChats, initial: true) { _, chats in presenceModel.unreadChats = chats }

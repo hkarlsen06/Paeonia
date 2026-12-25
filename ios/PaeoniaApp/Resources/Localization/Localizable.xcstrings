@@ -51761,6 +51761,24 @@
         }
       }
     },
+    "presence.notice.partnerSeesYou" : {
+      "comment" : "Shown once, for a few seconds, beside the partner's floating picture on the Us tab, which shows when the partner has the app open. Says that it goes both ways. A tap opens the setting Show when I'm here. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ also sees when you're here"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ser også når du er her"
+          }
+        }
+      }
+    },
     "presence.pill.accessibilityHint" : {
       "comment" : "VoiceOver hint of the pill under the partner's floating picture that names where they are in the app.",
       "extractionState" : "manual",

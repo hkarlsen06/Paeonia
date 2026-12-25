@@ -26,10 +26,14 @@ extension MainTabView {
         }
     }
 
+    /// Something is over the front tab, or a chat or the drawing is open in it.
+    var isFrontTabCovered: Bool {
+        rootCoversHome || isBehindCelebration || isModalOpen || models.mail.presentation != nil
+            || firstDayQuestionOpenedAt != nil || visibleChatSubject != nil || widgetDrawingPresented.wrappedValue
+    }
+
     private var isRestingOnUsOrChats: Bool {
-        guard scenePhase == .active, launchIntroComplete, !rootCoversHome, !isBehindCelebration,
-              !AppLockModel.shared.isCovering, !isModalOpen, models.mail.presentation == nil,
-              firstDayQuestionOpenedAt == nil, visibleChatSubject == nil, !widgetDrawingPresented.wrappedValue
+        guard scenePhase == .active, launchIntroComplete, !AppLockModel.shared.isCovering, !isFrontTabCovered
         else { return false }
         return switch selection.wrappedValue {
         case .us: true

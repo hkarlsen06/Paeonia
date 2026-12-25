@@ -10,7 +10,8 @@
       presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
       presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
       presenceYourTurn, presenceYourTurnBanner,
-      presenceMemoryPhoto, localFlowPresence, localFlowPresenceActivity, localFlowMapStatus, localFlowPresenceGameChat,
+      presenceMemoryPhoto, presenceSeesYou, localFlowPresence, localFlowPresenceActivity, localFlowMapStatus,
+      localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
@@ -158,6 +159,17 @@
       .presence
     ) { _ in DeveloperPresenceMemoryPhoto() }
 
+    static let presenceSeesYou = DeveloperScenario(
+      "presence-sees-you", "Presence · Robin sees you too",
+      "Once, a moment after Us shows, Robin's picture says that Robin sees when you're here. Tap it for the setting",
+      .presence
+    ) { _ in
+      DeveloperLocalFlowHost(
+        seed: .paired, homeLaunch: .duringReveal, avatarStories: .noStory,
+        presence: DeveloperPresenceFixture.model(
+          partner: .at(.tab(.us)), noticeDuration: .seconds(5), saysPartnerSeesYou: true))
+    }
+
     static let localFlowPresence = DeveloperScenario(
       "local-flow-presence", "Local flow · Robin in Mind Meld",
       "Tap Robin's picture over Us, open Just us from Message, and join Robin's game from the status card",
@@ -218,10 +230,12 @@
     @MainActor
     static func model(
       partner: PartnerState, later: PartnerState? = nil, mode: PresencePillMode = .avatar(notice: nil),
-      noticeDuration: Duration = .seconds(3_600)
+      noticeDuration: Duration = .seconds(3_600), saysPartnerSeesYou: Bool = false
     ) -> PartnerPresenceModel {
-      PartnerPresenceModel(
+      var hasSaidIt = !saysPartnerSeesYou
+      return PartnerPresenceModel(
         gateway: DeveloperPartnerPresenceGateway(feed: DeveloperPresenceFeed(partner: partner, later: later)),
+        partnerSeesYouMark: PartnerSeesYouMark(isSet: { hasSaidIt }, set: { hasSaidIt = true }),
         noticeDuration: noticeDuration, mode: mode)
     }
   }

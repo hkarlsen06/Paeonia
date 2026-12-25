@@ -94,7 +94,7 @@ struct PresenceStatusPanel: View {
         if let place = presence.presence?.place {
             return Text(presence.joinablePlace == nil ? .presenceStatusWithYou : place.status)
         }
-        return Text(verbatim: presence.headline)
+        return Text(verbatim: presence.headline(partnerName: partnerName))
     }
 
     private func join(_ place: AppPlace, open: @escaping (PresenceDestination) -> Void) -> some View {

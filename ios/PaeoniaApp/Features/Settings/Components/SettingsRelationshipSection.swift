@@ -15,6 +15,7 @@ struct SettingsRelationshipSection: View {
     let partnerBirthdayRow: BirthdaySettingsRow?
     let locationViewModel: LocationMapViewModel
     let partnerName: String
+    let presenceFocus: AccessibilityFocusState<Bool>.Binding
     /// The partner's card in Contacts. Hidden while there is no partner.
     var contactRow: PartnerContactSettingsRow?
 
@@ -42,6 +43,8 @@ struct SettingsRelationshipSection: View {
 
             LocationSharingRow(viewModel: locationViewModel, partnerName: partnerName)
             PresenceSettingsRow(partnerName: partnerName)
+                .accessibilityFocused(presenceFocus)
+                .id(PresenceSettingsRow.scrollID)
             BatterySettingsRow(partnerName: partnerName)
             contactRow
         } header: {

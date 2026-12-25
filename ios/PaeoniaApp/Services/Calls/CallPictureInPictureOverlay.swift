@@ -145,7 +145,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
     /// too narrow for the whole status.
     private var caption: CallPictureInPictureCaption? {
         if let status { return CallPictureInPictureCaption(status) }
-        if let callout { return CallPictureInPictureCaption(callout.title) }
+        if let callout { return CallPictureInPictureCaption(callout.title(partnerName: name)) }
         if presence.isAway { return CallPictureInPictureCaption(String(localized: .presencePlaceNotInApp)) }
         return presence.place.map { CallPictureInPictureCaption(String(localized: $0.status), short: $0.pillTitle()) }
     }

@@ -5,6 +5,8 @@ import SwiftUI
 /// person no longer sees the partner's. Hidden outside a couple's tabs, which own the presence
 /// model.
 struct PresenceSettingsRow: View {
+    static let scrollID = "settings.presence"
+
     let partnerName: String
 
     @Environment(PartnerPresenceModel.self) private var presence: PartnerPresenceModel?

@@ -32,6 +32,11 @@ nonisolated struct SwipeLessons: Codable, Equatable {
         return lastPeek.map { !calendar.isDate($0, inSameDayAs: date) } ?? true
     }
 
+    /// The peek takes about two seconds.
+    func isPeeking(at date: Date) -> Bool {
+        lastPeek.map { (0..<3).contains(date.timeIntervalSince($0)) } ?? false
+    }
+
     mutating func peeked(at date: Date) {
         peekCount += 1
         lastPeek = date

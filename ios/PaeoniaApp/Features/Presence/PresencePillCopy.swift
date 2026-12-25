@@ -3,15 +3,15 @@ import SwiftUI
 extension PresenceCallout {
     /// A message says where it was written, above the message itself, and a notification its title.
     /// The partner's notification arrives in words already, so every case is a plain string.
-    var title: String {
+    func title(partnerName: String) -> String {
         switch self {
         case let .message(message): String(localized: AppPlace.chatting(in: message.chat))
         case .leftApp: String(localized: .presenceStatusLeftApp)
         case .startedSharingLocation: String(localized: .presenceStatusStartedSharingLocation)
+        case .partnerSeesYou: String(localized: .presenceNoticePartnerSeesYou(partnerName))
         case let .typing(chat): String(localized: Self.typing(in: chat))
         case let .update(update): update.title ?? update.message
-        case .game(_, .yourTurn): String(localized: .presenceNoticeGameYourTurn)
-        case let .game(kind, .ended): String(localized: kind.name)
+        case let .game(kind, need): String(localized: need == .yourTurn ? .presenceNoticeGameYourTurn : kind.name)
         case let .together(notice): notice.title
         }
     }
@@ -21,7 +21,7 @@ extension PresenceCallout {
     func detail(partnerName: String) -> String? {
         switch self {
         case let .message(message): message.preview
-        case .leftApp, .typing, .together, .startedSharingLocation: nil
+        case .leftApp, .typing, .together, .startedSharingLocation, .partnerSeesYou: nil
         case let .update(update): update.title == nil ? nil : update.message
         case let .game(kind, .yourTurn):
             String(localized: .presenceNoticeGameWith(String(localized: kind.name), partnerName))
@@ -38,9 +38,10 @@ extension PresenceCallout {
         case let .update(update):
             [update.title, update.message].compactMap(\.self).joined(separator: ". ")
         case .game:
-            [title, detail(partnerName: partnerName)].compactMap(\.self).joined(separator: ". ")
-        case .leftApp, .typing, .together, .startedSharingLocation:
-            title
+            [title(partnerName: partnerName), detail(partnerName: partnerName)]
+                .compactMap(\.self).joined(separator: ". ")
+        case .leftApp, .typing, .together, .startedSharingLocation, .partnerSeesYou:
+            title(partnerName: partnerName)
         }
     }
 
@@ -120,8 +121,8 @@ extension AppPlace {
 
 extension PresencePillStatus {
     /// The expanded card supplies the live time beside "Away".
-    var headline: String {
-        if let callout { return callout.title }
+    func headline(partnerName: String) -> String {
+        if let callout { return callout.title(partnerName: partnerName) }
         if let place = presence?.place { return String(localized: place.status) }
         return String(localized: isAway ? .presenceStatusAway : .presenceStatusHere)
     }
@@ -131,6 +132,6 @@ extension PresencePillStatus {
     func accessibilityLabel(partnerName: String) -> LocalizedStringResource {
         if isAway { return .presenceAvatarAccessibilityLabelAway(partnerName) }
         if callout == nil, presence?.place == nil { return .presenceAvatarAccessibilityLabelHere(partnerName) }
-        return .presenceAvatarAccessibilityLabel(partnerName, headline)
+        return .presenceAvatarAccessibilityLabel(partnerName, headline(partnerName: partnerName))
     }
 }

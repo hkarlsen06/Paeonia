@@ -271,7 +271,8 @@ extension PresencePillLayer {
         let width = placement.area.width / 2 + abs(center.x - placement.area.midX) + rowHeight / 2
         return PresenceIsland(
             faceEdge: spot.edge, faceRow: downward ? .top : .bottom, faceScale: layout.position.scale,
-            showsContent: content != .none, expanded: expanded, toolbarOffset: layout.toolbarOffset,
+            showsContent: content != .none, holdsSentence: content == .callout(.partnerSeesYou), expanded: expanded,
+            toolbarOffset: layout.toolbarOffset,
             rowDrag: drag(in: placement, holding: .centered)) {
             islandContent(content, width: width - rowHeight)
         } face: {

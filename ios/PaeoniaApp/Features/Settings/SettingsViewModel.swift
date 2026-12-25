@@ -64,6 +64,8 @@ final class SettingsViewModel {
     private(set) var notice: Notice?
     /// Set by a push about a reply to a problem report, which opens Report a problem.
     var isShowingProblemReports = false
+    /// Set by the line beside the partner's avatar, which opens "Show when I'm here".
+    var isShowingPresence = false
 
     /// The last value the server reported or accepted for each switch. A failed
     /// save puts the switch back to this, not to whatever it showed before the tap.

@@ -56,6 +56,7 @@ final class PartnerPresenceModel {
             sendOwnPresence()
             if !isHere {
                 clearActivityPill()
+                dropPartnerSeesYou()
                 leaveRoom()
             } else if confirmedShowsPresence {
                 enqueueInApp(true)
@@ -70,7 +71,10 @@ final class PartnerPresenceModel {
     /// The call that shows in the avatar's place. The call overlay keeps it current.
     var callCover = PresenceCallCover.none {
         didSet {
-            if callCover != .none { clearActivityPill() }
+            if callCover != .none {
+                clearActivityPill()
+                dropPartnerSeesYou()
+            }
             if callCover == .none || (callCover == .small && callNotice?.isFullScreenOnly == true) {
                 setCallNotice(nil)
             }
@@ -111,6 +115,8 @@ final class PartnerPresenceModel {
     /// with you" for a moment before it goes, instead of vanishing as if the partner left.
     private(set) var hasJustMet = false
 
+    /// Whether this phone has said that the partner sees this person too. Nil never says it.
+    let partnerSeesYouMark: PartnerSeesYouMark?
     private let gateway: any PartnerPresenceGateway
     private let avatarVisibility: PresenceAvatarVisibility?
     private let heartbeatInterval: Duration
@@ -156,6 +162,7 @@ final class PartnerPresenceModel {
     init(
         gateway: any PartnerPresenceGateway,
         avatarVisibility: PresenceAvatarVisibility? = nil,
+        partnerSeesYouMark: PartnerSeesYouMark? = nil,
         heartbeatInterval: Duration = .seconds(12),
         noticeDuration: Duration = .seconds(5),
         metDuration: Duration = .seconds(2),
@@ -165,6 +172,7 @@ final class PartnerPresenceModel {
     ) {
         self.gateway = gateway
         self.avatarVisibility = avatarVisibility
+        self.partnerSeesYouMark = partnerSeesYouMark
         pill = PresencePill(chosen: mode)
         self.heartbeatInterval = heartbeatInterval
         self.noticeDuration = noticeDuration
@@ -541,6 +549,25 @@ final class PartnerPresenceModel {
         return notice.concerns(viewer) ? receiveNow(notice) : true
     }
 
+    /// The partner sees when this person is here, as the server says right now.
+    var partnerSeesThisPerson: Bool {
+        isShown && showsPresence && subscription == .live && reading?.bothShow == true
+    }
+
+    /// Says so in the avatar. False when it isn't so, a call, another notice or a pill is there, or the
+    /// avatar is put away.
+    func tellPartnerSeesYou() -> Bool {
+        guard partnerSeesThisPerson, callCover == .none, status?.callout == nil, !showsActivityPill, !hasJustMet
+        else { return false }
+        return receiveNow(.partnerSeesYou)
+    }
+
+    /// It shows once, so it never comes back after the call, the cover or the trip out of the app that
+    /// took it away.
+    private func dropPartnerSeesYou() {
+        choose(pill.chosen.keepingNotice { $0 != .partnerSeesYou })
+    }
+
     /// Drops a notice, shown or kept for later, about a game that no longer needs this person.
     func dropGameNotice(unlessIn needs: [GameKind: GameNeed]) {
         choose(pill.chosen.keepingNotice {
@@ -581,6 +608,7 @@ final class PartnerPresenceModel {
             noticeTask?.cancel()
         }
         pill = next
+        if next.mode.shownNotice == nil { dropPartnerSeesYou() }
     }
 
     /// Shows `notice` on the call for as long as a notice shows in the avatar.

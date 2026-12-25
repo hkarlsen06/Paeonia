@@ -11,6 +11,9 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
     let faceRow: VerticalAlignment
     let faceScale: CGFloat
     let showsContent: Bool
+    /// The content is a whole sentence. The capsule grows as tall as it needs, on the open card's darker
+    /// glass, so it reads over anything. Other content stays one row tall.
+    var holdsSentence = false
     let expanded: Bool
     let toolbarOffset: CGSize
     let rowDrag: RowDrag
@@ -28,7 +31,7 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
             if faceRow == .top { details }
         }
         .background {
-            let tint = expanded ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
+            let tint = expanded || holdsSentence ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
             Color.clear
                 .paeoniaGlassEffect(.regular.tint(tint).interactive(), in: Self.glass)
                 .callMorph(.background)
@@ -45,7 +48,8 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
             if faceEdge == .leading { portrait }
             if showsContent {
                 content
-                    .frame(height: PresenceAvatar.outerSize.height)
+                    .frame(height: holdsSentence ? nil : PresenceAvatar.outerSize.height)
+                    .frame(minHeight: PresenceAvatar.outerSize.height)
                     .transition(reduceMotion ? .opacity : contentTransition)
             }
             if faceEdge == .trailing { portrait }
@@ -180,10 +184,12 @@ struct PresenceCalloutContent: View {
                 // As wide as the words, up to the room beside the face or the cap. A frame with a
                 // largest width would always take all of it and stretch the capsule.
                 WidthCap(PresenceCalloutContent.textWidthCap) {
-                    if besideAvatar {
+                    if callout == .partnerSeesYou {
+                        sentence
+                    } else if besideAvatar {
                         ViewThatFits(in: .vertical) {
                             preview
-                            Text(verbatim: callout.detail(partnerName: partnerName) ?? callout.title)
+                            Text(verbatim: callout.detail(partnerName: partnerName) ?? title)
                                 .font(PaeoniaTypography.body)
                                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                                 .foregroundStyle(.paeoniaTextPrimary)
@@ -212,7 +218,7 @@ struct PresenceCalloutContent: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            Text(verbatim: callout.title)
+            Text(verbatim: title)
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextSecondary)
             if let detail = callout.detail(partnerName: partnerName) {
@@ -222,6 +228,22 @@ struct PresenceCalloutContent: View {
             }
         }
         .multilineTextAlignment(.leading)
+    }
+
+    /// A long name or large text gives the whole sentence more lines, and the capsule grows with it
+    /// (`PresenceIsland.holdsSentence`).
+    private var sentence: some View {
+        Text(verbatim: title)
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, PaeoniaSpacing.space4)
+    }
+
+    private var title: String {
+        callout.title(partnerName: partnerName)
     }
 
     private var hint: LocalizedStringResource {
@@ -237,7 +259,7 @@ struct PresenceCalloutContent: View {
                 .frame(width: 28, height: 28)
         case .typing:
             PaeoniaTypingDots()
-        case .message, .leftApp:
+        case .message, .leftApp, .partnerSeesYou:
             EmptyView()
         case let .update(update):
             if let link = update.deepLink {

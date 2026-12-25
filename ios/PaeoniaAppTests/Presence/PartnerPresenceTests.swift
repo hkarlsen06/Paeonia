@@ -373,15 +373,20 @@ struct PartnerPlaceTests {
 }
 
 @MainActor
-private final class PresenceHarness {
+final class PresenceHarness {
     let gateway: FakePresenceGateway
     let model: PartnerPresenceModel
     var readings: AsyncStream<PartnerPresenceReading?>.Continuation { gateway.continuation }
     var link: FakePresenceLink { gateway.links[max(gateway.openedLinks - 1, 0)] }
 
-    init(metDuration: Duration = .seconds(2), avatarVisibility: PresenceAvatarVisibility? = nil) {
+    init(
+        metDuration: Duration = .seconds(2), avatarVisibility: PresenceAvatarVisibility? = nil,
+        partnerSeesYouMark: PartnerSeesYouMark? = nil
+    ) {
         gateway = FakePresenceGateway()
-        model = PartnerPresenceModel(gateway: gateway, avatarVisibility: avatarVisibility, metDuration: metDuration)
+        model = PartnerPresenceModel(
+            gateway: gateway, avatarVisibility: avatarVisibility, partnerSeesYouMark: partnerSeesYouMark,
+            metDuration: metDuration)
     }
 
     func start(coupleID: UUID = UUID()) -> Task<Void, Never> {
@@ -397,7 +402,7 @@ private final class PresenceHarness {
     }
 }
 
-private final class FakePresenceGateway: PartnerPresenceGateway, @unchecked Sendable {
+final class FakePresenceGateway: PartnerPresenceGateway, @unchecked Sendable {
     /// Each run reads its own stream and opens its own link, as the live gateway does.
     private var continuations: [AsyncStream<PartnerPresenceReading?>.Continuation] = []
     /// The stream the next run reads.
@@ -432,7 +437,7 @@ private final class FakePresenceGateway: PartnerPresenceGateway, @unchecked Send
 }
 
 @MainActor
-private final class FakePresenceLink: PresenceRelayLink {
+final class FakePresenceLink: PresenceRelayLink {
     let events: AsyncStream<PresenceRelayEvent>
     let continuation: AsyncStream<PresenceRelayEvent>.Continuation
     private(set) var sent: [PresenceRelayMessage.Body] = []

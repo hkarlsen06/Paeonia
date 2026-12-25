@@ -63,6 +63,7 @@ struct SettingsView: View {
     @State private var signInMethods: SignInMethodsViewModel?
     /// Decides whether the Admin row shows. The server checks again on every admin call.
     @State private var adminAccess: AdminAccessModel
+    @AccessibilityFocusState(for: .voiceOver) private var readsPresence: Bool
     /// Owned here, so a draft and its screenshots stay while the person looks elsewhere.
     @State private var problemReports = ProblemReportViewModel()
 
@@ -130,6 +131,21 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            menu.task(id: viewModel.isShowingPresence) { await showPresence(proxy) }
+        }
+    }
+
+    /// Goes to "Show when I'm here".
+    private func showPresence(_ proxy: ScrollViewProxy) async {
+        guard viewModel.isShowingPresence else { return }
+        await FirstStepsLanding.nextLayout()
+        proxy.scrollTo(PresenceSettingsRow.scrollID, anchor: .center)
+        readsPresence = true
+        viewModel.isShowingPresence = false
+    }
+
+    private var menu: some View {
         List {
             Section {
                 coupleHeader
@@ -334,6 +350,7 @@ extension SettingsView {
             partnerBirthdayRow: birthdayRow(for: partnerUserID),
             locationViewModel: locationViewModel,
             partnerName: partnerName,
+            presenceFocus: $readsPresence,
             contactRow: partnerUserID.map {
                 PartnerContactSettingsRow(
                     partner: PartnerContact.Partner(

@@ -49,6 +49,9 @@ extension MainTabView {
                     visibleChatSubject: visibleChatSubject,
                     startedAt: messageNoticeStartedAt,
                     presenceModel: presenceModel,
+                    partnerSeesYou: models.partnerSeesYou,
+                    usVisit: usVisit,
+                    isUsCovered: isUsCovered,
                     partnerStatus: models.partnerStatus,
                     chatSummaries: chatSummaries,
                     gamesViewModel: gamesViewModel,
@@ -109,6 +112,26 @@ extension MainTabView {
         return .tab(tab)
     }
 
+    /// This person's visit to Us, for the line that says the partner sees them too.
+    private var usVisit: PartnerSeesYouLine.Visit {
+        guard selection.wrappedValue == .us, scenePhase == .active, !AppLockModel.shared.isCovering else {
+            return .away
+        }
+        // The celebration opens into Us, and the first day ends there.
+        if isFrontTabCovered || usArrival?.isActive == true || firstStepsLanding?.isPending == true
+            || deepLink.wrappedValue == .firstDayAnswer {
+            return .covered
+        }
+        return hasArrived && launchLinkOpened ? .clear : .arriving
+    }
+
+    /// What `usVisit` leaves out: a sheet or screen that a card on Us opened, a banner, the chat's edge
+    /// peeking in and a first flower still to come.
+    private func isUsCovered() -> Bool {
+        PaeoniaAppWindow.isCovered || PartnerOverlayCovers.pushedNavigation != nil || bannerCenter.content != nil
+            || awaitsFirstFlower || SwipeLessons[.justUs].isPeeking(at: .now)
+    }
+
     /// What this person has on screen, so the avatar leaves out the chat and the place they are in.
     private var presenceViewer: PresenceViewerPlace {
         let openGame = openGameKind
@@ -129,7 +152,7 @@ extension MainTabView {
         let callout = PresenceCallout.game(kind, need)
         guard let detail = callout.detail(partnerName: dailyChallengeParticipants.partnerName) else { return }
         bannerCenter.showNews(.info(
-            title: callout.title, message: detail, gameKind: kind,
+            title: callout.title(partnerName: dailyChallengeParticipants.partnerName), message: detail, gameKind: kind,
             action: { PaeoniaNotificationRouter.shared.route(.game(kind)) }
         ))
     }
@@ -155,8 +178,22 @@ extension MainTabView {
             PaeoniaNotificationRouter.shared.route(link)
         case .partnerStatus:
             isPartnerStatusPresented = true
+        case .presenceSetting:
+            openPresenceSetting()
         case nil:
             break
+        }
+    }
+
+    private func openPresenceSetting() {
+        isCoupleChatSlidOver = false
+        models.settings(userID: identity.currentUserID).isShowingPresence = true
+        selection.wrappedValue = .settings
+        // A screen left open in the You tab covers the menu, which hears of this only once it shows.
+        Task {
+            await FirstStepsLanding.nextLayout()
+            guard selection.wrappedValue == .settings else { return }
+            PartnerOverlayCovers.pushedNavigation?.popToRootViewController(animated: false)
         }
     }
 

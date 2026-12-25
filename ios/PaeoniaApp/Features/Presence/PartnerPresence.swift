@@ -119,6 +119,8 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     case game(GameKind, GameNeed)
     /// The partner turned location sharing on.
     case startedSharingLocation
+    /// The partner sees when this person is here too, said once per phone (`PartnerSeesYouLine`).
+    case partnerSeesYou
 
     /// True when the notice tells this person something new. A message must come from a chat they
     /// don't have on screen, and a game that needs them must not be the one they have open, unless
@@ -127,7 +129,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         switch self {
         case let .message(message): message.chat != viewer.visibleChat
         case let .game(kind, _): isUnderCall || viewer.place.game != kind
-        case .leftApp, .update, .startedSharingLocation: true
+        case .leftApp, .update, .startedSharingLocation, .partnerSeesYou: true
         }
     }
 
@@ -155,6 +157,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         case let .update(update): .update(update)
         case let .game(kind, need): .game(kind, need)
         case .startedSharingLocation: .startedSharingLocation
+        case .partnerSeesYou: .partnerSeesYou
         }
     }
 }
@@ -224,6 +227,8 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
     case game(GameKind, GameNeed)
     /// Opens the Us tab, where the map shows the partner.
     case startedSharingLocation
+    /// Opens "Show when I'm here".
+    case partnerSeesYou
     /// What the partner opened from Together. It stays on the call until it is dealt with
     /// (`PartnerPresenceModel.callTogether`), and never shows in the avatar.
     case together(CallTogetherNotice)
@@ -237,6 +242,7 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
         case let .update(update): update.deepLink.map(PresenceDestination.link)
         case let .together(notice): .link(notice.link)
         case .startedSharingLocation: .link(.us)
+        case .partnerSeesYou: .presenceSetting
         }
     }
 }
@@ -284,4 +290,6 @@ nonisolated enum PresenceDestination: Equatable, Sendable {
     case link(PaeoniaDeepLink)
     /// The sheet about what the partner has right now (`PartnerStatusSheet`).
     case partnerStatus
+    /// "Show when I'm here" in the You tab.
+    case presenceSetting
 }
