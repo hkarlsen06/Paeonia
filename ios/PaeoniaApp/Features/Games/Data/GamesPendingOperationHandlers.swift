@@ -104,6 +104,23 @@ nonisolated extension [UUID] {
     }
 }
 
+nonisolated extension PendingSyncOperationSnapshot {
+    /// Whether this person made a move of one of `kinds` before this one that is still in the queue,
+    /// so the moves reach the server in the order they were played.
+    func hasEarlierMove(of kinds: [SyncPendingOperationKind], context: SyncContext) async throws -> Bool {
+        let order = { (snapshot: PendingSyncOperationSnapshot) in
+            (snapshot.operation.localCreatedAt, snapshot.operation.clientSequence)
+        }
+        for kind in kinds {
+            let earlier = try await context.pendingOperationStore
+                .inFlightOperations(ownerUserID: ownerUserID, kind: kind)
+                .contains { $0.operation.id != operation.id && order($0) < order(self) }
+            if earlier { return true }
+        }
+        return false
+    }
+}
+
 /// The server took a move. Reads the server's state before the move leaves the
 /// queue, so the screen keeps showing the move while the live feed catches up
 /// instead of falling back to the state from before it. When the read fails,

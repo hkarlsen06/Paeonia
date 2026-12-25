@@ -88,24 +88,6 @@ private enum ConsensioQueue {
     /// The two kinds that change whose turn it is. Each waits for the ones made before it.
     static let moveKinds: [SyncPendingOperationKind] = [.placeConsensioSpot, .guessConsensioSpot]
 
-    /// A place or guess of this person that was made before `operation`, so the
-    /// moves reach the server in the order they were played.
-    static func hasEarlierMove(
-        before operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> Bool {
-        let order = { (snapshot: PendingSyncOperationSnapshot) in
-            (snapshot.operation.localCreatedAt, snapshot.operation.clientSequence)
-        }
-        for kind in moveKinds {
-            let earlier = try await context.pendingOperationStore
-                .inFlightOperations(ownerUserID: operation.ownerUserID, kind: kind)
-                .contains { $0.operation.id != operation.operation.id && order($0) < order(operation) }
-            if earlier { return true }
-        }
-        return false
-    }
-
     /// A guess of this person for `roundID` that is still in the queue.
     static func hasGuessInFlight(for roundID: UUID, ownerUserID: UUID, context: SyncContext) async throws -> Bool {
         try await context.pendingOperationStore
@@ -176,7 +158,7 @@ struct ConsensioPlacePendingOperationHandler: PendingSyncOperationHandling {
         else {
             return .terminalFailure("Missing place payload")
         }
-        if try await ConsensioQueue.hasEarlierMove(before: operation, context: context) {
+        if try await operation.hasEarlierMove(of: ConsensioQueue.moveKinds, context: context) {
             return .retry(after: nil)
         }
         do {
@@ -225,7 +207,7 @@ struct ConsensioGuessPendingOperationHandler: PendingSyncOperationHandling {
         else {
             return .terminalFailure("Missing guess payload")
         }
-        if try await ConsensioQueue.hasEarlierMove(before: operation, context: context) {
+        if try await operation.hasEarlierMove(of: ConsensioQueue.moveKinds, context: context) {
             return .retry(after: nil)
         }
         do {
