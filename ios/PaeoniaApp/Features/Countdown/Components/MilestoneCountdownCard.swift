@@ -44,9 +44,9 @@ struct MilestoneCountdownCard: View {
     /// changes so the card moves to "Today" without needing a reopen.
     @State private var now = Date()
     @State private var isNewCountdownPresented = false
-    /// Whether the number has counted up from a lower value yet. Starts true after the first
-    /// tile of an app launch, so a tab switch does not replay it.
-    @State private var hasCountedUp = CountUpGate.hasPlayed
+    /// The lower number the count-up starts from, set only for the moment before it rolls.
+    /// Nil shows the real number, so a tile that never plays the count-up still says what is true.
+    @State private var countsUpFrom: Int?
 
     init(
         startedOn: String?,
@@ -138,18 +138,23 @@ struct MilestoneCountdownCard: View {
         .onScrollVisibilityChange(threshold: 0.8) { isVisible in
             isOnScreen = isVisible
             guard isVisible, !isLoading, let milestone else { return }
-            countUpOnce()
             celebrateIfMilestoneDay(milestone)
+        }
+        // The number starts about a third of the way down the tile. Counting up from the moment
+        // its top edge shows means nobody sees the real number drop first.
+        .onScrollVisibilityChange(threshold: 0.35) { isVisible in
+            guard isVisible, !isLoading, let milestone else { return }
+            countUpOnce(to: milestone.daysRemaining)
         }
         .onChange(of: milestone) { _, milestone in
             if isOnScreen, !isLoading, let milestone {
-                countUpOnce()
+                countUpOnce(to: milestone.daysRemaining)
                 celebrateIfMilestoneDay(milestone)
             }
         }
         .onChange(of: isLoading) { _, isLoading in
             if !isLoading, isOnScreen, let milestone {
-                countUpOnce()
+                countUpOnce(to: milestone.daysRemaining)
                 celebrateIfMilestoneDay(milestone)
             }
         }
@@ -163,7 +168,7 @@ struct MilestoneCountdownCard: View {
             face = switch milestone.daysRemaining {
             case 0: .today
             case 1: .tomorrow
-            case let days: .days(shownDays(days))
+            case let days: .days(countsUpFrom ?? days)
             }
             line = milestone.daysRemaining <= 1
                 ? Text(verbatim: title) : Text(.homeMilestoneUntil(milestone.tileTitle(names: names)))
@@ -212,15 +217,20 @@ struct MilestoneCountdownCard: View {
         }
     }
 
-    /// The number on the page. On the first showing after launch it starts lower, then
-    /// counts up to the real value. Reduce Motion shows the real value at once.
-    private func shownDays(_ days: Int) -> Int {
-        hasCountedUp || reduceMotion ? days : days / 2
-    }
-
-    private func countUpOnce() {
+    /// On the first showing after launch the number drops to half and rolls up to `days`.
+    /// Reduce Motion shows the real number at once.
+    private func countUpOnce(to days: Int) {
+        guard !CountUpGate.hasPlayed else { return }
         CountUpGate.hasPlayed = true
-        hasCountedUp = true
+        guard !reduceMotion, days > 1 else { return }
+        var drop = Transaction()
+        drop.disablesAnimations = true
+        withTransaction(drop) { countsUpFrom = days / 2 }
+        Task {
+            // The lower number has to be drawn once, or there is nothing to roll from.
+            try? await Task.sleep(for: .milliseconds(50))
+            countsUpFrom = nil
+        }
     }
 
     /// Plays the heart burst and the shower once when the card is showing "Today". The moment is
