@@ -191,7 +191,7 @@ private struct CallCameraOffNotice: View {
 
     var body: some View {
         CallNoticeRow {
-            CallNoticeMessage(text: text, symbol: symbol, tint: tint)
+            CallNoticeMessage(text: text, symbol: symbol, tint: .paeoniaWarning)
         } actions: {
             if let actionTitle {
                 CallNoticeButton(title: actionTitle, action: performAction)
@@ -234,13 +234,6 @@ private struct CallCameraOffNotice: View {
         case .warmDualCamera: "thermometer.medium"
         case .cameraEffects: "sparkles"
         case .hot: "thermometer.high"
-        }
-    }
-
-    private var tint: Color {
-        switch suggestion {
-        case .lowBattery: .paeoniaWarning
-        case .warmDualCamera, .cameraEffects, .hot: .paeoniaWarning
         }
     }
 }

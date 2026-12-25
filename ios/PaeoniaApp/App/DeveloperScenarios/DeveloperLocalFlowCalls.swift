@@ -181,7 +181,7 @@
     func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }
     func wakeUpHere() { center?.developerWakeUpHere() }
     func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
-    func partnerVoice() -> CallVoiceSample? { stills.partnerVoice() }
+    func readPartnerVoice() -> CallVoiceSample? { stills.readPartnerVoice() }
 
     /// A heart pulses on this phone, as `CallEngine` shows the one it sends. Robin's phone is not real.
     func sendHeart() -> Bool {

@@ -191,10 +191,6 @@ extension CallEngine: CallEngineActions {
         run?.media?.setBackCameraTorch(isOn)
     }
 
-    func partnerVoice() -> CallVoiceSample? {
-        run?.media?.partnerVoice()
-    }
-
     func readPartnerVoice() async -> CallVoiceSample? {
         guard let media = run?.media else { return nil }
         return await media.readPartnerVoice()

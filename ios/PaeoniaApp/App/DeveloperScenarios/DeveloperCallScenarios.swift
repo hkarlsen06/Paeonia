@@ -665,7 +665,7 @@
 
     /// Robin talks without a pause while not muted, in syllables about four times a second, so any screenshot shows
     /// the ring.
-    func partnerVoice() -> CallVoiceSample? {
+    func readPartnerVoice() -> CallVoiceSample? {
       guard center?.session?.isPartnerMuted != true else { return nil }
       let now = Date.now.timeIntervalSinceReferenceDate
       let syllable = 0.2 + 0.8 * abs(sin(2 * .pi * 2 * now))
@@ -728,8 +728,6 @@
     func setPartnerFraming(_: CallCameraFraming?, from _: CallVideoSurface, in _: UUID) {}
   }
 
-  /// The full call screen over a plain background. A ringing call plays the ringback, or the ring
-  /// for Robin's call, so it can be heard on the simulator.
   /// Reads the session in its own body, so it follows the call from the call's window.
   struct DeveloperCallStripsMarker: View {
     let center: CallCenter
@@ -745,6 +743,8 @@
     }
   }
 
+  /// The full call screen over a plain background. A ringing call plays the ringback, or the ring
+  /// for Robin's call, so it can be heard on the simulator.
   struct DeveloperCallScreenHost: View {
     @State private var center: CallCenter
     @State private var sounds = CallSoundPlayer()

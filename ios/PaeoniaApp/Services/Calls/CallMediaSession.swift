@@ -315,11 +315,9 @@ final class CallMediaSession {
         return peerConnection
     }
 
-    /// Read from the current connection each time, because a reconnect swaps it.
-    func partnerVoice() -> CallVoiceSample? { CallVoiceSample.read(peerConnection) }
-
     /// Reads the partner's voice level on a background queue so `connection.transceivers` and
     /// `receiver.sources` never stall `@MainActor` waiting on WebRTC's signaling/worker threads.
+    /// It takes the current connection each time, because a reconnect swaps it.
     func readPartnerVoice() async -> CallVoiceSample? {
         let connection = peerConnection
         return await withCheckedContinuation { continuation in

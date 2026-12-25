@@ -44,9 +44,8 @@ protocol CallEngineActions: AnyObject {
     /// Sends the partner a heart while the call is under way, at most 3 a second, and says whether it
     /// went. Call hearts do not count toward the Us tab's hearts.
     @discardableResult func sendHeart() -> Bool
-    /// How loudly the partner's voice plays right now, or nil while no sound has arrived.
-    func partnerVoice() -> CallVoiceSample?
-    /// Reads the partner's voice level without blocking `@MainActor` on WebRTC's threads.
+    /// How loudly the partner's voice plays right now, or nil while no sound has arrived. Reads it
+    /// without blocking `@MainActor` on WebRTC's threads.
     func readPartnerVoice() async -> CallVoiceSample?
     /// Tells the partner this person opened `together` while the call is under way. Something they
     /// just told the partner about, or that the partner just told them about, says nothing.
@@ -109,12 +108,6 @@ protocol CallEngineActions: AnyObject {
     func setCamerasShown(_ shown: CallCamerasShown)
 }
 
-extension CallEngineActions {
-    func readPartnerVoice() -> CallVoiceSample? {
-        partnerVoice()
-    }
-}
-
 /// The live call for the whole app. The call screen, the bubble and the call buttons read it from
 /// the environment. Only the engine changes `session`, `backCamera` and `partnerTimeZone`.
 @MainActor
@@ -174,13 +167,6 @@ final class CallCenter {
             return false
         }
         return true
-    }
-
-    /// True while a call runs, its ended screen lingers, the ready-to-call screen is up, or the
-    /// call UI is still leaving. Moments that open by themselves wait until this is false, so they
-    /// never play under the call UI.
-    var isShowingCallUI: Bool {
-        session != nil || isOverlayShowingCall
     }
 
     /// Video or a shared screen is watched without touching the phone, so it must not dim. A lit
