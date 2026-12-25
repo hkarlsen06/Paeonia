@@ -24,8 +24,6 @@ export const SPEED_BONUS_TIERS = [
 export const FIRST_TRY_BONUS_POINTS = 1;
 /** Solves slower than this stay out of the average solve time. */
 export const AVERAGE_SOLVE_MAX_MS = 10 * 60_000;
-/** The most rounds one history page returns. */
-export const MAX_HISTORY_PAGE = 50;
 export const MAX_GUESS_LENGTH = 40;
 
 // --- Sealed rounds ----------------------------------------------------------

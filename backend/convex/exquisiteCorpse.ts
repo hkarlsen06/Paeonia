@@ -20,7 +20,6 @@ import {
   hasStrip,
   ideaCatalog,
   isPartIndex,
-  MAX_HISTORY_PAGE,
   patchCorpseGame,
   progressAfter,
   RECENT_FIGURES,
@@ -30,7 +29,7 @@ import {
   type CorpseFigure,
   type CorpseGame,
 } from "./lib/exquisiteCorpse";
-import { dataEpoch, enqueueGamePush, getGameSettings, requireCoupleAccess, requireGameSettings, requirePartnerId } from "./lib/games";
+import { dataEpoch, enqueueGamePush, getGameSettings, historyPage, requireCoupleAccess, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
 import { applyCoupleActivity } from "./lib/streaks";
 import { nowIso } from "./lib/time";
@@ -378,10 +377,7 @@ export const get_exquisite_corpse_history = readerQuery("exquisiteCorpse:get_exq
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    if (!Number.isFinite(args.p_limit) || args.p_limit < 1) fail("23514", "limit must be 1 or more");
-    const before = args.p_before_figure_number ?? Number.MAX_SAFE_INTEGER;
-    if (Number.isNaN(before)) fail("23514", "figure number cursor must be a number");
-    const limit = Math.min(Math.floor(args.p_limit), MAX_HISTORY_PAGE);
+    const { limit, before } = historyPage(args.p_limit, args.p_before_figure_number, "figure number");
 
     const found: CorpseFigure[] = [];
     let more = false;

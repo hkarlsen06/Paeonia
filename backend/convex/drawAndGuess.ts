@@ -21,7 +21,6 @@ import {
   listGuesses,
   MAX_ATTEMPTS,
   MAX_GUESS_LENGTH,
-  MAX_HISTORY_PAGE,
   MAX_WORD_HISTORY_BYTES,
   patchGame,
   patchMove,
@@ -42,7 +41,7 @@ import { fail, uniqueViolation } from "./lib/errors";
 import { favoritesByOrdinalDesc } from "./lib/favoriteRows";
 import { gameDrawingDescription } from "./lib/gameDrawingDescriptions";
 import { DIFFICULTY_POINTS } from "./lib/gameWords";
-import { dataEpoch, enqueueGamePush, getGameSettings, requireGameSettings, requirePartnerId, settingsJson } from "./lib/games";
+import { dataEpoch, enqueueGamePush, getGameSettings, historyPage, requireGameSettings, requirePartnerId, settingsJson } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
 import { gameRoom, onlineUserIds } from "./lib/presence";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -668,10 +667,7 @@ export const get_draw_and_guess_history = readerQuery("drawAndGuess:get_draw_and
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    if (!Number.isFinite(args.p_limit) || args.p_limit < 1) fail("23514", "limit must be 1 or more");
-    const before = args.p_before_round_number ?? Number.MAX_SAFE_INTEGER;
-    if (Number.isNaN(before)) fail("23514", "round number cursor must be a number");
-    const limit = Math.min(Math.floor(args.p_limit), MAX_HISTORY_PAGE);
+    const { limit, before } = historyPage(args.p_limit, args.p_before_round_number, "round number");
 
     const found: GameMove[] = [];
     let more = false;

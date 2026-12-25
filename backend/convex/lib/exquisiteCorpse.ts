@@ -26,8 +26,6 @@ export const PART_NAMES = ["head", "body", "legs", "feet"] as const satisfies re
 const FEET_INDEX = 3;
 /** The finished figures `get_exquisite_corpse` returns. */
 export const RECENT_FIGURES = 10;
-/** The most figures one history page returns. */
-export const MAX_HISTORY_PAGE = 50;
 
 // --- Rules (no database) ----------------------------------------------------
 

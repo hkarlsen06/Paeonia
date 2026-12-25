@@ -27,7 +27,7 @@ import { refuseEncryption, requireSealed } from "./lib/encryption";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail, uniqueViolation } from "./lib/errors";
-import { dataEpoch, enqueueGamePush, requireGameSettings, requirePartnerId } from "./lib/games";
+import { dataEpoch, enqueueGamePush, historyPage, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
 import { ROUNDS_COUNTED_PER_WRITE } from "./lib/roundTotals";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -35,9 +35,6 @@ import { addMs, nowIso } from "./lib/time";
 
 // Consensio. The rules and decisions are in docs/games/consensio.md. The tables, the scoring, the
 // topics, and the hooks the shared games code calls are in lib/consensio.ts.
-
-/** The most rounds one history page returns. */
-const MAX_HISTORY_PAGE = 50;
 
 // --- Lookups ----------------------------------------------------------------
 
@@ -149,10 +146,7 @@ export async function readConsensioHistory(
 ) {
   const userId = await requireUserId(ctx);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-  if (!Number.isFinite(args.p_limit) || args.p_limit < 1) fail("23514", "limit must be 1 or more");
-  const before = args.p_before_round_number ?? Number.MAX_SAFE_INTEGER;
-  if (Number.isNaN(before)) fail("23514", "round number cursor must be a number");
-  const limit = Math.min(Math.floor(args.p_limit), MAX_HISTORY_PAGE);
+  const { limit, before } = historyPage(args.p_limit, args.p_before_round_number, "round number");
 
   const game = await getCoupleGame(ctx, coupleId);
   if (!game) {

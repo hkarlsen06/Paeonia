@@ -83,6 +83,23 @@ export async function requirePartnerId(ctx: ReaderCtx, coupleId: string, userId:
   return partner.user_id;
 }
 
+// --- History pages ----------------------------------------------------------
+
+/** The most finished games or rounds one history page returns. */
+const MAX_HISTORY_PAGE = 50;
+
+/** The checked page size and cursor of a history read. Without a cursor the page starts at the newest. */
+export function historyPage(
+  limit: number,
+  cursor: number | null | undefined,
+  cursorName: "game number" | "round number" | "figure number",
+): { limit: number; before: number } {
+  if (!Number.isFinite(limit) || limit < 1) fail("23514", "limit must be 1 or more");
+  const before = cursor ?? Number.MAX_SAFE_INTEGER;
+  if (Number.isNaN(before)) fail("23514", `${cursorName} cursor must be a number`);
+  return { limit: Math.min(Math.floor(limit), MAX_HISTORY_PAGE), before };
+}
+
 // --- Invites ----------------------------------------------------------------
 
 /**

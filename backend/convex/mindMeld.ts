@@ -11,7 +11,7 @@ import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
-import { dataEpoch, enqueueGamePush, requirePartnerId } from "./lib/games";
+import { dataEpoch, enqueueGamePush, historyPage, requirePartnerId } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
 import { refuseEncryption, requireSealed } from "./lib/encryption";
 import {
@@ -37,9 +37,6 @@ import { nowIso } from "./lib/time";
 type Game = Doc<"mind_meld_games">;
 type Round = Doc<"mind_meld_rounds">;
 type Word = Doc<"mind_meld_words">;
-
-/** The most games one history page returns. */
-const MAX_HISTORY_PAGE = 50;
 
 // --- Lookups ----------------------------------------------------------------
 
@@ -234,10 +231,7 @@ export async function readMindMeldHistory(
 ) {
   const userId = await requireUserId(ctx);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-  if (!Number.isFinite(args.p_limit) || args.p_limit < 1) fail("23514", "limit must be 1 or more");
-  const before = args.p_before_game_number ?? Number.MAX_SAFE_INTEGER;
-  if (Number.isNaN(before)) fail("23514", "game number cursor must be a number");
-  const limit = Math.min(Math.floor(args.p_limit), MAX_HISTORY_PAGE);
+  const { limit, before } = historyPage(args.p_limit, args.p_before_game_number, "game number");
 
   const newest = await newestGame(ctx, coupleId);
   const finished = await ctx.db

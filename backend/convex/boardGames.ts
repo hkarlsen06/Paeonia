@@ -27,7 +27,7 @@ import {
   requireSealedMark,
   requireSealedStake,
 } from "./lib/boardGameProtection";
-import { dataEpoch, requireGameSettings, requirePartnerId } from "./lib/games";
+import { dataEpoch, historyPage, requireGameSettings, requirePartnerId } from "./lib/games";
 import { newUuid, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
 import { LUDO_COLORS, type LudoColor } from "./lib/ludo";
@@ -124,9 +124,6 @@ export const get_board_game_marks = readerQuery("boardGames:get_board_game_marks
   },
 });
 
-/** The most finished games one history page returns. */
-const MAX_HISTORY_PAGE = 50;
-
 /**
  * The couple's finished games of one kind, newest first. `p_before_game_number` is the cursor, and
  * `next_before_game_number` is null on the last page. The limit is capped at 50.
@@ -145,10 +142,7 @@ export async function readBoardGameHistory(
 ) {
   const userId = await requireUserId(ctx);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-  if (!Number.isFinite(args.p_limit) || args.p_limit < 1) fail("23514", "limit must be 1 or more");
-  const before = args.p_before_game_number ?? Number.MAX_SAFE_INTEGER;
-  if (Number.isNaN(before)) fail("23514", "game number cursor must be a number");
-  const limit = Math.min(Math.floor(args.p_limit), MAX_HISTORY_PAGE);
+  const { limit, before } = historyPage(args.p_limit, args.p_before_game_number, "game number");
 
   const rows = await ctx.db
     .query("board_game_history")
