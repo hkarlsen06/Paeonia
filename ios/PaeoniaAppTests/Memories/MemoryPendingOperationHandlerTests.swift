@@ -520,11 +520,9 @@ extension MemoryPendingOperationHandlerTests {
 }
 
 /// A gateway that fails each kind of write with the given errors, in order, and then
-/// succeeds. `loadMemories` returns `rows` once, as the server's only page, or with
-/// `shortPages` set, `rows` in order a few at a time, as pages that ended early after many photos.
+/// succeeds. `loadMemory` finds the memory in `rows`.
 actor ScriptedMemoryGateway: MemoryGateway {
     private let rows: [MemoryRemoteRow]
-    var shortPages: Int?
     private var createFailures: [PaeoniaConvexError]
     private var updateFailures: [PaeoniaConvexError]
     private var hideFailures: [PaeoniaConvexError]
@@ -555,9 +553,8 @@ actor ScriptedMemoryGateway: MemoryGateway {
         self.placeFailures = placeFailures
     }
 
-    func loadMemories(updatedAfter _: Date?, cursorMemoryID: UUID?, limit _: Int) throws -> [MemoryRemoteRow] {
-        let start = cursorMemoryID.flatMap { id in rows.firstIndex { $0.memoryID == id } }.map { $0 + 1 } ?? 0
-        return Array(rows[start...].prefix(shortPages ?? rows.count))
+    func loadMemory(id: UUID) -> MemoryRemoteRow? {
+        rows.first { $0.memoryID == id }
     }
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) throws -> UUID {

@@ -24,49 +24,6 @@ struct MemoryDataLayerTests {
         #expect(replaced.syncStatus == .clean)
     }
 
-    @Test func repositoryOperationRefreshOnlyOverwritesTheConfirmedLocalOperation() async throws {
-        let fixture = try remoteFixture()
-        let firstOperationID = try fixedUUID("33333333-3333-3333-3333-333333333333")
-        let secondOperationID = try fixedUUID("44444444-4444-4444-4444-444444444444")
-
-        try await saveRemote(fixture, title: "Original", revision: 1, mergePolicy: .overwriteLocalChanges)
-
-        let cached = try #require(await fixture.load())
-        try await fixture.repository.saveLocal(
-            record(
-                from: cached,
-                title: "Second local edit",
-                syncStatus: .dirty,
-                pendingOperationID: secondOperationID
-            )
-        )
-
-        try await saveRemote(
-            fixture,
-            title: "First operation on server",
-            revision: 2,
-            mergePolicy: .overwriteIfPendingOperationMatches(firstOperationID)
-        )
-
-        let preserved = try #require(await fixture.load())
-        #expect(preserved.snapshot.title == "Second local edit")
-        #expect(preserved.syncStatus == .dirty)
-        #expect(preserved.pendingOperationID == secondOperationID)
-
-        try await saveRemote(
-            fixture,
-            title: "Second operation on server",
-            revision: 3,
-            mergePolicy: .overwriteIfPendingOperationMatches(secondOperationID)
-        )
-
-        let replaced = try #require(await fixture.load())
-        #expect(replaced.snapshot.title == "Second operation on server")
-        #expect(replaced.snapshot.revision == 3)
-        #expect(replaced.syncStatus == .clean)
-        #expect(replaced.pendingOperationID == nil)
-    }
-
     @Test func dataServiceCreateMemorySavesLocalRecordAndQueuesOperation() async throws {
         let ownerUserID = try fixedUUID("11111111-1111-1111-1111-111111111111")
         let coupleID = try fixedUUID("22222222-2222-2222-2222-222222222222")

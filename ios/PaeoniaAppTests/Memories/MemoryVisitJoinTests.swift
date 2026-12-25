@@ -146,7 +146,7 @@ struct MemoryVisitJoinTests {
     @Test func aCallPhotoNoteJoinsAfterTheirUnsentChangeToTheEarlierCallsNote() async throws {
         let phone = try await phoneWithWaitingCallPhoto(ownNoteOnJoined: "Morning walk")
         try await phone.store.saveRemote(
-            phone.server.loadMemories(updatedAfter: nil, cursorMemoryID: nil, limit: 1),
+            [#require(await phone.server.loadMemory(id: joinedID))],
             ownerUserID: me, mergePolicy: .preserveLocalChanges
         )
         _ = try await phone.service.upsertMemoryNote(

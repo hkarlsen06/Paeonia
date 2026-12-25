@@ -61,97 +61,23 @@ enum MemoryPendingOperationRefresh {
         return .succeeded
     }
 
-    /// Refreshes the written memory in one targeted query (`memories:get_memory`) when supported,
-    /// falling back to the full paged scan only for older backends or test doubles.
+    /// Reads the written memory again and saves the server's copy.
     nonisolated static func refresh(
         gateway: any MemoryGateway,
         memoryStore: any MemoryRecordPersisting,
         ownerUserID: UUID,
         confirmed operation: PendingSyncOperationSnapshot,
-        pendingStore: any PendingSyncOperationPersisting,
-        pageSize: Int = 100
-    ) async throws {
-        let confirmedOperationID = operation.operation.id
-        let writtenMemoryID = operation.requestData.flatMap(memoryID(in:))
-        if let writtenMemoryID,
-           try await refreshSingleMemory(
-            writtenMemoryID,
-            gateway: gateway,
-            memoryStore: memoryStore,
-            ownerUserID: ownerUserID,
-            confirmed: operation,
-            pendingStore: pendingStore
-           ) {
-            return
-        }
-
-        var cursor = SyncCursor()
-
-        while true {
-            let rows = try await gateway.loadMemories(
-                updatedAfter: cursor.updatedAt,
-                cursorMemoryID: cursor.tieID,
-                limit: pageSize
-            )
-
-            guard !rows.isEmpty else { return }
-
-            // Other memories keep any change of theirs that hasn't been sent.
-            let written = rows.filter { $0.memoryID == writtenMemoryID }
-            try await memoryStore.saveRemote(
-                rows.filter { $0.memoryID != writtenMemoryID },
-                ownerUserID: ownerUserID,
-                mergePolicy: .overwriteIfPendingOperationMatches(confirmedOperationID)
-            )
-            if let writtenMemoryID, !written.isEmpty {
-                // Read right before saving, so a write queued meanwhile counts too.
-                let isStillWriting = try await hasOtherWrites(to: writtenMemoryID, than: operation, in: pendingStore)
-                try await memoryStore.saveRemote(
-                    written,
-                    ownerUserID: ownerUserID,
-                    mergePolicy: isStillWriting ? .preserveLocalChanges : .overwriteLocalChanges
-                )
-            }
-
-            // A page can end early after many photos, so only an empty page is the end.
-            guard let next = nextCursor(after: rows, from: cursor) else {
-                return
-            }
-            cursor = next
-        }
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    private nonisolated static func refreshSingleMemory(
-        _ memoryID: UUID,
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting,
-        ownerUserID: UUID,
-        confirmed operation: PendingSyncOperationSnapshot,
         pendingStore: any PendingSyncOperationPersisting
-    ) async throws -> Bool {
-        switch try await gateway.loadMemory(id: memoryID) {
-        case let .row(row):
-            let isStillWriting = try await hasOtherWrites(to: memoryID, than: operation, in: pendingStore)
-            try await memoryStore.saveRemote(
-                [row],
-                ownerUserID: ownerUserID,
-                mergePolicy: isStillWriting ? .preserveLocalChanges : .overwriteLocalChanges
-            )
-            return true
-        case .notFound:
-            return true
-        case .unsupported:
-            return false
-        }
-    }
-
-    /// The cursor after the last row of a page, or nil when the page was empty or did not move
-    /// the cursor, so a reader that pages until an empty page always stops.
-    private nonisolated static func nextCursor(after rows: [MemoryRemoteRow], from cursor: SyncCursor) -> SyncCursor? {
-        guard let last = rows.last else { return nil }
-        let next = SyncCursor(updatedAt: last.syncUpdatedAt, tieID: last.memoryID)
-        return next == cursor ? nil : next
+    ) async throws {
+        guard let memoryID = operation.requestData.flatMap(memoryID(in:)),
+              let row = try await gateway.loadMemory(id: memoryID) else { return }
+        // Read right before saving, so a write queued meanwhile counts too.
+        let isStillWriting = try await hasOtherWrites(to: memoryID, than: operation, in: pendingStore)
+        try await memoryStore.saveRemote(
+            [row],
+            ownerUserID: ownerUserID,
+            mergePolicy: isStillWriting ? .preserveLocalChanges : .overwriteLocalChanges
+        )
     }
 
     /// Every kind of queued memory write. Each payload names its memory as `memoryID`.
@@ -255,34 +181,8 @@ enum MemoryPendingOperationRefresh {
 
     /// The server's current row for one memory, or nil if the server doesn't have it
     /// (for example, its create hasn't been sent yet).
-    nonisolated static func serverRow(
-        memoryID: UUID,
-        gateway: any MemoryGateway,
-        pageSize: Int = 100
-    ) async throws -> MemoryRemoteRow? {
-        switch try await gateway.loadMemory(id: memoryID) {
-        case let .row(row):
-            return try readable(row)
-        case .notFound:
-            return nil
-        case .unsupported:
-            break
-        }
-        var cursor = SyncCursor()
-        while true {
-            let rows = try await gateway.loadMemories(
-                updatedAfter: cursor.updatedAt,
-                cursorMemoryID: cursor.tieID,
-                limit: pageSize
-            )
-            if let match = rows.last(where: { $0.memoryID == memoryID }) {
-                return try readable(match)
-            }
-            guard let next = nextCursor(after: rows, from: cursor) else {
-                return nil
-            }
-            cursor = next
-        }
+    nonisolated static func serverRow(memoryID: UUID, gateway: any MemoryGateway) async throws -> MemoryRemoteRow? {
+        try await gateway.loadMemory(id: memoryID).map(readable)
     }
 
     // swiftlint:disable function_parameter_count

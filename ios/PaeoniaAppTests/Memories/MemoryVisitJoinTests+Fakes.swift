@@ -176,12 +176,12 @@ actor VisitJoinServer: MemoryGateway {
         return payload.memoryMediaID
     }
 
-    func loadMemories(updatedAfter: Date?, cursorMemoryID: UUID?, limit: Int) async throws -> [MemoryRemoteRow] {
+    func loadMemory(id: UUID) async throws -> MemoryRemoteRow? {
         if let hook = onNextLoad {
             onNextLoad = nil
             try await hook()
         }
-        return updatedAfter == nil ? [row] : []
+        return id == joinedID ? row : nil
     }
 
     private func requireJoined(_ memoryID: UUID) throws {

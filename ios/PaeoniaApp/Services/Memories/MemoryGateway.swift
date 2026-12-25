@@ -1,20 +1,8 @@
 import Foundation
 
-/// Result of fetching a single memory by id. `.unsupported` lets test doubles or older
-/// backends fall back cleanly to the paged `loadMemories` scan.
-nonisolated enum MemorySingleLookup: Sendable {
-    case row(MemoryRemoteRow)
-    case notFound
-    case unsupported
-}
-
 protocol MemoryGateway: Actor {
-    func loadMemories(
-        updatedAfter: Date?,
-        cursorMemoryID: UUID?,
-        limit: Int
-    ) async throws -> [MemoryRemoteRow]
-    func loadMemory(id: UUID) async throws -> MemorySingleLookup
+    /// Nil when the server doesn't have the memory.
+    func loadMemory(id: UUID) async throws -> MemoryRemoteRow?
     func createMemory(
         _ payload: CreateMemoryOperationPayload,
         operation: SyncClientOperation
@@ -49,12 +37,6 @@ protocol MemoryGateway: Actor {
     ) async throws -> UUID
 }
 
-extension MemoryGateway {
-    func loadMemory(id _: UUID) -> MemorySingleLookup {
-        .unsupported
-    }
-}
-
 actor LiveMemoryGateway: MemoryGateway {
     private let client: PaeoniaConvexClient
     private let isSignedIn: PaeoniaSignedInCheck
@@ -64,34 +46,13 @@ actor LiveMemoryGateway: MemoryGateway {
         self.isSignedIn = isSignedIn
     }
 
-    func loadMemories(
-        updatedAfter: Date?,
-        cursorMemoryID: UUID?,
-        limit: Int
-    ) async throws -> [MemoryRemoteRow] {
-        try await client.query(
-            "memories:get_memories",
-            args: GetMemoriesRequest(
-                updatedAfter: updatedAfter,
-                cursorMemoryID: cursorMemoryID,
-                limit: limit
-            )
+    func loadMemory(id: UUID) async throws -> MemoryRemoteRow? {
+        let row: MemoryRemoteRow? = try await client.query(
+            "memories:get_memory",
+            args: ["p_memory_id": id.uuidString.lowercased()]
         )
-    }
-
-    func loadMemory(id: UUID) async throws -> MemorySingleLookup {
-        do {
-            let row: MemoryRemoteRow? = try await client.query(
-                "memories:get_memory",
-                args: ["p_memory_id": id.uuidString.lowercased()]
-            )
-            guard let row else { return .notFound }
-            guard row.memoryID == id else { throw ContentProtectionError.wrongContext }
-            return .row(row)
-        } catch let PaeoniaConvexError.server(code: nil, message)
-            where message.localizedCaseInsensitiveContains("could not find public function") {
-            return .unsupported
-        }
+        guard row == nil || row?.memoryID == id else { throw ContentProtectionError.wrongContext }
+        return row
     }
 
     func createMemory(

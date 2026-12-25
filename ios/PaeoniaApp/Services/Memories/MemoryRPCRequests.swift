@@ -1,17 +1,5 @@
 import Foundation
 
-nonisolated struct GetMemoriesRequest: Encodable {
-    let updatedAfter: Date?
-    let cursorMemoryID: UUID?
-    let limit: Int
-
-    enum CodingKeys: String, CodingKey {
-        case updatedAfter = "p_updated_after"
-        case cursorMemoryID = "p_cursor_memory_id"
-        case limit = "p_limit"
-    }
-}
-
 nonisolated struct CreateMemoryRequest: Encodable {
     let memoryID: UUID
     let title: String
