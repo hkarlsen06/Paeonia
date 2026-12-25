@@ -182,7 +182,7 @@ struct MediaAlternativeEditingTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let purge = LocalPrivacyPurgeService(
             recordStore: SwiftDataLocalPrivacyRecordStore(container: fixture.localStore.container),
-            privateContentPurger: MetadataTestPrivateContentPurger(),
+            privateContentPurger: NoPrivateContent(),
             entityIndex: FakeSpotlightIndex(),
             retryStore: UserDefaultsLocalPrivacyPurgeRetryStore(defaults: defaults), automaticallyRetry: false
         )
@@ -256,9 +256,3 @@ private actor HoldingMediaAlternativeGateway {
     func release() { completion?.resume(); completion = nil }
 }
 extension HoldingMediaAlternativeGateway: MediaAlternativeGateway {}
-
-private struct MetadataTestPrivateContentPurger: LocalPrivateContentPurging {
-    // swiftlint:disable:next async_without_await
-    func purge(ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) async {}
-    func removePrivateFiles(_: LocalPrivateFileGroup, ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) {}
-}

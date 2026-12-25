@@ -86,7 +86,7 @@ private struct PurgeFixture {
         retryStore = UserDefaultsLocalPrivacyPurgeRetryStore(defaults: defaults)
         purger = LocalPrivacyPurgeService(
             recordStore: SwiftDataLocalPrivacyRecordStore(container: try PaeoniaLocalStore(inMemory: true).container),
-            privateContentPurger: NoPrivateFiles(),
+            privateContentPurger: NoPrivateContent(),
             entityIndex: spotlight,
             retryStore: retryStore,
             spotlightDeadline: spotlightDeadline,
@@ -97,9 +97,4 @@ private struct PurgeFixture {
     func removeDefaults() {
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
     }
-}
-
-private struct NoPrivateFiles: LocalPrivateContentPurging {
-    func purge(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) {}
-    func removePrivateFiles(_: LocalPrivateFileGroup, ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) {}
 }

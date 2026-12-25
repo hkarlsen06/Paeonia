@@ -20,20 +20,11 @@ private final class DailyGatewayStubProtocol: URLProtocol, @unchecked Sendable {
     // swiftlint:enable static_over_final_class
 
     override func startLoading() {
-        guard let url = request.url, let stream = request.httpBodyStream else {
+        guard let url = request.url else {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-        stream.open()
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4_096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            if count <= 0 { break }
-            data.append(buffer, count: count)
-        }
-        stream.close()
-        Self.recorded.mutate { $0.append((url.path(), data)) }
+        Self.recorded.mutate { $0.append((url.path(), request.bodyData)) }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
         if let response {
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

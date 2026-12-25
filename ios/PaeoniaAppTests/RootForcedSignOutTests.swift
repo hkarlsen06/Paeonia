@@ -167,7 +167,7 @@ private actor OfflineMessageHandler: PendingSyncOperationHandling {
     }
 }
 
-private struct NoPrivateContent: LocalPrivateContentPurging {
+struct NoPrivateContent: LocalPrivateContentPurging {
     func purge(ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) {}
     func removePrivateFiles(_: LocalPrivateFileGroup, ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) {}
 }

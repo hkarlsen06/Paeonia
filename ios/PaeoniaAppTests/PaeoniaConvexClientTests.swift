@@ -325,7 +325,7 @@ extension PaeoniaConvexClientTests {
     }
 }
 
-private extension URLRequest {
+extension URLRequest {
     /// URLSession moves `httpBody` into a stream before it reaches a URLProtocol.
     var bodyData: Data {
         if let httpBody {
