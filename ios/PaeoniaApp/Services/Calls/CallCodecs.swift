@@ -235,10 +235,7 @@ nonisolated struct CallLensLimits: Equatable, Sendable {
     }
 
     subscript(_ lens: CallCameraLens) -> CallVideoLimits {
-        get { lens == .front ? front : back }
-        set {
-            if lens == .front { front = newValue } else { back = newValue }
-        }
+        lens == .front ? front : back
     }
 
     func capped(by cap: CallVideoLimits) -> Self {

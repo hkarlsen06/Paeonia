@@ -41,7 +41,7 @@ nonisolated enum CallEvent: Equatable, Sendable {
     case timerFired(CallTimer)
 }
 
-nonisolated enum CallTimer: Hashable, Sendable, CaseIterable {
+nonisolated enum CallTimer: Hashable, Sendable {
     /// The ring ran out. A fallback for when `get_live_call` cannot say so.
     case ring
     /// The phones did not reach each other after the answer.

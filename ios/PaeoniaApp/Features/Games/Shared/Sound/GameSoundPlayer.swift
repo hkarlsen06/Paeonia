@@ -135,16 +135,17 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     private func buffers(for sound: GameSound) -> [AVAudioPCMBuffer] {
         if let cached = variants[sound] { return cached }
         var loaded: [AVAudioPCMBuffer] = []
-        while let buffer = Self.load("GameSound\(sound.rawValue)\(loaded.count + 1)") {
+        while let url = Bundle.main.url(
+            forResource: "GameSound\(sound.rawValue)\(loaded.count + 1)", withExtension: "caf"
+        ), let buffer = Self.load(url) {
             loaded.append(buffer)
         }
         variants[sound] = loaded
         return loaded
     }
 
-    private static func load(_ name: String) -> AVAudioPCMBuffer? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "caf"),
-              let file = try? AVAudioFile(forReading: url),
+    static func load(_ url: URL) -> AVAudioPCMBuffer? {
+        guard let file = try? AVAudioFile(forReading: url),
               let buffer = AVAudioPCMBuffer(
                   pcmFormat: file.processingFormat,
                   frameCapacity: AVAudioFrameCount(file.length)

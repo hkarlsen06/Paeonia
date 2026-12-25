@@ -54,17 +54,13 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
     /// as loud at the ear as the speaker did.
     private static let earpieceGain: Float = 0.1
 
-    override init() {
-        super.init()
-    }
-
     private func ensureLoadedLocked() {
         guard !hasLoadedAudio else { return }
         hasLoadedAudio = true
         var loadedBuffers: [CallSound: AVAudioPCMBuffer] = [:]
         for sound in CallSound.allCases where sound != .ring {
             guard let url = sound.url else { continue }
-            loadedBuffers[sound] = Self.buffer(from: url)
+            loadedBuffers[sound] = GameSoundPlayer.load(url)
         }
         let loadedPlayers = Self.makePlayers()
         buffers = loadedBuffers
@@ -117,18 +113,6 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
         }
     }
 
-    private static func buffer(from url: URL) -> AVAudioPCMBuffer? {
-        guard let file = try? AVAudioFile(forReading: url),
-              let buffer = AVAudioPCMBuffer(
-                  pcmFormat: file.processingFormat,
-                  frameCapacity: AVAudioFrameCount(file.length)
-              ),
-              (try? file.read(into: buffer)) != nil
-        else { return nil }
-        return buffer
-    }
-
-    /// Returns how long the sound lasts.
     @discardableResult
     func play(_ sound: CallSound) -> Duration {
         let duration = lock.withLock { () -> Duration in

@@ -3,7 +3,6 @@
 #if canImport(ScreenCaptureKit)
 import CoreMedia
 import ImageIO
-import os
 import ScreenCaptureKit
 import Synchronization
 
@@ -317,9 +316,6 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         }
         let picture = LKRTCCVPixelBuffer(pixelBuffer: pixelBuffer)
         let marked = attachments[.videoOrientation] as? UInt32
-        #if DEBUG
-        noteFrameInfo(attachments, pixelBuffer)
-        #endif
         if let orientation = marked.flatMap(CGImagePropertyOrientation.init), orientation != .up {
             return Picture(buffer: picture, rotation: rotation(for: orientation), sideways: CallShareSideways())
         }
@@ -335,34 +331,6 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         let (hold, isFaces) = CallHoldSensor.screenHold
         return CallShareSideways(turn: hold.turn, isFaces: isFaces)
     }
-
-    /// Logs, under `CallStats` at a level a phone keeps, each change in what ScreenCaptureKit attaches
-    /// to a frame besides its time and status, with the buffer's size and the way gravity holds the
-    /// phone. It is to learn whether anything tells a landscape app on screen from a person lying on
-    /// their side with a portrait one (2026-12-01).
-    private static func noteFrameInfo(_ attachments: [SCStreamFrameInfo: Any], _ pixelBuffer: CVPixelBuffer) {
-        // The iOS SDK marks `.dirtyRects` unavailable, though frames still carry it.
-        let skipped: Set<String> = [
-            SCStreamFrameInfo.displayTime.rawValue, SCStreamFrameInfo.status.rawValue, "SCStreamUpdateFrameDirtyRects",
-        ]
-        let info = attachments
-            .filter { !skipped.contains($0.key.rawValue) }
-            .map { "\($0.key.rawValue)=\(String(describing: $0.value).replacingOccurrences(of: "\n", with: " "))" }
-            .sorted()
-            .joined(separator: ", ")
-        let line = "\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)), "
-            + "gravity \(CallHoldSensor.screenHold.hold), \(info.isEmpty ? "nothing else attached" : info)"
-        let changed = lastFrameInfo.withLock { last in
-            guard last != line else { return false }
-            last = line
-            return true
-        }
-        guard changed else { return }
-        log.notice("screen orientation probe: \(line, privacy: .public)")
-    }
-
-    private static let lastFrameInfo = Mutex("")
-    private static let log = Logger(subsystem: "no.paeonia.app", category: "CallStats")
 
     /// The turns LiveKit applies to ReplayKit's frames, which carry the same orientation values.
     private static func rotation(for orientation: CGImagePropertyOrientation) -> LKRTCVideoRotation {

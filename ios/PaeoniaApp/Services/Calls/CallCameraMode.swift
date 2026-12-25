@@ -210,7 +210,7 @@ nonisolated enum CallCameraPolicy {
             && !conditions.isSleepModeOn && !conditions.isLowPowerMode && conditions.heat != .hot
         let capturesSmall = conditions.isSleepModeOn || (!holdsBoth && shown(conditions) == .small)
         var cameraLimits = limits(of: mode, conditions)
-        if conditions.partnerThermalCap, !capturesSmall, !conditions.isSleepModeOn {
+        if conditions.partnerThermalCap, !capturesSmall {
             cameraLimits = cameraLimits.capped(by: .partnerThermalCap)
         }
         if let uploadLimit = conditions.uploadLimit {

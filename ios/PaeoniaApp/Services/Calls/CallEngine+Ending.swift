@@ -21,7 +21,6 @@ extension CallEngine {
         }
     }
 
-    /// Clears an ended call's screen now, as when the person swipes the no-answer screen down.
     func dismissEnded() {
         guard isIdle, center?.session?.isEnded == true else { return }
         clearTask?.cancel()
@@ -39,8 +38,6 @@ extension CallEngine {
         Task { try? await backend.endCall(callID: call.callID, deviceID: deviceID) }
     }
 
-    /// Keeps an ended call's screen until `dismissEnded()`, while the person records or sends
-    /// from it.
     func holdEnded() {
         guard isIdle, center?.session?.isEnded == true else { return }
         clearTask?.cancel()
@@ -103,8 +100,7 @@ extension CallEngine {
     }
 
     /// Waits for the system to deactivate the ended call's audio before the session goes back to
-    /// the app, and for `endedLinger` at most, which is when it went back before the run and the
-    /// ended screen were split.
+    /// the app, and for `endedLinger` at most.
     private func restoreAppAudioOnceReleased() {
         audioRestore?.cancel()
         audioRestore = Task { [weak self] in

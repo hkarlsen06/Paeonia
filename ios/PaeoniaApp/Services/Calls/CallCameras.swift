@@ -668,7 +668,6 @@ private nonisolated extension AVCaptureDevice {
     }
 
     /// Turns the flashlight on or off. Returns whether it is as asked.
-    @discardableResult
     func setTorch(_ isOn: Bool) -> Bool {
         guard hasTorch else { return false }
         guard (torchMode == .on) != isOn else { return true }

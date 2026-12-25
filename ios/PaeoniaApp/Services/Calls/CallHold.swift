@@ -6,7 +6,7 @@ import UIKit
 
 /// Which way up the person holds the phone, so the partner sees this phone's camera upright and can turn
 /// its shared screen. Left is the top of the phone to the left, as in `UIDeviceOrientation`.
-nonisolated enum CallHold: UInt8, Sendable {
+nonisolated enum CallHold: UInt8, CaseIterable, Sendable {
     case portrait
     case left
     case right
@@ -62,8 +62,6 @@ nonisolated enum CallHold: UInt8, Sendable {
         guard let degrees = degrees(gravityX: x, y: y) else { return nil }
         return allCases.first { distance(degrees, to: $0) <= limit }
     }
-
-    private static let allCases: [Self] = [.portrait, .left, .right, .upsideDown]
 
     /// Nil while the phone lies within 30 degrees of flat.
     private static func degrees(gravityX x: Double, y: Double) -> Double? {

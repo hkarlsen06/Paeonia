@@ -25,8 +25,8 @@ final class CallStatsLog {
     /// usual interval, so a one-way call does not read the stats ten times a second throughout.
     private static let firstSoundWait: Duration = .seconds(15)
 
-    private let sampleInterval: Duration
-    private let lineInterval: Duration
+    private static let sampleInterval: Duration = .seconds(2)
+    private static let lineInterval: Duration = .seconds(10)
     private let write: (String) -> Void
     private var task: Task<Void, Never>?
     private let encoderTrouble = CallEncoderTrouble()
@@ -34,13 +34,7 @@ final class CallStatsLog {
     /// Kept across reconnects, so each moment is reported once for the call.
     private var firstSound = CallFirstSound()
 
-    init(
-        sampleInterval: Duration = .seconds(2),
-        lineInterval: Duration = .seconds(10),
-        write: @escaping (String) -> Void = { logger.notice("\($0, privacy: .public)") }
-    ) {
-        self.sampleInterval = sampleInterval
-        self.lineInterval = lineInterval
+    init(write: @escaping (String) -> Void = { logger.notice("\($0, privacy: .public)") }) {
         self.write = write
     }
 
@@ -53,13 +47,13 @@ final class CallStatsLog {
         onSample: @escaping (CallStatsSample) -> Void = { _ in }
     ) {
         guard task == nil else { return }
-        let lineSeconds = lineInterval / .seconds(1)
-        let sampleSeconds = sampleInterval / .seconds(1)
+        let lineSeconds = Self.lineInterval / .seconds(1)
+        let sampleSeconds = Self.sampleInterval / .seconds(1)
         let listensFastUntil = ContinuousClock.now + Self.firstSoundWait
         // The H.265 encoder logs its resets and dropped frames as info.
         webRTCLog.severity = .info
         webRTCLog.start(encoderTrouble.countHandler)
-        task = Task { [weak self, sampleInterval, write, encoderTrouble] in
+        task = Task { [weak self, write, encoderTrouble] in
             func read() async -> CallStatsSample {
                 var sample = await CallStatsSample.read(peerConnection)
                 sample.screenCaptured = screenCaptured()
@@ -73,7 +67,7 @@ final class CallStatsLog {
             onSample(lastLine)
             while true {
                 let listensFast = self?.firstSound.hasPlayed == false && ContinuousClock.now < listensFastUntil
-                try? await Task.sleep(for: listensFast ? Self.firstSoundInterval : sampleInterval)
+                try? await Task.sleep(for: listensFast ? Self.firstSoundInterval : Self.sampleInterval)
                 guard !Task.isCancelled else { return }
                 let current = await read()
                 await self?.listen(to: current, at: .now, report: onFirstSound)
@@ -265,10 +259,6 @@ nonisolated struct CallStatsSample: Sendable {
     var networkType: String?
     /// The microphone modes when the sample was read.
     var microphone: CallMicrophoneModes?
-
-    var bytesReceived: Int {
-        audioReceived.bytesReceived + videoReceived.bytesReceived
-    }
 
     var packetsLost: Int {
         audioReceived.packetsLost + videoReceived.packetsLost
