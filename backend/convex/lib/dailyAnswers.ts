@@ -5,9 +5,9 @@ import { getOrCreateCoupleDayAt } from "./coupleDays";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { fail, uniqueViolation } from "./errors";
-import { newUuid, uuidArg } from "./ids";
+import { uuidArg } from "./ids";
 import { deleteFavoritesOfTarget } from "./favoriteRows";
-import { jsonbByteLength, jsonbText } from "./json";
+import { jsonbByteLength } from "./json";
 import { enqueueDailyPartnerPush } from "./dailyPartnerPush";
 import { verifyAnswerProtection, type ProtectedAnswer } from "./dailyAnswerProtection";
 import { refuseEncryption, requireSealed } from "./encryption";
@@ -224,14 +224,6 @@ export async function getDailyAnswerHistoryDetails(
 
 // ---- writes ----
 
-/** `payload ->> key` for a parsed jsonb value: missing and null give '' (after `coalesce`). */
-function payloadText(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") return value;
-  if (typeof value === "object") return jsonbText(value);
-  return String(value);
-}
-
 async function answerKindsOf(ctx: ReaderCtx, versionId: string): Promise<string[]> {
   const rows = await ctx.db
     .query("question_answer_kinds")
@@ -316,9 +308,9 @@ export async function parseAnswerPayload(
     fail("23514", "media_asset_ids must be an array");
   }
   const mediaAssetIds: string[] = [];
-  for (const item of (body.media_asset_ids as unknown[] | undefined) ?? []) {
-    const mediaAssetId = item === null ? null : uuidArg(payloadText(item));
-    const asset = mediaAssetId === null ? null : await getByUuid(ctx, "media_assets", mediaAssetId);
+  // `verifyAnswerProtection` checked that the ids are uuids and the description is a string.
+  for (const mediaAssetId of (body.media_asset_ids as string[] | undefined) ?? []) {
+    const asset = await getByUuid(ctx, "media_assets", uuidArg(mediaAssetId));
     const mediaKind = asset?.media_type === "image" ? "photo" : asset?.media_type === "voice" ? "voice" : null;
     if (
       !asset ||
@@ -349,13 +341,8 @@ export async function parseAnswerPayload(
     fail("23514", "option choice is required");
   }
 
-  const accessibility = body.media_accessibility_text;
-  if (accessibility !== undefined && typeof accessibility !== "string") {
-    fail("23514", "media accessibility text must be text");
-  }
-  const mediaAccessibilityText = typeof accessibility === "string" ? accessibility : undefined;
-  const answerIdText = payloadText(body.answer_id);
-  const answerId = answerIdText === "" ? newUuid() : uuidArg(answerIdText);
+  const mediaAccessibilityText = body.media_accessibility_text as string | undefined;
+  const answerId = uuidArg(body.answer_id);
   if (await getByUuid(ctx, "daily_question_answers", answerId)) {
     uniqueViolation("daily_question_answers_pkey");
   }
