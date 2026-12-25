@@ -54,7 +54,7 @@ let maxPoints = 200_000
 let plum = NSColor(srgbRed: 0x38 / 255, green: 0x0F / 255, blue: 0x27 / 255, alpha: 1)
 
 /// `WidgetDrawingColorChoice.palette`.
-enum Ink: UInt32, CaseIterable {
+enum Ink: UInt32 {
     case blush = 0xFB_F3_F7
     case petal = 0xF2_7E_B2
     case pink = 0xEF_50_94
@@ -229,7 +229,7 @@ struct StrokeBuilder {
             let outline = penStroke(Trace(points: shape.outline, ink: shape.line, width: shape.width, closed: true))
             strokes.append(outline)
             // A shape the traced line already covers needs no tap.
-            if let seed = seedPoint(outer: shape.outline, holes: [], lineWidth: shape.width * 2),
+            if let seed = seedPoint(outer: shape.outline, lineWidth: shape.width * 2),
                let mask = maskPath(bucketArea(outlines: [outline], seed: seed)) {
                 strokes.append(fillStroke(mask: mask, ink: shape.fill))
             }
@@ -317,16 +317,16 @@ func bitmap(_ data: UnsafeMutableRawPointer?, side: Int, gray: Bool) -> CGContex
 
 /// Where the person taps: the inside pixel nearest the shape's middle, as far
 /// from the traced line as the shape allows. Nil when the line covers it all.
-func seedPoint(outer: [CGPoint], holes: [[CGPoint]], lineWidth: CGFloat) -> Int? {
+func seedPoint(outer: [CGPoint], lineWidth: CGFloat) -> Int? {
     for margin: CGFloat in [3, 1.5, 0.5] {
-        if let seed = seedPoint(outer: outer, holes: holes, clearance: lineWidth + margin) {
+        if let seed = seedPoint(outer: outer, clearance: lineWidth + margin) {
             return seed
         }
     }
     return nil
 }
 
-func seedPoint(outer: [CGPoint], holes: [[CGPoint]], clearance: CGFloat) -> Int? {
+func seedPoint(outer: [CGPoint], clearance: CGFloat) -> Int? {
     var pixels = [UInt8](repeating: 0, count: maskSize * maskSize)
     pixels.withUnsafeMutableBytes { buffer in
         let context = bitmap(buffer.baseAddress, side: maskSize, gray: true)
@@ -334,10 +334,8 @@ func seedPoint(outer: [CGPoint], holes: [[CGPoint]], clearance: CGFloat) -> Int?
         context.translateBy(x: 0, y: CGFloat(maskSize))
         context.scaleBy(x: maskScale, y: -maskScale)
         let path = CGMutablePath()
-        for ring in [outer] + holes {
-            path.addLines(between: ring)
-            path.closeSubpath()
-        }
+        path.addLines(between: outer)
+        path.closeSubpath()
         context.addPath(path)
         context.setFillColor(gray: 1, alpha: 1)
         context.fillPath(using: .evenOdd)
