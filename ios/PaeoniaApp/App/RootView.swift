@@ -300,11 +300,6 @@ struct RootView: View {
         }
         .sheet(isPresented: usageSharingQuestionBinding) {
             UsageSharingQuestionView(onAnswer: answerUsageQuestion)
-            .contentMargins(for: .container, edges: .horizontal)
-            .background(.paeoniaBackgroundPrimary)
-            .presentationDetents([.large])
-            .presentationDragIndicator(.hidden)
-            .interactiveDismissDisabled()
         }
     }
 }

@@ -8,50 +8,32 @@ struct UsageSharingQuestionView: View {
     let onAnswer: (Bool) -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            content(minHeight: proxy.size.height)
-        }
-    }
-
-    private func content(minHeight: CGFloat) -> some View {
-        ScrollView {
-            // The spacers have no minimum, so both answers fit on screen without scrolling
-            // in the sheet.
-            VStack(spacing: PaeoniaSpacing.space24) {
-                Spacer(minLength: 0)
-                message
-                Spacer(minLength: 0)
-                actions
+        PaeoniaPrimerLayout(
+            title: .usageSharingQuestionTitle,
+            points: points,
+            footnote: .usageSharingQuestionFootnote
+        ) { compact in
+            PaeoniaSymbolBadge(systemName: "chart.bar.fill", compact: compact)
+        } actions: {
+            Button {
+                onAnswer(true)
+            } label: {
+                Text(.usageSharingQuestionYes)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, PaeoniaSpacing.space24)
-            .frame(minHeight: minHeight)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-    }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
 
-    private var message: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                PaeoniaSymbolBadge(systemName: "chart.bar.fill")
-
-                Text(.usageSharingQuestionTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+            Button {
+                onAnswer(false)
+            } label: {
+                Text(.usageSharingQuestionNo)
             }
-
-            PaeoniaPointsCard(points: points)
-
-            Text(.usageSharingQuestionFootnote)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .background(.paeoniaBackgroundPrimary)
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
+        .interactiveDismissDisabled()
     }
 
     /// Every fact the person agrees to: what is sent, what never is, and who stores it.
@@ -74,24 +56,6 @@ struct UsageSharingQuestionView: View {
             ),
         ]
     }
-
-    private var actions: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
-            Button {
-                onAnswer(true)
-            } label: {
-                Text(.usageSharingQuestionYes)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-
-            Button {
-                onAnswer(false)
-            } label: {
-                Text(.usageSharingQuestionNo)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-        }
-    }
 }
 
 #if DEBUG
@@ -99,8 +63,6 @@ struct UsageSharingQuestionView: View {
     Color.paeoniaBackgroundPrimary
         .sheet(isPresented: .constant(true)) {
             UsageSharingQuestionView { _ in }
-                .contentMargins(for: .container, edges: .horizontal)
-                .background(.paeoniaBackgroundPrimary)
         }
         .preferredColorScheme(.dark)
 }

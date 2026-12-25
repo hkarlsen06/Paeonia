@@ -114,6 +114,7 @@ PAEONIA_DESIGN_FILES = \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPointsCard.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPressSquish.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPressableCardStyle.swift \
+    PaeoniaApp/Shared/DesignSystem/Components/PaeoniaPrimerLayout.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaReadableScroll.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaStreakFlameParts.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTabBackdrop.swift \

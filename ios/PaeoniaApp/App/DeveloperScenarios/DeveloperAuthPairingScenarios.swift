@@ -36,7 +36,11 @@
       PaeoniaScreenFrame {
         switch scenario {
         case .onboardingUsage:
-          UsageSharingQuestionView { _ in }
+          // As a sheet, as the app shows it, so a screenshot shows whether it fits.
+          Color.paeoniaBackgroundPrimary
+            .sheet(isPresented: .constant(true)) {
+              UsageSharingQuestionView { _ in }
+            }
         case .relationshipEnded:
           RelationshipEndedNoticeView(
             isWorking: false,

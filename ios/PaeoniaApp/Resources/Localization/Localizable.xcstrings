@@ -36796,7 +36796,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ ser den nøyaktige posisjonen din"
+            "value" : "%1$@ ser nøyaktig hvor du er"
           }
         }
       }
@@ -36814,7 +36814,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slå av «Del posisjonen min» under Deg for å stoppe delingen. Trykk på de tre prikkene ved bryteren for å sette den på pause."
+            "value" : "Slå av «Del posisjonen min» under Deg for å stoppe delingen. Trykk på de tre prikkene ved bryteren for å ta en pause."
           }
         }
       }
@@ -36904,7 +36904,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brev kan komme frem når dere møtes"
+            "value" : "Brev kan komme når dere møtes"
           }
         }
       }

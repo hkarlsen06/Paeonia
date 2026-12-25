@@ -17,7 +17,11 @@
           onNotNow: {}
         )
       case .locationPrimer:
-        LocationSharingPrimerView(partnerName: "Robin", onShare: {}, onNotNow: {})
+        // As a sheet, as the app shows it, so a screenshot shows whether it fits.
+        Color.paeoniaBackgroundPrimary
+          .sheet(isPresented: .constant(true)) {
+            LocationSharingPrimerView(partnerName: "Robin", onShare: {}, onNotNow: {})
+          }
       case .contactPrimer:
         // As a sheet, as the app shows it, so a screenshot shows whether it fits.
         Color.paeoniaBackgroundPrimary

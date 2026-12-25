@@ -12,53 +12,34 @@ struct PartnerContactPrimerView: View {
     let onNotNow: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            content(compact: false)
-                .contentMargins(for: .container, edges: .horizontal)
-                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-
-            PaeoniaReadableScroll(maxWidth: PaeoniaSpacing.focusedContentWidth, fillsHeight: true) {
-                content(compact: true)
+        PaeoniaPrimerLayout(title: .callsContactPrimerTitle(partnerName), points: points) { compact in
+            PaeoniaProfilePhotoAvatar(
+                mediaAssetID: partnerPhotoAssetID,
+                name: partnerName,
+                tint: .paeoniaPartner,
+                size: compact ? 48 : 72
+            )
+        } actions: {
+            Button(action: onPick) {
+                Text(.callsContactPrimerPick(partnerName))
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
+            .buttonStyle(PaeoniaPrimaryButtonStyle())
+
+            Button(action: onAdd) {
+                Text(.callsContactPrimerAdd)
+            }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
+
+            Button(action: onNotNow) {
+                Text(.callsContactPrimerNotNow)
+            }
+            .buttonStyle(PaeoniaQuietButtonStyle())
         }
         .background(.paeoniaBackgroundPrimary)
         .preferredColorScheme(.dark)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled()
-    }
-
-    private func content(compact: Bool) -> some View {
-        let header = compact
-            ? AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
-            : AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space16))
-        return VStack(spacing: 0) {
-            Spacer(minLength: PaeoniaSpacing.space16)
-            header {
-                PaeoniaProfilePhotoAvatar(
-                    mediaAssetID: partnerPhotoAssetID,
-                    name: partnerName,
-                    tint: .paeoniaPartner,
-                    size: compact ? 48 : 72
-                )
-                .accessibilityHidden(true)
-
-                Text(.callsContactPrimerTitle(partnerName))
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .multilineTextAlignment(compact ? .leading : .center)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space24)
-
-            PaeoniaPointsCard(points: points, compact: compact)
-            Spacer(minLength: compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space24)
-            actions(compact: compact)
-        }
-        .padding(.bottom, PaeoniaSpacing.space12)
     }
 
     private var points: [PaeoniaPoint] {
@@ -79,25 +60,6 @@ struct PartnerContactPrimerView: View {
                 detail: .callsContactPrimerAccessDetail
             ),
         ]
-    }
-
-    private func actions(compact: Bool) -> some View {
-        VStack(spacing: compact ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
-            Button(action: onPick) {
-                Text(.callsContactPrimerPick(partnerName))
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-
-            Button(action: onAdd) {
-                Text(.callsContactPrimerAdd)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-
-            Button(action: onNotNow) {
-                Text(.callsContactPrimerNotNow)
-            }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-        }
     }
 }
 

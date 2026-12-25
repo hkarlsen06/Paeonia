@@ -79,12 +79,15 @@ struct PaeoniaPointRow: View {
 package struct PaeoniaSymbolBadge: View {
     package let systemName: String
 
-    package init(systemName: String) {
-        self.systemName = systemName
-    }
+    @ScaledMetric private var iconSize: CGFloat
+    @ScaledMetric private var badgeSize: CGFloat
 
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 34
-    @ScaledMetric(relativeTo: .largeTitle) private var badgeSize: CGFloat = 76
+    /// The compact badge sits beside the title instead of above it.
+    package init(systemName: String, compact: Bool = false) {
+        self.systemName = systemName
+        _iconSize = ScaledMetric(wrappedValue: compact ? 21 : 34, relativeTo: .largeTitle)
+        _badgeSize = ScaledMetric(wrappedValue: compact ? 48 : 76, relativeTo: .largeTitle)
+    }
 
     package var body: some View {
         Image(systemName: systemName)

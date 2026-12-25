@@ -10,34 +10,28 @@ struct LocationSharingPrimerView: View {
     let onNotNow: () -> Void
 
     var body: some View {
-        PaeoniaPrimerLayout(message: message, actions: actions)
-            .background(.paeoniaBackgroundPrimary)
-            .preferredColorScheme(.dark)
-            .presentationDetents([.large])
-            .presentationDragIndicator(.hidden)
-            .interactiveDismissDisabled()
-    }
-
-    private var message: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                PaeoniaSymbolBadge(systemName: "location.fill")
-
-                Text(.locationPermissionPrimerTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+        PaeoniaPrimerLayout(
+            title: .locationPermissionPrimerTitle,
+            points: points,
+            footnote: .locationPermissionPrimerFootnote
+        ) { compact in
+            PaeoniaSymbolBadge(systemName: "location.fill", compact: compact)
+        } actions: {
+            Button(action: onShare) {
+                Text(.locationPermissionPrimerShare)
             }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
 
-            PaeoniaPointsCard(points: points)
-
-            Text(.locationPermissionPrimerFootnote)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .multilineTextAlignment(.center)
+            Button(action: onNotNow) {
+                Text(.locationPermissionPrimerNotNow)
+            }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .background(.paeoniaBackgroundPrimary)
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
+        .interactiveDismissDisabled()
     }
 
     private var points: [PaeoniaPoint] {
@@ -58,20 +52,6 @@ struct LocationSharingPrimerView: View {
                 detail: .locationPermissionPrimerTogetherDetail
             ),
         ]
-    }
-
-    private var actions: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
-            Button(action: onShare) {
-                Text(.locationPermissionPrimerShare)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-
-            Button(action: onNotNow) {
-                Text(.locationPermissionPrimerNotNow)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-        }
     }
 }
 

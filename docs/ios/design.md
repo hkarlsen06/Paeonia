@@ -17,7 +17,7 @@ Each color has one job:
 
 `scripts/check-repo-rules.mjs` enforces the last two points.
 
-Use a card only when the frame means something, such as a distinct repeated item, a modal or a tool. Do not wrap ordinary screen content in cards. Feature cards compose `PaeoniaCard`. A screen that explains something before it asks, such as a permission or a consent, uses `PaeoniaPointsCard`. `LocationSharingPrimerView` is the reference.
+Use a card only when the frame means something, such as a distinct repeated item, a modal or a tool. Do not wrap ordinary screen content in cards. Feature cards compose `PaeoniaCard`. A screen that explains something before it asks, such as a permission or a consent, uses `PaeoniaPrimerLayout`, which draws the points in a `PaeoniaPointsCard`. `LocationSharingPrimerView` is the reference. These sheets fit on screen without scrolling at ordinary text sizes, in both languages, so keep each title to one line where you can and check the longer language with `--language nb`.
 
 A card or row that a tab badge counts wears a waiting edge for as long as it counts, wherever it shows, so the badge points at what it counts. The edge is pink (`.attention`), or lavender (`.partnerWaiting`) for a partner's answer that opens once this person answers too. The counts are `badgeCountsForUser` in `backend/convex/lib/badges.ts`. A story is the exception. An unseen story shows as the "New story" badge on the partner's avatar.
 

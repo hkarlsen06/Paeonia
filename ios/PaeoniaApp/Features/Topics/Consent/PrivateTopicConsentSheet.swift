@@ -26,37 +26,40 @@ struct PrivateTopicConsentSheet: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
-        PaeoniaPrimerLayout(maxWidth: PaeoniaSpacing.readableContentWidth, message: message, actions: actions)
-            .background(.paeoniaBackgroundPrimary)
-            .preferredColorScheme(.dark)
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-            .interactiveDismissDisabled(viewModel.isSavingPrivateTopicsConsent)
-            .paeoniaBanner(bannerCenter)
-    }
+        PaeoniaPrimerLayout(
+            maxWidth: PaeoniaSpacing.readableContentWidth,
+            title: .topicsPrivateConsentTitle(topicName),
+            points: points,
+            footnote: .topicsPrivateConsentFootnote
+        ) { compact in
+            TopicArtwork(topicKey: topicKey, height: compact ? 56 : 112)
+                .frame(height: compact ? 62 : 124)
+        } actions: {
+            Group {
+                Button {
+                    Task { await sayYes() }
+                } label: {
+                    Text(yesTitle)
+                }
+                .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.isSavingPrivateTopicsConsent))
+                .accessibilityIdentifier("topics.privateConsent.yes")
 
-    private var message: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                TopicArtwork(topicKey: topicKey, height: 112)
-                    .frame(height: 124)
-                    .accessibilityHidden(true)
-
-                Text(.topicsPrivateConsentTitle(topicName))
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+                Button {
+                    dismiss()
+                } label: {
+                    Text(.topicsPrivateConsentNotNow)
+                }
+                .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .accessibilityIdentifier("topics.privateConsent.notNow")
             }
-
-            PaeoniaPointsCard(points: points)
-
-            Text(.topicsPrivateConsentFootnote)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .multilineTextAlignment(.center)
+            .disabled(viewModel.isSavingPrivateTopicsConsent)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .background(.paeoniaBackgroundPrimary)
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(viewModel.isSavingPrivateTopicsConsent)
+        .paeoniaBanner(bannerCenter)
     }
 
     /// Every fact the person says yes to: what the questions ask, why Paeonia
@@ -79,27 +82,6 @@ struct PrivateTopicConsentSheet: View {
                 detail: .topicsPrivateConsentTurnOffDetail(topicName)
             ),
         ]
-    }
-
-    private var actions: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
-            Button {
-                Task { await sayYes() }
-            } label: {
-                Text(yesTitle)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.isSavingPrivateTopicsConsent))
-            .accessibilityIdentifier("topics.privateConsent.yes")
-
-            Button {
-                dismiss()
-            } label: {
-                Text(.topicsPrivateConsentNotNow)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .accessibilityIdentifier("topics.privateConsent.notNow")
-        }
-        .disabled(viewModel.isSavingPrivateTopicsConsent)
     }
 
     private var yesTitle: LocalizedStringResource {
