@@ -26,7 +26,6 @@ struct WidgetUploadPrivacyTests {
         #expect(!bytes.contains(Data(marker.utf8)))
         let fields = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         #expect(Set(fields.keys) == ["isFirstDay", "recordID"])
-        #expect(WidgetPendingPublication.keepsFirstDayDrawing(in: defaults))
         #expect(!WidgetPendingPublication.canPublishRemoteDrawing(in: defaults))
         #expect(WidgetPendingUploadStore(defaults: defaults).pendingSnapshot == original)
         var change = fields

@@ -12,7 +12,6 @@ struct WidgetDrawingPublicationIdentityTests {
         let unreadable = Data([0xff, 0x00])
         environment.defaults.set(unreadable, forKey: WidgetPendingPublication.storageKey)
         #expect(!WidgetPendingPublication.canPublishRemoteDrawing(in: environment.defaults))
-        #expect(!WidgetPendingPublication.keepsFirstDayDrawing(in: environment.defaults))
         #expect(environment.defaults.data(forKey: WidgetPendingPublication.storageKey) == unreadable)
     }
 

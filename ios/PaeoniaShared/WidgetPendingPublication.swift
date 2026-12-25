@@ -7,12 +7,4 @@ nonisolated enum WidgetPendingPublication {
     static func canPublishRemoteDrawing(in defaults: UserDefaults?) -> Bool {
         defaults?.data(forKey: storageKey) == nil
     }
-
-    static func keepsFirstDayDrawing(in defaults: UserDefaults?) -> Bool {
-        guard let data = defaults?.data(forKey: storageKey),
-              let marker = try? JSONDecoder().decode(FirstDayMarker.self, from: data) else { return false }
-        return marker.isFirstDay
-    }
-
-    private struct FirstDayMarker: Decodable { let isFirstDay: Bool }
 }
