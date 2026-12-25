@@ -98,7 +98,8 @@ nonisolated struct CallPlanLine: Equatable, Sendable {
             partnerTime: partnerTime, occurrence: occurrence)
     }
 
-    /// "yesterday" for a time that just passed over midnight, "today", "tomorrow" or "in 2 days" on the person's own calendar.
+    /// "yesterday" for a time just before midnight, "today", "tomorrow" or "in 2 days" on the
+    /// person's own calendar.
     static func when(_ date: Date, now: Date, calendar: Calendar) -> String {
         let days = calendar.dateComponents(
             [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)

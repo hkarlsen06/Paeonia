@@ -41,8 +41,10 @@ struct CallPlanLineTests {
     @Test func aTimeThatPassedBeforeMidnightWasYesterday() {
         let passed = nextAt.addingTimeInterval(3 * 3_600)
         let afterMidnight = passed.addingTimeInterval(90 * 60)
-        #expect(CallPlanLine.when(passed, now: afterMidnight, calendar: calendar) == String(localized: .callsPlanYesterday))
-        #expect(CallPlanLine.when(afterMidnight, now: afterMidnight, calendar: calendar) == String(localized: .callsPlanToday))
+        let earlier = CallPlanLine.when(passed, now: afterMidnight, calendar: calendar)
+        let now = CallPlanLine.when(afterMidnight, now: afterMidnight, calendar: calendar)
+        #expect(earlier == String(localized: .callsPlanYesterday))
+        #expect(now == String(localized: .callsPlanToday))
     }
 
     @Test func tonightSuggestsAWholeHalfHour() {
