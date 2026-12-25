@@ -67,6 +67,21 @@ const HOUR_MS = 3_600_000;
 const MAX_UPLOAD_RESERVATION_MS = 2 * HOUR_MS;
 const nullableInt = v.optional(v.union(v.null(), v.number()));
 
+/**
+ * One image of a couple. The parent id is the client's, and nobody can read the file until the
+ * parent names it: `send_letter`, the Guess my spot round or `widgetPhotos:send_widget_photo`.
+ */
+const COUPLE_IMAGE_UPLOADS = {
+  story_photo: { kind: "story", video: true, label: "story" },
+  letter_image: { kind: "letter", video: false, label: "letter image" },
+  guess_my_spot_photo: { kind: "guess_my_spot_round", video: false, label: "guess my spot photo" },
+  widget_photo: { kind: "widget_photo", video: false, label: "widget photo" },
+} as const;
+
+function isCoupleImagePurpose(purpose: string): purpose is keyof typeof COUPLE_IMAGE_UPLOADS {
+  return Object.hasOwn(COUPLE_IMAGE_UPLOADS, purpose);
+}
+
 export const update_accessibility_text = mutation({
   args: updateMediaAlternativeArgs,
   handler: async (ctx, args) => updateMediaAlternative(ctx, await requireUserId(ctx), args),
@@ -217,43 +232,10 @@ export const create_pending_media_upload = mutation({
           bucket = "couple-media";
           coupleId = coupleArg;
           storagePath = `${coupleArg}/${mediaType}/${assetId}.${extension}`;
-        } else if (purpose === "story_photo") {
-          if (kind !== "story" || !isVisualMedia || coupleArg === undefined) {
-            fail("23514", "story upload contract is invalid");
-          }
-          if (!(await canAccessCoupleContent(ctx, userId, coupleArg))) {
-            fail("42501", "active entitled couple access is required");
-          }
-          bucket = "couple-media";
-          coupleId = coupleArg;
-          storagePath = `${coupleArg}/${mediaType}/${assetId}.${extension}`;
-        } else if (purpose === "letter_image") {
-          // The letter id is the client's. `send_letter` names the image, and only then can anyone read it.
-          if (kind !== "letter" || mediaType !== "image" || coupleArg === undefined) {
-            fail("23514", "letter image upload contract is invalid");
-          }
-          if (!(await canAccessCoupleContent(ctx, userId, coupleArg))) {
-            fail("42501", "active entitled couple access is required");
-          }
-          bucket = "couple-media";
-          coupleId = coupleArg;
-          storagePath = `${coupleArg}/${mediaType}/${assetId}.${extension}`;
-        } else if (purpose === "guess_my_spot_photo") {
-          // Guess my spot: the round id is the client's, and the round names the photo when it is sent.
-          if (kind !== "guess_my_spot_round" || mediaType !== "image" || coupleArg === undefined) {
-            fail("23514", "guess my spot photo upload contract is invalid");
-          }
-          if (!(await canAccessCoupleContent(ctx, userId, coupleArg))) {
-            fail("42501", "active entitled couple access is required");
-          }
-          bucket = "couple-media";
-          coupleId = coupleArg;
-          storagePath = `${coupleArg}/${mediaType}/${assetId}.${extension}`;
-        } else if (purpose === "widget_photo") {
-          // The photo on the partner's widget. The parent id is the client's, and
-          // `widgetPhotos:send_widget_photo` names the photo when it is sent.
-          if (kind !== "widget_photo" || mediaType !== "image" || coupleArg === undefined) {
-            fail("23514", "widget photo upload contract is invalid");
+        } else if (isCoupleImagePurpose(purpose)) {
+          const contract = COUPLE_IMAGE_UPLOADS[purpose];
+          if (kind !== contract.kind || !(mediaType === "image" || (contract.video && mediaType === "video")) || coupleArg === undefined) {
+            fail("23514", `${contract.label} upload contract is invalid`);
           }
           if (!(await canAccessCoupleContent(ctx, userId, coupleArg))) {
             fail("42501", "active entitled couple access is required");
