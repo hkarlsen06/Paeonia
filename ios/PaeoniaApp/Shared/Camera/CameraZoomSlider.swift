@@ -26,7 +26,11 @@ struct CameraZoomSlider: View {
                 // As wide as the widest value, so the slider never moves while the number changes.
                 Text(verbatim: CameraZoom.label(8.8))
                     .hidden()
-                    .overlay { Text(verbatim: CameraZoom.label(zoom.factor)).fixedSize().callTurned() }
+                    .overlay {
+                        Text(verbatim: CameraZoom.label(zoom.factor)).fixedSize().callTurned()
+                            // Right-to-left mirrors a rotation too, which turned the number upside down for `.right`.
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
                     .font(PaeoniaTypography.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .contentShape(Rectangle())
