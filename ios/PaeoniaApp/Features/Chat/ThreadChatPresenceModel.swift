@@ -39,13 +39,8 @@ final class ThreadChatPresenceModel {
     private let service: any ThreadChatServicing
     private let now: () -> Date
 
-    /// Single-flight coalescing loops for open/typing writes: preserves `[true, false]` ordering
-    /// while capping depth at one in-flight call plus one pending desired state so stalled
-    /// tunnel heartbeats never build an unbounded serial backlog.
-    private var openWriteTask: Task<Void, Never>?
-    private var pendingOpen: Bool?
-    private var typingWriteTask: Task<Void, Never>?
-    private var pendingTyping: Bool?
+    private let openWriter: ThreadChatLatestValueWriter
+    private let typingWriter: ThreadChatLatestValueWriter
     private var isOnScreen = false
     private var openHeartbeat: Task<Void, Never>?
     private var didSendTypingStart = false
@@ -66,6 +61,12 @@ final class ThreadChatPresenceModel {
         self.subject = subject
         self.service = service
         self.now = now
+        openWriter = ThreadChatLatestValueWriter {
+            await service.setChatOpen(coupleID: coupleID, subject: subject, isOpen: $0)
+        }
+        typingWriter = ThreadChatLatestValueWriter {
+            await service.setTyping(coupleID: coupleID, subject: subject, isTyping: $0)
+        }
     }
 
     // MARK: - Own presence
@@ -76,12 +77,12 @@ final class ThreadChatPresenceModel {
         isOnScreen = onScreen
         openHeartbeat?.cancel()
         guard onScreen else {
-            replaceOpenWrite(isOpen: false)
+            openWriter.send(false)
             return
         }
         openHeartbeat = Task { [weak self] in
             while !Task.isCancelled {
-                guard let write = self?.replaceOpenWrite(isOpen: true) else { return }
+                guard let write = self?.openWriter.send(true) else { return }
                 // A slow server gets one heartbeat at a time, so none queue up behind the close.
                 await write.value
                 try? await Task.sleep(for: Timing.openHeartbeat)
@@ -110,7 +111,7 @@ final class ThreadChatPresenceModel {
         guard didSendTypingStart else { return }
         didSendTypingStart = false
         lastTypingStartSentAt = nil
-        await replaceTypingWrite(isTyping: false).value
+        await typingWriter.send(false).value
     }
 
     private func sendTypingStartIfNeeded() {
@@ -119,56 +120,7 @@ final class ThreadChatPresenceModel {
         }
         lastTypingStartSentAt = now()
         didSendTypingStart = true
-        replaceTypingWrite(isTyping: true)
-    }
-
-    /// Sends the latest open state in order, coalescing any intermediate heartbeats while a write is in flight.
-    @discardableResult
-    private func replaceOpenWrite(isOpen: Bool) -> Task<Void, Never> {
-        if let existing = openWriteTask {
-            pendingOpen = isOpen
-            return existing
-        }
-        let task = Task { [weak self, service, coupleID, subject] in
-            var next: Bool? = isOpen
-            while let value = next {
-                await service.setChatOpen(coupleID: coupleID, subject: subject, isOpen: value)
-                next = self?.takePendingOpen()
-            }
-            self?.openWriteTask = nil
-        }
-        openWriteTask = task
-        return task
-    }
-
-    private func takePendingOpen() -> Bool? {
-        defer { pendingOpen = nil }
-        return pendingOpen
-    }
-
-    /// Sends the latest typing state in order: waits for an in-flight start before sending stop,
-    /// while coalescing repeated start heartbeats so stalled writes never pile up.
-    @discardableResult
-    private func replaceTypingWrite(isTyping: Bool) -> Task<Void, Never> {
-        if let existing = typingWriteTask {
-            pendingTyping = isTyping
-            return existing
-        }
-        let task = Task { [weak self, service, coupleID, subject] in
-            var next: Bool? = isTyping
-            while let value = next {
-                await service.setTyping(coupleID: coupleID, subject: subject, isTyping: value)
-                next = self?.takePendingTyping()
-            }
-            self?.typingWriteTask = nil
-        }
-        typingWriteTask = task
-        return task
-    }
-
-    private func takePendingTyping() -> Bool? {
-        defer { pendingTyping = nil }
-        return pendingTyping
+        typingWriter.send(true)
     }
 
     // MARK: - Partner
@@ -233,5 +185,41 @@ final class ThreadChatPresenceModel {
                 lastMarkedMessageID = messageID
             }
         }
+    }
+}
+
+/// Sends one value at a time and in order, so "typing" always arrives before "stopped". While a
+/// write is in flight only the newest value waits, so a slow connection never builds a backlog.
+private final class ThreadChatLatestValueWriter {
+    private let write: (Bool) async -> Void
+    private var task: Task<Void, Never>?
+    private var pending: Bool?
+
+    init(write: @escaping (Bool) async -> Void) {
+        self.write = write
+    }
+
+    /// The task ends when everything handed over so far is sent.
+    @discardableResult
+    func send(_ value: Bool) -> Task<Void, Never> {
+        if let task {
+            pending = value
+            return task
+        }
+        let task = Task { [weak self, write] in
+            var next: Bool? = value
+            while let value = next {
+                await write(value)
+                next = self?.takePending()
+            }
+            self?.task = nil
+        }
+        self.task = task
+        return task
+    }
+
+    private func takePending() -> Bool? {
+        defer { pending = nil }
+        return pending
     }
 }
