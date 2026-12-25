@@ -29,12 +29,7 @@ nonisolated enum BoardGameServerRejection {
     /// Offline, rate-limit (`53300`) and sign-in problems are not in this group:
     /// they come back as other errors or as `42501`, `53300` and `55P03`, which keep retrying.
     static func isUnexplained(_ error: PaeoniaConvexError) -> Bool {
-        guard case let .server(code, _) = error else { return false }
-        return code != PaeoniaConvexError.accessDeniedCode
-            && code != PaeoniaConvexError.tooManyRequestsCode
-            && code != "55P03"
-            && !isPermanent(error)
-            && !GameServerRejection.isAlreadyDone(error)
+        GameServerRejection.isUnexplained(error) && !isPermanent(error)
     }
 
     /// Whether to drop the action now: a permanent refusal, or the
