@@ -85,6 +85,28 @@ final class PurchaseShop {
         try? FileManager.default.removeItem(at: file)
     }
 
+    /// Buys the subscription, and waits until StoreKit lists it, because a claim in a test looks once.
+    @discardableResult
+    func buy(for token: UUID? = nil) async throws -> Transaction {
+        let bought = try await store.buyProduct(
+            identifier: Self.product, options: token.map { [.appAccountToken($0)] } ?? []
+        )
+        #expect(await waitUntil { @MainActor in
+            for await result in Transaction.currentEntitlements {
+                let listed = result.unsafePayloadValue
+                if listed.id == bought.id, listed.purchaseDate == bought.purchaseDate { return true }
+            }
+            return false
+        })
+        return bought
+    }
+
+    /// StoreKit takes in a refund a moment after the store has made it.
+    func hasEntitlement() async -> Bool {
+        for await _ in Transaction.currentEntitlements { return true }
+        return false
+    }
+
     func unfinished() async -> Int {
         var count = 0
         for await _ in Transaction.unfinished { count += 1 }

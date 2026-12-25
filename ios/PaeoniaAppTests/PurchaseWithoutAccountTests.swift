@@ -1,7 +1,6 @@
 #if targetEnvironment(simulator)
 import Foundation
 import StoreKit
-import StoreKitTest
 import Testing
 @testable import PaeoniaApp
 
@@ -13,7 +12,7 @@ struct PurchaseWithoutAccountTests {
     @Test func restoreClaimsItAndItsArrivalDoesNot() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        let bought = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        let bought = try await shop.buy()
         #expect(bought.appAccountToken == nil)
 
         // The app hears of it by itself, and must not give it to whoever is signed in.
@@ -32,7 +31,7 @@ struct PurchaseWithoutAccountTests {
     @Test func anotherAccountHavingItIsSaid() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.refuse(code: "purchase_linked_to_another_account")
         shop.service.configure(userID: UUID().uuidString)
         await #expect(throws: PaeoniaPurchaseError.purchaseLinkedToAnotherAccount) {
@@ -45,9 +44,7 @@ struct PurchaseWithoutAccountTests {
     @Test func aPurchaseInTheAppIsSentAsBefore() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(
-            identifier: PurchaseShop.product, options: [.appAccountToken(shop.server.token)]
-        )
+        try await shop.buy(for: shop.server.token)
         shop.service.configure(userID: UUID().uuidString)
         // StoreKit can hand over the same purchase twice, so there may be more than one.
         #expect(await waitUntil { @MainActor in !shop.server.uploads.isEmpty })

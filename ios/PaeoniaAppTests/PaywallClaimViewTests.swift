@@ -49,6 +49,8 @@ struct PaywallClaimViewTests {
         #expect(await waitUntil { claims.calledOff == 1 })
         screen.state.phase = .active
         #expect(await waitUntil { claims.started == 2 })
+        // SwiftUI can miss a change that comes in the same moment as the one before.
+        try await Task.sleep(for: .milliseconds(100))
         screen.state.claims = false
         #expect(await waitUntil { claims.calledOff == 2 })
         #expect(screen.letIn == 0)

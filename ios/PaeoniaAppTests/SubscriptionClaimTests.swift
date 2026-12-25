@@ -17,7 +17,7 @@ extension PurchaseWithoutAccountTests {
     @Test func thePaywallClaimsItWithoutAskingForAPassword() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         // Restore asks the App Store who it is, and fails here because of it.
         try await shop.store.setSimulatedError(.generic(.unknown), forAPI: .appStoreSync)
         await #expect(throws: PaeoniaPurchaseError.self) {
@@ -40,19 +40,18 @@ extension PurchaseWithoutAccountTests {
         #expect(await !shop.claims.claim(for: claimant))
 
         for token in [shop.server.token, UUID()] {
-            _ = try await shop.store.buyProduct(identifier: PurchaseShop.product, options: [.appAccountToken(token)])
+            try await shop.buy(for: token)
             #expect(await !shop.claims.claim(for: claimant))
             shop.store.clearTransactions()
         }
 
-        let refunded = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        let refunded = try await shop.buy()
         try shop.store.refundTransaction(identifier: UInt(refunded.id))
+        #expect(await waitUntil { @MainActor in await !shop.hasEntitlement() })
         #expect(await !shop.claims.claim(for: claimant))
-        shop.store.clearTransactions()
 
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
-        try shop.store.expireSubscription(productIdentifier: PurchaseShop.product)
-        #expect(await !shop.claims.claim(for: claimant))
+        // `thePurchaseItselfMustQualify` has one that ran out. After the test store ends a subscription,
+        // StoreKit can go on listing it as running.
 
         // None of them was worth a question to the server either.
         #expect(shop.server.asks(Self.access) == 0)
@@ -77,7 +76,7 @@ extension PurchaseWithoutAccountTests {
     @Test func theServerMustSayNowThatThisAccountHasNoAccess() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         let claimant = try shop.claimant()
 
         // The paywall stood on something saved: the account has access, or the server can't be reached.
@@ -98,7 +97,7 @@ extension PurchaseWithoutAccountTests {
     @Test func anotherAccountOnThePhoneGetsNothing() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         let claimant = try shop.claimant()
         // The account changed before the claim, while it asked the server, and right before it was sent.
         shop.signIn(UUID())
@@ -123,7 +122,7 @@ extension PurchaseWithoutAccountTests {
     @Test func aClaimThatLandsAfterAnAccountChangeLetsNobodyElseIn() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         let claim = try await shop.claimOnItsWay()
         shop.signIn(UUID())
         // The new account taps Subscribe, which waits and then buys.
@@ -136,7 +135,7 @@ extension PurchaseWithoutAccountTests {
     @Test func aClaimLetsInOnlyTheAccountItWasFor() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         // Two wait for the same claim, and the account changes as soon as one of them hears of it.
         let claim = try await shop.claimOnItsWay { shop.signIn(UUID()) }
         let purchase = Task {
@@ -185,7 +184,7 @@ extension PurchaseWithoutAccountTests {
     @Test func aServerThatDoesNotAnswerIsAskedAtTheNextLook() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.answerAccess(isDown: true)
         shop.server.hold(Self.access)
         let claimant = try shop.claimant()
@@ -203,7 +202,7 @@ extension PurchaseWithoutAccountTests {
     @Test func aPurchaseThatOpensNothingLetsNobodyIn() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.openNothing()
         #expect(await !shop.claims.claim(for: try shop.claimant()))
         #expect(shop.server.uploads.count == 1)
@@ -213,7 +212,7 @@ extension PurchaseWithoutAccountTests {
     func aServerThatSaysNoIsTriedTwiceAnHour(code: String) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.refuse(code: code)
         for _ in 0..<3 {
             #expect(await !shop.claims.claim(for: try shop.claimant()))
@@ -252,7 +251,7 @@ extension PurchaseWithoutAccountTests {
     @Test func nothingIsSentWhileSomethingIsOpenOverThePaywall() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         let app = try #require(PaeoniaAppWindow.rootViewController)
         app.present(UIAlertController(title: "Delete account?", message: nil, preferredStyle: .alert), animated: false)
         defer { app.dismiss(animated: false) }
@@ -277,7 +276,7 @@ extension PurchaseWithoutAccountTests {
     @Test func leavingBeforeItIsSentCallsItOff() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.hold(Self.access)
         let model = shop.paywall()
         let claim = Task { await model.claimSubscription(for: try shop.claimant()) }
@@ -291,7 +290,7 @@ extension PurchaseWithoutAccountTests {
     @Test func comingBackWaitsForTheOneOnItsWay() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.hold(Self.verify)
         let model = shop.paywall()
         let left = Task { await model.claimSubscription(for: try shop.claimant()) }
@@ -310,7 +309,7 @@ extension PurchaseWithoutAccountTests {
     func subscribeAndRestoreCallOffAClaimThatIsNotSent(restores: Bool) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.service.configure(userID: shop.server.account.uuidString)
         shop.server.hold(Self.access)
         let model = shop.paywall()
@@ -334,7 +333,7 @@ extension PurchaseWithoutAccountTests {
     func subscribeAndRestoreWaitForAClaimOnItsWay(restores: Bool) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.hold(Self.verify)
         let model = shop.paywall()
         let claim = Task { await model.claimSubscription(for: try shop.claimant()) }
@@ -360,7 +359,7 @@ extension PurchaseWithoutAccountTests {
     func aClaimWithoutAnAnswerHoldsNobodyUp(isTapped: Bool) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         let claim = try await shop.claimOnItsWay()
         let start = ContinuousClock.now
         if isTapped {
@@ -380,7 +379,7 @@ extension PurchaseWithoutAccountTests {
     @Test func subscribeGoesOnAfterAClaimThatFailed() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.refuse(code: "purchase_linked_to_another_account")
         let claim = try await shop.claimOnItsWay()
         let model = shop.paywall()
@@ -398,7 +397,7 @@ extension PurchaseWithoutAccountTests {
     func aFailedClaimLeavesThePaywallAsItWas(code: String) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
+        try await shop.buy()
         shop.server.refuse(code: code)
         let model = shop.paywall()
         let start = Date.now
