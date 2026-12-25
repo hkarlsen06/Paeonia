@@ -11,44 +11,18 @@ struct AccountClosedView: View {
 
     @State private var isManagingSubscription = false
     @State private var isConfirmingDelete = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 48
 
     private static let supportEmail = URL(string: "mailto:support@paeonia.no")
 
     var body: some View {
         OnboardingPage {
-            notice
+            AuthNotice(symbol: "lock.fill", title: .authAccountClosedTitle, message: .authAccountClosedMessage)
         } actions: {
             actions
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
         .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
         .accessibilityIdentifier("auth.accountClosed")
-    }
-
-    private var notice: some View {
-        VStack(spacing: PaeoniaSpacing.space20) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: min(iconSize, 56), weight: .semibold))
-                .foregroundStyle(.paeoniaOrnament)
-                .accessibilityHidden(true)
-
-            VStack(spacing: PaeoniaSpacing.space8) {
-                Text(.authAccountClosedTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(.authAccountClosedMessage)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 0 : PaeoniaSpacing.space24)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var actions: some View {

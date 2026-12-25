@@ -27,10 +27,9 @@ struct LaunchExperienceView: View {
     let onFinished: () -> Void
 
     @State private var isFading = false
-    @State private var hasFinished = false
 
     var body: some View {
-        LaunchScreenCanvas(isFading: isFading, onFaded: finish)
+        LaunchScreenCanvas(isFading: isFading, onFaded: onFinished)
             .onChange(of: contentReady, initial: true) { _, isReady in
                 // Runs once. Readiness can flip again while the overlay fades.
                 if isReady, !isFading {
@@ -43,12 +42,6 @@ struct LaunchExperienceView: View {
             .allowsHitTesting(!isFading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.appStateLaunching))
-    }
-
-    private func finish() {
-        guard !hasFinished else { return }
-        hasFinished = true
-        onFinished()
     }
 }
 

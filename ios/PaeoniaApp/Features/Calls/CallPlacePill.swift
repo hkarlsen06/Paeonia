@@ -8,20 +8,13 @@ struct CallPlacePill: View {
     let content: PresencePlacePill.Content
     let open: (AppPlace) -> Void
     var scale: CGFloat = 1
-    var wraps = false
 
     var body: some View {
-        PresencePlacePill(content: content, open: action, scale: scale, wraps: wraps)
+        PresencePlacePill(content: content, open: action, scale: scale)
     }
 
     private var action: (() -> Void)? {
         guard case let .place(place, _) = content else { return nil }
         return { open(place) }
-    }
-}
-
-extension CallPlacePill {
-    init(content: PresencePlacePill.Content, model: CallOverlayModel, scale: CGFloat = 1) {
-        self.init(content: content, open: model.openPartnerPlace, scale: scale)
     }
 }

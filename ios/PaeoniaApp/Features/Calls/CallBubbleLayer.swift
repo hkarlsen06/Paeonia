@@ -106,7 +106,7 @@ struct CallBubbleLayer: View {
         let inset = showsVideo ? 0 : CallBubble.cornerRadius(for: session) - PresencePlacePill.height / 2
         // `CallFloatingWindow` hangs the notices `space8` off the edge.
         let onEdge = showsVideo ? PaeoniaSpacing.space8 + PaeoniaSpacing.space2 : 0
-        return CallPlacePill(content: content, model: model)
+        return CallPlacePill(content: content, open: model.openPartnerPlace)
             .padding(below ? .top : .bottom, -(PresencePlacePill.tapMargin + onEdge))
             .padding(spot.isLeading ? .leading : .trailing, inset)
     }
@@ -150,9 +150,7 @@ struct CallScreenWindow: View {
 
     /// Before a pinch, as much area as the bubble's video, in the shape of the partner's screen.
     static func size(for session: CallSession) -> CGSize {
-        let area: CGFloat = 104 * 148
-        let ratio = session.partnerScreenAspectRatio ?? 9 / 19.5
-        return CGSize(width: (area * ratio).squareRoot(), height: (area / ratio).squareRoot())
+        CallBubble.videoSize(aspectRatio: session.partnerScreenAspectRatio ?? 9 / 19.5)
     }
 
     var body: some View {

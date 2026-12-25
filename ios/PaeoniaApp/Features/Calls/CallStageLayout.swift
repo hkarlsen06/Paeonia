@@ -283,7 +283,6 @@ nonisolated struct CallStageLayout {
         return fit(aspectRatio, in: stage)
     }
 
-    /// The middle nearest `point` for a tile of `size` that stays inside `box`.
     /// The largest size of the shape `aspectRatio` (width over height) that fits in `box`.
     static func fit(_ aspectRatio: CGFloat, in box: CGSize) -> CGSize {
         guard aspectRatio > 0, box.width > 0, box.height > 0 else { return box }

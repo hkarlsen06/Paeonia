@@ -45,13 +45,13 @@ struct RelationshipEndedNoticeView: View {
     var privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault()
     let onAcknowledge: () -> Void
 
-    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 48
     @State private var isShowingDataExport = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         OnboardingPage {
-            notice
+            AuthNotice(
+                symbol: "heart.slash.fill", title: .authRelationshipEndedTitle, message: .authRelationshipEndedMessage
+            )
         } actions: {
             VStack(spacing: PaeoniaSpacing.space8) {
                 Button(action: onAcknowledge) {
@@ -83,21 +83,30 @@ struct RelationshipEndedNoticeView: View {
             DataExportScreen()
         }
     }
+}
 
-    private var notice: some View {
+struct AuthNotice: View {
+    let symbol: String
+    let title: LocalizedStringResource
+    let message: LocalizedStringResource
+
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 48
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
         VStack(spacing: PaeoniaSpacing.space20) {
-            Image(systemName: "heart.slash.fill")
+            Image(systemName: symbol)
                 .font(.system(size: min(iconSize, 56), weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
 
             VStack(spacing: PaeoniaSpacing.space8) {
-                Text(.authRelationshipEndedTitle)
+                Text(title)
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
 
-                Text(.authRelationshipEndedMessage)
+                Text(message)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
                     // Keep the supporting copy a touch narrower than the title so

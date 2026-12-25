@@ -44,7 +44,7 @@ struct ThreadChatTalkRow: View {
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .combine)
 
-            if waitsForMe(talk, now: now), !talk.waits(at: now), let starter, context.isAvailable {
+            if waitsForMe(talk, now: now), let starter, context.isAvailable {
                 answers(starter)
             }
         }

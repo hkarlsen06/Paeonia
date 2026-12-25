@@ -49,23 +49,6 @@ nonisolated enum CallTurn: Int, Equatable, Sendable {
         }
     }
 
-    /// Margins as the person sees them, on the screen: the other way round from `asSeen(_:)`.
-    func onScreen(_ insets: EdgeInsets) -> EdgeInsets {
-        switch self {
-        case .none: insets
-        case .left:
-            EdgeInsets(top: insets.leading, leading: insets.bottom, bottom: insets.trailing, trailing: insets.top)
-        case .right:
-            EdgeInsets(top: insets.trailing, leading: insets.top, bottom: insets.leading, trailing: insets.bottom)
-        }
-    }
-
-    /// Where `corner`, a corner as the person sees the screen, is on the screen.
-    func onScreen(_ corner: CallPreviewCorner) -> CallPreviewCorner {
-        let seen = CGPoint(x: corner.horizontal == .leading ? -1 : 1, y: corner.vertical == .top ? -1 : 1)
-        return CallPreviewCorner(nearest: onScreen(seen))
-    }
-
     /// The screen's size, as the person sees it.
     func asSeen(_ size: CGSize) -> CGSize {
         isSideways ? CGSize(width: size.height, height: size.width) : size

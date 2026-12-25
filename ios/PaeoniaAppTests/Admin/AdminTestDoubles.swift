@@ -209,7 +209,6 @@ final class AdminChangeCounter {
 
 nonisolated enum AdminFixtures {
     static let userID = UUID(uuidString: "11111111-1111-1111-1111-111111111111") ?? UUID()
-    static let adminID = UUID(uuidString: "22222222-2222-2222-2222-222222222222") ?? UUID()
     static let bannedAt = Date(timeIntervalSince1970: 1_700_000_000)
 
     static func summary(
@@ -222,7 +221,6 @@ nonisolated enum AdminFixtures {
             userID: id,
             displayName: name,
             authProvider: .apple,
-            createdAt: Date(timeIntervalSince1970: 1_690_000_000),
             isAdmin: isAdmin,
             bannedAt: bannedAt
         )
@@ -247,7 +245,6 @@ nonisolated enum AdminFixtures {
             onboardingCompletedAt: nil,
             timeZoneID: "Europe/Oslo",
             isEntitled: true,
-            coupleID: nil,
             pairedSince: nil,
             partnerUserID: nil,
             partnerDisplayName: nil,
@@ -260,7 +257,6 @@ nonisolated enum AdminFixtures {
         AdminAuditEntry(
             id: UUID(),
             action: action,
-            adminUserID: adminID,
             adminDisplayName: "Hjalmar",
             operatorIdentifier: nil,
             targetUserID: userID,

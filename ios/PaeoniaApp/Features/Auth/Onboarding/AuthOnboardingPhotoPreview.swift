@@ -60,7 +60,6 @@ struct AuthOnboardingPhotoPreview: View {
             }
         }
         .animation(PaeoniaMotion.stateChange, value: isWarm)
-        .accessibilityHidden(true)
     }
 
     private var hasPhoto: Bool {

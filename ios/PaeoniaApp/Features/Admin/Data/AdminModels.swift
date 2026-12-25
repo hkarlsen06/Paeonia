@@ -5,7 +5,6 @@ nonisolated struct AdminUserSummary: Decodable, Equatable, Identifiable, Sendabl
     let userID: UUID
     let displayName: String?
     let authProvider: AuthProvider
-    let createdAt: Date
     let isAdmin: Bool
     let bannedAt: Date?
 
@@ -16,7 +15,6 @@ nonisolated struct AdminUserSummary: Decodable, Equatable, Identifiable, Sendabl
         case userID = "user_id"
         case displayName = "display_name"
         case authProvider = "auth_provider"
-        case createdAt = "created_at"
         case isAdmin = "is_admin"
         case bannedAt = "banned_at"
     }
@@ -36,7 +34,6 @@ nonisolated struct AdminUserDetail: Decodable, Equatable, Identifiable, Sendable
     let onboardingCompletedAt: Date?
     let timeZoneID: String?
     let isEntitled: Bool
-    let coupleID: UUID?
     /// A date (`yyyy-MM-dd`) or an ISO timestamp, depending on how the couple started.
     let pairedSince: String?
     let partnerUserID: UUID?
@@ -76,7 +73,6 @@ nonisolated struct AdminUserDetail: Decodable, Equatable, Identifiable, Sendable
         case onboardingCompletedAt = "onboarding_completed_at"
         case timeZoneID = "time_zone_id"
         case isEntitled = "is_entitled"
-        case coupleID = "couple_id"
         case pairedSince = "paired_since"
         case partnerUserID = "partner_user_id"
         case partnerDisplayName = "partner_display_name"
@@ -107,7 +103,6 @@ nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable
 
     let id: UUID
     let action: Action
-    let adminUserID: UUID?
     let adminDisplayName: String?
     let operatorIdentifier: String?
     let targetUserID: UUID
@@ -118,7 +113,6 @@ nonisolated struct AdminAuditEntry: Decodable, Equatable, Identifiable, Sendable
     enum CodingKeys: String, CodingKey {
         case id
         case action
-        case adminUserID = "admin_user_id"
         case adminDisplayName = "admin_display_name"
         case operatorIdentifier = "operator_identifier"
         case targetUserID = "target_user_id"

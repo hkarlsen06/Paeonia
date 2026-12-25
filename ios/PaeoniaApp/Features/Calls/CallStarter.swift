@@ -36,11 +36,6 @@ final class CallStarter {
                 ? String(localized: .callsNightPartnerMorning(partnerName, myTime))
                 : String(localized: .callsNightSharedTime(myTime, partnerTime, partnerName))
         }
-
-        init(at: Date, line: String) {
-            self.at = at
-            self.line = line
-        }
     }
 
     /// "Robin is busy until 15:00. Call anyway?", or without a time while busy until turned off.
@@ -112,10 +107,9 @@ final class CallStarter {
     /// for a tap under the call menu's night header (`CallButton`), which skips the night question.
     /// `isAgreed` is for Call now under the partner's ask to talk, which skips both questions.
     func start(
-        partnerName: String, video: Bool = false, sawNight: Bool = false, isAgreed: Bool = false,
-        now: @escaping () -> Date = Date.init
+        partnerName: String, video: Bool = false, sawNight: Bool = false, isAgreed: Bool = false
     ) {
-        begin(Start(video: video, sawNight: sawNight, isAgreed: isAgreed), partnerName: partnerName, now: now)
+        begin(Start(video: video, sawNight: sawNight, isAgreed: isAgreed), partnerName: partnerName)
     }
 
     /// Holds a request `CallOverlayHost` just took, before the sheets over the app close, so
@@ -157,7 +151,7 @@ final class CallStarter {
             start.callBackPartnerID = partner.userID
         }
         overlay?.dismissReadyToCall()
-        begin(start, partnerName: partnerName, now: Date.init)
+        begin(start, partnerName: partnerName)
     }
 
     /// Stops the start request under way and takes its night question down. Going to the
@@ -198,7 +192,7 @@ final class CallStarter {
         askToTalk(partnerName: prompt.partnerName)
     }
 
-    private func begin(_ start: Start, partnerName: String, now: @escaping () -> Date) {
+    private func begin(_ start: Start, partnerName: String) {
         let mayJoin = start.request?.source.mayJoinLiveCall ?? true
         if let session = center.session, session.direction == .incoming, session.phase == .ringing {
             overlay?.showFull()
@@ -224,16 +218,16 @@ final class CallStarter {
         startDuringCheck = nil
         Task {
             defer { isChecking = false }
-            await askAtNight(start, partnerName: partnerName, now: now)
+            await askAtNight(start, partnerName: partnerName)
         }
     }
 
     /// Calls, after the busy question while the partner shows as busy, or the night question when
     /// it is night for the partner and the person did not already see that. A busy partner said so
     /// themselves, so that question comes first and alone. A call the two agreed on asks neither.
-    private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
+    private func askAtNight(_ start: Start, partnerName: String) async {
         guard stands(start) else { return }
-        if start.asksIfBusy, let status = partnerTalkStatus(), status.isBusy(at: now()) {
+        if start.asksIfBusy, let status = partnerTalkStatus(), status.isBusy(at: .now) {
             asked = start
             busyPrompt = BusyPrompt(
                 partnerName: partnerName, until: status.busyUntil?.formatted(date: .omitted, time: .shortened))
@@ -251,7 +245,7 @@ final class CallStarter {
             start = later
         }
         guard stands(start) else { return }
-        let date = now()
+        let date = Date.now
         if let timeZone, start.asksAtNight, CallNightCheck.isNight(at: date, in: timeZone) {
             asked = start
             nightPrompt = NightPrompt(

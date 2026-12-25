@@ -23,8 +23,11 @@ struct CallBubble: View {
     /// (`CallSession.layoutAspectRatio`), so it cuts off no more than the stage does. Every shape covers
     /// the same area as a 104 by 148 point bubble.
     static func videoSize(for session: CallSession) -> CGSize {
+        videoSize(aspectRatio: session.layoutAspectRatio(of: .partner(session.partnerMainLane), sideways: false))
+    }
+
+    static func videoSize(aspectRatio ratio: CGFloat) -> CGSize {
         let area: CGFloat = 104 * 148
-        let ratio = session.layoutAspectRatio(of: .partner(session.partnerMainLane), sideways: false)
         return CGSize(width: (area * ratio).squareRoot(), height: (area / ratio).squareRoot())
     }
 
