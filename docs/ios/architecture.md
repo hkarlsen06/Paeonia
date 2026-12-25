@@ -6,7 +6,7 @@ Write UI in SwiftUI. Wrap a UIKit view only for what SwiftUI lacks, as the Penci
 
 ## Modules
 
-Five static libraries hold code that needs nothing from the app. The files stay in their feature folders, and `ios/Modules.xcconfig` lists which module compiles which file. A module uses only the ones named beside it, never the app.
+Seven static libraries hold code that needs nothing from the app. The files stay in their feature folders, and `ios/Modules.xcconfig` lists which module compiles which file. A module uses only the ones named beside it, never the app.
 
 | Module | Holds | Uses |
 |---|---|---|
@@ -15,15 +15,19 @@ Five static libraries hold code that needs nothing from the app. The files stay 
 | `PaeoniaCrypto` | End-to-end encryption | `PaeoniaDates`, `PaeoniaGameRules` |
 | `PaeoniaBackend` | The Convex client and encrypted media transfer | `PaeoniaCrypto` |
 | `PaeoniaDesign` | Colors, spacing, type, motion and plain building blocks | nothing |
+| `PaeoniaScreens` | Building blocks that show app strings: buttons, load failures, notices, the partner's place in a toolbar | `PaeoniaDesign`, `PaeoniaBackend` |
+| `PaeoniaAdmin` | The admin feature, screens included | `PaeoniaScreens` |
 
 - A change inside a function in a module leaves every file outside it cached. A new or changed `package` declaration recompiles what uses the module, and a change in the app recompiles only the app.
 - A new file in a folder that a list covers with `*` joins that module. In the other module folders the repo check fails until you add the file to a list. Anywhere else a new file is part of the app. Put a new rule engine in the `PaeoniaGameRules` list.
-- Start a new feature modular: from its first commit, put the models, rules and services that need nothing from the app in a module. Use an existing module when the code fits its row above, and add one when it doesn't. Pass in app state as values and closures, so only screens, app strings and the other app-owned types listed below stay in the app target.
+- Start a new feature modular: from its first commit, put the models, rules and services that need nothing from the app in a module. Use an existing module when the code fits its row above, and add one when it doesn't. Pass in app state as values and closures, so only the app-owned types listed below stay in the app target.
 - Mark `package` only what code outside the module uses. A struct built outside needs a written `package init`.
 - You need no `import` for a module, because `ios/PaeoniaShared/ModuleImports/` imports them for everyone. A test that reaches a module's internals adds `@testable import` with that module's name.
-- App strings, app images, SwiftData models and App Intents stay in the app, because their generated symbols, stored names and metadata belong to it.
+- SwiftData models and App Intents stay in the app, because their stored names and metadata belong to it. App images stay there too, because their symbols are generated for the app alone.
+- A module with screens gets the app's string symbols, such as `.commonCancel`, from three things in its target: `$(PAEONIA_STRINGS_FILE)` in `INCLUDED_SOURCE_FILE_NAMES`, `STRING_CATALOG_GENERATE_SYMBOLS`, and an empty resources phase, without which Xcode skips the catalog. Strings are still written once, in the app's catalog, and ship in the app.
+- A module reaches an app-owned object through a protocol in the environment. `noticeHost` shows a banner, and `partnerOverlayHost` places the partner's avatar.
 - To add a module, copy an existing module target, give it its own file list in `ios/Modules.xcconfig`, add it to `PAEONIA_MODULE_FILES` and `PAEONIA_APP_MODULE_LINK` there, link it in the app, and export it in `App+Imports.swift`. It pays off when its files need nothing from the app and few declarations become `package`.
-- The first four modules default to `nonisolated`, since their code runs off the main actor. `PaeoniaDesign` defaults to `MainActor`, as the app does.
+- The first four modules default to `nonisolated`, since their code runs off the main actor. The others default to `MainActor`, as the app does.
 
 ## One enum per lifecycle
 
