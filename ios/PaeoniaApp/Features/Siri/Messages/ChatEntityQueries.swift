@@ -1,5 +1,4 @@
 import AppIntents
-import CoreSpotlight
 import Foundation
 
 struct ChatPersonQuery: EntityStringQuery, IndexedEntityQuery {
@@ -13,14 +12,6 @@ struct ChatPersonQuery: EntityStringQuery, IndexedEntityQuery {
         guard let couple = await SiriAppContext.shared.access().couple else { return [] }
         return SiriChats.people(couple)
     }
-    func reindexEntities(for identifiers: [UUID], indexDescription: CSSearchableIndexDescription)
-        async throws
-    {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
-    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
 }
 
 struct ChatConversationQuery: EntityStringQuery, IndexedEntityQuery {
@@ -32,14 +23,6 @@ struct ChatConversationQuery: EntityStringQuery, IndexedEntityQuery {
     }
     func suggestedEntities() async -> [ChatConversationEntity] {
         await SiriChats.snapshot().conversations
-    }
-    func reindexEntities(for identifiers: [UUID], indexDescription: CSSearchableIndexDescription)
-        async throws
-    {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
-    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
     }
 }
 
@@ -53,12 +36,4 @@ struct ChatMessageQuery: EntityStringQuery, IndexedEntityQuery {
         }
     }
     func suggestedEntities() async -> [ChatMessageEntity] { await SiriChats.snapshot().messages }
-    func reindexEntities(for identifiers: [UUID], indexDescription: CSSearchableIndexDescription)
-        async throws
-    {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
-    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
 }

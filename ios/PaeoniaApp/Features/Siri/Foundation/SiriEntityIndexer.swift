@@ -306,3 +306,16 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         ].joined(separator: "|")
     }
 }
+
+/// Spotlight asks a query to index its entities again. Every query answers with the whole index.
+extension IndexedEntityQuery {
+    nonisolated func reindexEntities(
+        for _: [Entity.ID], indexDescription _: CSSearchableIndexDescription
+    ) async throws {
+        await SiriEntityIndexer.shared.refresh(force: true)
+    }
+
+    nonisolated func reindexAllEntities(indexDescription _: CSSearchableIndexDescription) async throws {
+        await SiriEntityIndexer.shared.refresh(force: true)
+    }
+}

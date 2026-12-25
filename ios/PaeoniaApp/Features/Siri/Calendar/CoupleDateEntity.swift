@@ -164,14 +164,6 @@ struct CoupleDateQuery: EntityStringQuery, IndexedEntityQuery {
     func suggestedEntities() async throws -> [CoupleDateEntity] {
         Array(await SiriContent.dates().sorted { $0.nextDate < $1.nextDate }.prefix(5))
     }
-
-    func reindexEntities(for identifiers: [CoupleDateID], indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
-
-    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
 }
 
 @AppEnum(schema: .calendar.eventStatus)

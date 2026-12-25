@@ -65,14 +65,6 @@ struct MemoryAlbumQuery: EntityStringQuery, IndexedEntityQuery {
     func suggestedEntities() async throws -> [MemoryAlbumEntity] {
         await SiriContent.memories().prefix(5).map(MemoryAlbumEntity.init)
     }
-
-    func reindexEntities(for identifiers: [UUID], indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
-
-    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
 }
 
 @AppEnum(schema: .photos.albumType)

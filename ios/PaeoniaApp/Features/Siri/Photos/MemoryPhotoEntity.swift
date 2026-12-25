@@ -186,17 +186,6 @@ struct MemoryPhotoQuery: IndexedEntityQuery {
         guard let newest = await SiriContent.memories().first else { return [] }
         return MemoryPhotoEntity.all(in: [newest])
     }
-
-    func reindexEntities(
-        for identifiers: [MemoryPhotoID],
-        indexDescription: CSSearchableIndexDescription
-    ) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
-
-    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
-        await SiriEntityIndexer.shared.refresh(force: true)
-    }
 }
 
 @AppEnum(schema: .photos.assetType)
