@@ -125,7 +125,6 @@ nonisolated extension GamesLocalDocument {
     }
 
     private static let maxHintedRounds = 20
-    private static let maxRefusals = 100
 
     mutating func saveHints(_ slotIndexes: [Int], roundID: UUID) {
         hints.removeAll { $0.roundID == roundID }
@@ -149,14 +148,6 @@ nonisolated extension GamesLocalDocument {
         if !notices.contains(notice) {
             notices.append(notice)
         }
-    }
-
-    mutating func recordRefusal(of operationID: UUID) -> Int {
-        unexplainedRefusals.append(operationID)
-        if unexplainedRefusals.count > Self.maxRefusals {
-            unexplainedRefusals.removeFirst(unexplainedRefusals.count - Self.maxRefusals)
-        }
-        return unexplainedRefusals.count { $0 == operationID }
     }
 }
 
@@ -246,7 +237,7 @@ actor FileGamesCache: GamesCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        store.update(ownerUserID: ownerUserID) { $0.recordRefusal(of: operationID) }
+        store.update(ownerUserID: ownerUserID) { $0.unexplainedRefusals.recordRefusal(of: operationID) }
     }
 
     func saveHints(_ slotIndexes: [Int], roundID: UUID, ownerUserID: UUID) {
@@ -350,7 +341,7 @@ actor InMemoryGamesCache: GamesCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: GamesLocalDocument()].recordRefusal(of: operationID)
+        documents[ownerUserID, default: GamesLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
     }
 
     func saveHints(_ slotIndexes: [Int], roundID: UUID, ownerUserID: UUID) {

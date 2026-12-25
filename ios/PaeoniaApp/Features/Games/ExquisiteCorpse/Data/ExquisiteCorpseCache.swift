@@ -78,7 +78,6 @@ extension ExquisiteCorpseCaching {
 /// Rules shared by the file and in-memory caches.
 nonisolated extension ExquisiteCorpseLocalDocument {
     private static let maxIdeas = 20
-    private static let maxRefusals = 100
 
     /// Takes a state from the server unless it is older than the one kept.
     /// Returns whether it took it.
@@ -104,14 +103,6 @@ nonisolated extension ExquisiteCorpseLocalDocument {
         if !notices.contains(notice) {
             notices.append(notice)
         }
-    }
-
-    mutating func recordRefusal(of operationID: UUID) -> Int {
-        unexplainedRefusals.append(operationID)
-        if unexplainedRefusals.count > Self.maxRefusals {
-            unexplainedRefusals.removeFirst(unexplainedRefusals.count - Self.maxRefusals)
-        }
-        return unexplainedRefusals.count { $0 == operationID }
     }
 }
 
@@ -168,7 +159,7 @@ actor FileExquisiteCorpseCache: ExquisiteCorpseCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        store.update(ownerUserID: ownerUserID) { $0.recordRefusal(of: operationID) }
+        store.update(ownerUserID: ownerUserID) { $0.unexplainedRefusals.recordRefusal(of: operationID) }
     }
 
     func recordNotice(_ notice: ExquisiteCorpseStoredNotice, ownerUserID: UUID) {
@@ -238,7 +229,8 @@ actor InMemoryExquisiteCorpseCache: ExquisiteCorpseCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].recordRefusal(of: operationID)
+        documents[ownerUserID, default: ExquisiteCorpseLocalDocument()].unexplainedRefusals
+            .recordRefusal(of: operationID)
     }
 
     func recordNotice(_ notice: ExquisiteCorpseStoredNotice, ownerUserID: UUID) {

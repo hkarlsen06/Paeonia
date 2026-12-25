@@ -111,8 +111,6 @@ extension BoardGamesCaching {
 
 /// Rules shared by the file and in-memory caches.
 nonisolated extension BoardGamesLocalDocument {
-    private static let maxRefusals = 100
-
     /// Takes games from the server unless a game is older than the one kept.
     /// A game of a kind the server does not mention stays, because games are
     /// never deleted while the couple stays together and a missing one is an
@@ -160,14 +158,6 @@ nonisolated extension BoardGamesLocalDocument {
         if !notices.contains(notice) {
             notices.append(notice)
         }
-    }
-
-    mutating func recordRefusal(of operationID: UUID) -> Int {
-        unexplainedRefusals.append(operationID)
-        if unexplainedRefusals.count > Self.maxRefusals {
-            unexplainedRefusals.removeFirst(unexplainedRefusals.count - Self.maxRefusals)
-        }
-        return unexplainedRefusals.count { $0 == operationID }
     }
 }
 
@@ -254,7 +244,7 @@ actor FileBoardGamesCache: BoardGamesCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        store.update(ownerUserID: ownerUserID) { $0.recordRefusal(of: operationID) }
+        store.update(ownerUserID: ownerUserID) { $0.unexplainedRefusals.recordRefusal(of: operationID) }
     }
 
     func recordNotice(_ notice: BoardGameStoredNotice, ownerUserID: UUID) {
@@ -339,7 +329,7 @@ actor InMemoryBoardGamesCache: BoardGamesCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: BoardGamesLocalDocument()].recordRefusal(of: operationID)
+        documents[ownerUserID, default: BoardGamesLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
     }
 
     func recordNotice(_ notice: BoardGameStoredNotice, ownerUserID: UUID) {

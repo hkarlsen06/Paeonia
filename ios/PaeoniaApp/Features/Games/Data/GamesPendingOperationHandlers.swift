@@ -94,6 +94,16 @@ nonisolated enum GameServerRejection {
     }
 }
 
+nonisolated extension [UUID] {
+    /// Counts one more unexplained refusal of a write, one entry each, and returns how many it has had.
+    /// Keeps the latest 100 entries.
+    mutating func recordRefusal(of operationID: UUID) -> Int {
+        append(operationID)
+        self = Array(suffix(100))
+        return count { $0 == operationID }
+    }
+}
+
 /// The server took a move. Reads the server's state before the move leaves the
 /// queue, so the screen keeps showing the move while the live feed catches up
 /// instead of falling back to the state from before it. When the read fails,

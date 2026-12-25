@@ -63,7 +63,6 @@ extension MindMeldCaching {
 
 /// Rules shared by the file and in-memory caches.
 nonisolated extension MindMeldLocalDocument {
-    private static let maxRefusals = 100
     private static let maxRefusedWords = 20
 
     /// Takes a state from the server unless it is older than the one kept.
@@ -82,14 +81,6 @@ nonisolated extension MindMeldLocalDocument {
         if refusedWords.count > Self.maxRefusedWords {
             refusedWords.removeFirst(refusedWords.count - Self.maxRefusedWords)
         }
-    }
-
-    mutating func recordRefusal(of operationID: UUID) -> Int {
-        unexplainedRefusals.append(operationID)
-        if unexplainedRefusals.count > Self.maxRefusals {
-            unexplainedRefusals.removeFirst(unexplainedRefusals.count - Self.maxRefusals)
-        }
-        return unexplainedRefusals.count { $0 == operationID }
     }
 }
 
@@ -150,7 +141,7 @@ actor FileMindMeldCache: MindMeldCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        store.update(ownerUserID: ownerUserID) { $0.recordRefusal(of: operationID) }
+        store.update(ownerUserID: ownerUserID) { $0.unexplainedRefusals.recordRefusal(of: operationID) }
     }
 
     func clearAll() {
@@ -208,7 +199,7 @@ actor InMemoryMindMeldCache: MindMeldCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: MindMeldLocalDocument()].recordRefusal(of: operationID)
+        documents[ownerUserID, default: MindMeldLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
     }
 
     func clearAll() {

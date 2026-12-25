@@ -68,7 +68,6 @@ extension GuessMySpotCaching {
 
 /// Rules shared by the file and in-memory caches.
 nonisolated extension GuessMySpotLocalDocument {
-    private static let maxRefusals = 100
     private static let maxRefusedMoves = 20
 
     /// Takes a state from the server unless it is older than the one kept.
@@ -86,14 +85,6 @@ nonisolated extension GuessMySpotLocalDocument {
         if refusedMoves.count > Self.maxRefusedMoves {
             refusedMoves.removeFirst(refusedMoves.count - Self.maxRefusedMoves)
         }
-    }
-
-    mutating func recordRefusal(of operationID: UUID) -> Int {
-        unexplainedRefusals.append(operationID)
-        if unexplainedRefusals.count > Self.maxRefusals {
-            unexplainedRefusals.removeFirst(unexplainedRefusals.count - Self.maxRefusals)
-        }
-        return unexplainedRefusals.count { $0 == operationID }
     }
 }
 
@@ -161,7 +152,7 @@ actor FileGuessMySpotCache: GuessMySpotCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        store.update(ownerUserID: ownerUserID) { $0.recordRefusal(of: operationID) }
+        store.update(ownerUserID: ownerUserID) { $0.unexplainedRefusals.recordRefusal(of: operationID) }
     }
 
     func clearAll() {
@@ -231,7 +222,7 @@ actor InMemoryGuessMySpotCache: GuessMySpotCaching {
     }
 
     func recordUnexplainedRefusal(operationID: UUID, ownerUserID: UUID) -> Int {
-        documents[ownerUserID, default: GuessMySpotLocalDocument()].recordRefusal(of: operationID)
+        documents[ownerUserID, default: GuessMySpotLocalDocument()].unexplainedRefusals.recordRefusal(of: operationID)
     }
 
     func clearAll() {
