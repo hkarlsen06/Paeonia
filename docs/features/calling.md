@@ -115,7 +115,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - A minimized video call's bubble has no mute or end button, because they take too much room over the app (the developer, 2026-12-03). The voice bubble keeps both. The full call grows from the small picture the person tapped, so they can follow it from wherever they dragged it.
 - Turning off the front camera brings the back camera forward so the person can see what they are filming, unless they are watching a shared screen. The switch to bring the front camera back stays clear of the partner’s preview.
 - Flip is always the last button of the row above the call's buttons, in every camera state and never on the preview, so it is one place to look for (the developer, 2026-11-30). A double-tap on either your own big camera or the partner's video flips your camera without toggling the controls (the developer, 2026-12-05).
-- Share your screen and Sleep mode sit in the top bar's ••• menu, so the bar stays calm. While the controls hide, the zoom slider stays with the flashlight and flip buttons while the back camera runs big, because those three belong together (the developer, 2026-12-01). The status bar hides with the controls, as in full-screen video in iOS and FaceTime, so the photo button's corner stays clear of the battery. Turned, the pill centers on the gap between two pictures, because the screen's middle put it on the wider picture's face (2026-12-01). Nothing comes near the Dynamic Island or the notch, whichever way the phone is held, because the turn buttons and the pill beside the photo button ran under the island (2026-12-03). The person's own preview starts in the bottom corner away from the call's buttons, so it never covers the flip button.
+- Share your screen, the quiet screen and Sleep mode sit in the top bar's ••• menu, so the bar stays calm. While the controls hide, the zoom slider stays with the flashlight and flip buttons while the back camera runs big, because those three belong together (the developer, 2026-12-01). The status bar hides with the controls, as in full-screen video in iOS and FaceTime, so the photo button's corner stays clear of the battery. Turned, the pill centers on the gap between two pictures, because the screen's middle put it on the wider picture's face (2026-12-01). Nothing comes near the Dynamic Island or the notch, whichever way the phone is held, because the turn buttons and the pill beside the photo button ran under the island (2026-12-03). The person's own preview starts in the bottom corner away from the call's buttons, so it never covers the flip button.
 - The video keeps its brightness right to the edges. Only the lettering needs a shadow over a bright picture.
 - A call within an hour of the last one joins its call photo memory, so a dropped call and its call back make one memory. The developer chose that over one memory per day, because a day mixes calls and partners in different time zones disagree on the day.
 - A call photo is the call's stage as the person arranged it, with plum around, and every photo has one shape, so the memory's photos all match. The shutter stays in the top trailing corner when the other controls hide (the developer's choice, 2026-11-30).
@@ -132,6 +132,18 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - The timer travels as seconds left, not a time. A phone with a slow clock ended the call early for both.
 - Voice Isolation would probably cut the breathing a partner wants to hear, and no app can change the microphone's mode. So while it is on, the sleep screen says so and opens with a button to the system's microphone modes.
 
+## Quiet screen
+
+- The quiet screen is for two people who are apart and each do their own thing for an evening. It is the ordinary call screen in lower light, so there is nothing new to learn and the partner's picture, name and the way out stay where they are. A black screen with a flower came first, and the developer turned it down (2026-12-24).
+- It changes only how the call looks. The microphone, the sound and the proximity sensor work as in every other call (the developer, 2026-12-25). Nothing but the person's own tap, in the app or in the system's call controls, turns the microphone on or off. So it stays as it was when someone chooses the quiet screen, when they leave it, and when a camera, a shared screen or sleep mode ends it. An earlier version turned the microphone off on the way in and again after two minutes. Don't bring that back, because a call where Mute has rules of its own is harder to trust.
+- The five buttons rest as one wide button, which is the Mute button in another shape. It asks for the same, follows the system's controls, taps the hand and reads to VoiceOver as Mute does. It also says in words what the microphone does, and is pink while the partner can hear. While the phones look for each other, or another call has the sound, it says only that the microphone is on.
+- A touch elsewhere brings the call's ordinary buttons back for a few seconds. As one set of buttons takes the other's place it takes no touch for a moment, so a double-tap can't hang up and a finger on its way to End can't turn the microphone on.
+- It belongs to one phone. Nothing about it reaches the partner, the server, a log or the call's quality report, so nobody learns that it was used. The app never says that nothing is sent, because the call still runs.
+- It is for voice calls. A camera, a shared screen or sleep mode on either phone brings the ordinary screen back, because a dark screen could hide that someone is seen.
+- The call offers it once, when both have been muted for two minutes, on the full call screen only. The offer goes by the mute buttons and listens to nobody.
+- The screen stays on. The picture and the wide button move a few points up or down each minute to spare it, and stand still with Reduce Motion. They never move sideways, so their edges stay in line with the buttons at the top.
+- With VoiceOver, Switch Control or Extra controls the ordinary buttons never rest, as no call's buttons hide for them, so there is one Mute button to find.
+
 ## After a call
 
 - An ended screen that offers something to do or read (no answer, a refused microphone, a failure, a dropped call's Call again) stays long enough to act on, and opens full when the call was small, because 2 seconds was too short to tap Open Settings and only the full screen offers what to do next (the developer, 2026-12-03).
@@ -147,7 +159,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 
 ## Testing
 
-The simulator has no system call UI and gets no VoIP pushes. Two simulators on a local backend cover start, answer, decline, end, the messages reaching "Just us" and sleep mode. Recents, Siri, the Lock Screen, AirPods, network changes, screen sharing and anything with two devices of one person need the phones.
+The simulator has no system call UI and gets no VoIP pushes. Two simulators on a local backend cover start, answer, decline, end, the messages reaching "Just us", sleep mode and the quiet screen. Recents, Siri, the Lock Screen, AirPods, network changes, screen sharing and anything with two devices of one person need the phones.
 
 ## Not built
 
