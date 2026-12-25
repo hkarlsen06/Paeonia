@@ -226,7 +226,7 @@ export const marketingEn = {
       {
         question: 'What does it cost?',
         answers: [
-          'In the US, $2.99 a month or $19.99 a year. Other countries have their own prices, and the app shows yours before you pay.',
+          'The price depends on your country, and the App Store shows yours before you pay. In the US, it is $4.99 a month or $29.99 a year.',
           "The first 14 days are free on both plans if you haven't had a free trial before. After that, the subscription renews until you cancel.",
         ],
       },

@@ -226,7 +226,7 @@ export const marketingNo = {
       {
         question: 'Hva koster det?',
         answers: [
-          'I Norge koster Paeonia 39 kr i måneden eller 249 kr i året. Andre land har egne priser, og appen viser din før du betaler.',
+          'I Norge koster Paeonia 39 kr i måneden eller 249 kr i året. Andre land har egne priser, og App Store viser prisen i landet ditt før du betaler.',
           'De første 14 dagene er gratis for begge abonnementene hvis du ikke har hatt en gratis prøveperiode før. Etterpå fornyes abonnementet til du sier det opp.',
         ],
       },
