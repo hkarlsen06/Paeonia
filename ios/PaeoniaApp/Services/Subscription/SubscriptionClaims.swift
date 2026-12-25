@@ -75,7 +75,8 @@ final class SubscriptionClaims: SubscriptionClaiming {
         let claim = Running(account: claimant.account, stage: stage, task: Task {
             for wait in looks {
                 guard (try? await Task.sleep(for: wait)) != nil else { return false }
-                if let (transaction, jws) = await unclaimedSubscription(for: claimant.account) {
+                if notes.allowClaim(by: claimant.account, now: .now),
+                   let (transaction, jws) = await unclaimedSubscription() {
                     return await send(transaction, jws: jws, for: claimant, stage: stage)
                 }
             }
@@ -106,11 +107,10 @@ final class SubscriptionClaims: SubscriptionClaiming {
         return letIn && (signedIn == nil || signedIn == claim.account)
     }
 
-    private func unclaimedSubscription(for account: UUID) async -> (Transaction, jws: String)? {
+    private func unclaimedSubscription() async -> (Transaction, jws: String)? {
         for await result in Transaction.currentEntitlements {
             guard case let .verified(transaction) = result,
-                  UnclaimedSubscription.matches(transaction, now: .now),
-                  notes.allowClaim(by: account, of: transaction.originalID, now: .now)
+                  UnclaimedSubscription.matches(transaction, now: .now)
             else { continue }
             return (transaction, result.jwsRepresentation)
         }
@@ -141,23 +141,11 @@ final class SubscriptionClaims: SubscriptionClaiming {
                     deviceVerificationID: deviceVerificationID
                 )
                 await transaction.finish()
-                // The server knows it now, and Apple says that it opens nothing.
-                if !response.entitled { notes.noteRefusal(to: claimant.account, of: transaction.originalID) }
                 return response.entitled
             } catch {
-                if Self.isRefusal(error) { notes.noteRefusal(to: claimant.account, of: transaction.originalID) }
                 return false
             }
         }
-    }
-
-    /// The server looked and said no. Anything else, such as a busy server, can work later.
-    private static func isRefusal(_ error: any Error) -> Bool {
-        guard case let PaeoniaConvexError.server(code?, _) = error else { return false }
-        return [
-            "purchase_linked_to_another_account", "app_account_token_missing",
-            "invalid_transaction", "transaction_mismatch", "invalid_request"
-        ].contains(code)
     }
 }
 

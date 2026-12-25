@@ -183,40 +183,21 @@ extension PurchaseWithoutAccountTests {
 
     // MARK: How often
 
-    @Test(arguments: ["purchase_linked_to_another_account", "invalid_transaction"])
-    func aRefusalIsNotTriedAgainForThatAccount(code: String) async throws {
-        let shop = try PurchaseShop()
-        defer { shop.close() }
-        _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
-        shop.server.refuse(code: code)
-        #expect(await !shop.claims.claim(for: try shop.claimant()))
-        shop.server.refuse(code: nil)
-        #expect(await !shop.claims.claim(for: try shop.claimant()))
-        #expect(await !shop.relaunchedClaims().claim(for: try shop.claimant()))
-        #expect(shop.server.uploads.count == 1)
-
-        // The refusal was about that account. The purchase is still open to another.
-        let other = UUID()
-        shop.signIn(other)
-        shop.server.answerAccess(for: other)
-        #expect(await shop.claims.claim(for: try shop.claimant(other)))
-    }
-
-    @Test func aPurchaseThatOpensNothingIsNotTriedAgain() async throws {
+    @Test func aPurchaseThatOpensNothingLetsNobodyIn() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
         _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
         shop.server.openNothing()
         #expect(await !shop.claims.claim(for: try shop.claimant()))
-        #expect(await !shop.claims.claim(for: try shop.claimant()))
         #expect(shop.server.uploads.count == 1)
     }
 
-    @Test func aBusyServerIsTriedTwiceAnHour() async throws {
+    @Test(arguments: ["53300", "purchase_linked_to_another_account"])
+    func aServerThatSaysNoIsTriedTwiceAnHour(code: String) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
         _ = try await shop.store.buyProduct(identifier: PurchaseShop.product)
-        shop.server.refuse(code: "53300")
+        shop.server.refuse(code: code)
         for _ in 0..<3 {
             #expect(await !shop.claims.claim(for: try shop.claimant()))
             #expect(await !shop.relaunchedClaims().claim(for: try shop.claimant()))
@@ -236,7 +217,7 @@ extension PurchaseWithoutAccountTests {
         let notes = SubscriptionClaimNotes(defaults: defaults)
         let (account, start) = (UUID(), Date(timeIntervalSince1970: 1_800_000_000))
         func allows(after minutes: Double, _ user: UUID? = nil) -> Bool {
-            notes.allowClaim(by: user ?? account, of: 1, now: start.addingTimeInterval(minutes * 60))
+            notes.allowClaim(by: user ?? account, now: start.addingTimeInterval(minutes * 60))
         }
         notes.noteClaim(by: account, now: start)
         #expect(allows(after: 0))
