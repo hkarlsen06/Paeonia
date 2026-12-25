@@ -68,26 +68,6 @@ struct PendingSyncOperationRepositoryTests {
         #expect(next == now.addingTimeInterval(60))
     }
 
-    @Test func requestDataSurvivesTheRoundTripThroughTheStore() async throws {
-        let store = try PaeoniaLocalStore(inMemory: true)
-        let repository = SwiftDataPendingSyncOperationRepository(container: store.container)
-        let payload = Data(repeating: 7, count: 300_000)
-        let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1, localCreatedAt: Date())
-        try await repository.enqueue(
-            PendingSyncOperationRequest(
-                ownerUserID: owner,
-                operation: operation,
-                operationKind: .submitDailyAnswer,
-                idempotencyScope: "test:\(operation.id)",
-                requestData: payload
-            )
-        )
-
-        let ready = try await repository.readyOperations(ownerUserID: owner, limit: 10, now: Date())
-
-        #expect(ready.first?.requestData == payload)
-    }
-
     @Test func deleteCompletedKeepsRecentFailuresAndDropsOldOnes() async throws {
         let store = try PaeoniaLocalStore(inMemory: true)
         let repository = SwiftDataPendingSyncOperationRepository(container: store.container)

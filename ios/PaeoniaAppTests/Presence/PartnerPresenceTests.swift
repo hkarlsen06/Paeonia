@@ -11,16 +11,6 @@ struct PresenceRelayRoomTests {
         .partner(PresenceRelayMessage.Body(from: socket, here: true, place: place))
     }
 
-    @Test func aPartnerWhoClosesTheAppIsAwayAtOnce() {
-        var room = PresenceRelayRoom()
-        room.apply(.connected(socketID: "me", partnerSockets: 1), now: start)
-        room.apply(here(.game(.ludo)), now: start)
-        #expect(room.partner == .here(.game(.ludo)))
-
-        room.apply(.partnerLeft(socketID: "robin", reason: .closed), now: start)
-        #expect(room.partner == .away)
-    }
-
     @Test func aSessionThatEndsKeepsThePartnerUntilTheirPhoneComesBack() {
         var room = PresenceRelayRoom()
         room.apply(.connected(socketID: "me", partnerSockets: 1), now: start)

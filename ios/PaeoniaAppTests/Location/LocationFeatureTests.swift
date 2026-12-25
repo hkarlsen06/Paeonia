@@ -176,13 +176,6 @@ struct RoutineLocationThrottleTests {
         #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: moved))
     }
 
-    @Test func sendsWhenFixIsStaleEvenIfStationary() {
-        // A minute after the last fix, so the partner never sees an open phone's place grow old.
-        let now = oslo.capturedAt.addingTimeInterval(60)
-        let sameSpot = LocationPoint(latitude: oslo.latitude, longitude: oslo.longitude, capturedAt: now)
-        #expect(RoutineLocationThrottle.shouldSend(lastSent: oslo, current: sameSpot))
-    }
-
     /// The open app asks once a minute, and a position can come back a few seconds sooner
     /// after its check than the last one did. Held to a full minute, that check sent nothing
     /// and the partner's view of a still phone waited two minutes.

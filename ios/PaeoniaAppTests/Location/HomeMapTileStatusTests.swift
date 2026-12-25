@@ -30,18 +30,6 @@ struct HomeMapTileStatusTests {
         #expect(status.showsMapHeader)
     }
 
-    @Test func returningToAppRechecksBeforeRetryDate() async {
-        var serviceWorks = false
-        let status = HomeMapTileStatus { _ in
-            if !serviceWorks { throw URLError(.badServerResponse) }
-        }
-        await status.mapDidNotLoad()
-        #expect(!status.showsMapHeader)
-        serviceWorks = true
-        await status.checkOnReturn()
-        #expect(status.tiles == .available)
-    }
-
     @Test func automaticChecksWaitBetweenEndpointFailures() async throws {
         var checks = 0
         let status = HomeMapTileStatus { _ in

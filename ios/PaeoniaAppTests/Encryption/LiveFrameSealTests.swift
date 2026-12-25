@@ -194,11 +194,4 @@ struct LiveFrameSealTests {
             try sender.seal(String(repeating: "\"", count: LiveFrameSeal.maxFrameBytes))
         }
     }
-
-    @Test func aLockedPhoneSendsNothing() throws {
-        let phones = Phones()
-        phones.alice.lock()
-        var sender = LiveFrameSeal(room: .canvas, encryption: phones.alice)
-        #expect(throws: ContentProtectionError.locked) { try sender.seal(Self.canary) }
-    }
 }

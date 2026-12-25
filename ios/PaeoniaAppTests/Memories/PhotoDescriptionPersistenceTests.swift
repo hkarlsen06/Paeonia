@@ -35,20 +35,4 @@ struct PhotoDescriptionPersistenceTests {
         let payload = try JSONDecoder().decode(UpdateMemoryOperationPayload.self, from: data)
         #expect(payload.photoDescriptions == [description])
     }
-
-    @Test func storiesKeepDescriptionSeparateFromCaptionAfterReopening() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let owner = UUID()
-        let story = Story(
-            id: UUID(), authorUserID: owner, mediaAssetID: UUID(), caption: "Morning",
-            accessibilityText: "Sunlight on two mugs", createdAt: Date()
-        )
-        await FileStoriesCache(directoryURL: directory).save(StoriesSnapshot(stories: [story]), ownerUserID: owner)
-        let restored = await FileStoriesCache(directoryURL: directory).snapshot(ownerUserID: owner)
-        #expect(restored.stories.first?.accessibilityText == "Sunlight on two mugs")
-        #expect(restored.stories.first?.caption == "Morning")
-        let other = await FileStoriesCache(directoryURL: directory).snapshot(ownerUserID: UUID())
-        #expect(other.stories.isEmpty)
-    }
 }

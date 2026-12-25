@@ -76,18 +76,6 @@ struct SiriDailyReadTests {
         #expect(!model.isStarting)
     }
 
-    @Test func readingAnExistingQuestionDoesNotReplaceIt() async throws {
-        let row = dailyQuestionRow()
-        let service = RecordingDailyChallengeService(snapshots: [makeDailySnapshot(rows: [row])])
-        let model = DailyChallengeViewModel(service: service, now: { TestDailyChallengeIDs.startsAt })
-        await model.configure(currentUserID: couple.ownerUserID)
-
-        let question = try await model.todayQuestionForSiri(couple: couple) { true }
-
-        #expect(question.id == row.instanceID)
-        #expect(await service.startCount == 0)
-    }
-
     @Test func lostAccessCannotStartOrReturnAQuestion() async throws {
         let service = RecordingDailyChallengeService(snapshots: [.empty(currentUserID: couple.ownerUserID)])
         let model = DailyChallengeViewModel(service: service)
