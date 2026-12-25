@@ -267,7 +267,11 @@ export const send_guess_my_spot_photo = readerMutation("guessMySpot:send_guess_m
     const assetId = uuidArg(args.p_media_asset_id);
     // Before the replay check too, so a replay never answers someone who lost access.
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const place = await sendPlace(ctx, args, { userId, coupleId, roundId });
+    const sealedSpot = args.p_sealed_spot;
+    if (sealedSpot === undefined) return refuseEncryption();
+    const operationId = uuidArg(args.p_client_operation_id);
+    // Authenticated before deduplication, so a replay from a revoked device is refused too.
+    await requireSealedSpot(ctx, sealedSpot, { userId, coupleId, roundId, operationId });
     // A replay answers with the round, so the round's own couple must be the caller's
     // current one. Someone who left and joined another couple gets nothing back.
     const existing = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
@@ -280,7 +284,7 @@ export const send_guess_my_spot_photo = readerMutation("guessMySpot:send_guess_m
       toClientOperation(args, {
         kind: "send_guess_my_spot_photo",
         scope: "games",
-        request: ["send_guess_my_spot_photo", roundId, args.p_round_number, assetId, ...place.request],
+        request: ["send_guess_my_spot_photo", roundId, args.p_round_number, assetId, sealedSpot],
       }),
       async () => {
         const game = await getCoupleGame(ctx, coupleId);
@@ -319,7 +323,8 @@ export const send_guess_my_spot_photo = readerMutation("guessMySpot:send_guess_m
           photo_media_asset_id: assetId,
           ...(asset.width !== undefined ? { photo_width: asset.width } : {}),
           ...(asset.height !== undefined ? { photo_height: asset.height } : {}),
-          ...place.fields,
+          sealed_spot: sealedSpot,
+          spot_revision: operationId,
           sent_at: now,
           created_at: now,
           updated_at: now,
@@ -368,17 +373,6 @@ export const send_guess_my_spot_photo = readerMutation("guessMySpot:send_guess_m
     return roundJson(ctx, sent, userId);
   },
 });
-
-type SendPlaceArgs = { p_sealed_spot?: string; p_client_operation_id: string };
-
-/** The round fields a send stores and the request it fingerprints: only the sealed spot. */
-async function sendPlace(ctx: ReaderCtx, args: SendPlaceArgs, scope: { userId: string; coupleId: string; roundId: string }) {
-  if (args.p_sealed_spot === undefined) return refuseEncryption();
-  const operationId = uuidArg(args.p_client_operation_id);
-  // Authenticated before deduplication, so a replay from a revoked device is refused too.
-  await requireSealedSpot(ctx, args.p_sealed_spot, { ...scope, operationId });
-  return { fields: { sealed_spot: args.p_sealed_spot, spot_revision: operationId }, request: [args.p_sealed_spot] };
-}
 
 /**
  * The caller's guess for a round that waits for it. Scores it by distance, adds the points to the
