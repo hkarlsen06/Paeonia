@@ -6,10 +6,6 @@ import Testing
 /// starting the couple's game.
 @MainActor
 struct DrawAndGuessPartnerTests {
-    private func environment(_ state: RemoteDrawAndGuessState) -> GamesTestEnvironment {
-        GamesTestEnvironment(state: state)
-    }
-
     private var yourTurn: RemoteDrawAndGuessState {
         GameFixture.state(
             settings: GameFixture.settings(),
@@ -21,7 +17,7 @@ struct DrawAndGuessPartnerTests {
     // MARK: Presence and invite
 
     @Test func theInviteGoesOutOnceAndThenReadsSent() async {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()
         #expect(viewModel.invite == .available)
@@ -34,7 +30,7 @@ struct DrawAndGuessPartnerTests {
     }
 
     @Test func theInviteStaysSentWhenTheServerSaysTooSoon() async {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         env.gateway.setInviteError(
             PaeoniaConvexError.server(code: "53300", message: "you can send one invite every 15 minutes")
         )
@@ -51,7 +47,7 @@ struct DrawAndGuessPartnerTests {
 
     @Test func aCoupleWithSettingsButNoGameStartsTheGame() async {
         let state = GameFixture.state(settings: GameFixture.settings(), game: nil)
-        let env = environment(state)
+        let env = GamesTestEnvironment(state: state)
         env.gateway.setStateToLoad(yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()

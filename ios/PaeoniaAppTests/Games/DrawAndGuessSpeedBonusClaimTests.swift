@@ -2,29 +2,13 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// A clock the test moves by hand.
-private final class ManualClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current = GameFixture.now
-
-    var now: Date { lock.withLock { current } }
-
-    func advance(by seconds: TimeInterval) {
-        lock.withLock { current = current.addingTimeInterval(seconds) }
-    }
-}
-
 /// The guess carries what the player saw: the speed bonus tier on screen (2
 /// within 15 seconds, 1 within 30, else 0), how long they had looked at the
 /// drawing on the phone's clock, and how many letter hints they used.
 @MainActor
 struct DrawAndGuessSpeedBonusClaimTests {
-    private let clock = ManualClock()
+    private let clock = SimClock(start: GameFixture.now)
     private let env = GamesTestEnvironment(state: nil)
-
-    private func makeEnvironment(_ state: RemoteDrawAndGuessState) -> GamesTestEnvironment {
-        GamesTestEnvironment(state: state)
-    }
 
     private func makeViewModel(
         _ environment: GamesTestEnvironment,
@@ -41,41 +25,15 @@ struct DrawAndGuessSpeedBonusClaimTests {
         )
     }
 
-    private var guessing: RemoteDrawAndGuessState {
-        GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
-            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
-        )
-    }
-
-    private func type(_ word: String, into viewModel: DrawAndGuessViewModel) throws {
-        for letter in word.uppercased() where letter != " " {
-            let used = viewModel.slots.placedTileIDs
-            let tile = try #require(viewModel.tiles.first { $0.letter == letter && !used.contains($0.id) })
-            viewModel.placeTile(tile)
-        }
-    }
-
-    private func queuedGuess(_ environment: GamesTestEnvironment) async throws -> GameGuessPayload {
-        var queued: [PendingSyncOperationSnapshot] = []
-        for _ in 0..<200 {
-            queued = await environment.queued(.submitGameGuess)
-            if !queued.isEmpty { break }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return try JSONDecoder().decode(GameGuessPayload.self, from: try #require(queued.first?.requestData))
-    }
-
     @Test func aCorrectGuessInsideTheWindowClaimsTheBonusAndTheSolveTime() async throws {
-        let environment = makeEnvironment(guessing)
+        let environment = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = makeViewModel(environment)
         await viewModel.reload()
         let seen = await waitUntil { viewModel.localFirstSeenAt[GameFixture.roundID] != nil }
         #expect(seen)
 
-        clock.advance(by: 12)
-        try type("umbrella", into: viewModel)
+        clock.advance(12)
+        try typeWord("umbrella", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(payload.isCorrect)
@@ -85,14 +43,14 @@ struct DrawAndGuessSpeedBonusClaimTests {
     }
 
     @Test func aCorrectGuessAfterTheWindowClaimsNoBonusButKeepsTheSolveTime() async throws {
-        let environment = makeEnvironment(guessing)
+        let environment = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = makeViewModel(environment)
         await viewModel.reload()
         let seen = await waitUntil { viewModel.localFirstSeenAt[GameFixture.roundID] != nil }
         #expect(seen)
 
-        clock.advance(by: 31)
-        try type("umbrella", into: viewModel)
+        clock.advance(31)
+        try typeWord("umbrella", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(payload.speedBonus == 0)
@@ -116,7 +74,7 @@ struct DrawAndGuessSpeedBonusClaimTests {
         #expect(viewModel.speedBonus == .open)
 
         // The drawer was busy with something else for a minute before drawing.
-        clock.advance(by: 60)
+        clock.advance(60)
         sendPartnerCanvasSnapshot(on: connection)
         viewModel.recompute()
         #expect(viewModel.localFirstSeenAt[GameFixture.roundID] == clock.now)
@@ -133,12 +91,12 @@ struct DrawAndGuessSpeedBonusClaimTests {
     }
 
     @Test func aLiveGuessWithinThirtySecondsOfTheFirstStrokeClaimsTheBonus() async throws {
-        let environment = makeEnvironment(partnerDrawingLive)
+        let environment = GamesTestEnvironment(state: partnerDrawingLive)
         let viewModel = try await watchingLiveUntilFirstStroke(environment)
 
-        clock.advance(by: 20)
+        clock.advance(20)
         #expect(viewModel.speedBonusRemaining() == 10)
-        try type("umbrella", into: viewModel)
+        try typeWord("umbrella", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(payload.speedBonus == 1)
@@ -146,12 +104,12 @@ struct DrawAndGuessSpeedBonusClaimTests {
     }
 
     @Test func aLiveGuessMoreThanThirtySecondsAfterTheFirstStrokeClaimsNoBonus() async throws {
-        let environment = makeEnvironment(partnerDrawingLive)
+        let environment = GamesTestEnvironment(state: partnerDrawingLive)
         let viewModel = try await watchingLiveUntilFirstStroke(environment)
 
-        clock.advance(by: 31)
+        clock.advance(31)
         #expect(!viewModel.speedBonusIsAvailable)
-        try type("umbrella", into: viewModel)
+        try typeWord("umbrella", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(payload.speedBonus == 0)
@@ -159,7 +117,7 @@ struct DrawAndGuessSpeedBonusClaimTests {
     }
 
     @Test func aLiveStrokeStartsNoClockForSomeoneWhoFollowsTheDrawingByItsDescription() async throws {
-        let environment = makeEnvironment(partnerDrawingLive)
+        let environment = GamesTestEnvironment(state: partnerDrawingLive)
         let (room, connection) = makeOfflineLiveRoom()
         let viewModel = makeViewModel(environment, live: room)
         viewModel.followsDrawingByDescription = true
@@ -181,12 +139,12 @@ struct DrawAndGuessSpeedBonusClaimTests {
             game: GameFixture.game(state: .drawing, turn: GameFixture.me),
             round: GameFixture.round(state: .drawing, drawer: GameFixture.partner)
         )
-        let environment = makeEnvironment(drawingState)
+        let environment = GamesTestEnvironment(state: drawingState)
         let viewModel = makeViewModel(environment)
         await viewModel.reload()
         #expect(viewModel.phase == .waitingForDrawing)
 
-        try type("umbrella", into: viewModel)
+        try typeWord("umbrella", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(payload.speedBonus == 2)
@@ -206,15 +164,15 @@ struct DrawAndGuessSpeedBonusClaimTests {
             game: GameFixture.game(state: .guessing, turn: GameFixture.me),
             round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
         )
-        let environment = makeEnvironment(together)
+        let environment = GamesTestEnvironment(state: together)
         let viewModel = makeViewModel(environment)
         await viewModel.reload()
         let seen = await waitUntil { viewModel.localFirstSeenAt[GameFixture.roundID] != nil }
         #expect(seen)
         #expect(viewModel.speedBonus == .hidden)
 
-        clock.advance(by: 5)
-        try type("umbrella", into: viewModel)
+        clock.advance(5)
+        try typeWord("umbrella", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(payload.speedBonus == 2)
@@ -222,11 +180,11 @@ struct DrawAndGuessSpeedBonusClaimTests {
     }
 
     @Test func aWrongGuessClaimsNothing() async throws {
-        let environment = makeEnvironment(guessing)
+        let environment = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = makeViewModel(environment)
         await viewModel.reload()
 
-        try type("umbrelle", into: viewModel)
+        try typeWord("umbrelle", into: viewModel)
 
         let payload = try await queuedGuess(environment)
         #expect(!payload.isCorrect)

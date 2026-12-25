@@ -335,20 +335,20 @@ extension ScriptedGamesGateway {
 /// Uploads succeed with a fixed asset, and downloads return the fixture umbrella.
 final class ScriptedDrawingTransfer: GameDrawingTransferring, @unchecked Sendable {
     private let lock = NSLock()
-    private var recordedUploads: [(roundID: UUID, bytes: Int)] = []
+    private var recordedUploads: [UUID] = []
     private var recordedDownloads: [UUID] = []
 
-    var uploads: [(roundID: UUID, bytes: Int)] { lock.withLock { recordedUploads } }
+    var uploads: [UUID] { lock.withLock { recordedUploads } }
     var downloads: [UUID] { lock.withLock { recordedDownloads } }
 
     func uploadDrawing(
-        _ data: Data,
+        _: Data,
         parent: GameUploadParent,
         coupleID _: UUID,
         reserveOperation _: SyncClientOperation,
         finalizeOperation _: SyncClientOperation
     ) throws -> UUID {
-        lock.withLock { recordedUploads.append((parent.id, data.count)) }
+        lock.withLock { recordedUploads.append(parent.id) }
         return GameFixture.assetID
     }
 
@@ -391,13 +391,12 @@ struct GamesTestEnvironment {
 
     func viewModel(
         live: WidgetLiveDrawing? = nil,
-        heartbeat: Duration = .seconds(3_600),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) -> DrawAndGuessViewModel {
         DrawAndGuessViewModel(
             dependencies: dependencies(live: live),
             participants: GameFixture.participants,
-            heartbeatInterval: heartbeat,
+            heartbeatInterval: .seconds(3_600),
             tickInterval: .seconds(3_600),
             sleep: sleep
         )

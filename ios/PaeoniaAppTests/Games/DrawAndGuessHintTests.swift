@@ -7,27 +7,14 @@ import Testing
 /// and locks the slot.
 @MainActor
 struct DrawAndGuessHintTests {
-    private var guessing: RemoteDrawAndGuessState {
-        GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
-            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
-        )
-    }
-
     private func guessingModel(
         _ env: GamesTestEnvironment? = nil,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in }
     ) async -> (GamesTestEnvironment, DrawAndGuessViewModel) {
-        let env = env ?? GamesTestEnvironment(state: guessing)
+        let env = env ?? GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = env.viewModel(sleep: sleep)
         await viewModel.reload()
         return (env, viewModel)
-    }
-
-    private func tile(_ letter: Character, in viewModel: DrawAndGuessViewModel) throws -> DrawAndGuessTile {
-        let used = viewModel.slots.placedTileIDs
-        return try #require(viewModel.tiles.first { $0.letter == letter && !used.contains($0.id) })
     }
 
     private func letters(in viewModel: DrawAndGuessViewModel) -> [Character?] {
@@ -152,13 +139,7 @@ struct DrawAndGuessHintTests {
             viewModel.placeTile(try tile(answer[index], in: viewModel))
         }
 
-        var queued: [PendingSyncOperationSnapshot] = []
-        for _ in 0..<200 {
-            queued = await env.queued(.submitGameGuess)
-            if !queued.isEmpty { break }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        let payload = try JSONDecoder().decode(GameGuessPayload.self, from: try #require(queued.first?.requestData))
+        let payload = try await queuedGuess(env)
         #expect(payload.isCorrect)
         #expect(payload.hintsUsed == 2)
         #expect(payload.speedBonus == 0)

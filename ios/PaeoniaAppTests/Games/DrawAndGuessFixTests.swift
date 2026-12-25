@@ -54,22 +54,10 @@ private final class GatedDrawingTransfer: GameDrawingTransferring, @unchecked Se
 /// Fixes in how the Draw & Guess view model starts, loads drawings and shows results.
 @MainActor
 struct DrawAndGuessFixTests {
-    private func environment(_ state: RemoteDrawAndGuessState) -> GamesTestEnvironment {
-        GamesTestEnvironment(state: state)
-    }
-
-    private var guessing: RemoteDrawAndGuessState {
-        GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
-            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
-        )
-    }
-
     // MARK: Startup
 
     @Test func aStartThatIsCancelledWhileReadingTheCacheOpensNothing() async {
-        let env = environment(guessing)
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = env.viewModel()
 
         let start = Task { await viewModel.start() }
@@ -120,7 +108,7 @@ struct DrawAndGuessFixTests {
     }
 
     private func viewModelWithGatedDownload() -> GatedSetup {
-        let env = environment(guessing)
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
         let transfer = GatedDrawingTransfer()
         var dependencies = env.dependencies()
         dependencies.drawingTransfer = transfer
@@ -201,7 +189,7 @@ struct DrawAndGuessFixTests {
             game: GameFixture.game(state: .drawing, turn: GameFixture.partner, roundID: nextRound),
             round: GameFixture.round(id: nextRound, state: .drawing, drawer: GameFixture.me)
         )
-        let env = environment(state)
+        let env = GamesTestEnvironment(state: state)
         env.drawingStore.saveRescuedDrawing(GameFixture.umbrella().dataRepresentation(), ownerUserID: GameFixture.me)
         let viewModel = env.viewModel()
 

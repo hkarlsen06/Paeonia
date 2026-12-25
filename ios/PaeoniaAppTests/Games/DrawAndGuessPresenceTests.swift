@@ -7,10 +7,6 @@ import Testing
 /// screens read the partner's role, and the hand-off from a result to the next drawing.
 @MainActor
 struct DrawAndGuessPresenceTests {
-    private func environment(_ state: RemoteDrawAndGuessState) -> GamesTestEnvironment {
-        GamesTestEnvironment(state: state)
-    }
-
     private func pick(
         turn: UUID,
         choices: [RemoteDrawAndGuessChoice]? = GameFixture.choices
@@ -36,7 +32,7 @@ struct DrawAndGuessPresenceTests {
 
     private func announcedRole(for state: RemoteDrawAndGuessState) async -> WidgetLivePresence.Role {
         let (room, _) = makeOfflineLiveRoom()
-        let viewModel = environment(state).viewModel(live: room)
+        let viewModel = GamesTestEnvironment(state: state).viewModel(live: room)
         await viewModel.reload()
         return room.role
     }
@@ -89,7 +85,7 @@ struct DrawAndGuessPresenceTests {
 
     @Test func thePartnersRoleDecidesWhatTheScreenSays() async {
         let (room, connection) = makeOfflineLiveRoom()
-        let viewModel = environment(pick(turn: GameFixture.partner)).viewModel(live: room)
+        let viewModel = GamesTestEnvironment(state: pick(turn: GameFixture.partner)).viewModel(live: room)
         await viewModel.reload()
         connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))
 
@@ -169,7 +165,7 @@ struct DrawAndGuessPresenceTests {
     // MARK: Watch the partner draw
 
     @Test func theResultOffersWatchingWhenThePartnerAlreadyDrawsTheNextRound() async {
-        let env = environment(partnerDrawsNext)
+        let env = GamesTestEnvironment(state: partnerDrawsNext)
         let viewModel = env.viewModel()
         await viewModel.reload()
 

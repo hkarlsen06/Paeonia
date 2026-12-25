@@ -3,30 +3,9 @@ import PencilKit
 import Testing
 @testable import PaeoniaApp
 
-/// A clock the test moves by hand.
-private final class StepClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current = GameFixture.now
-
-    var now: Date { lock.withLock { current } }
-
-    func advance(by seconds: TimeInterval) {
-        lock.withLock { current = current.addingTimeInterval(seconds) }
-    }
-}
-
-/// Fixes from the review of the Draw & Guess view model: drawings that must
-/// never be lost, screens that went away, and guesses that were refused.
+/// Drawings must never be lost, also when their screen went away or a guess was refused.
 @MainActor
 struct DrawAndGuessHardeningTests {
-    private var guessing: RemoteDrawAndGuessState {
-        GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
-            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
-        )
-    }
-
     private var myDrawing: RemoteDrawAndGuessState {
         GameFixture.state(
             settings: GameFixture.settings(),
@@ -108,8 +87,8 @@ struct DrawAndGuessHardeningTests {
     }
 
     @Test func aFailedFirstLookRetryKeepsTheFirstLookTime() async throws {
-        let env = GamesTestEnvironment(state: guessing)
-        let clock = StepClock()
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
+        let clock = SimClock(start: GameFixture.now)
         var dependencies = env.dependencies()
         dependencies.now = { clock.now }
         let viewModel = DrawAndGuessViewModel(
@@ -127,7 +106,7 @@ struct DrawAndGuessHardeningTests {
         }
         #expect(firstFailed)
 
-        clock.advance(by: 60)
+        clock.advance(60)
         viewModel.recompute()
         _ = await waitUntil { failedLooks() == 2 }
 
@@ -139,14 +118,6 @@ struct DrawAndGuessHardeningTests {
 /// trusted, and a screen that went away or into the background.
 @MainActor
 struct DrawAndGuessLiveAndLifecycleTests {
-    private var guessing: RemoteDrawAndGuessState {
-        GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
-            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
-        )
-    }
-
     @Test func aLiveCanvasCountsOnlyOnceASnapshotCaughtItUp() {
         let (room, connection) = makeOfflineLiveRoom()
         connection.onMessage?(WidgetLiveMessage(type: .welcome, id: "me", peers: 1))
@@ -184,7 +155,7 @@ struct DrawAndGuessLiveAndLifecycleTests {
         // The drawer drops and comes back. Their canvas never answers, and they press Done.
         connection.onMessage?(WidgetLiveMessage(type: .joined))
         connection.onMessage?(WidgetLiveMessage(type: .hello, from: "partner-again", role: "drawing"))
-        await env.cache.saveState(guessing, ownerUserID: GameFixture.me)
+        await env.cache.saveState(GameFixture.guessing, ownerUserID: GameFixture.me)
         await viewModel.reload()
 
         let ready = await waitUntil { viewModel.isReplayReady }
@@ -205,7 +176,7 @@ struct DrawAndGuessLiveAndLifecycleTests {
         await viewModel.start()
         viewModel.stop()
 
-        env.gateway.setStateToLoad(guessing)
+        env.gateway.setStateToLoad(GameFixture.guessing)
         await viewModel.refresh()
         try? await Task.sleep(for: .milliseconds(100))
 
@@ -224,7 +195,7 @@ struct DrawAndGuessLiveAndLifecycleTests {
         await viewModel.start()
         viewModel.scenePhaseChanged(isActive: false)
 
-        await env.cache.saveState(guessing, ownerUserID: GameFixture.me)
+        await env.cache.saveState(GameFixture.guessing, ownerUserID: GameFixture.me)
         await viewModel.reload()
         try? await Task.sleep(for: .milliseconds(50))
         #expect(env.transfer.downloads.isEmpty)

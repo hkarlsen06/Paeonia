@@ -93,7 +93,7 @@ struct GamesPendingOperationTests {
         let result = try await drawingHandler().send(operation, context: syncContext(environment.pending))
 
         #expect(result == .succeeded)
-        #expect(environment.transfer.uploads.map(\.roundID) == [GameFixture.roundID])
+        #expect(environment.transfer.uploads == [GameFixture.roundID])
         let submitted = environment.gateway.submittedDrawings
         #expect(submitted.map(\.roundID) == [GameFixture.roundID])
         #expect(submitted.map(\.assetID) == [GameFixture.assetID])

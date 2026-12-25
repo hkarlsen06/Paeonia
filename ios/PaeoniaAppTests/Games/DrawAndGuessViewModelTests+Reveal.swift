@@ -1,5 +1,4 @@
 import Foundation
-import PencilKit
 import Testing
 @testable import PaeoniaApp
 
@@ -24,7 +23,7 @@ extension DrawAndGuessViewModelTests {
     }
 
     @Test func theRevealShowsPointsAndBothBonuses() async {
-        let viewModel = environment(solvedByMe).viewModel()
+        let viewModel = GamesTestEnvironment(state: solvedByMe).viewModel()
         await viewModel.reload()
 
         let reveal = viewModel.reveal

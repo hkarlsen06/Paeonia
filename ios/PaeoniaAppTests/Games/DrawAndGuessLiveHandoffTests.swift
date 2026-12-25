@@ -59,7 +59,7 @@ struct DrawAndGuessLiveHandoffTests {
     /// A push opens the game while the cache still shows the round without a
     /// drawing. The drawer has pressed Done but is still in the room as drawing,
     /// with no canvas left to send a snapshot. The live canvas stays empty, so the
-    /// guesser has to get the sent file. Before the fix the square stayed blank.
+    /// guesser has to get the sent file.
     @Test func aGuesserWhoJoinedAnEmptyRoomGetsTheSentDrawing() async throws {
         let watching = await watchingLive(canvasArrives: false)
         let (env, viewModel) = (watching.env, watching.viewModel)

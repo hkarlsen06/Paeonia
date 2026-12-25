@@ -13,7 +13,7 @@ extension DrawAndGuessViewModelTests {
             game: GameFixture.game(state: .drawing, turn: GameFixture.partner),
             round: GameFixture.round(state: .drawing, drawer: GameFixture.me)
         )
-        let env = environment(drawingState)
+        let env = GamesTestEnvironment(state: drawingState)
         let viewModel = env.viewModel()
         await viewModel.reload()
         viewModel.board.canvasDidLayout(side: 320)

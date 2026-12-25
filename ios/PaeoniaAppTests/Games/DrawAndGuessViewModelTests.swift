@@ -6,10 +6,6 @@ import Testing
 /// The whole Draw & Guess flow through `DrawAndGuessViewModel`, on in-memory parts.
 @MainActor
 struct DrawAndGuessViewModelTests {
-    func environment(_ state: RemoteDrawAndGuessState) -> GamesTestEnvironment {
-        GamesTestEnvironment(state: state)
-    }
-
     var yourTurn: RemoteDrawAndGuessState {
         GameFixture.state(
             settings: GameFixture.settings(),
@@ -18,29 +14,10 @@ struct DrawAndGuessViewModelTests {
         )
     }
 
-    var guessing: RemoteDrawAndGuessState {
-        GameFixture.state(
-            settings: GameFixture.settings(),
-            game: GameFixture.game(state: .guessing, turn: GameFixture.me),
-            round: GameFixture.round(state: .guessing, drawer: GameFixture.partner, hasDrawing: true)
-        )
-    }
-
-    private func tile(_ letter: Character, in viewModel: DrawAndGuessViewModel) throws -> DrawAndGuessTile {
-        let used = viewModel.slots.placedTileIDs
-        return try #require(viewModel.tiles.first { $0.letter == letter && !used.contains($0.id) })
-    }
-
-    private func type(_ word: String, into viewModel: DrawAndGuessViewModel) throws {
-        for letter in word.uppercased() where letter != " " {
-            viewModel.placeTile(try tile(letter, in: viewModel))
-        }
-    }
-
     // MARK: Picking and drawing
 
     @Test func pickingAWordQueuesItAndStartsTheRoundOnThePhone() async throws {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()
 
@@ -57,7 +34,7 @@ struct DrawAndGuessViewModelTests {
     }
 
     @Test func aCustomWordIsCheckedAndSentWithoutAWordId() async throws {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()
 
@@ -82,7 +59,7 @@ struct DrawAndGuessViewModelTests {
     }
 
     @Test func aCustomWordThatBreaksTheRulesIsNotSent() async {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()
         viewModel.customWord = "one two three four"
@@ -94,7 +71,7 @@ struct DrawAndGuessViewModelTests {
     }
 
     @Test func doneQueuesTheDrawingAfterThePickAndMovesOnToWaiting() async throws {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()
         await viewModel.chooseWord(try #require(viewModel.choices.first))
@@ -111,7 +88,7 @@ struct DrawAndGuessViewModelTests {
     }
 
     @Test func theDrawerIsToldTheDrawingIsSentOnlyOnceTheServerHasIt() async throws {
-        let env = environment(yourTurn)
+        let env = GamesTestEnvironment(state: yourTurn)
         let viewModel = env.viewModel()
         await viewModel.reload()
         await viewModel.chooseWord(try #require(viewModel.choices.first))
@@ -154,7 +131,7 @@ struct DrawAndGuessViewModelTests {
             game: GameFixture.game(state: .drawing, turn: GameFixture.partner),
             round: GameFixture.round(state: .drawing, drawer: GameFixture.me)
         )
-        let env = environment(state)
+        let env = GamesTestEnvironment(state: state)
         env.drawingStore.saveDraft(
             GameFixture.umbrella().dataRepresentation(),
             ownerUserID: GameFixture.me,
@@ -173,11 +150,11 @@ struct DrawAndGuessViewModelTests {
     // MARK: Guessing
 
     @Test func firstLetterDuringWrongGuessFeedbackStartsTheNextAttempt() async throws {
-        let env = environment(guessing)
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = env.viewModel()
         await viewModel.reload()
 
-        try type("allerbmu", into: viewModel)
+        try typeWord("allerbmu", into: viewModel)
         #expect(viewModel.isShowingWrongGuess)
         let next = try #require(viewModel.tiles.first { !viewModel.slots.placedTileIDs.contains($0.id) })
         viewModel.placeTile(next)
@@ -188,11 +165,11 @@ struct DrawAndGuessViewModelTests {
     }
 
     @Test func aCorrectGuessIsKnownAtOnceAndQueuedForTheServer() async throws {
-        let env = environment(guessing)
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = env.viewModel()
         await viewModel.reload()
 
-        try type("umbrella", into: viewModel)
+        try typeWord("umbrella", into: viewModel)
         let queued = await waitUntil { viewModel.phase == .reveal }
 
         #expect(queued)
@@ -209,7 +186,7 @@ struct DrawAndGuessViewModelTests {
         #expect(viewModel.reveal?.speedBonus == guess.speedBonus)
     }
     @Test func showMeEndsTheRoundAsMissedWithoutWaitingForTheNetwork() async {
-        let env = environment(guessing)
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
         let viewModel = env.viewModel()
         await viewModel.reload()
 
