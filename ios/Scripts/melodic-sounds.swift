@@ -347,7 +347,7 @@ private func callCues() -> [Cue] {
 
 // MARK: - CLI & normalization
 
-private struct Options { var libraries = Library.allCases; var outputDirectory: URL?; var shouldNormalize = true }
+private struct Options { var libraries = Library.allCases; var outputDirectory: URL? }
 
 private func parseOptions() throws -> Options {
     var options = Options(), selected: [Library] = [], index = 1
@@ -364,7 +364,6 @@ private func parseOptions() throws -> Options {
             index += 1
             guard index < args.count else { throw RenderError("--output expects a directory path") }
             options.outputDirectory = URL(fileURLWithPath: args[index], isDirectory: true)
-        case "--no-normalize": options.shouldNormalize = false
         default: throw RenderError("Unknown argument: \(args[index])")
         }
         index += 1
@@ -406,9 +405,7 @@ private func run() throws {
             writeLine("rendered \(cue.fileName) (\(String(format: "%.2f", cue.duration))s)")
         }
         let fileNames = cues.map(\.fileName).sorted()
-        if options.shouldNormalize {
-            try normalize(library: library, in: libraryScratch, files: fileNames, normalizer: normalizerURL)
-        }
+        try normalize(library: library, in: libraryScratch, files: fileNames, normalizer: normalizerURL)
         staged.append(StagedLibrary(library: library, directory: libraryScratch, fileNames: fileNames))
     }
 
