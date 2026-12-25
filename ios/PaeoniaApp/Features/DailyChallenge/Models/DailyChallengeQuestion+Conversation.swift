@@ -1,6 +1,11 @@
 import Foundation
 
 nonisolated extension DailyChallengeQuestion {
+    /// The question on a card, where there is room for the short version only.
+    var cardPrompt: String {
+        shortPrompt.isEmpty ? prompt : shortPrompt
+    }
+
     func conversationActivityDate(messageDate: Date?) -> Date {
         max(latestAnswerDate, isChatAvailable ? messageDate ?? .distantPast : .distantPast)
     }

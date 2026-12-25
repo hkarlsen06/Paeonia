@@ -13915,26 +13915,8 @@
         }
       }
     },
-    "dailyChallenge.home.complete.message" : {
-      "comment" : "Message on the Us tab daily question card once both partners have answered today's question",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Both answered"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Begge har svart"
-          }
-        }
-      }
-    },
     "dailyChallenge.home.complete.title" : {
-      "comment" : "Title on the daily question card once the user has answered today's question",
+      "comment" : "Label on today's row in the Chats tab once you have answered today's question",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -13970,7 +13952,7 @@
       }
     },
     "dailyChallenge.home.completeWaitingMessage" : {
-      "comment" : "Us tab daily card message after the user answered today's question while the partner hasn't answered it yet. Shown under the title 'Your part is done'. The argument is the partner's name.",
+      "comment" : "Line on the question card on the Us tab after you answered today's question, while your partner has not. Shown under the title 'You answered'. The argument is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14042,7 +14024,7 @@
       }
     },
     "dailyChallenge.home.partnerAnswered.title" : {
-      "comment" : "Us tab daily card title while today's question waits for the user's answer and the partner has already answered it. Replaces the title 'Today's question' on one line beside the envelope, so keep it short. The argument is the partner's name.",
+      "comment" : "Title of the question card on the Us tab when the partner has answered today's question and the card does not show what they said: you have not answered, you have not opened their answer, or you have hidden it until tomorrow. One line beside an envelope, so keep it short. The argument is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14492,7 +14474,7 @@
       }
     },
     "dailyChallenge.openChatButton" : {
-      "comment" : "Button on the answer reveal, and on the Us tab card once both partners answered today's question. Opens the question's chat, where the couple can talk about their answers.",
+      "comment" : "Button on the answer reveal, and on the Us tab card for a moment after you closed it. Opens the question's chat, where the couple can talk about their answers.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17097,6 +17079,186 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chatten åpnes når %@ svarer."
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.answer.a11y" : {
+      "comment" : "VoiceOver label for your partner's answer on the Us tab. 1: the partner's name, 2: the short question, 3: the answer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ answered “%2$@”. %3$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ svarte på «%2$@». %3$@"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.hide.action" : {
+      "comment" : "Menu item and VoiceOver action on the question card on the Us tab. It takes your partner's answer and what you two wrote about it off the card until the next daily question. Only this phone knows. The chat keeps everything.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide until tomorrow"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul til i morgen"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.hide.tip" : {
+      "comment" : "Small line on the question card on the Us tab, on the first day your partner's answer stands there. It tells about the menu item 'Hide until tomorrow'. It never shows again after that day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch and hold to hide this until tomorrow."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk og hold for å skjule dette til i morgen."
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.messageNotSent" : {
+      "comment" : "One line under your partner's answer on the question card on the Us tab, when your message in the chat about the question could not be sent. Tapping it opens the chat, which has a Try again button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your message wasn't sent"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meldingen din ble ikke sendt"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.ownReply.a11y" : {
+      "comment" : "VoiceOver label for the line under your partner's answer on the question card on the Us tab, when you have written in the chat about the question. Your portrait stands beside the line. %@ is what you wrote.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You: %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du: %@"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.partnerReacted" : {
+      "comment" : "One line under your partner's name and answer on the Us tab, so it does not repeat the name. The person who reacted is the partner. 1: the emoji they put on your answer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reacted %1$@ to your answer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reagerte med %1$@ på svaret ditt"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.seeAnswer.button" : {
+      "comment" : "Button on the question card on the Us tab when both have answered and you have not opened your partner's answer. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See %@'s answer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se svaret til %@"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.waiting.message" : {
+      "comment" : "The question card on Us once this person has answered and the partner has not. A small portrait of this person stands before it. %@ is the partner's name. Shown on one or two lines.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You answered. Waiting for %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har svart. Venter på %@"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.youAnswered.title" : {
+      "comment" : "Title of the question card on the Us tab once you have answered today's question and your partner has not. The line under it says 'Waiting for' and the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You answered"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har svart"
+          }
+        }
+      }
+    },
+    "dailyPrompt.card.yoursNotSent.message" : {
+      "comment" : "Line under the title '(Partner) answered' on the question card on the Us tab. You have answered too, but your answer is still on this phone, so your partner's stays locked. Keep it short, because it is one line beside an envelope.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your answer isn't sent yet"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svaret ditt er ikke sendt ennå"
           }
         }
       }

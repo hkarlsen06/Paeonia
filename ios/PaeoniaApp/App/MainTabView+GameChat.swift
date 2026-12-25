@@ -231,7 +231,9 @@ extension MainTabView {
 
     /// The live summary feed supplies authorized previews even when APNs is unavailable. While the
     /// partner's avatar is on screen, the message shows in it instead of in a banner. A private topic's
-    /// message says only that a message came, as its push does.
+    /// message says only that a message came, as its push does, and so does one in a chat whose words
+    /// this person hid on Us. The question card on Us never replaces a banner, because a page can
+    /// cover the card and the person would miss the message.
     func announcePartnerMessage(
         previous: [ThreadChatSubject: ThreadChatSummary], current: [ThreadChatSubject: ThreadChatSummary]
     ) {
@@ -254,7 +256,7 @@ extension MainTabView {
         }.sorted { ($0.lastMessageAt ?? .distantPast) < ($1.lastMessageAt ?? .distantPast) }
         for summary in arrivals {
             guard let messageID = summary.lastMessageID,
-                  let preview = summary.isPrivateTopic == true
+                  let preview = summary.isPrivateTopic == true || dailyChallengeViewModel.hidesWords(of: summary)
                     ? String(localized: .notificationsHiddenPreviewMessage) : summary.lastMessagePreview
             else { continue }
             let notice = PresenceMessageNotice(messageID: messageID, chat: summary.subject, preview: preview)

@@ -145,6 +145,7 @@ func dailyAnswerDetail(
     answerUserID: UUID = TestDailyChallengeIDs.currentUser,
     answerID: UUID,
     isOwnAnswer: Bool,
+    canViewAnswer: Bool = true,
     textBody: String? = nil,
     selectedUserID: UUID? = nil
 ) -> DailyAnswerDetailRow {
@@ -155,7 +156,7 @@ func dailyAnswerDetail(
         answerID: answerID,
         answeredAt: TestDailyChallengeIDs.answerDate,
         isOwnAnswer: isOwnAnswer,
-        canViewAnswer: true,
+        canViewAnswer: canViewAnswer,
         textBody: textBody,
         selectedUserID: selectedUserID,
         mediaAssetIDs: []

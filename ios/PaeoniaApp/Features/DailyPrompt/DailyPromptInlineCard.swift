@@ -6,29 +6,24 @@ extension EnvironmentValues {
     @Entry var dailyPromptIsInline = false
 }
 
-/// Today's question as part of Home's page, with no card around it: the envelope
-/// beside the title and one line, then the button and the partner's waiting questions. The
-/// envelope sits beside the words so the map above keeps its height, and with it room to
-/// show both partners north up. At accessibility text sizes the words need the full width,
-/// so the envelope goes above them.
-///
-/// It is one view for both shapes. Once today's question is answered the envelope shrinks,
-/// the words blur from the old to the new in place, and the button changes color, instead
-/// of one layout fading into another. While the partner has not answered,
-/// the row opens this person's answer and has no button. `DailyPromptCard` draws the
-/// envelope on `DailyPromptEnvelopeSpot`.
+/// Today's question as part of Home's page. While it waits for an answer it has no card around
+/// it: the envelope beside the title and one line, then the button and the partner's waiting
+/// questions. The envelope sits beside the words so the map above keeps its height, and with it
+/// room to show both partners north up. At accessibility text sizes the words need the full width,
+/// so the envelope goes above them. Once the question is answered `DailyPromptCompactCard` takes
+/// its place and the envelope shrinks into it. `DailyPromptCard` draws the envelope on
+/// `DailyPromptEnvelopeSpot`.
 struct DailyPromptInlineCard: View {
     let state: DailyChallengeCardState
     let art: DailyPromptCardArt
     let copy: DailyPromptCardCopy
-    let partnerPhotoAssetID: UUID?
+    let people: DailyPromptPeople
     var zoomNamespace: Namespace.ID?
     var onAnswer: () -> Void
     var onOpenPartnerQuestion: (UUID) -> Void
 
     private static let envelopeWidth: CGFloat = 112
     private static let stackedEnvelopeWidth: CGFloat = 132
-    private static let compactEnvelopeWidth: CGFloat = 68
 
     @Environment(\.homeMapExplorer) private var homeMapExplorer
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -37,10 +32,33 @@ struct DailyPromptInlineCard: View {
     private var isStacked: Bool { dynamicTypeSize >= .xxxLarge }
     private var isCompact: Bool { art.shape == .compact }
 
-    /// The picture card's words sit centered under the envelope at accessibility sizes.
-    private var centersWords: Bool { isStacked && !isCompact }
-
     var body: some View {
+        ZStack(alignment: .topLeading) {
+            if isCompact {
+                DailyPromptCompactCard(
+                    state: state,
+                    copy: copy,
+                    people: people,
+                    zoomNamespace: zoomNamespace,
+                    onAnswer: onAnswer,
+                    onOpenPartnerQuestion: onOpenPartnerQuestion
+                )
+                .transition(.opacity)
+            } else {
+                question
+                    // The loading lines leave at once, so they are never under the card's words.
+                    .transition(.asymmetric(insertion: .opacity, removal: copy.isLoading ? .identity : .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        // The loading lines are the picture's, so a day that is already done has to reveal itself.
+        .transaction(value: copy.isLoading) { transaction in
+            guard isCompact else { return }
+            transaction.animation = reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.loadingReveal
+        }
+    }
+
+    private var question: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             headline
                 // No wider than the calendar and the drawing under them. The button and the
@@ -68,7 +86,7 @@ struct DailyPromptInlineCard: View {
             LockedPartnerQuestionRows(
                 state: state,
                 partnerName: copy.partnerName,
-                partnerPhotoAssetID: partnerPhotoAssetID,
+                partnerPhotoAssetID: people.partner.photoAssetID,
                 zoomNamespace: zoomNamespace,
                 onOpen: onOpenPartnerQuestion
             )
@@ -76,8 +94,8 @@ struct DailyPromptInlineCard: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The whole row opens the question. Only the short row waiting for the partner is a
-    /// button to VoiceOver, since otherwise the button under it does the same.
+    /// The whole row opens the question. Only a row without a button under it is a button to
+    /// VoiceOver, since otherwise the button does the same.
     private var headline: some View {
         Button(action: onAnswer) {
             envelopeAndWords
@@ -90,18 +108,17 @@ struct DailyPromptInlineCard: View {
         .accessibilityIdentifier(copy.waitsForPartner ? "home.dailyPrompt.action" : "home.dailyPrompt.question")
     }
 
-    /// The short row's envelope is as tall as its two lines. The picture card's words center
-    /// on its taller envelope. The chevron centers on the words, not on the room above the
-    /// envelope.
+    /// The words center on the envelope, and the chevron centers on the words.
     private var envelopeAndWords: some View {
         let layout = isStacked
-            ? AnyLayout(VStackLayout(alignment: centersWords ? .center : .leading, spacing: PaeoniaSpacing.space12))
-            : isCompact
-            ? AnyLayout(EnvelopeSpanningWords(titleCapHeight: titleCapHeight, spacing: PaeoniaSpacing.space16))
+            ? AnyLayout(VStackLayout(alignment: .center, spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(alignment: .center, spacing: PaeoniaSpacing.space16))
         return HStack(alignment: .dailyPromptWords, spacing: PaeoniaSpacing.space16) {
             layout {
-                envelope
+                DailyPromptEnvelopeSpot(
+                    width: isStacked ? Self.stackedEnvelopeWidth : Self.envelopeWidth, shape: .hero
+                )
+                .accessibilityHidden(true)
                 words
             }
             if copy.waitsForPartner && !isStacked {
@@ -113,63 +130,16 @@ struct DailyPromptInlineCard: View {
         }
     }
 
-    /// On the short row the envelope sits at the bottom of a square, leaving room above for
-    /// the letter to rise. Beside the words, `EnvelopeSpanningWords` sizes it. The picture
-    /// card's words center on the envelope itself, not on the room above it.
-    private var envelope: some View {
-        let width = isCompact ? Self.compactEnvelopeWidth : isStacked ? Self.stackedEnvelopeWidth : Self.envelopeWidth
-        let height = width / PaeoniaEnvelopeLayer.aspect
-        let sizesItself = !(isCompact && !isStacked)
-        return DailyPromptEnvelopeSpot(width: sizesItself ? width : nil, shape: art.shape)
-            .frame(
-                width: sizesItself ? width : nil,
-                height: sizesItself ? (isCompact ? width : height) : nil,
-                alignment: .bottom
-            )
-            .alignmentGuide(VerticalAlignment.center) { dimensions in
-                dimensions.height - height / 2
-            }
-            .accessibilityHidden(true)
-    }
-
     private var words: some View {
-        VStack(alignment: centersWords ? .center : .leading, spacing: isCompact ? 0 : PaeoniaSpacing.space4) {
-            Text(copy.title)
-                .font(titleFont)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
-                .oneLineBesideEnvelope(isCompact && !isStacked)
-                .paeoniaLoadingReveal(copy.isLoading, showsTextPlaceholder: true)
-                // Keep the center of the new line at the center of the placeholder.
-                .frame(maxWidth: centersWords ? .infinity : nil)
-                .changesWords(String(localized: copy.title), reduceMotion: reduceMotion)
-            if let message = isCompact ? copy.message : copy.messageOrPlaceholder {
-                ZStack(alignment: .top) {
-                    Text(verbatim: message)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .oneLineBesideEnvelope(isCompact && !isStacked)
-                        .lineLimit(isStacked || isCompact ? nil : 3)
-                        .paeoniaLoadingReveal(copy.isLoading, delay: 0.04, showsTextPlaceholder: true)
-                        .frame(maxWidth: centersWords ? .infinity : nil)
-                        .changesWords(message, reduceMotion: reduceMotion)
-                    if copy.isLoading {
-                        // Reserve the message line before the question arrives.
-                        Text(verbatim: message)
-                            .lineLimit(isStacked ? 2 : 1, reservesSpace: true)
-                            .hidden()
-                            .accessibilityHidden(true)
-                    }
-                }
-                .font(isCompact ? .subheadline : PaeoniaTypography.body)
-                .accessibilityHidden(copy.isLoading)
-            }
+        VStack(alignment: isStacked ? .center : .leading, spacing: PaeoniaSpacing.space4) {
+            titleAndMessage
         }
-        .multilineTextAlignment(centersWords ? .center : .leading)
+        .multilineTextAlignment(isStacked ? .center : .leading)
         .fixedSize(horizontal: false, vertical: true)
         .alignmentGuide(.dailyPromptWords) { $0[VerticalAlignment.center] }
         // The rest of the width, so the lines keep their place in the geometry group while
         // the shorter question replaces the placeholder.
-        .frame(maxWidth: .infinity, alignment: centersWords ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: isStacked ? .center : .leading)
         .overlay {
             if copy.isLoading {
                 Color.clear
@@ -180,76 +150,34 @@ struct DailyPromptInlineCard: View {
         }
     }
 
-    private var titleFont: Font {
-        isCompact ? PaeoniaTypography.title : PaeoniaTypography.illustratedTitle
-    }
-
-    /// The cap height of the short row's title, `PaeoniaTypography.title`, at this text size.
-    private var titleCapHeight: CGFloat {
-        UIFont.preferredFont(
-            forTextStyle: .title2,
-            compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-        ).capHeight
-    }
-}
-
-/// The short row beside Home's map: the envelope, then the words. The envelope reaches from
-/// the top of the title's capitals down to the last line's baseline, so it grows with the
-/// text size. Above it the row keeps a square free for the letter to rise into.
-private struct EnvelopeSpanningWords: Layout {
-    let titleCapHeight: CGFloat
-    let spacing: CGFloat
-
-    private struct Frames {
-        var envelope: CGRect
-        var words: CGRect
-        var wordsMiddle: CGFloat
-        var size: CGSize
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        frames(proposal: proposal, subviews: subviews).size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = frames(proposal: ProposedViewSize(bounds.size), subviews: subviews)
-        for (subview, frame) in zip(subviews, [frames.envelope, frames.words]) {
-            subview.place(
-                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                proposal: ProposedViewSize(frame.size)
-            )
+    @ViewBuilder
+    private var titleAndMessage: some View {
+        Text(copy.title)
+            .font(PaeoniaTypography.illustratedTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .accessibilityAddTraits(.isHeader)
+            .paeoniaLoadingReveal(copy.isLoading, showsTextPlaceholder: true)
+            // Keep the center of the new line at the center of the placeholder.
+            .frame(maxWidth: isStacked ? .infinity : nil)
+            .changesWords(String(localized: copy.title), reduceMotion: reduceMotion, leavesAtOnce: copy.isLoading)
+        let message = copy.messageOrPlaceholder
+        ZStack(alignment: .top) {
+            Text(verbatim: message)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .lineLimit(isStacked ? nil : 3)
+                .paeoniaLoadingReveal(copy.isLoading, delay: 0.04, showsTextPlaceholder: true)
+                .frame(maxWidth: isStacked ? .infinity : nil)
+                .changesWords(message, reduceMotion: reduceMotion, leavesAtOnce: copy.isLoading)
+            if copy.isLoading {
+                // Reserve the message line before the question arrives.
+                Text(verbatim: message)
+                    .lineLimit(isStacked ? 2 : 1, reservesSpace: true)
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
         }
-    }
-
-    func explicitAlignment(
-        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) -> CGFloat? {
-        guard guide == .dailyPromptWords else { return nil }
-        return frames(proposal: ProposedViewSize(bounds.size), subviews: subviews).wordsMiddle
-    }
-
-    private func frames(proposal: ProposedViewSize, subviews: Subviews) -> Frames {
-        let words = subviews[1]
-        // The words keep to one line, so their baselines do not depend on their width.
-        let lines = words.dimensions(in: ProposedViewSize(width: proposal.width, height: nil))
-        let envelopeHeight = lines[.lastTextBaseline] - lines[.firstTextBaseline] + titleCapHeight
-        let envelopeWidth = envelopeHeight * PaeoniaEnvelopeLayer.aspect
-        let wordsX = envelopeWidth + spacing
-        let wordsWidth = proposal.width.map { max($0 - wordsX, 0) } ?? lines.width
-        let placed = words.dimensions(in: ProposedViewSize(width: wordsWidth, height: nil))
-        let roomAbove = max(envelopeWidth - placed[.lastTextBaseline], 0)
-        let wordsFrame = CGRect(x: wordsX, y: roomAbove, width: placed.width, height: placed.height)
-        return Frames(
-            envelope: CGRect(
-                x: 0,
-                y: roomAbove + placed[.lastTextBaseline] - envelopeHeight,
-                width: envelopeWidth,
-                height: envelopeHeight
-            ),
-            words: wordsFrame,
-            wordsMiddle: roomAbove + placed[.dailyPromptWords],
-            size: CGSize(width: wordsX + placed.width, height: roomAbove + placed.height)
-        )
+        .font(PaeoniaTypography.body)
+        .accessibilityHidden(copy.isLoading)
     }
 }
 
@@ -264,23 +192,13 @@ private extension VerticalAlignment {
     nonisolated static let dailyPromptWords = VerticalAlignment(DailyPromptWords.self)
 }
 
-private extension View {
+extension View {
     /// New words blur in where the old ones blur out, instead of the two crossfading on top
-    /// of each other.
-    func changesWords(_ words: String, reduceMotion: Bool) -> some View {
-        let reveal = AnyTransition(BlurReplaceTransition(configuration: .upUp))
-        return transition(reduceMotion ? .opacity : reveal).id(words)
-    }
-
-    /// Beside the envelope on Home's map the words keep to one line, shrinking a little
-    /// before they cut off. At accessibility text sizes they sit under it and wrap.
-    @ViewBuilder
-    func oneLineBesideEnvelope(_ isBeside: Bool) -> some View {
-        if isBeside {
-            lineLimit(1).minimumScaleFactor(0.7)
-        } else {
-            self
-        }
+    /// of each other. The loading lines leave at once, so they are never under the new words.
+    func changesWords(_ words: String, reduceMotion: Bool, leavesAtOnce: Bool = false) -> some View {
+        let reveal = reduceMotion ? AnyTransition.opacity
+            : AnyTransition(BlurReplaceTransition(configuration: .upUp))
+        return transition(.asymmetric(insertion: reveal, removal: leavesAtOnce ? .identity : reveal)).id(words)
     }
 }
 
@@ -316,13 +234,12 @@ struct DailyPromptSealedEnvelope: View {
 /// when the card changes shape the same envelope moves and shrinks or grows into its new
 /// place instead of one envelope fading out while another fades in.
 struct DailyPromptEnvelopeSpot: View {
-    /// Nil takes the size its layout offers.
-    let width: CGFloat?
+    let width: CGFloat
     let shape: DailyPromptCardArt.Shape
 
     var body: some View {
         Color.clear
-            .frame(width: width, height: width.map { $0 / PaeoniaEnvelopeLayer.aspect })
+            .frame(width: width, height: width / PaeoniaEnvelopeLayer.aspect)
             .contentShape(Rectangle())
             .anchorPreference(key: DailyPromptEnvelopeSpots.self, value: .bounds) { [shape: $0] }
     }

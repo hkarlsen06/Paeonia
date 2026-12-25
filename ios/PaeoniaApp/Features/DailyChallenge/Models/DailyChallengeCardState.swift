@@ -36,6 +36,21 @@ nonisolated struct DailyChallengeCardState: Equatable, Sendable {
     let lockedPartnerQuestions: [LockedPartnerQuestion]
     /// How many waiting questions come after the rows above.
     let moreLockedPartnerQuestionCount: Int
+    /// Today's short question, for the card once it is answered.
+    var todayPrompt: String?
+    /// This person's answer is still on the phone, so the partner's stays locked.
+    var isOwnAnswerUnsent = false
+    /// What the card on Us says once this person has opened the partner's answer.
+    var exchange: DailyQuestionExchange?
+    /// The card also says that the words can be hidden, on the first day they stand on Us.
+    var showsHidingTip = false
+    /// What is left of the exchange once this person has hidden it until the next question.
+    var hiddenExchange: HiddenExchange?
+
+    /// Nothing of what either wrote. A new message still says that it came.
+    nonisolated struct HiddenExchange: Equatable, Sendable {
+        var hasUnreadMessage = false
+    }
 
     init(
         kind: Kind,
@@ -51,9 +66,10 @@ nonisolated struct DailyChallengeCardState: Equatable, Sendable {
         self.moreLockedPartnerQuestionCount = moreLockedPartnerQuestionCount
     }
 
-    /// What happens next once the user has answered today's question, in the order the
-    /// cases are checked: questions from earlier days wait for the user's answer, the
-    /// partner has not answered yet, or both have answered.
+    /// What the card says once the user has answered today's question, in the order the cases
+    /// are checked: both have answered, questions from earlier days wait for the user's answer,
+    /// or the partner has not answered yet. Today comes before the earlier questions, which have
+    /// their own rows under the card.
     enum CompleteFollowUp: Equatable, Sendable {
         case earlierQuestionsToAnswer
         case waitingForPartner
@@ -61,8 +77,8 @@ nonisolated struct DailyChallengeCardState: Equatable, Sendable {
     }
 
     var completeFollowUp: CompleteFollowUp {
+        if hasPartnerAnsweredToday { return .bothAnswered }
         if hasEarlierQuestionsToAnswer { return .earlierQuestionsToAnswer }
-        if !hasPartnerAnsweredToday { return .waitingForPartner }
-        return .bothAnswered
+        return .waitingForPartner
     }
 }

@@ -1,14 +1,14 @@
 import Foundation
 
 /// What the daily question card looks like for a state: the tall picture card or the
-/// short row, the color of the wax seal, and whether the card glows. The views read this
+/// short card, the color of the wax seal, and whether the card glows. The views read this
 /// so they hold no rules of their own.
 nonisolated struct DailyPromptCardArt: Equatable, Sendable {
     enum Shape: Equatable, Sendable {
         /// The picture card with the sealed envelope, while there is something to do.
         /// It also stands in while the questions load, so the card does not jump.
         case hero
-        /// A short row with the envelope, once today's question is answered. The envelope
+        /// A short card with the envelope, once today's question is answered. The envelope
         /// stays sealed until the partner's answer can be read.
         case compact
     }

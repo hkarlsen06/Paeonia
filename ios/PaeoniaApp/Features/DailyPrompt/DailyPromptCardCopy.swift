@@ -1,6 +1,6 @@
 import Foundation
 
-/// The words on the daily question card, shared by the picture card and the short row.
+/// The words on the daily question card, shared by the picture card and the short card.
 struct DailyPromptCardCopy {
     let state: DailyChallengeCardState
     /// The partner's display name, in the title and the line under it.
@@ -21,7 +21,8 @@ struct DailyPromptCardCopy {
             state.hasPartnerAnsweredToday
                 ? .dailyChallengeHomePartnerAnsweredTitle(partnerName) : .dailyChallengeHomeActiveTitle
         case .complete:
-            .dailyChallengeHomeCompleteTitle
+            state.completeFollowUp == .bothAnswered
+                ? .dailyChallengeHomePartnerAnsweredTitle(partnerName) : .dailyPromptCardYouAnsweredTitle
         }
     }
 
@@ -45,7 +46,13 @@ struct DailyPromptCardCopy {
                 // Their part is still to come; say what happens next.
                 String(localized: .dailyChallengeHomeCompleteWaitingMessage(partnerName))
             case .bothAnswered:
-                String(localized: .dailyChallengeHomeCompleteMessage)
+                if state.isOwnAnswerUnsent {
+                    String(localized: .dailyPromptCardYoursNotSentMessage)
+                } else if hasHiddenMessage {
+                    String(localized: .homeUnreadChatsHiddenPreview)
+                } else {
+                    state.todayPrompt
+                }
             }
         }
     }
@@ -66,7 +73,10 @@ struct DailyPromptCardCopy {
         case .complete:
             if showsPartnerAnswersCTA {
                 .dailyChallengeAnswerToSeeTheirsButton
-            } else if state.completeFollowUp == .bothAnswered {
+            } else if hasUnopenedAnswer {
+                .dailyPromptCardSeeAnswerButton(partnerName)
+            } else if state.completeFollowUp == .bothAnswered, !state.isOwnAnswerUnsent {
+                // The picture card waits for its seal to break, and the answer is already open.
                 .dailyChallengeOpenChatButton
             } else {
                 .dailyChallengeSeeYourAnswersButton
@@ -74,16 +84,34 @@ struct DailyPromptCardCopy {
         }
     }
 
+    /// The partner's answer can be read and this person has not opened it. The card says that it
+    /// is there, never what it says.
+    var hasUnopenedAnswer: Bool {
+        state.kind == .complete && state.completeFollowUp == .bothAnswered && !state.isOwnAnswerUnsent
+            && state.exchange == nil && state.hiddenExchange == nil
+    }
+
+    /// The partner has written since this person hid the words. The card says that a message came
+    /// and nothing of what it says.
+    var hasHiddenMessage: Bool {
+        state.hiddenExchange?.hasUnreadMessage == true
+    }
+
     /// Whether the complete-state button points at earlier questions the partner
     /// answered and the user can still unlock, instead of today's answers.
     var showsPartnerAnswersCTA: Bool {
-        prefersPartnerAnswersWhenComplete && state.hasEarlierQuestionsToAnswer
+        prefersPartnerAnswersWhenComplete && state.completeFollowUp == .earlierQuestionsToAnswer
     }
 
     /// Once today's question is answered the button only reviews answers, so it drops
-    /// to the neutral style, unless the partner's earlier answers are waiting.
+    /// to the neutral style, unless an answer from the partner waits.
     var isReviewAction: Bool {
-        state.kind == .complete && !showsPartnerAnswersCTA
+        state.kind == .complete && !showsPartnerAnswersCTA && !hasUnopenedAnswer
+    }
+
+    /// This person has opened the partner's answer, which is in the chat from then on.
+    static func opensChat(_ state: DailyChallengeCardState) -> Bool {
+        state.exchange != nil || state.hiddenExchange != nil
     }
 
     /// Nothing waits for this person until the partner answers, so the row itself opens their

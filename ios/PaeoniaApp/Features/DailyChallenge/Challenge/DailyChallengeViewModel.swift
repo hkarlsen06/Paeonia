@@ -122,6 +122,15 @@ final class DailyChallengeViewModel {
     /// The question whose days were just read from the server to find the chat to open.
     /// `prepareChat(for:)` uses it once.
     @ObservationIgnored var questionWithFreshRounds: UUID?
+    /// Today's chat as the card on Us shows it (`readTodayChat`). It is the model of the page the
+    /// chat was last opened on, so a reaction given there is on the card at once.
+    var todayChat: ThreadChatViewModel?
+    @ObservationIgnored var todayChatRefreshedAt: Date?
+    /// The day's question whose words this person hid on Us, on this phone (`hideTodayExchange`).
+    var hiddenExchangeID: UUID?
+    /// The day's question under which Us told this person that they can hide the words
+    /// (`hidingTipShown`). Nil until it has.
+    var hidingTipExchangeID: UUID?
 
     init(
         service: (any DailyChallengeServicing)? = nil,
@@ -235,9 +244,20 @@ final class DailyChallengeViewModel {
         threadSummariesByQuestionID = [:]
         chatReadMarks = [:]
         seenPartnerAnswerIDs = []
+        preparedChat = nil
+        todayChat = nil
+        todayChatRefreshedAt = nil
+        hiddenExchangeID = nil
+        hidingTipExchangeID = nil
     }
 
     private func seedFromLocalStore(for newUserID: UUID) async {
+        // Before the questions, which let the words show, so hidden ones never flash at launch.
+        let hidden = await chatService.hiddenExchange(ownerUserID: newUserID)
+        let hidingTip = await chatService.hidingTipExchange(ownerUserID: newUserID)
+        guard self.currentUserID == newUserID else { return }
+        hiddenExchangeID = hidden
+        hidingTipExchangeID = hidingTip
         // Seed from the local cache so the first render uses real data instead of
         // placeholders. The cache holds the last successful network load for this
         // specific user, so a different signed-in user never sees stale content.
@@ -264,6 +284,7 @@ final class DailyChallengeViewModel {
             chatReadMarks = readMarks
             seenPartnerAnswerIDs = seenAnswers
             uploadSeenPartnerAnswers()
+            await readTodayChat()
         }
     }
 
@@ -337,6 +358,7 @@ extension DailyChallengeViewModel {
         // lets the load that replaced it resolve instead.
         hasResolvedTodayState = true
         await refreshSendingState()
+        await readTodayChat()
     }
 
     func startToday() async {

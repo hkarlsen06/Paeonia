@@ -20,6 +20,8 @@ struct PaeoniaEnvelopeLayer: View, Animatable {
 
     /// The art's width over its height.
     nonisolated static let aspect: CGFloat = 900 / 498
+    /// How far the open flap stands above the art, as a fraction of the art's height.
+    nonisolated static let openFlapHeight: CGFloat = 0.63
 
     let part: Part
     let width: CGFloat

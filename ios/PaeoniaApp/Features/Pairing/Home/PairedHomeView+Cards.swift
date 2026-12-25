@@ -284,6 +284,8 @@ extension PairedHomeView {
             state: dailyChallengeCardState,
             partnerName: partnerName,
             partnerPhotoAssetID: partnerProfilePhotoAssetID,
+            ownName: currentName,
+            ownPhotoAssetID: currentProfilePhotoAssetID,
             prefersPartnerAnswersWhenComplete: true,
             zoomNamespace: zoomNamespace,
             onAnswer: onOpenDailyChallenge,

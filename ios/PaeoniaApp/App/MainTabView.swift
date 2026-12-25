@@ -104,6 +104,7 @@ final class MainTabModels {
     /// The memories' comments and the stories' replies the partner wrote in and the user has not read.
     lazy var chatSummaries = ThreadChatSummaries(service: dailyChallenge.chatService)
     lazy var reactions = dependencies.reactionStore ?? ReactionStore()
+    lazy var dailyReply = DailyReplyModel(dailyChallenge: dailyChallenge)
     lazy var topics = dependencies.topicsViewModel ?? TopicsViewModel()
     lazy var topicRounds = TopicRoundCoordinator(topics: topics, dailyChallenge: dailyChallenge)
     lazy var firstSteps = HomeFirstStepsModel(store: pairingCelebrationStore, memoryService: memories.memoryService)
@@ -307,8 +308,8 @@ struct MainTabView: View {
 
     var body: some View {
         tellingRouterTheScreen(on: runningPresence(on: openingTodaysQuestion(on: presentingSearch(
-            on: presentingTopicRounds(on: presentingDailyFlows(
-                on: followingFirstSteps(on: offeringPartnerName(on: tabContent))))))))
+            on: presentingTopicRounds(on: presentingDailyFlows(on: answeringFromUs(
+                on: followingFirstSteps(on: offeringPartnerName(on: tabContent)))))))))
             // Outside the covers and sheets, so the Home drawing, the story viewer and every game
             // screen can show and take reactions.
             .environment(reactionStore)
@@ -482,6 +483,7 @@ extension MainTabView {
             || gameChatSheet != nil
             || isLookBackDrawingHistoryPresented
             || models.recap.presented != nil
+            || models.dailyReply.openChat != nil
             || isCoupleChatSlidOver
     }
 

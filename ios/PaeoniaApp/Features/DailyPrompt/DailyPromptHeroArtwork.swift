@@ -19,7 +19,7 @@ struct DailyPromptHeroArtwork: View {
         GameHubArtwork(duration: 1.2) { progress in
             DailyPromptHeroScene(progress: progress, sealBreak: sealBreak, seal: seal, opening: opening)
         }
-        // The envelope that shrinks into the short row starts here. Outside the scene,
+        // The envelope that shrinks into the short card starts here. Outside the scene,
         // whose scale the spot's frame would not include.
         .overlay {
             GeometryReader { proxy in

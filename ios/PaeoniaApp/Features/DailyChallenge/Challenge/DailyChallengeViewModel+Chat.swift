@@ -18,6 +18,7 @@ extension DailyChallengeViewModel {
         if roundsWereJustRead { questionWithFreshRounds = nil }
         await chat.prepare(roundsWereJustRead: roundsWereJustRead)
         preparedChat = chat
+        if todayChat != nil, question.id == snapshot.todayQuestion?.id { todayChat = chat }
     }
 
     /// The chat prepared for `question`, with the focus it was prepared with.
@@ -28,7 +29,7 @@ extension DailyChallengeViewModel {
         return newChatViewModel(question: question, focusesNewest: false)
     }
 
-    private func newChatViewModel(question: DailyChallengeQuestion, focusesNewest: Bool) -> ThreadChatViewModel {
+    func newChatViewModel(question: DailyChallengeQuestion, focusesNewest: Bool) -> ThreadChatViewModel {
         ThreadChatViewModel(
             question: question,
             participants: participants,

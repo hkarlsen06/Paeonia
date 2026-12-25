@@ -31,6 +31,11 @@ final class ReactionEditor {
         self.palette = palette
     }
 
+    /// Returns once every change so far has reached the server or been turned down.
+    func finishSending() async {
+        for change in inFlightByTarget.values { await change.value }
+    }
+
     /// `saved` with the user's unconfirmed change in place of their saved reaction.
     func reactions(on target: ReactionTarget, saved: [EmojiReaction], userID: UUID?) -> [EmojiReaction] {
         guard let userID, let pending = pending[target] else { return saved }

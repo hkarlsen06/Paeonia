@@ -18,7 +18,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 
 ## Us
 
-- Today's question card: `Features/DailyPrompt/`. Answering opens `Features/DailyChallenge/AnswerFlow/`.
+- Today's question card: `Features/DailyPrompt/`. Answering opens `Features/DailyChallenge/AnswerFlow/`. Once both have answered, it shows `DailyQuestionExchange` until the next question, or until the person hides it on that phone, and a tap opens the question's chat over Us (`App/MainTabView+DailyReply.swift`).
 - Drawing tile and the drawing screen: `Features/WidgetDrawing/`.
 - Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
 - Stories row, viewer, camera and archive: `Features/Stories/`.

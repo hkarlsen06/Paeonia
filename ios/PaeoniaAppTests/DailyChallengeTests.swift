@@ -13,9 +13,10 @@ struct DailyChallengeMappingTests {
             )
         }
 
-        // Earlier questions waiting for the user come first, even when the partner also
-        // answered today.
-        #expect(state(partnerAnswered: true, earlierWaiting: true).completeFollowUp == .earlierQuestionsToAnswer)
+        // Today's exchange comes first once both have answered. The earlier questions keep
+        // their rows under it.
+        #expect(state(partnerAnswered: true, earlierWaiting: true).completeFollowUp == .bothAnswered)
+        #expect(state(partnerAnswered: false, earlierWaiting: true).completeFollowUp == .earlierQuestionsToAnswer)
         #expect(state(partnerAnswered: false, earlierWaiting: false).completeFollowUp == .waitingForPartner)
         #expect(state(partnerAnswered: true, earlierWaiting: false).completeFollowUp == .bothAnswered)
     }

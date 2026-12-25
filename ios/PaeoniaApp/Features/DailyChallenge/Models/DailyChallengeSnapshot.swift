@@ -105,8 +105,7 @@ nonisolated struct DailyChallengeSnapshot: Equatable, Sendable {
         if todayQuestion.hasOwnAnswer {
             return cardState(.complete)
         }
-        let prompt = todayQuestion.shortPrompt.isEmpty ? todayQuestion.prompt : todayQuestion.shortPrompt
-        return cardState(.active(prompt: prompt))
+        return cardState(.active(prompt: todayQuestion.cardPrompt))
     }
 
     /// Whole days from a couple-local date to `todayLocalDate`.
@@ -121,19 +120,21 @@ nonisolated struct DailyChallengeSnapshot: Equatable, Sendable {
     private func cardState(_ kind: DailyChallengeCardState.Kind) -> DailyChallengeCardState {
         let waiting = earlierQuestionsAwaitingAnswer
         let shown = waiting.prefix(DailyChallengeCardState.maxLockedPartnerQuestions)
-        return DailyChallengeCardState(
+        var state = DailyChallengeCardState(
             kind: kind,
             hasPartnerAnsweredToday: todayQuestion?.hasPartnerAnswer == true,
             hasEarlierQuestionsToAnswer: !waiting.isEmpty,
             lockedPartnerQuestions: shown.map {
                 DailyChallengeCardState.LockedPartnerQuestion(
                     id: $0.id,
-                    shortPrompt: $0.shortPrompt.isEmpty ? $0.prompt : $0.shortPrompt,
+                    shortPrompt: $0.cardPrompt,
                     daysAgo: daysBeforeToday($0.localDate)
                 )
             },
             moreLockedPartnerQuestionCount: waiting.count - shown.count
         )
+        state.todayPrompt = todayQuestion?.cardPrompt
+        return state
     }
 
     static func make(

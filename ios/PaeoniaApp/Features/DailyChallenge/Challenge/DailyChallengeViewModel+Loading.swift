@@ -18,14 +18,18 @@ extension DailyChallengeViewModel {
                     let summaries = await self.chatService.cachedThreadSummaries(ownerUserID: userID)
                     let readMarks = await self.chatService.chatReadMarks(ownerUserID: userID)
                     let seenAnswers = await self.chatService.seenPartnerAnswers(ownerUserID: userID)
+                    let hidden = await self.chatService.hiddenExchange(ownerUserID: userID)
                     guard self.currentUserID == userID else { return }
                     self.applyThreadSummaries(summaries)
                     self.chatReadMarks = readMarks
                     self.seenPartnerAnswerIDs = seenAnswers
+                    self.applyHiddenExchange(hidden)
                     self.uploadSeenPartnerAnswers()
+                    await self.readTodayChat()
                 case .pendingOperations:
                     self.restoreReturnedDrafts(for: userID)
                     await self.refreshSendingState(keepingSent: true)
+                    await self.readTodayChat()
                 default:
                     break
                 }
@@ -42,6 +46,7 @@ extension DailyChallengeViewModel {
         // The feed wrote this from a server result, so today's state is known.
         hasResolvedTodayState = true
         apply(cached.loadResult(currentUserID: userID, locale: .current))
+        await readTodayChat()
         // A live result often follows a queued answer finishing its send, so the
         // "saved, sending" list is re-read here too, not only on full reloads.
         await refreshSendingState()
@@ -132,6 +137,15 @@ extension DailyChallengeViewModel {
         // A persisted answer completes our part while it sends in the background.
         if let today = snapshot.todayQuestion, isSending(today.id) {
             state.kind = .complete
+            state.isOwnAnswerUnsent = true
+        }
+        if let today = snapshot.todayQuestion, let exchange = exchange(for: today) {
+            if hiddenExchangeID == today.id {
+                state.hiddenExchange = .init(hasUnreadMessage: hasUnreadChat(for: today.questionID))
+            } else {
+                state.exchange = exchange
+                state.showsHidingTip = hidingTipExchangeID == nil || hidingTipExchangeID == today.id
+            }
         }
         return state
     }

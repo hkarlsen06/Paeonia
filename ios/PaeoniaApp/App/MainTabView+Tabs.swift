@@ -236,7 +236,7 @@ extension MainTabView {
                 Task { await locationViewModel.pauseSharing(until: end) }
             },
             // Topic chats stay off Home. The Topics card says when one has a new message.
-            unreadChats: dailyChallengeViewModel.unreadDailyChats.map { summary in
+            unreadChats: dailyChallengeViewModel.unreadChatsOnHome.map { summary in
                 UnreadChatRow(
                     id: summary.subject.id,
                     prompt: dailyChallengeViewModel.questionPrompt(for: summary.subject.id),

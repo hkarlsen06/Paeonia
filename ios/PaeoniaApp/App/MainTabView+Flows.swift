@@ -206,7 +206,7 @@ extension MainTabView {
     /// opens its conversation, including while it waits for the partner.
     func openDailyChallengeFromHome() {
         let state = dailyChallengeViewModel.homeCardState
-        if state.kind == .complete, state.hasEarlierQuestionsToAnswer {
+        if state.kind == .complete, state.completeFollowUp == .earlierQuestionsToAnswer {
             openPartnerQuestionsInQuestionsTab()
             return
         }

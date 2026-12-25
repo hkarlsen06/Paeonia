@@ -38,10 +38,10 @@
     ) { _ in DeveloperEnvelopeStagesScenarioView() }
   }
 
-  /// A row of the three stages at the short row's size and at Home's, then one large open
+  /// A row of the three stages at the short card's size and at Home's, then one large open
   /// envelope to look at closely.
   private struct DeveloperEnvelopeStagesScenarioView: View {
-    private let widths: [CGFloat] = [68, 112]
+    private let widths: [CGFloat] = [36, 112]
 
     var body: some View {
       ScrollView {
@@ -67,7 +67,7 @@
   }
 
   /// A launch that reads today's question from the cache after the card has drawn its
-  /// loading look: the day is already answered, so the card arrives as the short row.
+  /// loading look: the day is already answered, so the card arrives as the short card.
   private struct DeveloperDailyCardLoadScenarioView: View {
     @State private var state = DailyChallengeCardState(kind: .loading)
 
@@ -96,12 +96,14 @@
     @State private var robinAnswered = false
 
     private var state: DailyChallengeCardState {
-      DailyChallengeCardState(
+      var state = DailyChallengeCardState(
         kind: isFinished
           ? .complete
           : .active(prompt: "What is one small thing your partner did recently that stayed with you?"),
         hasPartnerAnsweredToday: robinAnswered
       )
+      state.todayPrompt = "A small thing that stayed"
+      return state
     }
 
     var body: some View {
