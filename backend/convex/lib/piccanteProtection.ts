@@ -49,13 +49,11 @@ export type PiccanteOpening = { user_id: string; chili: boolean; salt: string };
  * the tile holds a chili. The server learns that only for the tile that was bitten.
  */
 export async function settlePiccanteBite(state: PiccanteState, gameId: string, tile: number, openings: PiccanteOpening[]) {
-  const hides = state.chilis.map(c => c.sealed ? { user_id: c.user_id, hide: c.sealed } : null);
-  if (hides.length !== 2 || hides.some(h => h === null) || openings.length !== 2) return refuseEncryption();
+  if (state.chilis.length !== 2 || openings.length !== 2) return refuseEncryption();
   let chili = false;
-  for (const entry of hides) {
-    const { user_id, hide } = entry!;
+  for (const { user_id, sealed: hide } of state.chilis) {
     const opened = openings.filter(o => o.user_id === user_id);
-    if (opened.length !== 1 || !salt.test(opened[0].salt) || typeof opened[0].chili !== "boolean") return refuseEncryption();
+    if (opened.length !== 1 || !salt.test(opened[0].salt)) return refuseEncryption();
     const expected = await piccanteCommitment(gameId, state.game_number, user_id, tile, opened[0].chili, opened[0].salt);
     if (hide.commitments[tile] !== expected) return refuseEncryption();
     chili ||= opened[0].chili;
