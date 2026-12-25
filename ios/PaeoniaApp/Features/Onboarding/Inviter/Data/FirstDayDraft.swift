@@ -53,8 +53,7 @@ nonisolated struct FirstDayQuestion: Decodable, Equatable, Sendable {
 
     /// The prompt in the app's language, picked the way the daily questions pick it.
     func prompt(for locale: Locale) -> String {
-        let languageCode = locale.language.languageCode?.identifier
-        return languageCode == "nb" || languageCode == "no" ? promptNB : promptEN
+        locale.prefersNorwegianTopicCopy ? promptNB : promptEN
     }
 
     enum CodingKeys: String, CodingKey {

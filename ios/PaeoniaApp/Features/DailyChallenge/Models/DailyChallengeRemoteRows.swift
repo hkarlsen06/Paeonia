@@ -109,16 +109,11 @@ nonisolated struct DailyQuestionRow: Codable, Equatable, Sendable {
     }
 
     func prompt(for locale: Locale) -> String {
-        prefersNorwegian(locale) ? promptNB : promptEN
+        locale.prefersNorwegianTopicCopy ? promptNB : promptEN
     }
 
     func shortPrompt(for locale: Locale) -> String {
-        prefersNorwegian(locale) ? shortPromptNB : shortPromptEN
-    }
-
-    private func prefersNorwegian(_ locale: Locale) -> Bool {
-        let languageCode = locale.language.languageCode?.identifier
-        return languageCode == "nb" || languageCode == "no"
+        locale.prefersNorwegianTopicCopy ? shortPromptNB : shortPromptEN
     }
 }
 

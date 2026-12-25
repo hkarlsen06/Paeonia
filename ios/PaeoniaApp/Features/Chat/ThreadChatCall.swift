@@ -39,8 +39,7 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
         }
 
         func shortPrompt(for locale: Locale) -> String {
-            let code = locale.language.languageCode?.identifier
-            return code == "nb" || code == "no" ? shortPromptNB : shortPromptEN
+            locale.prefersNorwegianTopicCopy ? shortPromptNB : shortPromptEN
         }
     }
 

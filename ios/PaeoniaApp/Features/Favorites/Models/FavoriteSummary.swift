@@ -86,17 +86,12 @@ nonisolated struct FavoriteSummary: Decodable, Equatable, Sendable {
 nonisolated extension FavoriteSummary {
     /// The question's wording in the language of `locale`.
     func prompt(for locale: Locale = .current) -> String? {
-        Self.isNorwegian(locale) ? promptNorwegian : promptEnglish
+        locale.prefersNorwegianTopicCopy ? promptNorwegian : promptEnglish
     }
 
     /// The label of the option the answer picked, in the language of `locale`.
     func option(for locale: Locale = .current) -> String? {
-        Self.isNorwegian(locale) ? optionNorwegian : optionEnglish
-    }
-
-    private static func isNorwegian(_ locale: Locale) -> Bool {
-        let code = locale.language.languageCode?.identifier
-        return code == "nb" || code == "no"
+        locale.prefersNorwegianTopicCopy ? optionNorwegian : optionEnglish
     }
 }
 
