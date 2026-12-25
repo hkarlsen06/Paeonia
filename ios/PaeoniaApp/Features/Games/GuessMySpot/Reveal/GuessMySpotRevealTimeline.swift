@@ -10,8 +10,8 @@ import SwiftUI
 /// pin. The sender's phone plays the same beats the other way round, from the real
 /// pin to the guess (`GuessMySpotRevealFraming.ends`).
 ///
-/// Every run has an id and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped.
+/// `GameRevealRun` plays the steps, so no step or haptic can happen after the
+/// timeline settled or stopped.
 @Observable
 final class GuessMySpotRevealTimeline {
     typealias Plan = GuessMySpotRevealPlan
@@ -62,21 +62,17 @@ final class GuessMySpotRevealTimeline {
     @ObservationIgnored let schedule: Schedule
     @ObservationIgnored private let haptics: GameVerdictHaptics
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private(set) var plan: Plan?
-    @ObservationIgnored private var runID = 0
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let run = GameRevealRun()
 
     init(
         schedule: Schedule = .standard,
         haptics: GameVerdictHaptics? = nil,
-        now: @escaping () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        now: @escaping () -> Date = { Date() }
     ) {
         self.schedule = schedule
         self.haptics = haptics ?? .live
         self.now = now
-        self.sleep = sleep
     }
 
     /// The first frame of a held reveal: the guess pin alone on the map.
@@ -96,13 +92,17 @@ final class GuessMySpotRevealTimeline {
             playVerdictHaptic(plan.verdict)
             return
         }
-        start(GuessMySpotRevealScript.steps(for: plan, schedule: schedule))
+        run.start(
+            GuessMySpotRevealScript.steps(for: plan, schedule: schedule),
+            apply: { [weak self] in self?.apply($0) },
+            finish: { [weak self] in self?.isSettled = true }
+        )
     }
 
     /// Jumps to the settled state without repeating haptics.
     func skip() {
         guard canSkip, let plan else { return }
-        cancelRun()
+        run.cancel()
         withAnimation(PaeoniaMotion.stateChange) {
             applySettledState(plan, camera: .landed)
         }
@@ -111,34 +111,11 @@ final class GuessMySpotRevealTimeline {
     /// Ends the run when the view goes away.
     func stop() {
         guard hasBegun, !isSettled, let plan else { return }
-        cancelRun()
+        run.cancel()
         applySettledState(plan, camera: .landed)
     }
 
     // MARK: Script
-
-    private func start(_ steps: [GuessMySpotRevealStep]) {
-        runID += 1
-        let id = runID
-        task = Task { [weak self] in
-            await self?.run(steps, id: id)
-        }
-    }
-
-    private func run(_ steps: [GuessMySpotRevealStep], id: Int) async {
-        var elapsed: TimeInterval = 0
-        for step in steps {
-            let wait = step.at - elapsed
-            if wait > 0 {
-                try? await sleep(.seconds(wait))
-                elapsed = step.at
-            }
-            guard id == runID, !Task.isCancelled else { return }
-            apply(step.event)
-        }
-        guard id == runID, !Task.isCancelled else { return }
-        isSettled = true
-    }
 
     private func apply(_ event: GuessMySpotRevealEvent) {
         switch event {
@@ -290,23 +267,17 @@ final class GuessMySpotRevealTimeline {
     /// step reads the time its frame shows, so a late frame never makes the move run
     /// long, and every move steps in the same frame as the camera.
     private func tween(_ duration: TimeInterval, _ update: @escaping @MainActor (Double) -> Void) {
-        let id = runID
+        let id = run.id
         let start = CACurrentMediaTime()
         Task { [weak self] in
             while true {
                 let time = await GuessMySpotFrameClock.nextFrame()
-                guard let self, id == runID, !Task.isCancelled else { return }
+                guard let self, id == run.id, !Task.isCancelled else { return }
                 let fraction = min(1, max(0, time - start) / duration)
                 update(fraction)
                 if fraction >= 1 { return }
             }
         }
-    }
-
-    private func cancelRun() {
-        runID += 1
-        task?.cancel()
-        task = nil
     }
 }
 

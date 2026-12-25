@@ -13,8 +13,8 @@ import SwiftUI
 /// - `bloomStart`: pass it to `StoryChainTitleText`, so the petals burst from the title.
 /// - `ornamentShown`: pass it to `StoryChainOrnament`.
 ///
-/// Every run has an id, and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped.
+/// `GameRevealRun` plays the steps, so no step or haptic can happen after the
+/// timeline settled or stopped.
 @Observable
 final class StoryChainRevealTimeline {
     // MARK: State the screen draws
@@ -39,8 +39,7 @@ final class StoryChainRevealTimeline {
     /// The story being revealed. The bloom uses it as its seed.
     private(set) var storyID: UUID?
 
-    @ObservationIgnored private var runID = 0
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let run = GameRevealRun()
 
     var hasBegun: Bool { storyID != nil }
 
@@ -58,18 +57,17 @@ final class StoryChainRevealTimeline {
             playAnswerRevealed()
             return
         }
-        runID += 1
-        let id = runID
-        let steps = StoryChainRevealScript.steps(schedule: .standard)
-        task = Task { [weak self] in
-            await self?.run(steps, id: id)
-        }
+        run.start(
+            StoryChainRevealScript.steps(schedule: .standard),
+            apply: { [weak self] in self?.apply($0) },
+            finish: { [weak self] in self?.isSettled = true }
+        )
     }
 
     /// Jumps to the settled state without repeating haptics.
     func skip() {
         guard canSkip else { return }
-        cancelRun()
+        run.cancel()
         withAnimation(PaeoniaMotion.stateChange) {
             applySettledState()
         }
@@ -78,26 +76,11 @@ final class StoryChainRevealTimeline {
     /// Ends the run when the view goes away.
     func stop() {
         guard canSkip else { return }
-        cancelRun()
+        run.cancel()
         applySettledState()
     }
 
     // MARK: Script
-
-    private func run(_ steps: [StoryChainRevealStep], id: Int) async {
-        var elapsed: TimeInterval = 0
-        for step in steps {
-            let wait = step.at - elapsed
-            if wait > 0 {
-                try? await Task.sleep(for: .seconds(wait))
-                elapsed = step.at
-            }
-            guard id == runID, !Task.isCancelled else { return }
-            apply(step.event)
-        }
-        guard id == runID, !Task.isCancelled else { return }
-        isSettled = true
-    }
 
     private func apply(_ event: StoryChainRevealEvent) {
         switch event {
@@ -150,11 +133,5 @@ final class StoryChainRevealTimeline {
         actionsShown = true
         wasSkipped = true
         isSettled = true
-    }
-
-    private func cancelRun() {
-        runID += 1
-        task?.cancel()
-        task = nil
     }
 }

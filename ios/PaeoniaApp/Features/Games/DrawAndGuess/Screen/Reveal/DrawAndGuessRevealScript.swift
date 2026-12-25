@@ -85,10 +85,7 @@ nonisolated enum DrawAndGuessRevealEvent: Equatable, Sendable {
     case fillStart
 }
 
-nonisolated struct DrawAndGuessRevealStep: Equatable, Sendable {
-    let at: TimeInterval
-    let event: DrawAndGuessRevealEvent
-}
+typealias DrawAndGuessRevealStep = GameRevealStep<DrawAndGuessRevealEvent>
 
 /// The beats of a reveal, in order.
 nonisolated enum DrawAndGuessRevealScript {

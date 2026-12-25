@@ -58,10 +58,7 @@ nonisolated enum GuessMySpotRevealEvent: Equatable, Sendable {
     case points(step: Int)
 }
 
-nonisolated struct GuessMySpotRevealStep: Equatable, Sendable {
-    let at: TimeInterval
-    let event: GuessMySpotRevealEvent
-}
+typealias GuessMySpotRevealStep = GameRevealStep<GuessMySpotRevealEvent>
 
 /// The beats of a reveal, in order.
 nonisolated enum GuessMySpotRevealScript {

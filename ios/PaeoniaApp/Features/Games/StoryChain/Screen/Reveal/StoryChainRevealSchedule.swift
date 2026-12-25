@@ -34,10 +34,7 @@ nonisolated enum StoryChainRevealEvent: Equatable, Sendable {
     case actions
 }
 
-nonisolated struct StoryChainRevealStep: Equatable, Sendable {
-    let at: TimeInterval
-    let event: StoryChainRevealEvent
-}
+typealias StoryChainRevealStep = GameRevealStep<StoryChainRevealEvent>
 
 /// The beats of the reveal, in order.
 nonisolated enum StoryChainRevealScript {

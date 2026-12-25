@@ -55,10 +55,7 @@ nonisolated enum MindMeldRevealEvent: Equatable, Sendable {
     case merge
 }
 
-nonisolated struct MindMeldRevealStep: Equatable, Sendable {
-    let at: TimeInterval
-    let event: MindMeldRevealEvent
-}
+typealias MindMeldRevealStep = GameRevealStep<MindMeldRevealEvent>
 
 /// The beats of a reveal, in order.
 nonisolated enum MindMeldRevealScript {

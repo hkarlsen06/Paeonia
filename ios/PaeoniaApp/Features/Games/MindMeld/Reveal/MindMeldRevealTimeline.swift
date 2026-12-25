@@ -5,8 +5,8 @@ import SwiftUI
 /// view calls `begin` once. The beats then play on a schedule, or the settled
 /// state shows at once (Reduce Motion, a tap, or `showSettled`).
 ///
-/// Every run has an id and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped.
+/// `GameRevealRun` plays the steps, so no step or haptic can happen after the
+/// timeline settled or stopped.
 @Observable
 final class MindMeldRevealTimeline {
     typealias Plan = MindMeldRevealPlan
@@ -40,8 +40,7 @@ final class MindMeldRevealTimeline {
     private(set) var isSettled = false
 
     @ObservationIgnored private var plan: Plan?
-    @ObservationIgnored private var runID = 0
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let run = GameRevealRun()
 
     var hasBegun: Bool { plan != nil }
 
@@ -73,7 +72,7 @@ final class MindMeldRevealTimeline {
     /// Jumps to the settled state without repeating haptics.
     func skip() {
         guard canSkip, let plan else { return }
-        cancelRun()
+        run.cancel()
         withAnimation(PaeoniaMotion.stateChange) {
             applySettledState(plan)
         }
@@ -82,7 +81,7 @@ final class MindMeldRevealTimeline {
     /// Ends the run when the view goes away.
     func stop() {
         guard hasBegun, !isSettled, let plan else { return }
-        cancelRun()
+        run.cancel()
         applySettledState(plan)
     }
 
@@ -91,7 +90,7 @@ final class MindMeldRevealTimeline {
     /// nothing unless the reveal is for a near miss.
     func meldFromNear(reduceMotion: Bool = false) {
         guard let current = plan, current.outcome == .near else { return }
-        cancelRun()
+        run.cancel()
         if !isSettled {
             applySettledState(current)
         }
@@ -109,26 +108,11 @@ final class MindMeldRevealTimeline {
     // MARK: Script
 
     private func start(_ steps: [Step]) {
-        runID += 1
-        let id = runID
-        task = Task { [weak self] in
-            await self?.run(steps, id: id)
-        }
-    }
-
-    private func run(_ steps: [Step], id: Int) async {
-        var elapsed: TimeInterval = 0
-        for step in steps {
-            let wait = step.at - elapsed
-            if wait > 0 {
-                try? await Task.sleep(for: .seconds(wait))
-                elapsed = step.at
-            }
-            guard id == runID, !Task.isCancelled else { return }
-            apply(step.event)
-        }
-        guard id == runID, !Task.isCancelled else { return }
-        isSettled = true
+        run.start(
+            steps,
+            apply: { [weak self] in self?.apply($0) },
+            finish: { [weak self] in self?.isSettled = true }
+        )
     }
 
     private func apply(_ event: Event) {
@@ -241,12 +225,6 @@ final class MindMeldRevealTimeline {
         statsShown = plan.outcome == .meld
         actionsShown = true
         isSettled = true
-    }
-
-    private func cancelRun() {
-        runID += 1
-        task?.cancel()
-        task = nil
     }
 }
 

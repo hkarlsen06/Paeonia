@@ -5,8 +5,8 @@ import SwiftUI
 /// view calls `begin` once. The beats then play on a schedule, or the settled
 /// state shows at once (Reduce Motion or a tap).
 ///
-/// Every run has an id and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped.
+/// `GameRevealRun` plays the steps, so no step or haptic can happen after the
+/// timeline settled or stopped.
 @Observable
 final class ConsensioRevealTimeline {
     typealias Plan = ConsensioRevealPlan
@@ -33,21 +33,17 @@ final class ConsensioRevealTimeline {
     @ObservationIgnored private let schedule: Schedule
     @ObservationIgnored private let haptics: GameVerdictHaptics
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var plan: Plan?
-    @ObservationIgnored private var runID = 0
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let run = GameRevealRun()
 
     init(
         schedule: Schedule = .standard,
         haptics: GameVerdictHaptics? = nil,
-        now: @escaping () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        now: @escaping () -> Date = { Date() }
     ) {
         self.schedule = schedule
         self.haptics = haptics ?? .live
         self.now = now
-        self.sleep = sleep
     }
 
     var hasBegun: Bool { plan != nil }
@@ -70,13 +66,17 @@ final class ConsensioRevealTimeline {
             playVerdictHaptic(plan.verdict)
             return
         }
-        start(ConsensioRevealScript.steps(for: plan, schedule: schedule))
+        run.start(
+            ConsensioRevealScript.steps(for: plan, schedule: schedule),
+            apply: { [weak self] in self?.apply($0) },
+            finish: { [weak self] in self?.isSettled = true }
+        )
     }
 
     /// Jumps to the settled state without repeating haptics.
     func skip() {
         guard canSkip, let plan else { return }
-        cancelRun()
+        run.cancel()
         withAnimation(PaeoniaMotion.stateChange) {
             applySettledState(plan)
         }
@@ -85,34 +85,11 @@ final class ConsensioRevealTimeline {
     /// Ends the run when the view goes away.
     func stop() {
         guard hasBegun, !isSettled, let plan else { return }
-        cancelRun()
+        run.cancel()
         applySettledState(plan)
     }
 
     // MARK: Script
-
-    private func start(_ steps: [ConsensioRevealStep]) {
-        runID += 1
-        let id = runID
-        task = Task { [weak self] in
-            await self?.run(steps, id: id)
-        }
-    }
-
-    private func run(_ steps: [ConsensioRevealStep], id: Int) async {
-        var elapsed: TimeInterval = 0
-        for step in steps {
-            let wait = step.at - elapsed
-            if wait > 0 {
-                try? await sleep(.seconds(wait))
-                elapsed = step.at
-            }
-            guard id == runID, !Task.isCancelled else { return }
-            apply(step.event)
-        }
-        guard id == runID, !Task.isCancelled else { return }
-        isSettled = true
-    }
 
     private func apply(_ event: ConsensioRevealEvent) {
         switch event {
@@ -192,11 +169,5 @@ final class ConsensioRevealTimeline {
         titleShown = true
         countedPoints = plan.points
         isSettled = true
-    }
-
-    private func cancelRun() {
-        runID += 1
-        task?.cancel()
-        task = nil
     }
 }

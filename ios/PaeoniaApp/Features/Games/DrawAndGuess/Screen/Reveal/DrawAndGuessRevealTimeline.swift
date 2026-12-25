@@ -5,9 +5,8 @@ import SwiftUI
 /// it. The view calls `begin` once. The steps then play on a schedule, or the
 /// settled state shows at once (Reduce Motion, or a tap).
 ///
-/// Every run has an id and each step checks it after sleeping, so no step or
-/// haptic can happen after the timeline settled or stopped. The schedule, the
-/// haptics, the clock and the sleep are injected, so tests run it fast.
+/// `GameRevealRun` plays the steps, so no step or haptic can happen after the
+/// timeline settled or stopped.
 @Observable
 final class DrawAndGuessRevealTimeline {
     typealias Plan = DrawAndGuessRevealPlan
@@ -45,21 +44,17 @@ final class DrawAndGuessRevealTimeline {
     @ObservationIgnored private let schedule: Schedule
     @ObservationIgnored private let haptics: Haptics
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var plan: Plan?
-    @ObservationIgnored private var runID = 0
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let run = GameRevealRun()
 
     init(
         schedule: Schedule = .standard,
         haptics: Haptics? = nil,
-        now: @escaping () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        now: @escaping () -> Date = { Date() }
     ) {
         self.schedule = schedule
         self.haptics = haptics ?? .live
         self.now = now
-        self.sleep = sleep
     }
 
     var hasBegun: Bool { plan != nil }
@@ -81,18 +76,17 @@ final class DrawAndGuessRevealTimeline {
             }
             return
         }
-        runID += 1
-        let id = runID
-        let steps = Self.steps(for: plan, schedule: schedule)
-        task = Task { [weak self] in
-            await self?.run(steps, id: id)
-        }
+        run.start(
+            Self.steps(for: plan, schedule: schedule),
+            apply: { [weak self] in self?.apply($0) },
+            finish: { [weak self] in self?.isSettled = true }
+        )
     }
 
     /// Jumps to the settled state without repeating haptics.
     func skip() {
         guard canSkip, let plan else { return }
-        cancelRun()
+        run.cancel()
         withAnimation(PaeoniaMotion.stateChange) {
             applySettledState(plan)
         }
@@ -101,7 +95,7 @@ final class DrawAndGuessRevealTimeline {
     /// Ends the run when the view goes away.
     func stop() {
         guard canSkip, let plan else { return }
-        cancelRun()
+        run.cancel()
         applySettledState(plan)
     }
 
@@ -109,7 +103,7 @@ final class DrawAndGuessRevealTimeline {
     /// again. The round goes back to guessing when the server refused the
     /// correct guess three times, and the tiles and buttons have to come back.
     func reset() {
-        cancelRun()
+        run.cancel()
         plan = nil
         finalDrawingShown = false
         litLetters = 0
@@ -132,21 +126,6 @@ final class DrawAndGuessRevealTimeline {
     /// The beats of a reveal in order. Pure, so tests read the script itself.
     nonisolated static func steps(for plan: Plan, schedule: Schedule) -> [Step] {
         DrawAndGuessRevealScript.steps(for: plan, schedule: schedule)
-    }
-
-    private func run(_ steps: [Step], id: Int) async {
-        var elapsed: TimeInterval = 0
-        for step in steps {
-            let wait = step.at - elapsed
-            if wait > 0 {
-                try? await sleep(.seconds(wait))
-                elapsed = step.at
-            }
-            guard id == runID, !Task.isCancelled else { return }
-            apply(step.event)
-        }
-        guard id == runID, !Task.isCancelled else { return }
-        isSettled = true
     }
 
     private func apply(_ event: Event) {
@@ -240,11 +219,5 @@ final class DrawAndGuessRevealTimeline {
         actionsShown = true
         wasSkipped = true
         isSettled = true
-    }
-
-    private func cancelRun() {
-        runID += 1
-        task?.cancel()
-        task = nil
     }
 }

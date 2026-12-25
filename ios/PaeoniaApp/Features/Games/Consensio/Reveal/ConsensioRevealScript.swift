@@ -38,10 +38,7 @@ nonisolated enum ConsensioRevealEvent: Equatable, Sendable {
     case point(count: Int)
 }
 
-nonisolated struct ConsensioRevealStep: Equatable, Sendable {
-    let at: TimeInterval
-    let event: ConsensioRevealEvent
-}
+typealias ConsensioRevealStep = GameRevealStep<ConsensioRevealEvent>
 
 /// The beats of a reveal, in order.
 nonisolated enum ConsensioRevealScript {
