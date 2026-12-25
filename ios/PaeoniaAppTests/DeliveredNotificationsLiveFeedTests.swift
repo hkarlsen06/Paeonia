@@ -37,7 +37,7 @@ struct DeliveredNotificationsLiveFeedTests {
         let live = LiveQueryService(transport: Transport(obsolete: [try #require(resolved.notificationID)]))
         let feed = DeliveredNotificationsLiveFeed(center: center)
         let task = Task { await feed.run(session: SyncSession(userID: UUID(), activeCoupleID: UUID()), live: live) }
-        await waitUntil { await center.notifications() == [unread] }
+        #expect(await waitUntil { await center.notifications() == [unread] })
         task.cancel()
         await task.value
         #expect(await center.notifications() == [unread])
@@ -52,7 +52,7 @@ struct DeliveredNotificationsLiveFeedTests {
         let feed = DeliveredNotificationsLiveFeed(center: center, now: { now })
         let live = LiveQueryService(transport: Transport(obsolete: [], failure: URLError(.notConnectedToInternet)))
         let task = Task { await feed.run(session: SyncSession(userID: UUID(), activeCoupleID: nil), live: live) }
-        await waitUntil { await center.notifications() == [future] }
+        #expect(await waitUntil { await center.notifications() == [future] })
         task.cancel()
         await task.value
         #expect(await center.notifications() == [future])
@@ -101,14 +101,6 @@ struct DeliveredNotificationsLiveFeedTests {
         var info = ["notification_id": UUID().uuidString]
         info["notification_expires_at"] = expiresAt.map(PaeoniaConvexClient.formatISO8601)
         return DeliveredNotificationReference(identifier: identifier, userInfo: info)
-    }
-
-    private func waitUntil(_ condition: () async -> Bool) async {
-        for _ in 0..<200 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        Issue.record("Notification cleanup did not finish")
     }
 }
 

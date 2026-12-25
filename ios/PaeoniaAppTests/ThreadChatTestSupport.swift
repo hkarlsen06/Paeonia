@@ -2,16 +2,6 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-@MainActor
-func waitForMain(timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while ContinuousClock.now < deadline {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return condition()
-}
-
 final class ChatPushTransport: LiveQueryTransport, @unchecked Sendable {
     private let open = LockedBox<AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation?>(nil)
     let openedPaths = LockedBox<[String]>([])
@@ -51,7 +41,6 @@ actor ChatVoiceUploader {
     /// The reserve operations a send asked about, which reserves each on a real server.
     private(set) var askedReserveOperationIDs: [UUID] = []
     private(set) var uploadedParentIDs: [UUID] = []
-    private(set) var uploadedPurposes: [DailyAnswerMediaPurpose] = []
     private(set) var uploadedAccessibilityTexts: [String?] = []
     private(set) var uploadedMimeTypes: [String] = []
 
@@ -78,7 +67,6 @@ actor ChatVoiceUploader {
         finalizeOperation _: SyncClientOperation
     ) throws -> UUID {
         uploadedParentIDs.append(answerID)
-        uploadedPurposes.append(media.purpose)
         uploadedAccessibilityTexts.append(media.accessibilityText)
         uploadedMimeTypes.append(media.mimeType)
         return assetID
@@ -124,23 +112,15 @@ final class ChatTestFixture {
     }
 
     func remoteMessage(body: String) -> ThreadChatMessage {
-        ThreadChatMessage(
-            id: messageID,
-            threadID: threadID,
-            subjectID: question.questionID,
-            senderUserID: ownerUserID,
-            body: body,
-            createdAt: Date(timeIntervalSince1970: 2),
-            clientOperationID: nil,
-            delivery: .sent
-        )
+        ownServerCopy(body: body, at: 2)
     }
 
-    func makeService() -> ThreadChatService {
+    func makeService(mediaCache: (any MediaCacheEvicting)? = nil) -> ThreadChatService {
         ThreadChatService(
             gateway: gateway,
             cache: cache,
-            pendingOperationStore: pendingStore
+            pendingOperationStore: pendingStore,
+            mediaCache: mediaCache
         )
     }
 
@@ -165,19 +145,7 @@ final class ChatTestFixture {
     /// A message that was saved on this phone and then rejected by the server.
     func cacheFailedMessage(_ body: String) async -> SyncClientOperation {
         let operation = operationProvider.makeOperation()
-        await cache.append(
-            ThreadChatMessage(
-                id: operation.id,
-                threadID: nil,
-                subjectID: question.questionID,
-                senderUserID: ownerUserID,
-                body: body,
-                createdAt: operation.localCreatedAt,
-                clientOperationID: operation.id,
-                delivery: .sending
-            ),
-            ownerUserID: ownerUserID
-        )
+        await appendSending(operation, body: body)
         await cache.markFailed(ownerUserID: ownerUserID, clientOperationID: operation.id)
         return operation
     }

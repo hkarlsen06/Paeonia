@@ -153,7 +153,7 @@ struct MediaAlternativeEditingTests {
         )
         let observer = Task { await model.observe() }
         defer { observer.cancel() }
-        #expect(await waitForMain { model.pendingReadFailed })
+        #expect(await waitUntil { model.pendingReadFailed })
         #expect(!model.canEdit)
         model.open(currentText: "Older server text")
         #expect(!model.isPresented)
@@ -233,7 +233,6 @@ struct MediaAlternativeEditingTests {
         model.sourceChanged()
         #expect(model.acceptedText == nil)
     }
-
 }
 
 private actor HoldingMediaAlternativeGateway {

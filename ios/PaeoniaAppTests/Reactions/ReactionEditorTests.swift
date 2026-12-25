@@ -112,11 +112,11 @@ struct ReactionEditorTests {
                 for await _ in gate.stream {}
             }
         }
-        try #require(await waitForMain { remote == "❤️" })
+        try #require(await waitUntil { remote == "❤️" })
         let removal = Task {
             await editor.toggle("❤️", on: target, saved: [], userID: me) { remote = $0 }
         }
-        try #require(await waitForMain { editor.pending[target]?.emoji == nil })
+        try #require(await waitUntil { editor.pending[target]?.emoji == nil })
         // An unrelated update still shows the state from before the first tap.
         editor.settle(userID: me) { _ in [EmojiReaction(userID: partner, emoji: "🥰")] }
         gate.continuation.finish()

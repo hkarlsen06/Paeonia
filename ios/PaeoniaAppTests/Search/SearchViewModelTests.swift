@@ -17,13 +17,13 @@ struct SearchViewModelTests {
                 return SearchLocalContent(stories: [story], historyIsPartial: true)
             }
         }
-        #expect(await waitFor { await gate.isWaiting })
+        #expect(await waitUntil { await gate.isWaiting })
         #expect(model.phase == .searching)
         #expect(model.results.isEmpty)
 
         await gate.open()
         await opening.value
-        #expect(await waitFor { model.phase == .finished })
+        #expect(await waitUntil { model.phase == .finished })
         #expect(model.results.results(of: .story).map(\.destination) == [.story(story.id)])
         #expect(model.historyIsPartial)
 
@@ -43,7 +43,7 @@ struct SearchViewModelTests {
                 ])
             }
         }
-        #expect(await waitFor { await gate.isWaiting })
+        #expect(await waitUntil { await gate.isWaiting })
         model.end()
         await gate.open()
         await opening.value
@@ -51,14 +51,6 @@ struct SearchViewModelTests {
         model.query = "birthday"
         try? await Task.sleep(for: .milliseconds(20))
         #expect(model.results.isEmpty)
-    }
-
-    private func waitFor(_ condition: () async -> Bool) async -> Bool {
-        for _ in 0..<200 {
-            if await condition() { return true }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return false
     }
 }
 

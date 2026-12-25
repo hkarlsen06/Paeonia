@@ -19,9 +19,9 @@ struct DailyChallengeHistoryViewModelTests {
         )
 
         let olderLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 1 }
+        await waitUntil { await service.loadHistoryCount == 1 }
         let newerLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 2 }
+        await waitUntil { await service.loadHistoryCount == 2 }
 
         await service.finish(call: 1, with: .success([newer]))
         await newerLoad.value
@@ -44,9 +44,9 @@ struct DailyChallengeHistoryViewModelTests {
         )
 
         let olderLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 1 }
+        await waitUntil { await service.loadHistoryCount == 1 }
         let newerLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 2 }
+        await waitUntil { await service.loadHistoryCount == 2 }
 
         await service.finish(call: 1, with: .success([makeQuestion(localDate: Self.day2)]))
         await newerLoad.value
@@ -66,7 +66,7 @@ struct DailyChallengeHistoryViewModelTests {
         )
 
         let firstLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 1 }
+        await waitUntil { await service.loadHistoryCount == 1 }
         firstLoad.cancel()
         await firstLoad.value
 
@@ -76,7 +76,7 @@ struct DailyChallengeHistoryViewModelTests {
         #expect(viewModel.notice == nil)
 
         let reload = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 2 }
+        await waitUntil { await service.loadHistoryCount == 2 }
         await service.finish(call: 1, with: .success([makeQuestion(localDate: Self.day1)]))
         await reload.value
 
@@ -96,9 +96,9 @@ struct DailyChallengeHistoryViewModelTests {
         )
 
         let olderLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 1 }
+        await waitUntil { await service.loadHistoryCount == 1 }
         let newerLoad = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 2 }
+        await waitUntil { await service.loadHistoryCount == 2 }
         newerLoad.cancel()
         await newerLoad.value
         #expect(viewModel.state == .loading)
@@ -118,7 +118,7 @@ struct DailyChallengeHistoryViewModelTests {
         let service = GatedHistoryService()
         let viewModel = DailyChallengeHistoryViewModel(service: service, currentUserID: HistoryTestIDs.currentUser)
         let load = Task { await viewModel.load() }
-        await waitForHistory { await service.loadHistoryCount == 1 }
+        await waitUntil { await service.loadHistoryCount == 1 }
         await service.finish(call: 0, with: .failure(URLError(.notConnectedToInternet)))
         await load.value
         #expect(viewModel.state == .failed(.offline))
@@ -157,17 +157,6 @@ private func makeQuestion(localDate: String) -> DailyChallengeQuestion {
         partnerAnswerDetail: nil,
         isCurrentDay: false
     )
-}
-
-/// Polls until `condition` holds, so a test can wait for a load to reach the service
-/// without sleeping for a fixed time. Gives up after about two seconds and lets the
-/// test's own expectations report the failure.
-@MainActor
-private func waitForHistory(_ condition: @MainActor () async -> Bool) async {
-    for _ in 0..<400 {
-        if await condition() { return }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
 }
 
 private struct UnusedHistoryServiceCall: Error {}

@@ -1,9 +1,11 @@
 import Foundation
 
 /// Polls until `condition` holds, so tests wait for background tasks without fixed sleeps.
+@MainActor
+@discardableResult
 func waitUntil(
     timeout: Duration = .seconds(5),
-    _ condition: @Sendable () async -> Bool
+    _ condition: @MainActor () async -> Bool
 ) async -> Bool {
     let deadline = ContinuousClock.now.advanced(by: timeout)
     while ContinuousClock.now < deadline {

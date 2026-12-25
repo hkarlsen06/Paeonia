@@ -26,7 +26,7 @@ struct LiveOpeningTests {
         #expect(await waitUntil { started.value == turn })
         #expect(!opening.allows(Self.letters))
         finished.mutate { $0 = turn }
-        #expect(await waitUntil { await opening.allows(Self.letters) })
+        #expect(await waitUntil { opening.allows(Self.letters) })
     }
 
     @Test func theRestWaitsUntilTheOpenAppHasSettledAndClosesInTheBackground() async {

@@ -119,7 +119,7 @@ struct DailyChallengeLiveTests {
         #expect(!body.contains("Dinner.") && !body.contains("A walk."))
         await transport.push(wire: wire, to: "daily:get_daily_challenge_snapshot")
 
-        let revealed = await waitForDaily {
+        let revealed = await waitUntil {
             viewModel.snapshot.questions.first?.canViewPartnerAnswer == true && viewModel.streak.currentCount == 3
         }
         #expect(revealed)
@@ -153,7 +153,7 @@ struct DailyChallengeLiveTests {
         let answered = row(dayID: dayID, endsAt: endsAt, partnerAnswered: true, revealed: true, streak: 3)
         await transport.push(wire: try sealed([answered]), to: path)
 
-        #expect(await waitForDaily {
+        #expect(await waitUntil {
             viewModel.snapshot.questions.first?.canViewPartnerAnswer == true && viewModel.streak.currentCount == 3
         })
         #expect(!cache.saved.value.contains { $0.streak?.currentCount == 4 })
@@ -177,7 +177,7 @@ struct DailyChallengeLiveTests {
         try await transport.push([row(dayID: nil, endsAt: nil)], to: "daily:get_today_daily_challenge_snapshot")
         try await transport.push([row(dayID: dayID, endsAt: endsAt)], to: "daily:get_today_daily_challenge_snapshot")
 
-        #expect(await waitForDaily { viewModel.snapshot.hasAnyQuestions })
+        #expect(await waitUntil { viewModel.snapshot.hasAnyQuestions })
         #expect(await waitUntil {
             transport.openedPaths.value == [
                 "daily:get_today_daily_challenge_snapshot",
@@ -231,7 +231,7 @@ struct DailyChallengeLiveTests {
 
         // The new day has no couple day yet, and nothing starts one for the user.
         try await transport.push([row(dayID: nil, endsAt: nil)], to: "daily:get_today_daily_challenge_snapshot")
-        #expect(await waitForDaily { !viewModel.snapshot.hasAnyQuestions })
+        #expect(await waitUntil { !viewModel.snapshot.hasAnyQuestions })
         #expect(viewModel.homeCardState.kind == .noChallenge)
         #expect(transport.openedPaths.value.count == 2)
         task.cancel()
@@ -314,7 +314,7 @@ extension DailyChallengeLiveTests {
         let answered = row(dayID: dayID, endsAt: endsAt, partnerAnswered: true, revealed: true, streak: 3)
         await day.transport.push(wire: try sealed([answered]), to: Self.dayPath)
 
-        #expect(await waitForDaily {
+        #expect(await waitUntil {
             let shown = day.viewModel
             return shown.snapshot.questions.first?.canViewPartnerAnswer == true && shown.streak.currentCount == 3
         })
@@ -334,7 +334,7 @@ extension DailyChallengeLiveTests {
         let answered = row(dayID: dayID, endsAt: endsAt, partnerAnswered: true, revealed: true, streak: 3)
         await day.transport.push(wire: try sealed([answered], reader: reader), to: Self.dayPath)
 
-        #expect(await waitForDaily { day.viewModel.snapshot.questions.first?.partnerAnswerDetail?.unreadable == true })
+        #expect(await waitUntil { day.viewModel.snapshot.questions.first?.partnerAnswerDetail?.unreadable == true })
         let stored = try #require(day.cache.load(ownerUserID: user)?.answerDetails)
         #expect(stored.map(\.textBody) == ["A walk.", nil])
         #expect(stored.map(\.unreadable) == [nil, true])
@@ -352,7 +352,7 @@ extension DailyChallengeLiveTests {
             dayID: dayID, endsAt: endsAt, ownAnswered: false, partnerAnswered: true, withheldPartnerAnswer: true
         )
         await day.transport.push(wire: try sealed([withheld]), to: Self.dayPath)
-        #expect(await waitForDaily { day.viewModel.snapshot.questions.first?.partnerAnswerDetail != nil })
+        #expect(await waitUntil { day.viewModel.snapshot.questions.first?.partnerAnswerDetail != nil })
         let question = try #require(day.viewModel.snapshot.questions.first)
         #expect(!question.canViewPartnerAnswer)
         #expect(question.partnerAnswerDetail?.canViewAnswer == false)
@@ -361,7 +361,7 @@ extension DailyChallengeLiveTests {
 
         let answered = row(dayID: dayID, endsAt: endsAt, partnerAnswered: true, revealed: true, streak: 3)
         await day.transport.push(wire: try sealed([answered]), to: Self.dayPath)
-        #expect(await waitForDaily {
+        #expect(await waitUntil {
             day.viewModel.snapshot.questions.first?.partnerAnswerDetail?.textBody == "Dinner."
         })
         await day.stop()
@@ -387,7 +387,7 @@ extension DailyChallengeLiveTests {
         #expect(day.viewModel.snapshot.questions.first?.canViewPartnerAnswer == false)
 
         await day.transport.push(wire: wire, to: Self.todayPath)
-        #expect(await waitForDaily {
+        #expect(await waitUntil {
             day.viewModel.snapshot.questions.first?.partnerAnswerDetail?.textBody == "Dinner."
         })
         #expect(await waitUntil { day.transport.openedPaths.value.last == Self.dayPath })

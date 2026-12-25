@@ -140,13 +140,6 @@ struct ProfileEditorViewModelTests {
     }
 }
 
-@MainActor
-private func waitUntil(_ condition: () async -> Bool) async {
-    for _ in 0..<200 where !(await condition()) {
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-}
-
 /// A photo load that waits until the test lets it finish.
 private actor HeldPhotoLoad {
     private var continuation: CheckedContinuation<Data?, Never>?

@@ -27,7 +27,7 @@ struct PostPairingGiftWaitTests {
         let (model, _) = makeModel(loader)
 
         model.prepare(context)
-        #expect(await waitUntil { await model.isGiftExpected })
+        #expect(await waitUntil { model.isGiftExpected })
         await model.start()
 
         #expect(model.screen == .gift)
@@ -125,7 +125,7 @@ struct PostPairingUnreadableCanvasTests {
         let model = makeModel(loader, giftWait: .milliseconds(300))
 
         model.prepare(context)
-        #expect(await waitUntil { await model.isGiftExpected })
+        #expect(await waitUntil { model.isGiftExpected })
         let started = ContinuousClock.now
         await model.start()
 

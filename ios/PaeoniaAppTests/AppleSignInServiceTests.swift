@@ -29,10 +29,10 @@ struct AppleSignInServiceTests {
     func aNewAttemptStartsWhenAnEarlierSheetNeverReportedBack() async throws {
         let (service, log) = makeService()
         let stuck = Task { try await service.signIn() }
-        #expect(await waitUntil { await log.count == 1 })
+        #expect(await waitUntil { log.count == 1 })
 
         let retry = Task { try await service.signIn() }
-        #expect(await waitUntil { await log.count == 2 })
+        #expect(await waitUntil { log.count == 2 })
 
         await expectCancelled(stuck)
         service.authorizationController(controller: log.controllers[1], didCompleteWithError: SheetFailure.first)
@@ -43,9 +43,9 @@ struct AppleSignInServiceTests {
     func aLateCallbackFromAnOldSheetDoesNotEndTheNewAttempt() async throws {
         let (service, log) = makeService()
         let old = Task { try await service.signIn() }
-        #expect(await waitUntil { await log.count == 1 })
+        #expect(await waitUntil { log.count == 1 })
         let current = Task { try await service.signIn() }
-        #expect(await waitUntil { await log.count == 2 })
+        #expect(await waitUntil { log.count == 2 })
         await expectCancelled(old)
 
         service.authorizationController(controller: log.controllers[0], didCompleteWithError: SheetFailure.first)
@@ -58,13 +58,13 @@ struct AppleSignInServiceTests {
     func cancellingTheCallerEndsTheAttemptAndTheNextOneWorks() async throws {
         let (service, log) = makeService()
         let abandoned = Task { try await service.signIn() }
-        #expect(await waitUntil { await log.count == 1 })
+        #expect(await waitUntil { log.count == 1 })
 
         abandoned.cancel()
         await expectCancelled(abandoned)
 
         let next = Task { try await service.signIn() }
-        #expect(await waitUntil { await log.count == 2 })
+        #expect(await waitUntil { log.count == 2 })
         service.authorizationController(controller: log.controllers[1], didCompleteWithError: SheetFailure.first)
         await #expect(throws: SheetFailure.first) { _ = try await next.value }
     }

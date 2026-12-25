@@ -74,9 +74,3 @@ struct AdminUsersViewModelTests {
         #expect(model.notice == nil)
     }
 }
-
-private func waitUntil(_ condition: () async -> Bool) async {
-    for _ in 0..<200 where !(await condition()) {
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-}

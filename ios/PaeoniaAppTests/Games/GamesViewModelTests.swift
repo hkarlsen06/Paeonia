@@ -307,7 +307,7 @@ extension GamesViewModelTests {
             for _ in 0..<5 {
                 LocalStoreChanges.post(.games, ownerUserID: GameFixture.me)
             }
-            return await viewModel.settings == GameFixture.settings()
+            return viewModel.settings == GameFixture.settings()
         })
     }
 }

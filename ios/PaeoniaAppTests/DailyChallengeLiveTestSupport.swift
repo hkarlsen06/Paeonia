@@ -165,13 +165,3 @@ actor GatedShuffleGateway: DailyChallengeGateway {
         operation _: SyncClientOperation
     ) throws -> UUID { UUID() }
 }
-
-@MainActor
-func waitForDaily(timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while ContinuousClock.now < deadline {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return condition()
-}

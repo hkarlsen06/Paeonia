@@ -12,7 +12,7 @@ struct ThreadChatLiveTests {
 
         await fixture.gateway.liveSource.push([fixture.partnerMessage(body: "Thinking of you")])
 
-        let appeared = await waitForMain { viewModel.messages.map(\.body) == ["Thinking of you"] }
+        let appeared = await waitUntil { viewModel.messages.map(\.body) == ["Thinking of you"] }
         #expect(appeared)
         // Offline reopen reads the cache, so the message must be stored there.
         let cached = await fixture.cachedMessages()
@@ -38,10 +38,10 @@ struct ThreadChatLiveTests {
 
         let observing = Task { await viewModel.observeLiveUpdates() }
         await source.push([morning, evening])
-        #expect(await waitForMain { viewModel.arrivedMessage?.body == "See you tonight" })
+        #expect(await waitUntil { viewModel.arrivedMessage?.body == "See you tonight" })
 
         await source.push([morning, fixture.partnerMessage(body: "Written offline", at: 5), evening])
-        #expect(await waitForMain { viewModel.messages.count == 3 })
+        #expect(await waitUntil { viewModel.messages.count == 3 })
         #expect(viewModel.arrivedMessage?.body == "See you tonight")
         observing.cancel()
         await observing.value
@@ -53,15 +53,15 @@ struct ThreadChatLiveTests {
         await fixture.cache.saveSummaries([fixture.summary], ownerUserID: fixture.ownerUserID)
         let viewModel = fixture.makeViewModel()
         let observing = Task { await viewModel.observeLiveUpdates() }
-        #expect(await waitForMain { source.subscriptionCount.value == 1 })
+        #expect(await waitUntil { source.subscriptionCount.value == 1 })
 
         #expect(await viewModel.send("On my way"))
-        #expect(await waitForMain { viewModel.messages.map(\.delivery) == [.sending] })
+        #expect(await waitUntil { viewModel.messages.map(\.delivery) == [.sending] })
 
         // The server copy arrives before the send's own response confirms it.
         let serverCopy = fixture.ownServerCopy(body: "On my way", at: 3)
         await fixture.gateway.liveSource.push([serverCopy])
-        let settled = await waitForMain { viewModel.messages.map(\.id) == [fixture.messageID] }
+        let settled = await waitUntil { viewModel.messages.map(\.id) == [fixture.messageID] }
         #expect(settled)
         #expect(viewModel.messages.first?.delivery == .sent)
 
@@ -82,12 +82,12 @@ struct ThreadChatLiveTests {
         await fixture.cache.saveSummaries([fixture.summary], ownerUserID: fixture.ownerUserID)
         let viewModel = fixture.makeViewModel()
         let observing = Task { await viewModel.observeLiveUpdates() }
-        #expect(await waitForMain { source.subscriptionCount.value == 1 })
+        #expect(await waitUntil { source.subscriptionCount.value == 1 })
         _ = await viewModel.send("Not sent yet")
 
         await fixture.gateway.liveSource.push([fixture.partnerMessage(body: "Hello")])
 
-        let both = await waitForMain { viewModel.messages.map(\.body).sorted() == ["Hello", "Not sent yet"] }
+        let both = await waitUntil { viewModel.messages.map(\.body).sorted() == ["Hello", "Not sent yet"] }
         #expect(both)
         #expect(viewModel.messages.first(where: { $0.body == "Not sent yet" })?.delivery == .sending)
         observing.cancel()
@@ -106,12 +106,12 @@ struct ThreadChatLiveTests {
         let morning = fixture.partnerMessage(body: "Good morning", at: 1)
         let evening = fixture.partnerMessage(body: "See you tonight", at: 10)
         await source.push([morning, evening])
-        #expect(await waitForMain { viewModel.messages.map(\.body) == ["Good morning", "See you tonight"] })
+        #expect(await waitUntil { viewModel.messages.map(\.body) == ["Good morning", "See you tonight"] })
 
         source.end()
         await source.push([morning, fixture.partnerMessage(body: "Written offline", at: 5), evening])
 
-        let appeared = await waitForMain {
+        let appeared = await waitUntil {
             viewModel.messages.map(\.body) == ["Good morning", "Written offline", "See you tonight"]
         }
         #expect(appeared)
@@ -130,10 +130,10 @@ struct ThreadChatLiveTests {
 
         await fixture.cache.saveSummaries([fixture.summary], ownerUserID: fixture.ownerUserID)
         LocalStoreChanges.post(.threadChat, ownerUserID: fixture.ownerUserID)
-        #expect(await waitForMain { source.subscriptionCount.value == 1 })
+        #expect(await waitUntil { source.subscriptionCount.value == 1 })
 
         await fixture.gateway.liveSource.push([fixture.partnerMessage(body: "Hi")])
-        #expect(await waitForMain { viewModel.messages.map(\.body) == ["Hi"] })
+        #expect(await waitUntil { viewModel.messages.map(\.body) == ["Hi"] })
         observing.cancel()
         await observing.value
     }
@@ -187,17 +187,17 @@ struct ThreadChatLiveTests {
         await fixture.cache.saveSummaries([fixture.summary], ownerUserID: fixture.ownerUserID)
         let viewModel = fixture.makeViewModel()
         let observing = Task { await viewModel.observeLiveUpdates() }
-        #expect(await waitForMain { source.subscriptionCount.value == 1 })
+        #expect(await waitUntil { source.subscriptionCount.value == 1 })
         #expect(await viewModel.send("On my way"))
 
         let serverCopy = fixture.ownServerCopy(body: "On my way", at: 3)
         await source.push([serverCopy])
-        #expect(await waitForMain { viewModel.messages.map(\.id) == [fixture.messageID] })
+        #expect(await waitUntil { viewModel.messages.map(\.id) == [fixture.messageID] })
 
         // The next live result arrives before the send's own response. It carries the
         // same server copy, still without an operation id.
         await source.push([serverCopy, fixture.partnerMessage(body: "Hello", at: 6)])
-        #expect(await waitForMain { viewModel.messages.count >= 2 })
+        #expect(await waitUntil { viewModel.messages.count >= 2 })
         try await Task.sleep(for: .milliseconds(50))
 
         #expect(viewModel.messages.map(\.body) == ["On my way", "Hello"])

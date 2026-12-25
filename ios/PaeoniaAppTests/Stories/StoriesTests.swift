@@ -152,7 +152,7 @@ struct StoriesViewModelTests {
         let model = await makeModel(gateway: gateway, cache: cache)
 
         model.markSeen(story)
-        try await waitUntil { await gateway.seenIDs == [story.id] }
+        #expect(await waitUntil { await gateway.seenIDs == [story.id] })
 
         #expect(await cache.snapshot(ownerUserID: StoryFixture.me).stories.first?.seenAt != nil)
     }
@@ -166,7 +166,7 @@ struct StoriesViewModelTests {
         let model = await makeModel(gateway: gateway, cache: cache)
 
         model.markSeen(story)
-        try await waitUntil { await gateway.seenIDs == [story.id] }
+        #expect(await waitUntil { await gateway.seenIDs == [story.id] })
         try await Task.sleep(for: .milliseconds(50))
 
         #expect(await cache.snapshot(ownerUserID: StoryFixture.me).stories.first?.seenAt == nil)
@@ -255,14 +255,6 @@ struct StoriesViewModelTests {
         #expect(model.notes.map(\.text) == ["theirs"])
         #expect(await gateway.noteTexts == ["new", nil])
     }
-
-    private func waitUntil(_ condition: @escaping () async -> Bool) async throws {
-        for _ in 0..<100 {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("The condition never became true")
-    }
 }
 
 actor InMemoryStoriesCache {
@@ -308,7 +300,6 @@ actor FakeStoriesGateway {
     nonisolated struct Post: Equatable, Sendable {
         let id: UUID
         let mediaAssetID: UUID
-        let caption: String?
         let operationID: UUID
     }
 
@@ -358,7 +349,7 @@ actor FakeStoriesGateway {
     }
 
     func post(id: UUID, mediaAssetID: UUID, caption: String?, operation: SyncClientOperation) async throws -> Story? {
-        posts.append(Post(id: id, mediaAssetID: mediaAssetID, caption: caption, operationID: operation.id))
+        posts.append(Post(id: id, mediaAssetID: mediaAssetID, operationID: operation.id))
         await beforeAnswer?()
         if let postError { throw postError }
         return Story(

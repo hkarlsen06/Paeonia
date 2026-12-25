@@ -116,19 +116,7 @@ struct ThreadChatViewModelTests {
 
         let creates = try await fixture.queuedOperations(.createChatThreadWithMessage)
         let operation = try #require(creates.first)
-        await fixture.cache.confirm(
-            ThreadChatConfirmedSend(
-                subject: .question(fixture.question.questionID),
-                coupleID: fixture.question.coupleID,
-                clientOperationID: operation.operation.id,
-                threadID: fixture.threadID,
-                messageID: fixture.messageID,
-                body: "One message",
-                senderUserID: fixture.ownerUserID,
-                createdAt: operation.operation.localCreatedAt
-            ),
-            ownerUserID: fixture.ownerUserID
-        )
+        await fixture.confirm(operation.operation, body: "One message")
         try await fixture.pendingStore.markSucceeded(
             clientOperationID: operation.operation.id,
             at: .now
@@ -169,7 +157,7 @@ struct ThreadChatViewModelTests {
             clientOperationID: operation.operation.id
         )
         LocalStoreChanges.post(.threadChat, ownerUserID: fixture.ownerUserID)
-        #expect(await waitForMain { viewModel.messages.first?.delivery == .failed })
+        #expect(await waitUntil { viewModel.messages.first?.delivery == .failed })
 
         #expect(await viewModel.send("Hello", replacingFailed: operation.operation.id))
 
