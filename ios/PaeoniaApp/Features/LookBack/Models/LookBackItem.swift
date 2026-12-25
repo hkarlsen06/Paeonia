@@ -120,9 +120,8 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
     /// The content date as a point in time, for relative wording like "3 weeks ago". Noon, so a
     /// time zone shift cannot move it to another day.
     var contentDay: Date? {
-        let parts = contentDate.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+        guard let day = LockScreenCalendarDate(contentDate)?.startOfDay(in: .current) else { return nil }
+        return Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day)
     }
 
     var contentYear: Int? {
