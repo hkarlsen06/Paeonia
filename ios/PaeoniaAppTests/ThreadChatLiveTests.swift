@@ -173,7 +173,6 @@ struct ThreadChatLiveTests {
         let summaries = await cache.summaries(ownerUserID: owner)
         #expect(summaries.map(\.threadID) == [fixture.threadID])
         #expect(summaries.first?.lastMessageBody == "Miss you")
-        #expect(summaries.first?.threadID == fixture.threadID)
         // After a page with chats, the feed subscribes again from its last chat.
         #expect(Set(transport.openedPaths.value) == ["threads:get_conversation_threads"])
         #expect(await cache.summaryCursor(ownerUserID: owner)?.threadID == fixture.threadID)

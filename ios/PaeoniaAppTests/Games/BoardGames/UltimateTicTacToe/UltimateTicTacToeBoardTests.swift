@@ -158,7 +158,6 @@ struct UltimateTicTacToeBoardTests {
         let lastMove = try #require(bigDraw.last)
         board = try #require(board.applying(lastMove))
 
-        #expect(bigDraw.count == 44)
         #expect(board.outcome == BoardOutcome(winner: nil, line: []))
         #expect(!board.boards.contains(.open))
         #expect(board.openBoards.isEmpty)

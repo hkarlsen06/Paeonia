@@ -232,7 +232,6 @@ struct ThreadChatOperationFailureTests {
         let refusedChat = await fixture.cachedMessages()
         #expect(refusedChat.first(where: { $0.clientOperationID == waiting.id })?.delivery == .failed)
         let untouchedChat = await fixture.cache.messages(ownerUserID: ownerUserID, subjectID: otherQuestionID)
-        #expect(untouchedChat.first?.delivery != .failed)
         #expect(untouchedChat.first?.delivery == .sending)
     }
 }

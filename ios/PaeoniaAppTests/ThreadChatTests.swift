@@ -196,7 +196,6 @@ struct ThreadChatViewModelTests {
 
         #expect(sent)
         #expect(viewModel.messages.count == 1)
-        #expect(viewModel.messages.first?.delivery != .failed)
         #expect(viewModel.messages.first?.delivery == .sending)
         let cached = await fixture.cachedMessages()
         #expect(cached.count == 1)
