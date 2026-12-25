@@ -3,7 +3,7 @@ import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx } from "./db";
 import { currentEncryptionEpoch, encryptionAccount, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
 import { fail } from "./errors";
-import { mediaByteLimit } from "./mediaAssets";
+import { mediaByteLimit } from "./mediaRules";
 import { MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
 
 type Asset = Doc<"media_assets">;

@@ -7,7 +7,6 @@ import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { gamePushStillWanted } from "./gameRegistry";
 import type { GamePushKind } from "./games";
-import { GAME_PUSH_KINDS } from "./notificationCopy";
 import { pairingInviteStillWaiting } from "./pairingInviteReminder";
 import { standingRestoreRequest } from "./relationshipRestore";
 import { firstActivityOfDay } from "./streakDeadlines";
@@ -21,6 +20,7 @@ import {
 } from "./subscriptionNotices";
 import { addMs } from "./time";
 import { topicWaitsForUser, topicPushTooSoon } from "./topics";
+import { GAME_PUSH_KINDS } from "./validators";
 
 /**
  * Whether the recipient still belongs where the row points. A row whose payload names a couple

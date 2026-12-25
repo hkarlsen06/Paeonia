@@ -3,7 +3,7 @@ import type { GameKind } from "./games";
 import type { GameTurn } from "./liveActivities";
 import { knownMemberTimeZone, MIN_PROTECTED_STREAK } from "./streakDeadlines";
 import { parseDate } from "./time";
-import { DATE_REMINDER_KINDS } from "./validators";
+import { DATE_REMINDER_KINDS, GAME_PUSH_KINDS } from "./validators";
 
 /** Port of `internal.notification_locale_language`: Norwegian locales map to 'nb', everything else to 'en'. */
 export function notificationLocaleLanguage(locale: string | null | undefined): "nb" | "en" {
@@ -233,8 +233,6 @@ function gamePushStep(payload: Record<string, unknown>, language: "en" | "nb") {
   const step = payload.step;
   return steps && typeof step === "string" && Object.hasOwn(steps, step) ? steps[step] : null;
 }
-
-export const GAME_PUSH_KINDS: readonly string[] = ["game_turn_ready", "game_result", "game_invite", "game_turn_reminder"];
 
 /**
  * What a reaction was on: "to your story", which ends the title of its push. Names no content. A

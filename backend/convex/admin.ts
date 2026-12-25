@@ -13,7 +13,8 @@ import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
 import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
-import { insertNotificationOutbox, listActiveUserDevices, notificationLocaleLanguage } from "./lib/notifications";
+import { insertNotificationOutbox, listActiveUserDevices } from "./lib/notifications";
+import { notificationLocaleLanguage } from "./lib/notificationCopy";
 import {
   MAX_PROBLEM_REPORT_REPLY_LENGTH,
   OPEN_PROBLEM_REPORT_STATUSES,

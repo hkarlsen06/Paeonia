@@ -12,8 +12,6 @@ import { pushStatus } from "./pushStatus";
 import { wakePushDrain } from "./pushDrain";
 import { rateLimiter } from "./rateLimits";
 
-export * from "./notificationCopy";
-
 const GAME_PUSH_FIELDS = [
   "type", "couple_id", "actor_user_id", "route", "deeplink", "game_kind", "game_id", "round_id", "step", "invite_sent_at",
 ] as const;

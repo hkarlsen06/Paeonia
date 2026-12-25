@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import { hasActiveCall } from "./calls";
 import type { ReaderCtx, WriterCtx } from "./db";
+import { gameDeepLink } from "./deepLinks";
 import { fail } from "./errors";
 import { enqueueNotificationForUser } from "./notifications";
 import { refreshGameActivityTurns } from "./liveActivities";
@@ -152,11 +153,6 @@ export async function answerGameInvite(ctx: WriterCtx, coupleId: string, kind: G
  * your turn waited `TURN_REMINDER_AFTER_MS`.
  */
 export type GamePushKind = "game_turn_ready" | "game_result" | "game_invite" | "game_turn_reminder";
-
-/** The link a game push opens: `paeonia://games/draw-and-guess`, `paeonia://games/mind-meld`, and so on. */
-export function gameDeepLink(kind: GameKind): string {
-  return `paeonia://games/${kind.replaceAll("_", "-")}`;
-}
 
 /**
  * Queues one lock-screen-safe push. The payload names the game and the people, never the

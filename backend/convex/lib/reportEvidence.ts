@@ -6,7 +6,7 @@ import { getByUuid } from "./db";
 import { fail } from "./errors";
 import { newUuid, optionalUuidArg, uuidArg } from "./ids";
 import { isUsableMediaAsset } from "./mediaAssetState";
-import { mediaByteLimit, mediaMimeMatchesType, storageSha256Hex } from "./mediaAssets";
+import { mediaByteLimit, mediaMimeMatchesType, storageSha256Hex } from "./mediaRules";
 import { blobIsReferenced } from "./mediaOrphans";
 import { consumeRateLimit } from "./rateLimits";
 import { snapshotMediaIds, type ResolvedReportTarget } from "./reportTargets";

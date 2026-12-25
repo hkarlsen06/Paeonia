@@ -9,11 +9,10 @@ import {
   enqueueWidgetPushForUser,
   enqueueWidgetUpdateAlert,
   memoryPushFollowsUp,
-  notificationAlertBody,
   NOTIFICATION_KINDS,
-  notificationLocaleLanguage,
   notificationPayloadIsSafe,
 } from "./notifications";
+import { notificationAlertBody, notificationLocaleLanguage } from "./notificationCopy";
 import { deliverDuePushes } from "../push.testing";
 import { enqueueDailyPartnerPush } from "./dailyPartnerPush";
 import { enqueueGamePush } from "./games";

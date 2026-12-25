@@ -5,10 +5,10 @@ import { isSupersededClientOperation, runClientOperation } from "./clientOperati
 import { isLive, isVisibleAnswer, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
-import { memoryDeepLink, storyDeepLink } from "./deepLinks";
+import { gameDeepLink, memoryDeepLink, storyDeepLink } from "./deepLinks";
 import { refuseEncryption, requireSealed } from "./encryption";
 import { fail } from "./errors";
-import { gameDeepLink, type GameKind } from "./games";
+import type { GameKind } from "./games";
 import { timestampArg, uuidArg } from "./ids";
 import { enqueueNotificationForUser } from "./notifications";
 import { consumeRateLimit } from "./rateLimits";

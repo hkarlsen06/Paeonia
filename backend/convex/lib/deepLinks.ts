@@ -1,3 +1,5 @@
+import type { GameKind } from "./games";
+
 /**
  * The `deeplink` of a push that opens one memory, one story, one letter, a recap or the couple chat. The app reads these in
  * `PaeoniaDeepLink` (ios/PaeoniaApp/Services/Notifications/PaeoniaDeepLink.swift), so change the
@@ -28,3 +30,8 @@ export const coupleChatDeepLink = "paeonia://chat";
 
 /** Opens Report a problem in the You tab, where the person's reports and the developer's replies are. */
 export const problemReportsDeepLink = "paeonia://settings/problem-reports";
+
+/** The link a game push opens: `paeonia://games/draw-and-guess`, `paeonia://games/mind-meld`, and so on. */
+export function gameDeepLink(kind: GameKind): string {
+  return `paeonia://games/${kind.replaceAll("_", "-")}`;
+}

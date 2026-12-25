@@ -5,7 +5,7 @@ import { sealedAnswerPayload } from "./dailyEncryption.testHelpers";
 import { enrollPair } from "./encryption.testHelpers";
 import { buildAppRequest } from "./lib/apns";
 import { newUuid } from "./lib/ids";
-import { notificationAlertBody } from "./lib/notifications";
+import { notificationAlertBody } from "./lib/notificationCopy";
 import { questionTimeDue } from "./lib/questionTime";
 import { deliverDuePushes } from "./push.testing";
 import {

@@ -3,7 +3,8 @@ import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
 import { isLive, visibleAnswersOf } from "./dailyQuestions";
-import { enqueueNotificationForUser, notificationAlertBody, notificationAlertTitle } from "./notifications";
+import { enqueueNotificationForUser } from "./notifications";
+import { notificationAlertBody, notificationAlertTitle } from "./notificationCopy";
 import { addMs, nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
 

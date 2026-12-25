@@ -29,14 +29,14 @@ import { getByUuid, type ReaderCtx, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { isJsonObject } from "./lib/json";
 import { newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
+import { canReadMediaAsset } from "./lib/mediaAssets";
 import {
-  canReadMediaAsset,
   mediaByteLimit,
   mediaExtensionMatchesType,
   mediaMimeMatchesType,
   normalizeMediaFileExtension,
   storageSha256Hex,
-} from "./lib/mediaAssets";
+} from "./lib/mediaRules";
 import {
   blobIsReferenced,
   mediaAssetHasLiveReference,
