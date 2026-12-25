@@ -169,13 +169,3 @@ pub fn output(call: &Call) -> Option<Output> {
 }
 
 pub struct Model;
-
-impl crate::Engine for Model {
-    fn packet(&self, party: &Party) -> Option<[u8; 32]> {
-        packet(party)
-    }
-
-    fn tag(&self, party: &Party, peer: [u8; 32]) -> Option<[u8; 64]> {
-        exchange(party, peer).map(|e| e.tag)
-    }
-}

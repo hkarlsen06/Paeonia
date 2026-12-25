@@ -5,7 +5,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use paeonia_cpace_fuzz::model::{self, Model};
-use paeonia_cpace_fuzz::{Engine, Input, Party, bridge, broke, normalize};
+use paeonia_cpace_fuzz::{Input, Party, bridge, broke, normalize};
 use upstream::{CPace, ChannelIdentifier, NoAD, SessionAD};
 
 /// One side of the exchange: given the peer packet and tag, return result,
@@ -83,7 +83,7 @@ fn bridge_pair(joiner: &Party, inviter: &Party) {
     let offer = Bridge.run(joiner, None, None).1;
     let offer: [u8; 32] = offer[..32].try_into().unwrap();
     let (result, reply) = Bridge.run(inviter, Some(offer), None);
-    if offer == reply[..32] || Model.packet(inviter) == Some(offer) {
+    if offer == reply[..32] || model::packet(inviter) == Some(offer) {
         return; // Equal randomness and rows: the reflection refusal applies.
     }
     if result != 1 {

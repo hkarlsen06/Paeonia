@@ -96,13 +96,6 @@ impl Party {
     }
 }
 
-/// Whatever computes packets and tags while an input is decoded: the model in
-/// Rust, a second bridge call in C.
-pub trait Engine {
-    fn packet(&self, party: &Party) -> Option<[u8; 32]>;
-    fn tag(&self, party: &Party, peer: [u8; 32]) -> Option<[u8; 64]>;
-}
-
 impl Input {
     pub fn decode(data: &[u8]) -> Input {
         let mut bytes = [0u8; INPUT];
@@ -166,21 +159,22 @@ impl Input {
         self.peer_mode == 2 && self.tag_mode == 2 && self.peer == [0; 32] && self.tag == [0; 64]
     }
 
-    pub fn call(&self, engine: &impl Engine) -> Call {
+    pub fn call(&self) -> Call {
+        let tag = |party: &Party, peer| model::exchange(party, peer).map(|e| e.tag);
         let me = self.me();
-        let own = engine.packet(&me).unwrap_or([0; 32]);
+        let own = model::packet(&me).unwrap_or([0; 32]);
         let peer_party = self.honest_peer();
         let peer = match self.peer_mode {
             0 => None,
             1 => Some(self.peer),
-            2 => Some(xor(engine.packet(&peer_party).unwrap_or([0; 32]), self.peer)),
+            2 => Some(xor(model::packet(&peer_party).unwrap_or([0; 32]), self.peer)),
             _ => Some(xor(own, self.peer)),
         };
         let tag = match self.tag_mode {
             0 => None,
             1 => Some(self.tag),
-            2 => Some(xor(engine.tag(&peer_party, own).unwrap_or([0; 64]), self.tag)),
-            _ => Some(xor(engine.tag(&me, peer.unwrap_or([0; 32])).unwrap_or([0; 64]), self.tag)),
+            2 => Some(xor(tag(&peer_party, own).unwrap_or([0; 64]), self.tag)),
+            _ => Some(xor(tag(&me, peer.unwrap_or([0; 32])).unwrap_or([0; 64]), self.tag)),
         };
         let present = |bit: u8| self.nulls & bit == 0;
         Call {

@@ -2,12 +2,11 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use paeonia_cpace_fuzz::model::{self, Model};
-use paeonia_cpace_fuzz::{Input, broke, checked, hex};
+use paeonia_cpace_fuzz::{Input, broke, checked, hex, model};
 
 fuzz_target!(|data: &[u8]| {
     let input = Input::decode(data);
-    let call = input.call(&Model);
+    let call = input.call();
     if let Some(path) = std::env::var_os("PAEONIA_RESOLVED") {
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new().append(true).create(true).open(path).unwrap();
