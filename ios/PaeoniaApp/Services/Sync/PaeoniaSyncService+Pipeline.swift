@@ -36,15 +36,13 @@ extension PaeoniaSyncService {
 
         func result(
             _ status: SyncRunStatus,
-            failedStreamKey: SyncStreamKey? = nil,
-            errorDescription: String? = nil
+            failedStreamKey: SyncStreamKey? = nil
         ) -> SyncRunResult {
             SyncRunResult(
                 status: status,
                 attemptedStreamCount: attemptedStreamCount,
                 completedStreamCount: completedStreamCount,
-                failedStreamKey: failedStreamKey,
-                errorDescription: errorDescription
+                failedStreamKey: failedStreamKey
             )
         }
 
@@ -69,8 +67,8 @@ extension PaeoniaSyncService {
                 completedStreamCount += 1
             case .cancelled:
                 return result(.cancelled, failedStreamKey: stream.streamKey)
-            case let .failed(errorDescription):
-                return result(.failed, failedStreamKey: stream.streamKey, errorDescription: errorDescription)
+            case .failed:
+                return result(.failed, failedStreamKey: stream.streamKey)
             }
         }
 
@@ -95,32 +93,30 @@ extension PaeoniaSyncService {
             if Task.isCancelled {
                 return .cancelled
             }
-            let errorDescription = await recordFailure(
+            await recordFailure(
                 error,
                 session: session,
                 scope: scope,
                 streamKey: stream.streamKey
             )
-            return .failed(errorDescription)
+            return .failed
         }
     }
 
-    /// Saves the failure on the stream's sync state and returns its description.
+    /// Saves the failure on the stream's sync state.
     private func recordFailure(
         _ error: any Error,
         session: SyncSession,
         scope: SyncStreamScope,
         streamKey: SyncStreamKey
-    ) async -> String {
-        let errorDescription = error.logDescription
+    ) async {
         try? await stateStore.markFailed(
             ownerUserID: session.userID,
             scope: scope,
             streamKey: streamKey,
-            errorDescription: errorDescription,
+            errorDescription: error.logDescription,
             at: Date()
         )
-        return errorDescription
     }
 
     /// Pushes one stream, and records the attempt and its outcome.
@@ -160,5 +156,5 @@ extension PaeoniaSyncService {
 private enum StreamOutcome {
     case completed
     case cancelled
-    case failed(String)
+    case failed
 }

@@ -586,8 +586,7 @@ actor TestPaeoniaSyncService {
             status: .succeeded,
             attemptedStreamCount: 0,
             completedStreamCount: 0,
-            failedStreamKey: nil,
-            errorDescription: nil
+            failedStreamKey: nil
         )
     }
 
@@ -1054,8 +1053,7 @@ private actor OrderedPaeoniaSyncService: PaeoniaSyncing {
             status: .succeeded,
             attemptedStreamCount: 0,
             completedStreamCount: 0,
-            failedStreamKey: nil,
-            errorDescription: nil
+            failedStreamKey: nil
         )
     }
 

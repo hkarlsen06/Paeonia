@@ -204,7 +204,6 @@ nonisolated struct SyncRunResult: Equatable, Sendable {
     let attemptedStreamCount: Int
     let completedStreamCount: Int
     let failedStreamKey: SyncStreamKey?
-    let errorDescription: String?
 
     static func coalesced() -> SyncRunResult { empty(.coalesced) }
     static func skippedNoSession() -> SyncRunResult { empty(.skippedNoSession) }
@@ -213,8 +212,7 @@ nonisolated struct SyncRunResult: Equatable, Sendable {
 
     private static func empty(_ status: SyncRunStatus) -> SyncRunResult {
         SyncRunResult(
-            status: status, attemptedStreamCount: 0, completedStreamCount: 0, failedStreamKey: nil,
-            errorDescription: nil
+            status: status, attemptedStreamCount: 0, completedStreamCount: 0, failedStreamKey: nil
         )
     }
 }

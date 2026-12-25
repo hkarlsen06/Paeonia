@@ -424,8 +424,7 @@ private actor GatedSyncService: PaeoniaSyncing {
             status: .succeeded,
             attemptedStreamCount: 0,
             completedStreamCount: 0,
-            failedStreamKey: nil,
-            errorDescription: nil
+            failedStreamKey: nil
         )
     }
 
