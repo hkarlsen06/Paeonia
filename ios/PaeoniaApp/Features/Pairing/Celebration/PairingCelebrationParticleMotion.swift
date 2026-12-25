@@ -6,7 +6,6 @@ struct PairingCelebrationParticlePlayback {
     struct Absorption {
         let since: Double
         let duration: Double
-        var releaseDuration = PairingCelebrationTiming.explode
 
         var impact: Double { since + duration }
     }
@@ -56,7 +55,7 @@ struct PairingCelebrationParticlePlayback {
                         previous: orbit(gatherElapsed: max(0, absorption.impact - 0.0001 - absorption.since),
                                         at: absorption.impact - 0.0001, duration: duration),
                         tangentScale: (1 - exp(-elapsed * 2)) / 2,
-                        travel: 1 - exp(-elapsed / absorption.releaseDuration * 2.6)))
+                        travel: 1 - exp(-elapsed / PairingCelebrationTiming.explode * 2.6)))
                 }
             }
         }
@@ -123,7 +122,7 @@ struct PairingCelebrationParticlePlayback {
 
     func releaseProgress(at time: Double) -> Double? {
         guard case let .absorbing(absorption) = stage, time >= absorption.impact else { return nil }
-        return (time - absorption.impact) / absorption.releaseDuration
+        return (time - absorption.impact) / PairingCelebrationTiming.explode
     }
 
     func radius(at time: Double, closingRadius: Double) -> Double {

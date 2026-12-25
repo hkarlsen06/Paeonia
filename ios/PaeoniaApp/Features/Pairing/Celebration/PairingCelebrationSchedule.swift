@@ -27,8 +27,6 @@ enum PairingCelebrationTiming {
     static let profilePhotoRevealGrace: Double = 0.35
 }
 
-/// The step durations the timeline sleeps for. The defaults match
-/// `PairingCelebrationTiming`; tests pass short values so the intro runs fast.
 struct PairingCelebrationSchedule {
     /// One soft haptic pulse in the build-up, followed by a pause of `gap` seconds.
     struct Pulse {
@@ -36,14 +34,9 @@ struct PairingCelebrationSchedule {
         var gap: Double
     }
 
-    var heartAppear = PairingCelebrationTiming.heartAppear
-    var absorb = PairingCelebrationTiming.absorb
-    var partnerHold = PairingCelebrationTiming.partnerHold
-    var landingSettle = PairingCelebrationTiming.landingSettle
-    var partnerPhotoGrace = PairingCelebrationTiming.profilePhotoRevealGrace
     /// Rising intensity with shrinking gaps, so the moment before the burst feels
     /// like pressure building.
-    var pulses: [Pulse] = [
+    static let pulses: [Pulse] = [
         Pulse(intensity: 0.16, gap: 0.45),
         Pulse(intensity: 0.22, gap: 0.40),
         Pulse(intensity: 0.28, gap: 0.38),
@@ -53,8 +46,6 @@ struct PairingCelebrationSchedule {
         Pulse(intensity: 0.62, gap: 0.18),
         Pulse(intensity: 0.72, gap: 0.14)
     ]
-
-    static let standard = PairingCelebrationSchedule()
 }
 
 struct PairingCelebrationHaptics {

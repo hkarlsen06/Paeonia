@@ -42,7 +42,7 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
         let identity = try (gateway as? LiveFirstDayGateway)?.drawingEncryption.requireIdentity()
         guard identity?.coupleID == nil else { throw ContentProtectionError.revoked }
         return try pendingStore.markPending(
-            payload, contentHash: Self.sha256Hex(of: payload.drawingData), isFirstDay: true,
+            payload, contentHash: WidgetCanvasUploadService.sha256Hex(of: payload.drawingData), isFirstDay: true,
             uploadOwner: identity.map(WidgetUploadOwner.init)
         )
     }
@@ -76,7 +76,7 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
             return false
         }
         guard let drawingData = await localStore.loadSavedDrawing(),
-              Self.sha256Hex(of: drawingData) == snapshot.contentHash
+              WidgetCanvasUploadService.sha256Hex(of: drawingData) == snapshot.contentHash
         else {
             // The marker describes a drawing that is no longer on this phone.
             pendingStore.clearPending(snapshot.publicationID)
@@ -93,7 +93,7 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
     private func uploadSerially(
         _ payload: WidgetDrawingUploadPayload, automatic: Bool
     ) async throws -> WidgetDrawingDelivery {
-        let contentHash = Self.sha256Hex(of: payload.drawingData)
+        let contentHash = WidgetCanvasUploadService.sha256Hex(of: payload.drawingData)
         let previous = lastUpload
         let upload = Task { () async throws -> WidgetDrawingDelivery in
             await previous?.value
@@ -239,9 +239,5 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
         )
         progress.isFinalized = true
         try pendingStore.persistProgress(progress, publicationID: payload.publicationID)
-    }
-
-    static func sha256Hex(of data: Data) -> String {
-        WidgetCanvasUploadService.sha256Hex(of: data)
     }
 }

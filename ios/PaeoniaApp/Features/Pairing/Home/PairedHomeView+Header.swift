@@ -2,9 +2,7 @@ import SwiftUI
 
 /// The streak, distance and actions in the Us header.
 extension PairedHomeView {
-    /// The streak and the buttons at the corners, and both partners with their stories
-    /// in the middle. The note bubbles over the avatars rise up beside the streak and the
-    /// buttons, so the row uses the space a navigation bar would leave empty.
+    /// The streak and the buttons in one row, with both partners and their stories under it.
     var homeHeader: some View {
         // The avatars and their note bubbles sit below the bar, where the map layout puts
         // its row of avatars, so they keep their place when one layout fades into the other.

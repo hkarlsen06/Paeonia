@@ -11,6 +11,8 @@ import SwiftUI
 /// The reveal uses the latest partner name, even if it arrives during the orbit.
 /// `PairingCelebrationTimeline` runs the script; this view renders its state.
 struct PairingCelebrationView: View {
+    private typealias Metrics = PairingCelebrationProfilesView.Metrics
+
     private static let coordinateSpace = "pairingCelebration"
     /// Seconds from the start of `linking` until the partner's avatar has glided into its slot.
     private static let landingTime: TimeInterval = 0.45
@@ -45,7 +47,6 @@ struct PairingCelebrationView: View {
     /// The celebration has come to rest, button and all.
     let onSettled: () -> Void
     let onDismiss: () -> Void
-    private let profilePhotoProvider: (any ProfilePhotoImageProviding)?
 
     init(
         currentDisplayName: String?,
@@ -57,7 +58,6 @@ struct PairingCelebrationView: View {
         continuingHeart: Bool = false,
         isReunion: Bool = false,
         dismissTitle: LocalizedStringResource = .pairingCelebrationGetStartedButton,
-        profilePhotoProvider: (any ProfilePhotoImageProviding)? = nil,
         onIntroComplete: @escaping () -> Void = {},
         onSettled: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {}
@@ -73,7 +73,6 @@ struct PairingCelebrationView: View {
         self.onIntroComplete = onIntroComplete
         self.onSettled = onSettled
         self.onDismiss = onDismiss
-        self.profilePhotoProvider = profilePhotoProvider ?? ProfilePhotoImageProviderFactory.shared
 
         // The timeline waits on the partner's photo, so both objects are made
         // here and the timeline reads the photo's loading state through a closure.
@@ -152,12 +151,15 @@ struct PairingCelebrationView: View {
             onSettled()
         }
         .task(id: currentProfilePhotoAssetID) {
-            await currentPhoto.load(assetID: currentProfilePhotoAssetID, provider: profilePhotoProvider)
+            await currentPhoto.load(
+                assetID: currentProfilePhotoAssetID, provider: ProfilePhotoImageProviderFactory.shared
+            )
         }
         // The stand-in can come before the asset, when the keys open during the celebration.
         .task(id: PartnerPhotoRequest(assetID: partnerProfilePhotoAssetID, hasStandIn: partnerPhotoStandIn != nil)) {
             await partnerPhoto.load(
-                assetID: partnerProfilePhotoAssetID, provider: profilePhotoProvider, standIn: partnerPhotoStandIn
+                assetID: partnerProfilePhotoAssetID, provider: ProfilePhotoImageProviderFactory.shared,
+                standIn: partnerPhotoStandIn
             )
         }
         .onDisappear(perform: stopCelebration)
@@ -233,17 +235,16 @@ struct PairingCelebrationView: View {
     @ViewBuilder
     private func partnerHero(heartCenter: CGPoint, slotTarget: CGPoint) -> some View {
         if timeline.mode == .playing && timeline.partnerRevealed {
-            let metrics = PairingCelebrationProfilesView.Metrics.celebration
             PairingCelebrationLandingConnector(
                 heartCenter: CGPoint(x: heartCenter.x, y: slotTarget.y),
                 avatarCenter: timeline.partnerLanded ? slotTarget : heartCenter,
                 avatarScale: timeline.partnerScale,
-                heartRadius: metrics.connectorCircleDiameter / 2,
-                avatarRadius: metrics.avatarDiameter / 2
+                heartRadius: Metrics.connectorCircleDiameter / 2,
+                avatarRadius: Metrics.avatarDiameter / 2
             )
             .stroke(
                 PaeoniaPalette.petalLight.paeoniaShade(.strong),
-                lineWidth: metrics.connectorLineThickness
+                lineWidth: Metrics.connectorLineThickness
             )
             .opacity(timeline.surroundingsShown ? 1 : 0)
             .accessibilityHidden(true)

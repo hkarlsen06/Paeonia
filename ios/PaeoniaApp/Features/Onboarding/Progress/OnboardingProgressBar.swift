@@ -6,8 +6,7 @@ struct OnboardingProgressBar: View {
     let fraction: Double
 
     var body: some View {
-        ProgressView(value: clampedFraction)
-            .progressViewStyle(OnboardingProgressBarStyle())
+        OnboardingProgressTrack(fraction: clampedFraction)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.onboardingProgressLabel))
             .accessibilityValue(Text(clampedFraction, format: .percent.precision(.fractionLength(0))))
@@ -15,12 +14,6 @@ struct OnboardingProgressBar: View {
 
     private var clampedFraction: Double {
         min(max(fraction, 0), 1)
-    }
-}
-
-private struct OnboardingProgressBarStyle: ProgressViewStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        OnboardingProgressTrack(fraction: configuration.fractionCompleted ?? 0)
     }
 }
 

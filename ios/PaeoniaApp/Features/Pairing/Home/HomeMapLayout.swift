@@ -278,7 +278,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             HomeStoriesStrip(
                 viewModel: stories,
                 people: storyPeople,
-                avatarSize: reservesMapSpace ? avatarSize : Self.rowAvatarSize,
+                avatarSize: avatarSize,
                 matchesMapRow: true,
                 arrange: reservesMapSpace ? { own, partner in
                     AnyView(mapAvatars(own: own, partner: partner, couple: couple, screen: screen))
@@ -311,7 +311,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         }
         // Finish the intro on its original pair. Retargeting its origin halfway
         // through a turn would move the map and the portraits in one frame.
-        if let projection = mapProjection, projection.introProgress > 0, projection.introProgress < 1 { return }
+        if let projection = camera.projection, projection.introProgress > 0, projection.introProgress < 1 { return }
         mapLocations = HomeMapLocations(
             current: current.coordinate, partner: partner.coordinate, previous: mapLocations
         )
@@ -458,8 +458,6 @@ extension HomeMapLayout {
         hearts.tap()
     }
 
-    var mapProjection: HomeMapProjection? { camera.projection }
-
     var reservesMapSpace: Bool { mapState == .loading || couple != nil }
 
     /// Apple Maps fills the screen beside the column of cards while OpenFreeMap can't draw.
@@ -474,15 +472,15 @@ extension HomeMapLayout {
 
     /// The heart between the avatars in the row, with the hearts flying from one to the other.
     private var rowHeart: some View {
-        let reach = (Self.rowAvatarSize + HomeStoriesStrip.heartGap) / 2
+        let reach = (avatarSize + HomeStoriesStrip.heartGap) / 2
         return togetherHeart
             .overlay {
                 KissLayer(
-                    start: CGPoint(x: Self.rowAvatarSize / 2, y: Self.rowAvatarSize / 2),
-                    end: CGPoint(x: Self.rowAvatarSize / 2 + 2 * reach, y: Self.rowAvatarSize / 2),
+                    start: CGPoint(x: avatarSize / 2, y: avatarSize / 2),
+                    end: CGPoint(x: avatarSize / 2 + 2 * reach, y: avatarSize / 2),
                     tapKisses: flights.kisses
                 )
-                .frame(width: Self.rowAvatarSize + 2 * reach, height: Self.rowAvatarSize)
+                .frame(width: avatarSize + 2 * reach, height: avatarSize)
                 .allowsHitTesting(false)
             }
     }
@@ -498,8 +496,6 @@ extension HomeMapLayout {
         .accessibilityLabel(Text(.heartsSendAction))
         .accessibilityHint(Text(.heartsSendHint(partnerName)))
     }
-
-    static var rowAvatarSize: CGFloat { 72 }
 
     // MARK: No map
 

@@ -21,12 +21,6 @@ extension HomeMapLibreView {
         let direction: Double
         let mid: CGPoint
 
-        init(zoom: Double, direction: Double, mid: CGPoint) {
-            self.zoom = zoom
-            self.direction = direction
-            self.mid = mid
-        }
-
         /// Zoom and turn change at an even pace, the short way round, so both avatars swing
         /// around the midpoint while it slides to its place.
         func toward(_ end: Self, by progress: Double) -> Self {

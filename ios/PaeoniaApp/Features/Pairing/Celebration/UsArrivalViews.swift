@@ -96,7 +96,7 @@ struct UsArrivalLink: View {
                     .strokeBorder(
                         Color.paeoniaAccentPrimary,
                         lineWidth: arrival.opensOntoCard
-                            ? PaeoniaRadius.strokeEmphasis : Metrics.celebration.connectorRingWidth
+                            ? PaeoniaRadius.strokeEmphasis : Metrics.connectorRingWidth
                     )
                     .frame(width: ring.width, height: ring.height)
                     .position(x: ring.midX, y: ring.midY)
@@ -137,6 +137,8 @@ struct UsArrivalLink: View {
 
 /// Both portraits on their line, drawn in toward the heart until they fit behind it.
 private struct UsArrivalPortraits: View, Animatable {
+    private typealias Metrics = PairingCelebrationProfilesView.Metrics
+
     let link: UsArrival.Link
     var gathered: CGFloat
 
@@ -146,10 +148,9 @@ private struct UsArrivalPortraits: View, Animatable {
     }
 
     var body: some View {
-        let metrics = PairingCelebrationProfilesView.Metrics.celebration
-        let tucked = (metrics.connectorCircleDiameter - 6) / metrics.avatarDiameter
+        let tucked = (Metrics.connectorCircleDiameter - 6) / Metrics.avatarDiameter
         let scale = 1 - gathered * (1 - tucked)
-        let distance = (metrics.columnWidth + metrics.connectorWidth) / 2 * (1 - gathered)
+        let distance = (Metrics.columnWidth + Metrics.connectorWidth) / 2 * (1 - gathered)
         // The row keeps the reading order, so the portraits start where the celebration had them.
         HStack(spacing: 0) {
             Color.clear.frame(width: 1).overlay {
@@ -167,13 +168,13 @@ private struct UsArrivalPortraits: View, Animatable {
             Rectangle()
                 .fill(PaeoniaPalette.petalLight.paeoniaShade(.strong))
                 .frame(
-                    width: max(0, 2 * distance - metrics.avatarDiameter * scale), height: metrics.connectorLineThickness
+                    width: max(0, 2 * distance - Metrics.avatarDiameter * scale), height: Metrics.connectorLineThickness
                 )
         }
         .overlay {
             Circle()
                 .fill(.paeoniaBackgroundPrimary)
-                .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
+                .frame(width: Metrics.connectorCircleDiameter, height: Metrics.connectorCircleDiameter)
         }
     }
 
@@ -189,7 +190,7 @@ private struct UsArrivalHeart: View {
 
     var body: some View {
         let heart = Image(systemName: "heart.fill")
-            .font(.system(size: PairingCelebrationProfilesView.Metrics.celebration.heartFontSize, weight: .semibold))
+            .font(.system(size: PairingCelebrationProfilesView.Metrics.heartFontSize, weight: .semibold))
             .foregroundStyle(PaeoniaPalette.petalLight)
             .accessibilityHidden(true)
         if isBeating {
@@ -221,7 +222,7 @@ private struct TouchShield: Shape {
 private extension UsArrival {
     /// The heart's ring, or the card it opens onto, in a view that fills `window`.
     func ringFrame(_ link: Link, in window: CGRect) -> CGRect {
-        let diameter = PairingCelebrationProfilesView.Metrics.celebration.connectorCircleDiameter
+        let diameter = PairingCelebrationProfilesView.Metrics.connectorCircleDiameter
         let ring = CGRect(
             x: link.center.x - diameter / 2, y: link.center.y - diameter / 2, width: diameter, height: diameter
         )
@@ -230,6 +231,6 @@ private extension UsArrival {
 
     var ringRadius: CGFloat {
         opensOntoCard
-            ? PaeoniaRadius.standard : PairingCelebrationProfilesView.Metrics.celebration.connectorCircleDiameter / 2
+            ? PaeoniaRadius.standard : PairingCelebrationProfilesView.Metrics.connectorCircleDiameter / 2
     }
 }

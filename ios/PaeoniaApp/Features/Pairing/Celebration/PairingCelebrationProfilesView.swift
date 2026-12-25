@@ -7,26 +7,22 @@ import UIKit
 /// shown large, so the whole avatar scales cleanly.
 struct PairingCelebrationAvatar: View {
     /// The diameter used by the pairing celebration, where the flying hero avatar
-    /// must land exactly over the settled slot. Also the default for callers that
-    /// don't need a smaller avatar.
+    /// must land exactly over the settled slot.
     static let diameter: CGFloat = 84
 
     let name: String
     let tint: Color
     /// The decoded photo. Callers decode once, never in a view body.
     let image: UIImage?
-    let diameter: CGFloat
 
     init(
         name: String,
         tint: Color,
-        image: UIImage? = nil,
-        diameter: CGFloat = PairingCelebrationAvatar.diameter
+        image: UIImage? = nil
     ) {
         self.name = name
         self.tint = tint
         self.image = image
-        self.diameter = diameter
     }
 
     var body: some View {
@@ -38,7 +34,7 @@ struct PairingCelebrationAvatar: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: diameter, height: diameter)
+                    .frame(width: Self.diameter, height: Self.diameter)
                     .clipShape(Circle())
             } else {
                 initials
@@ -47,14 +43,14 @@ struct PairingCelebrationAvatar: View {
             Circle()
                 .strokeBorder(tint.paeoniaShade(.dense), lineWidth: 1.5)
         }
-        .frame(width: diameter, height: diameter)
+        .frame(width: Self.diameter, height: Self.diameter)
         // Every screen that shows this avatar describes both people as one element.
         .accessibilityHidden(true)
     }
 
     private var initials: some View {
         Text(PaeoniaProfilePhotoAvatar.initials(for: name))
-            .font(.system(size: diameter * 0.33, weight: .semibold, design: .rounded))
+            .font(.system(size: Self.diameter * 0.33, weight: .semibold, design: .rounded))
             .foregroundStyle(.paeoniaTextPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -70,31 +66,18 @@ struct PairingCelebrationAvatar: View {
 /// flying avatar then lands exactly over it). Its overlay draws the right-hand
 /// line during landing. The remaining row fades in through `surroundingsOpacity`.
 struct PairingCelebrationProfilesView: View {
-    /// Sizing for the settled layout. The celebration preset must stay identical to
-    /// the original layout so the flying avatar still lands exactly over its
+    /// Sizing for the settled layout, so the flying avatar lands exactly over its
     /// settled slot.
-    struct Metrics {
-        var avatarDiameter: CGFloat
-        var columnWidth: CGFloat
-        var connectorWidth: CGFloat
-        var avatarNameSpacing: CGFloat
-        var nameFont: Font
-        var connectorCircleDiameter: CGFloat
-        var heartFontSize: CGFloat
-        var connectorLineThickness: CGFloat
-        var connectorRingWidth: CGFloat
-
-        static let celebration = Metrics(
-            avatarDiameter: 84,
-            columnWidth: 112,
-            connectorWidth: 82,
-            avatarNameSpacing: PaeoniaSpacing.space12,
-            nameFont: PaeoniaTypography.bodyEmphasis,
-            connectorCircleDiameter: 34,
-            heartFontSize: 13,
-            connectorLineThickness: 1.5,
-            connectorRingWidth: 1.2
-        )
+    enum Metrics {
+        nonisolated static let avatarDiameter: CGFloat = 84
+        static let columnWidth: CGFloat = 112
+        static let connectorWidth: CGFloat = 82
+        static let avatarNameSpacing = PaeoniaSpacing.space12
+        static let nameFont = PaeoniaTypography.bodyEmphasis
+        static let connectorCircleDiameter: CGFloat = 34
+        static let heartFontSize: CGFloat = 13
+        static let connectorLineThickness: CGFloat = 1.5
+        static let connectorRingWidth: CGFloat = 1.2
     }
 
     let currentName: String
@@ -111,7 +94,6 @@ struct PairingCelebrationProfilesView: View {
     /// The portraits and the heart are on their way to Us (`UsArrival`), so only the names are left.
     var isLeaving = false
     var onHeartMove: (CGPoint) -> Void = { _ in }
-    var metrics: Metrics = .celebration
     let onPartnerSlotChange: (CGRect) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,11 +102,11 @@ struct PairingCelebrationProfilesView: View {
     /// The line must touch both avatar perimeters, so it spans the full
     /// center-to-center distance (one column plus the connector) minus both radii.
     private var connectorLineWidth: CGFloat {
-        metrics.columnWidth + metrics.connectorWidth - metrics.avatarDiameter
+        Metrics.columnWidth + Metrics.connectorWidth - Metrics.avatarDiameter
     }
 
     var body: some View {
-        VStack(spacing: metrics.avatarNameSpacing) {
+        VStack(spacing: Metrics.avatarNameSpacing) {
             linkedRow
             if stacksNames {
                 // Only the names scroll. The flying avatar stays over its slot.
@@ -147,7 +129,7 @@ struct PairingCelebrationProfilesView: View {
             Text(currentName)
             Text(partnerName)
         }
-        .font(metrics.nameFont)
+        .font(Metrics.nameFont)
         .foregroundStyle(.paeoniaTextPrimary)
         .multilineTextAlignment(.center)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
@@ -159,10 +141,9 @@ struct PairingCelebrationProfilesView: View {
                 PairingCelebrationAvatar(
                     name: currentName,
                     tint: .paeoniaMe,
-                    image: currentPhoto,
-                    diameter: metrics.avatarDiameter
+                    image: currentPhoto
                 )
-                    .alignmentGuide(.avatarCenter) { _ in metrics.avatarDiameter / 2 }
+                    .alignmentGuide(.avatarCenter) { _ in Metrics.avatarDiameter / 2 }
             }
             .opacity(surroundingsOpacity)
 
@@ -176,7 +157,7 @@ struct PairingCelebrationProfilesView: View {
 
             column(name: partnerName, nameOpacity: surroundingsOpacity) {
                 partnerSlot
-                    .alignmentGuide(.avatarCenter) { _ in metrics.avatarDiameter / 2 }
+                    .alignmentGuide(.avatarCenter) { _ in Metrics.avatarDiameter / 2 }
             }
         }
     }
@@ -186,13 +167,13 @@ struct PairingCelebrationProfilesView: View {
         nameOpacity: Double = 1,
         @ViewBuilder avatar: () -> Avatar
     ) -> some View {
-        VStack(spacing: metrics.avatarNameSpacing) {
+        VStack(spacing: Metrics.avatarNameSpacing) {
             avatar()
                 .opacity(isLeaving ? 0 : 1)
 
             if !stacksNames {
                 Text(name)
-                    .font(metrics.nameFont)
+                    .font(Metrics.nameFont)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -200,7 +181,7 @@ struct PairingCelebrationProfilesView: View {
                     .modifier(LeavingName(isLeaving: isLeaving))
             }
         }
-        .frame(width: metrics.columnWidth)
+        .frame(width: Metrics.columnWidth)
     }
 
     @ViewBuilder
@@ -209,7 +190,7 @@ struct PairingCelebrationProfilesView: View {
             // Reserve the avatar's space and publish where it sits so the flying
             // avatar can land exactly here.
             Color.clear
-                .frame(width: metrics.avatarDiameter, height: metrics.avatarDiameter)
+                .frame(width: Metrics.avatarDiameter, height: Metrics.avatarDiameter)
                 .background(
                     GeometryReader { geometry in
                         Color.clear.preference(
@@ -222,8 +203,7 @@ struct PairingCelebrationProfilesView: View {
             PairingCelebrationAvatar(
                 name: partnerName,
                 tint: .paeoniaPartner,
-                image: partnerPhoto,
-                diameter: metrics.avatarDiameter
+                image: partnerPhoto
             )
         }
     }
@@ -238,19 +218,19 @@ struct PairingCelebrationProfilesView: View {
                     .opacity(partnerSlotIsPlaceholder ? 0 : 1)
             }
             .foregroundStyle(PaeoniaPalette.petalLight.paeoniaShade(.strong))
-            .frame(width: connectorLineWidth, height: metrics.connectorLineThickness)
+            .frame(width: connectorLineWidth, height: Metrics.connectorLineThickness)
 
             Circle()
                 .fill(.paeoniaBackgroundPrimary)
-                .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
+                .frame(width: Metrics.connectorCircleDiameter, height: Metrics.connectorCircleDiameter)
 
             Circle()
-                .stroke(PaeoniaPalette.petalLight.paeoniaShade(.dense), lineWidth: metrics.connectorRingWidth)
-                .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
+                .stroke(PaeoniaPalette.petalLight.paeoniaShade(.dense), lineWidth: Metrics.connectorRingWidth)
+                .frame(width: Metrics.connectorCircleDiameter, height: Metrics.connectorCircleDiameter)
 
             beatingHeart
         }
-        .frame(width: metrics.connectorWidth, height: metrics.connectorCircleDiameter)
+        .frame(width: Metrics.connectorWidth, height: Metrics.connectorCircleDiameter)
         .accessibilityHidden(true)
     }
 
@@ -260,7 +240,7 @@ struct PairingCelebrationProfilesView: View {
     /// driven purely by `heartbeatScale`, which scales around center without moving.
     private var beatingHeart: some View {
         Image(systemName: "heart.fill")
-            .font(.system(size: metrics.heartFontSize, weight: .semibold))
+            .font(.system(size: Metrics.heartFontSize, weight: .semibold))
             .foregroundStyle(PaeoniaPalette.petalLight)
             .accessibilityHidden(true)
             .scaleEffect(reduceMotion ? 1 : heartbeatScale)

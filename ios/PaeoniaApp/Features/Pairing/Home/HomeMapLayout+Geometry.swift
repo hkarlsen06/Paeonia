@@ -269,7 +269,6 @@ struct HomeMapMetrics {
     /// gone by the time its middle reaches the screen's side.
     let avatarFade: CGFloat
 
-    var width: CGFloat { screen.width }
     /// The fade starts a little above the cards and runs to the bottom of the band.
     var fadeLength: CGFloat { Self.fadeHeight + 20 }
 

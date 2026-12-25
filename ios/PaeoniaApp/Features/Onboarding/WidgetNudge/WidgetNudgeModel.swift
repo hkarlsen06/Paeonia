@@ -47,7 +47,6 @@ final class WidgetNudgeModel {
 
     /// Checks once. Returns true only for the check that first finds the widget, so
     /// the step celebrates once even when two checks overlap.
-    @discardableResult
     func check() async -> Bool {
         guard !isAdded else {
             return false

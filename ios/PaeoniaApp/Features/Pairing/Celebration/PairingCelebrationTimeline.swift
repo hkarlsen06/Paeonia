@@ -37,7 +37,6 @@ final class PairingCelebrationTimeline {
     private(set) var dismissButtonShown = false
 
     @ObservationIgnored private let sound = PairingCelebrationSoundPlayer()
-    @ObservationIgnored private let schedule: PairingCelebrationSchedule
     @ObservationIgnored private let haptics: PairingCelebrationHaptics
     @ObservationIgnored private let isPartnerPhotoLoading: @MainActor () -> Bool
     @ObservationIgnored private var onIntroComplete: (() -> Void)?
@@ -47,15 +46,13 @@ final class PairingCelebrationTimeline {
     @ObservationIgnored private var introTask: Task<Void, Never>?
     @ObservationIgnored private var hapticsTask: Task<Void, Never>?
 
-    /// Nil uses the real schedule and haptics. Default arguments are evaluated
-    /// off the main actor, so the main-actor defaults are resolved in here.
+    /// Nil uses the real haptics. Default arguments are evaluated
+    /// off the main actor, so the main-actor default is resolved in here.
     init(
-        schedule: PairingCelebrationSchedule? = nil,
         haptics: PairingCelebrationHaptics? = nil,
         continuingHeart: Bool = false,
         isPartnerPhotoLoading: @escaping @MainActor () -> Bool = { false }
     ) {
-        self.schedule = schedule ?? .standard
         self.haptics = haptics ?? .live
         self.isPartnerPhotoLoading = isPartnerPhotoLoading
         particlePlayback.heartIsVisibleAtStart = continuingHeart
@@ -173,16 +170,16 @@ final class PairingCelebrationTimeline {
     private func runIntro(_ id: Int) async {
         // A task cancelled before it first runs still starts, so check up front.
         guard isCurrent(id) else { return }
-        guard await pause(schedule.heartAppear, id) else { return }
+        guard await pause(PairingCelebrationTiming.heartAppear, id) else { return }
 
         await waitForPartnerPhoto(id)
         guard isCurrent(id), await absorbParticles(id) else { return }
 
         revealPartner()
-        guard await pause(schedule.partnerHold, id) else { return }
+        guard await pause(PairingCelebrationTiming.partnerHold, id) else { return }
 
         linkPartner()
-        guard await pause(schedule.landingSettle, id) else { return }
+        guard await pause(PairingCelebrationTiming.landingSettle, id) else { return }
 
         finish()
     }
@@ -192,8 +189,7 @@ final class PairingCelebrationTimeline {
     private func absorbParticles(_ id: Int) async -> Bool {
         phase = .absorbing
         let absorption = PairingCelebrationParticlePlayback.Absorption(
-            since: CACurrentMediaTime(), duration: schedule.absorb,
-            releaseDuration: min(PairingCelebrationTiming.explode, schedule.partnerHold)
+            since: CACurrentMediaTime(), duration: PairingCelebrationTiming.absorb
         )
         particlePlayback.stage = .absorbing(absorption)
         sound.absorb(releasingAt: absorption.impact)
@@ -294,7 +290,7 @@ final class PairingCelebrationTimeline {
     }
 
     private func buildHapticPressure(_ id: Int) async {
-        for pulse in schedule.pulses {
+        for pulse in PairingCelebrationSchedule.pulses {
             guard isCurrent(id) else {
                 return
             }
@@ -307,7 +303,7 @@ final class PairingCelebrationTimeline {
     /// Gives the partner's photo a short moment to finish loading so the avatar
     /// does not flip from initials to a photo during the burst.
     private func waitForPartnerPhoto(_ id: Int) async {
-        let deadline = CACurrentMediaTime() + schedule.partnerPhotoGrace
+        let deadline = CACurrentMediaTime() + PairingCelebrationTiming.profilePhotoRevealGrace
         while isPartnerPhotoLoading(), CACurrentMediaTime() < deadline, isCurrent(id) {
             try? await Task.sleep(for: .milliseconds(40))
         }

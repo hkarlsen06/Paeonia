@@ -15,7 +15,7 @@ struct HomeMapLocations {
         self.current = own
         self.partner = other
 
-        let span = Self.distance(own, other)
+        let span = CoupleMapSnapshot.distanceMeters(own, other)
         let city = CoupleMapFraming.minimumSpanMeters / CoupleMapFraming.paddingFactor
         // Crossing the edge of the city view by less than one location update
         // should not repeatedly bring the portraits together and send them apart.
@@ -45,12 +45,7 @@ struct HomeMapLocations {
         _ latest: CLLocationCoordinate2D, after displayed: CLLocationCoordinate2D?
     ) -> (CLLocationCoordinate2D, CLLocationDistance) {
         guard let displayed else { return (latest, .infinity) }
-        let step = distance(displayed, latest)
+        let step = CoupleMapSnapshot.distanceMeters(displayed, latest)
         return step < RoutineLocationThrottle.minimumDistanceMeters ? (displayed, 0) : (latest, step)
-    }
-
-    private static func distance(_ lhs: CLLocationCoordinate2D, _ rhs: CLLocationCoordinate2D) -> CLLocationDistance {
-        CLLocation(latitude: lhs.latitude, longitude: lhs.longitude)
-            .distance(from: CLLocation(latitude: rhs.latitude, longitude: rhs.longitude))
     }
 }

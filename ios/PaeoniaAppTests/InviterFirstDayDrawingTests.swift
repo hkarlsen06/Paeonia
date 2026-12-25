@@ -200,7 +200,7 @@ struct FirstDayDrawingUploadServiceTests {
             defaults: defaults
         )
         try pendingStore.markPending(
-            payload, contentHash: FirstDayDrawingUploadService.sha256Hex(of: payload.drawingData)
+            payload, contentHash: WidgetCanvasUploadService.sha256Hex(of: payload.drawingData)
         )
 
         let isSent = await service.retryPending()

@@ -32,13 +32,12 @@ struct RelationshipDaysReveal: View {
     /// `startedOn` is the couple's start date as `yyyy-MM-dd`, the stored format.
     init(
         startedOn: String,
-        now: Date = Date(),
         onHeld: @escaping () -> Void = {},
         onFinished: @escaping () -> Void = {}
     ) {
         self.onHeld = onHeld
         self.onFinished = onFinished
-        days = max(0, RelationshipMilestoneCalculator().daysTogether(startedOn: startedOn, now: now) ?? 0)
+        days = max(0, RelationshipMilestoneCalculator().daysTogether(startedOn: startedOn, now: Date()) ?? 0)
     }
 
     private var countUp: DaysTogetherCountUp {
@@ -216,14 +215,14 @@ struct RelationshipDaysReveal: View {
 
 #if DEBUG
 #Preview("Two years") {
-    RelationshipDaysReveal(startedOn: "2024-08-17", now: Date())
+    RelationshipDaysReveal(startedOn: "2024-08-17")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PaeoniaGlowBackground())
         .preferredColorScheme(.dark)
 }
 
 #Preview("A few days") {
-    RelationshipDaysReveal(startedOn: "2026-10-12", now: Date())
+    RelationshipDaysReveal(startedOn: "2026-10-12")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PaeoniaGlowBackground())
         .preferredColorScheme(.dark)
@@ -231,8 +230,7 @@ struct RelationshipDaysReveal: View {
 
 #Preview("Today") {
     RelationshipDaysReveal(
-        startedOn: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()),
-        now: Date()
+        startedOn: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(PaeoniaGlowBackground())
