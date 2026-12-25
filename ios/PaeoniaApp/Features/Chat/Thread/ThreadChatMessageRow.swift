@@ -328,12 +328,7 @@ extension ThreadChatMessageRow {
     func payloadGroupContext(index: Int, count: Int) -> ThreadChatGroupContext {
         let joinsPrevious = groupContext.joinsPrevious || index > 0
         let joinsNext = index < count - 1 || groupContext.joinsNext
-        let position: ThreadChatGroupPosition = switch (joinsPrevious, joinsNext) {
-        case (false, false): .standalone
-        case (false, true): .leading
-        case (true, true): .middle
-        case (true, false): .trailing
-        }
+        let position = ThreadChatGroupPosition(joinsPrevious: joinsPrevious, joinsNext: joinsNext)
         return ThreadChatGroupContext(position: position, isCurrentUser: isCurrentUser)
     }
 

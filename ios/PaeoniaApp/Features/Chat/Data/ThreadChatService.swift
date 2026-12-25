@@ -328,14 +328,11 @@ actor ThreadChatService: ThreadChatServicing {
     func loadOlderMessages(ownerUserID: UUID, subjectID: UUID, threadID: UUID) async throws -> Bool {
         let generation = await cache.purgeGeneration()
         let cached = await cache.messages(ownerUserID: ownerUserID, subjectID: subjectID)
-        guard let oldest = cached
-            .filter({ $0.delivery == .sent })
-            .min(by: { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) })
-        else { return false }
+        guard let oldest = Self.oldestConfirmedCursor(in: cached) else { return false }
         let page = try await gateway.loadMessages(
             threadID: threadID,
             subjectID: subjectID,
-            before: ThreadChatMessageCursor(createdAt: oldest.createdAt, messageID: oldest.id)
+            before: oldest
         )
         await cache.mergeOlderMessages(
             await withDeletions(page.messages, cached: cached, ownerUserID: ownerUserID),

@@ -14,6 +14,15 @@ nonisolated enum ThreadChatGroupPosition: Hashable {
     case leading
     case middle
     case trailing
+
+    init(joinsPrevious: Bool, joinsNext: Bool) {
+        self = switch (joinsPrevious, joinsNext) {
+        case (false, false): .standalone
+        case (false, true): .leading
+        case (true, true): .middle
+        case (true, false): .trailing
+        }
+    }
 }
 
 struct ThreadChatGroupContext: Hashable {
@@ -59,12 +68,7 @@ enum ThreadChatGrouping {
     ) -> ThreadChatGroupContext {
         let joinsPrevious = previous.map { shouldGroup($0, message) } ?? false
         let joinsNext = next.map { shouldGroup(message, $0) } ?? false
-        let position: ThreadChatGroupPosition = switch (joinsPrevious, joinsNext) {
-        case (false, false): .standalone
-        case (false, true): .leading
-        case (true, true): .middle
-        case (true, false): .trailing
-        }
+        let position = ThreadChatGroupPosition(joinsPrevious: joinsPrevious, joinsNext: joinsNext)
         return ThreadChatGroupContext(position: position, isCurrentUser: message.senderUserID == currentUserID)
     }
 

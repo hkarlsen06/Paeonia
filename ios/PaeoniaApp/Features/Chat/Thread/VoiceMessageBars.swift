@@ -114,7 +114,7 @@ struct VoiceReviewRow: View {
     }
 }
 
-private struct VoiceBarButton: View {
+struct VoiceBarButton: View {
     let systemImage: String
     let label: LocalizedStringResource
     let isProminent: Bool

@@ -297,9 +297,8 @@ extension ThreadChatView {
             onSendVoice: {
                 await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
             },
-            onOpenCamera: viewModel.canSendViewOnce
-                // The composer slides in from the right by itself (`StoryComposerView`).
-                ? { mode in withoutCoverSlide { cameraMode = mode } } : nil
+            // The composer slides in from the right by itself (`StoryComposerView`).
+            onOpenCamera: { mode in withoutCoverSlide { cameraMode = mode } }
         )
         .partnerOverlayRegion(.controls, isActive: isVisible && !tracksSlide)
         .onPreferenceChange(ThreadChatComposerHeight.self) { composerHeight = $0 }

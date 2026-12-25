@@ -1,35 +1,19 @@
 import SwiftUI
 
 extension ThreadChatComposer {
-    func roundButton(
-        systemImage: String,
-        label: LocalizedStringResource,
-        isProminent: Bool,
-        tint: Color = .paeoniaAccentPrimary,
-        isBusy: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-        }
-        .buttonStyle(PaeoniaCircularButtonStyle(isProminent: isProminent, tint: tint, isLoading: isBusy))
-        .disabled(isBusy)
-        .accessibilityLabel(Text(label))
-    }
-
     /// The microphone, with the camera for a view-once photo or video after it. Each circle sits
     /// in a 44 point target, so with no spacing the gap between them matches their inset from
     /// the end of the field.
     var microphoneAndCamera: some View {
         HStack(spacing: 0) {
-            roundButton(
+            VoiceBarButton(
                 systemImage: "mic.fill",
                 label: .dailyChatComposerRecord,
                 isProminent: false,
                 action: startRecording
             )
             if let onOpenCamera {
-                roundButton(
+                VoiceBarButton(
                     systemImage: "camera.fill",
                     label: .chatViewOnceCameraButton,
                     isProminent: false,

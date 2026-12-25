@@ -3,11 +3,6 @@ import Foundation
 // MARK: - View-once photos and videos
 
 extension ThreadChatViewModel {
-    /// A view-once message can start the chat, like any other first message.
-    var canSendViewOnce: Bool {
-        isChatAvailable
-    }
-
     /// Queues one photo or video from the camera that the partner can open once.
     /// `failedOperationID` is the failed copy that the person tapped to send again.
     func sendViewOnce(

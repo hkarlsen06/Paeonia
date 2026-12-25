@@ -19,7 +19,9 @@ extension ThreadChatService {
     ) async {
         guard newestPage.hasMore,
               let first = newestPage.messages.min(by: Self.isOlder),
-              let oldestCached = await oldestConfirmedCursor(ownerUserID: ownerUserID, subjectID: subjectID)
+              let oldestCached = Self.oldestConfirmedCursor(
+                  in: await cache.messages(ownerUserID: ownerUserID, subjectID: subjectID)
+              )
         else { return }
         var cursor = ThreadChatMessageCursor(createdAt: first.createdAt, messageID: first.id)
         var pagesRead = 0
@@ -53,9 +55,8 @@ extension ThreadChatService {
         }
     }
 
-    private func oldestConfirmedCursor(ownerUserID: UUID, subjectID: UUID) async -> ThreadChatMessageCursor? {
-        let cached = await cache.messages(ownerUserID: ownerUserID, subjectID: subjectID)
-        return cached
+    nonisolated static func oldestConfirmedCursor(in cached: [ThreadChatMessage]) -> ThreadChatMessageCursor? {
+        cached
             .filter { $0.delivery == .sent }
             .min(by: Self.isOlder)
             .map { ThreadChatMessageCursor(createdAt: $0.createdAt, messageID: $0.id) }

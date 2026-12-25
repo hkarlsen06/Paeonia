@@ -359,7 +359,7 @@ extension ThreadChatComposer {
     private var trailingButton: some View {
         Group {
             if editingMessage != nil {
-                roundButton(
+                VoiceBarButton(
                     systemImage: "checkmark",
                     label: .dailyChatComposerSaveEdit,
                     isProminent: true,
@@ -380,7 +380,7 @@ extension ThreadChatComposer {
     }
 
     private var sendButton: some View {
-        roundButton(
+        VoiceBarButton(
             systemImage: "arrow.up",
             label: .dailyChatComposerSend,
             isProminent: true,
