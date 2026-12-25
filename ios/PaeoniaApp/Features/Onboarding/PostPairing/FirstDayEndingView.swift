@@ -18,7 +18,7 @@ struct FirstDayEndingView: View {
     var body: some View {
         ZStack {
             if isAskingQuestionTime {
-                QuestionTimeStep(context: .paired, placement: .standalone, model: questionTimeModel) { minutes in
+                QuestionTimeStep(context: .paired, model: questionTimeModel) { minutes in
                     leave(savedQuestionTime: minutes != nil)
                 }
                 .transition(.opacity)

@@ -307,7 +307,7 @@ extension RootView {
     }
 
     private var questionTimePrimer: some View {
-        QuestionTimeStep(context: .paired, placement: .standalone, model: primerQuestionTimeModel) { minutes in
+        QuestionTimeStep(context: .paired, model: primerQuestionTimeModel) { minutes in
             finishQuestionTimePrimer(saved: minutes != nil)
         }
         .modifier(PrimerStepSheet(bannerCenter: bannerCenter))

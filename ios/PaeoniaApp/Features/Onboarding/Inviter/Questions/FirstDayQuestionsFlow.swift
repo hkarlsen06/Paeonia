@@ -22,7 +22,6 @@ struct FirstDayQuestionsFlow: View {
             case .questionTime:
                 QuestionTimeStep(
                     context: .waitingForPartner,
-                    placement: .standalone,
                     model: model.questionTimeModel
                 ) { _ in
                     model.finishQuestionTime()

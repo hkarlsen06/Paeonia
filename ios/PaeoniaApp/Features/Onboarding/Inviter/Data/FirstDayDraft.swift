@@ -44,14 +44,12 @@ nonisolated struct FirstDayDrawingPrecondition: Codable, Equatable, Sendable {
 
 /// The inviter's first daily question, with their saved answer. When the partner joins,
 /// it becomes the couple's question for their first day, and the partner answers it too.
-nonisolated struct FirstDayQuestion: Decodable, Equatable, Identifiable, Sendable {
+nonisolated struct FirstDayQuestion: Decodable, Equatable, Sendable {
     let questionVersionID: UUID
     let promptEN: String
     let promptNB: String
     var answerText: String?
     var unreadable: Bool?
-
-    var id: UUID { questionVersionID }
 
     /// The prompt in the app's language, picked the way the daily questions pick it.
     func prompt(for locale: Locale) -> String {

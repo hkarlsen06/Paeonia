@@ -216,7 +216,7 @@
         ownerID _: UUID, questionVersionID: UUID, text: String, operation _: SyncClientOperation
     ) async throws {
       try await Task.sleep(for: .milliseconds(500))
-      if draft.question?.id == questionVersionID {
+      if draft.question?.questionVersionID == questionVersionID {
         draft.question?.answerText = text
       }
     }

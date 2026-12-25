@@ -9,7 +9,6 @@ import SwiftUI
 /// `onFinish` gets the saved minutes after midnight, or nil for "Not now".
 struct QuestionTimeStep: View {
     let context: QuestionTimeStepContext
-    let placement: OnboardingStepPlacement
     let onFinish: (_ chosenMinutes: Int?) -> Void
 
     @State private var model: QuestionTimeModel
@@ -23,12 +22,10 @@ struct QuestionTimeStep: View {
 
     init(
         context: QuestionTimeStepContext,
-        placement: OnboardingStepPlacement = .screenFrame,
         model: QuestionTimeModel = QuestionTimeModel(),
         onFinish: @escaping (_ chosenMinutes: Int?) -> Void
     ) {
         self.context = context
-        self.placement = placement
         self.onFinish = onFinish
         _model = State(initialValue: model)
     }
@@ -37,7 +34,7 @@ struct QuestionTimeStep: View {
         OnboardingStepScaffold(
             title: .onboardingQuestionTimeTitle,
             message: message,
-            placement: placement,
+            placement: .standalone,
             primary: OnboardingStepAction(
                 title: .onboardingQuestionTimeRemindButton(Self.timeText(model.chosenMinutes)),
                 isLoading: model.isSaving,
@@ -269,7 +266,6 @@ private struct QuestionTimeStepPreview: View {
     var body: some View {
         QuestionTimeStep(
             context: context,
-            placement: .standalone,
             model: QuestionTimeModel(
                 preferences: PreviewQuestionTimePreferences(fails: fails),
                 pushAuthorization: PreviewPushAuthorization(),
