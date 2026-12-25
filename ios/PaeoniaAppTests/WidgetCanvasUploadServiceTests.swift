@@ -273,9 +273,9 @@ nonisolated final class WidgetCanvasOperationFactorySpy:
     WidgetCanvasClientOperationProviding, @unchecked Sendable {
     private var count = 0
 
-    func makeOperation() -> WidgetCanvasClientOperation {
+    func makeOperation() -> SyncClientOperation {
         count += 1
-        return WidgetCanvasClientOperation(
+        return SyncClientOperation(
             id: UUID(),
             clientID: UUID(),
             clientSequence: Int64(count),
@@ -341,7 +341,7 @@ nonisolated final class WidgetCanvasGatewaySpy: WidgetCanvasGateway, @unchecked 
         coupleID: UUID,
         canvasID: UUID,
         revisionID: UUID,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws -> MediaUploadReservation {
         callOrder.append("reserve")
         reserveCalls.append(ReserveCall(coupleID: coupleID, canvasID: canvasID, revisionID: revisionID))
@@ -374,7 +374,7 @@ nonisolated final class WidgetCanvasGatewaySpy: WidgetCanvasGateway, @unchecked 
 
     func finalizeDrawingUpload(
         _ input: WidgetDrawingFinalizeInput,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async {
         callOrder.append("finalize")
         finalizeInputs.append(input)
@@ -385,7 +385,7 @@ nonisolated final class WidgetCanvasGatewaySpy: WidgetCanvasGateway, @unchecked 
 
     func submitRevision(
         _ submission: WidgetDrawingRevisionSubmission,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws -> WidgetDrawingRevisionResult {
         callOrder.append("submit")
         submitCalls.append(submission)

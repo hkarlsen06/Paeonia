@@ -186,16 +186,16 @@ extension DeveloperHomeDrawingServer: WidgetCanvasGateway, WidgetPayloadDownload
 
     func getOrCreateCanvas() throws -> WidgetCanvasReference { throw WidgetCanvasGatewayError.emptyResponse }
     func reserveDrawingUpload(
-        coupleID _: UUID, canvasID _: UUID, revisionID _: UUID, operation _: WidgetCanvasClientOperation
+        coupleID _: UUID, canvasID _: UUID, revisionID _: UUID, operation _: SyncClientOperation
     ) throws -> MediaUploadReservation { throw WidgetCanvasGatewayError.emptyResponse }
     func uploadPayload(reservation _: MediaUploadReservation, data _: Data) throws -> String {
         throw WidgetCanvasGatewayError.emptyResponse
     }
-    func finalizeDrawingUpload(_: WidgetDrawingFinalizeInput, operation _: WidgetCanvasClientOperation) throws {
+    func finalizeDrawingUpload(_: WidgetDrawingFinalizeInput, operation _: SyncClientOperation) throws {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func submitRevision(
-        _: WidgetDrawingRevisionSubmission, operation _: WidgetCanvasClientOperation
+        _: WidgetDrawingRevisionSubmission, operation _: SyncClientOperation
     ) throws -> WidgetDrawingRevisionResult { throw WidgetCanvasGatewayError.emptyResponse }
     func listRevisions(
         canvasID _: UUID, limit _: Int, createdBefore _: Date?, createdBeforeRevisionID _: UUID?

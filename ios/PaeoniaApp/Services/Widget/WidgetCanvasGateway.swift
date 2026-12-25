@@ -114,7 +114,7 @@ nonisolated protocol WidgetCanvasGateway: Sendable {
         coupleID: UUID,
         canvasID: UUID,
         revisionID: UUID,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws -> MediaUploadReservation
 
     /// Uploads the payload bytes and returns the storage id for finalize.
@@ -122,12 +122,12 @@ nonisolated protocol WidgetCanvasGateway: Sendable {
 
     func finalizeDrawingUpload(
         _ input: WidgetDrawingFinalizeInput,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws
 
     func submitRevision(
         _ submission: WidgetDrawingRevisionSubmission,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws -> WidgetDrawingRevisionResult
 
     /// Reads the couple's current canvas + active revision. Returns nil when no
@@ -179,7 +179,7 @@ actor LiveWidgetCanvasGateway: WidgetCanvasGateway {
         coupleID: UUID,
         canvasID: UUID,
         revisionID: UUID,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws -> MediaUploadReservation {
         try await MediaUploader(client: client).reserve(
             .widgetDrawing(revisionID: revisionID, coupleID: coupleID, pathContext: .widgetCanvas(canvasID)),
@@ -193,14 +193,14 @@ actor LiveWidgetCanvasGateway: WidgetCanvasGateway {
 
     func finalizeDrawingUpload(
         _ input: WidgetDrawingFinalizeInput,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws {
         try await MediaUploader(client: client).finalizeDrawing(input, operation: operation)
     }
 
     func submitRevision(
         _ submission: WidgetDrawingRevisionSubmission,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) async throws -> WidgetDrawingRevisionResult {
         do {
             let rows: [WidgetDrawingRevisionResult] = try await client.mutation(

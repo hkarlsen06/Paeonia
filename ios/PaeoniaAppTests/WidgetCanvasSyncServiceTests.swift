@@ -457,17 +457,17 @@ nonisolated final class SyncGatewaySpy: WidgetCanvasGateway, @unchecked Sendable
         coupleID: UUID,
         canvasID: UUID,
         revisionID: UUID,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) throws -> MediaUploadReservation { throw WidgetCanvasGatewayError.emptyResponse }
     func uploadPayload(reservation: MediaUploadReservation, data: Data) throws -> String {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func finalizeDrawingUpload(
         _ input: WidgetDrawingFinalizeInput,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) throws { throw WidgetCanvasGatewayError.emptyResponse }
     func submitRevision(
         _ submission: WidgetDrawingRevisionSubmission,
-        operation: WidgetCanvasClientOperation
+        operation: SyncClientOperation
     ) throws -> WidgetDrawingRevisionResult { throw WidgetCanvasGatewayError.emptyResponse }
 }

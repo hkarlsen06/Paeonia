@@ -53,7 +53,7 @@ nonisolated struct NoOpWidgetCanvasGateway: WidgetCanvasGateway {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func reserveDrawingUpload(
-        coupleID: UUID, canvasID: UUID, revisionID: UUID, operation: WidgetCanvasClientOperation
+        coupleID: UUID, canvasID: UUID, revisionID: UUID, operation: SyncClientOperation
     ) throws -> MediaUploadReservation {
         throw WidgetCanvasGatewayError.emptyResponse
     }
@@ -61,12 +61,12 @@ nonisolated struct NoOpWidgetCanvasGateway: WidgetCanvasGateway {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func finalizeDrawingUpload(
-        _ input: WidgetDrawingFinalizeInput, operation: WidgetCanvasClientOperation
+        _ input: WidgetDrawingFinalizeInput, operation: SyncClientOperation
     ) throws {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func submitRevision(
-        _ submission: WidgetDrawingRevisionSubmission, operation: WidgetCanvasClientOperation
+        _ submission: WidgetDrawingRevisionSubmission, operation: SyncClientOperation
     ) throws -> WidgetDrawingRevisionResult {
         throw WidgetCanvasGatewayError.emptyResponse
     }

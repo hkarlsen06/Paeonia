@@ -86,7 +86,7 @@
     }
     func reserveDrawingUpload(
       coupleID _: UUID, canvasID _: UUID, revisionID _: UUID,
-      operation _: WidgetCanvasClientOperation
+      operation _: SyncClientOperation
     ) throws -> MediaUploadReservation {
       throw WidgetCanvasGatewayError.emptyResponse
     }
@@ -94,12 +94,12 @@
       throw WidgetCanvasGatewayError.emptyResponse
     }
     func finalizeDrawingUpload(
-      _: WidgetDrawingFinalizeInput, operation _: WidgetCanvasClientOperation
+      _: WidgetDrawingFinalizeInput, operation _: SyncClientOperation
     ) throws {
       throw WidgetCanvasGatewayError.emptyResponse
     }
     func submitRevision(
-      _: WidgetDrawingRevisionSubmission, operation _: WidgetCanvasClientOperation
+      _: WidgetDrawingRevisionSubmission, operation _: SyncClientOperation
     ) throws -> WidgetDrawingRevisionResult {
       throw WidgetCanvasGatewayError.emptyResponse
     }

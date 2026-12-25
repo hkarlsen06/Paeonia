@@ -340,7 +340,7 @@ private actor GatedListGateway: WidgetCanvasGateway {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func reserveDrawingUpload(
-        coupleID: UUID, canvasID: UUID, revisionID: UUID, operation: WidgetCanvasClientOperation
+        coupleID: UUID, canvasID: UUID, revisionID: UUID, operation: SyncClientOperation
     ) async throws -> MediaUploadReservation {
         throw WidgetCanvasGatewayError.emptyResponse
     }
@@ -348,12 +348,12 @@ private actor GatedListGateway: WidgetCanvasGateway {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func finalizeDrawingUpload(
-        _ input: WidgetDrawingFinalizeInput, operation: WidgetCanvasClientOperation
+        _ input: WidgetDrawingFinalizeInput, operation: SyncClientOperation
     ) async throws {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func submitRevision(
-        _ submission: WidgetDrawingRevisionSubmission, operation: WidgetCanvasClientOperation
+        _ submission: WidgetDrawingRevisionSubmission, operation: SyncClientOperation
     ) async throws -> WidgetDrawingRevisionResult {
         throw WidgetCanvasGatewayError.emptyResponse
     }
