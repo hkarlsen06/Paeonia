@@ -384,7 +384,7 @@ private nonisolated struct LiveSource: LiveQueryTransport {
     }
 }
 
-private nonisolated final class Endpoint: Sendable {
+nonisolated final class Endpoint: Sendable {
     let url: URL
     let session: URLSession
     private let count = Mutex(0)

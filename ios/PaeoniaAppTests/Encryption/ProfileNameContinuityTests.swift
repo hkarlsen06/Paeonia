@@ -238,7 +238,7 @@ nonisolated private final class NameTransport: URLProtocol, @unchecked Sendable 
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-        let body = requestBody()
+        let body = request.bodyData
         let reply = Self.shared.withLock { state -> Data in
             state.requests.append(body)
             return url.lastPathComponent == "query" ? state.state : Data(#"{"status":"success","value":null}"#.utf8)
@@ -249,19 +249,4 @@ nonisolated private final class NameTransport: URLProtocol, @unchecked Sendable 
     }
 
     override func stopLoading() {}
-
-    private func requestBody() -> Data {
-        if let data = request.httpBody { return data }
-        guard let stream = request.httpBodyStream else { return Data() }
-        stream.open()
-        defer { stream.close() }
-        var result = Data()
-        var bytes = [UInt8](repeating: 0, count: 4_096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&bytes, maxLength: bytes.count)
-            if count <= 0 { break }
-            result.append(bytes, count: count)
-        }
-        return result
-    }
 }

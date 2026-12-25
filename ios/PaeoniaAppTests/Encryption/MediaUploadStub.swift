@@ -234,7 +234,7 @@ final class MediaStubURLProtocol: URLProtocol, @unchecked Sendable {
         let stubRequest = MediaStubRequest(
             path: url.path(),
             contentType: request.value(forHTTPHeaderField: "Content-Type"),
-            body: Self.readBody(of: request)
+            body: request.bodyData
         )
         guard let data = handler(stubRequest) else {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
@@ -250,25 +250,6 @@ final class MediaStubURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {}
-
-    private static func readBody(of request: URLRequest) -> Data {
-        if let body = request.httpBody {
-            return body
-        }
-        guard let stream = request.httpBodyStream else {
-            return Data()
-        }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4_096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            if count <= 0 { break }
-            data.append(buffer, count: count)
-        }
-        return data
-    }
 }
 
 extension MediaUpload {
