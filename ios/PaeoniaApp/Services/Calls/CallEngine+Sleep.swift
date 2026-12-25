@@ -10,7 +10,7 @@ extension CallEngine {
     /// Turns sleep mode on or off for both phones. On while the mode is already on, it puts only this
     /// phone back to sleep after `wakeUpHere()`.
     func setSleepMode(_ isOn: Bool) {
-        guard let run, !run.isFinished, isTalking, var sleep = center?.session?.sleep else { return }
+        guard let run, !run.isFinished, isUnderWay, var sleep = center?.session?.sleep else { return }
         if sleep.choose(isOn: isOn) {
             sleepModeChanged(to: sleep, in: run, byPartner: false)
         } else {
@@ -186,13 +186,6 @@ extension CallEngine {
         guard let power = run.power?.state else { return "power unknown" }
         let battery = power.batteryLevel.map { "\(Int(($0 * 100).rounded()))%" } ?? "unknown"
         return "plugged in \(power.isPluggedIn), battery \(battery), heat \(power.thermalState.rawValue)"
-    }
-
-    private var isTalking: Bool {
-        switch center?.session?.phase {
-        case .active, .reconnecting: true
-        default: false
-        }
     }
 }
 

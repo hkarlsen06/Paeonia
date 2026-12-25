@@ -107,10 +107,8 @@ extension CallEngine {
     /// The partner's shared screen changed shape, such as when they turn their phone.
     func partnerScreenSizeChanged(_ size: CGSize) {
         pictureInPicture.setScreenSize(size)
-        guard size.width > 0, size.height > 0, let center, center.session != nil else { return }
-        let ratio = size.width / size.height
-        if let current = center.session?.partnerScreenAspectRatio, abs(current - ratio) < 0.01 { return }
-        center.session?.partnerScreenAspectRatio = ratio
+        guard let ratio = Self.aspectRatio(size, unlike: center?.session?.partnerScreenAspectRatio) else { return }
+        center?.session?.partnerScreenAspectRatio = ratio
     }
 }
 

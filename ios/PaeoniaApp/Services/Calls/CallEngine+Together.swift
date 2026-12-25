@@ -58,7 +58,7 @@ extension CallEngine {
         }
     }
 
-    private var isUnderWay: Bool {
+    var isUnderWay: Bool {
         center?.session?.phase.isUnderWay == true
     }
 }

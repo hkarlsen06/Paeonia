@@ -10,11 +10,7 @@ extension CallEngine {
     static let photoNoticeLinger: Duration = .seconds(4)
 
     func takePhoto(_ layout: CallPhotoLayout, scale: CGFloat) {
-        guard let run, !run.isFinished, let session = center?.session else { return }
-        switch session.phase {
-        case .active, .reconnecting: break
-        case .ringing, .connecting, .ended: return
-        }
+        guard let run, !run.isFinished, isUnderWay else { return }
         let feeds = Dictionary(uniqueKeysWithValues: layout.tiles.map { ($0.video, feed(of: $0.video)) })
         let images = feeds.compactMapValues { $0.snapshot() }
         guard !images.isEmpty, let keep = center?.keepPhoto else {
@@ -43,7 +39,7 @@ extension CallEngine {
         }
     }
 
-    private func feed(of video: CallStageVideo) -> CallVideoFeed {
+    func feed(of video: CallStageVideo) -> CallVideoFeed {
         switch video {
         case let .local(lane): localCameraFeeds.lanes[lane]
         case let .partner(lane): partnerCameraFeeds.lanes[lane]

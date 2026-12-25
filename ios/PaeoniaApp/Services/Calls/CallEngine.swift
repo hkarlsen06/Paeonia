@@ -173,13 +173,6 @@ final class CallEngine {
         CallAudio.onEngineStart = { [weak self] in self?.noteSleepDisturbed("the audio engine started again") }
     }
 
-    /// Starts the `calls:get_live_call` subscription once the app's live sync is active (or as soon
-    /// as a call begins), avoiding eager Convex WebSocket creation during cold launch.
-    func startWatchingLiveCallsIfNeeded() {
-        guard liveCallsTask == nil else { return }
-        watchLiveCalls()
-    }
-
     /// No call is ringing or running, though one may still show why it ended.
     var isIdle: Bool {
         run?.isFinished ?? true

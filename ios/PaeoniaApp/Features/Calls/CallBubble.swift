@@ -47,10 +47,7 @@ struct CallBubble: View {
         return session.isPartnerCameraOn
     }
 
-    private var isEnded: Bool {
-        if case .ended = session.phase { return true }
-        return false
-    }
+    private var isEnded: Bool { session.isEnded }
 
     var body: some View {
         Group {

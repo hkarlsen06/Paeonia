@@ -31,10 +31,7 @@ struct CallIdentity: View {
     /// Wider than the glow, so the web shows around the photo. Its dots stop short of the name.
     private static let orbSize = avatarSize * 1.75
 
-    private var isEnded: Bool {
-        if case .ended = session.phase { return true }
-        return false
-    }
+    private var isEnded: Bool { session.isEnded }
 
     /// With the largest text on the quiet screen, its words need the room of a smaller face and of the partner's time.
     private var isCompact: Bool { session.quiet.isOn && dynamicTypeSize.isAccessibilitySize }

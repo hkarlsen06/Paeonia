@@ -461,10 +461,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
         server: CallServerEnd?,
         isHere: Bool = false
     ) -> [CallEffect] {
-        let hasTalked = switch phase {
-        case .active, .reconnecting: true
-        default: false
-        }
+        let hasTalked = phase.isUnderWay
         didTalk = hasTalked
         // The person goes on talking on their other device, so nothing here sounds like an end. In
         // sleep mode no end makes a sound, because someone may be asleep.

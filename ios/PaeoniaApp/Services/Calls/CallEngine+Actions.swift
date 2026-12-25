@@ -282,11 +282,7 @@ extension CallEngine: CallEngineActions {
     }
 
     func makeBackdropView(_ video: CallStageVideo) -> UIView {
-        switch video {
-        case let .local(lane): localCameraFeeds.lanes[lane].makeView()
-        case let .partner(lane): partnerCameraFeeds.lanes[lane].makeView()
-        case .partnerScreen: partnerScreen.makeView()
-        }
+        feed(of: video).makeView()
     }
 
     func makePictureInPictureAnchor(partnerPhoto: UUID?, partnerName: String) -> UIView {
@@ -489,7 +485,7 @@ extension CallEngine: CallEngineActions {
     }
 
     /// The width of `size` over its height, or nil when it has none or `current` is about it.
-    private static func aspectRatio(_ size: CGSize, unlike current: CGFloat?) -> CGFloat? {
+    static func aspectRatio(_ size: CGSize, unlike current: CGFloat?) -> CGFloat? {
         guard size.width > 0, size.height > 0 else { return nil }
         let ratio = size.width / size.height
         if let current, abs(current - ratio) < 0.01 { return nil }

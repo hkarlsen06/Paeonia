@@ -182,7 +182,9 @@ extension CallEngine {
         }
     }
 
-    func watchLiveCalls() {
+    /// Starts the `calls:get_live_call` subscription once the app's live sync is active (or as soon
+    /// as a call begins), avoiding eager Convex WebSocket creation during cold launch.
+    func startWatchingLiveCallsIfNeeded() {
         guard liveCallsTask == nil else { return }
         liveCallsTask = Task {
             while !Task.isCancelled {

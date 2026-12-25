@@ -114,10 +114,7 @@ struct CallScreen: View {
     /// Between the controls and the bottom of the safe area.
     nonisolated static let bottomPadding = PaeoniaSpacing.space24
 
-    private var isEnded: Bool {
-        if case .ended = session.phase { return true }
-        return false
-    }
+    private var isEnded: Bool { session.isEnded }
 
     private var isUnderWay: Bool {
         session.phase.isUnderWay
