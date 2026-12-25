@@ -223,12 +223,12 @@ export async function renderDevices({ model, layout, finish, captures, spotlight
     };
     // The page sets the full size. Shrink in steps of 4/104 of it, down to 76/104.
     const full = parseFloat(getComputedStyle(section).fontSize);
-    let size = full;
+    let step = 104;
     while (leaves()) {
-      if ((size -= full * 4 / 104) < full * 72 / 104) {
+      if ((step -= 4) < 76) {
         throw new Error(`Panel ${index + 1} text leaves its screenshot even at ${Math.round(full * 76 / 104)}px`);
       }
-      section.style.fontSize = `${size}px`;
+      section.style.fontSize = `${full * step / 104}px`;
     }
     const headline = section.querySelector('h1');
     const lines = Math.round(headline.getBoundingClientRect().height / parseFloat(getComputedStyle(headline).lineHeight));
