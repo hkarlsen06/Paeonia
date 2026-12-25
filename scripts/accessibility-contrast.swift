@@ -99,9 +99,7 @@ func writeLine(_ value: String) {
 }
 writeLine("y,length,foreground_sRGB,background_sRGB,contrast,text_4_5,nontext_3")
 for sample in samples {
-    let first = luminance(sample.colors[0])
-    let second = luminance(sample.colors[1])
-    let ratio = (max(first, second) + 0.05) / (min(first, second) + 0.05)
+    let ratio = contrast(sample.colors[0], sample.colors[1])
     let fields = [
         String(sample.y), String(sample.length), hex(sample.colors[0]), hex(sample.colors[1]),
         String(format: "%.3f", ratio), String(ratio >= 4.5), String(ratio >= 3)
