@@ -74,7 +74,7 @@ package nonisolated enum MindMeldWord {
         return String(key)
     }
 
-    /// How a revealed round ended, as `roundOutcome` on the server decides it.
+    /// How a revealed round ended, as `sealedRoundOutcome` on the server decides it.
     package enum Outcome: String, Sendable {
         case match, near, miss
     }
@@ -118,7 +118,7 @@ package nonisolated enum MindMeldWord {
         return short.dropFirst(min(rest, short.count)).elementsEqual(long.dropFirst(index + 1))
     }
 
-    /// `roundOutcome` on the server, from two words as typed.
+    /// `sealedRoundOutcome` on the server, from two words as typed.
     package static func outcome(_ first: String, _ second: String) -> Outcome {
         let one = matchKey(first), other = matchKey(second)
         if one == other { return .match }

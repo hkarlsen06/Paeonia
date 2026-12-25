@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { coupleMac, wordTagsFor } from "../wordGames.testHelpers";
-import { levenshteinAtMostOne, matchKey, normalizeWord, sealedRoundOutcome, stemKey } from "./mindMeld";
+import { matchKey, normalizeWord, sealedRoundOutcome, stemKey } from "./mindMeld";
 
 const mac = coupleMac();
 const ROUND = "00000000-0000-4000-8000-000000000001";
@@ -116,26 +116,6 @@ describe("stemKey", () => {
     // Two letters outside the basic plane and an s are three characters, so the s stays.
     expect(stemKey("𐐨𐐩s")).toBe("𐐨𐐩s");
     expect(stemKey("𐐨𐐩𐐨s")).toBe("𐐨𐐩𐐨");
-  });
-});
-
-describe("levenshteinAtMostOne", () => {
-  test("accepts equal words and one added, removed, or changed letter", () => {
-    expect(levenshteinAtMostOne("house", "house")).toBe(true);
-    expect(levenshteinAtMostOne("house", "horse")).toBe(true);
-    expect(levenshteinAtMostOne("ocean", "oceans")).toBe(true);
-    expect(levenshteinAtMostOne("oceans", "ocean")).toBe(true);
-    expect(levenshteinAtMostOne("ocan", "ocean")).toBe(true);
-    expect(levenshteinAtMostOne("ocean", "ocea")).toBe(true);
-    expect(levenshteinAtMostOne("", "a")).toBe(true);
-  });
-
-  test("refuses two edits", () => {
-    expect(levenshteinAtMostOne("house", "mouse2")).toBe(false);
-    expect(levenshteinAtMostOne("ocean", "oceanic")).toBe(false);
-    expect(levenshteinAtMostOne("abcde", "abdce")).toBe(false);
-    expect(levenshteinAtMostOne("abcde", "xbcdx")).toBe(false);
-    expect(levenshteinAtMostOne("a", "abc")).toBe(false);
   });
 });
 

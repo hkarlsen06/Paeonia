@@ -174,18 +174,6 @@ export function stemKey(key: string): string {
   return letters.length > 3 && letters[last] === letters[last - 1] ? letters.slice(0, last).join("") : stem;
 }
 
-/** True when `a` and `b` are equal or differ by one added, removed, or changed character. */
-export function levenshteinAtMostOne(a: string, b: string): boolean {
-  const x = Array.from(a);
-  const y = Array.from(b);
-  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-  if (long.length - short.length > 1) return false;
-  let i = 0;
-  while (i < short.length && short[i] === long[i]) i += 1;
-  const sameLength = short.length === long.length;
-  return short.slice(sameLength ? i + 1 : i).join("") === long.slice(i + 1).join("");
-}
-
 export type RoundOutcome = "match" | "near" | "miss";
 
 const TAG = /^[0-9a-f]{32}$/;
@@ -197,7 +185,7 @@ export function validWordTags(tags: WordTags): boolean {
 }
 
 /**
- * `roundOutcome` over keyed tags. The same key gives the same exact tag, and the same stem the same
+ * How a round ended, from keyed tags. The same key gives the same exact tag, and the same stem the same
  * stem tag. A changed character leaves one equal substitute tag, which carries its position, and an
  * added or removed character makes one word's edit tag equal one of the other's delete tags. Words
  * whose keys are shorter than 5 characters send pads, so they never count as an edit apart.
