@@ -39,9 +39,12 @@ extension RootViewModel {
             let known = deviceOwnerStore.knownCoupleIDs.union([held])
             let hasOpenedAnother = !opened.isSubset(of: known)
             // A purge and a lapsed subscription both take a couple off the list. With the held one off it,
-            // a saved one that this build never heard of can have opened since, and lapsed.
-            let isReplaced = !opened.contains(held) && saved != deviceOwnerStore.unsavedCoupleID
-                && saved.map(known.contains) == false
+            // any other couple here can have opened since. The exception is a saved state that is only
+            // older than what the server said last.
+            let unsaved = deviceOwnerStore.unsavedCoupleID
+            let others = opened.union(saved.map { [$0] } ?? []).subtracting([held, unsaved].compactMap(\.self))
+            let isSavedStateOlder = unsaved == held && others.isSubset(of: known)
+            let isReplaced = !opened.contains(held) && !others.isEmpty && !isSavedStateOlder
             // What is here can be the other couple's, so nothing may go.
             if hasOpenedAnother || isReplaced { deviceOwnerStore.heldCoupleID = nil }
         }
@@ -126,9 +129,11 @@ extension RootViewModel {
     }
 
     /// The purge takes the saved access state too. When that was already the next couple's, the phone
-    /// needs it to open them without a connection. The live feed may have saved a newer one by now.
+    /// needs it to open them without a connection. The live feed may have saved a newer one by now, and
+    /// an old end of a couple that came back is no use.
     private func saveAgain(_ saved: AccessSyncSnapshot?, for nextCouple: UUID?) async {
-        guard let saved, let nextCouple, saved.relationshipState?.coupleID == nextCouple, let accessSnapshotStore,
+        guard let saved, let nextCouple, let state = saved.relationshipState, state.isActiveRelationship,
+              state.coupleID == nextCouple, let accessSnapshotStore,
               (try? await accessSnapshotStore.load(ownerUserID: saved.ownerUserID)) == nil else { return }
         try? await accessSnapshotStore.save(saved)
     }

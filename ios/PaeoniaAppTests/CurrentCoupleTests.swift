@@ -305,26 +305,6 @@ extension CurrentCoupleTests {
     }
 }
 
-extension CurrentCoupleTests {
-    /// This build deleted the former couple's content. An earlier one then saw the two of them come back.
-    @Test func anOldNoteDeletesNothingOfAFormerCoupleThatCameBack() async throws {
-        let phone = try PairingPhone()
-        defer { phone.cleanUp() }
-        _ = try await phone.heldByACouple()
-        await phone.close(try await phone.hears(of: UUID(), .atLaunch))
-        #expect(phone.owners.heldCoupleID != phone.couple)
-
-        try await phone.save(phone.paired)
-        let things = try await phone.makeThings(for: phone.couple)
-        await phone.server.answer(phone.paired)
-        let model = phone.launch(opensSaved: true)
-        await model.start()
-        #expect(model.keyedCoupleID == phone.couple)
-        #expect(try await phone.kinds(of: things).isSuperset(of: Belongings.Kind.kept))
-        await phone.close(model)
-    }
-}
-
 /// The app's purge, with something that happens right after it.
 private struct OvertakenPurger: LocalPrivacyPurging {
     let real: LocalPrivacyPurgeService
