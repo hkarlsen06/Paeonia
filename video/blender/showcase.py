@@ -120,8 +120,9 @@ def io3(x): return 4 * x ** 3 if x < 0.5 else 1 - (2 - 2 * x) ** 3 / 2
 def back(x, s=0.9): return 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2
 
 
-def spring(frames, z=0.8, w=11.0):
+def spring(frames):
     """Unit step response of a damped spring, `frames` after it starts; 0 before."""
+    z, w = 0.85, 10
     tau = frames / FPS
     if tau <= 0: return 0.0
     wd = w * math.sqrt(1 - z * z)
@@ -129,11 +130,11 @@ def spring(frames, z=0.8, w=11.0):
 
 
 def kf(t, *keys):
-    """Keys are (frame, value[, ease]); a key's ease shapes the move that ends on it."""
+    """Keys are (frame, value), with an eased move between each two."""
     if t <= keys[0][0]: return keys[0][1]
-    for (t0, v0, *_), (t1, v1, *e) in zip(keys, keys[1:]):
+    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
         if t < t1:
-            x = (e[0] if e else io3)((t - t0) / (t1 - t0))
+            x = io3((t - t0) / (t1 - t0))
             return tuple(lerp(a, b, x) for a, b in zip(v0, v1)) if isinstance(v0, tuple) else lerp(v0, v1, x)
     return keys[-1][1]
 
@@ -234,7 +235,6 @@ def card(cv, name, e, alpha, content):
     content(cv)
     if alpha < 1: cv.restore()
     cv.restore()
-    return m
 
 
 def lifts(cv, t):
@@ -396,21 +396,21 @@ def layout(markup, size, width, leading, align):
     return tuple(words), row * leading * size
 
 
-def headline(cv, markup, box_, t, t_in, t_out=None, size=HEADLINE, align='left', leading=1.08, alpha=1.0,
+def headline(cv, markup, box_, t, t_in, t_out=None, size=HEADLINE, align='left', leading=1.08,
              color=TEXT_COLOR, gap=2.5):
     """Words rise through their line one by one on a calm spring, then drift up and fade. With t_in None the words
     are already up."""
     left, top, right, _ = box_
     words, _ = layout(markup, size, right - left, leading, align)
     for n, (x, y, word, accent) in enumerate(words):
-        e_in = 1.0 if t_in is None else spring(t - t_in - n * gap, 0.85, 10)
+        e_in = 1.0 if t_in is None else spring(t - t_in - n * gap)
         e_out = io3(prog(t, t_out + n, t_out + n + 12)) if t_out is not None else 0.0
         if e_in <= 0.001 or e_out >= 0.999: continue
         cv.save()
         cv.clipRect(skia.Rect.MakeLTRB(left - 60, top + y - 1.1 * size, right + 60, top + y + 0.36 * size))
         baseline = top + y + (1 - e_in) * size * 0.9 - e_out * size * 0.6
         cv.drawTextBlob(blob(word, size), left + x, baseline + font(size).getMetrics().fAscent,
-                        paint(ACCENT if accent else color, alpha * clamp(1.4 * e_in) * (1 - e_out)))
+                        paint(ACCENT if accent else color, clamp(1.4 * e_in) * (1 - e_out)))
         cv.restore()
 
 
@@ -479,7 +479,7 @@ def endcard(cv, t):
     lock = lockup()
 
     def rise(key, drop):
-        e = spring(t - CARD[key], 0.85, 10)
+        e = spring(t - CARD[key])
         return e, (1 - e) * drop, clamp(1.5 * e)
 
     e, dy, alpha = rise('mark', 40)
@@ -690,7 +690,6 @@ def placeholders(folder):
     A.typeface = skia.Typeface.MakeFromFile(str(ASSETS / CONFIG['font']))
     tint = [(242, 126, 178), (111, 177, 240), (242, 184, 75), (91, 185, 139), (185, 156, 242), (232, 93, 134)]
     for locale in CONFIG['panels']:
-        A.locale = locale
         (folder / locale).mkdir(parents=True, exist_ok=True)
         for k, screen in enumerate(SCREENS):
             surf = skia.Surface(*CAPTURE)
@@ -761,7 +760,6 @@ def fit(folder):
     capture shows the drawing's inks and where the replay puts strokes, from coarse steps on blurred masks down to a
     quarter pixel."""
     for locale in CONFIG['panels']:
-        A.locale = locale
         glass = load_captures(folder, locale)
         for name in DRAWINGS:
             strokes = drawing(name, locale)
@@ -826,7 +824,7 @@ def check(captures):
               f'{(diff > 64).mean() * 100:.3f} % of pixels off by more than 64')
         ok &= diff.mean() < 1 and (diff > 64).mean() < 0.001
     A.typeface = skia.Typeface.MakeFromFile(str(ASSETS / CONFIG['font']))
-    settled = next(f for f in range(1, 90) if spring(f, 0.85, 10) > 0.995)
+    settled = next(f for f in range(1, 90) if spring(f) > 0.995)
     words_up = []  # (headline, frame it rises on, frame its last word has settled, frame it leaves), every locale
     for locale, panels in CONFIG['panels'].items():
         for key, t_in, t_out in HEADLINES:

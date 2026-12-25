@@ -6,8 +6,8 @@ import numpy as np
 import skia
 
 
-def paint(color=(255, 255, 255), alpha=1.0, **kw):
-    return skia.Paint(Color=skia.ColorSetARGB(round(255 * max(0.0, min(1.0, alpha))), *color), AntiAlias=True, **kw)
+def paint(color=(255, 255, 255), **kw):
+    return skia.Paint(Color=skia.ColorSetARGB(255, *color), AntiAlias=True, **kw)
 
 
 class Strokes:
@@ -41,11 +41,9 @@ class Strokes:
     def total(self, indices):
         return sum(self.strokes[i]['units'] + self.GAP for i in indices) - self.GAP
 
-    def draw(self, cv, u, indices=None, alpha=1.0):
-        """The strokes in `indices` (all of them by default) as far as progress u. A pen stroke grows along its path,
-        a fill spreads from its middle."""
-        for i in indices if indices is not None else range(len(self.strokes)):
-            s = self.strokes[i]
+    def draw(self, cv, u):
+        """The strokes as far as progress u. A pen stroke grows along its path, a fill spreads from its middle."""
+        for s in self.strokes:
             if u <= 0: return
             x = min(1.0, u / s['units'])
             u -= s['units'] + self.GAP
@@ -53,7 +51,7 @@ class Strokes:
                 cv.save()
                 cv.clipPath(s['fill'], skia.ClipOp.kIntersect, True)
                 spread = 0.15 + 0.85 * (1 - (1 - x) ** 3)
-                cv.drawCircle(*s['centre'], spread * s['reach'] * 1.05, paint(s['color'], alpha))
+                cv.drawCircle(*s['centre'], spread * s['reach'] * 1.05, paint(s['color']))
                 cv.restore()
                 continue
             points, lengths = s['points'], s['lengths']
@@ -66,7 +64,7 @@ class Strokes:
                 k = (reach - lengths[n - 1]) / max(1e-6, lengths[n] - lengths[n - 1])
                 path.lineTo(*(points[n - 1] + (points[n] - points[n - 1]) * k))
             if len(points) == 1 or reach < 1e-3: path.lineTo(points[0][0] + 0.01, points[0][1])
-            cv.drawPath(path, paint(s['color'], alpha, Style=skia.Paint.kStroke_Style, StrokeWidth=s['width'],
+            cv.drawPath(path, paint(s['color'], Style=skia.Paint.kStroke_Style, StrokeWidth=s['width'],
                                     StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join))
 
     def coverage(self, side, extra=0.0):

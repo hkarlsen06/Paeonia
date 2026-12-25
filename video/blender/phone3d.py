@@ -304,10 +304,10 @@ def button(name, size, radius, parent, loc, material):
     return ob
 
 
-def on_glass(px, py, lift=0.0):
-    """Point in phone model space (metres) over capture pixel (px, py), `lift` mm above the glass."""
+def on_glass(px, py):
+    """Point in phone model space (metres) on the glass at capture pixel (px, py)."""
     return Vector((((px + OFFSET[0]) / PX_PER_MM - GLASS_W / 2) * MM,
-                   (GLASS_H / 2 - (py + OFFSET[1]) / PX_PER_MM) * MM, (PHONE_D / 2 + lift) * MM))
+                   (GLASS_H / 2 - (py + OFFSET[1]) / PX_PER_MM) * MM, PHONE_D / 2 * MM))
 
 
 def phone(name, shots, mats):
@@ -439,8 +439,8 @@ def build():
     answers = glass_point(REVEAL, CAPTURE[0] / 2, 1750)
 
     def drift(frame):
-        """The straight move the camera made from 4 s to the Draw & Guess key before the question scene existed. The
-        camera is back on it at the Ludo change, so the film from there on is unchanged."""
+        """A point on the straight move from at(2) to the Draw & Guess key, which the camera rejoins at the Ludo
+        change."""
         return orbit(centre, 0.8261, -1.266, 2).lerp(orbit(centre, 0.80, 2, 2),
                                                       (frame - at(2)) / (at(DRAW, 0, -16) - at(2)))
 
