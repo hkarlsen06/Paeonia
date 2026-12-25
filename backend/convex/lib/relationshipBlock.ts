@@ -1,9 +1,9 @@
 import type { WriterCtx } from "./db";
-import { pairPartnerOf } from "./access";
 import { getByUuid } from "./db";
 import { fail } from "./errors";
 import { endRelationshipForPair } from "./relationshipEnd";
 import { newUuid } from "./ids";
+import { findReportableRelationshipBetween } from "./reportTargets";
 import { nowIso } from "./time";
 
 export async function addPairSafetyWarningFlag(ctx: WriterCtx, pairId: string, sourceReportId: string): Promise<void> {
@@ -80,31 +80,11 @@ export async function blockRelationship(
     return fail("23514", "blocked user must be a different user");
   }
 
-  // The newest active couple the two share, else the newest ended one still inside its retention window.
-  const now = nowIso();
-  const memberships = await ctx.db
-    .query("couple_members")
-    .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", currentUserId))
-    .collect();
-  let best: { pairId: string; active: boolean; createdAt: string } | null = null;
-  for (const membership of memberships) {
-    const couple = await getByUuid(ctx, "couples", membership.couple_id);
-    if (!couple) continue;
-    // The pair still names a partner whose own member row went with their account.
-    const pair = await getByUuid(ctx, "relationship_pairs", couple.pair_id);
-    if (pairPartnerOf(pair, currentUserId) !== blockedUserId) continue;
-    const active = couple.status === "active";
-    if (!active && !(couple.status === "ended" && couple.delete_after !== undefined && couple.delete_after > now)) {
-      continue;
-    }
-    if (!best || (active && !best.active) || (active === best.active && couple.created_at > best.createdAt)) {
-      best = { pairId: couple.pair_id, active, createdAt: couple.created_at };
-    }
-  }
-  if (!best) {
+  const relationship = await findReportableRelationshipBetween(ctx, currentUserId, blockedUserId);
+  if (!relationship) {
     return fail("42501", "blocked user must be a current or recently ended partner");
   }
-  const pairId = best.pairId;
+  const pairId = relationship.pair_id;
 
   if (sourceReportId !== undefined) {
     const report = await getByUuid(ctx, "content_reports", sourceReportId);
