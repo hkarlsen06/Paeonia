@@ -6,7 +6,7 @@ extension ThreadChatComposer {
         if staging.staged.isEmpty, let draft = editing.draft {
             staging.restore(draft)
             if editingMessage == nil, text.wrappedValue.isEmpty {
-                text.wrappedValue = draft.caption
+                restore(draft.caption)
             }
         }
         // Capture the view model callback, rather than this view and its staging object.
@@ -16,6 +16,13 @@ extension ThreadChatComposer {
         if !staging.staged.isEmpty || !text.wrappedValue.isEmpty || editing.draft?.lostMedia == true {
             saveAttachmentDraftCaption(immediately: true)
         }
+    }
+
+    /// Puts text in the field that nobody typed now.
+    func restore(_ newText: String) {
+        guard newText != text.wrappedValue else { return }
+        restoredText = newText
+        text.wrappedValue = newText
     }
 
     func saveAttachmentDraftCaption(immediately: Bool = false) {

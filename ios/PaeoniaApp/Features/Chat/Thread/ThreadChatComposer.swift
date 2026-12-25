@@ -50,6 +50,8 @@ struct ThreadChatComposer: View {
     /// Each tap starts the hint's time again.
     @State var callRecordHint: UUID?
     @State private var editDraft = ThreadChatEditDraft()
+    /// Text the composer put back in the field itself, until the field reports it.
+    @State var restoredText: String?
     @State private var expiredCorrection: String?
     @Namespace private var glassNamespace
 
@@ -125,12 +127,14 @@ struct ThreadChatComposer: View {
             // An edit also ends without the composer, when the message is deleted.
             .onChange(of: editingMessage?.id) {
                 if editingMessage != nil { staging.isDrawerOpen = false }
-                text.wrappedValue = editDraft.text(editing: editingMessage?.body, over: text.wrappedValue)
+                restore(editDraft.text(editing: editingMessage?.body, over: text.wrappedValue))
             }
             .onChange(of: text.wrappedValue) { _, newText in
                 // A hardware keyboard can type without showing a software keyboard.
                 if isFocused, showsDrawer { staging.isDrawerOpen = false }
-                onTextChanged(newText)
+                // Putting back a draft is not typing, so the partner sees no dots.
+                if newText != restoredText { onTextChanged(newText) }
+                restoredText = nil
                 saveAttachmentDraftCaption()
             }
             // Focus changes before the keyboard takes the drawer's place.
