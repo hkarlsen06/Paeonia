@@ -798,8 +798,7 @@ export const sweep_calls = internalMutation({
 
 /**
  * What one ring needs per phone of the callee that has a PushKit token. Empty once the call no
- * longer rings. `caller_name` is what the callee calls the caller, their nickname included, so a
- * locked phone rings with the name they chose even when it has not heard of a new nickname yet.
+ * longer rings.
  */
 export const prepare_call_ring = internalQuery({
   args: { call_id: v.string() },
@@ -826,7 +825,6 @@ export const prepare_call_ring = internalQuery({
       apns_environment: device.apns_environment,
       call_id: call.id,
       caller_user_id: call.caller_user_id,
-      caller_name: null,
       ring_expires_at: call.ring_expires_at,
       is_video: call.is_video,
     }));

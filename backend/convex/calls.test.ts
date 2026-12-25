@@ -1007,8 +1007,6 @@ describe("ringing", () => {
         apns_environment: "sandbox",
         call_id: callId,
         caller_user_id: couple.first.userId,
-        // The server holds no readable name, so the phone shows the callee's own name for the caller.
-        caller_name: null,
         ring_expires_at: (await liveCalls(t))[0].ring_expires_at,
         is_video: false,
       },

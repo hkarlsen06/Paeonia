@@ -177,7 +177,6 @@ describe("encrypted notifications", () => {
     expect(rings).toHaveLength(1);
     const ring = JSON.parse(buildVoipRequest(rings[0], bundle).body);
     expect(ring.call_id).toBe(call);
-    expect(ring.caller_name).toBeNull();
     expect(JSON.stringify(ring)).not.toContain(marker);
   });
 
