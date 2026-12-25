@@ -61,7 +61,6 @@ async function storedRows(pair: Pair) {
 test("a drawer gets no server choices, only the turn to pick on the phone", async () => {
   const pair = await start();
   const state = await view(pair.alice);
-  expect(state.choices).toBeNull();
   expect(state.word_offer).toEqual({ game_id: pair.gameId, turn_number: 1, history: null });
   expect((await view(pair.bob)).word_offer).toBeNull();
   const game = await pair.t.run((ctx) => ctx.db.query("games").first());

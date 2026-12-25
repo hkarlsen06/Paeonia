@@ -161,8 +161,6 @@ export const get_draw_and_guess = readerQuery("drawAndGuess:get_draw_and_guess",
       game: game ? gameJson(game, userId, partnerId) : null,
       current_round: rounds[0] ?? null,
       recent_rounds: rounds.slice(1),
-      // The phones deal the three choices themselves, so the server has none to send.
-      choices: null,
       // The drawer whose turn it is gets the turn and their own sealed history.
       word_offer: choosing
         ? { game_id: game.id, turn_number: game.turn_number, history: game.word_histories?.[userId] ?? null }
