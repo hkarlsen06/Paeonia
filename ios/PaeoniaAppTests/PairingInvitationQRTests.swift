@@ -18,7 +18,7 @@ struct PairingInvitationQRTests {
         let pending = try #require(scanned)
         let reference = try #require(pending.reference)
         let received = try inbox.incoming(reference)
-        let sharedLink = PairingInviteCode.joinLink(in: shared)
+        let sharedLink = try? PairingInviteCode.pastedLink(in: shared)
         let sameLink = try received.url == sharedLink
         #expect(sameLink)
         #expect(pending.code == original.code)
@@ -34,8 +34,7 @@ struct PairingInvitationQRTests {
         let text = url.absoluteString
         for candidate in [
             code, try PairingJoinURL.make(inviteCode: code).absoluteString,
-            try PairingJoinURL.makeAppURL(inviteCode: code).absoluteString,
-            "paeonia://connect/" + code, String(text.dropLast()), text + "\u{0}",
+            "paeonia://join/" + code, "paeonia://connect/" + code, String(text.dropLast()), text + "\u{0}",
             text.replacingOccurrences(of: "paeonia://", with: "other://"),
             PairingInviteActionCluster.message(.pairingInviteShareMessage, url: url)
         ] {

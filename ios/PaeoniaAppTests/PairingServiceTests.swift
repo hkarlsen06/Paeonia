@@ -48,7 +48,7 @@ struct PairingInviteCodeTests {
     }
 
     @Test func appJoinURLSupportsManualOpenFromWebFallback() throws {
-        let url = try PairingJoinURL.makeAppURL(inviteCode: canonicalCode.lowercased())
+        let url = try #require(URL(string: "paeonia://join/\(canonicalCode)"))
 
         #expect(url.absoluteString == "paeonia://join/\(canonicalCode)")
         #expect(PairingJoinURL.inviteCode(from: url) == canonicalCode)
@@ -70,34 +70,19 @@ struct PairingInviteCodeTests {
         #expect(PairingJoinURL.inviteCode(from: extraAppPath) == nil)
     }
 
-    @Test func entryTextExtractsTheCodeFromAPastedLink() {
-        #expect(PairingInviteCode.entryText("https://paeonia.no/join/01abcd") == canonicalCode)
-        #expect(PairingInviteCode.entryText("paeonia://join/01-ab-cd") == canonicalCode)
-        #expect(
-            PairingInviteCode.entryText("Join me: https://paeonia.no/join/01ABCD.\nSee you!") == canonicalCode
-        )
-    }
-
-    @Test func joinLinkCodeOnlyAcceptsPaeoniaJoinLinks() {
-        #expect(PairingInviteCode.joinLinkCode(in: "https://paeonia.no/join/01abcd") == canonicalCode)
-        #expect(PairingInviteCode.joinLinkCode(in: "See https://paeonia.no/join/01-ab-cd!") == canonicalCode)
-        #expect(PairingInviteCode.joinLinkCode(in: "https://example.com/join/01ABCD") == nil)
-        #expect(PairingInviteCode.joinLinkCode(in: "01ABCD") == nil)
-    }
-
-    @Test func entryTextCleansTypedText() {
-        #expect(PairingInviteCode.entryText("o1-abcd") == "01ABCD")
-        #expect(PairingInviteCode.entryText("lIo") == "110")
-        #expect(PairingInviteCode.entryText("  ")?.isEmpty == true)
-        #expect(PairingInviteCode.entryText("zz zz zz") == "ZZZZZZ")
+    @Test func entryCharactersCleansTypedText() {
+        #expect(PairingInviteCode.entryCharacters("o1-abcd") == "01ABCD")
+        #expect(PairingInviteCode.entryCharacters("lIo") == "110")
+        #expect(PairingInviteCode.entryCharacters("  ")?.isEmpty == true)
+        #expect(PairingInviteCode.entryCharacters("zz zz zz") == "ZZZZZZ")
     }
 
     @Test(arguments: [
-        "ABCDEF extra", "lIoU u!", "0123456789", "zz zz zz zz", "A!BCDEF",
+        "ABCDEF extra text", "lIoU u!", "0123456789ABC", "zz zz zz zz zz zz zz", "A!BCDEF",
         "https://paeonia.no/join/01ABCD https://paeonia.no/join/ZYXWVT"
     ])
     func rejectsAmbiguousPastesInsteadOfSubmittingAPrefix(_ text: String) {
-        #expect(PairingInviteCode.entryText(text) == nil)
+        #expect(PairingInviteCode.entryCharacters(text) == nil)
     }
 
     @Test func pendingJoinInviteStoreDropsCodesOlderThanAnInviteCanLive() throws {

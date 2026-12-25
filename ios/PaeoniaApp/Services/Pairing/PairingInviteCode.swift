@@ -55,18 +55,9 @@ nonisolated enum PairingInviteCode {
     }
 
     /// Partial input is valid while typing. Reject the entire edit on an extra or
-    /// unknown character so a paste can never submit just its first six characters.
-    static func entryText(_ raw: String) -> String? {
-        joinLinkCode(in: raw) ?? typedText(raw)
-    }
-
-    static func typedText(_ raw: String) -> String? {
-        guard let text = entryCharacters(raw), text.count <= length else { return nil }
-        return text
-    }
-
-    /// Only the editor can handle two groups. A server lookup still takes
-    /// exactly one, even when someone pastes a complete private code.
+    /// unknown character so a paste can never submit just a prefix of itself. Only the
+    /// editor can handle two groups. A server lookup still takes exactly one, even when
+    /// someone pastes a complete private code.
     static func entryCharacters(_ raw: String) -> String? {
         var text = ""
         for scalar in raw.unicodeScalars where !separatorCharacters.contains(scalar) {
@@ -76,16 +67,6 @@ nonisolated enum PairingInviteCode {
             text.append(mapped)
         }
         return text
-    }
-
-    static func joinLinkCode(in text: String) -> String? {
-        // A code-only caller cannot carry the private invitation through sign-in.
-        guard let link = joinLink(in: text), link.fragment() == nil else { return nil }
-        return PairingJoinURL.inviteCode(from: link)
-    }
-
-    static func joinLink(in text: String) -> URL? {
-        try? pastedLink(in: text)
     }
 
     /// A message can also contain an App Store link. Two different invites
@@ -161,21 +142,6 @@ nonisolated enum PairingJoinURL {
         components.scheme = webScheme
         components.host = host
         components.path = "/\(joinPathComponent)/\(inviteCode)"
-
-        guard let url = components.url else {
-            throw PairingInviteCodeError.invalidJoinURL
-        }
-
-        return url
-    }
-
-    /// The website's "Open Paeonia" action carries only the visible code.
-    static func makeAppURL(inviteCode rawInviteCode: String) throws -> URL {
-        let inviteCode = try PairingInviteCode.normalized(rawInviteCode)
-        var components = URLComponents()
-        components.scheme = appScheme
-        components.host = joinPathComponent
-        components.path = "/\(inviteCode)"
 
         guard let url = components.url else {
             throw PairingInviteCodeError.invalidJoinURL

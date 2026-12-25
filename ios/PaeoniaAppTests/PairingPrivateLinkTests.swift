@@ -9,7 +9,7 @@ struct PairingPrivateLinkTests {
     @Test func sharedMessageKeepsTheOriginalLinkAndTheInstallURLSeparate() throws {
         let link = try makeLink()
         let message = PairingInviteActionCluster.message(.pairingInviteShareMessageDrawing, url: link)
-        #expect(PairingInviteCode.joinLink(in: message) == link)
+        #expect((try? PairingInviteCode.pastedLink(in: message)) == link)
         let install = try #require(message.split(separator: "\n").last.flatMap { URL(string: String($0)) })
         #expect(install.host() == "apps.apple.com")
         #expect(install.query() == nil && install.fragment() == nil && !install.path().contains(code))
@@ -61,7 +61,6 @@ struct PairingPrivateLinkTests {
             #expect(app.invites.feedback(for: .paired) == .alreadyPaired)
             #expect(app.invites.feedback(for: .pairedPaywalled) == .alreadyPaired)
             #expect(app.invites.pending == previous)
-            #expect(PairingInviteCode.entryText(raw) == nil)
             #expect(PendingJoinInvite(code: raw) == nil)
             var input = PairingCodeInput(saved: previous)
             let edited = input.edit(raw + " " + publicLink)
@@ -94,7 +93,9 @@ struct PairingPrivateLinkTests {
         app.open(try #require(URL(string: "https://paeonia.no/elsewhere#pi1.bad")))
         #expect(app.deepLink == .coupleChat)
         #expect(app.invites.pending == nil && app.invites.feedback(for: .unpaired) == nil)
-        for url in [try PairingJoinURL.make(inviteCode: code), try PairingJoinURL.makeAppURL(inviteCode: code)] {
+        for url in [
+            try PairingJoinURL.make(inviteCode: code), try #require(URL(string: "paeonia://join/" + code))
+        ] {
             app.open(url)
             #expect(app.invites.pending == PendingJoinInvite(code: code))
             #expect(app.invites.feedback(for: .unauthenticated) == .received)
