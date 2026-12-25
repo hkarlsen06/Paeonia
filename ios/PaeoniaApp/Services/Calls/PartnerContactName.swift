@@ -37,19 +37,4 @@ nonisolated extension PartnerContact.Record {
     func matchesName(_ name: String) -> Bool {
         nameProof?.matches(name, partner: partnerUserID, contactID: contactID) == true
     }
-
-    /// Return a replacement only for records that still carry a readable name.
-    /// Never use an old name to overwrite an existing proof of ownership.
-    static func migrated(_ data: Data, owner: UUID) throws -> Self? {
-        struct LegacyName: Decodable { let name: String? }
-        guard let name = try JSONDecoder().decode(LegacyName.self, from: data).name else { return nil }
-        var record = try JSONDecoder().decode(Self.self, from: data)
-        if record.ownsCard, record.nameProof == nil {
-            let key = try PartnerContactName.keychain(for: owner).forWriting()
-            record.nameProof = PartnerContactName(
-                name, owner: owner, partner: record.partnerUserID, contactID: record.contactID, key: key
-            )
-        }
-        return record
-    }
 }

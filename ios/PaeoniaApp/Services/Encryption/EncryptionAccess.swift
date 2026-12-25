@@ -254,7 +254,6 @@ extension EncryptionAccess {
             guard coordinator.vault.user == user else { throw ContentProtectionError.wrongContext }
             return coordinator
         }
-        try PartnerContact.protectLinkedName(owner: user)
         let token = generation
         let control = try EncryptionCoordinator.live(user: user) { [weak self] directory in
             guard self?.generation == token else { return }

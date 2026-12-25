@@ -242,7 +242,6 @@ extension LiveLocalPrivateContentPurger {
             await LocationUpdateController.shared.resetUpdatesWhileClosed(owner: owner, couple: couple)
         }
         WidgetSyncIdentityStore.shared.clear()
-        try await PartnerContact.protectLinkedName(owner: owner)
         await purgeWidgetsAndMediaCaches(scope: .relationshipAccessHidden, keepsSavedDrawing: true)
         try await WidgetCanvasService.shared.resetArchiveProjection(owner: owner, couple: couple)
         await purgeDerivedCaches(scope: .relationshipAccessHidden)

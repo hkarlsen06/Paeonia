@@ -66,24 +66,6 @@ final class PartnerContactCardTests {
         #expect(!PartnerContactCard.isTakenOver(card(), from: record))
     }
 
-    @Test(arguments: [true, false])
-    func upgradingTheLinkDropsTheNameAndKeepsOwnership(_ createdByApp: Bool) throws {
-        let partner = UUID()
-        let saved = try JSONSerialization.data(withJSONObject: [
-            "partnerUserID": partner.uuidString, "contactID": "card", "ownsCard": createdByApp,
-            "name": "Robin", "photoKey": "photo", "photoDigest": try #require(PartnerContactCard.photoDigest(photo)),
-        ] as [String: Any])
-        let migrated = try #require(try PartnerContact.Record.migrated(saved, owner: owner))
-        let protected = try JSONEncoder().encode(migrated)
-        #expect(!protected.contains(Data("Robin".utf8)))
-        #expect(try PartnerContact.Record.migrated(protected, owner: UUID()) == nil)
-        let restored = try JSONDecoder().decode(PartnerContact.Record.self, from: protected)
-        #expect(restored.ownsCard == createdByApp && restored.partnerUserID == partner && restored.contactID == "card")
-        #expect(restored.matchesName("Robin") == createdByApp)
-        #expect(restored.releasing().nameProof == nil)
-        #expect(PartnerContactCard.isTakenOver(card(givenName: "Edited"), from: restored))
-    }
-
     @Test func aComparisonCannotMoveToAnotherCardOrSurviveKeyLoss() throws {
         let linked = record
         let proof = try #require(linked.nameProof)

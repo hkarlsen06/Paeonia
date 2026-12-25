@@ -366,16 +366,4 @@ extension PartnerContact {
             try? PartnerContactName.keychain(for: oldOwner).remove()
         }
     }
-
-    /// Old builds kept the last name they wrote to Contacts in app defaults.
-    /// Leave the selected card, the user's changes and the prompt choice untouched.
-    static func protectLinkedName(owner: UUID) throws {
-        guard let data = UserDefaults.standard.data(forKey: Key.record) else { return }
-        do {
-            if let replacement = try Record.migrated(data, owner: owner) { shared.save(replacement) }
-        } catch is DecodingError {
-            // An unreadable link cannot establish ownership of a card.
-            shared.save(nil)
-        }
-    }
 }
