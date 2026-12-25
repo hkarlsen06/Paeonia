@@ -28,6 +28,16 @@ nonisolated enum MemoryRemoteMergePolicy: Equatable, Sendable {
     /// A pending operation just succeeded. Replace the local record only when that exact
     /// operation is still the latest local change; preserve anything edited afterward.
     case overwriteIfPendingOperationMatches(UUID)
+
+    /// Whether a local record in this state stays as it is when a remote row arrives.
+    func preserves(isClean: Bool, pendingOperationID: UUID?) -> Bool {
+        guard !isClean else { return false }
+        return switch self {
+        case .preserveLocalChanges: true
+        case .overwriteLocalChanges: false
+        case let .overwriteIfPendingOperationMatches(operationID): pendingOperationID != operationID
+        }
+    }
 }
 
 actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
@@ -87,7 +97,9 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
                 conflictReason: nil,
                 localUpdatedAt: row.syncUpdatedAt
             )
-            if shouldPreserveMemoryRecord(existing, mergePolicy: mergePolicy) {
+            if mergePolicy.preserves(
+                isClean: existing.syncStatus == .clean, pendingOperationID: existing.pendingOperationID
+            ) {
                 guard remoteRecord.snapshot.isUnavailable || existing.snapshot.isUnavailable else { continue }
                 remoteRecord.pendingOperationID = existing.pendingOperationID
                 remoteRecord.syncStatus = existing.syncStatus
@@ -98,21 +110,6 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
             }
         }
         return true
-    }
-
-    private func shouldPreserveMemoryRecord(
-        _ existing: MemoryRecord,
-        mergePolicy: MemoryRemoteMergePolicy
-    ) -> Bool {
-        guard existing.syncStatus != .clean else { return false }
-        switch mergePolicy {
-        case .preserveLocalChanges:
-            return true
-        case .overwriteLocalChanges:
-            return false
-        case let .overwriteIfPendingOperationMatches(operationID):
-            return existing.pendingOperationID != operationID
-        }
     }
 
     /// Applies remote rows to `context` and returns the photos the memories they change stop showing,
@@ -157,7 +154,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
             )
 
             if let existing = existingByID[row.memoryID] {
-                if shouldPreserveLocalRecord(existing, mergePolicy: mergePolicy) {
+                if mergePolicy.preserves(isClean: existing.isClean, pendingOperationID: existing.pendingOperationID) {
                     // A queued edit is durable in the outbox. Keep its bookkeeping while replacing
                     // the stale decrypted snapshot, and allow a later key grant to fill it again.
                     guard remoteRecord.snapshot.isUnavailable || existing.isUnavailable else { continue }
@@ -425,24 +422,6 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         return try context.fetch(descriptor).first
     }
 
-    private func shouldPreserveLocalRecord(
-        _ existing: LocalMemoryRecord,
-        mergePolicy: MemoryRemoteMergePolicy
-    ) -> Bool {
-        guard existing.syncStatusRawValue != SyncRecordStatus.clean.rawValue else {
-            return false
-        }
-
-        switch mergePolicy {
-        case .preserveLocalChanges:
-            return true
-        case .overwriteLocalChanges:
-            return false
-        case let .overwriteIfPendingOperationMatches(operationID):
-            return existing.pendingOperationID != operationID
-        }
-    }
-
     private func encode<Value: Encodable>(_ value: Value) throws -> Data {
         try encoder.encode(value)
     }
@@ -485,7 +464,9 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
         for row in rows {
             let key = key(ownerUserID: ownerUserID, memoryID: row.memoryID)
             let snapshot = row.snapshot(ownerUserID: ownerUserID)
-            if var existing = records[key], shouldPreserveLocalRecord(existing, mergePolicy: mergePolicy) {
+            if var existing = records[key], mergePolicy.preserves(
+                isClean: existing.syncStatus == .clean, pendingOperationID: existing.pendingOperationID
+            ) {
                 if snapshot.isUnavailable || existing.snapshot.isUnavailable {
                     existing.snapshot = snapshot
                     existing.conflictReason = nil
@@ -544,27 +525,12 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
     private func key(ownerUserID: UUID, memoryID: UUID) -> String {
         LocalMemoryRecord.storageKey(ownerUserID: ownerUserID, memoryID: memoryID)
     }
-
-    private func shouldPreserveLocalRecord(
-        _ existing: MemoryRecord,
-        mergePolicy: MemoryRemoteMergePolicy
-    ) -> Bool {
-        guard existing.syncStatus != .clean else {
-            return false
-        }
-
-        switch mergePolicy {
-        case .preserveLocalChanges:
-            return true
-        case .overwriteLocalChanges:
-            return false
-        case let .overwriteIfPendingOperationMatches(operationID):
-            return existing.pendingOperationID != operationID
-        }
-    }
 }
 
 private extension LocalMemoryRecord {
+    /// An unknown stored status counts as unsent changes.
+    var isClean: Bool { syncStatusRawValue == SyncRecordStatus.clean.rawValue }
+
     var isUnavailable: Bool {
         deletedAt == nil && moderationStatusRawValue == MemoryModerationStatus.visible.rawValue && title == nil
     }
