@@ -33,21 +33,19 @@ struct PaeoniaImageViewerItem: Identifiable {
         id: String = UUID().uuidString,
         image: UIImage,
         accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil,
         livePhotoClip: (@Sendable () async throws -> URL)? = nil
     ) {
         self.id = id
         self.accessibilityText = accessibilityText
-        self.media = .photo(Photo(image: image, saveData: saveDataLoader, livePhotoClip: livePhotoClip))
+        self.media = .photo(Photo(image: image, livePhotoClip: livePhotoClip))
     }
 
     init(
         id: UUID,
         image: UIImage,
-        accessibilityText: String? = nil,
-        saveDataLoader: (@Sendable () async throws -> Data?)? = nil
+        accessibilityText: String? = nil
     ) {
-        self.init(id: id.uuidString, image: image, accessibilityText: accessibilityText, saveDataLoader: saveDataLoader)
+        self.init(id: id.uuidString, image: image, accessibilityText: accessibilityText)
     }
 
     init(
@@ -116,9 +114,5 @@ struct PaeoniaImageViewerSelection: Identifiable {
     init(id: String = UUID().uuidString, image: UIImage) {
         self.items = [PaeoniaImageViewerItem(id: id, image: image)]
         self.initialItemID = id
-    }
-
-    init(id: UUID, image: UIImage) {
-        self.init(id: id.uuidString, image: image)
     }
 }

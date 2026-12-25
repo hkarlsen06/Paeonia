@@ -73,26 +73,7 @@ package nonisolated enum PaeoniaMarkPaths {
         Role.allCases.map { role in Piece(half: half, role: role, path: parse(source(half)[role])) }
     }
 
-    private static let leftPieces = pieces.filter { $0.half == .left }
-    private static let rightPieces = pieces.filter { $0.half == .right }
-
-    package static func pieces(of half: Half) -> [Piece] {
-        half == .left ? leftPieces : rightPieces
-    }
-
     package static let bounds: CGRect = pieces.map(\.path.boundingRect).reduce(CGRect.null) { $0.union($1) }
-
-    package static func anchor(of half: Half) -> CGPoint {
-        half == .left ? leftAnchor : rightAnchor
-    }
-
-    private static let leftAnchor = boundsCentre(of: leftPieces)
-    private static let rightAnchor = boundsCentre(of: rightPieces)
-
-    private static func boundsCentre(of pieces: [Piece]) -> CGPoint {
-        let box = pieces.map(\.path.boundingRect).reduce(CGRect.null) { $0.union($1) }
-        return CGPoint(x: box.midX, y: box.midY)
-    }
 
     package static func parse(_ data: String) -> Path {
         var reader = PathReader()

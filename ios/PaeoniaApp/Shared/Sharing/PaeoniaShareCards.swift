@@ -49,13 +49,12 @@ struct PaeoniaShareCardFrame<Content: View>: View {
 /// It looks like the drawing square in the app.
 struct PaeoniaShareCanvas: View {
     let ink: UIImage
-    var side: CGFloat = PaeoniaShareRenderer.contentWidth
 
     var body: some View {
         Image(uiImage: ink)
             .resizable()
             .scaledToFit()
-            .frame(width: side, height: side)
+            .frame(width: PaeoniaShareRenderer.contentWidth, height: PaeoniaShareRenderer.contentWidth)
             .background(.paeoniaBackgroundPrimary)
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous))
             .overlay {

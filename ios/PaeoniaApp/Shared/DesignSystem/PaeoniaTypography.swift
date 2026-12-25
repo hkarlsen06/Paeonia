@@ -2,7 +2,6 @@ import SwiftUI
 
 package nonisolated enum PaeoniaTypography {
     package static let display = Font.largeTitle.bold()
-    package static let largeTitle = Font.largeTitle.weight(.semibold)
     package static let heroTitle = Font.title.weight(.semibold)
     package static let title = Font.title2.weight(.semibold)
     package static let sectionTitle = Font.headline

@@ -116,10 +116,6 @@ package enum PaeoniaMotion {
     /// From a slide's start until it has settled, which runs past the spring's duration.
     package static let callSlideDuration = Duration.seconds(callSlideSpring.settlingDuration)
 
-    /// From a slide's start until its tiles are within 5% of their new shape, which the eye takes as
-    /// laid out, well before the spring settles.
-    nonisolated static let callSlideShaped = callSlideSpring.settlingDuration(target: 1.0, epsilon: 0.05)
-
     /// The streak sheet's stem growing out to the couple's day count, opening each
     /// flower it passes.
     package static let stemGrowth = standardCurve(duration: 0.9).delay(0.25)

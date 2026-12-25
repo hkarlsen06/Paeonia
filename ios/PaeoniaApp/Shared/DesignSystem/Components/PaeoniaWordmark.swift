@@ -17,8 +17,6 @@ struct PaeoniaToolbarMark: ToolbarContent {
 struct PaeoniaWordmark: View {
     private static let baselineSize: CGFloat = 36
 
-    private let title: LocalizedStringResource
-    private let minimumScaleFactor: CGFloat
     private let sizeRatio: CGFloat
 
     @ScaledMetric(relativeTo: .largeTitle) private var scaledBaselineSize: CGFloat = 36
@@ -27,13 +25,7 @@ struct PaeoniaWordmark: View {
         scaledBaselineSize * sizeRatio
     }
 
-    init(
-        _ title: LocalizedStringResource = .appTitle,
-        size: CGFloat = 36,
-        minimumScaleFactor: CGFloat = 0.6
-    ) {
-        self.title = title
-        self.minimumScaleFactor = minimumScaleFactor
+    init(size: CGFloat = 36) {
         sizeRatio = size / Self.baselineSize
     }
 
@@ -45,17 +37,17 @@ struct PaeoniaWordmark: View {
                 .frame(height: scaledSize * 0.9)
                 .accessibilityHidden(true)
 
-            Text(title)
+            Text(.appTitle)
                 .font(PaeoniaTypography.wordmark(size: scaledSize))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(minimumScaleFactor)
+                .minimumScaleFactor(0.6)
                 .layoutPriority(1)
                 // The whole logo has the same accessible title; avoid exposing a duplicate text child.
                 .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(title))
+        .accessibilityLabel(Text(.appTitle))
     }
 }
 

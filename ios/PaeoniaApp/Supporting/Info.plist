@@ -72,8 +72,6 @@
 		<string>INStartCallIntent</string>
 		<string>INStartVideoCallIntent</string>
 	</array>
-	<key>NSUserNotificationsUsageDescription</key>
-	<string>Paeonia tells you when your partner answers, sends a message, or takes a turn in a game, and reminds you about the daily question.</string>
 	<key>PaeoniaClerkPublishableKey</key>
 	<string>$(PAEONIA_CLERK_PUBLISHABLE_KEY)</string>
 	<key>PaeoniaConvexURL</key>

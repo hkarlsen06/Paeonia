@@ -18,11 +18,7 @@ final class LocalSyncState {
         ownerUserID: UUID,
         scopeKind: SyncScopeKind,
         scopeID: UUID? = nil,
-        streamKey: SyncStreamKey,
-        cursor: SyncCursor = SyncCursor(),
-        lastSuccessfulSyncAt: Date? = nil,
-        lastSyncAttemptAt: Date? = nil,
-        lastSyncError: String? = nil
+        streamKey: SyncStreamKey
     ) {
         self.key = Self.makeKey(
             ownerUserID: ownerUserID,
@@ -34,11 +30,6 @@ final class LocalSyncState {
         self.scopeKindRawValue = scopeKind.rawValue
         self.scopeID = scopeID
         self.streamKeyRawValue = streamKey.rawValue
-        self.lastUpdatedAt = cursor.updatedAt
-        self.lastTieID = cursor.tieID
-        self.lastSuccessfulSyncAt = lastSuccessfulSyncAt
-        self.lastSyncAttemptAt = lastSyncAttemptAt
-        self.lastSyncError = lastSyncError
     }
 
     var cursor: SyncCursor {

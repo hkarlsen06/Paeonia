@@ -43,8 +43,7 @@ package struct PaeoniaPointsCard: View {
     }
 }
 
-/// One point on its own, such as a tip at the bottom of a card.
-struct PaeoniaPointRow: View {
+private struct PaeoniaPointRow: View {
     let point: PaeoniaPoint
     var compact = false
 

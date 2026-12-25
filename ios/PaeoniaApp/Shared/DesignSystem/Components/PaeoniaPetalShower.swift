@@ -103,9 +103,10 @@ package struct PaeoniaPetalShower: View {
         default: .paeoniaMemory
         }
     }
+}
 
-    private func rand(_ seed: Double, _ salt: Double) -> Double {
-        let x = sin(seed * salt + salt) * 43_758.5453
-        return x - floor(x)
-    }
+/// Deterministic pseudo-random value in `0...1` from a seed and a salt.
+nonisolated func rand(_ seed: Double, _ salt: Double) -> Double {
+    let x = sin(seed * salt + salt) * 43_758.5453
+    return x - floor(x)
 }

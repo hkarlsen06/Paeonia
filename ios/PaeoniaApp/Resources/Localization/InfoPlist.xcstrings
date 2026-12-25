@@ -202,24 +202,6 @@
           }
         }
       }
-    },
-    "NSUserNotificationsUsageDescription" : {
-      "comment" : "iOS notification permission prompt shown before enabling alerts for partner activity and relationship reminders.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paeonia tells you when your partner answers, sends a message, or takes a turn in a game, and reminds you about the daily question."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paeonia sier fra når partneren din svarer, sender en melding eller gjør et trekk i et spill, og minner deg på dagens spørsmål."
-          }
-        }
-      }
     }
   },
   "version" : "1.0"

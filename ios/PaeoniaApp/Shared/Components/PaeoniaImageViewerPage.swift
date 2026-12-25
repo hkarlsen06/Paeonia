@@ -104,12 +104,8 @@ struct PaeoniaImageViewerPage: View {
     }
 
     private func loadImageIfNeeded() async {
-        guard !hasLoadedFullImage else { return }
+        guard !hasLoadedFullImage, let imageLoader = loader else { return }
         failure = nil
-        guard let imageLoader = loader else {
-            recordFailureIfEmpty(.other)
-            return
-        }
         do {
             let loadedImage = try await imageLoader()
             guard !Task.isCancelled else { return }

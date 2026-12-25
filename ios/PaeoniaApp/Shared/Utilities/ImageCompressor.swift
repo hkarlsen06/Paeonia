@@ -39,12 +39,11 @@ nonisolated enum ImageCompressor {
     static let maxUploadBytes = 1_500_000
     /// Under the server's 10 MiB image limit, and the copy says "8 MB".
     static let maxAnimatedGIFBytes = 8_000_000
-    private static let defaultQuality: CGFloat = 0.8
-    private static let minimumQuality: CGFloat = 0.45
+    private static let compressionQualities: [CGFloat] = [0.8, 0.7, 0.6, 0.5, 0.45]
     private static let iterativeDownscaleFactor: CGFloat = 0.85
     private static let minimumDimension: CGFloat = 512
 
-    static func compress(_ imageData: Data, quality: CGFloat = defaultQuality) -> CompressedImage? {
+    static func compress(_ imageData: Data) -> CompressedImage? {
         // Downsample straight through ImageIO so a 48 MP HEIC/JPEG never allocates a ~192 MB
         // full-resolution RGBA bitmap before shrinking to `maxDimension`.
         if let source = CGImageSourceCreateWithData(imageData as CFData, nil) {
@@ -55,14 +54,14 @@ nonisolated enum ImageCompressor {
                 kCGImageSourceThumbnailMaxPixelSize: Int(maxDimension),
             ]
             if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                return compress(UIImage(cgImage: thumbnail), quality: quality)
+                return compress(UIImage(cgImage: thumbnail))
             }
         }
         guard let image = UIImage(data: imageData) else {
             return nil
         }
 
-        return compress(image, quality: quality)
+        return compress(image)
     }
 
     /// Keeps an animated GIF (more than one frame) byte for byte, so it still moves when
@@ -87,8 +86,8 @@ nonisolated enum ImageCompressor {
         return compressed
     }
 
-    static func compress(_ image: UIImage, quality: CGFloat = defaultQuality) -> CompressedImage? {
-        guard let result = compressedJPEGData(for: image, preferredQuality: quality) else {
+    static func compress(_ image: UIImage) -> CompressedImage? {
+        guard let result = compressedJPEGData(for: image) else {
             return nil
         }
 
@@ -101,28 +100,23 @@ nonisolated enum ImageCompressor {
         )
     }
 
-    private static func compressedJPEGData(
-        for image: UIImage,
-        preferredQuality: CGFloat
-    ) -> JPEGCompressionResult? {
+    private static func compressedJPEGData(for image: UIImage) -> JPEGCompressionResult? {
         let maxSide = max(image.size.width, image.size.height)
         guard maxSide > 0 else {
             return nil
         }
 
         var currentMaxDimension = min(maxSide, maxDimension)
-        var bestAttempt: JPEGCompressionResult?
 
         while true {
             let scaledImage = resize(image, maxDimension: currentMaxDimension)
             let pixelSize = pixelSize(for: scaledImage)
 
-            for quality in compressionQualities(startingAt: preferredQuality) {
+            for quality in compressionQualities {
                 guard let data = scaledImage.jpegData(compressionQuality: quality) else {
                     continue
                 }
 
-                bestAttempt = JPEGCompressionResult(data: data, pixelSize: pixelSize)
                 if data.count <= maxUploadBytes {
                     return JPEGCompressionResult(data: data, pixelSize: pixelSize)
                 }
@@ -139,28 +133,7 @@ nonisolated enum ImageCompressor {
             currentMaxDimension = max(minimumDimension, nextDimension)
         }
 
-        guard let bestAttempt, bestAttempt.data.count <= maxUploadBytes else {
-            return nil
-        }
-
-        return bestAttempt
-    }
-
-    private static func compressionQualities(startingAt preferredQuality: CGFloat) -> [CGFloat] {
-        let initialQuality = min(max(preferredQuality, minimumQuality), 1)
-        var qualities = [initialQuality]
-        var currentQuality = initialQuality
-
-        while currentQuality > minimumQuality {
-            let nextQuality = max(minimumQuality, currentQuality - 0.1)
-            guard nextQuality < currentQuality else {
-                break
-            }
-            qualities.append(nextQuality)
-            currentQuality = nextQuality
-        }
-
-        return qualities
+        return nil
     }
 
     private static func resize(_ image: UIImage, maxDimension: CGFloat) -> UIImage {

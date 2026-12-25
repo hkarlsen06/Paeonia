@@ -54,10 +54,7 @@ nonisolated enum LocalStoreChanges {
     /// different users are never merged, so a consumer that switches on
     /// `change.domain` still sees each domain it watches.
     static func changes(in domains: LocalStoreDomain...) -> AsyncStream<LocalStoreChange> {
-        changes(in: Set(domains))
-    }
-
-    static func changes(in domains: Set<LocalStoreDomain>) -> AsyncStream<LocalStoreChange> {
+        let domains = Set(domains)
         let mailbox = ChangeMailbox()
         let observer = NotificationCenter.default.addObserver(
             forName: notificationName,

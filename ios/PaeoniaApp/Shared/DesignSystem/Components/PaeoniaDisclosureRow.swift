@@ -2,19 +2,16 @@ import SwiftUI
 
 /// A tappable destination row inside a `PaeoniaCard`: leading icon, title with
 /// an optional supporting message, and a trailing affordance — a chevron for
-/// in-app destinations, an outward arrow for links that leave the app, or none for an action.
+/// in-app destinations, or none for an action.
 /// Wrap it in the presenting `Button` or `NavigationLink`.
 package struct PaeoniaDisclosureRow: View {
     package enum Accessory {
         case navigation
-        case externalLink
 
         fileprivate var systemImage: String {
             switch self {
             case .navigation:
                 "chevron.right"
-            case .externalLink:
-                "arrow.up.right"
             }
         }
     }

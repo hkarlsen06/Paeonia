@@ -131,7 +131,8 @@ struct DailyAnswerKindBadges: View {
         }
 
         DailyQuestionCard(prompt: "What made you smile today?") {
-            PaeoniaCardEyebrow(.homeDailyPromptEyebrow)
+            Text(.homeDailyPromptEyebrow)
+                .paeoniaEyebrowStyle()
         }
     }
     .padding()

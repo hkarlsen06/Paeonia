@@ -294,10 +294,4 @@ package struct StreakEmberField: View {
         default: PaeoniaPalette.pink
         }
     }
-
-    /// Deterministic pseudo-random value in `0...1` from a seed and a salt.
-    private func rand(_ seed: Double, _ salt: Double) -> Double {
-        let value = sin(seed * salt + salt) * 43_758.5453
-        return value - floor(value)
-    }
 }
