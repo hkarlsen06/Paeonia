@@ -24,13 +24,13 @@ extension RootViewModel {
 
         if let launchAccess {
             let resolution = AccessRouteResolver().resolution(for: launchAccess, hasPendingInvite: hasPendingInvite)
-            await finishAccessResolution(generation, resolution: resolution, for: session)
+            await finishAccessResolution(generation, resolution: resolution, from: .server, for: session)
             return
         }
 
         guard let accessRouteService else {
             let fallback = await fallbackAccessResolution(for: session, previous: previous)
-            await finishAccessResolution(generation, resolution: fallback, for: session)
+            await finishAccessResolution(generation, resolution: fallback, from: .fallback, for: session)
             return
         }
 
@@ -42,15 +42,18 @@ extension RootViewModel {
         defer { savedPreview?.cancel() }
 
         let resolution: AccessRouteResolution
+        let source: AccessSource
         do {
             resolution = try await resolveAccessRetryingKeyChange(
                 accessRouteService, hasPendingInvite: hasPendingInvite
             )
+            source = .server
         } catch {
             resolution = await fallbackAccessResolution(for: session, previous: previous)
+            source = .fallback
         }
         savedPreview?.cancel()
-        await finishAccessResolution(generation, resolution: resolution, for: session)
+        await finishAccessResolution(generation, resolution: resolution, from: source, for: session)
     }
 
     /// Asks the server for the route, for when the keys moved on before the route did. It takes
@@ -69,7 +72,7 @@ extension RootViewModel {
         guard let resolution = try? await answer.value, started == accessResolutionGeneration,
               let currentSession, AuthUserIdentity.matches(currentSession.id, session.id),
               route.isAccessSettled, route.accessResolution != resolution else { return }
-        await finishAccessResolution(beginAccessResolution(), resolution: resolution, for: session)
+        await finishAccessResolution(beginAccessResolution(), resolution: resolution, from: .server, for: session)
         await startSyncIfNeeded()
     }
 
@@ -232,16 +235,18 @@ extension RootViewModel {
         // The store read suspended. Sign-out, account deletion, or a user change may have won.
         guard let currentSession,
               AuthUserIdentity.matches(currentSession.id, session.id),
-              route.isAccessSettled || route.isResolvingAccess,
-              !(route.isAccessSettled && route.accessResolution == resolution)
+              route.isAccessSettled || route.isResolvingAccess
         else {
             return
         }
+        // What this phone saved now names the couple too.
+        if deviceOwnerStore.unsavedCoupleID == resolution.keyedCoupleID { deviceOwnerStore.unsavedCoupleID = nil }
+        guard !(route.isAccessSettled && route.accessResolution == resolution) else { return }
 
         // Claim the generation so an older HTTP resolve that is still in flight
         // cannot overwrite this newer snapshot.
         let generation = beginAccessResolution()
-        await finishAccessResolution(generation, resolution: resolution, for: session)
+        await finishAccessResolution(generation, resolution: resolution, from: .feed, for: session)
         await startSyncIfNeeded()
     }
 
@@ -278,6 +283,12 @@ extension RootViewModel {
         for session: AuthSession,
         previous: AccessRouteResolution?
     ) async -> AccessRouteResolution {
+        // What this phone saved is from before the couple on screen, so the failed call changes nothing.
+        if let previous, previous.keyedCoupleID != nil,
+           previous.keyedCoupleID == deviceOwnerStore.unsavedCoupleID {
+            return previous
+        }
+
         let hasPendingInvite = inviteStore.loadInvite(for: session.id) != nil
 
         if let syncedResolution = await syncedAccessResolution(
@@ -333,6 +344,7 @@ extension RootViewModel {
     private func finishAccessResolution(
         _ generation: Int,
         resolution: AccessRouteResolution,
+        from source: AccessSource,
         for session: AuthSession
     ) async {
         // Every access commit waits for an older privacy purge, including a
@@ -350,6 +362,7 @@ extension RootViewModel {
         let previous = route.accessResolution
         await purgePrivateRelationshipDataIfNeeded(
             for: resolution,
+            from: source,
             ownerSession: session,
             previous: previous
         )
@@ -369,7 +382,9 @@ extension RootViewModel {
         }
 
         guard generation == accessResolutionGeneration else { return }
+        noteCouple(in: resolution, from: source)
         applyAccessResolution(resolution, for: session)
+        await forgetSavedCouple(for: session)
     }
 
     func schedulePrivacyPurgeRecovery(for session: AuthSession) {

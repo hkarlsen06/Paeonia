@@ -42,6 +42,12 @@ extension RootViewModel {
         route.accessResolution?.keyedCoupleID
     }
 
+    /// The server has named a couple that what is on screen doesn't know, because the app opened
+    /// without a connection before this phone had saved it. How that couple stands is then unknown.
+    var routePredatesCouple: Bool {
+        deviceOwnerStore.unsavedCoupleID.map { $0 != keyedCoupleID } ?? false
+    }
+
     var currentRelationshipStartedOn: String? {
         route.accessResolution?.relationshipStartedOn
     }

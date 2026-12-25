@@ -36,13 +36,16 @@ protocol AccessSyncSnapshotPersisting: Actor {
 }
 
 extension AccessSyncSnapshotPersisting {
+    /// Changes the date in the current relationship. Right after a pairing the saved one can still be
+    /// an earlier relationship that ended. The date isn't that one's, and saving it again would tell
+    /// Root that the couple is over.
     func replaceRelationshipStartedOn(
         ownerUserID: UUID,
         startedOn: String,
         refreshedAt: Date
     ) async throws {
         guard let existing = try await load(ownerUserID: ownerUserID),
-              var relationshipState = existing.relationshipState
+              var relationshipState = existing.relationshipState, relationshipState.isActiveRelationship
         else {
             return
         }

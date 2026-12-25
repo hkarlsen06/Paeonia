@@ -2,8 +2,35 @@ import Foundation
 
 /// The privacy purge that a new access state requires before it shows.
 extension RootViewModel {
+    enum AccessSource {
+        /// The server answered this app. Nothing is saved yet.
+        case server
+        /// The live feed saved it on this phone.
+        case feed
+        /// The server could not be asked, so this is what the phone knew before.
+        case fallback
+    }
+
+    /// Notes a couple the server named, before it is on screen and anything can be written in it.
+    /// It counts as unsaved until `forgetSavedCouple` or the live feed finds it on this phone.
+    func noteCouple(in resolution: AccessRouteResolution, from source: AccessSource) {
+        switch source {
+        case .server: deviceOwnerStore.unsavedCoupleID = resolution.keyedCoupleID
+        case .feed: deviceOwnerStore.unsavedCoupleID = nil
+        case .fallback: break
+        }
+    }
+
+    func forgetSavedCouple(for session: AuthSession) async {
+        guard let couple = deviceOwnerStore.unsavedCoupleID,
+              await syncedAccessResolution(for: session, hasPendingInvite: false)?.keyedCoupleID == couple,
+              deviceOwnerStore.unsavedCoupleID == couple else { return }
+        deviceOwnerStore.unsavedCoupleID = nil
+    }
+
     func purgePrivateRelationshipDataIfNeeded(
         for resolution: AccessRouteResolution,
+        from source: AccessSource,
         ownerSession: AuthSession,
         previous: AccessRouteResolution?
     ) async {
@@ -11,6 +38,7 @@ extension RootViewModel {
         guard let ownerUserID = UUID(uuidString: ownerSession.id),
               let permanently = await purgePermanence(
                 for: resolution,
+                from: source,
                 ownerUserID: ownerUserID,
                 previous: previous
               ),
@@ -46,32 +74,43 @@ extension RootViewModel {
 
     /// Nil when `resolution` needs no purge. False hides relationship surfaces
     /// that can come back; true removes relationship content for good.
+    ///
+    /// While the server has named a couple that this phone has not saved, only the server can end
+    /// it. Without an answer, an older saved state hides the couple's content and deletes nothing.
     private func purgePermanence(
         for resolution: AccessRouteResolution,
+        from source: AccessSource,
         ownerUserID: UUID,
         previous: AccessRouteResolution?
     ) async -> Bool? {
-        if Self.alreadyPurged(resolution, previous: previous) { return nil }
+        let hasUnsavedCouple = deviceOwnerStore.unsavedCoupleID != nil
+        // At most hidden so far, even when the older state on screen already showed an end.
+        let endsUnsavedCouple = source != .fallback && hasUnsavedCouple && resolution.keyedCoupleID == nil
+        if !endsUnsavedCouple, Self.alreadyPurged(resolution, previous: previous) { return nil }
+        let permanently = source != .fallback || !hasUnsavedCouple
         switch resolution.route {
         case .pairedPaywalled:
             // Entitlement can return. Hide downloaded relationship surfaces,
             // but keep canonical local drafts, memories, and pending writes.
             return false
         case .relationshipEndedNotice:
-            return true
+            return permanently
         case .accountClosed:
             // The ban ended the relationship, and the server no longer answers
             // this account, so the ended notice never arrives to clear it.
-            return true
+            return permanently
         case .limitedAuthenticated, .unpaired, .invitePending:
             if let relationshipState = resolution.snapshot.relationshipState {
-                return Self.isKnownEndedRelationship(relationshipState) ? true : nil
+                return Self.isKnownEndedRelationship(relationshipState) ? permanently : nil
             }
             // After retention removes the ended relationship row, the current
             // snapshot is intentionally empty. The prior in-memory or persisted
             // snapshot is the only cold-launch proof that this is access loss
             // rather than a person who has never paired.
-            return await hadPriorRelationship(ownerUserID: ownerUserID, previous: previous) ? true : nil
+            let hadRelationship = if endsUnsavedCouple { true } else {
+                await hadPriorRelationship(ownerUserID: ownerUserID, previous: previous)
+            }
+            return hadRelationship ? permanently : nil
         case .paired:
             return nil
         }

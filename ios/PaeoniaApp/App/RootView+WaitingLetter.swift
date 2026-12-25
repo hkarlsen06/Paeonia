@@ -11,7 +11,7 @@ extension RootView {
     func followingWaitingLetter(on content: some View) -> some View {
         content
             .environment(waitingLetter)
-            .onChange(of: waitingLetterCircumstances, initial: true) { _, circumstances in
+            .onChange(of: viewModel.waitingLetterCircumstances(in: scenePhase), initial: true) { _, circumstances in
                 waitingLetter?.follow(circumstances)
             }
             .task(id: waitingLetterDelivery) {
@@ -72,19 +72,6 @@ extension RootView {
         if celebrationOpensUs { dismissPairingCelebration() }
     }
 
-    private var waitingLetterCircumstances: WaitingLetterModel.Circumstances {
-        .init(
-            owner: viewModel.currentSession.flatMap { UUID(uuidString: $0.id) },
-            couple: viewModel.keyedCoupleID,
-            ended: viewModel.route.accessResolution?.snapshot.relationshipState.flatMap {
-                $0.isActiveRelationship ? nil : .init(couple: $0.coupleID, date: $0.endedAt)
-            },
-            isKnown: viewModel.route.accessResolution != nil,
-            isActive: scenePhase == .active,
-            isInBackground: scenePhase == .background
-        )
-    }
-
     private var mayOpenWaitingLetter: Bool {
         viewModel.mayOpenWaitingLetter(keysAreOpen: mayPresentProtectedContent, access: .shared)
     }
@@ -102,6 +89,19 @@ extension RootView {
 }
 
 extension RootViewModel {
+    func waitingLetterCircumstances(in scenePhase: ScenePhase) -> WaitingLetterModel.Circumstances {
+        .init(
+            owner: currentSession.flatMap { UUID(uuidString: $0.id) },
+            couple: keyedCoupleID,
+            ended: route.accessResolution?.snapshot.relationshipState.flatMap {
+                $0.isActiveRelationship ? nil : .init(couple: $0.coupleID, date: $0.endedAt)
+            },
+            isKnown: route.accessResolution != nil && !routePredatesCouple,
+            isActive: scenePhase == .active,
+            isInBackground: scenePhase == .background
+        )
+    }
+
     /// The phones are verified with each other, so the letter opens wherever Us does. Without a
     /// connection that is what this phone has saved, and a letter given there waits for open keys
     /// before it is sent. The screen itself waits for the partner's name before it gives.
