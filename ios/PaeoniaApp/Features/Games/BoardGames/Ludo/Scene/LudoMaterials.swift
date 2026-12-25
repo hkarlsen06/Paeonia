@@ -210,15 +210,11 @@ enum LudoBackdrop {
         if let loaded { return loaded }
         if let existing = loadTask { return await existing.value }
         let task = Task<EnvironmentResource?, Never> { @MainActor in
-            let mirrorsSky = LudoSceneStyle.mirrorsSky
             let image: CGImage? = await Task.detached(priority: .userInitiated) {
                 guard let data = NSDataAsset(name: "LudoRoomLight")?.data,
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      var image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
                 else { return nil }
-                if mirrorsSky, let mirrored = mirrored(image) {
-                    image = mirrored
-                }
                 return image
             }.value
             guard let image else { return nil }
@@ -230,24 +226,5 @@ enum LudoBackdrop {
         let result = await task.value
         loadTask = nil
         return result
-    }
-
-    /// The picture flipped left to right.
-    private nonisolated static func mirrored(_ image: CGImage) -> CGImage? {
-        guard let space = image.colorSpace,
-              let context = CGContext(
-                  data: nil,
-                  width: image.width,
-                  height: image.height,
-                  bitsPerComponent: image.bitsPerComponent,
-                  bytesPerRow: 0,
-                  space: space,
-                  bitmapInfo: image.bitmapInfo.rawValue
-              )
-        else { return nil }
-        context.translateBy(x: CGFloat(image.width), y: 0)
-        context.scaleBy(x: -1, y: 1)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return context.makeImage()
     }
 }

@@ -40,7 +40,7 @@ extension LudoStage {
         hasShownBoard = true
         let placements = LudoBoardGeometry.placements(board: board, viewer: viewer)
         for (pawn, placement) in zip(pawns, placements) {
-            pawn.setRest(position: LudoWorld.position(of: placement), scale: Float(placement.scale))
+            pawn.setRest(position: LudoWorld.position(placement.point), scale: Float(placement.scale))
             pawn.jumpToRest()
         }
     }
@@ -54,7 +54,7 @@ extension LudoStage {
         let placements = LudoBoardGeometry.placements(board: new, viewer: viewer)
         let starts = pawns.map { ($0.rest, $0.restScale) }
         for (pawn, placement) in zip(pawns, placements) {
-            pawn.setRest(position: LudoWorld.position(of: placement), scale: Float(placement.scale))
+            pawn.setRest(position: LudoWorld.position(placement.point), scale: Float(placement.scale))
         }
         var tumbleLeft = liveTumbleLeft ?? 0
         if !isMine, liveTumbleLeft == nil { tumbleLeft = tumblePartnerDie(to: transition.die) }

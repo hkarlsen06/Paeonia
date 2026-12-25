@@ -9,7 +9,7 @@ nonisolated struct LudoMeshData: Equatable, Sendable {
     var indices: [UInt32] = []
 }
 
-/// Builds the pawn, the peony bud and the mark disc from a profile. A profile is
+/// Builds the pawn and the mark disc from a profile. A profile is
 /// a list of (radius, height) points from the bottom up that is turned around
 /// the vertical axis. Pure math, so the shapes are testable.
 nonisolated enum LudoMeshGeometry {
@@ -78,16 +78,15 @@ nonisolated enum LudoMeshGeometry {
 
     /// A flat disc facing up, with texture coordinates that put the picture's
     /// center at the disc center. The picture's top edge points away from the
-    /// viewer (negative z) unless `flipsVertically`.
-    static func disc(radius: Float, segments: Int, flipsVertically: Bool) -> LudoMeshData {
+    /// viewer (negative z).
+    static func disc(radius: Float, segments: Int) -> LudoMeshData {
         var data = LudoMeshData()
         appendFan(
             to: &data,
             radius: radius,
             height: 0,
             segments: segments,
-            mapsTexture: true,
-            flipsVertically: flipsVertically
+            mapsTexture: true
         )
         return data
     }
@@ -126,8 +125,6 @@ nonisolated enum LudoMeshGeometry {
             closesTop: true
         )
     }
-
-    static var pawnTopHeight: Float { LudoSceneStyle.pawnHeight }
 
     /// One flat half of the middle, facing up, on the side of +z. Turn it half a circle for the other half.
     static func homeHalf() -> LudoMeshData {
@@ -221,15 +218,14 @@ nonisolated enum LudoMeshGeometry {
         radius: Float,
         height: Float,
         segments: Int,
-        mapsTexture: Bool,
-        flipsVertically: Bool = false
+        mapsTexture: Bool
     ) {
         let first = UInt32(data.positions.count)
         func uv(x: Float, depth: Float) -> SIMD2<Float> {
             guard mapsTexture, radius > 0 else { return .zero }
             let across = 0.5 + x / (2 * radius)
             // Toward the viewer is depth > 0, which is the bottom of the picture.
-            let up = 0.5 + (flipsVertically ? 1 : -1) * depth / (2 * radius)
+            let up = 0.5 - depth / (2 * radius)
             return SIMD2(across, up)
         }
         data.positions.append(SIMD3(0, height, 0))

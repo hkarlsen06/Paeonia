@@ -7,8 +7,6 @@ struct LudoSceneParts {
     let root: Entity
     let pawns: [LudoPawnNode]
     let die: LudoDieNode
-    /// The glow over each player's half of the middle, by `player.rawValue - 1`.
-    let homeGlows: [ModelEntity]
     /// The pieces that take the players' colors, so a new pick can paint them again.
     let paint: LudoPaintTargets
 }
@@ -66,7 +64,6 @@ enum LudoSceneBuilder {
             root: root,
             pawns: pawns,
             die: die,
-            homeGlows: paint.homeGlows,
             paint: paint
         )
     }
@@ -98,8 +95,7 @@ enum LudoSceneBuilder {
                 pawn: LudoMeshGeometry.pawn(),
                 disc: LudoMeshGeometry.disc(
                     radius: style.pawnTopRadius,
-                    segments: style.turnedSegments,
-                    flipsVertically: style.flipsMarkVertically
+                    segments: style.turnedSegments
                 ),
                 heart: LudoMeshGeometry.heart()
             )
@@ -211,15 +207,9 @@ enum LudoSceneBuilder {
         let basePalette = palette(viewer: viewer, colors: colors, loadImages: false)
         let makesBumps = bumps == nil
         let pictures = await Task.detached(priority: .userInitiated) {
-            let fullPalette = LudoBoardArt.Palette(
-                base: basePalette.base,
-                track: basePalette.track,
-                corners: basePalette.corners,
-                homeNear: basePalette.homeNear,
-                homeFar: basePalette.homeFar,
-                peony: UIImage(named: LudoSceneStyle.peonyAsset)?.cgImage,
-                grain: UIImage(named: "LudoGlazeDetail")?.cgImage
-            )
+            var fullPalette = basePalette
+            fullPalette.peony = UIImage(named: LudoSceneStyle.peonyAsset)?.cgImage
+            fullPalette.grain = UIImage(named: "LudoGlazeDetail")?.cgImage
             return LudoBoardArt.paint(viewer: viewer, palette: fullPalette, makesBumps: makesBumps)
         }.value
         guard let pictures else { return nil }

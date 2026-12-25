@@ -105,7 +105,7 @@ nonisolated enum LudoBoardGeometry {
         turned(LudoGridPoint(row: middle, column: Double(step)), corner: corner, viewer: viewer)
     }
 
-    /// Where a corner's pawns stand at home, on its half of the center dome. `lane`
+    /// Where a corner's pawns stand at home, on its half of the middle. `lane`
     /// shifts it sideways by a pawn's place: -1, 0 or 1 pawn lanes.
     static func padPoint(corner: Int, lane: Double = 0, viewer: BoardPlayer) -> LudoGridPoint {
         let point = LudoGridPoint(
@@ -192,11 +192,6 @@ nonisolated enum LudoWorld {
 
     static func position(_ point: LudoGridPoint, height: Float = 0) -> SIMD3<Float> {
         SIMD3(Float(point.column - LudoBoardGeometry.middle), height, Float(point.row - LudoBoardGeometry.middle))
-    }
-
-    /// Where a pawn stands. Every square is painted on the flat board top, at height 0.
-    static func position(of placement: LudoPlacement) -> SIMD3<Float> {
-        position(placement.point)
     }
 
     /// The yard the die rests in on screen: my base at the bottom left (near) or my

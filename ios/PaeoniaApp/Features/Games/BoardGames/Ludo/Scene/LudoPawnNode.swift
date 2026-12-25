@@ -56,7 +56,7 @@ final class LudoPawnNode {
         body = ModelEntity(mesh: bodyMesh, materials: [normal])
         cap = ModelEntity(mesh: capMesh, materials: [capMaterial])
         phase = Double(index) * 0.9
-        cap.position = SIMD3(0, LudoMeshGeometry.pawnTopHeight + LudoSceneStyle.markLift, 0)
+        cap.position = SIMD3(0, LudoSceneStyle.pawnHeight + LudoSceneStyle.markLift, 0)
         // Pawns cast soft shadows on the board.
         body.components.set(DynamicLightShadowComponent(castsShadow: true))
         root.addChild(body)

@@ -99,7 +99,6 @@ extension BoardGameViewModel {
 
     /// Saves an action on this phone, shows its effect, and nudges the sync to
     /// send it now.
-    @discardableResult
     func enqueue(_ action: BoardGamePendingAction) async -> Bool {
         guard let userID = currentUserID, await save([action], ownerUserID: userID) else { return false }
         // Only a saved move goes to the partner. One that failed to save is
@@ -257,15 +256,7 @@ extension BoardGameViewModel {
         guard let snapshot, let userID = currentUserID else { return }
         updatePeople()
         updateColors()
-        if let outcome = board.outcome {
-            if let winner = outcome.winner {
-                turnLabel = winner == me ? .youWon : .partnerWon
-            } else {
-                turnLabel = .draw
-            }
-        } else {
-            turnLabel = board.next == me ? .yourTurn : .partnerTurn
-        }
+        turnLabel = BoardGameTurnLabel(outcome: board.outcome, next: board.next, me: me)
         if isShowingMissedEnding {
             stakeState = missedEnding?.stake.map { .fixed($0) } ?? .hidden
         } else if snapshot.moves.isEmpty, snapshot.player(for: userID) == .one {

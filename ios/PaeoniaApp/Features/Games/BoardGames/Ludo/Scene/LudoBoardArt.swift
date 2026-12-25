@@ -31,8 +31,8 @@ nonisolated enum LudoBoardArt {
         let homeNear: CGColor
         let homeFar: CGColor
         /// The peony on the safe squares, and the glaze grain laid over everything.
-        let peony: CGImage?
-        let grain: CGImage?
+        var peony: CGImage?
+        var grain: CGImage?
     }
 
     struct Pictures: @unchecked Sendable {

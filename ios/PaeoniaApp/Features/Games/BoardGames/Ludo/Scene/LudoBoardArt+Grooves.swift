@@ -50,7 +50,6 @@ nonisolated extension LudoBoardArt {
     }
 
     /// The grooves as a picture to multiply the colors by: white on the flat, darker in a groove.
-    /// Uses a direct 256-entry grayscale lookup table instead of allocating a CoreImage filter pass.
     static func pooled(_ grooves: CGImage) -> CGImage? {
         let width = grooves.width
         let height = grooves.height

@@ -194,7 +194,7 @@ final class GuessMySpotHistoryViewModel {
 
     /// `key` names the owner. The drawing's date makes a redrawn mark a new image.
     private static func image(of mark: RemoteBoardGameMark?, key: String) async -> UIImage? {
-        guard let mark, let data = BoardMarkRenderer.data(fromBase64: mark.drawing) else { return nil }
+        guard let mark, let data = Data(base64Encoded: mark.drawing) else { return nil }
         return await BoardMarkRenderer.image(from: data, cacheKey: "\(key):\(mark.updatedAt.timeIntervalSince1970)")
     }
 }

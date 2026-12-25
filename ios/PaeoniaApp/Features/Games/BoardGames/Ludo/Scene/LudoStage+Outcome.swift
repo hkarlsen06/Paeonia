@@ -70,7 +70,7 @@ extension LudoStage {
 
     /// Eases the glow plates under the home pads and applies them to the scene.
     func updateGlows(deltaTime: Double) {
-        guard homeGlows.count == 2 else { return }
+        guard paint.homeGlows.count == 2 else { return }
         let rate = Float(1 - exp(-deltaTime * 3 / LudoSceneStyle.outcomeGlowDuration))
         let breathing = reduceMotion ? 1 : Float(0.78 + 0.22 * sin(clock * 2.4))
         for slot in 0..<2 {
@@ -78,7 +78,7 @@ extension LudoStage {
             let value = max(glowLevels[slot] * breathing, glowPulses[slot])
             guard abs(value - appliedGlows[slot]) > 0.004 else { continue }
             appliedGlows[slot] = value
-            let glow = homeGlows[slot]
+            let glow = paint.homeGlows[slot]
             glow.isEnabled = value > 0.01
             glow.components.set(OpacityComponent(opacity: min(max(value, 0), 1)))
         }

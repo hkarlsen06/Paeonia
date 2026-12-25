@@ -111,8 +111,6 @@ nonisolated extension LudoBoard {
         ))
     }
 
-    /// The missed 6s `next` counts after `choice`. With no pawn out a pass is a
-    /// missed 6, and the third one starts the count over as the turn passes.
     /// A win once both of `mover`'s pawns are home, otherwise a draw at `maxMoves`.
     private static func outcome(after mover: BoardPlayer, progress: [Int], moveCount: Int) -> BoardOutcome? {
         if (0..<pawnsPerPlayer).allSatisfy({ progress[pawnIndex(mover, $0)] == homeProgress }) {
@@ -121,6 +119,8 @@ nonisolated extension LudoBoard {
         return moveCount >= maxMoves ? BoardOutcome(winner: nil, line: []) : nil
     }
 
+    /// The missed 6s `next` counts after `choice`. With no pawn out a pass is a
+    /// missed 6, and the third one starts the count over as the turn passes.
     private func missedSixes(after choice: LudoChoice) -> Int {
         guard choice == .pass, hasNoPawnOut(next) else { return 0 }
         return (missedSixes + 1) % Self.triesInBase

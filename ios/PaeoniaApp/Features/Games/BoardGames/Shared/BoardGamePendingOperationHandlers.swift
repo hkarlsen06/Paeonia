@@ -105,15 +105,12 @@ func hasEarlierBoardGameAction(
     struct Action: Decodable {
         let kind: GameKind
     }
-    let order = { (snapshot: PendingSyncOperationSnapshot) in
-        snapshot.operation.clientSequence
-    }
     for pendingKind in [SyncPendingOperationKind.boardGameMove, .boardGameRematch] {
         let earlier = try await context.pendingOperationStore
             .inFlightOperations(ownerUserID: operation.ownerUserID, kind: pendingKind)
             .contains { other in
                 other.operation.id != operation.operation.id
-                    && order(other) < order(operation)
+                    && other.operation.clientSequence < operation.operation.clientSequence
                     && other.requestData.flatMap({ try? JSONDecoder().decode(Action.self, from: $0) })?.kind == kind
             }
         if earlier {

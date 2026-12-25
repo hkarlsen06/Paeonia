@@ -159,7 +159,7 @@ nonisolated enum LudoSceneStyle {
 
     // MARK: Pawn
 
-    /// Chunky pawns, 1.4 times the first version, so they read on a phone.
+    /// Chunky pawns, so they read on a phone.
     static let pawnHeight: Float = 1.29
     static let pawnBaseRadius: Float = 0.49
     static let pawnWaistRadius: Float = 0.18
@@ -168,12 +168,10 @@ nonisolated enum LudoSceneStyle {
     static let pawnTopRadius: Float = 0.32
     /// Radial segments of a turned shape. More is rounder and costs more triangles.
     static let turnedSegments = 28
-    /// Extra points between the profile points of a pawn and the dome.
+    /// Extra points between the profile points of a pawn.
     static let profileSamples = 3
     /// The mark disc floats this far above the flat top, to avoid flicker.
     static let markLift: Float = 0.004
-    /// Flip this if the initial or the mark shows upside down on the pawn top.
-    static let flipsMarkVertically = false
     /// Width of the mark picture in pixels.
     static let markTextureSide = 256
     /// How dark the disc behind the mark is compared with the pawn, 0 to 1.
@@ -281,12 +279,10 @@ nonisolated enum LudoSceneStyle {
     static let rimLightHex: UInt32 = 0xFFA08A
     static let rimLightIntensity: Float = 1_500
     static let rimLightPosition = SIMD3<Float>(12, 2.5, -6)
-    /// The studio picture that lights the scene (see `LudoBackdrop`). At 0 its brightness
-    /// matches the old painted sky. Each step up doubles it. It is turned up a little, so
-    /// the shadows stay soft and never go black.
+    /// The studio picture that lights the scene (see `LudoBackdrop`). Each step up
+    /// doubles its brightness. It is turned up a little, so the shadows stay soft and
+    /// never go black.
     static let environmentExposure: Float = 0.3
-    /// Turn this on if pink lands on the right side of the pieces and lavender on the left.
-    static let mirrorsSky = false
 
     // MARK: Camera
 

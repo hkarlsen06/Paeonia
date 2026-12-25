@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Connect Four board. It takes the width it is given (up to `maxWidth`) and
+/// The Connect Four board. It takes the width it is given (up to a maximum) and
 /// is as tall as it is wide: the board face plus a lane above it for the
 /// hovering disc. It takes no size from the screen.
 ///
@@ -32,11 +32,6 @@ struct ConnectFourBoardView: View {
     var partnerName: String?
     /// The column of the partner's latest move, whose top disc gets a ring. Empty in a replay.
     var partnerLastTurn: Set<Int> = []
-    /// The board taps once as the result highlight reaches its peak (a firm tap
-    /// for a win, a soft one for a draw). Set it false if the screen plays that tap.
-    var playsOutcomeHaptics = true
-    /// The widest the board grows, in points. The caller may cap it further.
-    var maxWidth = ConnectFourBoardGeometry.defaultMaxWidth
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The newest move number the board has started to show. Nil until the view appears.
@@ -74,7 +69,7 @@ struct ConnectFourBoardView: View {
             .accessibilityLabel(Text(.connectFourBoardLabel))
         }
         .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: maxWidth)
+        .frame(maxWidth: ConnectFourBoardGeometry.defaultMaxWidth)
         .onAppear { presentedNumber = lastMove?.number ?? 0 }
         .onChange(of: lastMove?.number) { present() }
         .onChange(of: board) { old, new in
@@ -226,25 +221,21 @@ struct ConnectFourBoardView: View {
     }
 
     private func updateOutcome() {
-        guard showsOutcome, let outcome = board.outcome else {
+        guard showsOutcome, board.outcome != nil else {
             stage = .idle
             return
         }
         guard !reduceMotion else {
             stage = .settled
-            if playsOutcomeHaptics { playHaptic(for: outcome) }
             return
         }
         let discsLand = falling.map(\.end).max() ?? .distantPast
         stage = .playing(max(Date(), discsLand))
     }
 
-    /// The tap at the peak, then the move to the settled state.
+    /// Waits out the highlight, then moves to the settled state.
     private func playOutcomeBeats() async {
         guard let start = effectiveStage.startDate, let outcome = board.outcome else { return }
-        await ConnectFourClock.sleep(until: start.addingTimeInterval(ConnectFourOutcomeTiming.bloomDelay))
-        guard !Task.isCancelled else { return }
-        if playsOutcomeHaptics { playHaptic(for: outcome) }
         let settle = ConnectFourOutcomeTiming.settleTime(
             cellCount: outcome.line.count,
             isDraw: outcome.winner == nil,
@@ -254,13 +245,4 @@ struct ConnectFourBoardView: View {
         guard !Task.isCancelled else { return }
         stage = .settled
     }
-
-    private func playHaptic(for outcome: BoardOutcome) {
-        if outcome.winner == nil {
-            PaeoniaHaptics.partnerDrawingReceived()
-        } else {
-            PaeoniaHaptics.answerRevealed()
-        }
-    }
-
 }

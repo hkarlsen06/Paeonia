@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The Ludo board: a real 3D scene made in code with RealityKit. The board is a
-/// rounded slab seen from above at an angle, with raised tiles, a pair of pawns
+/// rounded slab seen from above at an angle, with a pair of pawns
 /// for each player and a die in the base of whoever rolls. My base is always at the
 /// bottom left, nearest me.
 ///

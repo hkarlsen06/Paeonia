@@ -51,7 +51,6 @@ final class LudoStage {
     var viewer = BoardPlayer.one
     var pawns: [LudoPawnNode] = []
     var dieNode: LudoDieNode?
-    var homeGlows: [ModelEntity] = []
     /// The board pieces that take the players' colors.
     var paint = LudoPaintTargets()
     /// Goes up with each new look, so a slow mark texture of an earlier one never lands over a later one.
@@ -142,7 +141,6 @@ final class LudoStage {
         sceneRoot.addChild(parts.root)
         pawns = parts.pawns
         dieNode = parts.die
-        homeGlows = parts.homeGlows
         paint = parts.paint
         landingMarks = Self.makeLandingMarks(in: parts.root)
         targets[parts.die.root.id] = .die

@@ -20,7 +20,7 @@ struct BoardMarkImages {
                 rendered.images[owner] = kept
                 continue
             }
-            guard let data = BoardMarkRenderer.data(fromBase64: mark.drawing),
+            guard let data = Data(base64Encoded: mark.drawing),
                   let image = await BoardMarkRenderer.image(from: data, cacheKey: key)
             else { continue }
             rendered.images[owner] = (key, image)

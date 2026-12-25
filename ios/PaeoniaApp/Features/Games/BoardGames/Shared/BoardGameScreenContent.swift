@@ -17,6 +17,14 @@ nonisolated enum BoardGameTurnLabel: Equatable, Hashable, Sendable {
     case youWon
     case partnerWon
     case draw
+
+    init(outcome: BoardOutcome?, next: BoardPlayer, me: BoardPlayer) {
+        if let outcome {
+            self = outcome.winner.map { $0 == me ? .youWon : .partnerWon } ?? .draw
+        } else {
+            self = next == me ? .yourTurn : .partnerTurn
+        }
+    }
 }
 
 nonisolated enum BoardGameStakeState: Hashable, Sendable {

@@ -28,12 +28,6 @@ nonisolated enum BoardMarkRenderer {
         return cache
     }()
 
-    /// The drawing data inside the base64 text the server sends. Nil when the
-    /// text is not base64.
-    static func data(fromBase64 text: String) -> Data? {
-        Data(base64Encoded: text)
-    }
-
     /// True when the server accepts a mark of this size.
     static func fits(_ data: Data) -> Bool {
         data.count <= maximumByteCount

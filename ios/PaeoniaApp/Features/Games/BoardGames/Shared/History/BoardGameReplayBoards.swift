@@ -5,8 +5,7 @@ enum BoardGameReplayBoards {
     static func connectFour(_ replay: BoardGameReplayBoard<ConnectFourBoard>) -> some View {
         ConnectFourBoardView(
             board: replay.board, lastMove: replay.lastMove, styles: replay.styles, me: replay.me,
-            canPlay: false, showsOutcome: replay.showsOutcome, bloomSeed: replay.bloomSeed, onPlay: { _ in },
-            playsOutcomeHaptics: false
+            canPlay: false, showsOutcome: replay.showsOutcome, bloomSeed: replay.bloomSeed, onPlay: { _ in }
         )
     }
 

@@ -166,14 +166,7 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
     }
 
     private var turn: BoardGameTurnLabel {
-        guard let outcome = model.board.outcome else {
-            return model.board.next == model.me ? .yourTurn : .partnerTurn
-        }
-        switch outcome.winner {
-        case nil: return .draw
-        case .some(model.me): return .youWon
-        default: return .partnerWon
-        }
+        BoardGameTurnLabel(outcome: model.board.outcome, next: model.board.next, me: model.me)
     }
 
     // MARK: Controls

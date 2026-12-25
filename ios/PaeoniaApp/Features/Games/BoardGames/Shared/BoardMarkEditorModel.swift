@@ -166,7 +166,7 @@ extension BoardMarkEditorModel {
     ) -> BoardMarkEditorModel {
         let gateway = dependencies.boardGamesGateway
         let cache = dependencies.boardGamesCache
-        let existing = savedMark.flatMap { BoardMarkRenderer.data(fromBase64: $0.drawing) }
+        let existing = savedMark.flatMap { Data(base64Encoded: $0.drawing) }
         return BoardMarkEditorModel(initialMarkData: existing, initial: initial, color: color) { data in
             _ = try await gateway.setMark(data)
             if let userID {
