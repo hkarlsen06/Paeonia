@@ -144,7 +144,8 @@ final class CallFollowUpModel {
         noticeClear?.cancel()
         noticeClear = nil
         recorder.finishForDisappear()
-        if recorder.phase != .recorded || keepTakeAsDraft() {
+        // `sendVoice` still holds a take it is sending, and keeps it as a draft only if that fails.
+        if !isSending, recorder.phase != .recorded || keepTakeAsDraft() {
             recorder.reset()
         }
         video?.suspend()
@@ -242,12 +243,20 @@ final class CallFollowUpModel {
         else { return }
         isSending = true
         Task {
-            defer { isSending = false }
+            defer { if self.callID == callID { isSending = false } }
             do {
                 let data = try takeAudio ?? Data(contentsOf: url)
                 try await CallFollowUp.sendVoice(data: data, durationMs: durationMs, replyingTo: callID, from: account)
             } catch {
-                show(.voiceNotSaved, clears: false)
+                if self.callID == callID {
+                    show(.voiceNotSaved, clears: false)
+                } else if recorder.recordedURL == url, keepTakeAsDraft() {
+                    recorder.reset()
+                }
+                return
+            }
+            guard self.callID == callID else {
+                if recorder.recordedURL == url { recorder.reset() }
                 return
             }
             PaeoniaHaptics.selection()
