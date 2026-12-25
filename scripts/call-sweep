@@ -34,6 +34,7 @@ done
 source "$root/scripts/lib/paeonia-xcode.sh"
 # shellcheck source=lib/xcode-agent-throttle.sh
 source "$root/scripts/lib/xcode-agent-throttle.sh"
+trap 'rm -f "$XA_STATUS_FILE"' EXIT
 destination='generic/platform=iOS Simulator'
 if [[ $build == 1 ]]; then
   "$root/scripts/xcode-build-agent.sh" >&2
@@ -52,4 +53,4 @@ udid=$(grep -oE '"--udid","[0-9A-Fa-f-]{36}"' "${launcher%/agent-device}/agent-d
 [[ -n $udid ]] || udid=$(grep -oE -- '--udid[ =]+[0-9A-Fa-f-]{36}' <<<"$AD" | grep -oE '[0-9A-Fa-f-]{36}$' || true)
 [[ -n $udid ]] || { echo "Can't tell which simulator AD drives." >&2; exit 64; }
 xcrun simctl install "$udid" "$app"
-exec python3 "$root/scripts/lib/call-sweep.py" --udid "$udid" ${args[@]+"${args[@]}"}
+python3 "$root/scripts/lib/call-sweep.py" --udid "$udid" ${args[@]+"${args[@]}"}
