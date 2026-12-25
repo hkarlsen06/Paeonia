@@ -259,7 +259,7 @@ let skyRight = linearColor(0xA992E6)
 let skyZenith = linearColor(0xF6DCEA)
 let ground = linearColor(0x2A0B1E)
 
-/// The painted sky the app used before: `down` is 0 at the zenith and 1 at the horizon.
+/// The sky the photo is tinted and scaled to. `down` is 0 at the zenith and 1 at the horizon.
 func paintedSky(across: Float, down: Float) -> SIMD3<Float> {
     guard down < 1 else { return ground }
     let horizon = mix(skyLeft, skyRight, smooth((across - 0.35) / 0.3))
