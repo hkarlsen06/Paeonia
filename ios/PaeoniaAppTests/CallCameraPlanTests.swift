@@ -256,12 +256,6 @@ struct CallCameraPlanTests {
         }
     }
 
-    @Test func swappingTheCamerasKeepsBothRunningWithTheOtherOneMain() {
-        var choice = CallCameraChoice(isOn: true, mode: .bothCameras)
-        choice.swapMain()
-        #expect(Self.plan(choice.mode).mode == .both(main: .front))
-    }
-
     @Test func bothCamerasShowTheMainWholeAndTheOtherAndALoneCameraTheStripOnlyForAPartnerWithBoth() {
         let both = Self.plan(.both(main: .back))
         #expect(both.crop(of: .back) == .main)

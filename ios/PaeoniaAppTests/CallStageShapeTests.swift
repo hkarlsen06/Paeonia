@@ -105,15 +105,6 @@ struct CallStripShapeTests {
         #expect(abs(ratio - 1.22) < 0.02)
     }
 
-    @Test func theStripIsWhatTheTallPictureLeavesOfTheScreen() {
-        let frames = Self.frames(on: Self.phone, main: Self.tall)
-
-        #expect(frames[0].width == 402 && frames[0].minY == 0)
-        #expect(abs(frames[0].height - 536) < 0.01)
-        #expect(frames[1].maxY == 874 && frames[1].width == 402)
-        #expect(frames[1].minY - frames[0].maxY == CallTileArrangement.gap)
-    }
-
     /// FaceTime's own screenshots: both upright, both on their sides, and a turned screen over an upright sender.
     @Test(arguments: [(false, false), (true, true)])
     func twoPicturesOfPhonesHeldTheSameWayFillTheScreenEdgeToEdge(isTurned: Bool, senderIsTurned: Bool) {

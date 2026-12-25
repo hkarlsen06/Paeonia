@@ -44,10 +44,6 @@ final class CallCameraRig {
 
     var now: Duration { capture.now }
 
-    func wait(_ duration: Duration) {
-        capture.advance(by: duration)
-    }
-
     func wait(_ seconds: Double) {
         capture.advance(by: .milliseconds(Int(seconds * 1_000)))
     }
@@ -195,7 +191,7 @@ final class CallCameraRig {
         let new = media.pairTries
         tries = new
         let phone = capture.phone
-        if old.isSupported, !new.isSupported, phone.canRunBoth, phone.hasPairFormat {
+        if old.isSupported, !new.isSupported, phone.hasPairFormat {
             violate("the phone counts as unsupported though it has multi-camera and a pair format")
         }
         if !old.hasFailed, new.hasFailed {

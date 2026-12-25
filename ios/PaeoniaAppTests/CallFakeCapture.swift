@@ -5,11 +5,10 @@ import Foundation
 /// A phone's capture session in virtual time, with the timings two iPhones logged on 2026-12-01
 /// (CallStats): one serial queue carries out every start and stop, a start takes 0.3 to 3.2 s, and a
 /// camera's first frame comes 0.01 to 2.3 s after its start. The 4.6 s first frames in that log came
-/// while iOS had stopped the cameras, which `interrupt` plays.
+/// while iOS had stopped the cameras, which `beginInterruption` plays.
 @MainActor
 final class CallFakeCapture: CallCaptureHardware {
     struct Phone {
-        var canRunBoth = true
         var hasPairFormat = true
         /// Lenses that start in a pair and never send a frame, and alone work.
         var silentInPair: Set<CallCameraLens> = []
@@ -33,7 +32,6 @@ final class CallFakeCapture: CallCaptureHardware {
         let lane: CallCameraLane
         let start: Int
         let capture: CallLensCapture
-        let askedAt: Duration
         var endedAt: Duration?
         var failed = false
         /// When the camera first sent frames the app could take.
@@ -59,7 +57,7 @@ final class CallFakeCapture: CallCaptureHardware {
     }
 
     let phone: Phone
-    var canRunBoth: Bool { phone.canRunBoth }
+    let canRunBoth = true
     let frontTakesAnyShape = false
     var onInterruption: ((Bool) -> Void)?
     /// Runs after every event, so a test can check what holds at each moment.
@@ -126,12 +124,6 @@ final class CallFakeCapture: CallCaptureHardware {
 
     // MARK: Interruptions
 
-    /// iOS stops every camera for `duration`, as when the app leaves the screen without Picture in Picture.
-    func interrupt(for duration: Duration) {
-        beginInterruption()
-        schedule(at: now + duration) { [weak self] in self?.endInterruption() }
-    }
-
     func beginInterruption() {
         guard !isInterrupted else { return }
         isInterrupted = true
@@ -167,11 +159,11 @@ final class CallFakeCapture: CallCaptureHardware {
         firstFrame: @escaping @MainActor @Sendable (Int) -> Void,
         ended: @escaping @MainActor @Sendable (_ start: Int, _ failed: Bool) -> Void
     ) -> (start: Int, device: AVCaptureDevice?)? {
-        guard capture.setup == .alone || (phone.canRunBoth && phone.hasPairFormat) else { return nil }
+        guard capture.setup == .alone || phone.hasPairFormat else { return nil }
         let start = lanes[lane].run.started()
         lanes[lane].firstFrame = firstFrame
         lanes[lane].deliveredGeneration = nil
-        runs.append(Run(lane: lane, start: start, capture: capture, askedAt: now))
+        runs.append(Run(lane: lane, start: start, capture: capture))
         var fails = Double.random(in: 0..<1, using: &random) < phone.startFailures
         if capture.setup == .pair, capture.lens == .back {
             backPairStarts += 1
