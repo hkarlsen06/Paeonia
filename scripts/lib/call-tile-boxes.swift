@@ -375,10 +375,10 @@ for file in files {
         }
     default: break
     }
-    if let displayRadius, let screenPoints = screenPoints ?? Optional(402.0) {
+    if let displayRadius {
         // Every tile's four corners are concentric with the display: the display's radius on the screen's
         // corner, that less the inset a corner stands in from it, never under the gap's small radius.
-        let scale = Double(bitmap.width) / screenPoints
+        let scale = Double(bitmap.width) / (screenPoints ?? (viewer == "turned" ? 874 : 402))
         for (index, tile) in largest.enumerated() {
             let corners = [
                 ("top left", (tile.0.x, tile.0.y), (1, 1), (tile.0.x, tile.0.y)),
