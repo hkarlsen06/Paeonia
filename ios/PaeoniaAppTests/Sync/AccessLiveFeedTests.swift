@@ -239,7 +239,6 @@ extension RemoteAccessSnapshot {
     static func paired(
         ownerUserID: UUID,
         coupleID: UUID,
-        partnerDisplayName: String = "Alex",
         partnerNickname: String? = nil,
         startedOn: String = "2024-06-24",
         status: RemoteRelationshipStatus = .active,
@@ -274,7 +273,7 @@ extension RemoteAccessSnapshot {
                 memberStatus: memberStatus,
                 acceptedInvite: false,
                 partnerUserID: partnerUserID,
-                partnerAccountName: partnerDisplayName,
+                partnerAccountName: "Alex",
                 partnerNickname: partnerNickname,
                 partnerProfilePhotoAssetID: nil,
                 startedOn: startedOn,

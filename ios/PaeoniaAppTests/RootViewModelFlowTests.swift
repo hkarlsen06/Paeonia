@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// Root routing during sign-in, profile setup, slow launches, tab resets,
-/// profile saves, and account deletion.
+/// Root routing during sign-in, the first day, slow launches, profile saves,
+/// route refreshes and account deletion.
 @MainActor
 struct RootViewModelFlowTests {
     private let userID = UUID()

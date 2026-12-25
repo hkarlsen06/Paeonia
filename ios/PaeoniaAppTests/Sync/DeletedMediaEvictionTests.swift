@@ -122,27 +122,12 @@ struct DeletedMediaEvictionTests {
             container: localStore.container,
             profilePhotoCache: ProfilePhotoImageService(cache: diskCache, urlProvider: NoProfilePhotoURLs())
         )
-        let couple = UUID()
-        try await repository.save(snapshot(owner: owner, couple: couple, partnerPhoto: oldPhoto))
+        try await repository.save(accessSnapshot(owner: owner, partnerPhoto: oldPhoto))
 
-        try await repository.save(snapshot(owner: owner, couple: couple, partnerPhoto: newPhoto))
+        try await repository.save(accessSnapshot(owner: owner, partnerPhoto: newPhoto))
 
         #expect(await diskCache.profilePhotoData(for: oldPhoto) == nil)
         #expect(await diskCache.profilePhotoData(for: newPhoto) != nil)
-    }
-
-    private func snapshot(owner: UUID, couple: UUID, partnerPhoto: UUID) -> AccessSyncSnapshot {
-        AccessSyncSnapshot(
-            ownerUserID: owner,
-            userEntitlement: nil,
-            coupleEntitlement: nil,
-            relationshipState: RemoteRelationshipState(
-                coupleID: couple, relationshipStatus: .active, memberStatus: .active,
-                acceptedInvite: false, partnerUserID: UUID(), partnerAccountName: "Panci",
-                partnerProfilePhotoAssetID: partnerPhoto, startedOn: "2026-06-24",
-                endedAt: nil, deleteAfter: nil, endedNoticeSeenAt: nil
-            )
-        )
     }
 }
 

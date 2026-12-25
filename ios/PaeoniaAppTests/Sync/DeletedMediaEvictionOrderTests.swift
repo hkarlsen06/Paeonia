@@ -147,20 +147,21 @@ struct DeletedMediaEvictionOrderTests {
 
         #expect(await service.profilePhotoData(for: current) == TestPNG.data)
     }
+}
 
-    private func accessSnapshot(owner: UUID, partnerPhoto: UUID) -> AccessSyncSnapshot {
-        AccessSyncSnapshot(
-            ownerUserID: owner,
-            userEntitlement: nil,
-            coupleEntitlement: nil,
-            relationshipState: RemoteRelationshipState(
-                coupleID: owner, relationshipStatus: .active, memberStatus: .active,
-                acceptedInvite: false, partnerUserID: owner, partnerAccountName: "Panci",
-                partnerProfilePhotoAssetID: partnerPhoto, startedOn: "2026-06-24",
-                endedAt: nil, deleteAfter: nil, endedNoticeSeenAt: nil
-            )
+/// An active couple whose partner has the photo `partnerPhoto`.
+func accessSnapshot(owner: UUID, partnerPhoto: UUID) -> AccessSyncSnapshot {
+    AccessSyncSnapshot(
+        ownerUserID: owner,
+        userEntitlement: nil,
+        coupleEntitlement: nil,
+        relationshipState: RemoteRelationshipState(
+            coupleID: owner, relationshipStatus: .active, memberStatus: .active,
+            acceptedInvite: false, partnerUserID: owner, partnerAccountName: "Panci",
+            partnerProfilePhotoAssetID: partnerPhoto, startedOn: "2026-06-24",
+            endedAt: nil, deleteAfter: nil, endedNoticeSeenAt: nil
         )
-    }
+    )
 }
 
 /// Stops inside `evict`, where the app ending would leave the eviction undone.
@@ -184,7 +185,7 @@ private actor StallingEvictor: MediaCacheEvicting {
     }
 }
 
-private enum TestPNG {
+enum TestPNG {
     /// A valid 1x1 PNG.
     static let data = Data(
         base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA"

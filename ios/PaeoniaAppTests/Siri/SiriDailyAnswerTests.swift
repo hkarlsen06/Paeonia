@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import SwiftData
 @testable import PaeoniaApp
 
 @MainActor
@@ -107,5 +106,4 @@ struct SiriDailyAnswerTests {
         #expect(try await store.inFlightOperations(ownerUserID: couple.ownerUserID, kind: .submitDailyAnswer).isEmpty)
         #expect(!model.hasDraftContent(for: question.id))
     }
-
 }

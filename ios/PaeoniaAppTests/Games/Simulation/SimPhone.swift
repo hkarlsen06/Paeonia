@@ -54,7 +54,6 @@ final class SimPhone {
 
     /// Notices the screens showed, in order.
     private(set) var notices: [GamesNotice] = []
-    /// Rounds whose canvas was restored after a relaunch, for the draft check.
     var launchCount = 0
 
     init(
@@ -217,12 +216,8 @@ final class SimPhone {
             viewModel.isStopped = true
         }
         if let socket {
-            if closesSocket {
-                socket.stop()
-            } else {
-                socket.dropSilently()
-                socket.stop()
-            }
+            if !closesSocket { socket.dropSilently() }
+            socket.stop()
         }
         canvas = nil
         socket = nil

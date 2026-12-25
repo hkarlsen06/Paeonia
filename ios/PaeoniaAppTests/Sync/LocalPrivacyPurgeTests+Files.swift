@@ -160,7 +160,7 @@ extension LocalPrivacyPurgeTests {
             CachedURLResponse(response: response, data: Data(#"{"note":"\#(marker)"}"#.utf8)),
             for: URLRequest(url: url)
         )
-        try #require(await Self.waitUntil { Self.cachesDirectoryContains(marker) })
+        try #require(await waitUntil { Self.cachesDirectoryContains(marker) })
         let fixture = try LivePurgeFixture(
             widgetCanvas: WidgetCanvasTestEnvironment().makeService(),
             memoryMediaURL: FileManager.default.temporaryDirectory
@@ -169,7 +169,7 @@ extension LocalPrivacyPurgeTests {
 
         #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
 
-        #expect(await Self.waitUntil { !Self.cachesDirectoryContains(marker) })
+        #expect(await waitUntil { !Self.cachesDirectoryContains(marker) })
     }
 
     private static func cachesDirectoryContains(_ marker: String) -> Bool {
@@ -182,15 +182,6 @@ extension LocalPrivacyPurgeTests {
             }
         }
         return false
-    }
-
-    /// The system web cache writes to disk on its own queue.
-    private static func waitUntil(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<50 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return condition()
     }
 
     @Test func signOutPurgeForgetsTheSavedConvexToken() async throws {

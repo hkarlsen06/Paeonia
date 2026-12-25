@@ -64,7 +64,6 @@ actor AsyncCompletionProbe {
 
 enum RecordingSyncStreamFailure: Sendable {
     case pull
-    case push
 }
 
 enum RecordingSyncStreamError: Error {
@@ -260,10 +259,6 @@ actor RecordingSyncStream {
 
     func push(context: SyncContext) throws {
         recordedEvents.append("\(streamKey.rawValue).push.\(context.reason.rawValue)")
-
-        if failure == .push {
-            throw RecordingSyncStreamError.requestedFailure
-        }
     }
 }
 

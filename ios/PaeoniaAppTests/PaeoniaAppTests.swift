@@ -468,14 +468,11 @@ struct RootLiveAccessTests {
 
         func makeViewModel(
             route: AccessRoute,
-            invite: PairingInvite? = nil,
-            authService: AuthServiceSpy? = nil
+            invite: PairingInvite? = nil
         ) -> RootViewModel {
             RootViewModel(
                 syncService: syncService,
-                authService: authService ?? AuthServiceSpy(
-                    session: .test(id: userID.uuidString, profileStatus: .complete)
-                ),
+                authService: AuthServiceSpy(session: .test(id: userID.uuidString, profileStatus: .complete)),
                 accessRouteService: StaticAccessRouteService(route: route),
                 accessSnapshotStore: store,
                 inviteStore: TestPairingInviteStore(invite: invite, userID: userID.uuidString),
@@ -672,7 +669,6 @@ extension TestPaeoniaSyncService: PaeoniaSyncing {}
 actor StaticAccessRouteService: AccessRouteServicing {
     private let resolution: AccessRouteResolution
     private(set) var resolveCallCount = 0
-    private(set) var receivedHasPendingInvite: [Bool] = []
 
     init(route: AccessRoute) {
         self.resolution = .test(route: route)
@@ -680,7 +676,6 @@ actor StaticAccessRouteService: AccessRouteServicing {
 
     func resolveAccess(hasPendingInvite: Bool) async throws -> AccessRouteResolution {
         resolveCallCount += 1
-        receivedHasPendingInvite.append(hasPendingInvite)
         return resolution
     }
 
@@ -770,7 +765,6 @@ private actor RelationshipEndedAccessRouteService: AccessRouteServicing {
     private let failsMark: Bool
     private var noticeSeen = false
     private(set) var markedCoupleIDs: [UUID] = []
-    private(set) var resolveCallCount = 0
 
     init(coupleID: UUID = UUID(), failsMark: Bool = false) {
         self.coupleID = coupleID
@@ -778,7 +772,6 @@ private actor RelationshipEndedAccessRouteService: AccessRouteServicing {
     }
 
     func resolveAccess(hasPendingInvite _: Bool) async throws -> AccessRouteResolution {
-        resolveCallCount += 1
         return resolution(route: noticeSeen ? .unpaired : .relationshipEndedNotice)
     }
 
@@ -886,8 +879,6 @@ extension AccessSyncSnapshot {
 private extension AccessRouteResolution {
     static func test(
         route: AccessRoute,
-        partnerDisplayName: String? = nil,
-        partnerProfilePhotoAssetID: UUID? = nil,
         coupleID: UUID? = nil
     ) -> AccessRouteResolution {
         AccessRouteResolution(
@@ -897,8 +888,6 @@ private extension AccessRouteResolution {
                 coupleEntitlement: nil,
                 relationshipState: relationshipState(
                     route: route,
-                    partnerDisplayName: partnerDisplayName,
-                    partnerProfilePhotoAssetID: partnerProfilePhotoAssetID,
                     coupleID: coupleID
                 ),
                 hasPendingInvite: route == .invitePending
@@ -908,24 +897,13 @@ private extension AccessRouteResolution {
 
     private static func relationshipState(
         route: AccessRoute,
-        partnerDisplayName: String?,
-        partnerProfilePhotoAssetID: UUID?,
         coupleID: UUID?
     ) -> RemoteRelationshipState? {
-        if let partnerDisplayName {
-            return .test(
-                coupleID: coupleID ?? UUID(),
-                partnerDisplayName: partnerDisplayName,
-                partnerProfilePhotoAssetID: partnerProfilePhotoAssetID
-            )
-        }
-
         switch route {
         case .paired, .pairedPaywalled, .relationshipEndedNotice:
             return .test(
                 coupleID: coupleID ?? UUID(),
-                partnerDisplayName: "Partner",
-                partnerProfilePhotoAssetID: partnerProfilePhotoAssetID
+                partnerDisplayName: "Partner"
             )
         case .limitedAuthenticated, .unpaired, .invitePending, .accountClosed:
             return nil
@@ -967,8 +945,7 @@ private extension RemoteCoupleEntitlement {
 private extension RemoteRelationshipState {
     static func test(
         coupleID: UUID = UUID(),
-        partnerDisplayName: String,
-        partnerProfilePhotoAssetID: UUID? = nil
+        partnerDisplayName: String
     ) -> RemoteRelationshipState {
         RemoteRelationshipState(
             coupleID: coupleID,
@@ -977,7 +954,7 @@ private extension RemoteRelationshipState {
             acceptedInvite: false,
             partnerUserID: UUID(),
             partnerAccountName: partnerDisplayName,
-            partnerProfilePhotoAssetID: partnerProfilePhotoAssetID,
+            partnerProfilePhotoAssetID: nil,
             startedOn: "2026-06-24",
             endedAt: nil,
             deleteAfter: nil,

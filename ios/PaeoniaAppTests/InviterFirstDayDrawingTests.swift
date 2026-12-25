@@ -216,7 +216,6 @@ struct InviterFirstDayModelTests {
     private func makeModel(
         gateway: FirstDayGatewaySpy,
         canvas: FirstDayCanvasFake = FirstDayCanvasFake(),
-        push: FirstDayPushFake = FirstDayPushFake(),
         defaults: UserDefaults,
         identityStore: WidgetSyncIdentityStore? = nil
     ) -> InviterFirstDayModel {
@@ -231,7 +230,7 @@ struct InviterFirstDayModelTests {
                 localStore: canvas
             ),
             canvas: canvas,
-            pushAuthorization: push,
+            pushAuthorization: FirstDayPushFake(),
             identityStore: identityStore ?? WidgetSyncIdentityStore(defaults: defaults),
             questionPreferences: FirstDayPreferencesFake()
         )

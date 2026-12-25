@@ -1,5 +1,4 @@
 import Foundation
-import StoreKit
 @testable import PaeoniaApp
 
 // Test doubles for SettingsViewModelTests.
@@ -10,8 +9,8 @@ enum SettingsFakePreferencesError: Error {
 
 // An actor supplies the async-ness, so the sync bodies need no `async`/`await`.
 actor SettingsFakeNotificationPreferences {
-    private var preferences: NotificationPreferences
-    private var failOnSet: Bool
+    private var preferences = NotificationPreferences()
+    private var failOnSet = false
     private let holdSets: Bool
     private var heldSets = [CheckedContinuation<Void, Never>]()
     private var holdsLoads = false
@@ -23,13 +22,7 @@ actor SettingsFakeNotificationPreferences {
     /// Every question time that reached the "server", in arrival order.
     private(set) var sentQuestionTimes = [QuestionTimeReminder]()
 
-    init(
-        preferences: NotificationPreferences = NotificationPreferences(),
-        failOnSet: Bool = false,
-        holdSets: Bool = false
-    ) {
-        self.preferences = preferences
-        self.failOnSet = failOnSet
+    init(holdSets: Bool = false) {
         self.holdSets = holdSets
     }
 
@@ -105,10 +98,6 @@ actor SettingsFakeNotificationPreferences {
             throw SettingsFakePreferencesError.failed
         }
         sentValues.append(value)
-        store(value, for: kind)
-    }
-
-    private func store(_ value: Bool, for kind: NotificationPreferenceKind) {
         preferences[kind] = value
     }
 }
@@ -116,12 +105,7 @@ actor SettingsFakeNotificationPreferences {
 extension SettingsFakeNotificationPreferences: NotificationPreferencesProviding {}
 
 struct SettingsFakePushAuthorization: PushAuthorizationProviding {
-    var denied = false
-
     func requestAuthorizationIfNeeded() -> Bool { true }
 
-    func isDenied() -> Bool {
-        denied
-    }
+    func isDenied() -> Bool { false }
 }
-

@@ -173,12 +173,9 @@ extension FirstDayRelationshipDatesSpy: RelationshipStartedOnDataServicing {}
 
 // swiftlint:disable async_without_await
 nonisolated struct FirstDayPushFake: PushAuthorizationProviding {
-    var isUndecided = false
-    var denied = false
-
-    func isNotDetermined() async -> Bool { isUndecided }
+    func isNotDetermined() async -> Bool { false }
     func requestAuthorizationIfNeeded() async -> Bool { true }
-    func isDenied() async -> Bool { denied }
+    func isDenied() async -> Bool { false }
 }
 
 nonisolated struct FirstDayPreferencesFake: NotificationPreferencesProviding {

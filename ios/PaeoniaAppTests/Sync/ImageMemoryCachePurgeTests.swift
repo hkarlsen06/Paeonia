@@ -11,7 +11,7 @@ struct ImageMemoryCachePurgeTests {
         let generation = PaeoniaImageMemoryCache.generation
         PaeoniaImageMemoryCache.removeAll()
 
-        let decoded = await ThreadChatAttachmentLayout.decodeAndCache(Self.png, key: key, generation: generation)
+        let decoded = await ThreadChatAttachmentLayout.decodeAndCache(TestPNG.data, key: key, generation: generation)
 
         try #require(decoded != nil)
         #expect(PaeoniaImageMemoryCache.image(forKey: key) == nil)
@@ -21,18 +21,12 @@ struct ImageMemoryCachePurgeTests {
         let mediaAssetID = UUID()
         let generation = MemoryImageDecoding.generation
         MemoryImageDecoding.removeAll()
-        let decoded = try #require(await MemoryImageDecoding.downsample(Self.png, maxPixelSize: 64))
+        let decoded = try #require(await MemoryImageDecoding.downsample(TestPNG.data, maxPixelSize: 64))
 
         MemoryImageDecoding.store(decoded, for: mediaAssetID, maxPixelSize: 64, generation: generation)
 
         #expect(MemoryImageDecoding.cachedImage(for: mediaAssetID, maxPixelSize: 64) == nil)
     }
-
-    /// A valid 1x1 PNG.
-    private static let png = Data(
-        base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA"
-            + "60e6kgAAAABJRU5ErkJggg=="
-    ) ?? Data()
 }
 
 /// A picture from the partner or the server never decodes at the pixel size its file names.

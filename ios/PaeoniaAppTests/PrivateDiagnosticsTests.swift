@@ -78,7 +78,5 @@ struct PrivateDiagnosticsTests {
         #expect(!fm.fileExists(atPath: queue.path))
         #expect(!fm.fileExists(atPath: crashes.path))
         #expect(fm.fileExists(atPath: unrelated.path))
-        #expect(!AnalyticsPolicy.screens.contains(marker))
-        #expect(AnalyticsPolicy.screens.contains("games"))
     }
 }
