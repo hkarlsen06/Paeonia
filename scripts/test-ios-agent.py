@@ -780,7 +780,7 @@ class SimulatorLeaseTests(unittest.TestCase):
 
     def shutdowns(self, lease_root, devices):
         with mock.patch.object(agent.subprocess, "run", return_value=mock.Mock(stdout=json.dumps(devices))) as run:
-            agent.enforce_simulators(lease_root)
+            agent.enforce_simulators(lease_root, lease_root.parent / "locks")
             return [call.args[0][-1] for call in run.call_args_list if "shutdown" in call.args[0]]
 
     def test_the_ipad_is_leased_through_its_own_lock(self):
@@ -838,6 +838,37 @@ class SimulatorLeaseTests(unittest.TestCase):
                 self.assertEqual(self.shutdowns(lease_root, {"devices": {}}), [])
                 self.assertEqual(self.shutdowns(lease_root, devices), [])
             with mock.patch.object(agent, "memory_critical", return_value=True):
+                self.assertEqual(self.shutdowns(lease_root, devices), [udid])
+
+    def test_shared_iphone_shuts_down_once_no_live_lock_has_held_it_for_its_warm_period(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            lease_root = root / "leases"
+            owner = root / "locks/simulator/owner"
+            owner.parent.mkdir(parents=True)
+            name, udid, unused = agent.SIMULATORS[0]
+            devices = {"devices": {"runtime": [{"name": name, "udid": udid, "state": "Booted"}]}}
+            idle = lease_root / f"{udid}.idle"
+
+            def age(seconds):
+                os.utime(idle, (time.time() - seconds,) * 2)
+
+            with mock.patch.object(agent, "memory_critical", return_value=True):
+                # A live command or session holds it, without a lease.
+                for held in (f"checkout|{os.getpid()}|0", f"checkout||{int(time.time())}"):
+                    owner.write_text(held)
+                    self.assertEqual(self.shutdowns(lease_root, devices), [])
+                    self.assertFalse(idle.exists())
+                # A forgotten session goes stale, which starts the warm period.
+                owner.write_text(f"checkout||{int(time.time()) - 601}")
+                self.assertEqual(self.shutdowns(lease_root, devices), [])
+                age(agent.FIRST_WARM - 30)
+                self.assertEqual(self.shutdowns(lease_root, devices), [])
+                # An agent that takes and releases it between two checks starts a new one.
+                age(agent.FIRST_WARM)
+                agent.grant_simulator(name, lease_root, root / "locks")
+                self.assertEqual(self.shutdowns(lease_root, devices), [])
+                age(agent.FIRST_WARM)
                 self.assertEqual(self.shutdowns(lease_root, devices), [udid])
 
     def test_xcode_idling_while_the_mac_swaps_gets_one_notification_an_hour(self):

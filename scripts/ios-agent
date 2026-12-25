@@ -52,6 +52,8 @@ RESERVED = 900
 # Seconds an extra simulator stays booted after its reservation ends. A boot takes about 45 seconds
 # and five cores, but a booted simulator's 200 to 300 processes make this 18 GB Mac swap.
 WARM = 120
+# The same for Shared iPhone, which agents take most, so it stays booted between their tasks.
+FIRST_WARM = 15 * 60
 # Xcode left in the background this many seconds while the Mac swaps out at least SWAPPING bytes
 # between two checks gets a notification to quit it, at most once per XCODE_NUDGE_INTERVAL.
 XCODE_IDLE = 20 * 60
@@ -113,13 +115,34 @@ def simulator_guard(directory):
         yield
 
 
+def simulator_lock_root():
+    return Path(os.environ.get("AGENT_SIMULATOR_LOCK_ROOT", "/tmp/agent-locks"))
+
+
+def owner_live(owner, ttl_seconds):
+    worktree, pid, renewed = owner.split("|")
+    return bool(worktree) and (process_alive(int(pid)) if pid else time.time() - int(renewed) < ttl_seconds)
+
+
+def first_simulator_reserved(lock_root):
+    """Whether a live lock holds Shared iPhone. Copies of scripts/lock in older worktrees write no lease for it."""
+    try:
+        return owner_live((lock_root / SIMULATORS[0][2] / "owner").read_text().strip(), 600)
+    except (OSError, ValueError):
+        return False
+
+
 def grant_simulator(target, directory=None, lock_root=None, ttl_seconds=None):
     check_simulator(target)
     unused, udid, slot = shared_simulator(target)
-    if slot == SIMULATORS[0][2]:
-        return
     directory = directory or STATE / "simulators"
-    lock_root = lock_root or Path(os.environ.get("AGENT_SIMULATOR_LOCK_ROOT", "/tmp/agent-locks"))
+    if slot == SIMULATORS[0][2]:
+        # Shared iPhone needs no lease, because enforce_simulators reads its lock. This starts a new warm
+        # period, and waits for a shutdown in progress so the caller then sees the simulator's real state.
+        with simulator_guard(directory):
+            (directory / f"{udid}.idle").unlink(missing_ok=True)
+        return
+    lock_root = lock_root or simulator_lock_root()
     owner_path = lock_root / slot / "owner"
     with simulator_guard(directory):
         try:
@@ -153,10 +176,9 @@ def simulator_reserved(udid, directory):
         owner = owner_path.read_text().strip()
         if owner_path.parent.stat().st_ino != lease["inode"]:
             return False
-        worktree, pid, renewed = owner.split("|")
-        if worktree != lease["owner"].split("|")[0]:
+        if owner.split("|")[0] != lease["owner"].split("|")[0]:
             return False
-        return bool(worktree) and (process_alive(int(pid)) if pid else time.time() - int(renewed) < int(lease["ttl"]))
+        return owner_live(owner, int(lease["ttl"]))
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
@@ -174,29 +196,32 @@ def memory_critical():
         return True
 
 
-def enforce_simulators(directory=None):
-    """Shuts down each extra simulator that nobody has reserved for WARM seconds.
+def enforce_simulators(directory=None, lock_root=None):
+    """Shuts down each shared simulator that nobody has reserved for WARM seconds, or FIRST_WARM for Shared iPhone.
 
-    A booted simulator holds about 5 GB, so it goes at once while memory pressure is critical.
+    A booted simulator holds about 5 GB, so an extra one goes at once while memory pressure is critical.
     """
     directory = directory or STATE / "simulators"
+    lock_root = lock_root or simulator_lock_root()
     with simulator_guard(directory):
         result = subprocess.run(["/usr/bin/xcrun", "simctl", "list", "devices", "booted", "--json"],
                                 capture_output=True, text=True, timeout=15, check=True)
         booted = {device["udid"] for devices in json.loads(result.stdout)["devices"].values()
                   for device in devices if device.get("state") == "Booted"}
-        for name, udid, unused in SIMULATORS[1:]:
+        for name, udid, unused in SIMULATORS:
+            first = udid == SIMULATORS[0][1]
             # The age of this file is how long the simulator has been booted without a reservation.
             idle = directory / f"{udid}.idle"
-            if udid not in booted or simulator_reserved(udid, directory):
+            reserved = first_simulator_reserved(lock_root) if first else simulator_reserved(udid, directory)
+            if udid not in booted or reserved:
                 idle.unlink(missing_ok=True)
                 continue
             if not idle.exists():
                 idle.touch()
             unreserved = time.time() - idle.stat().st_mtime
-            if unreserved >= WARM:
+            if unreserved >= (FIRST_WARM if first else WARM):
                 log(f"shutting down {name}; no reservation for {duration(unreserved)}")
-            elif memory_critical():
+            elif not first and memory_critical():
                 log(f"shutting down {name}; no reservation, and memory pressure is critical")
             else:
                 continue
