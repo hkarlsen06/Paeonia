@@ -38,6 +38,7 @@ struct RootView: View {
     /// The letter someone writes while their invitation is out. Nil in developer flows without one.
     @State var waitingLetter: WaitingLetterModel?
     @State var paywallArrival = PaywallArrivalPlayer()
+    @State var pairedAppDeparture = ScreenDeparture()
     @State var hasFinishedPostLaunchWork = false
     /// The running foreground pass. A second activation while it runs is
     /// skipped instead of starting an overlapping pass.

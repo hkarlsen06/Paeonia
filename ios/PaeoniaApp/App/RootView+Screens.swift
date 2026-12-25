@@ -48,6 +48,9 @@ extension RootView {
         .onChange(of: paywallArrivalInput, initial: true) { _, input in
             paywallArrival.observe(input)
         }
+        .task(id: viewModel.state == .paired) {
+            await pairedAppDeparture.follow(isCurrent: viewModel.state == .paired)
+        }
         // A join link or a restore request takes the invite screen away with what was open over it.
         .onChange(of: framedScreen) { _, screen in
             if screen != .pairing { inviterTask = nil }
@@ -203,7 +206,9 @@ extension RootView {
             welcomeScreen
                 .transition(.opacity)
         case .paired:
-            pairedScaffold
+            RemovedOnceItLeaves(departure: pairedAppDeparture, isCurrent: { viewModel.state == .paired }) {
+                pairedScaffold
+            }
                 .transition(.opacity)
         default:
             // Only seen under the cold-launch overlay.
