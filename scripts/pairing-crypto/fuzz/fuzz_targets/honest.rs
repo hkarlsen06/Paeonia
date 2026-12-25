@@ -66,10 +66,11 @@ fn check(name: &str, side: &impl Side, me: &Party, row: &[u8; 6]) {
     }
     let (result, confirmed) = side.run(me, Some(peer_packet), Some(peer_tag));
     let accepted = theirs.verify_tag(&reply[32..96]);
+    let upstream_accepted = accepted.is_ok();
     match (same, result, accepted) {
         (true, 1, Ok(key)) if confirmed[96..] == key && confirmed[..96] == reply[..96] => {}
         (false, 0, Err(_)) => {}
-        _ => fail(&format!("result {result}, upstream accepted our tag: {}", same)),
+        _ => fail(&format!("rows match: {same}, result {result}, upstream accepted our tag: {upstream_accepted}")),
     }
 }
 
