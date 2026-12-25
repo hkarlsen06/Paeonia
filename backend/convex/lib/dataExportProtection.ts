@@ -111,22 +111,8 @@ const sealed: Record<string, Record<string, string>> = {
   },
 };
 
-const retired: Record<string, string[]> = {
-  profiles: ["talk_status"],
-  visits: ["place"],
-  memories: ["place"],
-  latest_partner_locations: ["latitude", "longitude", "accuracy_m"],
-  member_status: ["battery", "weather"],
-  game_moves: ["word", "word_id"],
-  game_guesses: ["text"],
-  mind_meld_words: ["word"],
-  piccante_retired_hides: ["tile", "note"],
-  consensio_rounds: ["topic_id", "language", "subject", "left_end", "right_end", "spot", "guess"],
-  guess_my_spot_rounds: [
-    "spot_latitude", "spot_longitude", "place_name", "place_city", "place_country_code", "taken_on",
-    "guess_latitude", "guess_longitude",
-  ],
-};
+/** Columns the schema still has but no write fills. */
+const retired: Record<string, string[]> = { game_moves: ["word_id"] };
 
 /** A guesser's own signed guess is the only release of another author's gated spot in self-service. */
 function releasedSpot(row: Row, userId: string, placer: string): boolean {
@@ -207,11 +193,6 @@ function piccante(row: Row, userId: string, scope: ExportScope, missing: string[
   state.chilis = state.chilis.flatMap((entry) => {
     if (!isRecord(entry) || entry.user_id !== userId) return [];
     const hide = entry.sealed;
-    if (hide === undefined) {
-      if (entry.tile !== undefined) missing.push("state.chilis.tile");
-      if (entry.note !== undefined) missing.push("state.chilis.note");
-      return [];
-    }
     if (!isRecord(hide) || !eligibleEnvelope(hide.chili, userId, "piccante_chili", scope, row)
         || !eligibleEnvelope(hide.note, userId, "piccante_note", scope, row)) return refuseEncryption();
     const { revision, chili, note } = hide;

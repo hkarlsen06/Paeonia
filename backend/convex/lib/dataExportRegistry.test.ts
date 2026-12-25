@@ -134,19 +134,19 @@ describe("what a shared row shows", () => {
 
   test("a Draw & Guess word stays hidden from the guesser until the round is over", () => {
     const round = spec("game_moves");
-    const open = { drawer_user_id: partner, state: "guessing", word: "giraffe", word_id: "w1" };
-    expect(shapeRow(round, open, me)).not.toHaveProperty("word");
-    expect(shapeRow(round, { ...open, state: "solved" }, me)).toHaveProperty("word", "giraffe");
-    expect(shapeRow(round, { ...open, drawer_user_id: me }, me)).toHaveProperty("word", "giraffe");
+    const open = { drawer_user_id: partner, state: "guessing", sealed_word: "giraffe", word_id: "w1" };
+    expect(shapeRow(round, open, me)).toEqual({ drawer_user_id: partner, state: "guessing" });
+    expect(shapeRow(round, { ...open, state: "solved" }, me)).toHaveProperty("sealed_word", "giraffe");
+    expect(shapeRow(round, { ...open, drawer_user_id: me }, me)).toHaveProperty("sealed_word", "giraffe");
   });
 
   test("Piccante exports only my hidden choices and never my partner's note or sniff", () => {
-    const state = { phase: "biting", chilis: [{ tile: 2, user_id: me, note: "Mine" }, { tile: 8, user_id: partner, note: "Secret" }],
+    const state = { phase: "biting", chilis: [{ user_id: me, sealed: { note: "Mine" } }, { user_id: partner, sealed: { note: "Secret" } }],
       sniffs: [{ tile: 3, user_id: me, has_chili: false }, { tile: 5, user_id: partner, has_chili: true }] };
     expect(shapeRow(spec("piccante_games"), { state }, me)).toMatchObject({ state: {
-      chilis: [{ tile: 2, user_id: me, note: "Mine" }], sniffs: [{ tile: 3, user_id: me, has_chili: false }] } });
+      chilis: [{ user_id: me, sealed: { note: "Mine" } }], sniffs: [{ tile: 3, user_id: me, has_chili: false }] } });
     const finished = shapeRow(spec("piccante_results"), { state: { ...state, phase: "finished" } }, me);
-    expect(finished).toMatchObject({ state: { chilis: [{ tile: 2, user_id: me, note: "Mine" }, { tile: 8, user_id: partner }] } });
+    expect(finished).toMatchObject({ state: { chilis: [{ user_id: me, sealed: { note: "Mine" } }, { user_id: partner }] } });
     expect(JSON.stringify(finished)).not.toContain("Secret");
     expect(JSON.stringify(finished)).not.toContain('"tile":5');
   });
@@ -171,18 +171,18 @@ describe("what a shared row shows", () => {
 
   test("a Consensio spot stays hidden from the guesser until they guess", () => {
     const round = spec("consensio_rounds");
-    const waiting = { placer_user_id: partner, spot: 0.4 };
-    expect(shapeRow(round, waiting, me)).not.toHaveProperty("spot");
-    expect(shapeRow(round, { ...waiting, guess: 0.5, guessed_at: "now" }, me)).toHaveProperty("spot", 0.4);
-    expect(shapeRow(round, { placer_user_id: me, spot: 0.4 }, me)).toHaveProperty("spot", 0.4);
+    const waiting = { placer_user_id: partner, sealed_spot: "spot" };
+    expect(shapeRow(round, waiting, me)).not.toHaveProperty("sealed_spot");
+    expect(shapeRow(round, { ...waiting, sealed_guess: "guess", guessed_at: "now" }, me)).toHaveProperty("sealed_spot", "spot");
+    expect(shapeRow(round, { placer_user_id: me, sealed_spot: "spot" }, me)).toHaveProperty("sealed_spot", "spot");
     expect(shapeRow(spec("consensio_games"), { turn_user_id: partner, choices: [1] }, me)).not.toHaveProperty("choices");
   });
 
   test("the place of a photo your partner sent stays out, the place of your own stays in", () => {
     const round = spec("guess_my_spot_rounds");
-    const sent = { sender_user_id: partner, spot_latitude: 59.9, place_name: "Oslo", points: 3, guess_latitude: 60 };
-    expect(shapeRow(round, sent, me)).toEqual({ sender_user_id: partner, points: 3, guess_latitude: 60 });
-    expect(shapeRow(round, { ...sent, sender_user_id: me }, me)).toHaveProperty("place_name", "Oslo");
+    const sent = { sender_user_id: partner, photo_media_asset_id: "photo", sealed_spot: "Oslo", points: 3, sealed_guess: "guess" };
+    expect(shapeRow(round, sent, me)).toEqual({ sender_user_id: partner, points: 3, sealed_guess: "guess" });
+    expect(shapeRow(round, { ...sent, sender_user_id: me }, me)).toHaveProperty("sealed_spot", "Oslo");
   });
 
   test("a Story Chain story keeps your lines and only the number and time of your partner's", () => {

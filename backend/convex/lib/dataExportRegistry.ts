@@ -142,7 +142,7 @@ function letterExport(row: Row): Row {
 /** A Draw & Guess round shows its word to the guesser only once the round is over. */
 function drawAndGuessRound(row: Row, me: string): Row {
   const over = row.state === "solved" || row.state === "missed";
-  return without(row, row.drawer_user_id === me || over ? ["word_tag"] : ["word", "word_id", "sealed_word", "word_tag"]);
+  return without(row, row.drawer_user_id === me || over ? ["word_tag"] : ["word_id", "sealed_word", "word_tag"]);
 }
 
 /** Export only the person's hidden choices and their written note. */
@@ -151,11 +151,8 @@ function piccanteExport(row: Row, me: string): Row {
   const state = without(row.state, ["pending_bite"]);
   if (Array.isArray(state.chilis)) state.chilis = state.chilis.flatMap(chili => {
     if (!isRecord(chili)) return [];
-    if (chili.user_id === me) {
-      if (!isRecord(chili.sealed)) return [chili];
-      return [{ ...chili, sealed: without(chili.sealed, ["commitments", "openings"]) }];
-    }
-    return state.phase === "finished" ? [without(chili, ["note", "sealed"])] : [];
+    if (chili.user_id === me) return [{ ...chili, sealed: without(chili.sealed as Row, ["commitments", "openings"]) }];
+    return state.phase === "finished" ? [without(chili, ["sealed"])] : [];
   });
   if (Array.isArray(state.sniffs)) state.sniffs = state.sniffs.filter(sniff => isRecord(sniff) && sniff.user_id === me);
   return { ...row, state };
@@ -164,7 +161,7 @@ function piccanteExport(row: Row, me: string): Row {
 /** Consensio: the guesser never sees the spot before guessing. */
 function consensioRound(row: Row, me: string): Row {
   const hidden = row.placer_user_id !== me && row.guessed_at === undefined;
-  return without(row, hidden ? ["spot", "sealed_spot", "spot_table", "distance", "points"] : ["spot_table"]);
+  return without(row, hidden ? ["sealed_spot", "spot_table", "distance", "points"] : ["spot_table"]);
 }
 
 /** Consensio: only the person whose turn it is reads the three topic choices. */
@@ -172,21 +169,15 @@ function consensioGame(row: Row, me: string): Row {
   return row.turn_user_id === me ? row : without(row, ["choices"]);
 }
 
-/** Guess my spot: the photo, place and date belong to the person who sent the round. */
+/** Guess my spot: the photo and its place belong to the person who sent the round. */
 function guessMySpotRound(row: Row, me: string): Row {
   if (row.sender_user_id === me) return row;
   return without(row, [
     "photo_media_asset_id",
     "photo_width",
     "photo_height",
-    "spot_latitude",
-    "spot_longitude",
     "sealed_spot",
     "spot_revision",
-    "place_name",
-    "place_city",
-    "place_country_code",
-    "taken_on",
   ]);
 }
 
