@@ -22,9 +22,9 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paeonia-xcode.sh"
 # queue. XCODE_TEST_AGENT_TYPECHECK=0 skips it.
 # Phase 1 is skipped when nothing under ios/ changed since this worktree built
 # the same test bundles. XCODE_TEST_AGENT_REBUILD=1 builds anyway.
-# With XCODE_TEST_AGENT_SPLIT=1, two or more UI test selections run on both
-# shared iPhones at once, when both are free and the Mac is not overloaded.
-# =always ignores the load.
+# Two or more UI test selections run on both shared iPhones at once, when both
+# are free and the Mac is not overloaded. XCODE_TEST_AGENT_SPLIT=0 keeps one,
+# and =always ignores the load.
 # Audited suites prefer the approved spare returned by ios-agent; full suites
 # and UI tests use the simulator. An explicit destination is preserved.
 # Physical app data is never reset.
@@ -157,11 +157,6 @@ for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
     -destination) AUTO_DEVICE=0; EXPECT_DESTINATION=1 ;;
     # Explicit hardware only. Synthetic accounts and temporary files. The two
     # WebRTC peers use loopback, generated frames and a private audio source.
-    -only-testing:PaeoniaAppTests/Wave1ConcurrencyCryptoBenchmarks|-only-testing:PaeoniaAppTests/Wave1ConcurrencyCryptoBenchmarks/*|\
-    -only-testing:PaeoniaAppTests/Wave2IOLocksCachesBenchmarks|-only-testing:PaeoniaAppTests/Wave2IOLocksCachesBenchmarks/*|\
-    -only-testing:PaeoniaAppTests/Wave3ChatTopicsSearchBenchmarks|-only-testing:PaeoniaAppTests/Wave3ChatTopicsSearchBenchmarks/*|\
-    -only-testing:PaeoniaAppTests/Wave4And5Benchmarks|-only-testing:PaeoniaAppTests/Wave4And5Benchmarks/*|\
-    -only-testing:PaeoniaAppTests/Wave6RemainingHotspotsBenchmarks|-only-testing:PaeoniaAppTests/Wave6RemainingHotspotsBenchmarks/*|\
     -only-testing:PaeoniaAppTests/RealKeychainTests|\
     -only-testing:PaeoniaAppTests/CallLoopbackTests|\
     -only-testing:PaeoniaAppTests/CallSignalSealTests|\
@@ -375,9 +370,9 @@ PY
 
 # Whether both shared iPhones are free and the Mac has room for a second one.
 second_simulator_free() {
-  [ "${XCODE_TEST_AGENT_SPLIT:-0}" != 0 ] && [ "$SIMULATOR_LOCK" = simulator ] || return 1
+  [ "${XCODE_TEST_AGENT_SPLIT:-1}" != 0 ] && [ "$SIMULATOR_LOCK" = simulator ] || return 1
   [ "$(./scripts/lock status 2>/dev/null | grep -cE '^simulator(-2)? \(Shared iPhone( 2)?\): free$')" = 2 ] || return 1
-  [ "${XCODE_TEST_AGENT_SPLIT:-0}" = always ] || python3 -c 'import os, sys; sys.exit(os.getloadavg()[0] > 2 * os.cpu_count())'
+  [ "${XCODE_TEST_AGENT_SPLIT:-1}" = always ] || python3 -c 'import os, sys; sys.exit(os.getloadavg()[0] > 2 * os.cpu_count())'
 }
 
 PARSED_BUNDLE="$BUILD_BUNDLE"
@@ -444,9 +439,9 @@ if [ "$EXIT_CODE" -eq 0 ]; then
   fi
   if [ -n "$SIMULATOR_LOCK" ]; then
     # Under the simulator's lock: note when it was taken and which simulator
-    # it is, then test on it. A UI test can raise the system text size to AX5
-    # (WelcomeDoodleJourneyUITests), so the run puts it back to Large for the
-    # next agent, even after a failure.
+    # it is, then test on it. A UI test, or a check by hand, can leave the system
+    # text size at AX5, so the run puts it back to Large for the next agent, even
+    # after a failure.
     ./scripts/lock run "$SIMULATOR_LOCK" -- sh -c '
       log="$1"
       shift
