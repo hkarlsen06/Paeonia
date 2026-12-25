@@ -143,6 +143,14 @@ nonisolated struct ViewerSharingChoice: Equatable, Sendable, ExpressibleByBoolea
         self.init(isEnabled: value)
     }
 
+    /// The state to show once this choice replaces the one `state` was based on. Nil means no known state.
+    func visibilityState(after state: PartnerLocationVisibilityState?) -> PartnerLocationVisibilityState {
+        guard isEnabled else { return .disabled }
+        guard pausedUntil == nil else { return .viewerPaused }
+        guard let state, state != .disabled, state != .viewerPaused else { return .unknown("local") }
+        return state
+    }
+
     /// Pause ends compare to the second, because the server keeps milliseconds
     /// and the phone's clock has finer time.
     static func == (lhs: Self, rhs: Self) -> Bool {

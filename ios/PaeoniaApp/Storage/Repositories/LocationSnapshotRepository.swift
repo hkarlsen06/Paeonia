@@ -167,16 +167,7 @@ nonisolated extension LocationVisibilitySnapshot {
             return (self, hasPendingSharingOperation ? choice : nil)
         }
 
-        let state: PartnerLocationVisibilityState
-        if !choice.isEnabled {
-            state = .disabled
-        } else if choice.pausedUntil != nil {
-            state = .viewerPaused
-        } else if visibilityState == .disabled || visibilityState == .viewerPaused {
-            state = .unknown("local")
-        } else {
-            state = visibilityState
-        }
+        let state = choice.visibilityState(after: visibilityState)
         let merged = LocationVisibilitySnapshot(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
@@ -316,13 +307,7 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
                 existing.clearPartnerLocation()
             }
             let oldState = PartnerLocationVisibilityState(rawValue: existing.visibilityStateRawValue)
-            if !choice.isEnabled {
-                existing.visibilityStateRawValue = PartnerLocationVisibilityState.disabled.rawValue
-            } else if choice.pausedUntil != nil {
-                existing.visibilityStateRawValue = PartnerLocationVisibilityState.viewerPaused.rawValue
-            } else if oldState == .disabled || oldState == .viewerPaused {
-                existing.visibilityStateRawValue = PartnerLocationVisibilityState.unknown("local").rawValue
-            }
+            existing.visibilityStateRawValue = choice.visibilityState(after: oldState).rawValue
             existing.updatedAt = updatedAt
             existing.refreshedAt = updatedAt
         } else {
@@ -333,7 +318,7 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
                         coupleID: coupleID,
                         viewerUserID: ownerUserID,
                         partnerUserID: nil,
-                        visibilityState: Self.state(for: choice),
+                        visibilityState: choice.visibilityState(after: nil),
                         viewerSharingEnabled: choice.isEnabled,
                         partnerSharingEnabled: false,
                         partnerLocation: nil,
@@ -346,17 +331,6 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             )
         }
         try context.save()
-    }
-
-    /// The state of a snapshot that only has the viewer's own choice to go on.
-    fileprivate static func state(for choice: ViewerSharingChoice) -> PartnerLocationVisibilityState {
-        if !choice.isEnabled {
-            .disabled
-        } else if choice.pausedUntil != nil {
-            .viewerPaused
-        } else {
-            .unknown("local")
-        }
     }
 
     private func fetch(

@@ -77,16 +77,7 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
         updatedAt: Date
     ) {
         let existing = snapshots[key(ownerUserID: ownerUserID, coupleID: coupleID)]
-        let nextState: PartnerLocationVisibilityState
-        if !choice.isEnabled {
-            nextState = .disabled
-        } else if choice.pausedUntil != nil {
-            nextState = .viewerPaused
-        } else if existing?.visibilityState == .disabled || existing?.visibilityState == .viewerPaused {
-            nextState = .unknown("local")
-        } else {
-            nextState = existing?.visibilityState ?? .unknown("local")
-        }
+        let nextState = choice.visibilityState(after: existing?.visibilityState)
         snapshots[key(ownerUserID: ownerUserID, coupleID: coupleID)] = LocationVisibilitySnapshot(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
