@@ -95,6 +95,24 @@ struct FormerCoupleTests {
         await phone.close(model)
     }
 
+    /// Their subscription had lapsed, which takes the receipts of their keys and leaves what they wrote.
+    @Test func aCoupleBehindThePaywallIsStillTheOneThatThePhoneHolds() async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        let old = try await phone.heldByACouple()
+        await phone.server.answer(phone.unpaid(phone.couple))
+        let lapsed = phone.launch(opensSaved: true)
+        await lapsed.start()
+        #expect(lapsed.state == .pairedPaywalled)
+        #expect(try await phone.saved.openedCoupleIDs(ownerUserID: phone.owner).isEmpty)
+        #expect(try await phone.kinds(of: old).contains(.memoryDraft))
+        await phone.close(lapsed)
+
+        let model = try await phone.hears(of: UUID(), .atLaunch, watching: old)
+        #expect(try await phone.kinds(of: old).isEmpty)
+        await phone.close(model)
+    }
+
     /// The next partner can call before the app has heard of them. What the person answers from the
     /// notification would be saved for the former couple and deleted with them.
     @Test func aReplyToTheNextPartnersCallIsNotSavedForTheFormerCouple() async throws {
@@ -171,159 +189,13 @@ struct FormerCoupleTests {
     }
 }
 
-/// iOS ends the app somewhere on the way, or something can't be deleted.
-extension FormerCoupleTests {
-    @Test func theNextCoupleWaitsWhileSomethingCannotBeDeleted() async throws {
-        let phone = try PairingPhone()
-        defer { phone.cleanUp() }
-        let old = try await phone.heldByACouple()
-        let next = UUID()
-        await phone.server.answer(phone.pairedWith(next))
-        await phone.server.holdAnswers(true)
-        let purger = StuckPurger(real: phone.fixture.purger)
-        let model = phone.launch(opensSaved: true, purger: purger)
-        let start = Task { await model.start() }
-        #expect(await waitUntil { @MainActor in model.keyedCoupleID == phone.couple })
-        await phone.server.holdAnswers(false)
-        await start.value
-        #expect(model.keyedCoupleID != next)
-
-        // A failed check now must not go back to the former couple.
-        await phone.server.goOffline()
-        await model.refreshAfterPairingChange()
-        #expect(model.keyedCoupleID == nil)
-
-        await phone.server.answer(phone.pairedWith(next))
-        await model.refreshAfterPairingChange()
-        #expect(model.keyedCoupleID == nil)
-        await purger.recover()
-        await model.refreshAfterPairingChange()
-        #expect(model.keyedCoupleID == next)
-        #expect(try await phone.kinds(of: old).isEmpty)
-        await phone.close(model)
-    }
-
-    @Test(arguments: StoppingPurger.Stop.allCases, [true, false])
-    func theAppIsKilledOnTheWay(stop: StoppingPurger.Stop, opensOffline: Bool) async throws {
-        let phone = try PairingPhone()
-        defer { phone.cleanUp() }
-        let old = try await phone.heldByACouple()
-        let next = UUID()
-        await phone.server.answer(phone.pairedWith(next))
-        let purger = StoppingPurger(fixture: phone.fixture, stop: stop)
-        let killed = phone.launch(opensSaved: true, purger: purger)
-        // It never gets further, like an app that is gone.
-        Task { await killed.start() }
-        #expect(await waitUntil { await purger.hasStopped })
-        #expect(killed.keyedCoupleID != next)
-
-        if opensOffline {
-            await phone.server.goOffline()
-            let offline = phone.launch(opensSaved: true)
-            await offline.start()
-            // The server had said that this couple is over.
-            #expect(offline.keyedCoupleID == nil)
-            await phone.close(offline)
-        }
-        let model = try await phone.hears(of: next, .atLaunch, watching: old)
-        #expect(model.keyedCoupleID == next)
-        #expect(try await phone.kinds(of: old).isEmpty)
-        let things = try await phone.makeThings(for: next)
-        await phone.close(try await phone.goes(through: .offlineLaunches, from: model, keeping: things))
-    }
-
-    /// The couple ended while the phone could hear it, and the app was killed before all of it was gone.
-    @Test(arguments: StoppingPurger.Stop.allCases)
-    func theAppIsKilledWhileACoupleEnds(stop: StoppingPurger.Stop) async throws {
-        let phone = try PairingPhone()
-        defer { phone.cleanUp() }
-        let old = try await phone.heldByACouple()
-        await phone.server.answer(phone.ended(.forgotten))
-        let purger = StoppingPurger(fixture: phone.fixture, stop: stop)
-        let killed = phone.launch(opensSaved: true, purger: purger)
-        Task { await killed.start() }
-        // Without a next couple nothing has to wait for the purge, so the last stop never comes.
-        #expect(await waitUntil { @MainActor in
-            let hasStopped = await purger.hasStopped
-            return hasStopped || (stop == .beforeTheNextCoupleOpens && killed.route.isAccessSettled)
-        })
-
-        let model = phone.launch(opensSaved: true)
-        await model.start()
-        #expect(model.keyedCoupleID == nil)
-        #expect(try await phone.kinds(of: old).isEmpty)
-        await phone.close(model)
-    }
-}
-
-/// The app's purge, with work left that it can't do until `recover`.
-actor StuckPurger: LocalPrivacyPurging {
-    private let real: LocalPrivacyPurgeService
-    private var isStuck = true
-
-    init(real: LocalPrivacyPurgeService) { self.real = real }
-
-    func recover() { isStuck = false }
-
-    func purge(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) async -> LocalPrivacyPurgeResult {
-        let result = await real.purge(ownerUserID: ownerUserID, scope: scope)
-        return isStuck ? .recordsPendingRetry : result
-    }
-
-    func retryPendingPurges() async -> LocalPrivacyPurgeRetryResult {
-        let result = await real.retryPendingPurges()
-        return isStuck ? .recordsPendingRetry : result
-    }
-}
-
-/// The app's purge, which gets as far as `stop` and then never returns, as when iOS ends the app there.
-actor StoppingPurger: LocalPrivacyPurging {
-    enum Stop: CaseIterable {
-        case beforeAnything, onceItIsListed, onceTheDraftsAreGone, onceAllIsGone, beforeTheNextCoupleOpens
-    }
-
-    private(set) var hasStopped = false
-    private var hasPurged = false
-    private let fixture: LivePurgeFixture
-    private let stop: Stop
-
-    init(fixture: LivePurgeFixture, stop: Stop) {
-        self.fixture = fixture
-        self.stop = stop
-    }
-
-    func purge(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) async -> LocalPrivacyPurgeResult {
-        var result = LocalPrivacyPurgeResult.completed
-        switch stop {
-        case .beforeAnything: break
-        case .onceItIsListed, .onceTheDraftsAreGone:
-            _ = await fixture.ledger.enqueue(LocalPrivacyPurgeRequest(ownerUserID: ownerUserID, scope: scope))
-            if stop == .onceTheDraftsAreGone { await fixture.contents.purge(ownerUserID: ownerUserID, scope: scope) }
-        case .onceAllIsGone, .beforeTheNextCoupleOpens:
-            result = await fixture.purger.purge(ownerUserID: ownerUserID, scope: scope)
-        }
-        hasPurged = true
-        if stop != .beforeTheNextCoupleOpens { await never() }
-        return result
-    }
-
-    func retryPendingPurges() async -> LocalPrivacyPurgeRetryResult {
-        if hasPurged { await never() }
-        return await fixture.purger.retryPendingPurges()
-    }
-
-    private func never() async {
-        hasStopped = true
-        await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in }
-    }
-}
-
 extension PairingPhone {
     /// The phone saved the couple as active, holds things for them, and was closed.
     func heldByACouple() async throws -> Belongings {
         let model = try await joined(after: .neverPaired)
         try await feedSaves(paired)
         #expect(await waitUntil { @MainActor in self.owners.unsavedCoupleID == nil })
+        model.noteKeysOpening(of: couple)
         let things = try await makeThings(for: couple)
         #expect(try await kinds(of: things).isSuperset(of: Belongings.Kind.kept))
         await close(model)

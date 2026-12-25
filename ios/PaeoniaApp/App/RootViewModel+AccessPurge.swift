@@ -20,20 +20,44 @@ extension RootViewModel {
         // The saved state can be older than what an earlier build opened here, so it notes nothing.
         case .fallback: return
         }
-        if let couple = resolution.keyedCoupleID { deviceOwnerStore.heldCoupleID = couple }
+        // Behind the paywall a couple shows even when the former one's content could not be deleted.
+        if let couple = resolution.keyedCoupleID, deviceOwnerStore.canOpen(couple) {
+            deviceOwnerStore.heldCoupleID = couple
+        }
     }
 
-    /// The first launch after an update from a build that kept no `heldCoupleID`. The saved state
-    /// tells it, unless the keys of another couple ever opened here. That build could open a newer
-    /// couple before it saved it, and then nobody can tell whose the drafts are.
-    func noteHeldCoupleAfterUpdate() async {
-        guard deviceOwnerStore.heldCoupleID == nil, deviceOwnerStore.unsavedCoupleID == nil,
-              let owner = deviceOwnerStore.ownerUserID.flatMap(UUID.init(uuidString:)), let accessSnapshotStore,
-              let saved = try? await accessSnapshotStore.load(ownerUserID: owner)?.relationshipState,
-              saved.isActiveRelationship,
-              (try? await accessSnapshotStore.openedCoupleIDs(ownerUserID: owner)) == [saved.coupleID]
-        else { return }
-        deviceOwnerStore.heldCoupleID = saved.coupleID
+    /// At launch, before `heldCoupleID` counts for anything. A build that keeps no such note can have
+    /// run since the last launch: an earlier one before this update, or one that was put back for a while.
+    func settleHeldCouple() async {
+        guard let accessSnapshotStore,
+              let owner = deviceOwnerStore.ownerUserID.flatMap(UUID.init(uuidString:)),
+              let opened = try? await accessSnapshotStore.openedCoupleIDs(ownerUserID: owner) else { return }
+        let state = try? await accessSnapshotStore.load(ownerUserID: owner)?.relationshipState
+        let saved = state.flatMap { $0.isActiveRelationship ? $0.coupleID : nil }
+
+        if let held = deviceOwnerStore.heldCoupleID {
+            let known = deviceOwnerStore.knownCoupleIDs.union([held])
+            let hasOpenedAnother = !opened.isSubset(of: known)
+            // A purge and a lapsed subscription both take a couple off the list. With the held one off it,
+            // a saved one that this build never heard of can have opened since, and lapsed.
+            let isReplaced = !opened.contains(held) && saved != deviceOwnerStore.unsavedCoupleID
+                && saved.map(known.contains) == false
+            // What is here can be the other couple's, so nothing may go.
+            if hasOpenedAnother || isReplaced { deviceOwnerStore.heldCoupleID = nil }
+        }
+        deviceOwnerStore.knownCoupleIDs.formUnion(opened)
+
+        // The saved state tells whose content this is, unless the keys of another couple ever opened
+        // here. An earlier build could open a newer couple before it saved it, and then nobody can tell.
+        if let saved, deviceOwnerStore.heldCoupleID == nil, deviceOwnerStore.unsavedCoupleID == nil,
+           opened == [saved] {
+            deviceOwnerStore.heldCoupleID = saved
+        }
+    }
+
+    /// The keys of `couple` are about to open here, which can be before the route names it.
+    func noteKeysOpening(of couple: UUID?) {
+        if let couple { deviceOwnerStore.knownCoupleIDs.insert(couple) }
     }
 
     func forgetSavedCouple(for session: AuthSession) async {
@@ -79,7 +103,10 @@ extension RootViewModel {
             )
             // Not before, so an app killed on the way here starts over. Work that is left is on the
             // phone's list by now, and a couple opens only once that is empty.
-            if permanently, result != .recordsFailedWithoutDurableRetry { deviceOwnerStore.heldCoupleID = nextCouple }
+            if permanently, result != .recordsFailedWithoutDurableRetry {
+                deviceOwnerStore.knownCoupleIDs = []
+                deviceOwnerStore.heldCoupleID = nextCouple
+            }
             return result
         }
         inFlightAccessPrivacyPurge = (purgeID, purgeTask)

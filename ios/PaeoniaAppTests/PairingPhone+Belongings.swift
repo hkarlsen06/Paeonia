@@ -22,6 +22,7 @@ struct Belongings {
 
 extension PairingPhone {
     func makeThings(for couple: UUID) async throws -> Belongings {
+        try await openKeys(of: couple)
         let things = Belongings(couple: couple)
         let bytes = Data(things.words.utf8)
         try await queue.enqueue(PendingSyncOperationRequest(

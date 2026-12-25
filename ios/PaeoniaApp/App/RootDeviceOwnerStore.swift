@@ -17,6 +17,10 @@ protocol RootDeviceOwnerStoring: AnyObject {
     /// content was deleted, and after an update from a build that kept no such note, until the server
     /// or the live feed names a couple.
     var heldCoupleID: UUID? { get set }
+    /// The couples whose keys opened here since the last purge, as far as this build knows. The phone's
+    /// own list of them (`openedCoupleIDs(ownerUserID:)`) names another one only when an earlier build,
+    /// which keeps no notes, ran in between and opened that couple.
+    var knownCoupleIDs: Set<UUID> { get set }
 }
 
 extension RootDeviceOwnerStoring {
@@ -37,6 +41,7 @@ final class UserDefaultsRootDeviceOwnerStore: RootDeviceOwnerStoring {
     private let key = "paeonia.root.deviceOwnerUserID"
     private let unsavedCoupleKey = "paeonia.root.unsavedCoupleID"
     private let heldCoupleKey = "paeonia.root.heldCoupleID"
+    private let knownCouplesKey = "paeonia.root.knownCoupleIDs"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -48,6 +53,7 @@ final class UserDefaultsRootDeviceOwnerStore: RootDeviceOwnerStoring {
             if !isSamePerson(ownerUserID, newValue) {
                 unsavedCoupleID = nil
                 heldCoupleID = nil
+                knownCoupleIDs = []
             }
             defaults.set(newValue, forKey: key)
         }
@@ -62,6 +68,11 @@ final class UserDefaultsRootDeviceOwnerStore: RootDeviceOwnerStoring {
         get { defaults.string(forKey: heldCoupleKey).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: heldCoupleKey) }
     }
+
+    var knownCoupleIDs: Set<UUID> {
+        get { Set((defaults.stringArray(forKey: knownCouplesKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        set { defaults.set(newValue.map(\.uuidString), forKey: knownCouplesKey) }
+    }
 }
 
 final class InMemoryRootDeviceOwnerStore: RootDeviceOwnerStoring {
@@ -70,11 +81,13 @@ final class InMemoryRootDeviceOwnerStore: RootDeviceOwnerStoring {
             if !isSamePerson(oldValue, ownerUserID) {
                 unsavedCoupleID = nil
                 heldCoupleID = nil
+                knownCoupleIDs = []
             }
         }
     }
     var unsavedCoupleID: UUID?
     var heldCoupleID: UUID?
+    var knownCoupleIDs: Set<UUID> = []
 
     init(ownerUserID: String? = nil) {
         self.ownerUserID = ownerUserID

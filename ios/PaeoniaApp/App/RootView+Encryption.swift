@@ -158,6 +158,7 @@ extension RootView {
                     if let session = model.currentSession { model.schedulePrivacyPurgeRecovery(for: session) }
                     throw ContentProtectionError.locked
                 }
+                model.noteKeysOpening(of: device.coupleID)
                 try await model.syncService.prepareHistory(for: user) {
                     try await HistoryRefresh.apply(owner: user, couple: device.coupleID, history: state.historyAccess)
                 }

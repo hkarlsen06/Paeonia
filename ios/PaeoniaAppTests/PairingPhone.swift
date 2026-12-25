@@ -195,15 +195,24 @@ final class PairingPhone {
         )
     }
 
-    /// The keys of `couples` opened on this phone, which leaves a receipt for each.
-    func open(_ couples: [UUID]) throws {
+    /// The keys of `couple` open on this phone, which leaves a receipt.
+    func openKeys(of couple: UUID) async throws {
+        guard try await !saved.openedCoupleIDs(ownerUserID: owner).contains(couple) else { return }
         let context = ModelContext(fixture.localStore.container)
-        for couple in couples {
-            context.insert(LocalSyncState(
-                ownerUserID: owner, scopeKind: .couple, scopeID: couple, streamKey: .approvedArchive
-            ))
-        }
+        context.insert(LocalSyncState(
+            ownerUserID: owner, scopeKind: .couple, scopeID: couple, streamKey: .approvedArchive
+        ))
         try context.save()
+    }
+
+    /// The phone as an earlier build left it, on which the keys of `couples` opened.
+    func isUpdated(afterOpening couples: [UUID]) async throws {
+        owners.heldCoupleID = nil
+        owners.knownCoupleIDs = []
+        let context = ModelContext(fixture.localStore.container)
+        try context.delete(model: LocalSyncState.self)
+        try context.save()
+        for couple in couples { try await openKeys(of: couple) }
     }
 
     func ended(_ end: RootAccessFallbackTests.End) -> RemoteAccessSnapshot {

@@ -36,7 +36,7 @@ struct CurrentCoupleTests {
         let phone = try PairingPhone()
         defer { phone.cleanUp() }
         let things = try await phone.heldByACouple()
-        try phone.isUpdated(afterOpening: keysOpened ? [phone.couple] : [])
+        try await phone.isUpdated(afterOpening: keysOpened ? [phone.couple] : [])
 
         let model = phone.launch(opensSaved: true)
         await model.start()
@@ -170,7 +170,7 @@ extension CurrentCoupleTests {
         let phone = try PairingPhone()
         defer { phone.cleanUp() }
         let old = try await phone.heldByACouple()
-        try phone.isUpdated(afterOpening: [phone.couple])
+        try await phone.isUpdated(afterOpening: [phone.couple])
 
         // The feed saved the next couple before the update, and what is left can be anyone's.
         let isKnown = heard != .savedBeforeTheAppWasKilled
@@ -187,7 +187,7 @@ extension CurrentCoupleTests {
         _ = try await phone.heldByACouple()
         let next = UUID()
         let things = try await phone.makeThings(for: next)
-        try phone.isUpdated(afterOpening: [phone.couple, next])
+        try await phone.isUpdated(afterOpening: [phone.couple, next])
         await phone.server.goOffline()
         let offline = phone.launch(opensSaved: true)
         await offline.start()
@@ -204,6 +204,80 @@ extension CurrentCoupleTests {
         let third = try await phone.hears(of: UUID(), .atLaunch, watching: things)
         #expect(try await phone.kinds(of: things).isEmpty)
         await phone.close(third)
+    }
+
+    /// What an earlier build, which keeps no notes, did while it was back on the phone for a while.
+    enum Meanwhile: CaseIterable {
+        /// It deleted the former couple's content when they ended, and opened the next couple.
+        case deletedAndOpened
+        /// It never heard of that end, so what it left can be of either.
+        case openedOnly
+        /// The next couple's subscription lapsed after that, which takes their receipts too.
+        case deletedOpenedAndLapsed
+    }
+
+    /// This build's note still names the former couple when it comes back.
+    @Test(arguments: Meanwhile.allCases, [true, false])
+    func anOldNoteDeletesNothingOfTheCoupleThatOpenedSince(meanwhile: Meanwhile, opensOffline: Bool) async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        let old = try await phone.heldByACouple()
+        let next = UUID()
+        if meanwhile != .openedOnly {
+            await phone.fixture.purger.purge(
+                ownerUserID: phone.owner, scope: .relationshipContentPurged(clearAccessSnapshot: true)
+            )
+        }
+        try await phone.save(phone.pairedWith(next))
+        let things = try await phone.makeThings(for: next)
+        let hasLapsed = meanwhile == .deletedOpenedAndLapsed
+        if hasLapsed {
+            try await phone.save(phone.unpaid(next))
+            await phone.fixture.purger.purge(ownerUserID: phone.owner, scope: .relationshipAccessHidden)
+        }
+        let (left, leftOfTheOld) = (try await phone.kinds(of: things), try await phone.kinds(of: old))
+        #expect(left.isSuperset(of: Belongings.Kind.kept.subtracting(hasLapsed ? [.chatBubble] : [])))
+        #expect(phone.owners.heldCoupleID == phone.couple)
+
+        let answer = hasLapsed ? phone.unpaid(next) : phone.pairedWith(next)
+        if opensOffline { await phone.server.goOffline() } else { await phone.server.answer(answer) }
+        let model = phone.launch(opensSaved: true)
+        await model.start()
+        #expect(model.keyedCoupleID == next)
+        #expect(try await phone.kinds(of: things) == left)
+        #expect(try await phone.kinds(of: old) == leftOfTheOld)
+
+        await phone.server.answer(phone.pairedWith(next))
+        await model.refreshAfterPairingChange()
+        #expect(model.state == .paired)
+        #expect(try await phone.kinds(of: things) == left)
+        #expect(phone.owners.heldCoupleID == next)
+        await phone.close(model)
+
+        let third = try await phone.hears(of: UUID(), .atLaunch, watching: things)
+        #expect(try await phone.kinds(of: things).isEmpty)
+        #expect(try await phone.kinds(of: old).isEmpty)
+        await phone.close(third)
+    }
+}
+
+extension CurrentCoupleTests {
+    /// This build deleted the former couple's content. An earlier one then saw the two of them come back.
+    @Test func anOldNoteDeletesNothingOfAFormerCoupleThatCameBack() async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        _ = try await phone.heldByACouple()
+        await phone.close(try await phone.hears(of: UUID(), .atLaunch))
+        #expect(phone.owners.heldCoupleID != phone.couple)
+
+        try await phone.save(phone.paired)
+        let things = try await phone.makeThings(for: phone.couple)
+        await phone.server.answer(phone.paired)
+        let model = phone.launch(opensSaved: true)
+        await model.start()
+        #expect(model.keyedCoupleID == phone.couple)
+        #expect(try await phone.kinds(of: things).isSuperset(of: Belongings.Kind.kept))
+        await phone.close(model)
     }
 }
 
@@ -281,12 +355,6 @@ extension PairingPhone {
         let missing = kinds.subtracting(try await self.kinds(of: things))
         #expect(missing.isEmpty, "gone: \(missing)")
         #expect(model.keyedCoupleID == nil || model.keyedCoupleID == things.couple)
-    }
-
-    /// The phone as an earlier build left it, on which the keys of `couples` opened.
-    func isUpdated(afterOpening couples: [UUID]) throws {
-        owners.heldCoupleID = nil
-        try open(couples)
     }
 
     var firstDayAnswers: UserDefaultsFirstDayAnswerDraftStore { .shared }

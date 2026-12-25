@@ -181,10 +181,11 @@ final class RootViewModel {
 
     func start(deferringSyncUntilLaunchCompletes: Bool = false) async {
         watchAuthProviderSession()
-        if await privacyLifecycle.retryPending() {
+        let hasPurged = await privacyLifecycle.retryPending()
+        await settleHeldCouple()
+        if hasPurged {
             // A purge that is still pending could leave data of an ended
             // relationship behind, so the saved state is not shown until it is done.
-            await noteHeldCoupleAfterUpdate()
             await showSavedLaunchPreview()
         }
         await refreshAuthRoute()
