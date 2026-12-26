@@ -15,7 +15,8 @@ extension MainTabView {
     /// The card Home shows, or nil to hide it.
     var firstSteps: HomeFirstSteps? {
         HomeFirstSteps.card(
-            progress: firstStepsModel.progress, observed: observedFirstSteps, failed: failedFirstSteps
+            progress: firstStepsModel.progress, observed: observedFirstSteps, failed: failedFirstSteps,
+            isRemembered: firstStepsModel.isRemembered
         )
     }
 
@@ -39,6 +40,10 @@ extension MainTabView {
             .onChange(of: selection.wrappedValue) { _, tab in
                 guard tab != .us else { return }
                 firstStepsLanding?.isPending = false
+            }
+            // After the first day the person lands on the card, which waits for its rows as before.
+            .onChange(of: identity.coupleID, initial: true) { _, coupleID in
+                if firstStepsLanding == nil { firstStepsModel.remember(coupleID: coupleID) }
             }
             .task(id: firstStepsLoadKey) {
                 guard firstStepsLoadKey.introComplete else { return }

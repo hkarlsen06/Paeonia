@@ -11,6 +11,9 @@ import Observation
 final class HomeFirstStepsModel {
     /// Nil while there is no couple, or its first day sequence has not finished on this phone.
     private(set) var progress: HomeFirstStepsProgress?
+    /// The first day was over before the app opened, so the card shows what this phone remembers of
+    /// it from the first frame. The rows done since then tick once they load.
+    private(set) var isRemembered = false
     /// This person saved a memory that is on this phone. Nil until read.
     private(set) var hasOwnMemory: Bool?
     /// The memories on this phone could not be read.
@@ -24,6 +27,16 @@ final class HomeFirstStepsModel {
     init(store: any PairingCelebrationStoring, memoryService: any MemoryDataServicing) {
         self.store = store
         self.memoryService = memoryService
+    }
+
+    /// Reads the saved card before Us first shows, so it doesn't come in later and push down what is
+    /// under it.
+    func remember(coupleID: UUID?) {
+        isRemembered = false
+        guard let coupleID, store.postPairingProgress(forCoupleID: coupleID)?.isFinished == true else { return }
+        self.coupleID = coupleID
+        progress = store.homeFirstSteps(forCoupleID: coupleID)
+        isRemembered = true
     }
 
     /// Reads the couple's saved card, then follows this person's memories until one is saved.

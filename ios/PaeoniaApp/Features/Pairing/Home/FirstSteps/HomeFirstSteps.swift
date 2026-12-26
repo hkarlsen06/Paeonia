@@ -44,16 +44,18 @@ nonisolated struct HomeFirstSteps: Equatable, Sendable {
     /// `observed` holds a row once the app has loaded what it needs to know, true when done.
     /// Waiting for every row keeps a done row from showing as not done first. The card does not
     /// wait for a row in `failed`, which could not load. It shows that row as not done, and the
-    /// row ticks once it loads.
+    /// row ticks once it loads. With `isRemembered` the card waits for no row.
     static func card(
         progress: HomeFirstStepsProgress?,
         observed: [HomeFirstStep: Bool],
-        failed: Set<HomeFirstStep>
+        failed: Set<HomeFirstStep>,
+        isRemembered: Bool = false
     ) -> HomeFirstSteps? {
         guard let progress, !progress.isClosed else { return nil }
         var done = progress.doneSteps
         for step in HomeFirstStep.allCases where !done.contains(step) {
-            guard let isDone = observed[step] ?? (failed.contains(step) ? false : nil) else { return nil }
+            guard let isDone = observed[step] ?? (isRemembered || failed.contains(step) ? false : nil)
+            else { return nil }
             if isDone { done.insert(step) }
         }
         return HomeFirstSteps(doneSteps: done)
