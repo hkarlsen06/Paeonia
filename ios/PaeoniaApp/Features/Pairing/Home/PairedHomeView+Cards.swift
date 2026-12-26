@@ -99,7 +99,7 @@ extension PairedHomeView {
         if let mail, mail.waiting.isEmpty {
             HomeMailCard(
                 mail: mail, partnerName: partnerName,
-                letterToGive: waitingLetterPlace == .mailCard ? waitingLetter : nil
+                letterToGive: waitingLetterPlace == .mailCard ? waitingLetter : nil, isOver: isOver
             )
         }
     }
@@ -187,7 +187,7 @@ extension PairedHomeView {
     @ViewBuilder
     var visitCard: some View {
         if let visits, let visitCardState {
-            HomeVisitCard(visits: visits, card: visitCardState, now: visitNow, isBelow: false)
+            HomeVisitCard(visits: visits, card: visitCardState, now: visitNow, isBelow: false, goodbye: goodbyeRow)
         }
     }
 
@@ -195,8 +195,36 @@ extension PairedHomeView {
     @ViewBuilder
     var movedVisitCard: some View {
         if let visits, let visitCardState {
-            HomeVisitCard(visits: visits, card: visitCardState, now: visitNow, isBelow: true)
+            HomeVisitCard(visits: visits, card: visitCardState, now: visitNow, isBelow: true, goodbye: goodbyeRow)
         }
+    }
+
+    private var isNearby: Bool { nearbyVisitExpiry.map { visitNow < $0 } ?? false }
+
+    /// No visit holds today, and the two phones are not near each other.
+    var isApart: Bool {
+        guard let visits, visits.hasLoaded, !isNearby else { return false }
+        return visits.state.stay(on: LockScreenCalendarDate(containing: visitNow, in: .current)) == nil
+    }
+
+    private func isOver(_ goodbye: LetterGoodbye) -> Bool {
+        guard let visits, visits.hasLoaded else { return false }
+        let today = LockScreenCalendarDate(containing: visitNow, in: .current)
+        return visits.state.isOver(goodbye, isNearby: isNearby, today: today)
+    }
+
+    /// What the visit card says about a hidden letter.
+    var goodbyeLine: HomeGoodbyeLine? {
+        guard let visits, visits.hasLoaded, let mail else { return nil }
+        return HomeGoodbyeLine(
+            visits: visits.state, isNearby: isNearby, notes: visits.goodbyeNotes, letter: mail.letter(id:),
+            now: visitNow
+        )
+    }
+
+    private var goodbyeRow: HomeGoodbyeRow? {
+        guard let goodbyeLine, let visits, let mail else { return nil }
+        return HomeGoodbyeRow(line: goodbyeLine, visits: visits, mail: mail, partnerName: partnerName)
     }
 
     /// What both visit photo cards ask, for the page's change animation.

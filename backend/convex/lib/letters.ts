@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import { addDaysToDate, localDateOf, zonedLocalToUtcMs } from "./time";
+import { addDaysToDate, localDateOf, localWallClockMs, zonedLocalToUtcMs } from "./time";
 
 // A letter stays sealed until it is delivered, then the recipient opens it. Only `nextLetterState`
 // moves a letter between states, and only `deliverAtFor` decides when it arrives.
@@ -112,6 +112,36 @@ export function deliverAtFor(delivery: LetterDelivery, nowMs: number, recipientT
     default:
       return delivery satisfies never;
   }
+}
+
+/** When a letter was hidden during a visit, what it waits for (`letters.goodbye`). */
+export type LetterGoodbye = NonNullable<Doc<"letters">["goodbye"]>;
+/** The first evening apart starts here on the author's clock, as the app counts it (`LetterGoodbye.arrival`). */
+const FIRST_EVENING_APART = { hour: 21, minute: 15 };
+
+/**
+ * The instant a hidden letter arrives when the visit it was hidden during ends on `lastDay`: the
+ * time its author asked for, while the partners have parted by then, or the first later time with
+ * the same clock time in the letter's zone.
+ *
+ * A time on the last day the author knew of is one they chose for that day, so it holds from the
+ * start of `lastDay`. A time they asked for after it was for when the two are apart, so it holds
+ * only from the evening of `lastDay`. Both are read on the author's clock, since they were on the
+ * visit when they hid the letter. So 21:15 in New York, which is the night after in Oslo, stays the
+ * night after the last day.
+ */
+export function goodbyeLetterTime(goodbye: LetterGoodbye, lastDay: string): number {
+  const asked = Date.parse(goodbye.asked_at);
+  const wasForApart = localDateOf(asked, goodbye.author_time_zone) > goodbye.last_day;
+  const soonest = wasForApart
+    ? zonedLocalToUtcMs(lastDay, goodbye.author_time_zone, FIRST_EVENING_APART.hour, FIRST_EVENING_APART.minute)
+    : zonedLocalToUtcMs(lastDay, goodbye.author_time_zone);
+  if (asked >= soonest) return asked;
+  const clock = new Date(localWallClockMs(asked, goodbye.time_zone));
+  const on = (day: string) => zonedLocalToUtcMs(day, goodbye.time_zone, clock.getUTCHours(), clock.getUTCMinutes());
+  const day = localDateOf(soonest, goodbye.time_zone);
+  const at = on(day);
+  return at >= soonest ? at : on(addDaysToDate(day, 1));
 }
 
 /** The first `hour`:00 on the zone's clock strictly after `nowMs`. */

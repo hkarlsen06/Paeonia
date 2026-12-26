@@ -3,11 +3,14 @@ import Foundation
 /// The couple's visits and list as the server last sent them, for one signed-in person, so
 /// the Us tab card and the visit screen show them offline and right after launch. It also
 /// keeps this person's refused writes until they dismiss the message about them, the day the
-/// "When do you meet next?" card comes back after they moved it down, and the visit whose
-/// countdown they moved down.
+/// "When do you meet next?" card comes back after they moved it down, the visit whose
+/// countdown they moved down, and what hidden letters need (`GoodbyeNotes`).
 protocol VisitsCaching: Actor {
     func state(ownerUserID: UUID) -> VisitsLocalState
     func store(_ state: VisitsLocalState, ownerUserID: UUID)
+    /// Counts the times everything was removed. A change to the notes about hidden letters names the
+    /// one its notes were read in.
+    var purgeGeneration: Int { get }
     /// Called when the person leaves the paired state, so nothing stays on the phone.
     func clearAll()
 }
@@ -19,6 +22,8 @@ nonisolated struct VisitsLocalState: Codable, Equatable, Sendable {
     var refusals: [VisitsRefusal] = []
     var promptReturnDay: LockScreenCalendarDate?
     var movedVisitID: UUID?
+    /// Nil in a file from before hidden letters.
+    var goodbyeNotes: GoodbyeNotes?
     /// Rows the live feed dropped, newest last, so a write confirmed after a partner deleted
     /// the row doesn't bring it back. Only a write in flight needs them, so few are kept.
     var removedByFeed: [UUID] = []
@@ -66,6 +71,20 @@ extension VisitsCaching {
         update(ownerUserID) { $0.movedVisitID = id }
     }
 
+    /// Changes the notes as they are stored now. Does nothing when a purge ran since `generation`, so
+    /// a late change brings nothing back. The partner's time zone is kept only beside a saved visit.
+    func changeGoodbyeNotes(
+        ownerUserID: UUID, ifGeneration generation: Int, _ change: @Sendable (inout GoodbyeNotes) -> Void
+    ) {
+        guard generation == purgeGeneration else { return }
+        update(ownerUserID) { state in
+            var notes = state.goodbyeNotes ?? GoodbyeNotes()
+            change(&notes)
+            if state.visits.visits.isEmpty { notes.partnerZoneID = nil }
+            state.goodbyeNotes = notes
+        }
+    }
+
     private func update(_ ownerUserID: UUID, _ change: (inout VisitsLocalState) -> Void) {
         var state = state(ownerUserID: ownerUserID)
         change(&state)
@@ -85,6 +104,7 @@ actor FileVisitsCache: VisitsCaching {
     private let decoder = JSONDecoder()
     private var cachedStates: [UUID: VisitsLocalState] = [:]
     private var version = CacheVersion(FileVisitsCache.writes)
+    private(set) var purgeGeneration = 0
 
     init(directoryURL: URL = FileVisitsCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
@@ -136,6 +156,7 @@ actor FileVisitsCache: VisitsCaching {
     }
 
     func clearAll() {
+        purgeGeneration += 1
         syncCacheVersion()
         if FileManager.default.fileExists(atPath: directoryURL.path) {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -159,9 +180,10 @@ actor FileVisitsCache: VisitsCaching {
 /// A cache that lives in memory, for the developer scenarios and tests.
 actor InMemoryVisitsCache: VisitsCaching {
     private var stored: [UUID: VisitsLocalState]
+    private(set) var purgeGeneration = 0
 
-    init(_ visits: CoupleVisits = CoupleVisits(), refusals: [VisitsRefusal] = [], ownerUserID: UUID? = nil) {
-        stored = ownerUserID.map { [$0: VisitsLocalState(visits: visits, refusals: refusals)] } ?? [:]
+    init(_ state: VisitsLocalState = VisitsLocalState(), ownerUserID: UUID? = nil) {
+        stored = ownerUserID.map { [$0: state] } ?? [:]
     }
 
     func state(ownerUserID: UUID) -> VisitsLocalState {
@@ -173,6 +195,7 @@ actor InMemoryVisitsCache: VisitsCaching {
     }
 
     func clearAll() {
+        purgeGeneration += 1
         stored.removeAll()
     }
 }

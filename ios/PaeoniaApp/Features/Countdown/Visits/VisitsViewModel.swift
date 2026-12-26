@@ -27,6 +27,9 @@ final class VisitsViewModel {
     private(set) var promptReturnDay: LockScreenCalendarDate?
     /// The visit whose countdown the person moved under the other cards.
     private(set) var movedVisitID: UUID?
+    private(set) var goodbyeNotes = GoodbyeNotes()
+    /// The cache's purge generation the notes were read in.
+    @ObservationIgnored private var notesGeneration = 0
 
     @ObservationIgnored private let cache: any VisitsCaching
     @ObservationIgnored private let pendingOperationStore: any PendingSyncOperationPersisting
@@ -70,6 +73,7 @@ final class VisitsViewModel {
             hasLoaded = false
             promptReturnDay = nil
             movedVisitID = nil
+            goodbyeNotes = GoodbyeNotes()
             // Text typed by the person who was signed in before.
             if self.ownerUserID != nil { itemDraft = "" }
         }
@@ -105,6 +109,7 @@ final class VisitsViewModel {
             pending = []
             return
         }
+        let purges = await cache.purgeGeneration
         let local = await cache.state(ownerUserID: ownerUserID)
         var operations: [PendingSyncOperationSnapshot] = []
         for kind in VisitsWrite.operationKinds {
@@ -120,6 +125,8 @@ final class VisitsViewModel {
         state = server.applying(writes)
         promptReturnDay = local.promptReturnDay
         movedVisitID = local.movedVisitID
+        goodbyeNotes = local.goodbyeNotes ?? GoodbyeNotes()
+        notesGeneration = purges
         hasLoaded = true
         if isActive { show(local.refusals) }
     }
@@ -148,6 +155,25 @@ final class VisitsViewModel {
         guard let ownerUserID else { return }
         movedVisitID = id
         await cache.setMovedVisitID(id, ownerUserID: ownerUserID)
+    }
+
+    /// Changes what this phone remembers about hidden letters.
+    func updateGoodbyeNotes(_ change: @Sendable (inout GoodbyeNotes) -> Void) async {
+        guard let ownerUserID else { return }
+        change(&goodbyeNotes)
+        await cache.changeGoodbyeNotes(ownerUserID: ownerUserID, ifGeneration: notesGeneration, change)
+        // A read that started before the write would bring the old notes back.
+        await reload()
+    }
+
+    /// The time zone to remember for the partner, from their status and whether they share their
+    /// location. None without a saved visit, which is also how a purge leaves this phone.
+    func partnerZoneToKeep(_ zoneID: String?, sharesLocation: Bool?, isApart: Bool) -> String? {
+        var notes = goodbyeNotes
+        guard hasLoaded else { return notes.partnerZoneID }
+        let mayKeep = !state.visits.isEmpty && !server.visits.isEmpty
+        notes.followPartnerZone(zoneID, sharesLocation: mayKeep ? sharesLocation : false, isApart: isApart)
+        return notes.partnerZoneID
     }
 
     /// Plans a visit with `newID` when `id` is nil, otherwise edits that one. An edit sends

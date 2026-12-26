@@ -120,7 +120,8 @@ struct PairedHomeView: View {
                 ))
         }
         .onAppear { visitNow = Date() }
-        .visitClock($visitNow, nearbyUntil: nearbyVisitExpiry)
+        .visitClock($visitNow, nearbyUntil: nearbyVisitExpiry, goodbyeUntil: goodbyeLine?.ends())
+        .followsHiddenLetters(visits: visits, mail: mail, isApart: isApart)
         .heartsLifecycle(hearts, ownerUserID: currentUserID, partnerName: partnerName)
         .lookBackRefresh(lookBack, userID: currentUserID, coupleID: coupleID)
         // Home shows the couple's current drawing, the streak, the story ring and the next
@@ -380,6 +381,7 @@ extension PairedHomeView {
             milestoneIsLoading: milestoneIsLoading,
             relationshipStartedOn: relationshipStartedOn,
             visitCard: visitCardState,
+            goodbyeLine: goodbyeLine,
             waitingLetters: mail?.waiting.count,
             visitMemoryCard: visitMemoryPrompts,
             callPlans: callPlans.reading,
@@ -422,6 +424,8 @@ private struct HomeCardLayout: Equatable {
     /// The visit card shows nothing until the cache is read, then a short question or a tall
     /// countdown. Either moves to the bottom when the person swipes it away.
     let visitCard: HomeVisitCardState?
+    /// The row about a hidden letter on that card.
+    let goodbyeLine: HomeGoodbyeLine?
     /// Nil until the mail is read. Then the letters that wait, or the row that offers to write one.
     let waitingLetters: Int?
     let visitMemoryCard: [VisitMemoryPrompt]

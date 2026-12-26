@@ -49,6 +49,10 @@ final class MailViewModel {
             if presentation == nil, oldValue != nil { dropOlderPages() }
         }
     }
+    /// The page where a letter is hidden covers Us.
+    var isHidingLetter = false
+    /// Its envelope is on the screen, so notices wait until it is closed or the letter is back.
+    var isSealingLetter = false
 
     let composer: LetterComposer
 
@@ -65,6 +69,15 @@ final class MailViewModel {
     @ObservationIgnored private var deliveryReadID: UUID?
     /// A letter a push or link asked for before this phone had it. It opens when it arrives.
     @ObservationIgnored private var pendingLetterID: UUID?
+    /// The hidden letter Us follows, so a change to it from the mailbox stays hidden.
+    @ObservationIgnored var goodbyeLetter: GoodbyeLetter?
+    /// The zone this phone remembers for the partner (`GoodbyeNotes.partnerZoneID`). The composer
+    /// gets it only while the server says that they share their location.
+    @ObservationIgnored var partnerZoneID: String? {
+        didSet { if partnerZoneID != oldValue { followPartnerZone() } }
+    }
+    /// The last letter this person took back before it arrived, so Us offers to hide a new one.
+    private(set) var unsentLetterID: UUID?
     #if DEBUG
     @ObservationIgnored private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "no.paeonia.app",
@@ -129,7 +142,7 @@ final class MailViewModel {
             snapshot = MailSnapshot()
             lists = [:]
             notice = nil
-            presentation = nil
+            closeScreens()
         }
         self.ownerUserID = ownerUserID
         self.coupleID = coupleID
@@ -145,7 +158,7 @@ final class MailViewModel {
         self.coupleID = coupleID
         clearDeliveryOptions()
         guard hadCouple else { return }
-        presentation = nil
+        closeScreens()
         await composer.load(ownerUserID: ownerUserID)
     }
 
@@ -191,6 +204,7 @@ final class MailViewModel {
         let read = try? await cache.snapshot(ownerUserID: ownerUserID)
         guard generation == reloadGeneration, self.ownerUserID == ownerUserID else { return }
         lettersAreUnread = read == nil
+        let changedBefore = composer.draft?.changing.flatMap(letter(id:))
         if let read {
             snapshot = read
             for tab in Array(lists.keys) {
@@ -199,8 +213,7 @@ final class MailViewModel {
         }
         await composer.reloadIfNeeded()
         guard let stored = read else { return }
-        if case .sentWithoutLastChanges = composer.forgetSent(stored.sent.letters) { post(.changesNotAdded) }
-        if case let .notChanged(error) = composer.settleChange(stored.sent.letters) { post(error) }
+        settle(stored.sent.letters, changedBefore: changedBefore)
         if let pendingLetterID, letter(id: pendingLetterID) != nil, presentation != nil {
             presentation?.path.append(.reader(pendingLetterID))
             self.pendingLetterID = nil
@@ -231,6 +244,7 @@ final class MailViewModel {
 
     private func clearDeliveryOptions() {
         deliveryReadID = nil
+        composer.partnerZone = nil
         deliveryOptions = nil
         deliveryOptionsFailure = nil
     }
@@ -254,18 +268,8 @@ final class MailViewModel {
             }
             deliveryOptionsFailure = failure
         }
+        followPartnerZone()
         if composer.draft?.step == .delivery { suggestDelivery() }
-    }
-
-    /// Starts a birthday card on the partner's next birthday morning until the author picks a
-    /// time. Without the options nothing is known about the birthday, so the time stays.
-    func suggestDelivery(now: Date = .now) {
-        guard let deliveryOptions else { return }
-        composer.suggestDelivery(
-            partnerBirthday: deliveryOptions.partnerBirthday,
-            timeZone: deliveryOptions.partnerTimeZoneID.flatMap(TimeZone.init(identifier:)),
-            now: now
-        )
     }
 
     // MARK: Reading
@@ -316,10 +320,11 @@ final class MailViewModel {
             )
             composer.endChange(of: letter)
             await forget(letter.id, stamp: stamp)
+            if unsending { unsentLetterID = letter.id }
             PaeoniaHaptics.destructiveActionConfirmed()
             return true
         } catch {
-            post(MailError(deleting: error))
+            post(MailError(deleting: error, hidesLetter: unsending && goodbyeLetter?.letterID == letter.id))
             return false
         }
     }
@@ -407,6 +412,7 @@ extension MailViewModel {
         let stamp = await writeStamp()
         // The live feed may have turned the change into a new letter meanwhile, and said so.
         guard composer.draft?.changing == changing else { return }
+        let asked = composer.draft?.content.delivery
         var outcome = await composer.send(coupleID: coupleID)
         if case .failed = outcome {
             // A lost answer is not a lost letter. The live feed may have shown it while the send ran.
@@ -414,6 +420,7 @@ extension MailViewModel {
             let seen = changing == nil ? composer.forgetSent(sent) : composer.settleChange(sent)
             if seen != .ignored { outcome = seen }
         }
+        if case let .sent(letter) = outcome, hidOldTime(letter, asked: asked) { post(.oldTimeSaved) }
         await finish(outcome, stamp: stamp, isChange: changing != nil)
     }
 
@@ -421,11 +428,12 @@ extension MailViewModel {
         switch outcome {
         case let .sent(letter):
             guard let letter else { return }
-            PaeoniaHaptics.answerSent()
+            // The seal on a hidden letter has its own tap (`HiddenLetterSealing`).
+            if !composer.sentIsHidden { PaeoniaHaptics.answerSent() }
             await storeSent(letter, stamp: stamp, isChange: isChange)
         case let .sentWithoutLastChanges(letter):
             await storeSent(letter, stamp: stamp)
-            post(.changesNotAdded)
+            post(lastChangesMissing(from: letter))
         case let .notChanged(error):
             post(error)
         case let .failed(error):
@@ -472,7 +480,8 @@ extension MailViewModel {
     /// stored draft can't be read, and the person is told.
     func change(_ letter: Letter) -> Bool {
         guard letter.authorUserID == ownerUserID, letter.state == .sealed else { return false }
-        if composer.startChange(of: letter) { return true }
+        let goodbye = goodbyeLetter?.letterID == letter.id ? goodbyeLetter?.goodbye : nil
+        if composer.startChange(of: letter, goodbye: goodbye) { return true }
         if composer.draft != nil { post(.finishOtherLetterFirst) }
         if composer.isUnread {
             post(.openFailed)

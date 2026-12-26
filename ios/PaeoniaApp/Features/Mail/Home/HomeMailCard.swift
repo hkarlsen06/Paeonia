@@ -11,6 +11,8 @@ struct HomeMailCard: View {
     let partnerName: String
     /// The letter this person wrote while they waited for their partner, once its own card is gone.
     var letterToGive: WaitingLetterModel?
+    /// Whether the partners have parted after the goodbye a hidden letter waits for.
+    var isOver: (LetterGoodbye) -> Bool = { _ in false }
 
     @ScaledMetric(relativeTo: .body) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -21,12 +23,19 @@ struct HomeMailCard: View {
         let waiting = mail.waiting
         Group {
             if waiting.isEmpty {
-                writeRow(isDraft: mail.composer.draft != nil)
+                writeRow(isDraft: showsDraft)
             } else {
                 waitingCard(waiting)
             }
         }
-        .mailNotices(mail, bannerCenter: bannerCenter, when: mail.presentation == nil)
+        .mailNotices(mail, bannerCenter: bannerCenter, when: mail.presentation == nil && !mail.isHidingLetter)
+    }
+
+    /// The partner may sit beside the author until the goodbye, so until then nothing here says that
+    /// a hidden letter waits to be finished. The row still opens it.
+    private var showsDraft: Bool {
+        guard let draft = mail.composer.draft else { return false }
+        return draft.goodbye.map(isOver) ?? true
     }
 
     /// As tall as the locked answer row, like the visit question.
@@ -40,7 +49,7 @@ struct HomeMailCard: View {
                 forLaterRow
                 layout {
                     Button {
-                        mail.present(MailPresentation(path: [.composer], tab: .sent))
+                        mail.openDraft()
                     } label: {
                         HStack(spacing: PaeoniaSpacing.space12) {
                             HomeCardIcon(systemName: isDraft ? "pencil.line" : "envelope.fill")

@@ -483,6 +483,7 @@ extension MainTabView {
             || isPartnerStatusPresented
             || gameChatSheet != nil
             || isLookBackDrawingHistoryPresented
+            || models.mail.isHidingLetter
             || models.recap.presented != nil
             || models.dailyReply.openChat != nil
             || isCoupleChatSlidOver

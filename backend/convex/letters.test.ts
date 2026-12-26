@@ -769,10 +769,11 @@ describe("letters for the next meeting", () => {
     await t.mutation(internal.letters.sweep_letters_for_visits, {});
   };
   /** Jobs of the letters module that wait to run, such as a delivery set for later. */
+  /** The jobs that would do something to a letter. Every changed visit starts `follow_visits`, with or without one. */
   const pendingLetterJobs = (t: TestConvex) =>
     t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect())
-        .filter((job) => job.name.includes("letters") && job.state.kind === "pending"));
+        .filter((job) => job.name.includes("letters") && !job.name.includes("follow_visits") && job.state.kind === "pending"));
   const stateOf = async (t: TestConvex, letterId: string) => (await letterRows(t)).find((row) => row.id === letterId)?.state;
   const arrivedPushes = async (t: TestConvex) => (await outbox(t)).filter((row) => row.kind === "letter_arrived");
 
@@ -1332,10 +1333,11 @@ describe("changing a letter for the next meeting", () => {
     await t.mutation(internal.letters.sweep_letters_for_visits, {});
     await t.mutation(internal.letters.deliver_due_letters, {});
   };
+  /** The jobs that would do something to a letter. Every changed visit starts `follow_visits`, with or without one. */
   const pendingLetterJobs = (t: TestConvex) =>
     t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect())
-        .filter((job) => job.name.includes("letters") && job.state.kind === "pending"));
+        .filter((job) => job.name.includes("letters") && !job.name.includes("follow_visits") && job.state.kind === "pending"));
   const rowOf = async (t: TestConvex, letterId: string) => (await letterRows(t)).find((row) => row.id === letterId)!;
   const arrivedPushes = async (t: TestConvex) => (await outbox(t)).filter((row) => row.kind === "letter_arrived");
 

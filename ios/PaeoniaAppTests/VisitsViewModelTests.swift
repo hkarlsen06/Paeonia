@@ -227,4 +227,23 @@ struct VisitsViewModelTests {
         let last = LockScreenCalendarDate(containing: draft.end, in: .current)
         #expect(visits.homeCard(at: now, nearbyUntil: nearbyUntil) == .together(until: last, place: nil))
     }
+
+    /// A purge empties the phone while Us is still on screen, with the partner's status still read.
+    @Test func thePartnersTimeZoneDoesNotComeBackAfterAPurge() async {
+        let cache = InMemoryVisitsCache()
+        let visit = Visit(id: UUID(), startDate: "2027-03-26", endDate: "2027-03-28", place: nil)
+        await cache.store(VisitsLocalState(visits: CoupleVisits(visits: [visit])), ownerUserID: owner)
+        let visits = model(cache)
+        await visits.configure(ownerUserID: owner)
+        #expect(visits.partnerZoneToKeep("Asia/Tokyo", sharesLocation: true, isApart: true) == "Asia/Tokyo")
+        await visits.updateGoodbyeNotes { $0.partnerZoneID = "Asia/Tokyo" }
+        #expect(visits.goodbyeNotes.partnerZoneID == "Asia/Tokyo")
+
+        await cache.clearAll()
+        await visits.updateGoodbyeNotes { $0.partnerZoneID = "Asia/Tokyo" }
+
+        #expect(visits.goodbyeNotes == GoodbyeNotes())
+        #expect(await cache.state(ownerUserID: owner).goodbyeNotes == nil)
+        #expect(visits.partnerZoneToKeep("Asia/Tokyo", sharesLocation: true, isApart: true) == nil)
+    }
 }

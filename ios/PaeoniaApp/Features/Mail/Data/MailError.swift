@@ -19,6 +19,12 @@ nonisolated enum MailError: Equatable, Sendable {
     /// The letter had already reached the server when the author changed it and sent again.
     /// The changes stay as a new letter.
     case changesNotAdded
+    /// The same for a hidden letter that still waits, so saving again changes it.
+    case changesNotAddedYet
+    /// A hidden letter had reached the server, though its last try seemed to fail.
+    case savedAfterAll
+    /// The same, or a new try found it there, and it still has the time of the earlier try.
+    case oldTimeSaved
     case photoUnreadable
     case photoMissing
     case openOffline
@@ -26,6 +32,8 @@ nonisolated enum MailError: Equatable, Sendable {
     case letterGone
     case deleteOffline
     case deleteFailed
+    /// A hidden letter could not be taken back.
+    case unsendFailed
     /// The letter arrived, or the partner opened it, before the author unsent it.
     case unsendTooLate
     case loadOffline
@@ -109,18 +117,20 @@ nonisolated enum MailError: Equatable, Sendable {
     /// Something that happened rather than went wrong, so it stays until the person dismisses it.
     var isNews: Bool {
         [
-            .changesNotAdded, .changeTooLate, .changeTooLatePhotoStays, .changeLetterGone,
-            .changeLetterGonePhotoStays, .changePhotoChanged, .unsendTooLate,
+            .changesNotAdded, .changesNotAddedYet, .savedAfterAll, .oldTimeSaved,
+            .changeTooLate, .changeTooLatePhotoStays, .changeLetterGone, .changeLetterGonePhotoStays,
+            .changePhotoChanged, .unsendTooLate,
         ].contains(self)
     }
 
-    init(deleting error: any Error) {
+    /// `hidesLetter` is true for one that still waits for a goodbye.
+    init(deleting error: any Error, hidesLetter: Bool) {
         if PaeoniaFailure(error) == .offline {
             self = .deleteOffline
         } else if case .server(code: "40001", _)? = error as? PaeoniaConvexError {
             self = .unsendTooLate
         } else {
-            self = .deleteFailed
+            self = hidesLetter ? .unsendFailed : .deleteFailed
         }
     }
 
@@ -131,6 +141,21 @@ nonisolated enum MailError: Equatable, Sendable {
             self = .letterGone
         } else {
             self = .openFailed
+        }
+    }
+
+    /// `hidesLetter` is true while a hidden letter is written or changed. The partner may sit
+    /// beside the author and see a banner, so its words mention no letter and nothing hidden. A
+    /// letter that arrived is no secret any more.
+    func message(hidesLetter: Bool) -> String {
+        switch self {
+        case .sendOffline where hidesLetter: String(localized: .goodbyeErrorOffline)
+        case .sendFailed where hidesLetter: String(localized: .goodbyeErrorFailed)
+        case .timePassed where hidesLetter: String(localized: .goodbyeErrorTimePassed)
+        case .letterTooLong where hidesLetter: String(localized: .goodbyeErrorTooLong)
+        case .changeLetterGone where hidesLetter: String(localized: .goodbyeErrorGone)
+        case .changeLetterGonePhotoStays where hidesLetter: String(localized: .goodbyeErrorGonePhotoStays)
+        default: message
         }
     }
 
@@ -145,6 +170,9 @@ nonisolated enum MailError: Equatable, Sendable {
         case .partnerNeedsUpdate: String(localized: .mailErrorPartnerNeedsUpdate)
         case .tooManyForLater: String(localized: .mailErrorTooManyForLater)
         case .changesNotAdded: String(localized: .mailErrorChangesNotAdded)
+        case .changesNotAddedYet: String(localized: .goodbyeErrorChangesNotAdded)
+        case .savedAfterAll: String(localized: .goodbyeErrorSavedAfterAll)
+        case .oldTimeSaved: String(localized: .goodbyeErrorOldTimeSaved)
         case .photoUnreadable: String(localized: .mailErrorPhotoUnreadable)
         case .photoMissing: String(localized: .mailErrorPhotoMissing)
         case .openOffline: String(localized: .mailErrorOpenOffline)
@@ -152,6 +180,7 @@ nonisolated enum MailError: Equatable, Sendable {
         case .letterGone: String(localized: .mailErrorLetterGone)
         case .deleteOffline: String(localized: .mailErrorDeleteOffline)
         case .deleteFailed: String(localized: .mailErrorDeleteFailed)
+        case .unsendFailed: String(localized: .goodbyeErrorUnsendFailed)
         case .unsendTooLate: String(localized: .mailErrorUnsendTooLate)
         case .loadOffline: String(localized: .mailErrorLoadOffline)
         case .loadFailed: String(localized: .mailErrorLoadFailed)

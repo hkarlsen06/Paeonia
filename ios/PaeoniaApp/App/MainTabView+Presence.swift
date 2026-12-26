@@ -40,6 +40,8 @@ extension MainTabView {
             .environment(presenceModel)
             // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
             .environment(models.partnerStatus)
+            // Decides on the Us tab whether the partner's time zone may be remembered.
+            .environment(\.partnerSharesLocation, locationViewModel.partnerSharesLocation)
             .background {
                 MainTabPresenceObserver(
                     coupleID: identity.coupleID,

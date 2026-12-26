@@ -39,6 +39,8 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
     /// What stands on the envelope of an "Open when" letter. Its recipient reads it before opening.
     /// Nil on other letters, and when this phone can't read it.
     var occasion: LetterOccasion?
+    /// The time its author asked for, once a longer visit moved a hidden letter to `deliverAt`.
+    var askedDeliverAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -55,6 +57,7 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
         case createdAt = "created_at"
         case unreadable
         case occasion
+        case askedDeliverAt = "asked_deliver_at"
     }
 }
 
@@ -63,13 +66,14 @@ nonisolated extension Letter {
     var isForLater: Bool { deliveryKind == .openWhen && state == .sealed }
 
     /// Whether the letter arrives when its author asked. The server sends a letter whose time passed
-    /// on the way at once, with the time it got there. It keeps milliseconds, so the times may
-    /// differ by less than a second.
+    /// on the way at once, with the time it got there, and moves a hidden one to after its visit. It
+    /// keeps milliseconds, so the times may differ by less than a second.
     func arrives(as asked: LetterDelivery) -> Bool {
         guard deliveryKind == asked.kind else { return false }
         guard case let .at(date) = asked else { return true }
         guard let deliverAt else { return false }
-        return abs(deliverAt.timeIntervalSince(date)) < 1 || (state != .sealed && deliverAt > date)
+        return abs((askedDeliverAt ?? deliverAt).timeIntervalSince(date)) < 1
+            || abs(deliverAt.timeIntervalSince(date)) < 1 || (state != .sealed && deliverAt > date)
     }
 
     /// What to show for the envelope of an "Open when" letter. Nil on other letters.

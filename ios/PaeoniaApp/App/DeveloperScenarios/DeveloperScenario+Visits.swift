@@ -137,8 +137,12 @@
     }
 
     static func model(_ visits: CoupleVisits, refusals: [VisitsRefusal] = []) -> VisitsViewModel {
+      model(VisitsLocalState(visits: visits, refusals: refusals))
+    }
+
+    static func model(_ state: VisitsLocalState) -> VisitsViewModel {
       VisitsViewModel(
-        cache: InMemoryVisitsCache(visits, refusals: refusals, ownerUserID: ownerUserID),
+        cache: InMemoryVisitsCache(state, ownerUserID: ownerUserID),
         pendingOperationStore: InMemoryPendingSyncOperationRepository(),
         operationProvider: DeveloperScenarioOperationProvider()
       )

@@ -133,9 +133,11 @@ function visitExport(row: Row, me: string): Row {
 
 /**
  * A morning letter arrives at 08:00 on the recipient's clock and a letter for the next meeting on a
- * visit's evening on it, so their times could show the partner's time zone (`letterForViewer`).
+ * visit's evening on it, so their times could show the partner's time zone (`letterForViewer`). The
+ * clock a hidden letter's time was told on may be the partner's too.
  */
 function letterExport(row: Row): Row {
+  if (isRecord(row.goodbye)) return { ...row, goodbye: without(row.goodbye, ["time_zone"]) };
   return row.delivery_kind === "morning" || row.delivery_kind === "together" ? without(row, ["deliver_at", "delivered_at"]) : row;
 }
 

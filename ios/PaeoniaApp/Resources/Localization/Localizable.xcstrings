@@ -31399,6 +31399,456 @@
         }
       }
     },
+    "goodbye.card.close" : {
+      "comment" : "VoiceOver name of the small x beside goodbye.card.offer. The row goes away for the rest of this visit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide for this visit"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul for dette besøket"
+          }
+        }
+      }
+    },
+    "goodbye.card.offer" : {
+      "comment" : "Offer on the Us tab's visit card while the partners are together, as people hide a note in the other's bag. %@ is the partner's name. Opens a new letter that arrives the evening after they part. Both partners see it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide a letter for %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjem et brev til %@"
+          }
+        }
+      }
+    },
+    "goodbye.card.offerWhen" : {
+      "comment" : "Second, quieter line under goodbye.card.offer. 'Your' is both partners.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For your first evening apart"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Til den første kvelden hver for dere"
+          }
+        }
+      }
+    },
+    "goodbye.card.waits" : {
+      "comment" : "Row on the Us tab after a visit, about a letter this person hid that hasn't arrived yet. %1$@ is the day, such as tonight, Sunday or 3 January, and %2$@ the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your letter waits until %1$@ at %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevet ditt venter til %1$@ kl. %2$@"
+          }
+        }
+      }
+    },
+    "goodbye.day.laterToday" : {
+      "comment" : "As goodbye.day.tonight, when it arrives today before the evening.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "later today"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "senere i dag"
+          }
+        }
+      }
+    },
+    "goodbye.day.tomorrow" : {
+      "comment" : "As goodbye.day.tonight, when it arrives tomorrow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tomorrow"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i morgen"
+          }
+        }
+      }
+    },
+    "goodbye.day.tonight" : {
+      "comment" : "The day a letter arrives when that is this evening, inside goodbye.hide.secretUntil, goodbye.hide.sealed and goodbye.card.waits. Norwegian has a no-break space, so a line never ends after 'i'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tonight"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i kveld"
+          }
+        }
+      }
+    },
+    "goodbye.error.changesNotAdded" : {
+      "comment" : "For a hidden letter that still waits: an earlier try had worked, so the latest edits are not in it. They are still open, now as a change to that letter, and the button under this banner says Save changes. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was saved before your latest edits. Save again to add them."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det ble lagret før de siste endringene. Lagre på nytt for å få dem med."
+          }
+        }
+      }
+    },
+    "goodbye.error.failed" : {
+      "comment" : "Shown after a tap on goodbye.hide.action when it failed for another reason than a missing connection. The letter stays on the page. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save it. Try again later."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke lagre det. Prøv igjen senere."
+          }
+        }
+      }
+    },
+    "goodbye.error.gone" : {
+      "comment" : "As mail.error.changeLetterGone, for a hidden letter: its author unsent it before their changes to it were saved. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already took it back. Save what you wrote as a new one instead."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har allerede angret det. Lagre det du skrev, som et nytt i stedet."
+          }
+        }
+      }
+    },
+    "goodbye.error.gonePhotoStays" : {
+      "comment" : "As goodbye.error.gone, for a change that kept the letter's photo, which went with the unsent letter. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already took it back, and the photo was removed. Save what you wrote as a new one instead."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har allerede angret det, og bildet ble fjernet. Lagre det du skrev, som et nytt i stedet."
+          }
+        }
+      }
+    },
+    "goodbye.error.offline" : {
+      "comment" : "Shown after a tap on goodbye.hide.action when the phone has no connection. The letter stays on the page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Try again when you're connected."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke på nett. Prøv igjen når du har dekning."
+          }
+        }
+      }
+    },
+    "goodbye.error.oldTimeSaved" : {
+      "comment" : "As goodbye.error.savedAfterAll, when the saved letter still has the time of an earlier try and not the one the page showed last. 'Sent' is the mailbox tab (mail.mailbox.sent), which shows when it arrives. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's saved after all, but not the new time. Check it in Sent."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det ble lagret likevel, men ikke det nye tidspunktet. Sjekk det under Sendt."
+          }
+        }
+      }
+    },
+    "goodbye.error.savedAfterAll" : {
+      "comment" : "Notice when a hidden letter turned out to be saved, though the app had said that it couldn't save it. The page closed by itself. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's saved after all, so you don't need to try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det ble lagret likevel, så du trenger ikke å prøve igjen."
+          }
+        }
+      }
+    },
+    "goodbye.error.timePassed" : {
+      "comment" : "Shown after a tap on goodbye.hide.action when the time picked for the letter had passed. The page moved the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That time passed. Check the updated time and try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidspunktet har passert. Sjekk det nye tidspunktet og prøv igjen."
+          }
+        }
+      }
+    },
+    "goodbye.error.tooLong" : {
+      "comment" : "As mail.error.tooLong, for a hidden letter. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's too long. Shorten it and try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det er for langt. Kort det ned og prøv igjen."
+          }
+        }
+      }
+    },
+    "goodbye.error.unsendFailed" : {
+      "comment" : "Shown after a tap on Unsend (mail.delete.sealedAction) when a hidden letter could not be taken back, for another reason than a missing connection. It can stay on the Us tab with the partner beside the author, so it mentions no letter and nothing hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't take it back. Try again later."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke angre det. Prøv igjen senere."
+          }
+        }
+      }
+    },
+    "goodbye.hide.action" : {
+      "comment" : "The one button on the page where a letter for the first evening after a visit is written. The partner may sit beside the author, and the offer on the Us tab said 'Hide a letter for %@' (goodbye.card.offer), so it uses the same verb.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjem brevet"
+          }
+        }
+      }
+    },
+    "goodbye.hide.changeTime" : {
+      "comment" : "What VoiceOver and Voice Control call the line goodbye.hide.secretUntil, which opens the day and the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change time"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endre tidspunkt"
+          }
+        }
+      }
+    },
+    "goodbye.hide.sealed" : {
+      "comment" : "Title under the sealed envelope for a second after the letter is hidden. %@ is the day the partner gets it, such as tonight, Saturday or 3 January.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret until %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hemmelig til %@"
+          }
+        }
+      }
+    },
+    "goodbye.hide.secretUntil" : {
+      "comment" : "Line under the paper while the letter is written. It says when the partner gets it, and that they aren't told before. Tapping it opens the wheel with the day and the time. %1$@ is the day, such as tonight, Saturday or 3 January, and %2$@ the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret until %1$@ at %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hemmelig til %1$@ kl. %2$@"
+          }
+        }
+      }
+    },
+    "goodbye.hide.secretUntilTheirTime" : {
+      "comment" : "As goodbye.hide.secretUntil, when the partner's clock shows another time than the author's. The day and the time are the partner's. %3$@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret until %1$@ at %2$@, %3$@'s time"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hemmelig til %1$@ kl. %2$@ hos %3$@"
+          }
+        }
+      }
+    },
+    "goodbye.other.message" : {
+      "comment" : "Under goodbye.other.title. This one is a letter for the first evening after a visit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can write one letter at a time. Finish or discard that one, then come back and write this one."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kan skrive ett brev om gangen. Fullfør eller forkast det først, så kan du skrive dette etterpå."
+          }
+        }
+      }
+    },
+    "goodbye.other.open" : {
+      "comment" : "Button under goodbye.other.title. Opens the letter that is half written.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open that letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne det brevet"
+          }
+        }
+      }
+    },
+    "goodbye.other.title" : {
+      "comment" : "Question after someone taps the offer to hide a letter on the Us tab while a letter of another kind is half written. The buttons are Cancel and goodbye.other.open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're already writing another letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du holder på med et annet brev"
+          }
+        }
+      }
+    },
     "guessMySpot.check.another" : {
       "comment" : "VoiceOver label of the back button on the check screen. It goes back to the camera roll without sending.",
       "extractionState" : "manual",

@@ -1191,6 +1191,13 @@ export default defineSchema({
     opened_at: optTs,
     // The scheduled `deliver_letter` for `deliver_at`. An edit that moves the time cancels it.
     delivery_job_id: v.optional(v.id("_scheduled_functions")),
+    // Only on a sealed `at` letter that was hidden during a visit, so it never arrives before that
+    // visit is over (`goodbyeLetterTime`). It names the visits, their last day when the author
+    // saved, the time the author asked for, the clock that time was told on and the author's own.
+    // Only the author ever reads any of it. Gone once the letter arrives or is unsent.
+    goodbye: v.optional(v.object({
+      visit_ids: v.array(uuid), last_day: date, asked_at: ts, time_zone: v.string(), author_time_zone: v.string(),
+    })),
     ...moderation,
     created_at: ts,
     deleted_at: optTs,
@@ -1219,6 +1226,7 @@ export default defineSchema({
       "delivered_at",
     ])
     .index("by_state_deleted_at_deliver_at", ["state", "deleted_at", "deliver_at"])
+    .index("by_couple_id_state_deleted_at_goodbye_last_day", ["couple_id", "state", "deleted_at", "goodbye.last_day"])
     .index("by_couple_id_recipient_user_id_delivery_kind_state_deleted_at", [
       "couple_id",
       "recipient_user_id",

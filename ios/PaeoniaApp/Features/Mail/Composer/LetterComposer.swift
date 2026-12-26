@@ -1,22 +1,6 @@
 import Foundation
 import Observation
 
-/// What came of tapping Send.
-enum LetterSendOutcome: Equatable {
-    /// The server has the letter. Nil when its author deleted it before a retry arrived.
-    case sent(Letter?)
-    /// The server has the letter from an earlier try whose answer was lost, so it lacks what
-    /// the author changed since. The draft stays as a new letter with those changes, and the
-    /// author is told.
-    case sentWithoutLastChanges(Letter)
-    /// The letter being changed had arrived or been unsent, so the change was not saved. The
-    /// draft stays as a new letter with everything the author wrote, and the author is told.
-    case notChanged(MailError)
-    case failed(MailError)
-    /// Nothing to send, or a send is already running.
-    case ignored
-}
-
 /// The letter this person is writing, and its send. It is the only writer of the stored draft.
 ///
 /// The draft is read from the phone once per account and couple, and memory is the source
@@ -37,6 +21,12 @@ final class LetterComposer {
     private(set) var movedPastTime = false
     /// The letter this composer last saw reach the server, by a send or in the sent list.
     private(set) var sentLetterID: UUID?
+    /// That letter is hidden until after a goodbye, so no screen may open that shows its words.
+    private(set) var sentIsHidden = false
+    /// The last hidden letter it saw reach the server, until Us takes it to follow it.
+    private(set) var sentGoodbye: GoodbyeLetter?
+    /// Where the partner's evening is, for a hidden letter (`MailViewModel.partnerZoneID`).
+    @ObservationIgnored var partnerZone: TimeZone?
 
     @ObservationIgnored private let cache: any MailCaching
     @ObservationIgnored private let gateway: (any MailGateway)?
@@ -76,6 +66,7 @@ final class LetterComposer {
         draft = nil
         photo = nil
         movedPastTime = false
+        sentGoodbye = nil
         isUnread = false
         guard let ownerUserID else { return }
         _ = await lastWrite?.value
@@ -86,6 +77,8 @@ final class LetterComposer {
         session = Session(ownerUserID: ownerUserID, generation: stored.generation, load: load)
         draft = stored.draft
         photo = stored.photo
+        // A hidden letter with nothing in it, left when the app closed on its page.
+        if draft?.goodbye != nil, isDraftUntouched { discard() }
     }
 
     /// Reads the draft again when it could not be read, or when drafts were purged since it was
@@ -135,7 +128,7 @@ final class LetterComposer {
     }
 
     func updateDelivery(_ delivery: LetterDelivery) {
-        guard !isSending, var current = draft else { return }
+        guard !isSending, var current = draft, current.goodbye == nil || delivery != .now else { return }
         current.content.delivery = delivery
         current.deliveryIsChosen = true
         movedPastTime = false
@@ -184,14 +177,20 @@ final class LetterComposer {
     }
 
     /// A set time the author picked that has passed moves to an hour from now, and
-    /// `movedPastTime` says so. True when it moved. A birthday time the author did not pick is
-    /// left to `suggestDelivery`, or to Send, which sends it at once.
+    /// `movedPastTime` says so. True when it moved. A hidden letter moves to the next evening
+    /// instead, whoever picked its time. A birthday time the author did not pick is left to
+    /// `suggestDelivery`, or to Send, which sends it at once.
     @discardableResult
     func moveTimeIfPassed(now: Date = .now) -> Bool {
-        guard !isSending, var current = draft, current.deliveryIsChosen, case let .at(date) = current.content.delivery,
-              date <= now
+        guard !isSending, var current = draft, current.deliveryIsChosen || current.goodbye != nil,
+              case let .at(date) = current.content.delivery, date <= now
         else { return false }
-        current.content.delivery = .at(now.addingTimeInterval(3_600))
+        if current.goodbye == nil {
+            current.content.delivery = .at(now.addingTimeInterval(3_600))
+        } else {
+            current.content.delivery = current.unpickedDelivery(now: now, partnerZone: partnerZone)
+            current.deliveryIsChosen = false
+        }
         movedPastTime = true
         change(current)
         return true
@@ -199,7 +198,7 @@ final class LetterComposer {
 
     /// Settles a draft whose pending send is one of `sent`, the letters the server has, as after
     /// the answer was lost or the app closed before it came. The draft is forgotten when that
-    /// letter says what the draft says. Otherwise it stays as a new letter. `.ignored` when no
+    /// letter says what the draft says. Otherwise it stays (`settle`). `.ignored` when no
     /// pending send is in `sent`, and while a picked photo is still being prepared, so the
     /// draft is not forgotten just before the photo joins it.
     @discardableResult
@@ -224,7 +223,7 @@ final class LetterComposer {
         isSending = true
         defer { isSending = false }
         let isRetry = current.pendingSend != nil
-        current.pendingSend = current.nextSend(makeOperation: operationProvider.makeOperation)
+        current.pendingSend = current.nextSend(partnerZone: partnerZone, makeOperation: operationProvider.makeOperation)
         draft = current
         guard await persist(current).value, let attempt = current.pendingSend else { return .failed(.sendFailed) }
         if current.changing != nil {
@@ -244,13 +243,20 @@ final class LetterComposer {
     /// the author's later changes, the draft stays without its pending send, so the next Send
     /// makes a new letter and nothing the author wrote is lost. Only a retry can meet a letter
     /// an earlier try stored.
+    ///
+    /// No screen shows a hidden letter by itself, so its author would not notice a second one, or
+    /// that it is gone. While it waits, the next save changes it. When it was unsent on another
+    /// device, the draft stays as a new letter.
     private func settle(_ attempt: LetterSend, isRetry: Bool = true, with letter: Letter?) -> LetterSendOutcome {
+        if letter == nil, draft?.goodbye != nil { return keepAsNewLetter(after: .changeLetterGone) }
         guard isRetry, let letter, draft?.isStored(as: letter) == false else {
             finishSend(attempt.id)
             return .sent(letter)
         }
+        noteGoodbye(of: letter.id)
         if var current = draft {
             current.pendingSend = nil
+            if current.goodbye != nil, letter.state == .sealed { current.changing = letter.id }
             change(current)
         }
         return .sentWithoutLastChanges(letter)
@@ -259,12 +265,8 @@ final class LetterComposer {
     private func uploadMedia(for picked: LetterPhoto?) -> MemoryUploadMedia? {
         guard let picked, let photo else { return nil }
         return MemoryUploadMedia(
-            data: photo,
-            purpose: .letter,
-            mimeType: picked.mimeType,
-            fileExtension: picked.fileExtension,
-            width: picked.width,
-            height: picked.height
+            data: photo, purpose: .letter, mimeType: picked.mimeType, fileExtension: picked.fileExtension,
+            width: picked.width, height: picked.height
         )
     }
 
@@ -276,6 +278,8 @@ final class LetterComposer {
     }
 
     private func finishSend(_ letterID: UUID) {
+        noteGoodbye(of: letterID)
+        sentIsHidden = draft?.goodbye != nil
         draft = nil
         photo = nil
         movedPastTime = false
@@ -283,9 +287,15 @@ final class LetterComposer {
         persist(nil)
     }
 
+    private func noteGoodbye(of letterID: UUID) {
+        guard let goodbye = draft?.goodbye else { return }
+        sentGoodbye = GoodbyeLetter(letterID: letterID, goodbye: goodbye)
+    }
+
     // MARK: Storage
 
-    private func change(_ updated: LetterDraft) {
+    /// Not private, because `LetterComposer+Goodbye` changes the draft too. Nothing else calls it.
+    func change(_ updated: LetterDraft) {
         draft = updated
         persist(updated)
     }
@@ -363,12 +373,13 @@ extension LetterComposer {
     }
 
     /// Sets when the letter arrives until the author picks it: a birthday card on the partner's
-    /// next birthday morning when their birthday is saved, and now otherwise. A birthday card
-    /// waits for the partner's time zone before it moves.
+    /// next birthday morning when their birthday is saved, a hidden letter on the evening after
+    /// the goodbye, and now otherwise. A birthday card waits for the partner's time zone before it
+    /// moves.
     func suggestDelivery(partnerBirthday: String?, timeZone: TimeZone?, now: Date = .now) {
         guard !isSending, var current = draft, !current.deliveryIsChosen else { return }
-        var suggested = LetterDelivery.now
-        if current.content.templateKey == .birthday, let partnerBirthday {
+        var suggested = current.unpickedDelivery(now: now, partnerZone: partnerZone)
+        if current.goodbye == nil, current.content.templateKey == .birthday, let partnerBirthday {
             guard let timeZone else { return }
             suggested = LetterDelivery.birthdayMorning(partnerBirthday, in: timeZone, after: now) ?? .now
         }
@@ -379,13 +390,46 @@ extension LetterComposer {
 
     /// Starts changing `letter`, which this person sent and which has not arrived. False while
     /// another letter is being written, which stays as it is, or before the stored draft was
-    /// read. A change to the same letter goes on where it was.
-    func startChange(of letter: Letter) -> Bool {
+    /// read. A change to the same letter goes on where it was. `goodbye` is the one a hidden
+    /// letter waits for.
+    func startChange(of letter: Letter, goodbye: LetterGoodbye? = nil) -> Bool {
         guard !isSending, session != nil else { return false }
         if let current = draft { return current.changing == letter.id }
-        guard let changing = LetterDraft(changing: letter) else { return false }
+        guard let changing = LetterDraft(changing: letter, goodbye: goodbye) else { return false }
         startDraft(changing)
         return true
+    }
+
+    /// Starts a hidden letter that arrives after `goodbye`, on an empty paper. False while another
+    /// letter is being written, or before the stored draft was read.
+    func hide(after goodbye: LetterGoodbye, now: Date = .now) -> Bool {
+        guard !isSending, session != nil, draft == nil else { return false }
+        var new = LetterDraft(content: LetterContent(templateKey: .missYou, body: ""))
+        new.goodbye = goodbye
+        new.content.delivery = new.unpickedDelivery(now: now, partnerZone: partnerZone)
+        startDraft(new)
+        return true
+    }
+
+    /// Puts the picture of `template` on the letter and leaves the words as they are.
+    func updateCard(_ template: LetterTemplate) {
+        guard !isSending, var current = draft else { return }
+        current.content.templateKey = template.key
+        change(current)
+    }
+
+    /// The visit moved, so a hidden letter now waits for `goodbye`.
+    func setGoodbye(_ goodbye: LetterGoodbye, now: Date = .now) {
+        guard !isSending, var current = draft, current.goodbye != nil else { return }
+        current.setGoodbye(goodbye, now: now, partnerZone: partnerZone)
+        movedPastTime = false
+        change(current)
+    }
+
+    /// The hidden letter in `sentGoodbye`, once.
+    func takeSentGoodbye() -> GoodbyeLetter? {
+        defer { sentGoodbye = nil }
+        return sentGoodbye
     }
 
     /// Settles a change from `sent`, the letters the server has. A change the letter already
@@ -401,8 +445,7 @@ extension LetterComposer {
             return .sent(letter)
         }
         guard current.pendingSend == nil, letter.state != .sealed else { return .ignored }
-        let failure = MailError.changeTooLate
-        return .notChanged(keepAsNewLetter() ? failure.withPhotoLeftBehind : failure)
+        return keepAsNewLetter(after: .changeTooLate)
     }
 
     /// Ends the change to `letter` once its author unsent it. A change with nothing new goes, and
@@ -461,7 +504,7 @@ extension LetterComposer {
     private func settleFailedChange(_ failure: MailError) -> LetterSendOutcome {
         switch failure {
         case .changeTooLate, .changeLetterGone:
-            return .notChanged(keepAsNewLetter() ? failure.withPhotoLeftBehind : failure)
+            return keepAsNewLetter(after: failure)
         case .changeUnconfirmed, .changeUnconfirmedOffline:
             if var current = draft, !current.unconfirmed {
                 current.unconfirmed = true
@@ -473,6 +516,10 @@ extension LetterComposer {
         default:
             return .failed(failure)
         }
+    }
+
+    private func keepAsNewLetter(after failure: MailError) -> LetterSendOutcome {
+        .notChanged(keepAsNewLetter() ? failure.withPhotoLeftBehind : failure)
     }
 
     /// Turns a change that could not be saved into a new letter with the same card, note, new

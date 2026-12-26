@@ -17,7 +17,9 @@ extension LocalPrivacyPurgeTests {
         await mail.save(MailSnapshot(received: MailPage(letters: [letter])), ownerUserID: owner)
         var content = LetterContent(templateKey: .goodNight, body: "Sleep well.")
         content.photo = LetterPhoto(id: UUID(), mimeType: "image/jpeg", fileExtension: "jpg", width: 4, height: 3)
-        let draft = LetterDraft(content: content)
+        var draft = LetterDraft(content: content)
+        // A hidden letter is the most private one there is, and it is stored the same way.
+        draft.goodbye = LetterGoodbye(day: LockScreenCalendarDate(year: 2_027, month: 3, day: 28), visitIDs: [UUID()])
         let photoID = try #require(content.photo?.id)
         #expect(await mail.saveDraftPhoto(Data("unsent photo".utf8), id: photoID, ownerUserID: owner, ifGeneration: 0))
         #expect(await mail.saveDraft(draft, ownerUserID: owner, ifGeneration: 0))

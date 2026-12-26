@@ -18,6 +18,8 @@ struct HomeVisitCard: View {
     let now: Date
     /// The card under the other cards, which shows only the question the person moved there.
     let isBelow: Bool
+    /// The row about a hidden letter. Nil when there is nothing to say.
+    var goodbye: HomeGoodbyeRow?
 
     @State private var isDetailPresented = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,13 +53,9 @@ struct HomeVisitCard: View {
             case let .movedVisit(visit):
                 countdown(visit)
             case let .together(until, place):
-                cardButton {
-                    visitCard(headline: Visit.togetherUntilTitle(until), details: [place?.nameAndCity])
-                }
+                visitCard(headline: Visit.togetherUntilTitle(until), details: [place?.nameAndCity])
             case .togetherToday:
-                cardButton {
-                    visitCard(headline: String(localized: .homeVisitTogetherToday), details: [])
-                }
+                visitCard(headline: String(localized: .homeVisitTogetherToday), details: [])
             }
         }
     }
@@ -66,58 +64,107 @@ struct HomeVisitCard: View {
         let phase = visit.phase(on: LockScreenCalendarDate(containing: now, in: .current))
         let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
         let place = visit.unreadable == true ? String(localized: .visitsPlaceUnavailableHere) : visit.place?.nameAndCity
-        return cardButton {
-            visitCard(
-                headline: phase.headline ?? "",
-                count: daysToGo,
-                details: [place, visit.shortDateRangeText(now: now)]
-            )
-        }
+        return visitCard(
+            headline: phase.headline ?? "",
+            count: daysToGo,
+            details: [place, visit.shortDateRangeText(now: now)]
+        )
     }
 
-    private func cardButton(@ViewBuilder _ card: () -> some View) -> some View {
-        Button { isDetailPresented = true } label: { card() }
+    /// The whole card opens the visit. With a row about a hidden letter under the visit, each opens
+    /// its own screen.
+    @ViewBuilder
+    private func visitCard(headline: String, count: Int? = nil, details: [String?]) -> some View {
+        if goodbye != nil {
+            card { visitRow(headline: headline, count: count, details: details) }
+        } else {
+            Button { isDetailPresented = true } label: {
+                PaeoniaCard(padding: PaeoniaSpacing.space12) {
+                    visitRow(headline: headline, count: count, details: details)
+                        .narrowsToHomeTiles(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+            }
             .buttonStyle(.paeoniaPressableCard)
             .accessibilityIdentifier("home.visit.card")
             .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private func card(identifier: String = "home.visit.card", @ViewBuilder visit: () -> some View) -> some View {
+        let visitButton = Button { isDetailPresented = true } label: { visit() }
+            .accessibilityIdentifier(identifier)
+        if let goodbye {
+            PaeoniaCard(padding: PaeoniaSpacing.space12) {
+                VStack(spacing: PaeoniaSpacing.space12) {
+                    visitButton
+                        .accessibilityActions { moveDownAction }
+                    Divider().overlay(Color.paeoniaBorder)
+                    goodbye
+                }
+                .buttonStyle(.paeoniaPressableRow)
+                .narrowsToHomeTiles(.trailing)
+            }
+            // Otherwise the swipe gives one of the buttons the whole card as its place on the screen.
+            // The swipe's own action then belongs to the card, where VoiceOver doesn't reach it.
+            .accessibilityElement(children: .contain)
+            .transition(.opacity)
+        } else {
+            PaeoniaCard(padding: PaeoniaSpacing.space12) {
+                visitButton
+                    .buttonStyle(.paeoniaPressableRow)
+                    .narrowsToHomeTiles(.trailing)
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// What the swipe on the card does.
+    @ViewBuilder
+    private var moveDownAction: some View {
+        switch card {
+        case .prompt:
+            Button { Task { await visits.movePromptDown() } } label: { Text(.homeVisitPromptMoveDown) }
+        case let .visit(visit):
+            Button { Task { await visits.moveVisitDown(id: visit.id) } } label: { Text(.homeVisitPromptMoveDown) }
+        case .hidden, .movedPrompt, .movedVisit, .together, .togetherToday:
+            EmptyView()
+        }
     }
 
     /// The headline with the details under it, on one line when they fit and otherwise one line
     /// each, so the dates never break in the middle. A `count` in the headline rolls when it
     /// changes, at midnight or after an edit.
-    private func visitCard(headline: String, count: Int? = nil, details: [String?]) -> some View {
+    private func visitRow(headline: String, count: Int?, details: [String?]) -> some View {
         let lines = details.compactMap(\.self)
-        return PaeoniaCard(padding: PaeoniaSpacing.space12) {
-            HStack(spacing: PaeoniaSpacing.space12) {
-                icon
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                    Text(headline)
-                        .font(PaeoniaTypography.title)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .paeoniaRollingNumber(Double(count ?? 0))
-                        .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: count)
-                    if !lines.isEmpty {
-                        ViewThatFits(in: .horizontal) {
-                            detailText(lines.joined(separator: " · "))
-                                .lineLimit(1)
-                            VStack(alignment: .leading, spacing: 0) {
-                                ForEach(lines, id: \.self) { line in
-                                    detailText(line)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                }
+        return HStack(spacing: PaeoniaSpacing.space12) {
+            icon
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                Text(headline)
+                    .font(PaeoniaTypography.title)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .paeoniaRollingNumber(Double(count ?? 0))
+                    .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: count)
+                if !lines.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        detailText(lines.joined(separator: " · "))
+                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(lines, id: \.self) { line in
+                                detailText(line)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                             }
                         }
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                chevron
             }
-            .narrowsToHomeTiles(.trailing)
-            .contentShape(Rectangle())
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            chevron
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .contentShape(Rectangle())
     }
 
     private func detailText(_ text: String) -> some View {
@@ -141,38 +188,36 @@ struct HomeVisitCard: View {
 
     /// As tall as a locked answer row, so the cards under it stay on the first screen.
     private var promptRow: some View {
-        PaeoniaCard(padding: PaeoniaSpacing.space12) {
-            Button { isDetailPresented = true } label: {
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    icon
-                    Text(.homeVisitPromptTitle)
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    chevron
-                }
-                .paeoniaTapTarget()
+        card(identifier: "home.visit.prompt") {
+            HStack(spacing: PaeoniaSpacing.space12) {
+                icon
+                Text(.homeVisitPromptTitle)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                chevron
             }
-            .buttonStyle(.paeoniaPressableRow)
-            .accessibilityIdentifier("home.visit.prompt")
-            .narrowsToHomeTiles(.trailing)
+            .paeoniaTapTarget()
         }
-        .transition(.opacity)
     }
 }
 
 extension View {
-    /// Redraw on calendar changes and as soon as the first of the two positions expires,
-    /// even when neither phone has moved and no new map state arrives.
-    func visitClock(_ now: Binding<Date>, nearbyUntil: Date?) -> some View {
+    /// Redraw on calendar changes, as soon as the first of the two positions expires, even when
+    /// neither phone has moved and no new map state arrives, and when the row about a hidden letter
+    /// ends (`HomeGoodbyeLine.ends`).
+    func visitClock(_ now: Binding<Date>, nearbyUntil: Date?, goodbyeUntil: Date?) -> some View {
         onCalendarDayChange { now.wrappedValue = Date() }
-            .task(id: nearbyUntil) {
-                guard let nearbyUntil else { return }
-                let delay = nearbyUntil.timeIntervalSinceNow
-                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-                guard !Task.isCancelled else { return }
-                now.wrappedValue = Date()
-            }
+            .task(id: nearbyUntil) { await redraw(now, at: nearbyUntil) }
+            .task(id: goodbyeUntil) { await redraw(now, at: goodbyeUntil) }
+    }
+
+    private func redraw(_ now: Binding<Date>, at date: Date?) async {
+        guard let date else { return }
+        let delay = date.timeIntervalSinceNow
+        if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+        guard !Task.isCancelled else { return }
+        now.wrappedValue = Date()
     }
 }

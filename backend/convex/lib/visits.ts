@@ -69,6 +69,23 @@ export async function recentVisits(ctx: ReaderCtx, coupleId: string): Promise<Do
     .take(MAX_OPEN_VISITS_PER_COUPLE + RECENT_ENDED_VISITS);
 }
 
+/**
+ * The visits that make up the time together that was to end on `day`, as `visits` are now: any that
+ * holds `day`, and one in `named` unless it now starts later than the day after, because then it is
+ * another meeting. Visits that overlap or follow on the next day are one, as the app counts them
+ * (`CoupleVisits.stay`). Empty when none of them is left.
+ */
+export function visitsTogether<V extends VisitDates & { id: string }>(visits: V[], named: string[], day: string): V[] {
+  let stay = visits.filter((visit) => visitPhase(visit, day) === "ongoing" ||
+    (named.includes(visit.id) && visit.start_date <= addDaysToDate(day, 1)));
+  for (;;) {
+    const joined = visits.filter((visit) => !stay.includes(visit) && stay.some((other) =>
+      visit.start_date <= addDaysToDate(other.end_date, 1) && other.start_date <= addDaysToDate(visit.end_date, 1)));
+    if (joined.length === 0) return stay;
+    stay = [...stay, ...joined];
+  }
+}
+
 /** The couple's list items that are not deleted. A couple has at most `MAX_TOGETHER_ITEMS_PER_COUPLE`. */
 export async function liveTogetherItems(ctx: ReaderCtx, coupleId: string): Promise<Doc<"together_list_items">[]> {
   return await ctx.db

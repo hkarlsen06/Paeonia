@@ -65,6 +65,16 @@ nonisolated struct LetterSend: Codable, Equatable, Sendable {
     let id: UUID
     let content: LetterContent
     let operations: LetterSendOperations
+    /// Only with a hidden letter.
+    var goodbye: SentGoodbye?
+}
+
+/// A hidden letter's time once a longer visit moved it to `to`. A new time is always worked out from
+/// what its author asked for, and the goodbye it was asked for with, as the server does.
+nonisolated struct MovedLetterTime: Codable, Equatable, Sendable {
+    let asked: Date
+    let before: LetterGoodbye
+    var to: Date
 }
 
 /// The parts of writing a letter. `MailComposerView` puts them in order. A saved draft holds the number.
@@ -98,22 +108,30 @@ nonisolated struct LetterDraft: Codable, Equatable, Sendable {
     /// Only the envelope is picked, so there is no letter to write on yet. Nil once a card is
     /// picked, and in a draft from a version before "Open when" letters.
     var awaitsCard: Bool?
+    /// Set for a hidden letter, which arrives after the partners have said goodbye and never at
+    /// once. Nil for every other letter, and in a draft from a version before these.
+    var goodbye: LetterGoodbye?
+    /// Counts only while the letter still arrives at `to`. Nil in a draft from a version before
+    /// hidden letters.
+    var movedTime: MovedLetterTime?
 
     /// The send to make now. A draft that started a send keeps that send's letter id, even when
     /// the letter changed since, as when a set time that passed was moved. An operation is reused
     /// while its part of the letter is unchanged and is new otherwise, because the server refuses
     /// an operation sent again with another request.
-    func nextSend(makeOperation: () -> SyncClientOperation) -> LetterSend {
+    func nextSend(partnerZone: TimeZone? = nil, makeOperation: () -> SyncClientOperation) -> LetterSend {
+        let sentGoodbye = goodbye.map { SentGoodbye($0, arrives: content.delivery, partnerZone: partnerZone) }
         guard let pendingSend else {
             return LetterSend(
                 id: changing ?? UUID(),
                 content: content,
                 operations: LetterSendOperations(
                     reserve: makeOperation(), finalize: makeOperation(), send: makeOperation()
-                )
+                ),
+                goodbye: sentGoodbye
             )
         }
-        if pendingSend.content == content { return pendingSend }
+        if pendingSend.content == content, pendingSend.goodbye == sentGoodbye { return pendingSend }
         let samePhoto = pendingSend.content.photo == content.photo
         let operations = pendingSend.operations
         return LetterSend(
@@ -123,7 +141,8 @@ nonisolated struct LetterDraft: Codable, Equatable, Sendable {
                 reserve: samePhoto ? operations.reserve : makeOperation(),
                 finalize: samePhoto ? operations.finalize : makeOperation(),
                 send: makeOperation()
-            )
+            ),
+            goodbye: sentGoodbye
         )
     }
 }
@@ -131,7 +150,8 @@ nonisolated struct LetterDraft: Codable, Equatable, Sendable {
 nonisolated extension LetterDraft {
     /// A change to `letter`, which this person sent and which has not arrived, starting from
     /// what it says now. Nil for a letter that arrived or that this phone cannot read.
-    init?(changing letter: Letter) {
+    /// `goodbye` is the one a hidden letter waits for.
+    init?(changing letter: Letter, goodbye: LetterGoodbye? = nil) {
         guard letter.state == .sealed, let templateKey = letter.templateKey, let body = letter.body,
               let kind = letter.deliveryKind
         else { return nil }
@@ -155,6 +175,10 @@ nonisolated extension LetterDraft {
         changing = letter.id
         deliveryIsChosen = true
         keepsMeeting = kind == .together
+        self.goodbye = goodbye
+        if let goodbye, let asked = letter.askedDeliverAt, let deliverAt = letter.deliverAt {
+            movedTime = MovedLetterTime(asked: asked, before: goodbye, to: deliverAt)
+        }
     }
 
     /// Whether `letter`, the letter being changed as the server has it, already holds this change:
@@ -177,6 +201,45 @@ nonisolated extension LetterDraft {
         guard content.matches(letter) else { return false }
         guard let photo = content.photo else { return true }
         return pendingSend?.content.photo == photo && pendingSend?.operations.reserve.id == letter.mediaAssetID
+    }
+
+    /// When the letter arrives as long as its author has picked no time.
+    func unpickedDelivery(now: Date, partnerZone: TimeZone?) -> LetterDelivery {
+        goodbye.map { .at($0.evening(after: now, partnerZone: partnerZone)) } ?? .now
+    }
+
+    /// What its author asked for, when the letter now arrives at `date`. The time a longer visit gave it
+    /// isn't one they picked for after the visit.
+    private func asked(at date: Date, before goodbye: LetterGoodbye) -> MovedLetterTime {
+        if let movedTime, movedTime.to == date { return movedTime }
+        return MovedLetterTime(asked: date, before: goodbye, to: date)
+    }
+
+    /// The server moved the letter from `date` to `later`, and this phone may not know the longer visit yet.
+    mutating func move(from date: Date, to later: Date) {
+        guard let goodbye else { return }
+        var time = asked(at: date, before: goodbye)
+        time.to = later
+        movedTime = time
+        content.delivery = .at(later)
+    }
+
+    /// Puts `goodbye` in place of the one the letter waited for. The letter then arrives that
+    /// evening, or by the time its author picked (`LetterGoodbye.arrival`). A visit that got shorter
+    /// again never brings the letter forward.
+    mutating func setGoodbye(_ goodbye: LetterGoodbye, now: Date, partnerZone: TimeZone?) {
+        let earlier = self.goodbye ?? goodbye
+        self.goodbye = goodbye
+        guard case let .at(date) = content.delivery else { return }
+        guard deliveryIsChosen else {
+            content.delivery = unpickedDelivery(now: now, partnerZone: partnerZone)
+            return
+        }
+        var time = asked(at: date, before: earlier)
+        let zone = LetterDelivery.at(time.asked).toldZone(partnerZone: partnerZone) ?? .current
+        time.to = max(date, goodbye.arrival(asked: time.asked, before: time.before, zone: zone))
+        movedTime = time
+        content.delivery = .at(time.to)
     }
 
     /// When a birthday card arrives because its author has not picked a time, so the delivery

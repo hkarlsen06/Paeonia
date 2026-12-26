@@ -1,5 +1,5 @@
 import { readerMutation, readerQuery } from "./lib/protectedReader";
-import { type ObjectType, v } from "convex/values";
+import { type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
@@ -12,11 +12,12 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail } from "./lib/errors";
-import { optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
+import { dateArg, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { locationPreference, morningLetterTimeZone, sharesLocationAsPartnerSees } from "./lib/locationPause";
 import {
   deliverAtFor,
   DUE_LETTER_PAGE,
+  goodbyeLetterTime,
   LETTER_DELIVERY_KINDS,
   LETTER_OCCASION_BYTES,
   MAILBOX_FIRST_PAGE,
@@ -30,6 +31,7 @@ import {
   visitLettersWrittenBefore,
   visitLetterTime,
   type LetterDelivery,
+  type LetterGoodbye,
 } from "./lib/letters";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { requireMediaProtection } from "./lib/mediaEncryption";
@@ -37,9 +39,9 @@ import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { enqueueLetterNotification, listActiveUserDevices } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { resolveMemberStreakTimeZone } from "./lib/streakDeadlines";
-import { addDaysToDate, nowIso } from "./lib/time";
+import { addDaysToDate, nowIso, validTimeZoneOrUtc } from "./lib/time";
 import { isCoupleTogetherAt, todayOnStreakClock } from "./lib/together";
-import { openVisits } from "./lib/visits";
+import { MAX_OPEN_VISITS_PER_COUPLE, MAX_VISIT_DAYS, openVisits, RECENT_ENDED_VISITS, recentVisits, visitsTogether } from "./lib/visits";
 
 /**
  * Sent as true by every app that knows `open_when` letters. Apps before 1.0.2 fail to read a
@@ -72,7 +74,8 @@ async function letterViewer(
  * every letter they wrote. The recipient never sees a sealed letter, and sees a delivered one
  * only as arrived, without its words, card, image or written time, until they open it. A morning
  * letter arrives at 08:00 on the recipient's clock and a letter for the next meeting on a visit's
- * evening on it, so the author gets neither time while the recipient's clock is hidden.
+ * evening on it, so the author gets neither time while the recipient's clock is hidden. When a
+ * visit moved a hidden letter, the author also gets the time they asked for (`asked_deliver_at`).
  *
  * A sealed `open_when` letter is the exception for its recipient: they get its envelope, which is
  * who wrote it and what stands on it (`occasion`), with the revision that text is sealed for. An
@@ -102,6 +105,7 @@ function letterForViewer(row: Doc<"letters">, viewer: LetterViewer) {
     media_asset_id: showsContent ? row.media_asset_id ?? null : null,
     delivery_kind: isOpenWhen ? (viewer.takesOpenWhen ? row.delivery_kind : null) : isAuthor ? row.delivery_kind : null,
     deliver_at: isAuthor && !hidesRecipientClock ? row.deliver_at ?? null : null,
+    ...(isAuthor && row.goodbye && row.goodbye.asked_at !== row.deliver_at ? { asked_deliver_at: row.goodbye.asked_at } : {}),
     state: row.state,
     delivered_at: hidesRecipientClock ? null : row.delivered_at ?? null,
     opened_at: row.opened_at ?? null,
@@ -341,6 +345,25 @@ function parseDelivery(kind: string, deliverAt: string | null | undefined, nowMs
   }
 }
 
+/** What an app that hides a letter during a visit says about it. The time asked for comes with the delivery. */
+const goodbyeArg = v.object({
+  visit_ids: v.array(v.string()), last_day: v.string(), time_zone: v.string(), author_time_zone: v.string(),
+});
+
+/** The sent goodbye in one form, so a retry that lists the visits in another order is the same write. */
+function parseGoodbye(sent: Infer<typeof goodbyeArg>): Omit<LetterGoodbye, "asked_at"> {
+  const visitIds = [...new Set(sent.visit_ids.map(uuidArg))].sort();
+  if (visitIds.length === 0 || visitIds.length > MAX_OPEN_VISITS_PER_COUPLE + RECENT_ENDED_VISITS) {
+    return fail("23514", "a hidden letter names the visits it waits for");
+  }
+  return {
+    visit_ids: visitIds,
+    last_day: dateArg(sent.last_day),
+    time_zone: validTimeZoneOrUtc(sent.time_zone),
+    author_time_zone: validTimeZoneOrUtc(sent.author_time_zone),
+  };
+}
+
 /** Fails unless `assetId` is a usable `letter_image` upload of `userId`'s, reserved for the letter `letterId`. */
 async function assertLetterImage(ctx: ReaderCtx, assetId: string, userId: string, coupleId: string, letterId: string) {
   const asset = await getByUuid(ctx, "media_assets", assetId);
@@ -369,6 +392,9 @@ const letterWriteArgs = {
   p_delivery_proof: v.optional(v.string()),
   // What stands on the envelope of an `open_when` letter, and only of one.
   p_occasion: v.optional(v.string()),
+  // Only with an `at` letter that was hidden during a visit. It can only make the letter arrive
+  // later, so it is not part of the signed delivery rule.
+  p_goodbye: v.optional(goodbyeArg),
   ...openWhenArg,
   ...clientOperationArgs,
 };
@@ -381,6 +407,8 @@ async function letterWrite(ctx: ReaderCtx, userId: string, action: "send" | "edi
   const delivery = parseDelivery(args.p_delivery_kind, args.p_deliver_at, nowMs);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
   const revision = uuidArg(args.p_client_operation_id);
+  if (args.p_goodbye && delivery.kind !== "at") return fail("23514", "only a letter with a set time waits for the end of a visit");
+  const goodbye = args.p_goodbye && parseGoodbye(args.p_goodbye);
   if (!args.p_delivery_proof || (delivery.kind !== "at" && args.p_deliver_at != null) ||
       (delivery.kind === "open_when") !== (args.p_occasion !== undefined)) return refuseEncryption();
   const expected = { userId, coupleId, object: letterId, revision, audience: "g" as const };
@@ -411,22 +439,78 @@ async function letterWrite(ctx: ReaderCtx, userId: string, action: "send" | "edi
       kind, couple_id: coupleId, id: letterId, ...content, media_asset_id: assetId ?? null, delivery,
       delivery_proof: args.p_delivery_proof,
       ...(args.p_occasion === undefined ? {} : { occasion: args.p_occasion }),
+      ...(goodbye === undefined ? {} : { goodbye }),
     },
   });
   // An edit to another kind takes the envelope's text away.
-  return { coupleId, letterId, assetId, nowMs, delivery, content: { ...content, occasion: args.p_occasion }, input };
+  return { coupleId, letterId, assetId, nowMs, delivery, goodbye, content: { ...content, occasion: args.p_occasion }, input };
+}
+
+/**
+ * When a letter hidden during a visit arrives, as the couple's visits are now, and the visits that
+ * decide it. Null when none of its visits is left, so a cancelled visit leaves its time alone. A
+ * visit that ends more than a year from now is left out until it is closer. Visits in a row can go on
+ * for many years, and the scheduler refuses a job more than five years ahead.
+ */
+async function goodbyeNow(ctx: ReaderCtx, coupleId: string, goodbye: LetterGoodbye) {
+  const latest = addDaysToDate(nowIso().slice(0, 10), MAX_VISIT_DAYS);
+  const visits = (await recentVisits(ctx, coupleId)).filter((visit) => visit.end_date <= latest);
+  const stay = visitsTogether(visits, goodbye.visit_ids, goodbye.last_day);
+  if (stay.length === 0) return null;
+  const lastDay = stay.reduce((last, visit) => (visit.end_date > last ? visit.end_date : last), stay[0].end_date);
+  return { at: goodbyeLetterTime(goodbye, lastDay), visitIds: stay.map((visit) => visit.id).sort() };
+}
+
+/**
+ * What a save leaves on the letter: when it arrives and, for a hidden letter, what it waits for.
+ * `letter` is the one being changed. An app that doesn't know hidden letters sends no goodbye, so the
+ * letter's own stays while the letter keeps a set time. That app can then not bring it into the visit
+ * either. A change that keeps the time a longer visit gave the letter keeps what its author asked for
+ * too. Otherwise that time would count as picked for after the visit, and a new word would move the
+ * letter another day.
+ */
+async function deliveryAfterSave(
+  ctx: ReaderCtx, coupleId: string, delivery: LetterDelivery, deliverAt: string | null,
+  sent: Omit<LetterGoodbye, "asked_at"> | undefined, letter?: Doc<"letters">,
+) {
+  const had = letter?.goodbye;
+  const waitsFor = sent ?? had;
+  if (delivery.kind !== "at" || deliverAt === null || !waitsFor) return { deliverAt, goodbye: undefined };
+  const keepsTime = deliverAt === letter?.deliver_at && waitsFor.last_day === had?.last_day;
+  const goodbye = had && keepsTime ? had : { ...waitsFor, asked_at: delivery.at };
+  const now = await goodbyeNow(ctx, coupleId, goodbye);
+  if (now === null || now.at <= Date.parse(deliverAt)) return { deliverAt, goodbye };
+  return { deliverAt: new Date(now.at).toISOString(), goodbye: { ...goodbye, visit_ids: now.visitIds } };
+}
+
+/**
+ * Moves a hidden letter to after its visit, when that now reaches past the letter's time. Only
+ * ever later and never into the past, so a shorter or cancelled visit changes nothing. Returns
+ * whether it moved.
+ */
+async function moveAfterVisit(ctx: WriterCtx, letter: Doc<"letters">): Promise<boolean> {
+  if (letter.goodbye === undefined || letter.deliver_at === undefined) return false;
+  const now = await goodbyeNow(ctx, letter.couple_id, letter.goodbye);
+  if (now === null || now.at <= Math.max(Date.parse(letter.deliver_at), Date.now())) return false;
+  const deliverAt = new Date(now.at).toISOString();
+  await ctx.db.patch(letter._id, { deliver_at: deliverAt, goodbye: { ...letter.goodbye, visit_ids: now.visitIds } });
+  await cancelDelivery(ctx, letter);
+  await scheduleDelivery(ctx, letter, deliverAt);
+  return true;
 }
 
 /**
  * Delivers a sealed letter that still exists while both partners are still together, and queues
- * the push in its own job, so a push that fails cannot undo the delivery. Anything else writes
- * nothing, so a second run, the sweep and the scheduled job together still deliver once. Returns
- * whether it delivered.
+ * the push in its own job, so a push that fails cannot undo the delivery. A hidden letter whose
+ * visit is not over moves instead (`moveAfterVisit`). Every delivery passes here, so no late job,
+ * sweep or save gets around that. Anything else writes nothing, so a second run, the sweep and the
+ * scheduled job together still deliver once. Returns whether it delivered.
  */
 async function deliverLetter(ctx: WriterCtx, letter: Doc<"letters">): Promise<boolean> {
   const state = letter.deleted_at === undefined ? nextLetterState(letter.state, "deliver") : null;
   if (state === null || !(await bothStillTogether(ctx, letter))) return false;
-  await ctx.db.patch(letter._id, { state, delivered_at: nowIso() });
+  if (await moveAfterVisit(ctx, letter)) return false;
+  await ctx.db.patch(letter._id, { state, delivered_at: nowIso(), goodbye: undefined });
   await ctx.scheduler.runAfter(0, internal.letters.notify_letter_arrived, { letter_id: letter.id });
   return true;
 }
@@ -497,7 +581,9 @@ async function deliverVisitLetters(ctx: WriterCtx, visit: Doc<"visits">, now: st
  * `55000` when the composer would not offer it now (`offersMeetingLetter`). An `open_when` letter
  * shows its envelope at once and stays sealed until the partner opens it, and fails with `55000`
  * while the partner's app is too old to show it, and with `54000` while
- * `MAX_LETTERS_FOR_LATER` of them wait. The optional image is a
+ * `MAX_LETTERS_FOR_LATER` of them wait. `p_goodbye` marks an `at` letter that was hidden during a
+ * visit, which arrives after `p_deliver_at` when the visit lasts longer than its author's phone
+ * knew (`goodbyeLetterTime`). The optional image is a
  * `letter_image` upload reserved for this letter. Returns the letter as its author sees it now, or
  * null when the author deleted it since.
  */
@@ -505,7 +591,7 @@ export const send_letter = readerMutation("letters:send_letter", {
   args: letterWriteArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const { coupleId, letterId, assetId, nowMs, delivery, content, input } = await letterWrite(ctx, userId, "send", args);
+    const { coupleId, letterId, assetId, nowMs, delivery, goodbye: sent, content, input } = await letterWrite(ctx, userId, "send", args);
     await runClientOperation(ctx, userId, input, async () => {
       await consumeRateLimit(ctx, "letterSend", userId);
       await assertNoPendingAccountDeletion(ctx, userId);
@@ -525,7 +611,9 @@ export const send_letter = readerMutation("letters:send_letter", {
 
       if (assetId !== undefined) await assertLetterImage(ctx, assetId, userId, coupleId, letterId);
 
-      const deliverAt = deliverAtFor(delivery, nowMs, await morningLetterTimeZone(ctx, coupleId, recipientId));
+      const { deliverAt, goodbye } = await deliveryAfterSave(
+        ctx, coupleId, delivery, deliverAtFor(delivery, nowMs, await morningLetterTimeZone(ctx, coupleId, recipientId)), sent,
+      );
       const sentAt = nowIso();
       const docId = await ctx.db.insert("letters", {
         id: letterId,
@@ -536,6 +624,7 @@ export const send_letter = readerMutation("letters:send_letter", {
         media_asset_id: assetId,
         delivery_kind: delivery.kind,
         deliver_at: deliverAt ?? undefined,
+        goodbye,
         waits_since: sentAt,
         state: "sealed",
         moderation_status: "visible",
@@ -589,6 +678,25 @@ export const deliver_letter = internalMutation({
   },
 });
 
+/**
+ * Moves the couple's hidden letters that wait for a visit that now ends later. `save_visit` starts
+ * it after every change of a visit's days, whether or not there is such a letter, so nothing about
+ * the save tells the partner that one exists. A letter this run doesn't reach is moved when its
+ * time comes (`deliverLetter`).
+ */
+export const follow_visits = internalMutation({
+  args: { couple_id: v.string() },
+  handler: async (ctx, args) => {
+    const hidden = await ctx.db
+      .query("letters")
+      .withIndex("by_couple_id_state_deleted_at_goodbye_last_day", (q) =>
+        q.eq("couple_id", args.couple_id).eq("state", "sealed").eq("deleted_at", undefined).gte("goodbye.last_day", ""))
+      .take(DUE_LETTER_PAGE);
+    for (const letter of hidden) await moveAfterVisit(ctx, letter);
+    return null;
+  },
+});
+
 /** The next page of `deliverMeetingLetters`. */
 export const deliver_meeting_letters = internalMutation({
   args: { couple_id: v.string(), recipient_user_id: v.string(), written_before: v.optional(v.string()) },
@@ -606,7 +714,9 @@ export const deliver_meeting_letters = internalMutation({
  * change, and see it go when the letter gets another delivery. A replaced or removed image is queued for deletion. Moving a letter to the next
  * meeting needs what `send_letter` needs (`55000` otherwise), and it then waits from now, so a visit
  * whose evening has passed does not bring it on. A change that keeps "in the morning" keeps the
- * morning it was set for, so it arrives at once when that morning came before its job ran. A letter that arrived fails with `40001`, a
+ * morning it was set for, so it arrives at once when that morning came before its job ran. A hidden
+ * letter still waits for the end of its visit, also when an app that doesn't send `p_goodbye` gives
+ * it a new time. A letter that arrived fails with `40001`, a
  * deleted or missing one with `P0002`, and someone else's with `42501`. Returns the letter as its
  * author sees it now, also on a replay after it arrived.
  */
@@ -614,7 +724,7 @@ export const edit_letter = readerMutation("letters:edit_letter", {
   args: letterWriteArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const { coupleId, letterId, assetId, nowMs, delivery, content, input } = await letterWrite(ctx, userId, "edit", args);
+    const { coupleId, letterId, assetId, nowMs, delivery, goodbye: sent, content, input } = await letterWrite(ctx, userId, "edit", args);
     await runClientOperation(ctx, userId, input, async () => {
       await consumeRateLimit(ctx, "letterEdit", userId);
       const letter = await getByUuid(ctx, "letters", letterId);
@@ -635,14 +745,16 @@ export const edit_letter = readerMutation("letters:edit_letter", {
       }
 
       // A change that keeps "in the morning" keeps the morning it was set for, also once it came.
-      const deliverAt = delivery.kind === "morning" && letter.delivery_kind === "morning" && letter.deliver_at
+      const asked = delivery.kind === "morning" && letter.delivery_kind === "morning" && letter.deliver_at
         ? letter.deliver_at
         : deliverAtFor(delivery, nowMs, await morningLetterTimeZone(ctx, coupleId, letter.recipient_user_id));
+      const { deliverAt, goodbye } = await deliveryAfterSave(ctx, coupleId, delivery, asked, sent, letter);
       await ctx.db.patch(letter._id, {
         ...content,
         media_asset_id: assetId,
         delivery_kind: delivery.kind,
         deliver_at: deliverAt ?? undefined,
+        goodbye,
         waits_since: startsWaiting ? now : letter.waits_since,
       });
       if (letter.media_asset_id !== assetId) await queueOrphanedMediaAssetForDelete(ctx, letter.media_asset_id);
@@ -813,6 +925,7 @@ export const delete_letter = mutation({
       await ctx.db.patch(existing._id, {
         deleted_at: nowIso(), sealed_template: undefined,
         body: undefined, occasion: undefined, content_revision: undefined, media_asset_id: undefined,
+        goodbye: undefined,
       });
       // After the patch above, so the image no longer counts as shown by this letter.
       await queueOrphanedMediaAssetForDelete(ctx, existing.media_asset_id);

@@ -298,6 +298,8 @@ describe("an open_when letter", () => {
       "id", "couple_id", "author_user_id", "recipient_user_id", "content_revision", "media_asset_id", "delivery_kind",
       "deliver_at", "delivery_job_id", "waits_since", "state", "delivered_at", "opened_at", "moderation_status",
       "moderated_by", "moderated_at", "moderation_report_id", "created_at", "deleted_at",
+      // Dates, times, zones and visit ids, none of them sealed.
+      "goodbye",
     ]);
     const everySealedField = Object.keys(schema.tables.letters.validator.fields).filter((name) => !readable.has(name)).sort();
 

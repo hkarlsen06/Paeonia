@@ -22,7 +22,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 - Drawing tile and the drawing screen: `Features/WidgetDrawing/`.
 - Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. "Ask for location" (Be om posisjon), there and in Just us: `Features/Location/Ask/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
 - Stories row, viewer, camera and archive: `Features/Stories/`.
-- Mail (Post) card and letters: `Features/Mail/`.
+- Mail (Post) card and letters: `Features/Mail/`. The page that hides a letter for the first evening apart: `Features/Mail/Hide/`, offered by the visit card's row in `Features/Countdown/Visits/Goodbye/`.
 - Countdown tile and the Milestones sheet: `Features/Countdown/`, with visits in `Visits/` and countdowns and birthdays in `CoupleDates/`. The flower that opens toward the date: `Features/Flower/CountdownFlower.swift`.
 - Look-back card: `Features/LookBack/`. Anniversary recap: `Features/Recap/`.
 - Things to try (Ting å prøve): `Features/Pairing/Home/FirstSteps/`.

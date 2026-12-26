@@ -79,6 +79,30 @@ nonisolated struct DailyProtectionLetterTests {
         try checkOpeningAndEdit(sealed, original: args, intent: intent, alice: alice, bob: bob)
     }
 
+    /// The server moves a hidden letter by these, so they stay readable, in the names it knows. The
+    /// time is told on Nepal's clock, which no Mac that runs this shares.
+    @Test func whatAHiddenLetterWaitsForReachesTheServer() throws {
+        let sender = try EncryptionFixture.makePair().alice
+        let identity = try sender.requireIdentity()
+        let visits = ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]
+        let goodbye = LetterGoodbye(
+            day: LockScreenCalendarDate(year: 2_027, month: 3, day: 28), visitIDs: Set(visits.compactMap(UUID.init))
+        )
+        let sent = SentGoodbye(goodbye, arrives: .at(.now), partnerZone: TimeZone(identifier: "Asia/Kathmandu"))
+        let wire = try Wire.request("letters:send_letter", [
+            "p_expected_owner_id": identity.userID.uuidString,
+            "p_expected_couple_id": try #require(identity.coupleID).uuidString,
+            "p_letter_id": UUID().uuidString, "p_body": "A note", "p_template_key": "miss_you",
+            "p_delivery_kind": "at", "p_deliver_at": "2030-01-01T00:00:00.123Z",
+            "p_client_operation_id": UUID().uuidString,
+            "p_goodbye": try JSONSerialization.jsonObject(with: JSONEncoder().encode(sent)),
+        ], sender)
+        #expect(wire["p_goodbye"] as? NSDictionary == [
+            "visit_ids": visits, "last_day": "2027-03-28",
+            "time_zone": "Asia/Kathmandu", "author_time_zone": TimeZone.current.identifier,
+        ])
+    }
+
     private func checkBeforeOpen(_ sealed: Row, _ bob: PaeoniaEncryption) throws {
         let older = "letters:get_older_letters"
         #expect(throws: ContentProtectionError.wrongContext) {

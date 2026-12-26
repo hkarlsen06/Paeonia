@@ -1,5 +1,6 @@
 import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId } from "./lib/access";
@@ -200,6 +201,10 @@ export const save_visit = readerMutation("visits:save_visit", {
           created_at: now,
           updated_at: now,
         });
+      }
+      // In its own job, and also when no letter waits, so the save tells nobody that one does.
+      if (existing?.start_date !== start || existing.end_date !== end) {
+        await ctx.scheduler.runAfter(0, internal.letters.follow_visits, { couple_id: coupleId });
       }
       await refreshPartnerLockScreen(ctx, coupleId, userId);
       // A visit moves the days the streak needs, so its deadline and reminders follow at once.

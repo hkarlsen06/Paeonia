@@ -160,6 +160,7 @@ nonisolated private struct SendLetterRequest: Encodable {
         case deliveryKind = "p_delivery_kind"
         case deliverAt = "p_deliver_at"
         case occasion = "p_occasion"
+        case goodbye = "p_goodbye"
         case takesOpenWhen = "p_open_when"
         case expectedOwnerID = "p_expected_owner_id"
         case expectedCoupleID = "p_expected_couple_id"
@@ -178,6 +179,7 @@ nonisolated private struct SendLetterRequest: Encodable {
             try container.encode(date, forKey: .deliverAt)
         }
         try container.encodeIfPresent(letter.content.delivery.occasion?.settled, forKey: .occasion)
+        try container.encodeIfPresent(letter.goodbye, forKey: .goodbye)
         try container.encode(true, forKey: .takesOpenWhen)
         try ClientOperationFields(letter.operations.send).encode(to: encoder)
     }
