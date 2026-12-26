@@ -41,7 +41,7 @@ struct ThreadChatView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.partnerOverlayTracksSlide) private var tracksSlide
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.threadChatContext) var chatContext
     @Environment(\.dailyRevealMorph) private var revealMorph
     @Environment(\.avatarStyling) var avatarStyling
     @State private var isVisible = false
@@ -65,6 +65,8 @@ struct ThreadChatView: View {
     /// when the list does.
     @State var openedWithoutRounds = false
     @State var openingInteraction: Int?
+    /// The page went to a message from Search, so the opening scroll leaves it there.
+    @State var hasLanded = false
     @State private var didRevealPartnerAnswer = false
     @State private var revealMoments = DailyChatRevealMoments()
     @State var viewportFrame = CGRect.zero
@@ -167,6 +169,7 @@ struct ThreadChatView: View {
             }
         }
         .onChange(of: viewModel.hasLoadedRounds) { applyOpeningScroll() }
+        .task(id: landing) { if let landing { await land(on: landing) } }
         .onChange(of: revealStartsPlaying, initial: true) { finishRevealAfterItPlays() }
         .paeoniaImageViewer(selection: $mediaViewer)
         .modifier(ThreadChatViewOnceCovers(

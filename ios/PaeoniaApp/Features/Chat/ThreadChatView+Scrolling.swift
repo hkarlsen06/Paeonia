@@ -46,7 +46,7 @@ extension ThreadChatView {
             return
         }
         resumeReadVisibility()
-        guard openingInteraction == AppInteraction.generation else { return }
+        guard openingInteraction == AppInteraction.generation, !hasLanded else { return }
         switch viewModel.openingScroll {
         case .newestMessage:
             break
@@ -61,6 +61,24 @@ extension ThreadChatView {
     }
 
     // MARK: - Finding a message
+
+    /// The message or answer Search opened this chat for.
+    var landing: ThreadChatLandings.Landing? {
+        guard viewModel.hasReadStore else { return nil }
+        return chatContext.actionBridge?.landings.landing(in: viewModel.subject)
+    }
+
+    /// Goes to what Search found. Somebody who touches the chat while it is still being read
+    /// stays where they are.
+    func land(on landing: ThreadChatLandings.Landing) async {
+        let interaction = AppInteraction.generation
+        let isOnPage = await viewModel.bringBack(landing.target)
+        guard !Task.isCancelled else { return }
+        chatContext.actionBridge?.landings.finish(landing)
+        guard isOnPage, interaction == AppInteraction.generation else { return }
+        hasLanded = true
+        jumpToMessage(landing.target)
+    }
 
     /// Tapping a quote scrolls to the message or answer it replies to and lights it up for a moment.
     func jumpToMessage(_ target: ThreadChatItemID) {

@@ -244,6 +244,7 @@ extension ThreadChatListController {
                 tableView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
             }
         }
+        tableView.holdReadingPosition()
     }
 }
 
@@ -312,6 +313,7 @@ extension ThreadChatListController {
         }
         let target = frame.midY - tableView.bounds.height / 2
         tableView.setContentOffset(CGPoint(x: 0, y: max(lowest, min(target, highest))), animated: false)
+        tableView.holdReadingPosition()
     }
 
     // MARK: - Rows

@@ -19,6 +19,8 @@ struct ThreadChatContext: Equatable {
         var onReportedAndLeft: () -> Void = {}
         /// Turns location sharing on, from the partner's ask for it.
         var shareLocation: (@MainActor () async -> Void)?
+        /// Where a chat opened from Search should scroll to.
+        let landings = ThreadChatLandings()
     }
 
     var coupleID: UUID?

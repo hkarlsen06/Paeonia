@@ -137,6 +137,7 @@ actor ChatTestGateway: ThreadChatGateway {
     /// What each load asked for, newest first, so a test can check the cursor.
     private(set) var loadCursors: [ThreadChatMessageCursor?] = []
     private var olderPages: [ThreadChatMessagePage] = []
+    private var olderPagesEndInFailure = false
     private var newestPageHasMore = false
     private var shouldFail = false
     private var sendError: (any Error)?
@@ -265,12 +266,14 @@ actor ChatTestGateway: ThreadChatGateway {
     }
 
     /// The pages the next loads with a cursor return, in order.
-    func setOlderPages(_ pages: [ThreadChatMessagePage]) {
+    func setOlderPages(_ pages: [ThreadChatMessagePage], thenFails: Bool = false) {
         olderPages = pages
+        olderPagesEndInFailure = thenFails
     }
 
-    private func nextOlderPage() -> ThreadChatMessagePage {
-        olderPages.isEmpty ? ThreadChatMessagePage(messages: [], hasMore: false) : olderPages.removeFirst()
+    private func nextOlderPage() throws -> ThreadChatMessagePage {
+        if olderPages.isEmpty, olderPagesEndInFailure { throw ChatTestError.requested }
+        return olderPages.isEmpty ? ThreadChatMessagePage(messages: [], hasMore: false) : olderPages.removeFirst()
     }
 
     func loadMessages(
@@ -280,7 +283,7 @@ actor ChatTestGateway: ThreadChatGateway {
     ) async throws -> ThreadChatMessagePage {
         loadCallCount += 1
         loadCursors.append(before)
-        let result = before == nil
+        let result = try before == nil
             ? ThreadChatMessagePage(
                 messages: messages, hasMore: newestPageHasMore, oldestAt: messages.first?.createdAt
             )

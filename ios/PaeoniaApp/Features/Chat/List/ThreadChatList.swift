@@ -54,6 +54,7 @@ final class ThreadChatTableView: UITableView {
     private var reportedOffset: CGFloat?
     private var reading: ReadingPosition?
     private var resizeInteraction: Int?
+    private var heldOffset: CGFloat?
     /// The table is inverted. Its lower edge, next to the oldest visible row, is
     /// the one that meets the navigation bar. This layer never takes touches.
     private let historyEdge: CAGradientLayer = {
@@ -152,6 +153,7 @@ extension ThreadChatTableView {
         let fraction: CGFloat
         let width: CGFloat
         let textSize: UIContentSizeCategory
+        let center: CGFloat
     }
 
     /// The list controller handles row changes and explicit scrolls. A new
@@ -159,32 +161,45 @@ extension ThreadChatTableView {
     func forgetReadingPosition() {
         reading = nil
         resizeInteraction = nil
+        heldOffset = nil
+    }
+
+    /// Keeps the message halfway up where it is until something scrolls the chat. After a jump or a
+    /// reload the table has only guessed the heights of the rows it skipped. VoiceOver can make it
+    /// measure them all, which would move the chat to other messages.
+    func holdReadingPosition() {
+        guard !isDragging, !isTracking, !isDecelerating else { return }
+        layoutIfNeeded()
+        rememberReadingPosition()
+        if reading != nil { heldOffset = contentOffset.y }
     }
 
     /// When the lines wrap again, keep the same part of the message halfway
     /// between the composer and the top of the chat. Leave the newest row
     /// to the table's ordinary bottom anchor.
     private func keepReadingPosition() {
+        let isResized = resizeInteraction != nil || reading?.width != bounds.width
+            || reading?.textSize != traitCollection.preferredContentSizeCategory
         guard let reading, !isDragging, !isTracking, !isDecelerating, !isScrollAnimating,
-              resizeInteraction != nil || reading.width != bounds.width
-                || reading.textSize != traitCollection.preferredContentSizeCategory else {
+              isResized || heldOffset == contentOffset.y else {
             rememberReadingPosition()
             return
         }
         // Row estimates can be replaced over several layout passes. The
         // first new touch or scroll request ends this adjustment.
-        if resizeInteraction == nil { resizeInteraction = AppInteraction.generation }
-        guard resizeInteraction == AppInteraction.generation,
+        if isResized, resizeInteraction == nil { resizeInteraction = AppInteraction.generation }
+        guard !isResized || resizeInteraction == AppInteraction.generation,
               reading.row.section < numberOfSections,
               reading.row.row < numberOfRows(inSection: reading.row.section) else {
             forgetReadingPosition()
             return
         }
         let rect = rectForRow(at: reading.row)
-        let target = rect.minY + reading.fraction * rect.height - visibleCenter
+        let target = rect.minY + reading.fraction * rect.height - (isResized ? visibleCenter : reading.center)
         let limit = contentSize.height + adjustedContentInset.bottom - bounds.height
         let y = max(-adjustedContentInset.top, min(limit, target))
         if abs(y - contentOffset.y) > 0.5 { contentOffset.y = y }
+        if heldOffset != nil { heldOffset = contentOffset.y }
     }
 
     private var visibleCenter: CGFloat {
@@ -200,7 +215,7 @@ extension ThreadChatTableView {
         guard rect.height > 0 else { return }
         reading = ReadingPosition(
             row: row, fraction: (point.y - rect.minY) / rect.height,
-            width: bounds.width, textSize: traitCollection.preferredContentSizeCategory
+            width: bounds.width, textSize: traitCollection.preferredContentSizeCategory, center: visibleCenter
         )
     }
 }

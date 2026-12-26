@@ -15,6 +15,10 @@ protocol ThreadChatGateway: Actor {
         subjectID: UUID,
         before: ThreadChatMessageCursor?
     ) async throws -> ThreadChatMessagePage
+    /// The same with another page size, at most the server's 100.
+    func loadMessages(
+        threadID: UUID, subjectID: UUID, before: ThreadChatMessageCursor?, limit: Int
+    ) async throws -> ThreadChatMessagePage
     func loadRounds(coupleID: UUID, questionID: UUID) async throws -> DailyQuestionChatRoundsRow
     /// Every result of the question's rounds query, newest state only.
     nonisolated func liveRounds(coupleID: UUID, questionID: UUID) -> AsyncStream<DailyQuestionChatRoundsRow>
@@ -53,6 +57,13 @@ protocol ThreadChatGateway: Actor {
 }
 
 extension ThreadChatGateway {
+    /// Gateways with no server behind them have one page size.
+    func loadMessages(
+        threadID: UUID, subjectID: UUID, before: ThreadChatMessageCursor?, limit _: Int
+    ) async throws -> ThreadChatMessagePage {
+        try await loadMessages(threadID: threadID, subjectID: subjectID, before: before)
+    }
+
     func loadGameTimeline(subject _: GameChatSubject, before _: GameChatTimelineCursor?) throws -> GameChatTimeline {
         throw ThreadChatServiceError.unavailable
     }
@@ -160,6 +171,14 @@ actor LiveThreadChatGateway: ThreadChatGateway {
             request.sharesResultWithLiveChat = false
             row = try await client.query("threads:get_thread_messages", args: request)
         }
+        return try row.checkedPage(threadID: threadID, subjectID: subjectID)
+    }
+
+    func loadMessages(
+        threadID: UUID, subjectID: UUID, before: ThreadChatMessageCursor?, limit: Int
+    ) async throws -> ThreadChatMessagePage {
+        let request = ThreadMessagesRequest(threadID: threadID, limit: limit, before: before)
+        let row: ThreadMessagesPageRow = try await client.query("threads:get_thread_messages", args: request)
         return try row.checkedPage(threadID: threadID, subjectID: subjectID)
     }
 

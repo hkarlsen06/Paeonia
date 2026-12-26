@@ -28,6 +28,11 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     /// Loads the page of messages before the oldest one this phone has, and keeps it.
     /// Returns whether older messages remain.
     func loadOlderMessages(ownerUserID: UUID, subjectID: UUID, threadID: UUID) async throws -> Bool
+    /// Loads and keeps every message between the oldest one this phone has and `messageID`.
+    /// Returns whether older messages remain.
+    func loadOlderMessages(
+        ownerUserID: UUID, subjectID: UUID, threadID: UUID, through messageID: UUID
+    ) async throws -> Bool
     /// The question's rounds as last saved on this phone, nil before the first read.
     func cachedRounds(ownerUserID: UUID, questionID: UUID) async -> DailyQuestionChatRoundsRow?
     /// Reads the question's rounds from the server and keeps them on this phone.
@@ -152,6 +157,11 @@ extension ThreadChatServicing {
     }
 
     func loadOlderMessages(ownerUserID _: UUID, subjectID _: UUID, threadID _: UUID) -> Bool { false }
+    func loadOlderMessages(
+        ownerUserID: UUID, subjectID: UUID, threadID: UUID, through _: UUID
+    ) async throws -> Bool {
+        try await loadOlderMessages(ownerUserID: ownerUserID, subjectID: subjectID, threadID: threadID)
+    }
     func cachedRounds(ownerUserID _: UUID, questionID _: UUID) -> DailyQuestionChatRoundsRow? { nil }
     func refreshRounds(
         ownerUserID _: UUID,

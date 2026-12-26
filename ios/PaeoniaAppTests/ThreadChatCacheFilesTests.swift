@@ -202,6 +202,34 @@ struct ThreadChatMessagePagingTests {
         #expect(await fixture.cachedMessages().map(\.body) == ["Earlier", "Oldest cached", "Newest"])
     }
 
+    @Test func readingBackToAMessageKeepsEveryPageUpToItOrNone() async throws {
+        let fixture = ChatTestFixture()
+        let service = fixture.makeService()
+        let owner = fixture.ownerUserID, subject = fixture.question.questionID
+        let wanted = fixture.partnerMessage(body: "Wanted", at: 5)
+        let between = fixture.partnerMessage(body: "Between", at: 10)
+        await fixture.cache.saveMessages(
+            [fixture.partnerMessage(body: "Newest", at: 20)], ownerUserID: owner, subjectID: subject
+        )
+        func readBack() async throws -> Bool {
+            try await service.loadOlderMessages(
+                ownerUserID: owner, subjectID: subject, threadID: fixture.threadID, through: wanted.id
+            )
+        }
+
+        // The second page fails, so the first is not kept with a hole after it.
+        await fixture.gateway.setOlderPages([page([between], hasMore: true)], thenFails: true)
+        await #expect(throws: (any Error).self) { try await readBack() }
+        #expect(await fixture.cachedMessages().map(\.body) == ["Newest"])
+
+        let tooFar = fixture.partnerMessage(body: "Too far", at: 1)
+        await fixture.gateway.setOlderPages([
+            page([between], hasMore: true), page([wanted], hasMore: true), page([tooFar], hasMore: false),
+        ])
+        #expect(try await readBack())
+        #expect(await fixture.cachedMessages().map(\.body) == ["Wanted", "Between", "Newest"])
+    }
+
     @Test func theLastPageEndsTheList() async throws {
         let fixture = ChatTestFixture()
         let service = fixture.makeService()
