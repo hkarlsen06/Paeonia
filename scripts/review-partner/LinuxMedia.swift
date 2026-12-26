@@ -2,7 +2,7 @@
 import Foundation
 
 // Linux has no ImageIO or PencilKit. Require the exact descriptors and bytes of both fixtures.
-nonisolated struct EncryptedMediaMetadata: Codable, Equatable, Sendable {
+package nonisolated struct EncryptedMediaMetadata: Codable, Equatable, Sendable {
     let mimeType: String
     let fileExtension: String
     var width: Int?
