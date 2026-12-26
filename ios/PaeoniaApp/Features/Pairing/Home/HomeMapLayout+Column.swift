@@ -64,6 +64,7 @@ extension HomeMapLayout {
                     tiles
                     footer
                 }
+                .homeCardInset()
                 .padding(.horizontal, sideMargin)
             }
             .padding(.vertical, PaeoniaSpacing.space16)

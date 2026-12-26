@@ -179,11 +179,12 @@ struct MilestoneCountdownCard: View {
         return tile(face: face, burstID: isCelebrating ? celebrationID : nil, line: line)
     }
 
-    /// The calendar is as wide as the tile, so it ends on the same lines as the cards on Us.
+    /// The calendar ends on the same line as the cards on Us, and the text under it may be wider.
     private func tile(face: CountdownCalendarView.Face, burstID: Int?, line: Text) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             CountdownCalendarView(face: face, burstID: burstID)
                 .aspectRatio(450.0 / 448.0, contentMode: .fit)
+                .homeCardInset()
 
             line
                 .font(.footnote.weight(.semibold))

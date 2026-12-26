@@ -153,10 +153,11 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
         ScrollView {
             VStack(spacing: 0) {
                 // The page ends at the top of the tab bar, so the footer's first card starts
-                // level with the bar, as wide as it, and the card under it peeks up below.
+                // level with the bar, and the card under it peeks up below.
                 page(couple, screen)
                     .fixedSize(horizontal: false, vertical: true)
                 footer
+                    .homeCardInset()
                     .padding(.horizontal, screen.sideMargin)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -207,6 +208,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                 }
             }
             sheet
+                .homeCardInset()
                 // Padding, not `.contentMargins(for: .container)`, which here also added the
                 // margin under the tiles.
                 .padding(.horizontal, screen.sideMargin)
@@ -218,6 +220,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                     cardsTop = $0
                 }
             tiles
+                .homeCardInset()
                 .padding(.horizontal, screen.sideMargin)
                 .geometryGroup()
         }
@@ -531,6 +534,7 @@ extension HomeMapLayout {
             Rectangle()
                 .fill(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
                 .frame(height: 1)
+                .homeCardInset()
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space24)
                 .accessibilityHidden(true)

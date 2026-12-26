@@ -355,6 +355,7 @@ extension PairedHomeView {
             }
         }
         .frame(maxWidth: .infinity)
+        .homeCardInset()
         .contentMargins(for: .container, edges: .horizontal)
         // The header starts right under the status bar, where a navigation bar would
         // put the streak and the buttons.

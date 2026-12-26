@@ -10,6 +10,8 @@ extension PairedHomeView {
             AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space16))
         }
         return VStack(spacing: PaeoniaSpacing.space8) {
+            // The line under each picture is wider than the picture, so the row starts
+            // outside the other cards' edges and the pictures come in to them.
             layout {
                 milestoneCard
                 HomeWidgetCard(
@@ -18,6 +20,7 @@ extension PairedHomeView {
                     onOpen: onOpenWidgetDrawing
                 )
             }
+            .padding(.horizontal, -HomeCardInset.width(dynamicTypeSize))
             HomeGiftReminder(drawBack: onOpenWidgetDrawing)
         }
     }
@@ -32,6 +35,25 @@ extension PairedHomeView {
             names: coupleDateNames
         )
     }
+}
+
+/// Brings the cards on Us in from the screen's margins, so the calendar, the drawing and every
+/// card end on the same lines, with the two pictures small and a wide gap between them.
+struct HomeCardInset: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, Self.width(dynamicTypeSize))
+    }
+
+    /// The largest text needs the whole width, and the two pictures sit under each other there.
+    static func width(_ size: DynamicTypeSize) -> CGFloat {
+        size.isAccessibilitySize ? 0 : PaeoniaSpacing.space20
+    }
+}
+
+extension View {
+    func homeCardInset() -> some View { modifier(HomeCardInset()) }
 }
 
 /// Only present when the recipient chose Reply later on their first day.
