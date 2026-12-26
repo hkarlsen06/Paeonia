@@ -37,7 +37,7 @@ How to ship an update, and what is still open. Finished items are deleted.
    bun run app-store review --apply --submit
    ```
 
-7. **After approval.** The developer releases the version. Then tag the build's commit with `git tag -s v<version> <commit>`, naming the build number and release date as `v1.0.0` does, push the tag, and run `scripts/review-partner/setup --end --apply`.
+7. **After approval.** The developer releases the version. Publish what the open items below hold back for it. Then tag the build's commit with `git tag -s v<version> <commit>`, naming the build number and release date as `v1.0.0` does, push the tag, and run `scripts/review-partner/setup --end --apply`.
 
 The review reuses one [recording](app-review-recording.md), and its notes say which version it shows and what changed since. Record again only when a feature in it works differently. Rehearse on one iPhone only when sign-in, joining a partner, encryption setup, the subscription screen or Alex changed.
 
@@ -54,7 +54,7 @@ A version is ready to ship when:
 
 ## Open items
 
-- [ ] 1.0.2 has "Open when" letters. Deploy the backend (step 3) before a build with them reaches TestFlight, any phone or App Review. An older backend refuses `p_open_when`, and then Mail and device registration both fail. Released versions keep working with the new backend. After the backend, deploy the website, whose privacy policy says what the server sees of these letters ([details](../features/open-when-letters.md#older-versions)).
+- [ ] Publish 1.1's paragraph about Search in the privacy policy on the day 1.1 goes on sale, not before, because 1.0.2 saves nothing for Search. The developer approved the text on 26 December. First check that Search still recognises no faces, keeps everything on the phone and out of backups, and deletes it as the text says. Then run `git apply docs/release/policy-1.1.patch`, set `updated` for the privacy policy in `legal.en.ts` and `legal.no.ts` to that day, and delete the patch and this item. A push to `main` publishes the site.
 - [ ] Keep France off sale. The current build declares `ITSAppUsesNonExemptEncryption` as `NO`. Before enabling France, complete the ANSSI declaration and check the App Store Connect compliance code.
 - [ ] Confirm the EU trader declaration for Paeonia's subscriptions and paid extras. App Store Connect showed non-trader on 21 December. Check [Apple's criteria and public contact requirements](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/) before EU distribution.
 - [ ] Confirm the Apple agreements stay active across the December renewal, and that an installation from the App Store can load the offers.
