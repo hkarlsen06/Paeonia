@@ -242,7 +242,10 @@
         "export": "yours:author_user_id select hide:delivery_job_id",
         "gated": ["body?", "sealed_template?"],
         "shared": ["occasion?"],
-        "schedule": ["deliver_at?", "waits_since"],
+        "schedule": [
+          "deliver_at?", "waits_since", "goodbye?.visit_ids[]", "goodbye?.last_day", "goodbye?.asked_at",
+          "goodbye?.time_zone", "goodbye?.author_time_zone"
+        ],
         "secret": ["delivery_job_id?:id(_scheduled_functions)", "moderated_by?", "moderation_report_id?"],
         "metadata": [
           "id", "couple_id", "author_user_id", "recipient_user_id", "media_asset_id?", "delivery_kind:literal",
@@ -1872,7 +1875,10 @@
       "gated": ["p_template_key", "p_body"],
       "shared": ["p_occasion?"],
       "proof": ["p_reader?", "p_delivery_proof?"],
-      "schedule": ["p_delivery_kind", "p_deliver_at?:null|string"],
+      "schedule": [
+        "p_delivery_kind", "p_deliver_at?:null|string", "p_goodbye?.visit_ids[]", "p_goodbye?.last_day",
+        "p_goodbye?.time_zone", "p_goodbye?.author_time_zone"
+      ],
       "metadata": [
         "p_letter_id", "p_open_when?:boolean", "p_media_asset_id?:null|string", "p_client_operation_id", "p_client_id",
         "p_client_sequence:number", "p_local_created_at"
@@ -1887,7 +1893,10 @@
       "gated": ["p_template_key", "p_body"],
       "shared": ["p_occasion?"],
       "proof": ["p_reader?", "p_delivery_proof?"],
-      "schedule": ["p_delivery_kind", "p_deliver_at?:null|string"],
+      "schedule": [
+        "p_delivery_kind", "p_deliver_at?:null|string", "p_goodbye?.visit_ids[]", "p_goodbye?.last_day",
+        "p_goodbye?.time_zone", "p_goodbye?.author_time_zone"
+      ],
       "metadata": [
         "p_letter_id", "p_open_when?:boolean", "p_media_asset_id?:null|string", "p_client_operation_id", "p_client_id",
         "p_client_sequence:number", "p_local_created_at"
