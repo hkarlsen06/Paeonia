@@ -41,7 +41,7 @@ struct HomeStreakSaveCard: View {
                 message(count: count)
             }
             .buttonStyle(.paeoniaPressableCard)
-            .narrowsToHomeTiles(.trailing)
+            .frame(maxWidth: .infinity)
         }
     }
 

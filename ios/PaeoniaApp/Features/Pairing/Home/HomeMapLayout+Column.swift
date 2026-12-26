@@ -65,7 +65,6 @@ extension HomeMapLayout {
                 }
                 .padding(.horizontal, sideMargin)
             }
-            .sharesHomeTileExtent()
             .padding(.vertical, PaeoniaSpacing.space16)
         }
         .scrollIndicators(.hidden)

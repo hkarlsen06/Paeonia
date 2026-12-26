@@ -26,7 +26,6 @@ struct HomeRecapCard: View {
                         .foregroundStyle(.paeoniaTextTertiary)
                         .accessibilityHidden(true)
                 }
-                .narrowsToHomeTiles(.trailing)
             }
         }
         .buttonStyle(.paeoniaPressableCard)

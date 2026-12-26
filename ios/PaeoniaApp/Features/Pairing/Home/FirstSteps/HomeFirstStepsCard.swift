@@ -319,7 +319,6 @@ struct HomeFirstStepsCard: View {
                 .foregroundStyle(.paeoniaTextTertiary)
                 .accessibilityHidden(true)
         }
-        .narrowsToHomeTiles(.trailing)
         .padding(.vertical, PaeoniaSpacing.space8)
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .contentShape(Rectangle())

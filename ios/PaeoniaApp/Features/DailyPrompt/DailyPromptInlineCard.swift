@@ -68,9 +68,7 @@ struct DailyPromptInlineCard: View {
     private var question: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             headline
-                // No wider than the calendar and the drawing under them. The button and the
-                // rows below keep the full width.
-                .narrowsToHomeTiles()
+                .frame(maxWidth: .infinity)
                 // The row lies on Home's map, so a drag or a pinch on it or beside it moves
                 // the map. A tap still opens the question.
                 .homeMapRows("question", homeMapExplorer)

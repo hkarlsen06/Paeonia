@@ -81,7 +81,7 @@ struct HomeVisitCard: View {
             Button { isDetailPresented = true } label: {
                 PaeoniaCard(padding: PaeoniaSpacing.space12) {
                     visitRow(headline: headline, count: count, details: details)
-                        .narrowsToHomeTiles(.trailing)
+                        .frame(maxWidth: .infinity)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
@@ -105,7 +105,7 @@ struct HomeVisitCard: View {
                     goodbye
                 }
                 .buttonStyle(.paeoniaPressableRow)
-                .narrowsToHomeTiles(.trailing)
+                .frame(maxWidth: .infinity)
             }
             // Otherwise the swipe gives one of the buttons the whole card as its place on the screen.
             // The swipe's own action then belongs to the card, where VoiceOver doesn't reach it.
@@ -115,7 +115,7 @@ struct HomeVisitCard: View {
             PaeoniaCard(padding: PaeoniaSpacing.space12) {
                 visitButton
                     .buttonStyle(.paeoniaPressableRow)
-                    .narrowsToHomeTiles(.trailing)
+                    .frame(maxWidth: .infinity)
             }
             .transition(.opacity)
         }

@@ -179,14 +179,11 @@ struct MilestoneCountdownCard: View {
         return tile(face: face, burstID: isCelebrating ? celebrationID : nil, line: line)
     }
 
-    /// Ordinary sizes keep the compact square. At accessibility sizes the calendar and
-    /// complete event title determine the height, so neither competes for a fixed square.
+    /// The calendar is as wide as the tile, so it ends on the same lines as the cards on Us.
     private func tile(face: CountdownCalendarView.Face, burstID: Int?, line: Text) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             CountdownCalendarView(face: face, burstID: burstID)
                 .aspectRatio(450.0 / 448.0, contentMode: .fit)
-                .homeTilePicture()
-                .frame(maxWidth: .infinity, maxHeight: dynamicTypeSize.isAccessibilitySize ? nil : .infinity)
 
             line
                 .font(.footnote.weight(.semibold))
@@ -201,7 +198,8 @@ struct MilestoneCountdownCard: View {
                 .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .milestoneTileChrome(keepsSquare: !dynamicTypeSize.isAccessibilitySize)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 
     /// One sentence for VoiceOver, such as "104 days until 500 days together". On screen the
@@ -266,24 +264,6 @@ struct MilestoneCountdownCard: View {
 /// and coming back does not replay it.
 private enum CountUpGate {
     static var hasPlayed = false
-}
-
-private extension View {
-    /// The compact footprint matches the neighboring drawing. Accessibility sizes
-    /// keep the full content height. Both layouts preserve the whole tile as a target.
-    @ViewBuilder
-    func milestoneTileChrome(keepsSquare: Bool) -> some View {
-        if keepsSquare {
-            frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .padding(.vertical, PaeoniaSpacing.space8)
-                .aspectRatio(1, contentMode: .fit)
-                .contentShape(Rectangle())
-        } else {
-            frame(maxWidth: .infinity, alignment: .center)
-                .padding(.vertical, PaeoniaSpacing.space8)
-                .contentShape(Rectangle())
-        }
-    }
 }
 
 #if DEBUG

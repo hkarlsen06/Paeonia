@@ -51,7 +51,7 @@ struct HomeVisitMemoryCard: View {
                 Button { open(prompt) } label: { label(for: prompt) }
                     .buttonStyle(.paeoniaPressableCard)
                     .accessibilityIdentifier("home.visitMemory.card")
-                    .narrowsToHomeTiles(.trailing)
+                    .frame(maxWidth: .infinity)
             }
             .homeCardSwipesAway(.homeVisitMemoryHide) { await visits.dismissMemoryPrompt(visitID: prompt.visit.id) }
             .transition(.opacity)

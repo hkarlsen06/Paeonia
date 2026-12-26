@@ -33,11 +33,8 @@ private struct HomeCardSwipeAway: ViewModifier {
     let swipe: HomeCardSwipe
     let action: @MainActor () async -> Void
 
-    @State private var isSwiped = false
-
     func body(content: Content) -> some View {
         content
-            .environment(\.homeCardIsSwiped, isSwiped)
             .swipeActionsContainer()
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button {
@@ -47,6 +44,6 @@ private struct HomeCardSwipeAway: ViewModifier {
                         .labelStyle(.iconOnly)
                 }
                 .tint(.gray)
-            } onPresentationChanged: { isSwiped = $0 }
+            }
     }
 }

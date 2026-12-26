@@ -242,22 +242,18 @@ struct HomeWidgetCard: View {
     }
 
     /// Laid out like the calendar tile beside it: the drawing as an object with no tile around
-    /// it, and one line under it, in the same square.
+    /// it, as wide as the tile, and one line under it.
     private var widget: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             drawingSurface
                 .shadow(color: PaeoniaTileTone.plain.shadow, radius: 18, x: 0, y: 10)
-                .homeTilePicture()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             header
                 .multilineTextAlignment(.center)
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.content.image == nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.content.isAwaitingSync)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: live?.isShowingPartnerCanvas)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, PaeoniaSpacing.space8)
-        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
 

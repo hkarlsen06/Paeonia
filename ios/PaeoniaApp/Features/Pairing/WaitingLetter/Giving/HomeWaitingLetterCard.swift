@@ -69,7 +69,7 @@ struct HomeWaitingLetterCard: View {
             .buttonStyle(PaeoniaSecondaryButtonStyle())
             .accessibilityIdentifier("home.waitingLetter.retry")
         }
-        .narrowsToHomeTiles()
+        .frame(maxWidth: .infinity)
         // Its answer can get lost on the way back, and then Mail has it already.
         .onChange(of: sent.map(\.id), initial: true) { letter.forgetSent(sent) }
     }
@@ -86,7 +86,7 @@ struct HomeWaitingLetterCard: View {
                 WaitingLetterEnvelope(width: min(artWidth, 100), slips: letter.sentenceCount)
                     .padding(.top, WaitingLetterEnvelope.rise(in: min(artWidth, 100)))
             }
-            .narrowsToHomeTiles()
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.paeoniaPressableRow)

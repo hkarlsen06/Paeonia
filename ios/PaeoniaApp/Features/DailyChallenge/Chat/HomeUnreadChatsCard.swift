@@ -74,7 +74,6 @@ struct HomeUnreadChatsCard: View {
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextTertiary)
         }
-        .narrowsToHomeTiles(.trailing)
         .padding(.vertical, PaeoniaSpacing.space4)
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .contentShape(Rectangle())
