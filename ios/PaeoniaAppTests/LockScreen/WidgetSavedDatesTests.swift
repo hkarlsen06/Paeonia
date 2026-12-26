@@ -139,6 +139,35 @@ struct WidgetSavedDatesTests {
         #expect(!shows(cache, owner: fixture.owner))
     }
 
+    /// 1.0.2 has no file for the dates alone. An update can arrive at night, and then the first write is
+    /// on a locked phone.
+    @Test(arguments: [
+        // The location is off, minutes since the last save, whether the file stays.
+        (true, 59.0, false), (true, 61, true), (false, 59, true),
+    ])
+    func theOnlyCopyOfTheDatesGoesOnlyWhileItCanShowALocationThatIsOff(
+        _ isLocationOff: Bool, minutes: Double, stays: Bool
+    ) throws {
+        let container = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
+        let fixture = WidgetDetailsFixture()
+        WidgetDetailsPublisher.store(fixture.make(birthdays: 1), dates: nil, in: container)
+        let old = try #require(WidgetPrivateDetails.load(in: container))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -minutes * 60)],
+            ofItemAtPath: container.appending(path: WidgetPrivateDetails.path).path
+        )
+        WidgetDetailsPublisher.store(
+            fixture.make(birthdays: 0, knowsDates: true, isLocationOff: isLocationOff),
+            dates: fixture.saved(birthdays: 0), in: container,
+            write: { _, _, _ in throw CocoaError(.fileWriteNoPermission) }
+        )
+        #expect(WidgetPrivateDetails.load(in: container) == (stays ? old : nil))
+    }
+
     @Test(arguments: [true, false])
     func everyRemovalTakesTheDatesToo(_ widgetRemoves: Bool) throws {
         let container = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

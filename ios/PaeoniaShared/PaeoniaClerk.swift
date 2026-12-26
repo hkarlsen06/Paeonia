@@ -134,19 +134,23 @@ nonisolated enum PaeoniaClerk {
         }
     }
 
-    /// Clerk could not say who is signed in, for example offline.
+    /// Clerk could not say who is signed in, for example offline or before the first unlock.
     struct ClerkNotLoaded: Error {}
 
     /// Signs a widget refresh in, or returns nil when nobody is signed in. Loading Clerk reads
     /// its keychain items and calls Clerk for its environment and client, so a saved token with
-    /// time left goes first. Before the first unlock neither can be read, and Clerk reports
-    /// nobody signed in. Throws `ClerkNotLoaded` when Clerk has not heard from its server within
-    /// `loadedAccountID`'s wait, since that says nothing about who is signed in.
+    /// time left goes first. Throws `ClerkNotLoaded` when neither says who is signed in: before the
+    /// first unlock after a restart, when neither can be read, and when Clerk has not heard from its
+    /// server within `loadedAccountID`'s wait.
     @MainActor
     static func signInForRefresh(now: Date = .now) async throws -> RefreshSignIn? {
         if let sessionID = RefreshSignIn.sessionWithTimeLeft(in: ConvexTokenStore.reloaded(), now: now) {
             useToken(ofSession: sessionID)
             return .savedToken(sessionID: sessionID)
+        }
+        // Clerk would load without a session now, and say later too that nobody is signed in.
+        guard ClerkKeychainState.current() != .locked else {
+            throw ClerkNotLoaded()
         }
         guard configureIfPossible() else {
             return nil

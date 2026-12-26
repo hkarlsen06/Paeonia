@@ -8,8 +8,8 @@ nonisolated enum LockScreenTimeline {
     /// own, so a full timeline reloads about once a week. Pushes, and the app as
     /// it leaves the foreground, bring every other change.
     static let daysAhead = 7
-    /// Reload sooner while there is nothing to show. A first fetch that runs out
-    /// of time would otherwise leave a new widget empty for a week.
+    /// Reload sooner while there is nothing to show, or iOS keeps the widgets' files closed. A first
+    /// fetch that runs out of time would otherwise leave a new widget empty for a week.
     static let emptyReloadInterval: TimeInterval = 15 * 60
 
     /// Now, the next `daysAhead` local midnights, the end of the couple's day,

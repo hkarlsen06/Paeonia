@@ -33,9 +33,10 @@ struct LockScreenTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<LockScreenEntry>) -> Void) {
         Task {
-            await LockScreenStateService.refreshWithinDeadline()
-            let snapshot = LockScreenStateService.loadCache()?.snapshot
-            completion(Self.timeline(for: snapshot, schedule: schedule, now: .now))
+            let snapshot = await LockScreenStateService.load()?.snapshot
+            completion(Self.timeline(
+                for: snapshot, schedule: schedule, now: .now, isClosed: LockScreenStateService.isClosed
+            ))
         }
     }
 
@@ -43,7 +44,8 @@ struct LockScreenTimelineProvider: TimelineProvider {
         for snapshot: LockScreenSnapshot?,
         schedule: Schedule,
         now: Date,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        isClosed: Bool
     ) -> Timeline<LockScreenEntry> {
         let hasPartnerClock = LockScreenPartnerClock(timeZoneID: snapshot?.partner?.timeZoneID) != nil
         if schedule == .everyMinute, hasPartnerClock {
@@ -58,7 +60,7 @@ struct LockScreenTimelineProvider: TimelineProvider {
         return Timeline(
             entries: dates.map { LockScreenEntry(date: $0, snapshot: snapshot?.redactingExpiredDetails(at: $0)) },
             policy: .after(LockScreenTimeline.reloadDate(
-                for: snapshot, entryDates: dates, now: now, calendar: calendar
+                for: isClosed ? nil : snapshot, entryDates: dates, now: now, calendar: calendar
             ))
         )
     }

@@ -2,7 +2,7 @@ import Foundation
 
 /// The couple's dates in a file of their own. They stay right for much longer than a battery level, so
 /// the widgets may show them for two weeks without a visit to the app. The app removes the details file
-/// when it can't rewrite it, such as while the phone is locked, and the dates stay here.
+/// when it can't rewrite it, and the dates stay here.
 nonisolated struct WidgetSavedDates: Codable, Equatable, Sendable {
     static let path = "Widget/dates"
     /// The widget can't learn that a partner deleted a date, so every extra day is a day it can be wrong.

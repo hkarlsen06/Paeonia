@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Security
 import Testing
 @testable import PaeoniaApp
 
@@ -35,6 +37,77 @@ struct WidgetProjectionTests {
         #expect(try WidgetProjection.read(metadata, in: root) == marker)
         #expect(throws: (any Error).self) { try WidgetProjection.read(preview, in: directory) }
     }
+
+    /// 1.0.2 saved the widgets' key so that it opens only while the phone is unlocked.
+    @Test func theWidgetsKeyMovesWithoutChangingAndNeverComesBack() throws {
+        let keys = WidgetProjectionKeychain(
+            service: "no.paeonia.widget.projections.v1", account: UUID().uuidString,
+            group: PaeoniaClerk.keychainAccessGroup
+        )
+        defer { try? keys.remove() }
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keys.service,
+            kSecAttrAccount as String: keys.account, kSecAttrAccessGroup as String: keys.group,
+        ]
+        func saved() throws -> (key: Data, access: String) {
+            var found: CFTypeRef?
+            let query = item.merging([
+                kSecReturnData as String: true, kSecReturnAttributes as String: true,
+            ]) { $1 }
+            try #require(SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess)
+            let row = try #require(found as? [String: Any])
+            return try (
+                #require(row[kSecValueData as String] as? Data),
+                #require(row[kSecAttrAccessible as String] as? String)
+            )
+        }
+        let key = Data(repeating: 7, count: 32)
+        let old = item.merging([
+            kSecValueData as String: key,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]) { $1 }
+        try #require(SecItemAdd(old as CFDictionary, nil) == errSecSuccess)
+
+        for _ in 0..<2 {
+            try keys.updateAccess(appLock: false)
+            #expect(try saved() == (key, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String))
+        }
+        // App lock is switched on.
+        try keys.updateAccess(appLock: true)
+        #expect(try saved() == (key, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String))
+        // Someone signs out.
+        try keys.remove()
+        try keys.updateAccess(appLock: false)
+        #expect(throws: (any Error).self) { try keys.read() }
+    }
+
+    /// A simulator keeps no protection class.
+    #if os(iOS) && !targetEnvironment(simulator)
+    @Test func onlyTheWidgetsFilesOpenOnALockedPhone() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? WidgetProjectionKeychain.previews(in: root).remove()
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "Widget/previews"), withIntermediateDirectories: true
+        )
+        let widget = ["Widget/dates", "Widget/approval", "Widget/previews/small-1.png"]
+        for path in widget + ["Widget/partner-weather"] {
+            try WidgetProjection.write(Data(path.utf8), to: root.appending(path: path), in: root)
+        }
+        WidgetProjection.updateProtection(in: root, appLock: { false })
+        for path in widget + ["Widget/partner-weather"] {
+            let file = root.appending(path: path)
+            #expect(try WidgetProjection.read(file, in: root) == Data(path.utf8))
+            let saved = try FileManager.default.attributesOfItem(atPath: file.path)[.protectionKey]
+            #expect(
+                saved as? FileProtectionType
+                    == (widget.contains(path) ? .completeUntilFirstUserAuthentication : .complete)
+            )
+        }
+    }
+    #endif
 
     @Test func theSameKeyIsRemovedAfterDeletingThePreviewDirectory() throws {
         let files = FileManager.default

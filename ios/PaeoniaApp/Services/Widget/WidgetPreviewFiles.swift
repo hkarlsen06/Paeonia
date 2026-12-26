@@ -9,6 +9,14 @@ nonisolated enum WidgetPreviewFiles {
         SavedPartnerWeather.path, WidgetProjectionApproval.path,
     ]
 
+    /// See `WidgetProjection.updateProtection`. The app's own copy of the drawing follows the widgets'
+    /// files, so a drawing that arrives while the phone is locked can take its place.
+    static func updateProtection() {
+        guard let container = PaeoniaAppGroup.containerURL else { return }
+        let drawing = WidgetCanvasService.defaultCanonicalDrawingURL()?.path
+        WidgetProjection.updateProtection(in: container, and: [drawing].compactMap(\.self))
+    }
+
     /// Revoke retained previews before deleting the files a reader can still find.
     static func removeWidgetVisibleFiles(in containerURL: URL, fileManager: FileManager) -> Bool {
         // A partial cleanup also warrants a widget reload.

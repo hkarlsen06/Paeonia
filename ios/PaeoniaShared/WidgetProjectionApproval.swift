@@ -115,7 +115,9 @@ nonisolated struct WidgetProjectionApproval: Sendable, Equatable {
         }
         do {
             try rotate(session, waiting: waiting, in: container)
-        } catch is WidgetPayloadFileLock.Busy {
+        } catch let busy as WidgetPayloadFileLock.Busy {
+            // As in `rotate`, a closed key is temporary and says nothing about whose approval this is.
+            if WidgetProjectionKeychain.previews(in: container).isClosed { throw busy }
             // Without the lock, only an approval this install would leave as it is may stay.
             // Anything else is removed, never written. The next check installs it.
             guard let current = try? read(in: container), keeps(current, session, waiting: waiting) else {

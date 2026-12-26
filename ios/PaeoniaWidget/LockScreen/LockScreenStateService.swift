@@ -13,10 +13,29 @@ enum LockScreenStateService {
     private struct InFlight {
         let id: UUID
         let startedAt: Date
-        let task: Task<Void, Error>
+        let task: Task<Answer?, Error>
+    }
+
+    /// What the server just said, and who asked.
+    struct Answer: Sendable {
+        let cache: LockScreenCache
+        let epoch: WidgetRefreshEpoch
     }
 
     @MainActor private static var inFlight: InFlight?
+
+    /// Fetches, and then reads what the widgets may show. The server's answer shows also when the phone
+    /// can't save it, for the person who asked and only with App lock off. The rest of the widget's
+    /// details are in files, so they stay away then.
+    static func load() async -> LockScreenCache? {
+        let answer = await refreshWithinDeadline { try await refresh() }.flatMap(\.self)
+        if let cache = loadCache() { return cache }
+        guard let answer, !WidgetProjection.isAppLockOn, isClosed, await answer.epoch.isCurrent else { return nil }
+        return answer.cache
+    }
+
+    /// Whether iOS keeps the widgets' files closed right now.
+    static var isClosed: Bool { containerURL.map(WidgetProjection.isClosed) ?? false }
 
     /// Reads the cache. Nil when there is no cache, or it cannot be read.
     static func loadCache() -> LockScreenCache? {
@@ -25,8 +44,8 @@ enum LockScreenStateService {
         guard let data = try? WidgetProjection.read(url, in: containerURL),
               let cache = try? LockScreenCache.decode(data) else { return nil }
         guard let owner = UserDefaults(suiteName: appGroupIdentifier)?
-            .string(forKey: "paeonia.widgetSync.currentUserID").flatMap(UUID.init(uuidString:))
-        else { return cache.forExtension }
+            .string(forKey: WidgetProjectionApproval.ownerKey).flatMap(UUID.init(uuidString:))
+        else { return nil }
         return cache.merging(
             WidgetPrivateDetails.load(in: containerURL), WidgetSavedDates.load(in: containerURL),
             owner: owner, now: .now
@@ -39,10 +58,10 @@ enum LockScreenStateService {
     /// (`invalidatedAt`). Its answer may be old, so the reload waits for it and
     /// then fetches again.
     @MainActor
-    static func refresh() async throws {
+    static func refresh() async throws -> Answer? {
         let invalidatedAt = UserDefaults(suiteName: appGroupIdentifier)?
             .object(forKey: LockScreenCache.invalidatedAtKey) as? Date
-        let task: Task<Void, Error>
+        let task: Task<Answer?, Error>
         if let inFlight, invalidatedAt.map({ inFlight.startedAt > $0 }) ?? true {
             task = inFlight.task
         } else {
@@ -52,37 +71,42 @@ enum LockScreenStateService {
                 defer { if inFlight?.id == id { inFlight = nil } }
                 // Let the older fetch finish first, so it can't overwrite this answer.
                 _ = try? await previous?.value
-                try await performRefresh()
+                return try await performRefresh()
             }
             inFlight = InFlight(id: id, startedAt: .now, task: task)
         }
         // Waiting on a task ignores cancellation, so pass it on. A caller that
         // gives up at the timeline deadline then stops the shared fetch.
-        try await withTaskCancellationHandler {
+        return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
             task.cancel()
         }
     }
 
-    /// Runs `refresh()` but stops waiting after `deadline`. A timeout or an
-    /// error leaves the cache as it is.
-    static func refreshWithinDeadline(
-        _ deadline: Duration = .seconds(10),
-        refresh: @escaping @Sendable () async throws -> Void = { try await LockScreenStateService.refresh() }
-    ) async {
-        await withTaskGroup(of: Void.self) { group in
+    /// Runs `refresh` but stops waiting after `deadline`. A timeout or an
+    /// error leaves the cache as it is and returns nil.
+    static func refreshWithinDeadline<Result: Sendable>(
+        _ deadline: Duration = .seconds(10), refresh: @escaping @Sendable () async throws -> Result
+    ) async -> Result? {
+        // Someone who updated from 1.0.2 may see the widgets before they open the app.
+        if let containerURL { WidgetProjection.updateProtection(in: containerURL) }
+        return await withTaskGroup(of: Result?.self) { group in
             group.addTask { try? await refresh() }
-            group.addTask { try? await Task.sleep(for: deadline) }
+            group.addTask {
+                try? await Task.sleep(for: deadline)
+                return nil
+            }
             // The first child to finish wins. Cancelling the other one stops the
             // sleep, or stops the refresh through its cancellation handler.
-            _ = await group.next()
+            let first = await group.next().flatMap(\.self)
             group.cancelAll()
+            return first
         }
     }
 
     @MainActor
-    private static func performRefresh() async throws {
+    private static func performRefresh() async throws -> Answer? {
         typealias RefreshError = PaeoniaWidgetRefreshService.RefreshError
         guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
@@ -104,12 +128,15 @@ enum LockScreenStateService {
             guard epoch.isCurrent else {
                 throw RefreshError.privacyChanged
             }
-            if let snapshot {
-                try write(LockScreenCache(fetchedAt: .now, snapshot: snapshot).forExtension, epoch: epoch)
-            } else {
+            guard let snapshot else {
                 // No active couple.
                 removeCache()
+                return nil
             }
+            let answer = Answer(cache: LockScreenCache(fetchedAt: .now, snapshot: snapshot).forExtension, epoch: epoch)
+            // The saved copy is for later. When iOS keeps it closed, the answer still shows now.
+            try? write(answer.cache, epoch: epoch)
+            return answer
         } catch let error as PaeoniaConvexError {
             if case let .server(code, _) = error, code == PaeoniaConvexError.accessDeniedCode {
                 removeCache()

@@ -24,7 +24,10 @@ nonisolated struct UserDefaultsAppLockStore: AppLockPersisting {
         nonmutating set {
             let changed = isEnabled != newValue
             defaults.set(newValue, forKey: Self.enabledKey)
-            if changed { WidgetCenter.shared.reloadAllTimelines() }
+            guard changed else { return }
+            // Before the widgets look again: with the lock on, their files close whenever the phone does.
+            WidgetPreviewFiles.updateProtection()
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 

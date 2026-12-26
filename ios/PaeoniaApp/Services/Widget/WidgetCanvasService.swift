@@ -307,7 +307,8 @@ extension WidgetCanvasService {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try protectedDirectory.setResourceValues(values)
-            try data.write(to: stagedURL, options: [.atomic, .completeFileProtection])
+            let protection = appGroupContainerURL.map(WidgetProjection.writingOption) ?? .completeFileProtection
+            try data.write(to: stagedURL, options: [.atomic, protection])
             return stagedURL
         } catch {
             throw WidgetCanvasError.persistenceFailed
@@ -344,7 +345,7 @@ extension WidgetCanvasService {
         return "sha256-" + digest.paeoniaHexString
     }
 
-    nonisolated private static func defaultCanonicalDrawingURL() -> URL? {
+    nonisolated static func defaultCanonicalDrawingURL() -> URL? {
         guard let base = try? FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,

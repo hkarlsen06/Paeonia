@@ -43,9 +43,8 @@ struct PartnerCallControlLabel: ControlValueProvider {
     }
 
     func currentValue() async throws -> String {
-        await LockScreenStateService.refreshWithinDeadline()
-        // The cache exists only while the person has an active couple.
-        guard LockScreenStateService.loadCache() != nil else {
+        // There is something to load only while the person has an active couple.
+        guard await LockScreenStateService.load() != nil else {
             return String(localized: video ? .widgetCallControlVideoNeedsApp : .widgetCallControlCallNeedsApp)
         }
         return String(localized: video ? .widgetCallControlVideoPaired : .widgetCallControlCallPaired)

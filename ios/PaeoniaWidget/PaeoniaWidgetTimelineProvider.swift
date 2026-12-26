@@ -54,8 +54,10 @@ struct PaeoniaWidgetTimelineProvider: TimelineProvider {
                         PaeoniaWidgetEntry(date: tomorrow, content: content),
                     ],
                     // No polling. A new drawing sends a widget push, and every
-                    // reload spends the same daily budget those pushes need.
-                    policy: .atEnd
+                    // reload spends the same daily budget those pushes need. Only a
+                    // drawing that iOS keeps closed for now is worth another look soon.
+                    policy: LockScreenStateService.isClosed
+                        ? .after(now.addingTimeInterval(LockScreenTimeline.emptyReloadInterval)) : .atEnd
                 )
             )
         }
@@ -72,7 +74,7 @@ struct PaeoniaWidgetTimelineProvider: TimelineProvider {
     /// widget push shows it even when the app is not running. A timeout or an
     /// error leaves the files on disk as they are.
     private static func refreshWithinDeadline() async {
-        await LockScreenStateService.refreshWithinDeadline(refreshDeadline) {
+        _ = await LockScreenStateService.refreshWithinDeadline(refreshDeadline) {
             try await PaeoniaWidgetRefreshService.refresh()
         }
     }

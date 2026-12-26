@@ -30,9 +30,10 @@ struct CountdownTimelineProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: CountdownWidgetIntent, in context: Context) async -> Timeline<CountdownEntry> {
-        await LockScreenStateService.refreshWithinDeadline()
-        let snapshot = LockScreenStateService.loadCache()?.snapshot
-        let base = LockScreenTimelineProvider.timeline(for: snapshot, schedule: .daily, now: .now)
+        let snapshot = await LockScreenStateService.load()?.snapshot
+        let base = LockScreenTimelineProvider.timeline(
+            for: snapshot, schedule: .daily, now: .now, isClosed: LockScreenStateService.isClosed
+        )
         return Timeline(
             entries: base.entries.map {
                 CountdownEntry(date: $0.date, snapshot: $0.snapshot, choiceID: configuration.date?.id)

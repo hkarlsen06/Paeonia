@@ -11,7 +11,7 @@ actor WidgetDetailsPublisher {
     private let privacy = LocalPrivacyWriteGuard.shared
 
     func refresh() async {
-        removeOldWeather()
+        prepareFiles()
         guard let identity = try? PaeoniaEncryption.shared.requireIdentity(),
               let coupleID = identity.coupleID, let epoch = identity.epochID, identity.partnerID != nil,
               let container = PaeoniaAppGroup.containerURL, PaeoniaLocalStore.isReadable else { return }
@@ -70,7 +70,8 @@ actor WidgetDetailsPublisher {
         }
     }
 
-    private func removeOldWeather() {
+    private func prepareFiles() {
+        WidgetPreviewFiles.updateProtection()
         guard let container = PaeoniaAppGroup.containerURL else { return }
         SavedPartnerWeather.removeOld(in: container, now: .now)
     }
@@ -126,7 +127,7 @@ actor WidgetDetailsPublisher {
                 // These details may withdraw a location the older file still shows. Remove it.
                 try WidgetPayloadFileLock.removing(in: container, waitingAtMost: .zero) {
                     guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
-                    try? FileManager.default.removeItem(at: container.appending(path: WidgetPrivateDetails.path))
+                    Self.removeOutdated(details, in: container)
                 }
             }
         }
@@ -134,9 +135,9 @@ actor WidgetDetailsPublisher {
 }
 
 extension WidgetDetailsPublisher {
-    /// Run this only while the writer owns the session and the file lock. A locked phone refuses both
-    /// writes. The details are then removed, because the new ones may take back a location the old ones
-    /// still show. The saved dates stay for as long as they may.
+    /// Run this only while the writer owns the session and the file lock. With App lock on, a locked phone
+    /// refuses both writes. The details are then removed, because the new ones may take back a location the
+    /// old ones still show. The saved dates stay for as long as they may.
     nonisolated static func store(
         _ details: WidgetPrivateDetails, dates: WidgetSavedDates?, in container: URL,
         write: (Data, URL, URL) throws -> Void = WidgetProjection.write
@@ -151,8 +152,21 @@ extension WidgetDetailsPublisher {
             }
             try write(JSONEncoder().encode(details), url, container)
         } catch {
-            try? FileManager.default.removeItem(at: url)
+            removeOutdated(details, in: container)
         }
+    }
+
+    /// Removes the saved details when `details` can't replace them. 1.0.2 kept the couple's dates only in
+    /// there, and right after an update the phone can still be locked. So until the dates have a file of their
+    /// own, the details go only while they can show a location that is off now, which is for an hour at most.
+    nonisolated private static func removeOutdated(_ details: WidgetPrivateDetails, in container: URL) {
+        let files = FileManager.default
+        let url = container.appending(path: WidgetPrivateDetails.path)
+        let saved = (try? files.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        let canShowLocation = saved.map { Date().timeIntervalSince($0) < 3_600 } ?? true
+        guard files.fileExists(atPath: container.appending(path: WidgetSavedDates.path).path)
+            || (details.isLocationOff == true && canShowLocation) else { return }
+        try? files.removeItem(at: url)
     }
 
     /// The couple's lists as the app shows them: what the server last sent, with this person's changes that

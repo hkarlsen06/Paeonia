@@ -85,6 +85,35 @@ nonisolated struct WidgetProjectionKeychain {
         ]
     }
 
+    /// WidgetKit can reach this key. The app has others, for drafts and photos no widget draws.
+    var isForWidgets: Bool { group == PaeoniaClerk.keychainAccessGroup }
+
+    /// The widgets' key opens from the first unlock after a restart, unless App lock is on. The others
+    /// open only while the phone is unlocked.
+    private func access(appLock: Bool) -> CFString {
+        isForWidgets && !appLock
+            ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    }
+
+    /// Moves a key saved by 1.0.2 or older, or before App lock was switched, to the class it has now.
+    /// The key itself stays the same. It throws while iOS keeps the key closed, and never makes one.
+    func updateAccess(appLock: Bool) throws {
+        var saved = query
+        // Matches nothing, and so writes nothing, once the key has moved.
+        saved[kSecAttrAccessible as String] = access(appLock: !appLock)
+        let moved = [kSecAttrAccessible as String: access(appLock: appLock)]
+        let status = SecItemUpdate(saved as CFDictionary, moved as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
+    }
+
+    /// Whether iOS keeps the key closed right now. A missing key is not closed.
+    var isClosed: Bool {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(request as CFDictionary, nil) == errSecInteractionNotAllowed
+    }
+
     func read() throws -> SymmetricKey {
         #if !WIDGET_EXTENSION
         if let cached = Self.cachedKeys.withLock({ $0[cacheKey] }) {
@@ -117,7 +146,7 @@ nonisolated struct WidgetProjectionKeychain {
         } catch let error as KeychainError where error.status == errSecItemNotFound {
             let key = SymmetricKey(size: .bits256)
             var item = query
-            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            item[kSecAttrAccessible as String] = access(appLock: WidgetProjection.isAppLockOn)
             item[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
             let status = SecItemAdd(item as CFDictionary, nil)
             if status == errSecDuplicateItem { return try read() }
