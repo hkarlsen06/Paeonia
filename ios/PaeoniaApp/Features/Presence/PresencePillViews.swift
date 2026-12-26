@@ -15,7 +15,6 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
     /// glass, so it reads over anything. Other content stays one row tall.
     var holdsSentence = false
     let expanded: Bool
-    let toolbarOffset: CGSize
     let rowDrag: RowDrag
     @ViewBuilder let content: Content
     @ViewBuilder let face: Face
@@ -23,19 +22,21 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var glassInset: CGFloat { PresenceAvatar.glassInset(scale: faceScale) }
+
     var body: some View {
         VStack(alignment: faceEdge == .leading ? .leading : .trailing, spacing: 0) {
-            if faceRow == .bottom { details }
+            if faceRow == .bottom { details.padding([.top, .horizontal], glassInset) }
             // Keep the drag alive when its first movement closes the toolbar.
             row.gesture(rowDrag)
-            if faceRow == .top { details }
+            if faceRow == .top { details.padding([.bottom, .horizontal], glassInset) }
         }
         .background {
             let tint = expanded || holdsSentence ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
             Color.clear
-                .paeoniaGlassEffect(.regular.tint(tint).interactive(), in: Self.glass)
+                .paeoniaGlassEffect(.regular.tint(tint).interactive(), in: glass)
                 .callMorph(.background)
-                .padding(PresenceAvatar.outerSize.height * (1 - faceScale) / 2)
+                .padding(glassInset)
         }
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
     }
@@ -56,13 +57,14 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
         }
     }
 
-    /// A capsule while it is one row tall. Taller, its corners stay round around the face.
-    private static var glass: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PresenceAvatar.outerSize.height / 2, style: .circular)
+    /// A capsule while it is one row tall. Taller, its corners stay round around the face and the button
+    /// at the other end, also in a toolbar, where the glass is closer to them.
+    private var glass: RoundedRectangle {
+        RoundedRectangle(cornerRadius: PresenceAvatar.outerSize.height / 2 - glassInset, style: .circular)
     }
 
     private var contentTransition: AnyTransition {
-        AnyTransition(IslandReveal(faceEdge: faceEdge, toolbarOffset: toolbarOffset))
+        AnyTransition(IslandReveal(faceEdge: faceEdge))
     }
 }
 
@@ -70,7 +72,6 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
 /// or button shows outside the glass on the way.
 private struct IslandReveal: Transition {
     let faceEdge: HorizontalEdge
-    let toolbarOffset: CGSize
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         content
@@ -79,7 +80,6 @@ private struct IslandReveal: Transition {
                 IslandRevealShape(
                     progress: phase.isIdentity ? 1 : 0, faceEdge: faceEdge,
                     height: PresenceAvatar.outerSize.height)
-                    .offset(phase.isIdentity ? .zero : toolbarOffset)
             }
     }
 }
@@ -122,6 +122,9 @@ struct PresenceAvatar: View {
     static let size: CGFloat = 44
     /// The face with the glass around it, which is what sits at the edge.
     static let outerSize = CGSize(width: size + 2 * PaeoniaSpacing.space4, height: size + 2 * PaeoniaSpacing.space4)
+
+    /// How far the glass is inside the layout's edges, where a toolbar draws it at `scale`.
+    static func glassInset(scale: CGFloat) -> CGFloat { outerSize.height * (1 - scale) / 2 }
 
     var body: some View {
         PaeoniaProfilePhotoAvatar(
@@ -297,7 +300,7 @@ struct PresenceActions: View {
     }
 
     private func buttons(showTitles: Bool) -> some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        PresenceActionRow {
             PresenceActionButton(
                 title: showTitles ? .presenceToolbarCallTitle : nil, symbol: "phone.fill",
                 label: .callsCallPartner(partnerName), identifier: "presence.call", action: call)
@@ -321,6 +324,33 @@ struct PresenceActions: View {
         case .memory: .presenceToolbarMessageMemoryAccessibilityLabel(partnerName)
         case .story: .presenceToolbarMessageStoryAccessibilityLabel(partnerName)
         case .couple: .presenceToolbarMessageAccessibilityLabel(partnerName)
+        }
+    }
+}
+
+/// Shares the width out evenly. The titles only fit when the longest one does in its share.
+nonisolated private struct PresenceActionRow: Layout {
+    private static let spacing = PaeoniaSpacing.space8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let count = CGFloat(sizes.count)
+        let ideal = CGSize(
+            width: (sizes.map(\.width).max() ?? 0) * count + Self.spacing * max(count - 1, 0),
+            height: sizes.map(\.height).max() ?? 0
+        )
+        return CGSize(width: proposal.replacingUnspecifiedDimensions(by: ideal).width, height: ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let count = CGFloat(subviews.count)
+        let width = (bounds.width - Self.spacing * (count - 1)) / count
+        for (index, subview) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(index) * (width + Self.spacing)
+            subview.place(
+                at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                proposal: ProposedViewSize(width: width, height: bounds.height))
         }
     }
 }

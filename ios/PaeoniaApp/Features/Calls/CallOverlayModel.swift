@@ -63,6 +63,9 @@ final class CallOverlayModel {
     var avatarNeedsTab = false
     var avatarSpot: CallBubbleSpot?
     var isDocked = false
+    /// Where the partner's open card lies across the toolbar, from side to side in global coordinates. Us's own
+    /// buttons give way to it (`givesWayToPresenceCard`).
+    var toolbarCard: ClosedRange<CGFloat>?
     var portraitDrag: CGSize?
     var avatarLayerFrame = CGRect.zero
     var isOnPlayerPortrait: Bool {

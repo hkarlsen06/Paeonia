@@ -29,6 +29,7 @@ extension PairedHomeView {
                 if dailyChallengeStreak.isVisible {
                     streak
                         .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
+                        .givesWayToPresenceCard()
                         .transition(.opacity)
                 }
             }
@@ -36,6 +37,7 @@ extension PairedHomeView {
                 place
                     .frame(maxWidth: .infinity)
                     .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
+                    .givesWayToPresenceCard()
             } else {
                 Spacer(minLength: 0)
             }
@@ -48,6 +50,7 @@ extension PairedHomeView {
                 .environment(\.toolbarIconRoom, PaeoniaSpacing.space12)
                 .padding(.horizontal, PaeoniaSpacing.space4)
                 .paeoniaGlassEffect(.regular.interactive(), in: Capsule())
+                .givesWayToPresenceCard()
                 if avatarEdge == .trailing { PresenceToolbarSlot() }
             }
             .fixedSize(horizontal: true, vertical: false)

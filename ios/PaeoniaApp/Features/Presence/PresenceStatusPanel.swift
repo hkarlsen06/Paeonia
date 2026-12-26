@@ -126,7 +126,8 @@ struct PresenceStatusPanel: View {
 struct PresenceStatusReveal: Transition {
     let faceEdge: HorizontalEdge
     let downward: Bool
-    let toolbarOffset: CGSize
+    /// A toolbar draws the glass smaller than the row it starts from.
+    let glassInset: CGFloat
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         let radius = PresenceAvatar.outerSize.height / 2
@@ -143,7 +144,7 @@ struct PresenceStatusReveal: Transition {
                 .scaleEffect(
                     phase.isIdentity ? 1 : 0,
                     anchor: UnitPoint(x: faceEdge == .leading ? 0 : 1, y: downward ? 0 : 1))
-                .offset(phase.isIdentity ? .zero : toolbarOffset)
+                .offset(y: phase.isIdentity ? 0 : downward ? -glassInset : glassInset)
             }
     }
 }

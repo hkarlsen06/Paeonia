@@ -28,6 +28,30 @@ struct PresenceToolbarSlot: View {
     }
 }
 
+extension View {
+    /// Fades out while the partner's open card lies over this part of the toolbar, and back as it closes.
+    func givesWayToPresenceCard() -> some View {
+        modifier(PresenceCardClearance())
+    }
+}
+
+private struct PresenceCardClearance: ViewModifier {
+    @Environment(\.callBubbleSource) private var overlay
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var span: ClosedRange<CGFloat>?
+
+    func body(content: Content) -> some View {
+        let isUnder = overlay?.toolbarCard.map { card in span?.overlaps(card) == true } ?? false
+        content
+            .opacity(isUnder ? 0 : 1)
+            .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay, value: isUnder)
+            .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
+                let frame = proxy.frame(in: .global)
+                return frame.minX ... frame.maxX
+            } action: { span = $0 }
+    }
+}
+
 extension CallOverlayModel: PartnerOverlayHost {
     var regions: any PartnerRegionTracking { surroundings }
     var toolbarAvatarPlace: AnyView { AnyView(PresenceToolbarSlot()) }
