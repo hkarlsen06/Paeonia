@@ -256,8 +256,7 @@ extension PairedHomeView {
         ) { place in
             mapBarRow(place)
         } sheet: {
-            // One pop-up card at most above the tiles, so the map keeps its height. A planned
-            // call goes above the tiles too, because it is the one thing here with a time.
+            // One pop-up card at most above the tiles, so the map keeps its height.
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 leadPopUp(lead, beforeQuestion: true)
                 // When a game leaves, the question travels up the page.
@@ -268,13 +267,17 @@ extension PairedHomeView {
                     leadPopUp(lead, beforeQuestion: false)
                 }
                 .geometryGroup()
-                callPlanRow
-                milestoneAndWidget
-                    .fixedSize(horizontal: false, vertical: true)
             }
             // On the phone's map layout today's question sits on the page, with no card. Beside
             // the map on a wide iPad, the map would show through its words.
             .environment(\.dailyPromptIsInline, drawsOwnHeader)
+        } tiles: {
+            // A planned call goes above the tiles, because it is the one thing here with a time.
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                callPlanRow
+                milestoneAndWidget
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // Room above the tab bar for the map's credit line, so it never sits on the tiles.
             // Beside the map, the line sits under the open map instead.
             .padding(.bottom, drawsOwnHeader ? PaeoniaSpacing.space32 : 0)

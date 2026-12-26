@@ -99,7 +99,7 @@ extension HomeMapLayout {
     private func rowPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let screen = metrics.screen
         let half = metrics.markers.halfWidth + HomeStoriesStrip.heartGap / 2
-        let y = rowTop(screen) + metrics.markers.above
+        let y = rowTop(screen) + (cardsColumnWidth == nil ? rowDrop : 0) + metrics.markers.above
         let middle = ((screen.cardsColumnEnd ?? 0) + screen.width) / 2
         return HomeMapAvatarPoints(
             own: CGPoint(x: middle - half, y: y),

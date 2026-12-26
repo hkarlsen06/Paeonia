@@ -73,6 +73,10 @@
       scenario == .homeMapShareLocation || scenario == .homeMapShareLocationOutage
     }
 
+    private var partnerSharesNothing: Bool {
+      scenario == .homeLocationAsk || scenario == .homeNoMap || scenario == .homeNoMapUnanswered
+    }
+
     private static let partnerCapturedAt = Date.now.addingTimeInterval(-7_200)
     /// Paired home shows the longest status the Us header gets, "Sammen · Akkurat nå".
     private static let partnerCapturedJustNow = Date.now
@@ -236,7 +240,7 @@
           // `-proto.home.mapState`.
           locationMapState: sharesLocationLater
             ? shareLocationState
-            : scenario == .homeLocationAsk ? .partnerUnknown(.notSharing) : Self.protoMapState ?? readyMapState,
+            : Self.protoMapState ?? (partnerSharesNothing ? .partnerUnknown(.notSharing) : readyMapState),
           locationViewModel: locationViewModel,
           selection: $selection,
           widgetDrawingPresented: .constant(false),

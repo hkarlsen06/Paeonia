@@ -28,6 +28,8 @@
         case .streakSaveHome: .streakSaveDay
         case .visitEndedYesterday: .dayAfterVisit
         case .questionPartnerWriting: .partnerWriting
+        case .homeNoMap, .homeMapShareLocation: .homeLaunchAnswered
+        case .homeNoMapUnanswered: .homeLaunch
         default: questionsMode(for: scenario)
         }
       }
@@ -273,8 +275,6 @@
   }
 
   extension DeveloperDailyChallengeService {
-    /// The partner answers today's question, as the live feed would bring it: the answer is there
-    /// but stays locked until this person answers too.
     /// The partner answered yesterday's question and this person didn't, as the server brings it.
     func partnerAnsweredYesterday(currentUserID: UUID) async throws {
       let loaded = try await loadToday(currentUserID: currentUserID)
@@ -286,6 +286,8 @@
       today = replacingQuestions(in: loaded, with: loaded.snapshot.questions + [yesterday])
     }
 
+    /// The partner answers today's question, as the live feed would bring it: the answer is there
+    /// but stays locked until this person answers too.
     func partnerAnswersToday(currentUserID: UUID) async throws -> DailyChallengeLoadResult {
       let loaded = try await loadToday(currentUserID: currentUserID)
       let questions = loaded.snapshot.questions.map { question in

@@ -61,6 +61,7 @@ extension HomeMapLayout {
                 }
                 Group {
                     sheet
+                    tiles
                     footer
                 }
                 .padding(.horizontal, sideMargin)

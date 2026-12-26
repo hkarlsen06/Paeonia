@@ -252,8 +252,8 @@ struct HomeMapScreen {
 }
 
 struct HomeMapMetrics {
-    static let fadeHeight: CGFloat = 260
-    static var cardsOverlap: CGFloat { fadeHeight - PaeoniaSpacing.space16 }
+    nonisolated static let fadeHeight: CGFloat = 260
+    nonisolated static var cardsOverlap: CGFloat { fadeHeight - PaeoniaSpacing.space16 }
 
     let screen: HomeMapScreen
     let bandHeight: CGFloat

@@ -15,7 +15,7 @@ struct HomeMapIntroOpacity: ViewModifier {
     }
 
     private var opacity: Double {
-        let previewOpacity = HomeMapLayout<EmptyView, EmptyView, EmptyView>.previewOpacity
+        let previewOpacity = HomeMapLayout<EmptyView, EmptyView, EmptyView, EmptyView>.previewOpacity
         guard !drawsAppleMap else { return 1 }
         guard hasCouple else { return tilesAvailable ? previewOpacity : 0 }
         guard !reduceMotion else { return 1 }

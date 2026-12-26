@@ -54,6 +54,13 @@ extension HomeStoriesStrip {
         max(PaeoniaSpacing.compactButtonHeight, ring == .noStory ? partnerLastInAppHeight : 0)
     }
 
+    /// The last pill's button reaches this far below what shows of the pill, whose text and padding
+    /// are the line's. At large text the pill fills its button. The names go below it when they show.
+    var roomBelowPills: CGFloat {
+        guard partnerLastInAppHeight > 0, !showsControls else { return 0 }
+        return max(0, PaeoniaSpacing.compactButtonHeight - partnerLastInAppHeight)
+    }
+
     /// Room above a pill: a row below the status bubbles while they show, with the same gap between
     /// the two rows as between the portrait and the first.
     func pillClearance(_ decoration: AvatarDecoration, below statusHeight: CGFloat) -> CGFloat {
@@ -120,11 +127,18 @@ struct StoryMarkerLabel: ViewModifier {
     }
 }
 
-extension VerticalAlignment {
+nonisolated extension VerticalAlignment {
     private enum StoryAvatarMiddle: AlignmentID {
         static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.center] }
     }
 
     /// The middle of the avatars in the stories row, below the room kept for note bubbles.
     static let storyAvatarMiddle = VerticalAlignment(StoryAvatarMiddle.self)
+
+    private enum StoryPillsBottom: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height }
+    }
+
+    /// Where the stories row ends to the eye, at the bottom of its last pill.
+    static let storyPillsBottom = VerticalAlignment(StoryPillsBottom.self)
 }

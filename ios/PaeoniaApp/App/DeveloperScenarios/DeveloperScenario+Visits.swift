@@ -94,6 +94,9 @@
       case .visitEndedYesterday: model(planned(from: -4, through: -1))
       case .visitEnded, .visitEndedPartnerAdded: model(planned(from: -5, through: -2, id: endedVisitID))
       case .visitEndedOld: model(planned(from: -19, through: -15))
+      case .homeNoMap, .homeNoMapUnanswered, .homeMapShareLocation:
+        // The person moved the question about the next visit under the tiles.
+        model(VisitsLocalState(promptReturnDay: LockScreenCalendarDate(year: 2_100, month: 1, day: 1)))
       default: model(CoupleVisits())
       }
     }

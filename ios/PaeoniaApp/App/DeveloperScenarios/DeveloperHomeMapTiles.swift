@@ -79,6 +79,15 @@ nonisolated extension DeveloperScenario {
       "Robin walks across Alex’s longitude north of Oslo, then walks near the edge of the city view", .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     /// Home without location sharing, then sharing turns on and both places arrive.
+    static let homeNoMap = DeveloperScenario(
+      "home-no-map", "Home without a map",
+      "Robin doesn't share and both answered today's question. Tap Not now, and the page has room to spare",
+      .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
+    static let homeNoMapUnanswered = DeveloperScenario(
+      "home-no-map-unanswered", "Home without a map, question unanswered",
+      "Robin doesn't share and today's question waits for your answer", .relationship
+    ) { DeveloperPairedScenarioHost(scenario: $0) }
     static let homeMapShareLocation = DeveloperScenario(
       "home-map-share-location", "Home map · start sharing",
       "Alex in Oslo shares after 6 s, Robin is in Tromsø, and the map flies in 1.5 s later", .relationship

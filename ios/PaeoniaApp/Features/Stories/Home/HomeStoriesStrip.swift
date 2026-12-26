@@ -58,7 +58,7 @@ struct HomeStoriesStrip: View {
     @State var partnerLastInAppHeight: CGFloat = 0
     /// The Busy bubble under your own portrait while you show as busy.
     @State private var ownStatusHeight: CGFloat = 0
-    @AccessibilityPresentation(.controls) private var showsControls
+    @AccessibilityPresentation(.controls) var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(PartnerStatusModel.self) var partnerStatusModel: PartnerStatusModel?
     @Environment(\.screenWave) private var screenWave
@@ -75,6 +75,7 @@ struct HomeStoriesStrip: View {
         MinuteView { now in
             row(now: now)
         }
+        .alignmentGuide(.storyPillsBottom) { [roomBelowPills] in $0.height - roomBelowPills }
         .onChange(of: markerMeasurements) { _, measurements in
             onMarkerMeasurements(measurements)
         }
