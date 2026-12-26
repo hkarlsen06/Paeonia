@@ -76,7 +76,7 @@ private struct HomeGiftReminder: View {
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space4))
                 : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
-            HStack {
+            HStack(spacing: 0) {
                 layout {
                     Button(action: gift.review) {
                         Label { Text(.homeGiftReview) } icon: { Image(systemName: "gift") }
@@ -97,6 +97,8 @@ private struct HomeGiftReminder: View {
                 .buttonStyle(.paeoniaPressableRow)
                 .accessibilityLabel(Text(.homeGiftDismiss))
             }
+            // The gift and the cross line up with the cards' edges, and their padding goes outside.
+            .padding(.horizontal, -PaeoniaSpacing.space12)
         }
     }
 }
