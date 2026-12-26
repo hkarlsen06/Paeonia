@@ -29,7 +29,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 - Streak badge, milestone and restore: `Features/StreakRestore/`.
 - The partner's floating avatar while both have the app open: `Features/Presence/`, run from `App/MainTabView+Presence.swift`.
 - Calls, "Want to talk?" and Together during a call: `Features/Calls/`.
-- Search: `Features/Search/`. `Engine/` ranks the matches (the `PaeoniaSearch` module), and `scripts/search-benchmark` scores it.
+- Search: `Features/Search/`. `Engine/` ranks the matches (the `PaeoniaSearch` module), and `scripts/search-benchmark` scores it. `Services/History/` reads the older history and recognises what is in photos, and keeps both on the phone.
 
 ## Chats
 

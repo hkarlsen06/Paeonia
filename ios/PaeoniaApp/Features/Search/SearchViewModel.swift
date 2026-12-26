@@ -3,8 +3,10 @@ import Observation
 
 /// The Search screen's state. Everything is searched on the phone, so results show as the person
 /// types, work offline, and what they type never leaves the phone. The phone's copies stop at some
-/// point back in time, so typing also starts reading what comes before them (`OlderHistory`). The
-/// screen says so while that runs, and when some of it could not be read.
+/// point back in time. What earlier searches read before that (`OlderHistory`) comes from the archive,
+/// and typing starts reading what is new or changed there. The screen says so while that runs, and when
+/// some of it could not be read. While Search is open the phone also looks at the couple's photos, so
+/// that a search finds what is in them.
 @Observable
 final class SearchViewModel {
     enum Phase: Equatable {
@@ -18,8 +20,12 @@ final class SearchViewModel {
     struct Source {
         /// Everything the phone holds, with the older history read so far.
         let load: @MainActor (OlderHistory) async -> SearchLocalContent
+        /// What earlier searches read of what comes before the phone's copies.
+        var archived: (@MainActor () async -> OlderHistory)?
         /// Reads what comes before the phone's copies. Nil when there is nowhere to read it from.
         var readOlder: (@MainActor () async -> AsyncStream<OlderHistory>?)?
+        /// Looks at the photos the phone has not looked at yet. Each element says that `load` has more.
+        var readPhotos: (@MainActor ([CouplePhoto]) async -> AsyncStream<Void>)?
     }
 
     var query = "" {
@@ -45,7 +51,9 @@ final class SearchViewModel {
     @ObservationIgnored private var hasContent = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var olderTask: Task<Void, Never>?
+    @ObservationIgnored private var photoTask: Task<Void, Never>?
     @ObservationIgnored private var loadRevision = 0
+    @ObservationIgnored private var openings = 0
     /// The search a result was opened from, for the next time Search opens.
     @ObservationIgnored private var leftOff: (query: String, until: ContinuousClock.Instant)?
 
@@ -58,6 +66,8 @@ final class SearchViewModel {
     /// the screen opens. Without a query, it goes on with the search a result was just opened from.
     func begin(query: String = "", source: Source) async {
         self.source = source
+        openings += 1
+        let opening = openings
         hasContent = false
         clear()
         if query.isEmpty, let leftOff, leftOff.until > .now {
@@ -67,6 +77,14 @@ final class SearchViewModel {
         }
         leftOff = nil
         await refreshContent()
+        // The phone's own copies are quicker to read, so they are searched first.
+        let archived = await source.archived?() ?? .none
+        guard self.source != nil, opening == openings else { return }
+        if older.coupleID == nil, archived.coupleID != nil {
+            older = archived
+            await refreshContent()
+        }
+        readPhotos()
     }
 
     /// Drops the search and the copies of private content. Call it when the screen closes.
@@ -75,6 +93,8 @@ final class SearchViewModel {
         hasContent = false
         olderTask?.cancel()
         olderTask = nil
+        photoTask?.cancel()
+        photoTask = nil
         isReadingOlder = false
         clear()
         query = ""
@@ -166,7 +186,22 @@ final class SearchViewModel {
                 self?.older = page
                 await self?.refreshContent()
             }
-            if !Task.isCancelled { self?.isReadingOlder = false }
+            guard !Task.isCancelled else { return }
+            self?.isReadingOlder = false
+            self?.readPhotos()
+        }
+    }
+
+    /// Goes through the photos of everything a search can find now. After older history came in, that
+    /// is more of them.
+    private func readPhotos() {
+        guard hasContent, let read = source?.readPhotos else { return }
+        photoTask?.cancel()
+        photoTask = Task { [weak self, photos = library.photos] in
+            for await _ in await read(photos) {
+                guard !Task.isCancelled else { return }
+                await self?.refreshContent()
+            }
         }
     }
 }

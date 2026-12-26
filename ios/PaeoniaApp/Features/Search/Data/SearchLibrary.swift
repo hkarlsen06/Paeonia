@@ -13,6 +13,7 @@ import Foundation
 nonisolated struct SearchLibrary: Sendable {
     struct Item: Sendable {
         let entry: SearchEntry
+        var photos: [CouplePhoto] = []
         /// The row for a match, given the words of the texts that matched.
         let result: @Sendable (Set<SearchWord>) -> SearchResult
     }
@@ -32,6 +33,13 @@ nonisolated struct SearchLibrary: Sendable {
             + Self.countdowns(content, now: now)
         index = SearchIndex(items.map(\.entry), meanings: meanings)
         people = SearchPeople(me: content.people.own, partner: content.people.partner)
+    }
+
+    /// Every photo a search can find, newest first.
+    var photos: [CouplePhoto] {
+        items.filter { !$0.photos.isEmpty }
+            .sorted { ($0.entry.date ?? .distantPast) > ($1.entry.date ?? .distantPast) }
+            .flatMap(\.photos)
     }
 
     /// The matches, best first.
@@ -55,17 +63,20 @@ nonisolated struct SearchLibrary: Sendable {
     // MARK: - Memories and stories
 
     private static func memories(_ content: SearchLocalContent) -> [Item] {
-        content.memories.map { memory($0.snapshot) }
+        content.memories.map { memory($0.snapshot, in: content) }
     }
 
-    private static func memory(_ memory: MemorySnapshot) -> Item {
+    private static func memory(_ memory: MemorySnapshot, in content: SearchLocalContent) -> Item {
+        let photos = SearchPhotos(
+            memory.visibleMedia.filter { $0.kind == .image }.map { ($0.mediaAssetID, $0.mediaContext) }, in: content
+        )
         let notes = [memory.ownNote, memory.partnerNote].compactMap(\.self)
             .filter(\.isVisible).compactMap { $0.body?.trimmedNonEmpty }
         let pictures = memory.visibleMedia.compactMap { $0.accessibilityText?.trimmedNonEmpty }
         let place = memory.place?.nameAndCity
         let day = MemoryTimeline.parseLocalDate(memory.memoryDate)
         var fields = ([memory.title, place] + notes + pictures).compactMap(\.self).map { SearchEntry.Field($0) }
-        fields += countryNames(of: memory.place).map { SearchEntry.Field($0, weight: 0.8) }
+        fields += countryNames(of: memory.place).map { SearchEntry.Field($0, weight: 0.8) } + photos.fields
         let traits: [SearchHints.Trait?] = [
             .memory, memory.visibleMedia.isEmpty ? nil : .photo,
             memory.visibleMedia.contains(where: \.isVideo) ? .video : nil,
@@ -74,10 +85,11 @@ nonisolated struct SearchLibrary: Sendable {
             fields: fields, traits: Set(traits.compactMap(\.self)),
             date: MemoryTimeline.pickerDate(forLocalDate: memory.memoryDate) ?? memory.createdAt
         )
-        return Item(entry: entry) { words in
+        return Item(entry: entry, photos: photos.all) { words in
             // The line under the title is the note, place or picture that matched, else the first note.
-            let detail = (notes + [place].compactMap(\.self) + pictures).first { SearchText.has(words, in: $0) }
-                ?? notes.first
+            let detail = (notes + [place].compactMap(\.self) + pictures + photos.texts)
+                .first { SearchText.has(words, in: $0) } ?? notes.first
+            let photo = photos.match(for: words)
             return SearchResult(
                 kind: .memory,
                 key: memory.memoryID,
@@ -86,8 +98,8 @@ nonisolated struct SearchLibrary: Sendable {
                 label: memory.place?.shortName,
                 date: day ?? memory.createdAt,
                 dateIsCalendarDay: day != nil,
-                media: memory.firstPhotoAssetID.map(MediaReference.photo),
-                mediaContext: memory.firstPhoto?.mediaContext ?? .init(.memory),
+                media: photo.map { .photo($0.assetID) },
+                mediaContext: photo?.context ?? .init(.memory),
                 destination: .memory(memory.memoryID),
                 words: words
             )
@@ -103,21 +115,25 @@ nonisolated struct SearchLibrary: Sendable {
     private static func stories(_ content: SearchLocalContent) -> [Item] {
         content.stories.filter { $0.unreadable != true }.map { story in
             let caption = story.caption?.trimmedNonEmpty
+            let photos = SearchPhotos(story.isVideo ? [] : [(story.mediaAssetID, story.mediaContext)], in: content)
             let picture = story.accessibilityText?.trimmedNonEmpty
             let entry = SearchEntry(
-                fields: [caption, picture].compactMap(\.self).map { SearchEntry.Field($0) },
+                fields: [caption, picture].compactMap(\.self).map { SearchEntry.Field($0) } + photos.fields,
                 traits: [.story, story.isVideo ? .video : .photo],
                 author: content.people.author(story.authorUserID), date: story.createdAt
             )
-            return Item(entry: entry) { words in
+            return Item(entry: entry, photos: photos.all) { words in
                 let fallback = String(localized: story.isVideo ? .mediaVideoLabel : .dailyChatPhotoPreview)
-                let showsPicture = caption.map { !SearchText.has(words, in: $0) } ?? true
+                let texts = [caption, picture].compactMap(\.self) + photos.texts
+                let title = caption ?? texts.first { SearchText.has(words, in: $0) } ?? picture ?? fallback
+                // The words that matched, when they are not in the caption.
+                let detail = SearchText.has(words, in: title)
+                    ? nil : texts.first { $0 != title && SearchText.has(words, in: $0) }
                 return SearchResult(
                     kind: .story,
                     key: story.id,
-                    title: SearchText.snippet(of: caption ?? picture ?? fallback, words: words),
-                    detail: caption != nil && showsPicture && picture.map { SearchText.has(words, in: $0) } == true
-                        ? picture.map { SearchText.snippet(of: $0, words: words) } : nil,
+                    title: SearchText.snippet(of: title, words: words),
+                    detail: detail.map { SearchText.snippet(of: $0, words: words) },
                     authorUserID: story.authorUserID,
                     date: story.createdAt,
                     media: story.media, mediaContext: story.mediaContext,
@@ -136,20 +152,28 @@ nonisolated struct SearchLibrary: Sendable {
             let envelope = letter.occasion?.text.trimmedNonEmpty
             guard let shown = body ?? envelope else { return nil }
             let date = letter.deliveredAt ?? letter.createdAt
-            var traits: Set<SearchHints.Trait> = [.letter]
-            if body != nil, letter.mediaAssetID != nil { traits.insert(.photo) }
-            let entry = SearchEntry(
-                fields: [body, envelope].compactMap(\.self).map { SearchEntry.Field($0) },
-                traits: traits, author: content.people.author(letter.authorUserID), date: date
+            // A photo is part of the letter, so it is in here once the letter's words are.
+            let photos = SearchPhotos(
+                (body == nil ? nil : letter.mediaAssetID)
+                    .map { [($0, .init(.letter, parentID: letter.id, authorID: letter.authorUserID))] } ?? [],
+                in: content
             )
-            return Item(entry: entry) { words in
-                SearchResult(
+            let entry = SearchEntry(
+                fields: [body, envelope].compactMap(\.self).map { SearchEntry.Field($0) } + photos.fields,
+                traits: photos.all.isEmpty ? [.letter] : [.letter, .photo],
+                author: content.people.author(letter.authorUserID), date: date
+            )
+            return Item(entry: entry, photos: photos.all) { words in
+                let photo = photos.match(for: words)
+                return SearchResult(
                     kind: .letter,
                     key: letter.id,
                     title: SearchText.snippet(of: shown, words: words),
                     detail: body == nil ? nil : envelope,
                     authorUserID: letter.authorUserID,
                     date: date,
+                    media: photo.map { .photo($0.assetID) },
+                    mediaContext: photo?.context ?? .init(.letter),
                     destination: .letter(letter.id),
                     words: words
                 )

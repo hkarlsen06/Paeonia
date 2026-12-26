@@ -19,6 +19,15 @@ protocol ThreadChatGateway: Actor {
     func loadMessages(
         threadID: UUID, subjectID: UUID, before: ThreadChatMessageCursor?, limit: Int
     ) async throws -> ThreadChatMessagePage
+    /// The names of the messages before `before`, for a reader that keeps its own copy of the chat,
+    /// with the messages themselves when `isWhole`. At most the server's 100.
+    func loadNamedPage(
+        threadID: UUID, subject: ThreadChatSubject, before: ThreadChatMessageCursor?, isWhole: Bool
+    ) async throws -> ThreadChatNamedPage
+    /// These messages, at most 100. One the server no longer has is left out.
+    func loadNamedMessages(
+        _ ids: [UUID], threadID: UUID, subject: ThreadChatSubject
+    ) async throws -> [ThreadChatNamedMessage]
     func loadRounds(coupleID: UUID, questionID: UUID) async throws -> DailyQuestionChatRoundsRow
     /// Every result of the question's rounds query, newest state only.
     nonisolated func liveRounds(coupleID: UUID, questionID: UUID) -> AsyncStream<DailyQuestionChatRoundsRow>
@@ -62,6 +71,18 @@ extension ThreadChatGateway {
         threadID: UUID, subjectID: UUID, before: ThreadChatMessageCursor?, limit _: Int
     ) async throws -> ThreadChatMessagePage {
         try await loadMessages(threadID: threadID, subjectID: subjectID, before: before)
+    }
+
+    func loadNamedPage(
+        threadID _: UUID, subject _: ThreadChatSubject, before _: ThreadChatMessageCursor?, isWhole _: Bool
+    ) throws -> ThreadChatNamedPage {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func loadNamedMessages(
+        _: [UUID], threadID _: UUID, subject _: ThreadChatSubject
+    ) throws -> [ThreadChatNamedMessage] {
+        throw ThreadChatServiceError.unavailable
     }
 
     func loadGameTimeline(subject _: GameChatSubject, before _: GameChatTimelineCursor?) throws -> GameChatTimeline {

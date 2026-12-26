@@ -5,8 +5,12 @@ import SwiftUI
 nonisolated extension DeveloperScenario {
     static let search: [DeveloperScenario] = [
         searchKnown, searchVague, searchSeason, searchNothing, searchReading, searchOpensMessage,
-        searchOpening,
+        searchOpening, searchPhotos,
     ]
+
+    static let searchPhotos = DeveloperScenario(
+        "search-photos", "Search · what a photo shows", "Photos nobody wrote anything about", .questions
+    ) { _ in DeveloperSearchHost(query: "mountain by the water", content: DeveloperSearchPhotos.content) }
 
     static let searchOpening = DeveloperScenario(
         "search-opening", "Search · opening", "The sheet, a second and a half after launch", .questions
@@ -103,6 +107,57 @@ private enum DeveloperSearchFixture {
     }
 }
 
+/// Photos sent without a word, with what the recogniser says about them on an iPhone. It does not run in
+/// the simulator.
+private nonisolated struct DeveloperSearchPhotos: MemoryMediaImageProviding {
+    private struct Photo {
+        let id = UUID()
+        let name: String
+        let days: Int
+        let contents: PhotoContents
+    }
+
+    private static let photos = [
+        Photo(name: "oslo-cafe", days: 12, contents: .init(things: ["tableware", "cup", "table", "book"])),
+        Photo(name: "tromso-aurora", days: 48, contents: .init(things: ["sky", "aurora", "snow", "night_sky"])),
+        Photo(name: "guess-harbor", days: 130, contents: .init(
+            things: ["outdoor", "blue_sky", "lake", "dock", "mountain", "boat", "harbour"]
+        )),
+        Photo(name: "guess-lake", days: 171, contents: .init(things: ["lake", "outdoor", "mountain", "evergreen"])),
+        Photo(name: "lisbon-tram", days: 240, contents: .init(things: ["railroad", "tramway", "streetcar", "vehicle"])),
+        Photo(name: "rome-trastevere", days: 243, contents: .init(things: ["restaurant", "table"], text: "PIZZERIA")),
+    ]
+
+    @MainActor static var content: SearchLocalContent {
+        var content = DeveloperSearchFixture.content(historyIsPartial: false)
+        guard let chat = content.chats.first else { return content }
+        let sent = photos.map { photo in
+            let id = UUID()
+            let context = MediaReadContext(.chat, parentID: id, authorID: DeveloperScenarioFixture.partnerUserID)
+            return ThreadChatMessage(
+                id: id, threadID: chat.summary.threadID, subjectID: ThreadChatSubject.couple.id,
+                senderUserID: DeveloperScenarioFixture.partnerUserID, body: "",
+                createdAt: .now.addingTimeInterval(-Double(photo.days) * 86_400), clientOperationID: nil,
+                delivery: .sent, attachments: [.init(kind: .photo, mediaAssetID: photo.id, mediaContext: context)]
+            )
+        }
+        content.chats = [SearchChat(
+            summary: chat.summary, messages: (chat.messages + sent).sorted { $0.createdAt < $1.createdAt }
+        )]
+        content.photos = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, $0.contents) })
+        return content
+    }
+
+    @concurrent
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
+        guard let photo = Self.photos.first(where: { $0.id == mediaAssetID }) else {
+            return await DeveloperAttachmentPhotos().imageData(for: mediaAssetID, context: context)
+        }
+        return Bundle.main.url(forResource: "scenario-memory-\(photo.name)", withExtension: "jpg")
+            .flatMap { try? Data(contentsOf: $0) }
+    }
+}
+
 private struct DeveloperSearchHost: View {
     let query: String
     var historyIsPartial = false
@@ -137,7 +192,7 @@ private struct DeveloperSearchHost: View {
             actionBridge: bridge
         ))
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
-        .environment(\.attachmentImageProvider, DeveloperAttachmentPhotos())
+        .environment(\.attachmentImageProvider, DeveloperSearchPhotos())
         .preferredColorScheme(.dark)
         .task {
             let shown = content ?? DeveloperSearchFixture.content(historyIsPartial: historyIsPartial)

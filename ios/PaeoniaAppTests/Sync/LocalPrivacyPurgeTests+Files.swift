@@ -104,7 +104,7 @@ extension LocalPrivacyPurgeTests {
         let encryption = try EncryptionFixture.makePair().alice
         let photoID = try #require(MediaReadContext(.memory).cacheKey(for: UUID(), encryption: encryption))
         await diskCache.store(Data([0xFF, 0xD8, 0xFF]), for: photoID, encryption: encryption)
-        let photoURL = await diskCache.fileURL(for: photoID)
+        let photoURL = diskCache.fileURL(for: photoID)
         try #require(FileManager.default.fileExists(atPath: photoURL.path))
         let widgets = WidgetCanvasTestEnvironment()
         let fixture = try LivePurgeFixture(widgetCanvas: widgets.makeService(), memoryMediaURL: memoryMediaURL)
@@ -112,6 +112,22 @@ extension LocalPrivacyPurgeTests {
         #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
 
         #expect(!FileManager.default.fileExists(atPath: photoURL.path))
+    }
+
+    @Test(arguments: everyPurgeScope)
+    func everyPurgeRemovesWhatSearchKeeps(scope: LocalPrivacyPurgeScope) async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let archive = HistoryArchive(directoryURL: folder.appending(path: "archive"))
+        let owner = HistoryArchive.Owner(userID: UUID(), coupleID: UUID())
+        let before = await archive.purgeCount()
+        await archive.save([UUID(): PhotoContents(text: "Pizzeria")], of: owner, unlessPurgedSince: before)
+        try #require(await archive.photos(of: owner).count == 1)
+        let fixture = try LivePurgeFixture(
+            widgetCanvas: WidgetCanvasTestEnvironment().makeService(), memoryMediaURL: folder.appending(path: "media"),
+            historyArchive: archive)
+        #expect(await fixture.purger.purge(ownerUserID: owner.userID, scope: scope) == .completed)
+        #expect(!FileManager.default.fileExists(atPath: archive.directoryURL.path))
     }
 
     @Test(arguments: everyPurgeScope)

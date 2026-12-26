@@ -235,6 +235,8 @@ nonisolated struct ThreadMessageRow: Decodable {
     var viewOnce: ThreadChatViewOnce?
     var savedByUserID: UUID?
     var screenshotAt: Date?
+    /// Names this state of the row. Sent only to a reader that keeps its own copy.
+    var digest: String?
 
     nonisolated struct MediaRow: Decodable {
         let mediaAssetID: UUID
@@ -362,12 +364,15 @@ nonisolated struct ThreadMessageRow: Decodable {
         case viewOnce = "view_once"
         case savedByUserID = "saved_by_user_id"
         case screenshotAt = "screenshot_at"
+        case digest
     }
 }
 
 nonisolated struct ThreadMessagesPageRow: Decodable {
     let messages: [ThreadMessageRow]
     let hasMore: Bool
+    /// Every message of the page as `<message id>:<digest>`, when the request asked for names.
+    var window: [String]?
 
     func checkedPage(threadID: UUID, subjectID: UUID) throws -> ThreadChatMessagePage {
         guard messages.allSatisfy({ $0.belongs(to: threadID, subjectID: subjectID) }) else {
@@ -387,6 +392,7 @@ nonisolated struct ThreadMessagesPageRow: Decodable {
     enum CodingKeys: String, CodingKey {
         case messages
         case hasMore = "has_more"
+        case window
     }
 }
 

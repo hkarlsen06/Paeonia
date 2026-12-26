@@ -25,6 +25,14 @@ nonisolated extension NetworkPathSnapshot {
             + path.gateways.map { "gateway:\($0)" }
     }
 
+    /// Online without mobile data, a personal hotspot or Low Data Mode.
+    package static func isUnmetered() async -> Bool {
+        for await path in NWPathMonitor() {
+            return path.status == .satisfied && !path.isExpensive && !path.isConstrained
+        }
+        return false
+    }
+
     package static func updates() -> AsyncStream<NetworkPathSnapshot> {
         AsyncStream { continuation in
             let task = Task {

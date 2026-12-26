@@ -2,8 +2,7 @@ import Foundation
 
 /// Everything a search looks through. Search never sends what the person typed anywhere, so it finds
 /// only what is in here. `SearchLocalContentLoader` fills it from the phone's own copies, which
-/// leaving the relationship and signing out clear, and `SearchOlderHistory` adds what only the
-/// server still had.
+/// leaving the relationship and signing out clear, and `OlderHistory` adds what comes before them.
 nonisolated struct SearchLocalContent: Sendable {
     var people = SearchNames()
     var memories: [MemoryRecord] = []
@@ -18,6 +17,8 @@ nonisolated struct SearchLocalContent: Sendable {
     /// Letters both ways. One that is not opened yet has no words here.
     var letters: [Letter] = []
     var countdowns: [CustomCountdown] = []
+    /// What the phone recognised in the photos it has looked at, by asset.
+    var photos: [UUID: PhotoContents] = [:]
     /// The language of the questions' wording.
     var locale: Locale = .current
     /// Some of the couple's chats, answers or Story Chain stories may be missing from this phone,

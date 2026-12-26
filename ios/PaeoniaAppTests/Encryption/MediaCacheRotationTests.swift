@@ -63,7 +63,7 @@ nonisolated struct MediaCacheRotationTests {
         for context in [MediaReadContext(.memory), .init(.story), .init(.letter)] {
             let cacheKey = try key(context, client)
             await memory.store(bytes, for: cacheKey, encryption: client)
-            paths.append(await memory.fileURL(for: cacheKey))
+            paths.append(memory.fileURL(for: cacheKey))
         }
         for context in [MediaReadContext(.daily), .init(.chat), .init(.voice)] {
             await daily.cacheImageData(bytes, for: asset, context: context)

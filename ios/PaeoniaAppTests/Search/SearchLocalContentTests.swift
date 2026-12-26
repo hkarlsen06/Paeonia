@@ -130,15 +130,29 @@ struct SearchLocalContentTests {
         #expect(search("zephyrmark", in: await load(older: formerCouples)).isEmpty)
     }
 
-    @Test func theWordTableInTheAppFindsAMeaningInTheOtherLanguage() {
-        let story = Story(
-            id: UUID(), authorUserID: partner, mediaAssetID: UUID(), caption: "Visning av en leilighet", createdAt: .now
-        )
-        let results = SearchLibrary(SearchLocalContent(stories: [story])).search(SearchQuery("apartment"))
-        #expect(results.all.map(\.destination) == [.story(story.id)])
+    /// "Flat" is both a home and a shape.
+    @Test(arguments: [
+        ("apartment", "Visning av en leilighet"), ("flat", "Visning av en leilighet"), ("flat", "Helt flatt landskap"),
+    ])
+    func theWordTableInTheAppFindsAMeaningInTheOtherLanguage(search: String, caption: String) {
+        let story = story(caption)
+        #expect(self.search(search, in: SearchLocalContent(stories: [story])).map(\.destination) == [.story(story.id)])
+    }
+
+    @Test func aPhotoNobodyWroteAboutIsFoundByWhatIsInIt() {
+        let photo = story(nil)
+        var content = SearchLocalContent(stories: [photo, story("Good night")])
+        #expect(search("bursdagskake", in: content).isEmpty)
+        content.photos = [photo.mediaAssetID: PhotoContents(things: ["birthday_cake"], text: "Pizzeria Napoli")]
+        #expect(search("bursdagskake", in: content).map(\.destination) == [.story(photo.id)])
+        #expect(search("pizzeria", in: content).map(\.destination) == [.story(photo.id)])
     }
 
     // MARK: - Fixtures
+
+    private func story(_ caption: String?) -> Story {
+        Story(id: UUID(), authorUserID: partner, mediaAssetID: UUID(), caption: caption, createdAt: .now)
+    }
 
     private func search(_ text: String, in content: SearchLocalContent) -> [SearchResult] {
         SearchLibrary(content).search(SearchQuery(text)).all

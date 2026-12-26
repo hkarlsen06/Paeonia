@@ -51,14 +51,15 @@ nonisolated extension SearchLibrary {
         else { return nil }
         let body = answer.textBody?.trimmedNonEmpty
         let described = answer.mediaAccessibilityText?.trimmedNonEmpty
-        let options = answer.selectedOption.map { option in
-            option == .first ? [round.optionAEN, round.optionANB] : [round.optionBEN, round.optionBNB]
-        }?.compactMap(\.self) ?? []
-        let picked = answer.selectedUserID.map { userID in
-            userID == content.people.ownerUserID ? content.people.own : content.people.partner
-        } ?? []
+        let (options, picked) = choices(answer, in: round, people: content.people)
         let isVoice = round.answerKinds.contains(.voice)
         let hasMedia = !answer.mediaAssetIDs.isEmpty
+        let photos = SearchPhotos(
+            isVoice ? [] : answer.mediaAssetIDs.map {
+                ($0, .init(.daily, parentID: answer.answerID, authorID: answer.answerUserID))
+            },
+            in: content
+        )
         let option = content.locale.prefersNorwegianTopicCopy ? options.last : options.first
         guard let shown = body ?? described ?? option ?? picked.first
             ?? (hasMedia ? String(localized: isVoice ? .dailyChallengeKindVoice : .dailyChallengeKindPhoto) : nil)
@@ -68,11 +69,12 @@ nonisolated extension SearchLibrary {
         if hasMedia { traits.insert(isVoice ? .voice : .photo) }
         let entry = SearchEntry(
             fields: ([body, described].compactMap(\.self) + options + picked).map { SearchEntry.Field($0) }
-                + wordings(of: round, weight: questionWeight),
+                + wordings(of: round, weight: questionWeight) + photos.fields,
             traits: traits, author: answer.isOwnAnswer ? .me : .partner, date: answer.answeredAt
         )
-        return Item(entry: entry) { words in
-            SearchResult(
+        return Item(entry: entry, photos: photos.all) { words in
+            let photo = photos.match(for: words)
+            return SearchResult(
                 kind: .answer,
                 key: answer.answerID,
                 title: SearchText.snippet(of: shown, words: words),
@@ -80,10 +82,23 @@ nonisolated extension SearchLibrary {
                 label: label,
                 authorUserID: answer.answerUserID,
                 date: answer.answeredAt,
+                media: photo.map { .photo($0.assetID) },
+                mediaContext: photo?.context ?? .init(.daily),
                 destination: .answer(question: round.questionID, answer: answer.answerID),
                 words: words
             )
         }
+    }
+
+    /// The option somebody chose, in both languages, and the names of the partner they picked.
+    private static func choices(
+        _ answer: DailyAnswerDetailRow, in round: DailyQuestionRow, people: SearchNames
+    ) -> (options: [String], people: [String]) {
+        let options = answer.selectedOption.map { option in
+            option == .first ? [round.optionAEN, round.optionANB] : [round.optionBEN, round.optionBNB]
+        }
+        let picked = answer.selectedUserID.map { $0 == people.ownerUserID ? people.own : people.partner }
+        return (options?.compactMap(\.self) ?? [], picked ?? [])
     }
 
     /// A question in both languages, since one partner may have read it in the other.
@@ -116,15 +131,23 @@ nonisolated extension SearchLibrary {
         var traits: Set<SearchHints.Trait> = [.message]
         if message.voice != nil { traits.insert(.voice) }
         for attachment in attachments { traits.insert(attachment.kind == .video ? .video : .photo) }
+        let photos = SearchPhotos(
+            attachments.filter { $0.kind == .photo }.compactMap { photo in
+                photo.mediaAssetID.flatMap { id in photo.mediaContext.map { (id, $0) } }
+            },
+            in: content
+        )
         let entry = SearchEntry(
-            fields: texts.map { SearchEntry.Field($0) } + context, traits: traits,
+            fields: texts.map { SearchEntry.Field($0) } + context + photos.fields, traits: traits,
             author: content.people.author(message.senderUserID), date: message.createdAt, conversation: conversation
         )
         // A GIF's file is not a photo a small tile can show.
-        let picture = attachments.first { $0.kind != .gif && $0.mediaAssetID != nil && $0.mediaContext != nil }
-        return Item(entry: entry) { words in
-            let shown = texts.first { SearchText.has(words, in: $0) } ?? texts.first
+        let pictures = attachments.filter { $0.kind != .gif && $0.mediaAssetID != nil && $0.mediaContext != nil }
+        return Item(entry: entry, photos: photos.all) { words in
+            let shown = (texts + photos.texts).first { SearchText.has(words, in: $0) } ?? texts.first
                 ?? String(localized: attachments.first?.previewLabel ?? .dailyChatVoicePreview)
+            let match = photos.match(for: words)?.assetID
+            let picture = pictures.first { $0.mediaAssetID == match } ?? pictures.first
             return SearchResult(
                 kind: .message,
                 key: message.id,

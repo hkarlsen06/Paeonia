@@ -29,7 +29,9 @@ extension MainTabView {
         let search = models.search
         let source = SearchViewModel.Source(
             load: { older in await searchContent(older: older) },
-            readOlder: { await olderHistory() }
+            archived: { await archivedHistory() },
+            readOlder: { await olderHistory() },
+            readPhotos: { await readPhotos($0) }
         )
         Task { await search.begin(query: term, source: source) }
     }
@@ -41,11 +43,34 @@ extension MainTabView {
         )
     }
 
-    /// Reads what comes before the phone's own copies. It is not told what is searched for.
+    /// What earlier searches read of what comes before the phone's own copies.
+    private func archivedHistory() async -> OlderHistory {
+        guard let userID = identity.currentUserID, let coupleID = identity.coupleID else { return .none }
+        return await OlderHistoryReader.archived(
+            from: searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID)
+        )
+    }
+
+    /// Reads what the server has before the phone's own copies. It is not told what is searched for.
     private func olderHistory() async -> AsyncStream<OlderHistory>? {
+        let purgeCount = await HistoryArchive.shared.purgeCount()
         guard let userID = identity.currentUserID, let coupleID = identity.coupleID,
               let reader = OlderHistoryReader.live() else { return nil }
-        return reader.read(from: await searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID))
+        return reader.read(
+            from: await searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID),
+            unlessPurgedSince: purgeCount
+        )
+    }
+
+    /// Has the phone recognise what is in the couple's photos. It is not told what is searched for.
+    private func readPhotos(_ photos: [CouplePhoto]) async -> AsyncStream<Void> {
+        let purgeCount = await HistoryArchive.shared.purgeCount()
+        guard let userID = identity.currentUserID, let coupleID = identity.coupleID else {
+            return AsyncStream { $0.finish() }
+        }
+        return PhotoContentsReader().read(
+            photos, of: .init(userID: userID, coupleID: coupleID), unlessPurgedSince: purgeCount
+        )
     }
 
     /// Everything Search looks through: what the phone holds, and the older history read so far.
@@ -67,8 +92,14 @@ extension MainTabView {
             names: names,
             memories: MemoryTimeline.grouped(records).flatMap(\.memories),
             stories: storiesViewModel.stories,
-            older: older
+            older: older,
+            photos: await recognisedPhotos(ownerUserID: userID)
         )
+    }
+
+    private func recognisedPhotos(ownerUserID: UUID) async -> [UUID: PhotoContents] {
+        guard let coupleID = identity.coupleID else { return [:] }
+        return await HistoryArchive.shared.photos(of: .init(userID: ownerUserID, coupleID: coupleID))
     }
 
     /// Closes the sheet and opens the match. The sheet opens a story itself, over the results.

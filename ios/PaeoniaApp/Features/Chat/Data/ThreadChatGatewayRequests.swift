@@ -103,11 +103,16 @@ nonisolated struct ThreadMessagesRequest: Encodable {
     /// Asks for the newest page with the arguments `ThreadChatLiveWindowTransport` reads it with, so
     /// that the server answers both from one result.
     var sharesResultWithLiveChat = false
+    /// Names every message of the page, and sends only this many of the newest in full.
+    var newest: Int?
+    /// Reads these messages instead of a page, each with its digest.
+    var messageIDs: [UUID]?
 
     enum CodingKeys: String, CodingKey {
         case threadID = "p_thread_id"
         case limit = "p_limit"
         case newest = "p_newest"
+        case messageIDs = "p_message_ids"
         case beforeCreatedAt = "p_before_created_at"
         case beforeMessageID = "p_before_message_id"
     }
@@ -116,7 +121,8 @@ nonisolated struct ThreadMessagesRequest: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(threadID, forKey: .threadID)
         try container.encode(limit, forKey: .limit)
-        if sharesResultWithLiveChat { try container.encode(limit, forKey: .newest) }
+        try container.encodeIfPresent(sharesResultWithLiveChat ? limit : newest, forKey: .newest)
+        try container.encodeIfPresent(messageIDs, forKey: .messageIDs)
         try container.encodeIfPresent(before?.createdAt, forKey: .beforeCreatedAt)
         try container.encodeIfPresent(before?.messageID, forKey: .beforeMessageID)
     }

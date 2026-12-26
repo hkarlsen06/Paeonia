@@ -4,7 +4,8 @@ import Foundation
 /// chat cache, the question rounds, today's questions, the topics, Story Chain, the letters and the
 /// countdowns. It keeps no copy of its own, so the privacy purge that clears those copies clears
 /// Search too, and a deleted or hidden item leaves Search when it leaves the screen that shows it.
-/// `OlderHistory` adds what the copies stop before, only for the couple it was read for.
+/// `OlderHistory` adds what the copies stop before, only for the couple it was read for. The same
+/// purge clears its archive.
 nonisolated struct SearchLocalContentLoader: Sendable {
     let chatService: any ThreadChatServicing
     let snapshotCache: any DailyChallengeSnapshotCaching
@@ -22,12 +23,14 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         memories: [MemoryRecord],
         stories: [Story],
         older: OlderHistory = .none,
+        photos: [UUID: PhotoContents] = [:],
         locale: Locale = .current
     ) async -> SearchLocalContent {
         var people = names
         people.ownerUserID = ownerUserID
         var content = SearchLocalContent(people: people, memories: memories, stories: stories, locale: locale)
         guard let coupleID else { return content }
+        content.photos = photos
         let older = older.coupleID == coupleID ? older : .none
 
         let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
@@ -57,7 +60,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         let mail = (try? await mailCache.snapshot(ownerUserID: ownerUserID)) ?? MailSnapshot()
         let letters = mail.letters
         let letterIDs = Set(letters.map(\.id))
-        content.letters = letters + older.letters.filter { !letterIDs.contains($0.id) }
+        content.letters = letters + older.rest.letters.filter { !letterIDs.contains($0.id) }
         content.countdowns = await datesCache.dates(ownerUserID: ownerUserID).countdowns
         let mailIsPartial = mail.received.nextBefore != nil || mail.sent.nextBefore != nil
         content.historyIsPartial = !older.isComplete
@@ -65,17 +68,18 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         return content
     }
 
-    /// Where the phone's copies end, for reading on from there.
+    /// What the phone's copies stop before.
     @concurrent
     func olderHistoryStart(ownerUserID: UUID, coupleID: UUID) async -> OlderHistoryStart {
-        var start = OlderHistoryStart(coupleID: coupleID)
+        var start = OlderHistoryStart(owner: HistoryArchive.Owner(userID: ownerUserID, coupleID: coupleID))
         let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
             .filter { $0.coupleID == coupleID }
             .sorted { ($0.lastMessageAt ?? .distantPast) > ($1.lastMessageAt ?? .distantPast) }
+        start.knowsChats = !summaries.isEmpty
         for summary in summaries {
-            guard let position = await olderPosition(in: summary, ownerUserID: ownerUserID) else { continue }
+            guard await hasOlderMessages(summary, ownerUserID: ownerUserID) else { continue }
             let chat = OlderHistoryStart.Chat(
-                threadID: summary.threadID, subjectID: summary.subject.id, position: position
+                threadID: summary.threadID, subject: summary.subject, updatedAt: summary.updatedAt
             )
             if summary.subject == .couple { start.coupleChat = chat } else { start.otherChats.append(chat) }
         }
@@ -86,23 +90,14 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         return start
     }
 
-    /// Nil when the phone has the whole chat.
-    private func olderPosition(
-        in summary: ThreadChatSummary, ownerUserID: UUID
-    ) async -> OlderHistoryStart.Chat.Position? {
-        guard summary.lastMessageID != nil else { return nil }
+    /// False when the phone has the whole chat.
+    private func hasOlderMessages(_ summary: ThreadChatSummary, ownerUserID: UUID) async -> Bool {
         if case let .game(game) = summary.subject {
-            guard let cached = await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)
-            else { return .game(game, nil) }
-            return cached.hasMore ? .game(game, cached.nextBefore) : nil
+            guard summary.lastMessageID != nil else { return false }
+            return await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)?.hasMore ?? true
         }
         let cached = await chatService.cachedMessages(ownerUserID: ownerUserID, subjectID: summary.subject.id)
-        guard Self.isPartial(cached, of: summary) else { return nil }
-        // Without its newest message, the copy may have a hole in front too.
-        guard cached.contains(where: { $0.id == summary.lastMessageID }) else { return .message(nil) }
-        let oldest = cached.filter { $0.delivery == .sent }
-            .map { ThreadChatMessageCursor(createdAt: $0.createdAt, messageID: $0.id) }.min()
-        return .message(oldest)
+        return Self.isPartial(cached, of: summary)
     }
 
     /// Without the newest message, or with a full page or more, older messages may be on the
@@ -204,7 +199,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         guard let state = document.state else { return ([], true) }
         guard state.userID == ownerUserID, state.coupleID == coupleID else { return ([], true) }
         let onPhone = [state.currentStory, state.previousStory].compactMap(\.self)
-        let whole = (onPhone + older.wholeStories.filter { story in !onPhone.contains { $0.id == story.id } })
+        let whole = (onPhone + older.rest.wholeStories.filter { story in !onPhone.contains { $0.id == story.id } })
             .filter { $0.state == .finished }
             .map { story in
                 SearchStoryChainStory(
@@ -215,7 +210,9 @@ nonisolated struct SearchLocalContentLoader: Sendable {
                 )
             }
         let wholeIDs = Set(whole.map(\.id))
-        let listed = older.storyChain.isEmpty ? document.historyFirstPage?.stories ?? [] : older.storyChain
+        let recent = document.historyFirstPage?.stories ?? []
+        let recentIDs = Set(recent.map(\.id))
+        let listed = recent + older.rest.storyChain.filter { !recentIDs.contains($0.id) }
         let firstLines = listed
             .filter { !wholeIDs.contains($0.id) }
             .map { SearchStoryChainStory(id: $0.id, title: $0.title, parts: [$0.firstLine], finishedAt: $0.finishedAt) }
@@ -244,7 +241,7 @@ private nonisolated struct SearchQuestionAssembly {
     }
 
     mutating func add(older: OlderHistory) {
-        add(older.questions, answers: older.answers, rank: 0)
+        add(older.rest.questions, answers: older.rest.answers, rank: 0)
     }
 
     mutating func add(snapshot: DailyChallengeRemoteSnapshotRow) {

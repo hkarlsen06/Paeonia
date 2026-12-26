@@ -83,6 +83,13 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
         return data
     }
 
+    /// The photo if it is on this phone. It counts as not looked at, so it leaves the cache no later.
+    func savedImageData(for mediaAssetID: UUID, context: MediaReadContext) -> Data? {
+        guard [.daily, .chat].contains(context.purpose), context.mediaType == "image",
+              let key = context.cacheKey(for: mediaAssetID, encryption: client.encryption) else { return nil }
+        return try? Data(contentsOf: fileURL(for: key))
+    }
+
     func cacheImageData(
         _ data: Data, for mediaAssetID: UUID, context: MediaReadContext,
         generation: PurgeableImageCache.Generation = PaeoniaImageMemoryCache.generation

@@ -158,12 +158,14 @@ struct MemoryMapThumbnail: View {
     let media: MediaReference?
     let context: MediaReadContext
     var size: CGFloat = 44
+    @Environment(\.attachmentImageProvider) private var attachmentImageProvider
 
     var body: some View {
         Group {
             if let media {
                 MemoryMediaImageView(
                     media: media.withoutDuration, context: context,
+                    provider: attachmentImageProvider ?? MemoryMediaImageService.shared,
                     height: size,
                     cornerRadius: PaeoniaRadius.radius12,
                     allowsViewing: false

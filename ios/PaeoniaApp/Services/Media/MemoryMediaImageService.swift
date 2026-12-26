@@ -62,7 +62,7 @@ actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
         try? FileManager.default.removeItem(at: directoryURL)
     }
 
-    func fileURL(for key: MediaCacheKey) -> URL {
+    nonisolated func fileURL(for key: MediaCacheKey) -> URL {
         directoryURL.appendingPathComponent(key.name, isDirectory: false)
     }
 
@@ -143,6 +143,13 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
         guard !Task.isCancelled, !download.isCancelled, requested == privacyGeneration,
               key.isCurrent(in: client.encryption) else { return nil }
         return data
+    }
+
+    /// The photo if it is on this phone. It counts as not looked at, so it leaves the cache no later.
+    func savedImageData(for mediaAssetID: UUID, context: MediaReadContext) -> Data? {
+        guard context.mediaType == "image",
+              let key = context.cacheKey(for: mediaAssetID, encryption: client.encryption) else { return nil }
+        return try? Data(contentsOf: cache.fileURL(for: key))
     }
 
     func clearAll() async {

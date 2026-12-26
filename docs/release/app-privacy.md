@@ -36,7 +36,7 @@ Leave these out: Health, Fitness, Payment Info, Credit Info, Other Financial Inf
 
 - The phone seals each position before upload. The server sees only when it was taken, whether the app was open and the location permission.
 - PostHog's automatic crash reports are off (PaeoniaAnalytics.swift line 181). Crash logs reach the developer only through Apple.
-- Contacts and what people search for stay on the phone. Pushes carry no name. For someone who turned on their partner's name, the Notification Service Extension adds it on the phone and sends it nowhere ([`NotificationService.swift`](../../ios/PaeoniaNotificationService/NotificationService.swift)).
+- Contacts, what people search for and what Search recognises in their photos stay on the phone. Pushes carry no name. For someone who turned on their partner's name, the Notification Service Extension adds it on the phone and sends it nowhere ([`NotificationService.swift`](../../ios/PaeoniaNotificationService/NotificationService.swift)).
 
 ## Entering the answers
 

@@ -12,7 +12,7 @@ nonisolated enum AppStoragePrivacy {
         "ExquisiteCorpseCache", "FavoritesCache", "GameDrawings", "GamesCache", "GuessMySpotCache",
         "GuessMySpotPhotos", "HeartsCache", "LookBackCache", "MailCache", "MemoryDrafts",
         "MindMeldCache", "OutgoingMedia", "PiccanteCache", "ReactionsCache", "RecapCache",
-        "StoriesCache", "StoryChainCache", "ThreadChatCache", "TopicsCache", "VisitsCache",
+        HistoryArchive.folder, "StoriesCache", "StoryChainCache", "ThreadChatCache", "TopicsCache", "VisitsCache",
         WaitingLetterStore.folder, "WidgetDrawingDrafts",
     ]
 

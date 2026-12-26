@@ -31,6 +31,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
     private let recapCache: any RecapCaching
     private let reactionsCache: any ReactionsCaching
     private let topicsCache: any TopicsCaching
+    private let historyArchive: HistoryArchive
     private let profilePhotoDiskCache: any ProfilePhotoImageCaching
     private let temporaryDirectory: URL
     private let partnerNameNotifications: PartnerNameNotifications
@@ -71,6 +72,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         recapCache: any RecapCaching = FileRecapCache.shared,
         reactionsCache: any ReactionsCaching = FileReactionsCache.shared,
         topicsCache: any TopicsCaching = FileTopicsCache.shared,
+        historyArchive: HistoryArchive = .shared,
         profilePhotoDiskCache: any ProfilePhotoImageCaching = FileProfilePhotoImageCache.live(),
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         partnerNameNotifications: PartnerNameNotifications = .shared,
@@ -110,6 +112,7 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
         self.recapCache = recapCache
         self.reactionsCache = reactionsCache
         self.topicsCache = topicsCache
+        self.historyArchive = historyArchive
         self.profilePhotoDiskCache = profilePhotoDiskCache
         self.temporaryDirectory = temporaryDirectory
         self.partnerNameNotifications = partnerNameNotifications
@@ -295,6 +298,7 @@ extension LiveLocalPrivateContentPurger {
         await favoritesCache.clearAll()
         await mailCache.clearAll()
         await topicsCache.clearAll()
+        await historyArchive.clearAll()
         await exquisiteCorpseCache.clearAll()
         await boardGamesCache.clearAll()
         lookBackCache.clearAll()
@@ -355,6 +359,7 @@ extension LiveLocalPrivateContentPurger {
             DailyAnswerMediaImageService.defaultDirectoryURL(),
             MemoryMediaImageDiskCache.defaultDirectoryURL(),
             VideoFileCache.defaultDirectoryURL(),
+            historyArchive.directoryURL,
         ]
         // Videos and GIFs not sent yet are the person's own. A temporary access hide keeps them, so
         // the same send can go on later.
