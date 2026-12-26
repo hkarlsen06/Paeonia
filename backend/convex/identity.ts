@@ -12,7 +12,7 @@ import { readAccessSnapshot } from "./lib/accessSnapshot";
 import { fetchLinkedSignInProviders } from "./lib/accountDeletionProviders";
 import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUserWithStatus, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
 import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
-import { type ReaderCtx, withTouch } from "./lib/db";
+import { getByUuid, type ReaderCtx, withTouch } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
 import { stopGameActivities } from "./lib/liveActivities";
@@ -362,6 +362,19 @@ async function disableDevicesOverLimit(ctx: MutationCtx, userId: string, now: st
     await refreshStreakAfterDeviceTimeZoneChange(ctx, userId, { ...device, disabled_at: now }, device);
   }
 }
+
+/**
+ * Whether pushes still go to this phone. APNs can refuse a token that iOS keeps handing out, and the
+ * app would then wait for its daily registration before anything arrives again.
+ */
+export const is_user_device_on = query({
+  args: { p_device_id: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const device = await getByUuid(ctx, "user_devices", uuidArg(args.p_device_id));
+    return device !== null && device.user_id === userId && device.disabled_at === undefined;
+  },
+});
 
 export const disable_user_device = mutation({
   args: { p_device_id: v.union(v.null(), v.string()) },

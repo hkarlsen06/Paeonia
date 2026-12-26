@@ -29,6 +29,8 @@ actor ConvexPushRegistrationService: PushRegistering {
     /// The APNs token iOS delivered last in this run. A new VoIP token registers again with it.
     private var pushToken: String?
     private var voipPushToken: String?
+    /// When the server last said whether it still sends to this phone.
+    private var lastCheck: Date?
 
     #if DEBUG
     private let logger = Logger(
@@ -69,11 +71,7 @@ actor ConvexPushRegistrationService: PushRegistering {
 
         let fingerprint = fingerprint(accountID: accountID, token: pushToken)
         let now = Date()
-        guard PushRegistrationGate.shouldSend(
-            current: fingerprint,
-            lastSent: fingerprintStore.lastSent(),
-            now: now
-        ) else {
+        guard await needsRegistration(fingerprint, now: now) else {
             return
         }
 
@@ -99,6 +97,20 @@ actor ConvexPushRegistrationService: PushRegistering {
             logger.error("Device registration failed: \(error.logDescription)")
             #endif
         }
+    }
+
+    /// APNs can refuse a token that iOS still hands out. The server then stops sending to this phone, and
+    /// only a new registration starts it again. Without an answer, the daily one has to do.
+    private func needsRegistration(_ fingerprint: String, now: Date) async -> Bool {
+        guard let last = fingerprintStore.lastSent(),
+              !PushRegistrationGate.shouldSend(current: fingerprint, lastSent: last, now: now)
+        else { return true }
+        if let lastCheck, now.timeIntervalSince(lastCheck) < PushRegistrationGate.checkInterval { return false }
+        lastCheck = now
+        let isOn: Bool? = try? await client.query(
+            "identity:is_user_device_on", args: RegisteredDeviceRequest(deviceID: last.deviceID)
+        )
+        return isOn == false
     }
 
     private func fingerprint(accountID: String, token: String) -> String {
@@ -142,7 +154,7 @@ actor ConvexPushRegistrationService: PushRegistering {
             group.addTask {
                 let _: Bool? = try? await client.mutation(
                     "identity:disable_user_device",
-                    args: DisableDeviceRequest(deviceID: deviceID)
+                    args: RegisteredDeviceRequest(deviceID: deviceID)
                 )
             }
             group.addTask {
@@ -173,7 +185,7 @@ nonisolated enum PushRegistrationServiceFactory {
     }
 }
 
-nonisolated private struct DisableDeviceRequest: Encodable {
+nonisolated private struct RegisteredDeviceRequest: Encodable {
     let deviceID: UUID
 
     enum CodingKeys: String, CodingKey {

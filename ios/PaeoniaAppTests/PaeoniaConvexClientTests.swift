@@ -244,7 +244,11 @@ struct PaeoniaConvexClientTests {
         return URLSession(configuration: configuration)
     }
 
-    private static func makeClient(token: String? = "token") -> PaeoniaConvexClient {
+    static func answer(with handler: @escaping @Sendable (URLRequest) -> (Int, Data)) {
+        StubURLProtocol.handler = handler
+    }
+
+    static func makeClient(token: String? = "token") -> PaeoniaConvexClient {
         PaeoniaConvexClient(
             deploymentURL: baseURL,
             session: makeSession(),

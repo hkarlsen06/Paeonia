@@ -1832,6 +1832,7 @@
     "identity.get_notification_preferences": {"kind": "query"},
     "identity.get_privacy_requests": {"kind": "query"},
     "identity.get_profile_name_share": {"kind": "query"},
+    "identity.is_user_device_on": {"kind": "query", "metadata": ["p_device_id"]},
     "identity.launch": {"kind": "mutation", "metadata": ["p_private_client?:literal(:true)"]},
     "identity.register_user_device": {
       "kind": "mutation",

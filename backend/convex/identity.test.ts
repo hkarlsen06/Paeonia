@@ -407,9 +407,12 @@ describe("devices", () => {
     const owner = await createSignedInUser(t, {});
     const other = await createSignedInUser(t, {});
     const device = await addDevice(t, owner.userId);
+    const isOn = (person: typeof owner) => person.as.query(api.identity.is_user_device_on, { p_device_id: device.id });
+    expect([await isOn(owner), await isOn(other)]).toEqual([true, false]);
     expect(await other.as.mutation(api.identity.disable_user_device, { p_device_id: device.id })).toBe(false);
     expect(await owner.as.mutation(api.identity.disable_user_device, { p_device_id: newUuid() })).toBe(false);
     expect(await owner.as.mutation(api.identity.disable_user_device, { p_device_id: device.id.toUpperCase() })).toBe(true);
+    expect(await isOn(owner)).toBe(false);
     const row = await t.run((ctx) => ctx.db.query("user_devices").first());
     const timestamp = await transactionClock(t);
     expect(row?.disabled_at).toBe(timestamp("2026-10-10T12:00:00.000Z"));

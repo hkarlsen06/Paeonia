@@ -37,6 +37,8 @@ nonisolated enum PushRegistrationGate {
     /// Re-send at least this often even when nothing changed, so the backend's
     /// last-seen bookkeeping stays useful.
     static let heartbeatInterval: TimeInterval = 24 * 60 * 60
+    /// iOS can deliver the token several times while the app opens. One question to the server is enough.
+    static let checkInterval: TimeInterval = 5 * 60
 
     static func shouldSend(
         current: String,
