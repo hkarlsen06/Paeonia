@@ -402,11 +402,17 @@ const LINE_RULES = [
     message: "starts a call without CallStarter. Go through CallStarter.start, so the night question, rejoin, answering a ringing call and the already-in-a-call check apply.",
   },
   {
-    files: (path) => !isHomepageCopy(path) && (path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path)),
-    // The legal pages describe the encrypted app. The listing claims it only once the encrypted build is in the App Store.
+    files: (path) => !isHomepageCopy(path) && (path.endsWith(".xcstrings") || path.startsWith("marketing/src/")),
+    // The legal pages describe the encrypted app.
     allow: [APP_STRINGS_FILE, TERMS_TEXT_FILE, "marketing/src/lib/i18n/dictionaries/legal.no.ts"],
     line: /\b(?:(?<!Paeonia is not )end[- ]to[- ]end|(?<!Paeonia er ikke )ende-til-ende|E2EE)/gi,
-    message: "makes an encryption claim. Until the encrypted build is in the App Store, only the privacy policy, support page and terms describe encryption as it works.",
+    message: "makes an encryption claim. Only the homepage, App Store listing, privacy policy, support page and terms describe encryption.",
+  },
+  {
+    // The encrypted build has been in the App Store since 21 December 2026.
+    files: (path) => path.startsWith("ios/app-store/metadata/"),
+    line: /(?<!Everything you write, draw, photograph, or record for each other is |Alt dere skriver, tegner, tar bilde av eller spiller inn til hverandre, er )\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
+    message: "claims encryption outside the listing's scoped sentence. Name the protected content and explain what the service can read, as the homepage does.",
   },
   {
     files: isHomepageCopy,
