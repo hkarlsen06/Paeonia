@@ -101,6 +101,12 @@ nonisolated extension RemoteGuessMySpotRound {
         guess != nil
     }
 
+    /// The guess is in and the spot is known, so where the photo was taken is no secret anymore. The maps
+    /// and Search show only these rounds.
+    var isRevealed: Bool {
+        isGuessed && spot != nil
+    }
+
     /// The distance once both the guess and the spot are known.
     var knownDistance: Int? {
         distanceM ?? spot.flatMap { spot in guess.map { GuessMySpotRules.distanceMeters($0, spot) } }

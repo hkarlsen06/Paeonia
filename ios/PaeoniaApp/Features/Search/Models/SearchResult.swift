@@ -11,6 +11,8 @@ nonisolated enum SearchResultKind: Int, CaseIterable, Identifiable, Sendable {
     case letter
     /// A countdown the couple added.
     case date
+    /// A Guess my spot round.
+    case spot
     // The kinds below come from the starred list only. A search does not find them.
     case drawing
     case round
@@ -29,6 +31,7 @@ nonisolated enum SearchResultKind: Int, CaseIterable, Identifiable, Sendable {
         case .storyChain: "text.book.closed.fill"
         case .letter: "envelope.fill"
         case .date: "calendar"
+        case .spot: "mappin.and.ellipse"
         case .drawing: "scribble"
         case .round: "pencil.and.scribble"
         case .creature: "pawprint.fill"
@@ -52,6 +55,7 @@ nonisolated enum SearchDestination: Hashable, Sendable {
     case letter(UUID)
     /// The couple's countdowns.
     case dates
+    case guessMySpotRound(UUID)
     // The destinations below come from the starred list only.
     /// A drawing from the widget. The Search sheet shows it large.
     case widgetDrawing(UUID)

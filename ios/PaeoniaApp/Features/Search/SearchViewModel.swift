@@ -22,9 +22,10 @@ final class SearchViewModel {
         let load: @MainActor (OlderHistory) async -> SearchLocalContent
         /// What earlier searches read of what comes before the phone's copies.
         var archived: (@MainActor () async -> OlderHistory)?
-        /// Asks the server whether this person still says yes to the private topics. `load` leaves them out
-        /// until it has answered or could not. True when `load` may have more after it.
-        var checkTopics: (@MainActor () async -> Bool)?
+        /// Asks the server what the phone can't know when Search opens: whether this person still says yes
+        /// to the private topics, which `load` leaves out until then, and which rounds of Guess my spot
+        /// there are. True when `load` may have more after it.
+        var catchUp: (@MainActor () async -> Bool)?
         /// Reads what comes before the phone's copies. Nil when there is nowhere to read it from.
         var readOlder: (@MainActor () async -> AsyncStream<OlderHistory>?)?
         /// Looks at the photos the phone has not looked at yet. Each element says that `load` has more.
@@ -53,7 +54,7 @@ final class SearchViewModel {
     /// the screen does not say "No matches" while it reads.
     @ObservationIgnored private var hasContent = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
-    @ObservationIgnored private var topicsTask: Task<Bool, Never>?
+    @ObservationIgnored private var catchUpTask: Task<Bool, Never>?
     @ObservationIgnored private var olderTask: Task<Void, Never>?
     @ObservationIgnored private var photoTask: Task<Void, Never>?
     @ObservationIgnored private var loadRevision = 0
@@ -80,7 +81,7 @@ final class SearchViewModel {
             self.query = query
         }
         leftOff = nil
-        topicsTask = source.checkTopics.map { check in Task { await check() } }
+        catchUpTask = source.catchUp.map { catchUp in Task { await catchUp() } }
         await refreshContent()
         // The phone's own copies are quicker to read, so they are searched first.
         let archived = await source.archived?() ?? .none
@@ -89,12 +90,12 @@ final class SearchViewModel {
             older = archived
             await refreshContent()
         }
-        if await topicsTask?.value == true {
+        if await catchUpTask?.value == true {
             guard self.source != nil, opening == openings else { return }
             await refreshContent()
         }
         guard self.source != nil, opening == openings else { return }
-        // Not before the check, because what is known about a photo that `load` leaves out is forgotten.
+        // Not before that, because what is known about a photo that `load` leaves out is forgotten.
         readPhotos()
     }
 
@@ -102,8 +103,8 @@ final class SearchViewModel {
     func end() {
         source = nil
         hasContent = false
-        topicsTask?.cancel()
-        topicsTask = nil
+        catchUpTask?.cancel()
+        catchUpTask = nil
         olderTask?.cancel()
         olderTask = nil
         photoTask?.cancel()
@@ -190,7 +191,7 @@ final class SearchViewModel {
         isReadingOlder = true
         olderTask = Task { [weak self] in
             try? await Task.sleep(for: Self.olderDelay)
-            _ = await self?.topicsTask?.value
+            _ = await self?.catchUpTask?.value
             guard !Task.isCancelled, let pages = await read() else {
                 if !Task.isCancelled { self?.isReadingOlder = false }
                 return

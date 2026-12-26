@@ -13,6 +13,7 @@ Norwegian "Gjett hvor". It needs no written content, so both languages get the s
 - **Only sending counts toward the streak**, as in Consensio.
 - **The points stay when a sender deletes a round**, because taking them back would change a score the partner already saw.
 - **"Our guesses" is the game's map**, so it isn't confused with the Memories "Our places" map. Guessed rounds on "Our places" never count in its countries and cities.
+- **Search finds a round by its place only once it is guessed** (2026-12-26), by the same rule as the map. Before that a search would give away the place, the date or what the photo shows.
 
 ## Open question
 

@@ -65,7 +65,7 @@ struct SearchViewModelTests {
                     loads.append(isChecked)
                     return SearchLocalContent()
                 },
-                checkTopics: {
+                catchUp: {
                     await gate.wait()
                     isChecked = true
                     return true

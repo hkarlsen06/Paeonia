@@ -46,6 +46,24 @@ struct GuessMySpotMapTests {
         #expect(Set(viewModel.rounds.map(\.id)) == [mine.id, theirs.id, unseen.id])
     }
 
+    @Test func aDeletedRoundLeavesTheSavedMapAlsoWhenTheMapCannotBeRead() async throws {
+        let cache = FileGuessMySpotCache.inMemory()
+        let deleted = round(sender: GameFixture.me, canDelete: true)
+        let kept = round(sender: GameFixture.me, canDelete: true)
+        await cache.saveHistory(
+            history([deleted, kept]), ownerUserID: GameFixture.me, ticket: await cache.historyTicket()
+        )
+        // It answers the delete and has no map to read.
+        let handler = GuessMySpotDeleteRoundOperationHandler(gateway: ScriptedGuessMySpotGateway(), cache: cache)
+        let operation = try snapshot(
+            .guessMySpotDeleteRound, GuessMySpotDeletePayload(roundID: deleted.id, createdAt: GameFixture.now),
+            operation: SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        )
+        let context = syncContext(InMemoryPendingSyncOperationRepository())
+        #expect(try await handler.send(operation, context: context) == .succeeded)
+        #expect(await cache.document(ownerUserID: GameFixture.me).history?.rounds.map(\.id) == [kept.id])
+    }
+
     // MARK: The memory map
 
     @Test func aGuessedRoundIsAPinFromTheGame() throws {

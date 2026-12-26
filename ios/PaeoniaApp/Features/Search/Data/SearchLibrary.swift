@@ -12,6 +12,7 @@ import Foundation
 /// - Private topics are in it only while this person says yes to them.
 /// - A message on a memory or a story is in it only while that memory or story is on the phone.
 /// - A letter's words are in it only once its recipient opened it, or for the one who wrote it.
+/// - A Guess my spot round is in it only once it is guessed. Until then its place and date are a secret.
 /// - Messages taken back, still sending, failed or sent to view once, and calls, are never in it.
 nonisolated struct SearchLibrary: Sendable {
     struct Item: Sendable {
@@ -33,7 +34,7 @@ nonisolated struct SearchLibrary: Sendable {
     init(_ content: SearchLocalContent, meanings: SearchMeanings? = .bundled, now: Date = .now) {
         items = Self.memories(content) + Self.stories(content) + Self.questionsAndAnswers(content)
             + Self.messages(content) + Self.storyChain(content) + Self.letters(content)
-            + Self.countdowns(content, now: now)
+            + Self.countdowns(content, now: now) + Self.spots(content)
         index = SearchIndex(items.map(\.entry), meanings: meanings)
         people = SearchPeople(me: content.people.own, partner: content.people.partner)
     }
@@ -79,7 +80,7 @@ nonisolated struct SearchLibrary: Sendable {
         let place = memory.place?.nameAndCity
         let day = MemoryTimeline.parseLocalDate(memory.memoryDate)
         var fields = ([memory.title, place] + notes + pictures).compactMap(\.self).map { SearchEntry.Field($0) }
-        fields += countryNames(of: memory.place).map { SearchEntry.Field($0, weight: 0.8) } + photos.fields
+        fields += otherNames(ofCity: memory.place?.shortName, in: memory.place?.countryCode) + photos.fields
         let traits: [SearchHints.Trait?] = [
             .memory, memory.visibleMedia.isEmpty ? nil : .photo,
             memory.visibleMedia.contains(where: \.isVideo) ? .video : nil,
@@ -109,10 +110,47 @@ nonisolated struct SearchLibrary: Sendable {
         }
     }
 
-    /// In both languages, because a person may think of a country in either.
-    private static func countryNames(of place: MemoryPlace?) -> [String] {
-        guard let code = place?.countryCode else { return [] }
-        return ["en", "nb"].compactMap { Locale(identifier: $0).localizedString(forRegionCode: code) }
+    /// The country in both languages and the city in the other one, because a person may think of a place
+    /// in either.
+    private static func otherNames(ofCity city: String?, in countryCode: String?) -> [SearchEntry.Field] {
+        let countries = countryCode.map { code in
+            ["en", "nb"].compactMap { Locale(identifier: $0).localizedString(forRegionCode: code) }
+        } ?? []
+        let cities = city.map { SearchCityNames.others(of: $0, countryCode: countryCode) } ?? []
+        return (countries + cities).map { SearchEntry.Field($0, weight: 0.8) }
+    }
+
+    private static func spots(_ content: SearchLocalContent) -> [Item] {
+        content.rounds.filter(\.isRevealed).map { round in
+            let photos = SearchPhotos([(round.photoMediaAssetID, round.mediaContext)], in: content)
+            let picture = round.photoAccessibilityText?.trimmedNonEmpty
+            // The name of a place mostly has its city in it, as "Bergen, Norway" does.
+            let city = round.placeCity.flatMap { round.placeName?.contains($0) == true ? nil : $0 }
+            let day = round.takenOn.flatMap(MemoryTimeline.parseLocalDate)
+            let entry = SearchEntry(
+                fields: [round.placeName, city, picture].compactMap(\.self).map { SearchEntry.Field($0) }
+                    + otherNames(ofCity: round.placeCity, in: round.placeCountryCode) + photos.fields,
+                traits: [.photo], author: content.people.author(round.senderUserID),
+                date: round.takenOn.flatMap { MemoryTimeline.pickerDate(forLocalDate: $0) } ?? round.guessedAt
+            )
+            return Item(entry: entry, photos: photos.all) { words in
+                let detail = ([city, picture].compactMap(\.self) + photos.texts)
+                    .first { SearchText.has(words, in: $0) } ?? city
+                return SearchResult(
+                    kind: .spot,
+                    key: round.id,
+                    title: round.placeName ?? String(localized: .guessMySpotHistorySomewhere),
+                    detail: detail.map { SearchText.snippet(of: $0, words: words) },
+                    label: String(localized: .guessMySpotTitle),
+                    authorUserID: round.senderUserID,
+                    date: day ?? round.guessedAt,
+                    dateIsCalendarDay: day != nil,
+                    media: .photo(round.photoMediaAssetID), mediaContext: round.mediaContext,
+                    destination: .guessMySpotRound(round.id),
+                    words: words
+                )
+            }
+        }
     }
 
     private static func stories(_ content: SearchLocalContent) -> [Item] {

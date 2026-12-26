@@ -432,9 +432,12 @@ struct GuessMySpotDeleteRoundOperationHandler: PendingSyncOperationHandling {
         }
         do {
             _ = try await gateway.deleteGuessMySpotRound(roundID: payload.roundID, operation: operation.operation)
-            // The saved map loses the round too, so the next launch doesn't show it until the read.
+            // The saved map loses the round too, also when the read fails, so the next launch doesn't show it.
             let ticket = await cache.historyTicket()
-            if let history = try? await gateway.loadGuessMySpotHistory() {
+            var history = await cache.document(ownerUserID: operation.ownerUserID).history
+            history?.rounds.removeAll { $0.id == payload.roundID }
+            if let read = try? await gateway.loadGuessMySpotHistory() { history = read }
+            if let history {
                 await cache.saveHistory(history, ownerUserID: operation.ownerUserID, ticket: ticket)
             }
             LocalStoreChanges.post(.games, ownerUserID: operation.ownerUserID)

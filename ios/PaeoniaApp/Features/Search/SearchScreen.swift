@@ -264,6 +264,7 @@ private extension SearchResultKind {
         case .storyChain: .searchSectionStoryChain
         case .letter: .searchSectionLetters
         case .date: .searchSectionDates
+        case .spot: .guessMySpotTitle
         case .drawing: .favoritesRowDrawing
         case .round: .gamesDrawAndGuessName
         case .creature: .exquisiteCorpseName

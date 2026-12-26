@@ -5,6 +5,7 @@ extension MainTabView {
     /// The Search sheet. It clears its copy of the phone's content when it closes.
     func presentingSearch(on content: some View) -> some View {
         content.sheet(isPresented: $isSearchPresented, onDismiss: { models.search.end() }) {
+            let rounds = gamesViewModel.guessMySpot.history
             SearchScreen(
                 viewModel: models.search,
                 people: storyPeople,
@@ -12,6 +13,10 @@ extension MainTabView {
                 onSelect: openSearchResult,
                 onClose: { isSearchPresented = false }
             )
+            // A round guessed or deleted meanwhile comes and goes as on the map, while the tab under Search
+            // follows the game. Over another tab, the next opening reads it.
+            .task { await rounds.follow() }
+            .onChange(of: rounds.rounds) { Task { await models.search.refreshContent() } }
             .analyticsScreen("search")
             .presentationDetents([.large])
             .environment(bannerCenter)
@@ -32,9 +37,12 @@ extension MainTabView {
         let source = SearchViewModel.Source(
             load: { older in await searchContent(older: older, topics: topics) },
             archived: { await archivedHistory() },
-            checkTopics: {
+            catchUp: {
+                let rounds = gamesViewModel.guessMySpot.history
+                async let loadsRounds: Void = rounds.load()
                 topics = await checkTopics()
-                return topicsViewModel.hasPrivateTopicsConsent
+                await loadsRounds
+                return topicsViewModel.hasPrivateTopicsConsent || !rounds.rounds.isEmpty
             },
             readOlder: { await olderHistory(topics: topics) },
             readPhotos: { await readPhotos($0) }
@@ -108,6 +116,7 @@ extension MainTabView {
             names: names,
             memories: MemoryTimeline.grouped(records).flatMap(\.memories),
             stories: storiesViewModel.stories,
+            rounds: gamesViewModel.guessMySpot.history.rounds,
             older: older,
             topics: topics,
             photos: await recognisedPhotos(ownerUserID: userID)
@@ -143,12 +152,18 @@ extension MainTabView {
             }
         case .dates:
             deepLink.wrappedValue = .dates
-        case .storyChain, .drawAndGuessRound, .exquisiteCorpseFigure, .story, .widgetDrawing:
+        case .guessMySpotRound, .storyChain, .drawAndGuessRound, .exquisiteCorpseFigure, .story, .widgetDrawing:
             openGame(destination)
         }
     }
 
     private func openGame(_ destination: SearchDestination) {
+        // On the Memories tab, where the map opens it too.
+        if case let .guessMySpotRound(id) = destination {
+            selection.wrappedValue = .memories
+            memoriesPath = [MemoriesDestination(roundID: id)]
+            return
+        }
         let screen: GamesDestination? = switch destination {
         case let .storyChain(id): .storyChainHistoryDetail(id)
         case let .drawAndGuessRound(id): .drawAndGuessHistoryDetail(id)

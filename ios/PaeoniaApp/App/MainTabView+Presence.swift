@@ -107,7 +107,7 @@ extension MainTabView {
         case .questions:
             if case let .topic(key) = questionsPath.last { return .topic(key) }
         case .memories:
-            if let memory = memoriesPath.last { return .memory(memory.memoryID) }
+            if let memoryID = memoriesPath.last?.memoryID { return .memory(memoryID) }
         case .us, .settings:
             break
         }

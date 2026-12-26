@@ -173,7 +173,7 @@ final class GuessMySpotHistoryViewModel {
     }
 
     private func apply(_ history: RemoteGuessMySpotHistory) {
-        rounds = history.rounds.filter { $0.spot != nil && $0.guess != nil && !deleted.contains($0.id) }
+        rounds = history.rounds.filter { $0.isRevealed && !deleted.contains($0.id) }
         records = history.records
         hasLoaded = true
         loadFailure = nil

@@ -90,15 +90,19 @@ struct MemoriesScreen: View {
                     .analyticsScreen("memories_map")
             }
             .navigationDestination(for: MemoriesDestination.self) { destination in
-                MemoryDetailView(
-                    memoryID: destination.memoryID,
-                    currentUserID: currentUserID,
-                    viewModel: viewModel
-                )
-                .zoomTransition(
-                    destination.memoryID, in: memoryZoom, enabled: destination.zoomsFromCard && !reduceMotion
-                )
-                .analyticsScreen("memory_detail")
+                switch destination.kind {
+                case .memory:
+                    MemoryDetailView(memoryID: destination.id, currentUserID: currentUserID, viewModel: viewModel)
+                        .zoomTransition(
+                            destination.id, in: memoryZoom, enabled: destination.zoomsFromCard && !reduceMotion
+                        )
+                        .analyticsScreen("memory_detail")
+                case .guessMySpotRound:
+                    if let gameRounds, let round = gameRounds.rounds.first(where: { $0.id == destination.id }) {
+                        GuessMySpotRoundDetail(round: round, history: gameRounds, showsClose: false)
+                            .analyticsScreen("guess_my_spot_round")
+                    }
+                }
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { viewModel.flushDraft() }

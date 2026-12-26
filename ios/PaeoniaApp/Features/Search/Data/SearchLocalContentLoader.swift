@@ -22,6 +22,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         names: SearchNames = SearchNames(),
         memories: [MemoryRecord],
         stories: [Story],
+        rounds: [RemoteGuessMySpotRound] = [],
         older: OlderHistory = .none,
         topics check: TopicsCheck = .pending,
         photos: [UUID: PhotoContents] = [:],
@@ -32,6 +33,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         var content = SearchLocalContent(people: people, memories: memories, stories: stories, locale: locale)
         guard let coupleID else { return content }
         content.photos = photos
+        content.rounds = rounds
         content.seenAnswers = await chatService.seenPartnerAnswers(ownerUserID: ownerUserID)
         let older = older.coupleID == coupleID ? older : .none
         let topics = await topicsCache.document(ownerUserID: ownerUserID)

@@ -17,6 +17,8 @@ nonisolated struct SearchLocalContent: Sendable {
     /// Letters both ways. One that is not opened yet has no words here.
     var letters: [Letter] = []
     var countdowns: [CustomCountdown] = []
+    /// Guess my spot rounds, as "Our places" shows them.
+    var rounds: [RemoteGuessMySpotRound] = []
     /// What the phone recognised in the photos it has looked at, by asset.
     var photos: [UUID: PhotoContents] = [:]
     /// The language of the questions' wording.
