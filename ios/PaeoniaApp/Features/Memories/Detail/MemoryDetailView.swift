@@ -359,7 +359,7 @@ extension MemoryDetailView {
                     let day = record.snapshot.displayDate.formatted(MemoryDateStyle.long)
                     Text(verbatim: "\(day) · \(place.nameAndCity)")
                 } else {
-                    Text(record.snapshot.displayDate, format: MemoryDateStyle.long)
+                    Text(record.snapshot.displayDate.formatted(MemoryDateStyle.long))
                 }
             }
             .font(.subheadline.weight(.medium))

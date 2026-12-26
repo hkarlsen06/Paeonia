@@ -237,7 +237,7 @@ struct MemoriesScreen: View {
     }
 
     private func monthHeader(_ date: Date) -> some View {
-        Text(date, format: MemoryDateStyle.month)
+        Text(date.formatted(MemoryDateStyle.month))
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)

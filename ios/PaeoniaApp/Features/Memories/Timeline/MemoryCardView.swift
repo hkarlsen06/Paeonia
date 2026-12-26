@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Shared date formatting for memories. Formatted in UTC so the shown day matches the
 /// couple-local `memoryDate` exactly, regardless of where the viewer currently is.
+/// Use these with `formatted(_:)`, never `Text(_:format:)`: SwiftUI puts the phone's time zone in the
+/// style, so anyone west of UTC would see the day before.
 nonisolated enum MemoryDateStyle {
     private static let utc = TimeZone(identifier: "UTC") ?? .gmt
     static let short = Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: utc)
@@ -68,7 +70,7 @@ struct MemoryCardView: View {
 
     private var textContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            Text(record.snapshot.displayDate, format: MemoryDateStyle.short)
+            Text(record.snapshot.displayDate.formatted(MemoryDateStyle.short))
                 .font(PaeoniaTypography.caption.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
