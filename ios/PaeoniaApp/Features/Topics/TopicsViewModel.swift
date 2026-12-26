@@ -20,6 +20,7 @@ final class TopicsViewModel {
 
     private let gateway: (any TopicsGateway)?
     private let cache: any TopicsCaching
+    private let searchArchive: HistoryArchive
     private let locale: Locale
     @ObservationIgnored private weak var dailyChallenge: DailyChallengeViewModel?
 
@@ -62,10 +63,12 @@ final class TopicsViewModel {
     init(
         gateway: (any TopicsGateway)? = LiveTopicsGateway.live(),
         cache: any TopicsCaching = FileTopicsCache.shared,
+        searchArchive: HistoryArchive = .shared,
         locale: Locale = .current
     ) {
         self.gateway = gateway
         self.cache = cache
+        self.searchArchive = searchArchive
         self.locale = locale
     }
 
@@ -153,6 +156,16 @@ final class TopicsViewModel {
 
 extension TopicsViewModel {
     // MARK: - Overview
+
+    /// Asks the server for the overview when Search opens, because the yes to private topics can have been
+    /// taken back on another phone. False when it did not answer, and then nothing changes.
+    func checkOverviewForSearch() async -> Bool {
+        guard let gateway, let currentUserID, let overview = try? await gateway.loadOverview(),
+              self.currentUserID == currentUserID else { return false }
+        await cache.saveOverview(overview, ownerUserID: currentUserID)
+        apply(overview)
+        return true
+    }
 
     func topic(_ key: String) -> TopicSummary? {
         overview.first { $0.id == key }
@@ -388,21 +401,36 @@ extension TopicsViewModel {
 
     // MARK: - Chat from elsewhere
 
-    /// A topic question's page, opened from a chat notification: the question with
-    /// `questionID` in `topicKey`, read from the server when the phone doesn't have it.
-    func chatQuestion(questionID: UUID, topicKey: String) async -> DailyChallengeQuestion? {
-        if let question = items[topicKey]?.first(where: { $0.question.questionID == questionID })?.question,
+    /// A topic question's page, opened from a chat notification, a search result or a starred question,
+    /// read from the server when the phone doesn't have it. Only a question with a chat says which topic
+    /// it is in. Without a `topicKey`, the topics both have answered in are read.
+    func chatQuestion(questionID: UUID, topicKey: String?) async -> DailyChallengeQuestion? {
+        let key = topicKey ?? details.first { $1.questions.contains { $0.questionID == questionID } }?.key
+        if let question = key.flatMap({ items[$0] })?.first(where: { $0.question.questionID == questionID })?.question,
            question.isChatAvailable {
             return question
         }
-        guard let gateway, let currentUserID, let detail = try? await gateway.loadTopic(key: topicKey) else {
-            return nil
-        }
+        let keys = key.map { [$0] } ?? overview.filter { $0.togetherCount > 0 }.map(\.id)
+        guard let currentUserID, let detail = await topic(with: questionID, among: keys) else { return nil }
         await store(detail, ownerUserID: currentUserID)
         // The page then follows the partner's answers in this topic.
-        open(topicKey)
-        let question = items[topicKey]?.first { $0.question.questionID == questionID }?.question
+        open(detail.topic.topicKey)
+        let question = items[detail.topic.topicKey]?.first { $0.question.questionID == questionID }?.question
         return question?.isChatAvailable == true ? question : nil
+    }
+
+    private func topic(with questionID: UUID, among keys: [String]) async -> RemoteTopicDetail? {
+        guard let gateway else { return nil }
+        return await withTaskGroup(of: RemoteTopicDetail?.self) { group in
+            for key in keys {
+                group.addTask { try? await gateway.loadTopic(key: key) }
+            }
+            for await detail in group where detail?.questions.contains(where: { $0.questionID == questionID }) == true {
+                group.cancelAll()
+                return detail
+            }
+            return nil
+        }
     }
 
     // MARK: - Reading
@@ -430,6 +458,10 @@ extension TopicsViewModel {
         overviewFailure = nil
         if tookConsentBack {
             forgetPrivateTopics()
+        }
+        if !remote.privateTopicsConsented {
+            let archive = searchArchive
+            Task { await archive.forgetPrivateTopics() }
         }
         // A topic that left the shelf leaves the phone: its questions, answers and
         // saved copy.

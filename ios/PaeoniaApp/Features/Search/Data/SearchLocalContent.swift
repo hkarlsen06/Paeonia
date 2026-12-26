@@ -24,6 +24,8 @@ nonisolated struct SearchLocalContent: Sendable {
     /// Some of the couple's chats, answers or Story Chain stories may be missing from this phone,
     /// so a search can miss them. False only when the phone can tell it holds all of them.
     var historyIsPartial = false
+    /// The rounds whose partner answer was opened on this phone, which the server may not know yet.
+    var seenAnswers: Set<UUID> = []
 }
 
 /// Who the two are, so "what Ingrid wrote" and "I sent" know whose words to look among.
@@ -61,6 +63,12 @@ nonisolated struct SearchQuestion: Sendable {
     /// The rounds that still count. A question swapped for another one is not the couple's.
     var liveRounds: [DailyQuestionRow] {
         rounds.filter { $0.instanceStatus == "active" }
+    }
+
+    /// Since when the partner may have written about an answer this person has not opened yet. Opening
+    /// the question's page opens the answer too.
+    func unopenedSince(seen: Set<UUID>) -> Date? {
+        liveRounds.filter { $0.hasNewPartnerAnswer(seen: seen) }.compactMap(\.partnerAnsweredAt).min()
     }
 
     var topicKey: String? {

@@ -4,9 +4,12 @@ import Foundation
 /// dates and authors in an index, and how each match shows. It lives in memory while Search is open.
 ///
 /// It follows what the screens show:
-/// - A partner's answer is in it only when the phone was allowed to read it.
+/// - A partner's answer is in it only when this person has opened it.
 /// - A question, its answers and its messages are in it only when the question's page can open,
-///   which needs a round where both partners answered.
+///   which needs a round where both partners answered. This person's own answer in a topic is in it
+///   before that, because the topic's screen shows it.
+/// - What the partner wrote about an answer waits until this person has opened that answer.
+/// - Private topics are in it only while this person says yes to them.
 /// - A message on a memory or a story is in it only while that memory or story is on the phone.
 /// - A letter's words are in it only once its recipient opened it, or for the one who wrote it.
 /// - Messages taken back, still sending, failed or sent to view once, and calls, are never in it.

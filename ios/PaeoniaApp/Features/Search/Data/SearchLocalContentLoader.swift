@@ -23,6 +23,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         memories: [MemoryRecord],
         stories: [Story],
         older: OlderHistory = .none,
+        topics check: TopicsCheck = .pending,
         photos: [UUID: PhotoContents] = [:],
         locale: Locale = .current
     ) async -> SearchLocalContent {
@@ -31,18 +32,22 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         var content = SearchLocalContent(people: people, memories: memories, stories: stories, locale: locale)
         guard let coupleID else { return content }
         content.photos = photos
+        content.seenAnswers = await chatService.seenPartnerAnswers(ownerUserID: ownerUserID)
         let older = older.coupleID == coupleID ? older : .none
+        let topics = await topicsCache.document(ownerUserID: ownerUserID)
+        // The yes can have been taken back on another phone, so what is private waits for the check.
+        let showsPrivate = check != .pending && topics.overview?.privateTopicsConsented == true
 
         let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
-            .filter { $0.coupleID == coupleID }
+            .filter { $0.coupleID == coupleID && (showsPrivate || $0.isPrivateTopic != true) }
         let chats = await loadChats(summaries, older: older, ownerUserID: ownerUserID)
         content.chats = chats.chats
 
-        let topics = await topicsCache.document(ownerUserID: ownerUserID)
         content.topicTitles = Self.topicTitles(topics, locale: locale)
         let questions = await loadQuestions(
             questionIDs: Set(summaries.compactMap(\.questionID)),
-            topics: topics,
+            topics: Self.newest(of: topics, and: older.rest.topics, seen: content.seenAnswers)
+                .filter { showsPrivate || !$0.isPrivate },
             older: older,
             ownerUserID: ownerUserID,
             coupleID: coupleID
@@ -51,9 +56,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
 
         let storyChain = Self.storyChain(
             await storyChainCache.document(ownerUserID: ownerUserID),
-            older: older,
-            ownerUserID: ownerUserID,
-            coupleID: coupleID
+            older: older, ownerUserID: ownerUserID, coupleID: coupleID
         )
         content.storyChain = storyChain.stories
         // The mailbox can't be read while the phone is locked, and then neither can Search be used.
@@ -63,17 +66,29 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         content.letters = letters + older.rest.letters.filter { !letterIDs.contains($0.id) }
         content.countdowns = await datesCache.dates(ownerUserID: ownerUserID).countdowns
         let mailIsPartial = mail.received.nextBefore != nil || mail.sent.nextBefore != nil
+        // The phone can't tell whether a topic changed, so it may lack something until all are read.
+        let topicsArePartial = topics.overview?.topics
+            .contains { $0.hasOwnAnswers && (showsPrivate || !$0.isPrivate) } ?? true
         content.historyIsPartial = !older.isComplete
-            && (chats.isPartial || questions.isPartial || storyChain.isPartial || mailIsPartial)
+            && (topicsArePartial || chats.isPartial || questions.isPartial || storyChain.isPartial || mailIsPartial)
         return content
     }
 
     /// What the phone's copies stop before.
     @concurrent
-    func olderHistoryStart(ownerUserID: UUID, coupleID: UUID) async -> OlderHistoryStart {
+    func olderHistoryStart(
+        ownerUserID: UUID, coupleID: UUID, topics check: TopicsCheck = .pending
+    ) async -> OlderHistoryStart {
         var start = OlderHistoryStart(owner: HistoryArchive.Owner(userID: ownerUserID, coupleID: coupleID))
+        let overview = await topicsCache.document(ownerUserID: ownerUserID).overview
+        // A chat left out here leaves the archive, so before the check only a known no leaves one out.
+        let hasConsent = overview?.privateTopicsConsented ?? (check == .pending)
+        if check == .answered, let overview {
+            start.topics = overview.topics.filter { $0.hasOwnAnswers && (hasConsent || !$0.isPrivate) }
+        }
+        start.seenAnswers = await chatService.seenPartnerAnswers(ownerUserID: ownerUserID)
         let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
-            .filter { $0.coupleID == coupleID }
+            .filter { $0.coupleID == coupleID && (hasConsent || $0.isPrivateTopic != true) }
             .sorted { ($0.lastMessageAt ?? .distantPast) > ($1.lastMessageAt ?? .distantPast) }
         start.knowsChats = !summaries.isEmpty
         for summary in summaries {
@@ -144,19 +159,15 @@ nonisolated struct SearchLocalContentLoader: Sendable {
 
     private func loadQuestions(
         questionIDs: Set<UUID>,
-        topics: TopicsCacheDocument,
+        topics: [ArchivedTopic],
         older: OlderHistory,
         ownerUserID: UUID,
         coupleID: UUID
     ) async -> (questions: [SearchQuestion], isPartial: Bool) {
         var assembly = SearchQuestionAssembly(coupleID: coupleID)
         assembly.add(older: older)
-        for detail in topics.details.values {
-            assembly.add(topic: detail)
-        }
-        var isPartial = topics.overview.map { overview in
-            overview.topics.contains { $0.togetherCount > 0 && topics.details[$0.topicKey] == nil }
-        } ?? false
+        for topic in topics { assembly.add(topic: topic) }
+        var isPartial = false
         for questionID in questionIDs {
             if let rounds = await chatService.cachedRounds(ownerUserID: ownerUserID, questionID: questionID) {
                 assembly.add(rounds: rounds)
@@ -177,6 +188,16 @@ nonisolated struct SearchLocalContentLoader: Sendable {
             isPartial = true
         }
         return (assembly.questions, isPartial)
+    }
+
+    /// Each topic from the copy that was read last: the one its screen follows or the one Search read.
+    private static func newest(
+        of document: TopicsCacheDocument, and archived: [String: ArchivedTopic], seen: Set<UUID>
+    ) -> [ArchivedTopic] {
+        let onScreen = document.details.map { key, detail in
+            (key, ArchivedTopic(detail, seen: seen, readAt: document.detailReadAt?[key] ?? .distantPast))
+        }
+        return Array(archived.merging(onScreen) { $0.readAt > $1.readAt ? $0 : $1 }.values)
     }
 
     private static func topicTitles(_ document: TopicsCacheDocument, locale: Locale) -> [String: String] {
@@ -253,13 +274,8 @@ private nonisolated struct SearchQuestionAssembly {
         add(row.questions, answers: row.answerDetails, rank: 2)
     }
 
-    mutating func add(topic detail: RemoteTopicDetail) {
-        let rows = detail.questions.compactMap { question -> DailyQuestionRow? in
-            guard var row = question.row else { return nil }
-            if row.topicKey == nil { row.topicKey = detail.topic.topicKey }
-            return row
-        }
-        add(rows, answers: detail.answerDetails, rank: 1)
+    mutating func add(topic: ArchivedTopic) {
+        add(topic.questions, answers: topic.answers, rank: 1)
     }
 
     private mutating func add(_ rows: [DailyQuestionRow], answers: [DailyAnswerDetailRow], rank: Int) {

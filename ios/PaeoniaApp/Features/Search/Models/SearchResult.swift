@@ -43,6 +43,8 @@ nonisolated enum SearchDestination: Hashable, Sendable {
     case question(UUID)
     /// The same page, at one of its answers.
     case answer(question: UUID, answer: UUID)
+    /// A topic, for an answer the partner has not answered yet. The question has no page until then.
+    case topic(String)
     case story(UUID)
     /// A chat, at one of its messages.
     case message(ThreadChatSubject, UUID)

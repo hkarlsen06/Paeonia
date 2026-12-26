@@ -49,6 +49,22 @@ struct SearchLocalContentTests {
         #expect(search("quillon", in: await load()).isEmpty)
     }
 
+    /// Opening the question's page opens the answer and shows the chat under it.
+    @Test func aPartnersAnswerAndWhatTheyWroteAboutItWaitUntilThisPersonOpensIt() async {
+        let unopened = round(own: UUID(), partner: UUID(), isOpened: false)
+        let answers = [
+            answer(unopened, isOwn: true, body: "Zephyrmark own words"),
+            answer(unopened, isOwn: false, body: "Zephyrmark partner words"),
+        ]
+        await saveRounds([unopened.row], answers: answers)
+        await saveChat(body: "Zephyrmark about my answer")
+        #expect(search("zephyrmark", in: await load()).map(\.title) == ["Zephyrmark own words"])
+
+        // Opened on this phone, before the server knows.
+        _ = await chatCache.markPartnerAnswerSeen(ownerUserID: owner, instanceID: unopened.row.instanceID)
+        #expect(search("zephyrmark", in: await load()).count == 3)
+    }
+
     @Test func aTakenBackMessageAndAChatOfADeletedStoryNoLongerMatch() async {
         let shared = round(own: UUID(), partner: UUID())
         await saveRounds([shared.row], answers: [])
@@ -87,6 +103,8 @@ struct SearchLocalContentTests {
     @Test func aChatWhoseOlderMessagesAreNotOnThePhoneMakesTheHistoryPartial() async {
         snapshotCache.save(emptySnapshot(), ownerUserID: owner)
         await storyChainCache.saveState(storyChainState(currentStory: nil), ownerUserID: owner)
+        await FileTopicsCache(directoryURL: topicsDirectory)
+            .saveOverview(RemoteTopicsOverview(topics: [], privateTopicsConsented: false), ownerUserID: owner)
         #expect(await load().historyIsPartial == false)
 
         // A summary names its newest message, but none of the chat was read on this phone.
@@ -180,8 +198,10 @@ struct SearchLocalContentTests {
         let row: DailyQuestionRow
     }
 
-    private func round(own: UUID?, partner partnerAnswer: UUID?, couple roundCouple: UUID? = nil) -> Round {
-        Round(row: DailyQuestionRow(
+    private func round(
+        own: UUID?, partner partnerAnswer: UUID?, isOpened: Bool = true, couple roundCouple: UUID? = nil
+    ) -> Round {
+        var row = DailyQuestionRow(
             coupleDayID: UUID(), coupleID: roundCouple ?? couple, localDate: "2026-11-02", effectiveLocalDate: nil,
             startsAt: Date(timeIntervalSince1970: 1_000), endsAt: Date(timeIntervalSince1970: 90_000),
             instanceID: UUID(), instanceStatus: "active", questionID: questionID, questionVersionID: UUID(),
@@ -190,7 +210,9 @@ struct SearchLocalContentTests {
             ownAnswerID: own, ownAnsweredAt: own.map { _ in .now },
             partnerAnswerID: partnerAnswer, partnerAnsweredAt: partnerAnswer.map { _ in .now },
             canViewPartnerAnswer: own != nil, isCurrentDay: false
-        ))
+        )
+        row.partnerAnswerSeenAt = isOpened && own != nil && partnerAnswer != nil ? .now : nil
+        return Round(row: row)
     }
 
     private func answer(_ round: Round, isOwn: Bool, body: String, canView: Bool = true) -> DailyAnswerDetailRow {

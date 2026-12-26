@@ -27,10 +27,16 @@ extension MainTabView {
     func openSearch(term: String) {
         isSearchPresented = true
         let search = models.search
+        // Until it has a value, everything from a private topic stays out of Search.
+        var topics = TopicsCheck.pending
         let source = SearchViewModel.Source(
-            load: { older in await searchContent(older: older) },
+            load: { older in await searchContent(older: older, topics: topics) },
             archived: { await archivedHistory() },
-            readOlder: { await olderHistory() },
+            checkTopics: {
+                topics = await checkTopics()
+                return topicsViewModel.hasPrivateTopicsConsent
+            },
+            readOlder: { await olderHistory(topics: topics) },
             readPhotos: { await readPhotos($0) }
         )
         Task { await search.begin(query: term, source: source) }
@@ -43,6 +49,16 @@ extension MainTabView {
         )
     }
 
+    /// Asks the server which topics there are and whether this person still says yes to the private ones.
+    private func checkTopics() async -> TopicsCheck {
+        let answered = await topicsViewModel.checkOverviewForSearch()
+        if topicsViewModel.hasPrivateTopicsConsent, let userID = identity.currentUserID,
+           let coupleID = identity.coupleID {
+            await HistoryArchive.shared.expectPrivateTopics(of: .init(userID: userID, coupleID: coupleID))
+        }
+        return answered ? .answered : .failed
+    }
+
     /// What earlier searches read of what comes before the phone's own copies.
     private func archivedHistory() async -> OlderHistory {
         guard let userID = identity.currentUserID, let coupleID = identity.coupleID else { return .none }
@@ -52,12 +68,12 @@ extension MainTabView {
     }
 
     /// Reads what the server has before the phone's own copies. It is not told what is searched for.
-    private func olderHistory() async -> AsyncStream<OlderHistory>? {
+    private func olderHistory(topics: TopicsCheck) async -> AsyncStream<OlderHistory>? {
         let purgeCount = await HistoryArchive.shared.purgeCount()
         guard let userID = identity.currentUserID, let coupleID = identity.coupleID,
               let reader = OlderHistoryReader.live() else { return nil }
         return reader.read(
-            from: await searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID),
+            from: await searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID, topics: topics),
             unlessPurgedSince: purgeCount
         )
     }
@@ -76,7 +92,7 @@ extension MainTabView {
     /// Everything Search looks through: what the phone holds, and the older history read so far.
     /// Memories are read from the store, because the Memories tab loads its list only when it is
     /// first opened.
-    private func searchContent(older: OlderHistory) async -> SearchLocalContent {
+    private func searchContent(older: OlderHistory, topics: TopicsCheck) async -> SearchLocalContent {
         guard let userID = identity.currentUserID else { return SearchLocalContent() }
         let records = (try? await memoriesViewModel.memoryService.loadCachedMemories(
             ownerUserID: userID,
@@ -93,6 +109,7 @@ extension MainTabView {
             memories: MemoryTimeline.grouped(records).flatMap(\.memories),
             stories: storiesViewModel.stories,
             older: older,
+            topics: topics,
             photos: await recognisedPhotos(ownerUserID: userID)
         )
     }
@@ -113,6 +130,10 @@ extension MainTabView {
             openChat(.question(id))
         case let .answer(question, answer):
             openChat(.question(question), at: .answer(answer))
+        case let .topic(key):
+            selection.wrappedValue = .questions
+            questionsPath = []
+            openTopic(key)
         case let .message(subject, id):
             openChat(subject, at: .message(id))
         case let .letter(id):

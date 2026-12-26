@@ -140,7 +140,7 @@ struct OlderHistoryTests {
         let archive = archive ?? HistoryArchive(directoryURL: directory)
         var reader = OlderHistoryReader(
             chats: server, daily: RecordingDailyChallengeReadGateway(rows: []), mail: NoMail(),
-            storyChain: UnavailableGamesGateway(), archive: archive
+            storyChain: UnavailableGamesGateway(), topic: { _ in throw URLError(.badURL) }, archive: archive
         )
         reader.coupleChatPages = pages
         let purges = await archive.purgeCount()

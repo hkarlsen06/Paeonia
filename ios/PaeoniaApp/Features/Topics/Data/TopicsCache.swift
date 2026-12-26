@@ -6,6 +6,8 @@ nonisolated struct TopicsCacheDocument: Codable, Equatable, Sendable {
     var overview: RemoteTopicsOverview?
     /// Each opened topic's last read, by topic key.
     var details: [String: RemoteTopicDetail] = [:]
+    /// When each of them was read. Nil in a file from before 1.1.
+    var detailReadAt: [String: Date]?
     /// The questions this phone has shown in each topic, by topic key. A topic that
     /// gains questions later shows them as new.
     var seenQuestionIDs: [String: Set<UUID>] = [:]
@@ -60,7 +62,10 @@ actor FileTopicsCache: TopicsCaching {
     }
 
     func saveDetail(_ detail: RemoteTopicDetail, ownerUserID: UUID) {
-        update(ownerUserID: ownerUserID) { $0.details[detail.topic.topicKey] = detail }
+        update(ownerUserID: ownerUserID) { document in
+            document.details[detail.topic.topicKey] = detail
+            document.detailReadAt = (document.detailReadAt ?? [:]).merging([detail.topic.topicKey: .now]) { $1 }
+        }
     }
 
     func removeDetail(topicKey: String, ownerUserID: UUID) {

@@ -134,12 +134,11 @@ extension MainTabView {
         )
     }
 
-    /// A chat notification for a topic question: today's questions and the history
-    /// don't have it, so the topic is read instead.
+    /// A topic question is not among today's questions or in the history, so its topic is read instead.
     func topicChatQuestion(questionID: UUID) async -> DailyChallengeQuestion? {
-        guard let topicKey = dailyChallengeViewModel.threadSummariesByQuestionID[questionID]?.topicKey else {
-            return nil
-        }
-        return await topicsViewModel.chatQuestion(questionID: questionID, topicKey: topicKey)
+        await topicsViewModel.chatQuestion(
+            questionID: questionID,
+            topicKey: dailyChallengeViewModel.threadSummariesByQuestionID[questionID]?.topicKey
+        )
     }
 }

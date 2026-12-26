@@ -53,6 +53,40 @@ struct SearchViewModelTests {
         #expect(model.results.isEmpty)
     }
 
+    @Test func nothingOlderIsReadBeforeTheServerHasSaidWhichTopicsThisPersonMaySee() async {
+        let model = SearchViewModel()
+        let gate = ContentGate()
+        var isChecked = false
+        var loads: [Bool] = []
+        var reads = 0
+        let opening = Task {
+            await model.begin(query: "birthday", source: .init(
+                load: { _ in
+                    loads.append(isChecked)
+                    return SearchLocalContent()
+                },
+                checkTopics: {
+                    await gate.wait()
+                    isChecked = true
+                    return true
+                },
+                readOlder: {
+                    #expect(isChecked)
+                    reads += 1
+                    return AsyncStream { $0.finish() }
+                }
+            ))
+        }
+        // Longer than the typing has to rest before older history is read.
+        try? await Task.sleep(for: .milliseconds(600))
+        #expect(loads == [false] && reads == 0 && model.isReadingOlder)
+
+        await gate.open()
+        await opening.value
+        #expect(loads.last == true)
+        #expect(await waitUntil { reads == 1 && !model.isReadingOlder })
+    }
+
     @Test func typingBringsInOlderHistoryAndAWrongMatchComesBackToTheSameSearch() async {
         let model = SearchViewModel()
         let (pages, reader) = AsyncStream<OlderHistory>.makeStream()

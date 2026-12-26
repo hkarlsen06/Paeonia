@@ -7,12 +7,13 @@ nonisolated extension SearchLibrary {
     private static let otherLanguageWeight: Float = 0.9
 
     static func questionsAndAnswers(_ content: SearchLocalContent) -> [Item] {
-        content.questions.filter(\.isShared).flatMap { question -> [Item] in
+        content.questions.filter { $0.isShared || $0.topicKey != nil }.flatMap { question -> [Item] in
             let label = question.topicKey.flatMap { content.topicTitles[$0] }
-            return [Self.question(question, label: label, in: content)].compactMap(\.self)
+            let topic = question.isShared ? nil : question.topicKey
+            return [topic == nil ? Self.question(question, label: label, in: content) : nil].compactMap(\.self)
                 + question.liveRounds.flatMap { round in
                     question.answers.filter { $0.instanceID == round.instanceID }.compactMap { answer in
-                        Self.answer(answer, in: round, label: label, content: content)
+                        Self.answer(answer, in: round, label: label, topic: topic, content: content)
                     }
                 }
         }
@@ -43,12 +44,12 @@ nonisolated extension SearchLibrary {
         }
     }
 
+    /// `topic` is where the answer opens while its question has no page.
     private static func answer(
-        _ answer: DailyAnswerDetailRow, in round: DailyQuestionRow, label: String?, content: SearchLocalContent
+        _ answer: DailyAnswerDetailRow, in round: DailyQuestionRow, label: String?, topic: String?,
+        content: SearchLocalContent
     ) -> Item? {
-        // A partner's answer only in a round this person answered too.
-        guard answer.canViewAnswer, answer.isOwnAnswer || round.ownAnswerID != nil, answer.unreadable != true
-        else { return nil }
+        guard round.hasOpened(answer, seen: content.seenAnswers), answer.unreadable != true else { return nil }
         let body = answer.textBody?.trimmedNonEmpty
         let described = answer.mediaAccessibilityText?.trimmedNonEmpty
         let (options, picked) = choices(answer, in: round, people: content.people)
@@ -84,7 +85,8 @@ nonisolated extension SearchLibrary {
                 date: answer.answeredAt,
                 media: photo.map { .photo($0.assetID) },
                 mediaContext: photo?.context ?? .init(.daily),
-                destination: .answer(question: round.questionID, answer: answer.answerID),
+                destination: topic.map(SearchDestination.topic)
+                    ?? .answer(question: round.questionID, answer: answer.answerID),
                 words: words
             )
         }
@@ -116,6 +118,8 @@ nonisolated extension SearchLibrary {
             return chat.messages.compactMap { message in
                 if chat.summary.lastMessageUnreadable == true, chat.summary.lastMessageID == message.id { return nil }
                 guard message.isFoundBySearch else { return nil }
+                if let since = target.unopenedSince, message.createdAt >= since,
+                   message.senderUserID != content.people.ownerUserID { return nil }
                 return Self.message(message, in: number, target: target, context: context, content: content)
             }
         }
@@ -210,6 +214,8 @@ private nonisolated struct SearchChatTargets {
         /// The question's wording, the memory's title or the story's caption.
         var contextTitle: String?
         var label: String?
+        /// `SearchQuestion.unopenedSince`.
+        var unopenedSince: Date?
     }
 
     private let content: SearchLocalContent
@@ -234,7 +240,8 @@ private nonisolated struct SearchChatTargets {
             return Target(
                 subject: summary.subject,
                 contextTitle: question.liveRounds.last?.prompt(for: content.locale),
-                label: (question.topicKey ?? summary.topicKey).flatMap { content.topicTitles[$0] }
+                label: (question.topicKey ?? summary.topicKey).flatMap { content.topicTitles[$0] },
+                unopenedSince: question.unopenedSince(seen: content.seenAnswers)
             )
         case let .memory(id):
             return memories[id].map { Target(subject: summary.subject, contextTitle: $0.title) }

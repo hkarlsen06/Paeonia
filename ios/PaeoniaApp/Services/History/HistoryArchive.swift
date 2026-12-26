@@ -6,7 +6,7 @@ import Foundation
 /// Every file is sealed with a key that never leaves this phone, readable only while the phone is
 /// unlocked, and left out of backups. The seal names the person and the couple, so a file opens for
 /// nobody else. The privacy purge deletes all of it when somebody signs out, leaves the relationship,
-/// loses access or gets a new encryption archive.
+/// loses access, takes back their yes to private topics or gets a new encryption archive.
 actor HistoryArchive {
     static let shared = HistoryArchive()
 
@@ -23,15 +23,19 @@ actor HistoryArchive {
         var letters: [Letter] = []
         var storyChain: [RemoteStoryChainHistoryItem] = []
         var wholeStories: [RemoteStoryChainStory] = []
+        /// By topic key.
+        var topics: [String: ArchivedTopic] = [:]
     }
 
     static let folder = "SearchArchive"
     /// Change it with the shape of a stored type. A file sealed under another one is deleted and read
     /// from the server again.
-    private static let format = "searchArchive.v1"
+    private static let format = "searchArchive.v2"
     private static let restName = "rest"
     /// Change it to have every photo looked at again, after a change in what `PhotoContents` keeps.
     private static let photosName = "photos.v1"
+    /// An empty file that says something from a private topic may be in the archive.
+    private static let privateName = "private"
 
     nonisolated let directoryURL: URL
     private var purges = 0
@@ -52,7 +56,7 @@ actor HistoryArchive {
     /// The chats Search still reads, by thread. Any other chat is deleted: the phone has all of it, or
     /// nobody can open it any longer.
     func chats(_ threadIDs: Set<UUID>, of owner: Owner) -> [UUID: ArchivedChat] {
-        let names = Set(threadIDs.map(Self.name)).union([Self.restName, Self.photosName])
+        let names = Set(threadIDs.map(Self.name)).union([Self.restName, Self.photosName, Self.privateName])
         for file in files(of: owner) where !names.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)
         }
@@ -80,6 +84,25 @@ actor HistoryArchive {
 
     func save(_ rest: Rest, of owner: Owner, unlessPurgedSince purgeCount: Int) {
         write(rest, name: Self.restName, of: owner, unlessPurgedSince: purgeCount)
+    }
+
+    /// Call it before anything from a private topic is saved.
+    func expectPrivateTopics(of owner: Owner) {
+        let mark = folder(of: owner).appendingPathComponent(Self.privateName, isDirectory: false)
+        guard !FileManager.default.fileExists(atPath: mark.path) else { return }
+        try? AppStoragePrivacy.write(Data(), to: mark, complete: true)
+    }
+
+    /// The person took back their yes to private topics. Their answers, chats and photos can be in every
+    /// file, so all of them go, and the next search reads the rest again.
+    func forgetPrivateTopics() {
+        let people = (try? FileManager.default.contentsOfDirectory(
+            at: directoryURL, includingPropertiesForKeys: nil
+        )) ?? []
+        guard people.contains(where: {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent(Self.privateName).path)
+        }) else { return }
+        clearAll()
     }
 
     func clearAll() {

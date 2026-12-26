@@ -19,6 +19,12 @@ nonisolated struct OlderHistory: Sendable {
     }
 }
 
+/// Whether the server has said, since Search opened, which topics there are and whether this person still
+/// says yes to the private ones.
+nonisolated enum TopicsCheck: Sendable {
+    case pending, answered, failed
+}
+
 /// What this phone's own copies stop before.
 nonisolated struct OlderHistoryStart: Sendable {
     struct Chat: Sendable {
@@ -36,6 +42,11 @@ nonisolated struct OlderHistoryStart: Sendable {
     /// The phone knows which chats there are, so a chat missing here has nothing older to read.
     var knowsChats = false
     var letters: [MailboxTab: LetterCursor] = [:]
+    /// The topics with an answer of this person's, without the private ones they have not said yes to.
+    /// Nil when the server has not said.
+    var topics: [RemoteTopicSummary]?
+    /// The rounds whose partner answer was opened on this phone, which the server may not know yet.
+    var seenAnswers: Set<UUID> = []
 
     fileprivate var chats: [Chat] { [coupleChat].compactMap(\.self) + otherChats }
 }
@@ -48,6 +59,8 @@ nonisolated struct OlderHistoryReader: Sendable {
     let daily: any DailyChallengeGateway
     let mail: any MailGateway
     let storyChain: any StoryChainGateway
+    /// One topic, by its key.
+    let topic: @Sendable (String) async throws -> RemoteTopicDetail
     var archive = HistoryArchive.shared
 
     /// Pages of a hundred messages. Enough for thousands of messages, and a bound on what one search
@@ -61,6 +74,7 @@ nonisolated struct OlderHistoryReader: Sendable {
     /// Stories read whole in one search, one request each. The rest have their title and first line
     /// until a later search reads them.
     private static let wholeStories = 20
+    private static let topicsAtOnce = 2
     /// How many pages of a chat may be lost when the app is closed while it reads.
     private static let pagesPerSave = 10
 
@@ -70,7 +84,8 @@ nonisolated struct OlderHistoryReader: Sendable {
         else { return nil }
         return OlderHistoryReader(
             chats: LiveThreadChatGateway(client: client), daily: LiveDailyChallengeGateway(client: client),
-            mail: mail, storyChain: LiveGamesGateway(client: client)
+            mail: mail, storyChain: LiveGamesGateway(client: client),
+            topic: { try await LiveTopicsGateway(client: client).loadTopic(key: $0) }
         )
     }
 
@@ -93,7 +108,8 @@ nonisolated struct OlderHistoryReader: Sendable {
                         await readChats([start.coupleChat].compactMap(\.self), pages: coupleChatPages, into: found)
                     }
                     group.addTask { await readChats(start.otherChats, pages: otherChatPages, into: found) }
-                    group.addTask { await readAnswers(into: found) }
+                    group.addTask { await readAnswers(seen: start.seenAnswers, into: found) }
+                    group.addTask { await readTopics(start.topics, seen: start.seenAnswers, into: found) }
                     group.addTask { await readLetters(from: start.letters, into: found) }
                     group.addTask { await readStories(into: found) }
                     return await group.allSatisfy(\.self)
@@ -180,14 +196,44 @@ nonisolated struct OlderHistoryReader: Sendable {
         return try? await (page, chats.loadNamedMessages(ids, threadID: chat.threadID, subject: chat.subject))
     }
 
-    private func readAnswers(into found: Progress) async -> Bool {
+    private func readAnswers(seen: Set<UUID>, into found: Progress) async -> Bool {
         guard let questions = try? await daily.loadHistoryQuestions(), !Task.isCancelled,
               let answers = try? await daily.loadHistoryAnswerDetails() else { return false }
         await found.replace {
             $0.questions = questions
-            $0.answers = answers
+            $0.answers = answers.opened(in: questions, seen: seen)
         }
         return true
+    }
+
+    /// The history of daily questions leaves topics out. The overview counts a topic's answers, and the
+    /// counts stay the same when one answer goes and another comes, so each topic is read every time.
+    /// There are six at most.
+    private func readTopics(
+        _ topics: [RemoteTopicSummary]?, seen: Set<UUID>, into found: Progress
+    ) async -> Bool {
+        guard let topics else { return false }
+        let keys = Set(topics.map(\.topicKey))
+        await found.replace { $0.topics = $0.topics.filter { keys.contains($0.key) } }
+        return await withTaskGroup(of: Bool.self) { group in
+            for first in 0..<Self.topicsAtOnce {
+                group.addTask {
+                    var isComplete = true
+                    for index in stride(from: first, to: topics.count, by: Self.topicsAtOnce) {
+                        let key = topics[index].topicKey
+                        guard !Task.isCancelled, let detail = try? await topic(key) else {
+                            isComplete = false
+                            continue
+                        }
+                        let read = ArchivedTopic(detail, seen: seen, readAt: .now)
+                        await found.replace { $0.topics[key] = read }
+                        if read.hasUnreadable { isComplete = false }
+                    }
+                    return isComplete
+                }
+            }
+            return await group.allSatisfy(\.self)
+        }
     }
 
     private func readLetters(from cursors: [MailboxTab: LetterCursor], into found: Progress) async -> Bool {
@@ -256,10 +302,10 @@ private actor Progress {
         self.archive = archive
         self.purgeCount = purgeCount
         self.continuation = continuation
+        rest = await archive.rest(of: start.owner)
         // Before the phone knows its chats, an empty list says nothing about the archived ones.
         guard start.knowsChats else { return }
         chats = await archive.chats(Set(start.chats.map(\.threadID)), of: start.owner)
-        rest = await archive.rest(of: start.owner)
     }
 
     var history: OlderHistory {

@@ -31,6 +31,9 @@ nonisolated struct RemoteTopicSummary: Codable, Equatable, Sendable {
     /// Questions the viewer answered that the partner hasn't.
     let waitingForPartnerCount: Int
 
+    /// The viewer has answered something in it that nobody put aside.
+    var hasOwnAnswers: Bool { togetherCount + waitingForPartnerCount > 0 }
+
     enum CodingKeys: String, CodingKey {
         case topicKey = "topic_key"
         case collectionID = "collection_id"
