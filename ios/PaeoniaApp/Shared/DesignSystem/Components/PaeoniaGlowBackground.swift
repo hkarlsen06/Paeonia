@@ -5,6 +5,16 @@ import SwiftUI
 /// Motion and never competes with the content. Screens that follow each other use
 /// it so only their content changes between them.
 package struct PaeoniaGlowBackground: View {
+    /// Measured from the middle of the top edge, so a narrower view that reaches the top of the screen
+    /// draws the same light there.
+    package static var glow: RadialGradient {
+        RadialGradient(
+            colors: [PaeoniaPalette.petalLight.paeoniaShade(.subtle), .clear],
+            center: .top,
+            startRadius: 0,
+            endRadius: 380
+        )
+    }
 
     package init() {
     }
@@ -13,12 +23,7 @@ package struct PaeoniaGlowBackground: View {
         ZStack {
             Color.paeoniaBackgroundPrimary
 
-            RadialGradient(
-                colors: [PaeoniaPalette.petalLight.paeoniaShade(.subtle), .clear],
-                center: .top,
-                startRadius: 0,
-                endRadius: 380
-            )
+            Self.glow
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
