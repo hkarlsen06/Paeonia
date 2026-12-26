@@ -47,6 +47,8 @@ struct PartnerLastInApp: View {
                 Color.paeoniaBackgroundSecondary.paeoniaShade(.strong),
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
             )
+            // Keeps the words on their pill while both change size.
+            .geometryGroup()
             .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
                 lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
             )))

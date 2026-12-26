@@ -53,6 +53,8 @@ struct StoryRingAvatar: View {
                 }
             }
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: ring)
+            // Keeps the initials in the ring while both change size.
+            .geometryGroup()
     }
 
     @ViewBuilder
