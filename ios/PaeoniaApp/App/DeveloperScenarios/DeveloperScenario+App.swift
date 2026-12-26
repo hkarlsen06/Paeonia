@@ -20,7 +20,7 @@
       mailReaderGone, homeMailDraft,
       homeMailWaiting,
       homeLaunchDuringReveal, homeLaunchLocationFirst, homeLaunchCalendarFirst, homeLaunchOverlapping,
-      homeAfterRestore, homeLaunchOneByOne,
+      homeAfterRestore, homeLaunchOneByOne, homeLaunchThingsToTry,
       pairingInviteReady, pairingJoin, pairingJoinRefused, pairingJoinPartner, pairingJoinExpired, pairingInviteExpired,
       pairingSafetyWarning, pairingInviteError, pairingJoinRestore, pairingJoinRestoreWaiting, pairingRestoreRequest,
       pairingCelebration, pairingCelebrationSettled, firstDayJoined, firstDayJoinedWidgetInstalled,
@@ -82,6 +82,12 @@
         .environment(\.callPlansGateway, DeveloperCallPlansGateway(
           reading: DeveloperCallPlanFixture.reading(talked: false), delay: .seconds(12)))
     }
+
+    static let homeLaunchThingsToTry = DeveloperScenario(
+      "home-launch-things-to-try", "Home launch, things to try still open",
+      "The card is there from the first frame. When Robin was last here fades in 4 s after launch, over Robin's story",
+      .launchAndAuth
+    ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .thingsToTry, avatarStories: .unseen) }
 
     static let homeAfterRestore = DeveloperScenario(
       "home-after-restore", "Home after bringing the couple back",

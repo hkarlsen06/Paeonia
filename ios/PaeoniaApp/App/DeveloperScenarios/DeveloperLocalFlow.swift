@@ -253,8 +253,8 @@
         // A former partner asking to come back means this phone already went through
         // the old couple's first day.
         pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(
-          firstSteps: homeLaunch != nil || seed == .restoreRequested ? HomeFirstStepsProgress(isClosed: true)
-            : seed == .paired ? HomeFirstStepsProgress(doneSteps: [.game, .topic]) : nil,
+          firstSteps: homeLaunch?.firstSteps ?? (seed == .restoreRequested ? HomeFirstStepsProgress(isClosed: true)
+            : seed == .paired ? HomeFirstStepsProgress(doneSteps: [.game, .topic]) : nil),
           awaitsFirstFlower: exchange == .firstSeal
         ),
         systemSideEffects: NoOpRootSystemSideEffects(),
@@ -387,7 +387,9 @@
         storiesViewModel: avatar?.viewModel,
         mailViewModel: DeveloperMailFixture.viewModel(mail, cache: homeLaunch?.mail == nil ? nil : arrivals.mail),
         recapViewModel: seed == .paired ? DeveloperRecapFixture.model(recaps: [DeveloperRecapFixture.localFlow]) : nil,
-        homeMapTiles: mapTiles.makeStatus(), partnerStatusModel: DeveloperPartnerStatusFixture.model(partnerStatus),
+        homeMapTiles: mapTiles.makeStatus(),
+        partnerStatusModel: DeveloperPartnerStatusFixture.model(
+          partnerStatus, delay: homeLaunch?.partnerStatus ?? .zero),
         settingsPrivacyService: nil,
         settingsPrivacyOperationProvider: operationProvider,
         widgetDrawingViewModel: widgetDrawingViewModel,

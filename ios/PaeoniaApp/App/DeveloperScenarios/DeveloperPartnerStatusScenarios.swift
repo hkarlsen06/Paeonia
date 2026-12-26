@@ -4,6 +4,7 @@
   /// The partner's battery and weather on the Us tab, from a fixed reading.
   nonisolated struct DeveloperMemberStatusGateway: MemberStatusGateway {
     let reading: PartnerStatusReading
+    var delay = Duration.zero
 
     func reportBattery(_: OwnBatteryReport) -> Bool { true }
 
@@ -17,8 +18,17 @@
 
     /// One reading, and a stream that stays open, as a live subscription does.
     func readings() -> AsyncStream<PartnerStatusReading?> {
-      let reading = reading
-      return AsyncStream { $0.yield(reading) }
+      let (reading, delay) = (reading, delay)
+      return AsyncStream { continuation in
+        guard delay > .zero else {
+          continuation.yield(reading)
+          return
+        }
+        Task {
+          try? await Task.sleep(for: delay)
+          continuation.yield(reading)
+        }
+      }
     }
   }
 
@@ -68,10 +78,10 @@
     }
 
     @MainActor
-    static func model(_ reading: PartnerStatusReading) -> PartnerStatusModel {
+    static func model(_ reading: PartnerStatusReading, delay: Duration = .zero) -> PartnerStatusModel {
       PartnerStatusModel(
-        gateway: DeveloperMemberStatusGateway(reading: reading), sendBattery: { _ in }, followBatteryClosely: { _ in },
-        saveWeatherMark: false)
+        gateway: DeveloperMemberStatusGateway(reading: reading, delay: delay),
+        sendBattery: { _ in }, followBatteryClosely: { _ in }, saveWeatherMark: false)
     }
   }
 

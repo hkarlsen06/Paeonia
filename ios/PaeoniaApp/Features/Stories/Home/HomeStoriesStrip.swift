@@ -54,7 +54,7 @@ struct HomeStoriesStrip: View {
     @State private var partnerSize: CGSize = .zero
     @State private var ownNoteHeight: CGFloat = 0
     @State private var partnerNoteHeight: CGFloat = 0
-    /// When the partner was last in the app, under their portrait, 0 while it is hidden.
+    /// The room under the partner's portrait for when they were last in the app, also while nothing shows there.
     @State var partnerLastInAppHeight: CGFloat = 0
     /// The Busy bubble under your own portrait while you show as busy.
     @State private var ownStatusHeight: CGFloat = 0
@@ -62,7 +62,7 @@ struct HomeStoriesStrip: View {
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(PartnerStatusModel.self) var partnerStatusModel: PartnerStatusModel?
     @Environment(\.screenWave) private var screenWave
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
@@ -426,7 +426,7 @@ extension HomeStoriesStrip {
                 .modifier(StoryMarkerLabel())
                 .opacity(ring == .noStory ? 0 : 1)
                 .frame(minHeight: pillMinHeight(ring), alignment: .top)
-                .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : shownLastInAppHeight))
+                .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : partnerLastInAppHeight))
         }
         .frame(width: markerWidth(decoration))
         .contentShape(Rectangle())

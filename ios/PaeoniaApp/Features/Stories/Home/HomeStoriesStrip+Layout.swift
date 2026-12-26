@@ -20,19 +20,27 @@ extension HomeStoriesStrip {
         return reading.partnerLastInAppAt
     }
 
-    /// The line's last height counts only while it is in the layout.
-    var shownLastInAppHeight: CGFloat { partnerLastInAppAt == nil ? 0 : partnerLastInAppHeight }
-
     /// When the partner was last in the app under the portrait, and their battery and weather on its edge.
     func partnerStatus(_ decoration: AvatarDecoration, hasStory: Bool) -> some View {
         let name = people.partnerName
         return ZStack(alignment: .top) {
-            if let partnerLastInAppAt {
-                statusSlot(decoration: decoration) {
-                    PartnerLastInApp(lastInAppAt: partnerLastInAppAt) { partnerLastInAppHeight = $0 }
-                        .modifier(StoryMarkerLabel())
+            ZStack(alignment: .top) {
+                if let partnerLastInAppAt {
+                    statusSlot(decoration: decoration) {
+                        PartnerLastInApp(lastInAppAt: partnerLastInAppAt) { partnerLastInAppHeight = $0 }
+                            .modifier(StoryMarkerLabel())
+                    }
+                    .transition(.opacity)
+                } else {
+                    // The line's room is there without it, so nothing under it moves as it comes and goes.
+                    statusSlot(decoration: decoration) {
+                        PartnerLastInApp(lastInAppAt: .now.addingTimeInterval(-3_600)) { partnerLastInAppHeight = $0 }
+                    }
+                    .hidden()
+                    .transition(.identity)
                 }
             }
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: partnerLastInAppAt == nil)
             PartnerStatusBadge(
                 partnerName: name, diameter: portraitDiameter, locationCapturedAt: partnerLocationCapturedAt,
                 opensFromPortrait: !hasStory
@@ -43,7 +51,7 @@ extension HomeStoriesStrip {
     /// The partner's first pill. Without a story the line under the portrait takes the pill's place,
     /// and at large text it can be taller, so the name under it moves down.
     func pillMinHeight(_ ring: StoryRingState) -> CGFloat {
-        max(PaeoniaSpacing.compactButtonHeight, ring == .noStory ? shownLastInAppHeight : 0)
+        max(PaeoniaSpacing.compactButtonHeight, ring == .noStory ? partnerLastInAppHeight : 0)
     }
 
     /// Room above a pill: a row below the status bubbles while they show, with the same gap between

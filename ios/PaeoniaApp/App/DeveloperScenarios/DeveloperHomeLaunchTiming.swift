@@ -20,6 +20,10 @@ struct DeveloperHomeLaunchTiming {
     var mail: Duration?
     /// When a planned visit reaches the visit card, as the live feed brings it. Nil starts with none.
     var visit: Duration?
+    /// When the server first says what the partner's phone has and when they were last in the app.
+    var partnerStatus = Duration.zero
+    /// The saved "Things to try together" card.
+    var firstSteps = HomeFirstStepsProgress(isClosed: true)
 
     static let duringReveal = Self(
         location: .milliseconds(40), question: .milliseconds(80), calendar: .milliseconds(120)
@@ -38,6 +42,12 @@ struct DeveloperHomeLaunchTiming {
     static let oneByOne = Self(
       location: .seconds(2.4), question: .seconds(0.8), calendar: .seconds(1.6), drawing: .seconds(4.8),
       questionIsAnswered: true, mail: .seconds(3.2), visit: .seconds(4.0)
+    )
+
+    /// The things to try are open from before, and the partner's status comes once Us shows.
+    static let thingsToTry = Self(
+        location: .milliseconds(40), question: .milliseconds(80), calendar: .milliseconds(120),
+        partnerStatus: .seconds(4), firstSteps: HomeFirstStepsProgress(doneSteps: [.memory, .countdown, .story])
     )
 
     func seedMap(
