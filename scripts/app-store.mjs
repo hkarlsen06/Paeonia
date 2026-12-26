@@ -18,7 +18,7 @@ DIRECTORY holds access.json and review.mp4. Defaults to ~/.local/share/paeonia-r
 No command releases the app.`;
 
 const devices = {
-  iphone: { folder: '3d', prefix: 'iPhone-', count: 6, slot: 'IPHONE_67', sizes: [[1320, 2868]] },
+  iphone: { folder: '3d', prefix: 'iPhone-', count: 7, slot: 'IPHONE_67', sizes: [[1320, 2868]] },
   ipad: { folder: '3d', prefix: 'iPad-', count: 6, slot: 'IPAD_PRO_3GEN_129', sizes: [[2064, 2752], [2752, 2064]] },
 };
 
