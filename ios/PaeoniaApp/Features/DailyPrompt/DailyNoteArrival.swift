@@ -28,9 +28,6 @@ extension EnvironmentValues {
     @Entry fileprivate var dailyNoteHasLanded = true
     /// The note has taken over from the letter in the envelope, which is still fading out.
     @Entry var dailyLetterHasLeft = false
-    /// The couple's first answers open at the end of onboarding, where the letter is white. After that
-    /// it has the note's paper.
-    @Entry var dailyLetterIsWhite = false
 }
 
 nonisolated enum DailyNoteSpace {

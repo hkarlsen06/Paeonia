@@ -34,10 +34,7 @@ struct HiddenLetterSheet<Words: View, Pictures: View>: View {
             HStack(alignment: .bottom) { pictures }
         }
         .padding(PaeoniaSpacing.space12)
-        .background(
-            Color.paeoniaEnvelopePaper,
-            in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous)
-        )
+        .background { PaeoniaPaper() }
     }
 }
 
@@ -49,11 +46,11 @@ struct HiddenLetterCopy: View {
     var body: some View {
         HiddenLetterSheet {
             Text(verbatim: letter.words)
-                .font(.hiddenLetter)
-                .foregroundStyle(.paeoniaTextInverse)
+                .font(.letter)
+                .foregroundStyle(.paeoniaPaperInk)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, HiddenLetterEditor.inset.height)
-                .padding(.horizontal, HiddenLetterEditor.inset.width)
+                .padding(.vertical, LetterEditor.inset.height)
+                .padding(.horizontal, LetterEditor.inset.width)
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
         } pictures: {
@@ -65,39 +62,6 @@ struct HiddenLetterCopy: View {
     }
 }
 
-/// Writes on the sheet itself, without a frame of its own.
-struct HiddenLetterEditor: View {
-    @Binding var text: String
-    let partnerName: String
-    @FocusState.Binding var isFocused: Bool
-
-    /// The room a text view keeps around its words.
-    static let inset = CGSize(width: 5, height: 8)
-
-    var body: some View {
-        TextEditor(text: $text)
-            .focused($isFocused)
-            .font(.hiddenLetter)
-            .foregroundStyle(.paeoniaTextInverse)
-            .tint(.paeoniaAccentPrimary)
-            .scrollContentBackground(.hidden)
-            .scrollIndicators(.hidden)
-            .accessibilityLabel(Text(.mailComposerNotePlaceholder(partnerName)))
-            .accessibilityIdentifier("mail.hide.words")
-            .overlay(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text(.mailComposerNotePlaceholder(partnerName))
-                        .font(.hiddenLetter)
-                        .foregroundStyle(Color.paeoniaTextInverse.paeoniaShade(.strong))
-                        .padding(.vertical, Self.inset.height)
-                        .padding(.horizontal, Self.inset.width)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-    }
-}
-
 /// The author's photo as a small print lying on the sheet.
 struct HiddenLetterPhoto: View {
     /// Nil while it loads, and when it can't be shown.
@@ -106,16 +70,16 @@ struct HiddenLetterPhoto: View {
 
     var body: some View {
         ZStack {
-            Color.paeoniaTextInverse.paeoniaShade(.subtle)
+            Color.paeoniaPaperInk.paeoniaShade(.subtle)
             if let image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             } else if isLoading {
-                ProgressView().tint(.paeoniaTextInverse)
+                ProgressView().tint(.paeoniaPaperInk)
             } else {
                 Image(systemName: "photo")
-                    .foregroundStyle(Color.paeoniaTextInverse.paeoniaShade(.strong))
+                    .foregroundStyle(.paeoniaPaperHint)
             }
         }
         .frame(width: 92, height: 78)
@@ -138,8 +102,4 @@ struct HiddenLetterCard: View {
             .frame(width: 62, height: 62)
             .accessibilityHidden(true)
     }
-}
-
-private extension Font {
-    static let hiddenLetter = Font.system(.title3, design: .serif)
 }

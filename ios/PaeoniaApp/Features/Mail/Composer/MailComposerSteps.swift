@@ -77,25 +77,9 @@ struct MailNoteEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            TextEditor(text: $text)
-                .focused($isFocused)
-                .font(.system(.title3, design: .serif))
-                .scrollContentBackground(.hidden)
-                .scrollIndicators(.hidden)
+            LetterEditor(text: $text, partnerName: partnerName, identifier: "mail.composer.note", isFocused: $isFocused)
                 .frame(minHeight: 220)
-                .paeoniaTextFieldChrome(isFocused: isFocused) { isFocused = true }
-                .overlay(alignment: .topLeading) {
-                    if text.isEmpty {
-                        Text(.mailComposerNotePlaceholder(partnerName))
-                            .font(.system(.title3, design: .serif))
-                            .foregroundStyle(.paeoniaTextTertiary)
-                            .padding(PaeoniaSpacing.space20)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .accessibilityLabel(Text(.mailComposerNotePlaceholder(partnerName)))
-                .accessibilityIdentifier("mail.composer.note")
+                .paeoniaLetterSheet()
             let used = LetterBody.length(text)
             if used > LetterBody.maxLength - 200 {
                 Text(.commonCharactersLeft(LetterBody.maxLength - used))

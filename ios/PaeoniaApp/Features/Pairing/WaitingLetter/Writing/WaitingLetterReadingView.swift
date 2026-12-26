@@ -50,27 +50,27 @@ struct WaitingLetterReadingView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                    if let given = letter.given {
-                        Text(verbatim: given.send.content.body)
-                            .font(.system(.title3, design: .serif))
-                            .foregroundStyle(.paeoniaTextPrimary)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        ForEach(Array(sentences.enumerated()), id: \.element.id) { index, sentence in
-                            WaitingLetterSentenceRow(
-                                number: index + 1,
-                                sentence: sentence,
-                                onChange: { letter.rewrite(sentence.id, as: $0) },
-                                onDelete: { sentenceToDelete = sentence }
-                            )
-                        }
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                if let given = letter.given {
+                    Text(verbatim: given.send.content.body)
+                        .font(.system(.title3, design: .serif))
+                        .foregroundStyle(.paeoniaPaperInk)
+                        .textSelection(.enabled)
+                        .tint(.paeoniaPaperInkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(Array(sentences.enumerated()), id: \.element.id) { index, sentence in
+                        WaitingLetterSentenceRow(
+                            number: index + 1,
+                            sentence: sentence,
+                            onChange: { letter.rewrite(sentence.id, as: $0) },
+                            onDelete: { sentenceToDelete = sentence }
+                        )
                     }
                 }
             }
+            .paeoniaLetterSheet()
         }
         .alert(Text(.waitingLetterReadDeleteTitle), isPresented: isDeletingSentence, presenting: sentenceToDelete) {
             sentence in
@@ -169,8 +169,8 @@ private struct WaitingLetterSentenceRow: View {
                 text: $text, label: .waitingLetterReadSentence(number), onReturn: { isFocused = false }
             )
             .font(.system(.title3, design: .serif))
-            .foregroundStyle(.paeoniaTextPrimary)
-            .tint(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaPaperInk)
+            .tint(.paeoniaPaperInkSecondary)
             .submitLabel(.done)
             .focused($isFocused)
             .padding(.vertical, PaeoniaSpacing.space8)
@@ -181,10 +181,10 @@ private struct WaitingLetterSentenceRow: View {
                     Button(role: .destructive, action: onDelete) {
                         Text(.waitingLetterReadDelete)
                             .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.paeoniaPaperInkSecondary)
+                            .paeoniaTapTarget()
                     }
-                    .buttonStyle(PaeoniaQuietButtonStyle())
-                    // The words line up with the sentence.
-                    .padding(.leading, -PaeoniaSpacing.space12)
+                    .buttonStyle(.paeoniaPressableRow)
                     .accessibilityIdentifier("waitingLetter.sentence.delete")
 
                     Spacer(minLength: 0)
@@ -193,7 +193,7 @@ private struct WaitingLetterSentenceRow: View {
                         Text(.commonCharactersLeft(room))
                             .font(PaeoniaTypography.caption)
                             .monospacedDigit()
-                            .foregroundStyle(.paeoniaTextSecondary)
+                            .foregroundStyle(.paeoniaPaperInkSecondary)
                     }
                 }
                 .transition(.opacity)

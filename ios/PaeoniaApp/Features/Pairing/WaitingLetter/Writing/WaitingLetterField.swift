@@ -67,7 +67,7 @@ struct WaitingLetterField: UIViewRepresentable {
         )
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 5
-        return [.font: font, .foregroundColor: UIColor(Color.paeoniaTextInverse), .paragraphStyle: paragraph]
+        return [.font: font, .foregroundColor: UIColor(Color.paeoniaPaperInk), .paragraphStyle: paragraph]
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -168,7 +168,7 @@ final class WaitingLetterTextView: UITextView {
             bottom: PaeoniaSpacing.space20, right: PaeoniaSpacing.space20
         )
         self.textContainer.lineFragmentPadding = 0
-        tintColor = UIColor(Color.paeoniaAccentPressed)
+        tintColor = UIColor(Color.paeoniaPaperInkSecondary)
         returnKeyType = .done
         // Neither may rewrite or move the beginning.
         writingToolsBehavior = .none
@@ -186,7 +186,7 @@ final class WaitingLetterTextView: UITextView {
         guard style[.font] as? UIFont != self.style[.font] as? UIFont else { return }
         self.style = style
         placeholder.font = style[.font] as? UIFont
-        placeholder.textColor = UIColor(Color.paeoniaTextInverse.paeoniaShade(.strong))
+        placeholder.textColor = UIColor(Color.paeoniaPaperHint)
         if markedTextRange == nil { show(beginning, words) }
     }
 

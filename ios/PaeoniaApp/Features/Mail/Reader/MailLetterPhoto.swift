@@ -54,7 +54,9 @@ struct MailLetterPhoto: View {
                     .frame(maxWidth: .infinity, minHeight: 160)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        // Until the photo is here, its place is dark on the paper too.
+        .background(.paeoniaSurfacePrimary)
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous))
         .task(id: mediaAssetID) { await loadPhoto() }
         .paeoniaImageViewer(selection: $viewerSelection)
     }

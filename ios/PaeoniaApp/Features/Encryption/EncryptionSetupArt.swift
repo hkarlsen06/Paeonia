@@ -19,7 +19,7 @@ struct EncryptionSealingArt: View {
                     Image(systemName: symbol)
                         .accessibilityHidden(true)
                         .font(.system(size: size.width * 0.14, weight: .semibold))
-                        .foregroundStyle(PaeoniaPalette.petalWarm)
+                        .foregroundStyle(PaeoniaPalette.pink)
                 }
             }
             .padding(.top, size.height * 0.2)

@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// The sheet a sentence is written on, in the envelope's own white. The faint crease is where it
-/// folds on its way into the envelope.
+/// The sheet a sentence is written on. The faint crease is where it folds on its way into the envelope.
 struct WaitingLetterPaper: View {
     var body: some View {
-        Color.paeoniaEnvelopePaper
+        PaeoniaPaper()
             .overlay { crease }
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous))
             .accessibilityHidden(true)
@@ -14,12 +13,12 @@ struct WaitingLetterPaper: View {
         VStack(spacing: 0) {
             Color.clear.overlay(alignment: .bottom) {
                 LinearGradient(
-                    colors: [.clear, .paeoniaTextInverse.paeoniaShade(.faint)], startPoint: .top, endPoint: .bottom
+                    colors: [.clear, .paeoniaPaperInk.paeoniaShade(.faint)], startPoint: .top, endPoint: .bottom
                 )
                 .frame(height: PaeoniaSpacing.space16)
             }
             Color.clear.overlay(alignment: .top) {
-                Color.white.frame(height: PaeoniaRadius.strokeDefault)
+                Color.white.paeoniaShade(.medium).frame(height: PaeoniaRadius.strokeDefault)
             }
         }
     }
@@ -91,8 +90,7 @@ struct WaitingLetterFlyingPaper: View, Animatable {
     }
 
     private var back: some View {
-        RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous)
-            .fill(Color.paeoniaEnvelopePaper)
+        PaeoniaPaper()
             .mask(alignment: .bottom) { Rectangle().frame(height: flight.paper.height / 2) }
     }
 }

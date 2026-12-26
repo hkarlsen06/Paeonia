@@ -28,9 +28,9 @@ struct DailyExchangeAnswer: View {
     private var text: Text {
         let answer = exchange.answer
         let isTheirs = answer.words != nil && !answer.isUnavailable
-        let words = Text(verbatim: words).foregroundStyle(isTheirs ? .paeoniaNoteInk : .paeoniaNoteInkSecondary)
+        let words = Text(verbatim: words).foregroundStyle(isTheirs ? .paeoniaPaperInk : .paeoniaPaperInkSecondary)
         guard let symbol = answer.medium.symbol else { return words }
-        return Text("\(Text(symbol).font(.body).foregroundStyle(.paeoniaNoteInkSecondary)) \(words)")
+        return Text("\(Text(symbol).font(.body).foregroundStyle(.paeoniaPaperInkSecondary)) \(words)")
     }
 }
 
@@ -53,7 +53,7 @@ struct DailyNoteWords<Words: View>: View {
             words
                 .font(.system(.title2, design: .serif))
                 .lineSpacing(DailyNoteFont.lineSpacing)
-                .foregroundStyle(.paeoniaNoteInk)
+                .foregroundStyle(.paeoniaPaperInk)
                 .multilineTextAlignment(.center)
         }
     }

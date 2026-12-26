@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The letter's paper as it grows out of the envelope into the letter page's card. At 0 it
 /// is the paper in the pocket (`PaeoniaEnvelopeLetter`, filling `from`), and at 1 it is the
-/// card behind `MailLetterPage` (filling `to`), so the page can fade in on top of it with no
+/// sheet under `MailLetterPage` (filling `to`), so the page can fade in on top of it with no
 /// seam. Both rects are in the coordinates of the view it overlays.
 ///
 /// Use it as an insertion transition, so `progress` animates from 0 to 1 when it appears.
@@ -23,16 +23,13 @@ struct MailUnfoldingPaper: ViewModifier, Animatable {
             width: from.width + (to.width - from.width) * progress,
             height: from.height + (to.height - from.height) * progress
         )
-        let paperRadius = from.width * 0.06
-        // It stays paper for the first part of the growth and takes the card's color late,
-        // since the colors halfway between read as grey.
-        let ink = min(1, max(0, (progress - 0.45) / 0.45))
+        let radius = PaeoniaEnvelopeLetter.cornerRadius(in: from.width)
+        let grain = PaeoniaEnvelopeLetter.grain(in: from.width)
         content.overlay(alignment: .topLeading) {
-            RoundedRectangle(
-                cornerRadius: paperRadius + (PaeoniaRadius.standard - paperRadius) * progress,
-                style: .continuous
+            PaeoniaPaper(
+                cornerRadius: radius + (PaeoniaRadius.radius8 - radius) * progress,
+                grain: grain + (1 - grain) * progress
             )
-            .fill(Color.paeoniaEnvelopePaper.mix(with: .paeoniaSurfacePrimary, by: ink))
             .overlay(alignment: .top) {
                 // The heart from the paper in the pocket, gone early in the growth.
                 Image(systemName: "heart.fill")

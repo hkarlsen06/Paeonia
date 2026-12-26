@@ -66,12 +66,13 @@ nonisolated extension Color {
     package static let paeoniaStem = PaeoniaPalette.mint
     package static let paeoniaPeonyPetal = PaeoniaPalette.petalWarm
     package static let paeoniaPeonyHeart = PaeoniaPalette.petalMist
-    // The envelope's paper where code draws it beside its art, and the letter inside.
+    // The envelope's paper where code draws it beside its art.
     package static let paeoniaEnvelopePaper = PaeoniaPalette.blush
-    // The note with the partner's answer on Us, and the ink on it.
-    package static let paeoniaNotePaper = PaeoniaPalette.petalPaper
-    package static let paeoniaNoteInk = PaeoniaPalette.plum
-    package static let paeoniaNoteInkSecondary = PaeoniaPalette.plumPressed
+    // The paper of every letter and note, and the ink on it (`PaeoniaPaper`).
+    package static let paeoniaPaper = PaeoniaPalette.petalPaper
+    package static let paeoniaPaperInk = PaeoniaPalette.plum
+    package static let paeoniaPaperInkSecondary = PaeoniaPalette.plumPressed
+    package static let paeoniaPaperHint = PaeoniaPalette.plumPressed.paeoniaShade(.dense)
 }
 
 nonisolated extension UIColor {
@@ -124,9 +125,10 @@ nonisolated extension ShapeStyle where Self == Color {
     package static var paeoniaMemory: Color { Color.paeoniaMemory }
     package static var paeoniaWidgetDrawing: Color { Color.paeoniaWidgetDrawing }
     package static var paeoniaStem: Color { Color.paeoniaStem }
-    package static var paeoniaNotePaper: Color { Color.paeoniaNotePaper }
-    package static var paeoniaNoteInk: Color { Color.paeoniaNoteInk }
-    package static var paeoniaNoteInkSecondary: Color { Color.paeoniaNoteInkSecondary }
+    package static var paeoniaPaper: Color { Color.paeoniaPaper }
+    package static var paeoniaPaperInk: Color { Color.paeoniaPaperInk }
+    package static var paeoniaPaperInkSecondary: Color { Color.paeoniaPaperInkSecondary }
+    package static var paeoniaPaperHint: Color { Color.paeoniaPaperHint }
 }
 
 extension View {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The letter itself: its card, who it is from or to, the note and the photo.
+/// The letter itself, on its paper: its card, who it is from or to, the note and the photo.
 struct MailLetterPage: View {
     let letter: Letter
     let people: MailPeople
@@ -13,35 +13,35 @@ struct MailLetterPage: View {
     #endif
 
     var body: some View {
-        PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
-                header
-                if letter.unreadable == true {
-                    unavailable
-                } else if let body = letter.body {
-                    Text(verbatim: body)
-                        .font(.system(.title3, design: .serif))
-                        .lineSpacing(PaeoniaSpacing.space4)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("mail.reader.body")
-                }
-                if let mediaAssetID = letter.mediaAssetID {
-                    MailLetterPhoto(
-                        mediaAssetID: mediaAssetID,
-                        context: .init(.letter, parentID: letter.id, authorID: letter.authorUserID)
-                    )
-                }
-                if isOwn {
-                    Text(verbatim: letter.sentStatus(partnerName: people.partnerName))
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
+            header
+            if letter.unreadable == true {
+                unavailable
+            } else if let body = letter.body {
+                Text(verbatim: body)
+                    .font(.system(.title3, design: .serif))
+                    .lineSpacing(PaeoniaSpacing.space4)
+                    .foregroundStyle(.paeoniaPaperInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .tint(.paeoniaPaperInkSecondary)
+                    .accessibilityIdentifier("mail.reader.body")
+            }
+            if let mediaAssetID = letter.mediaAssetID {
+                MailLetterPhoto(
+                    mediaAssetID: mediaAssetID,
+                    context: .init(.letter, parentID: letter.id, authorID: letter.authorUserID)
+                )
+            }
+            if isOwn {
+                Text(verbatim: letter.sentStatus(partnerName: people.partnerName))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaPaperInkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .paeoniaLetterSheet()
     }
 
     /// Side by side, or stacked at the accessibility text sizes so the name keeps its width.
@@ -61,17 +61,17 @@ struct MailLetterPage: View {
                 if let line = letter.envelopeLine {
                     Text(verbatim: line)
                         .font(.system(.subheadline, design: .serif))
-                        .foregroundStyle(.paeoniaOrnament)
+                        .foregroundStyle(.paeoniaPaperInkSecondary)
                 }
                 Text(isOwn ? .mailReaderTo(people.partnerName) : .mailReaderFrom(people.partnerName))
                     .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
+                    .foregroundStyle(.paeoniaPaperInk)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused(isFocused)
                 if let createdAt = letter.createdAt {
                     Text(.mailReaderWritten(createdAt.formatted(date: .long, time: .shortened)))
                         .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
+                        .foregroundStyle(.paeoniaPaperInkSecondary)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -88,7 +88,7 @@ struct MailLetterPage: View {
             }
         }
         .font(PaeoniaTypography.body)
-        .foregroundStyle(.paeoniaTextSecondary)
+        .foregroundStyle(.paeoniaPaperInkSecondary)
         .fixedSize(horizontal: false, vertical: true)
     }
 

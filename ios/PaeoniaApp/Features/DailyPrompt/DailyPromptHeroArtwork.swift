@@ -50,12 +50,11 @@ struct DailyPromptEnvelope: View {
     let opening: DailyPromptEnvelopeOpening
 
     @Environment(\.dailyLetterHasLeft) private var letterHasLeft
-    @Environment(\.dailyLetterIsWhite) private var letterIsWhite
 
     var body: some View {
         let letter = Self.letterSize(in: width)
         PaeoniaEnvelope(width: width, isOpen: opening != .closed, isFlapBehind: opening == .letterOut) {
-            PaeoniaEnvelopeLetter(width: letter.width, height: letter.height, paper: letterIsWhite ? .white : .note)
+            PaeoniaEnvelopeLetter(width: letter.width, height: letter.height)
                 .offset(y: opening == .letterOut ? -Self.letterRise(in: width) : width * 0.07)
                 .animation(PaeoniaMotion.easeOut(duration: 0.1)) { $0.opacity(letterHasLeft ? 0 : 1) }
         }

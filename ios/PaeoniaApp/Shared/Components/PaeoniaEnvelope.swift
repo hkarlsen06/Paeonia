@@ -266,28 +266,11 @@ nonisolated private struct EnvelopePocketShape: Shape {
 /// A sheet of paper for an envelope's pocket, with a small heart near its top that
 /// shows above the pocket.
 struct PaeoniaEnvelopeLetter: View {
-    enum Paper {
-        case white
-        /// The pink note that the letter in today's question turns into.
-        case note
-    }
-
     let width: CGFloat
     let height: CGFloat
-    var paper = Paper.white
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: width * 0.06, style: .continuous)
-        shape
-            .fill(paper == .note ? Color.paeoniaNotePaper : .paeoniaEnvelopePaper)
-            .overlay {
-                if paper == .note {
-                    // As fine as on the note when it takes over, scaled down to the letter. Part of the
-                    // fill, so it moves with the paper.
-                    // swiftlint:disable:next accessibility_label_for_image
-                    shape.fill(.image(Image(.homeNoteGrain), scale: width / 150))
-                }
-            }
+        PaeoniaPaper(cornerRadius: Self.cornerRadius(in: width), grain: Self.grain(in: width))
             .overlay(alignment: .top) {
                 Image(systemName: "heart.fill")
                     .resizable()
@@ -301,6 +284,10 @@ struct PaeoniaEnvelopeLetter: View {
             .frame(width: width, height: height)
             .accessibilityHidden(true)
     }
+
+    static func cornerRadius(in width: CGFloat) -> CGFloat { width * 0.06 }
+    /// As fine as on the whole sheet, scaled down to this one.
+    static func grain(in width: CGFloat) -> CGFloat { width / 150 }
 }
 
 #if DEBUG

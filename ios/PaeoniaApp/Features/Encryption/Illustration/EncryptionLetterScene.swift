@@ -58,7 +58,7 @@ struct EncryptionLetterScene: View {
                 plain: note, cipher: noteCipher, progress: pose.scramble,
                 plainFont: .system(size: side * 0.095, weight: .semibold, design: .serif),
                 cipherFont: .system(size: side * 0.066, weight: .medium, design: .monospaced),
-                plainInk: PaeoniaPalette.plumDeep, cipherInk: PaeoniaPalette.petalWarm
+                plainInk: .paeoniaPaperInk, cipherInk: .paeoniaPaperInkSecondary
             )
             .multilineTextAlignment(.center)
             .lineLimit(3)
@@ -132,7 +132,7 @@ struct EncryptionEnvelopeScene<Paper: View>: View {
         let size = paperSize
         return paper(size)
             .frame(width: size.width, height: size.height, alignment: .top)
-            .background(Color.paeoniaEnvelopePaper, in: .rect(cornerRadius: size.width * 0.05, style: .continuous))
+            .background { PaeoniaPaper(cornerRadius: size.width * 0.05) }
             .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: size.width * 0.03, y: size.width * 0.015)
     }
 

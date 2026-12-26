@@ -55,7 +55,7 @@
       case .partnerFirst: "Robin has answered and you haven't"
       case .earlierWaits: "an earlier question waits too"
       case .sealBreaks: "your answer lands while you look, and the seal breaks"
-      case .firstSeal: "the couple's first answers, whose letter is white"
+      case .firstSeal: "the couple's first answers, and the flower that follows"
       case .partnerAnswers: "Robin answers while you wait"
       }
     }

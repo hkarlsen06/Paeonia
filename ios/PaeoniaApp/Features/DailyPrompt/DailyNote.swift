@@ -67,15 +67,15 @@ struct DailyNotePaper: View {
         switch look {
         case .outline:
             shape
-                .fill(Color.paeoniaNotePaper.paeoniaShade(.faint))
+                .fill(Color.paeoniaPaper.paeoniaShade(.faint))
                 .overlay {
                     shape.strokeBorder(
-                        Color.paeoniaNotePaper.paeoniaShade(contrast == .increased ? .dense : .medium),
+                        Color.paeoniaPaper.paeoniaShade(contrast == .increased ? .dense : .medium),
                         style: StrokeStyle(lineWidth: PaeoniaRadius.strokeEmphasis, dash: [5, 4])
                     )
                 }
         case .open:
-            sheet.background { shape.fill(.paeoniaNotePaper).shadow(color: shadow, radius: 8, y: 4) }
+            sheet.background { shape.fill(.paeoniaPaper).shadow(color: shadow, radius: 8, y: 4) }
         case .folded, .waiting:
             sheet
                 .overlay {
@@ -91,11 +91,11 @@ struct DailyNotePaper: View {
                         shape.strokeBorder(Color.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
                     }
                 }
-                .background { shape.fill(.paeoniaNotePaper).shadow(color: shadowOnPaper, radius: 1.5, y: 1) }
+                .background { shape.fill(.paeoniaPaper).shadow(color: shadowOnPaper, radius: 1.5, y: 1) }
                 .padding(.bottom, Self.fold)
                 .background {
                     DailyNoteBackHalf(lowersTrailingCorner: lowersTrailingCorner)
-                        .fill(Color.paeoniaNotePaper.mix(with: .paeoniaOrnament, by: 0.7))
+                        .fill(Color.paeoniaPaper.mix(with: .paeoniaOrnament, by: 0.7))
                         .shadow(
                             color: look == .waiting ? .paeoniaAccentEdge : shadow,
                             radius: look == .waiting ? 12 : 8, y: 4

@@ -166,9 +166,9 @@ struct HiddenLetterPage: View {
 
     private var paper: some View {
         HiddenLetterSheet {
-            HiddenLetterEditor(
+            LetterEditor(
                 text: Binding(get: { composer.draft?.content.body ?? "" }, set: { composer.updateBody($0) }),
-                partnerName: partnerName, isFocused: $isWriting
+                partnerName: partnerName, identifier: "mail.hide.words", isFocused: $isWriting
             )
         } pictures: {
             photoButton
@@ -215,7 +215,7 @@ struct HiddenLetterPage: View {
             Text(.commonCharactersLeft(LetterBody.maxLength - used))
                 .font(PaeoniaTypography.caption)
                 .monospacedDigit()
-                .foregroundStyle(Color.paeoniaTextInverse.paeoniaShade(.dense))
+                .foregroundStyle(.paeoniaPaperInkSecondary)
         }
     }
 }
@@ -238,7 +238,7 @@ private extension HiddenLetterPage {
             Button { isPickingPhoto = true } label: {
                 Image(systemName: "photo.badge.plus")
                     .font(.system(size: 22))
-                    .foregroundStyle(Color.paeoniaTextInverse.paeoniaShade(.strong))
+                    .foregroundStyle(.paeoniaPaperHint)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
