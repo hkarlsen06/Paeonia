@@ -1,14 +1,16 @@
 #if DEBUG
   import SwiftUI
 
-  /// The question card on Us once today's question is answered, in the paired local flow. The
+  /// The note on Us once today's question is answered, in the paired local flow. The
   /// question's chat works: a reply, a reaction and what Robin sends go through the real chat,
   /// cache and outbox, and only the server is replaced.
   nonisolated enum DeveloperDailyExchange: String, CaseIterable, Sendable {
     // Each id is written out, because scripts/scenario-screenshot looks for it in the source.
     case words = "us-exchange-words"
     case firstDay = "us-exchange-first-day"
+    case short = "us-exchange-short"
     case long = "us-exchange-long"
+    case longWord = "us-exchange-long-word"
     case photo = "us-exchange-photo"
     case voice = "us-exchange-voice"
     case choice = "us-exchange-choice"
@@ -25,12 +27,17 @@
     case waiting = "us-exchange-waiting"
     case partnerFirst = "us-exchange-partner-first"
     case earlierWaits = "us-exchange-earlier-waits"
+    case sealBreaks = "us-exchange-seal-breaks"
+    case firstSeal = "us-exchange-first-seal"
+    case partnerAnswers = "us-exchange-partner-answers"
 
     fileprivate var title: String {
       switch self {
       case .words: "Robin's words"
       case .firstDay: "the first day Robin's words stand on Us"
+      case .short: "one line"
       case .long: "long words"
+      case .longWord: "one very long word"
       case .photo: "photo with a caption"
       case .voice: "voice message"
       case .choice: "one of two, with words"
@@ -47,15 +54,27 @@
       case .waiting: "waiting for Robin"
       case .partnerFirst: "Robin has answered and you haven't"
       case .earlierWaits: "an earlier question waits too"
+      case .sealBreaks: "your answer lands while you look, and the seal breaks"
+      case .firstSeal: "the couple's first answers, whose letter is white"
+      case .partnerAnswers: "Robin answers while you wait"
       }
     }
 
     fileprivate var isHidden: Bool { self == .hidden || self == .hiddenMessage }
 
+    /// How the day stands when Us opens, and after an answer has landed on the open screen.
+    fileprivate var days: (opening: Self, later: Self?) {
+      switch self {
+      case .sealBreaks, .firstSeal: (.partnerFirst, .words)
+      case .partnerAnswers: (.waiting, .unopened)
+      default: (self, nil)
+      }
+    }
+
     fileprivate var scenario: DeveloperScenario {
       DeveloperScenario(
         rawValue, "Us · today's exchange, \(title)",
-        "Both have answered today's question. Tap the card for the chat, and react and write there", .questions
+        "Both have answered today's question. Tap the note for the chat, and react and write there", .questions
       ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .duringReveal, exchange: self) }
     }
   }
@@ -66,16 +85,24 @@
     ]
 
     static let dailyExchangeCards = DeveloperScenario(
-      "us-exchange-cards", "Us · today's exchange, cards of their own",
-      "The card as Us shows it on an iPad or without the map. Nothing opens from here", .questions
+      "us-exchange-cards", "Us · today's exchange, all the notes",
+      "The note in one state after another. Nothing opens from here", .questions
     ) { _ in DeveloperDailyExchangeCards() }
   }
 
-  /// `DailyPromptCompactCard` in the states that differ from the row on Home's map.
+  /// `DailyPromptNote` in its states under each other, and one that no local flow can reach: this
+  /// person's own answer has not been sent.
   private struct DeveloperDailyExchangeCards: View {
     private let kinds: [DeveloperDailyExchange] = [
-      .unopened, .words, .firstDay, .reacted, .partnerWrote, .replied, .long, .hidden, .hiddenMessage, .waiting,
+      .short, .words, .long, .longWord, .firstDay, .reacted, .partnerWrote, .replied, .unopened, .hidden,
+      .hiddenMessage, .waiting,
     ]
+
+    private var unsent: DailyChallengeCardState {
+      var state = DeveloperDailyExchangeFixture(.unopened).cardState
+      state.isOwnAnswerUnsent = true
+      return state
+    }
 
     var body: some View {
       PaeoniaReadableScroll(maxWidth: 560) {
@@ -84,6 +111,7 @@
             DailyPromptCard(
               state: DeveloperDailyExchangeFixture(kind).cardState, partnerName: "Robin", ownName: "Alex")
           }
+          DailyPromptCard(state: unsent, partnerName: "Robin", ownName: "Alex")
         }
         .padding(.vertical, PaeoniaSpacing.space20)
       }
@@ -98,6 +126,8 @@
     let chat: ThreadChatService
     let sync: PaeoniaSyncService
     let today: DailyChallengeLoadResult
+    /// The day after an answer has landed on the open screen.
+    let todayLater: DailyChallengeLoadResult?
     private let kind: DeveloperDailyExchange
     private let gateway: DeveloperDailyExchangeGateway
     private let cache: InMemoryThreadChatCache
@@ -109,7 +139,7 @@
         hiddenExchanges: kind.isHidden ? [me: DeveloperDailyExchangeFixture.instanceID] : [:],
         // An earlier question had the line about hiding, except on the first day.
         hidingTips: kind == .firstDay ? [:] : [me: UUID()])
-      let fixture = DeveloperDailyExchangeFixture(kind)
+      let fixture = DeveloperDailyExchangeFixture(kind.days.later ?? kind)
       gateway = DeveloperDailyExchangeGateway(fixture)
       chat = ThreadChatService(gateway: gateway, cache: cache, pendingOperationStore: pending)
       sync = PaeoniaSyncService(
@@ -123,7 +153,8 @@
         pendingOperationStore: pending,
         localPrivacyPurger: NoOpLocalPrivacyPurger()
       )
-      today = fixture.today
+      today = DeveloperDailyExchangeFixture(kind.days.opening).today
+      todayLater = kind.days.later == nil ? nil : fixture.today
     }
 
     /// Puts the chat on this phone as the live feeds do, then plays what happens later.
@@ -284,6 +315,8 @@
           "På trikken hjem satt jeg overfor to gamle som delte ett par ørepropper, og hun trommet takten på "
             + "kneet hans. Jeg tenkte på oss på kjøkkenet i Trondheim, den vinteren varmen røk og vi danset "
             + "for å holde oss varme. Det vil jeg ha når vi er åtti.")
+      case .short: words("Your laugh", "Latteren din")
+      case .longWord: words("Supercalifragilisticexpialidocious", "Menneskerettighetsorganisasjonene")
       case .photo: words("The bakery put the lights up", "Bakeriet har hengt opp lysene")
       case .voice, .partnerFirst: nil
       case .choice: words("But only if you carry the bags", "Men bare hvis du bærer bagasjen")

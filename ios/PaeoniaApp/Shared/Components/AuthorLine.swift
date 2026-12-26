@@ -37,18 +37,24 @@ struct AuthorLine: View {
     /// What VoiceOver reads for the whole line, with "You" or the name in words.
     let spoken: String
     let textStyle: UIFont.TextStyle
+    /// The avatar's diameter as a share of a capital letter's height.
+    let scale: CGFloat
+    /// Breaks a first word that is too long for a line, instead of leaving the avatar alone on one.
+    let breaksFirstWord: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(_ author: LineAuthor, _ words: Text, spoken: String, textStyle: UIFont.TextStyle = .body) {
+    init(
+        _ author: LineAuthor, _ words: Text, spoken: String, textStyle: UIFont.TextStyle = .body,
+        scale: CGFloat = 1.25, breaksFirstWord: Bool = false
+    ) {
         self.author = author
         self.words = words
         self.spoken = spoken
         self.textStyle = textStyle
+        self.scale = scale
+        self.breaksFirstWord = breaksFirstWord
     }
-
-    /// The avatar's diameter as a share of a capital letter's height.
-    private static let scale: CGFloat = 1.25
 
     private struct AvatarSpace: TextAttribute {}
 
@@ -59,11 +65,11 @@ struct AuthorLine: View {
 
     var body: some View {
         let height = capitalHeight
-        let size = (height * Self.scale).rounded()
+        let size = (height * scale).rounded()
         // An empty picture keeps the avatar's place in the text. It is no taller than a capital
         // letter, so the line keeps its height.
         let space = Text(Image(size: CGSize(width: size, height: height)) { _ in }).customAttribute(AvatarSpace())
-        Text("\(space) \(words)")
+        Text("\(space)\(breaksFirstWord ? "\u{A0}" : " ")\(words)")
             .accessibilityLabel(Text(verbatim: spoken))
             .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
                 GeometryReader { proxy in
@@ -90,7 +96,7 @@ struct AuthorLine: View {
 
 /// The photo or the initial at a letter's size. It leaves out the person's decoration, which
 /// would cover the text around it.
-private struct AuthorLineAvatar: View {
+struct AuthorLineAvatar: View {
     let author: LineAuthor
     let size: CGFloat
 

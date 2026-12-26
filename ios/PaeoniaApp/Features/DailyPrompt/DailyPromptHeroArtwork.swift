@@ -19,13 +19,15 @@ struct DailyPromptHeroArtwork: View {
         GameHubArtwork(duration: 1.2) { progress in
             DailyPromptHeroScene(progress: progress, sealBreak: sealBreak, seal: seal, opening: opening)
         }
-        // The envelope that shrinks into the short card starts here. Outside the scene,
-        // whose scale the spot's frame would not include.
+        // The note comes out of the envelope here. Outside the scene, whose scale the frame
+        // would not include.
         .overlay {
             GeometryReader { proxy in
                 let frame = GameHubCanvasPlacement(width: proxy.size.width, layout: layout)
                     .rect(DailyPromptHeroScene.envelopeFrame)
-                DailyPromptEnvelopeSpot(width: frame.width, shape: .hero)
+                Color.clear
+                    .frame(width: frame.width, height: frame.height)
+                    .reportsDailyEnvelope()
                     .position(x: frame.midX, y: frame.midY)
             }
         }
@@ -47,11 +49,28 @@ struct DailyPromptEnvelope: View {
     let width: CGFloat
     let opening: DailyPromptEnvelopeOpening
 
+    @Environment(\.dailyLetterHasLeft) private var letterHasLeft
+    @Environment(\.dailyLetterIsWhite) private var letterIsWhite
+
     var body: some View {
+        let letter = Self.letterSize(in: width)
         PaeoniaEnvelope(width: width, isOpen: opening != .closed, isFlapBehind: opening == .letterOut) {
-            PaeoniaEnvelopeLetter(width: width * 0.55, height: width * 0.45)
-                .offset(y: opening == .letterOut ? -width * 0.14 : width * 0.07)
+            PaeoniaEnvelopeLetter(width: letter.width, height: letter.height, paper: letterIsWhite ? .white : .note)
+                .offset(y: opening == .letterOut ? -Self.letterRise(in: width) : width * 0.07)
+                .animation(PaeoniaMotion.easeOut(duration: 0.1)) { $0.opacity(letterHasLeft ? 0 : 1) }
         }
+    }
+
+    private static func letterSize(in width: CGFloat) -> CGSize { CGSize(width: width * 0.55, height: width * 0.45) }
+    private static func letterRise(in width: CGFloat) -> CGFloat { width * 0.14 }
+
+    /// Where the letter has risen to in an open envelope with this frame.
+    static func risenLetter(in envelope: CGRect) -> CGRect {
+        let size = letterSize(in: envelope.width)
+        return CGRect(
+            x: envelope.midX - size.width / 2, y: envelope.midY - letterRise(in: envelope.width) - size.height / 2,
+            width: size.width, height: size.height
+        )
     }
 }
 

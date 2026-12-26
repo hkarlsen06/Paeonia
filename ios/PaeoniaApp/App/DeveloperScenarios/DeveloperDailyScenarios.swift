@@ -94,6 +94,11 @@
       }
     }
 
+    /// The server's day has changed since.
+    func change(today: DailyChallengeLoadResult) {
+      self.today = today
+    }
+
     /// Stands in for the outbox and the server, which the scenarios don't run. Today's
     /// questions keep their ids across loads, and an answer queued since the last load
     /// lands on its question and unlocks the partner's answer.

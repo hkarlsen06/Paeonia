@@ -1,6 +1,6 @@
 import Foundation
 
-/// The words on the daily question card, shared by the picture card and the short card.
+/// The words on the daily question card, shared by the picture card and the note.
 struct DailyPromptCardCopy {
     let state: DailyChallengeCardState
     /// The partner's display name, in the title and the line under it.

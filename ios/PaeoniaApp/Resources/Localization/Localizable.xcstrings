@@ -14168,7 +14168,7 @@
       }
     },
     "dailyChallenge.home.completeWaitingMessage" : {
-      "comment" : "Line on the question card on the Us tab after you answered today's question, while your partner has not. Shown under the title 'You answered'. The argument is the partner's name.",
+      "comment" : "On the Us tab after you answered today's question, while your partner has not. It stands in the dashed outline where your partner's answer will lie. Keep it short. The argument is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17336,25 +17336,25 @@
       }
     },
     "dailyPrompt.card.hide.tip" : {
-      "comment" : "Small line on the question card on the Us tab, on the first day your partner's answer stands there. It tells about the menu item 'Hide until tomorrow'. It never shows again after that day.",
+      "comment" : "Small line under the note with your partner's answer on the Us tab, on the first day an answer stands there. It tells about the menu item 'Hide until tomorrow' and never shows again after that day. Keep it very short. No full stop.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Touch and hold to hide this until tomorrow."
+            "value" : "Touch and hold to hide"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trykk og hold for å skjule dette til i morgen."
+            "value" : "Trykk og hold for å skjule"
           }
         }
       }
     },
     "dailyPrompt.card.messageNotSent" : {
-      "comment" : "One line under your partner's answer on the question card on the Us tab, when your message in the chat about the question could not be sent. Tapping it opens the chat, which has a Try again button.",
+      "comment" : "One line under the note with your partner's answer on the Us tab, when your message in the chat about the question could not be sent. Tapping it opens the chat, which has a Try again button.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17372,7 +17372,7 @@
       }
     },
     "dailyPrompt.card.ownReply.a11y" : {
-      "comment" : "VoiceOver label for the line under your partner's answer on the question card on the Us tab, when you have written in the chat about the question. Your portrait stands beside the line. %@ is what you wrote.",
+      "comment" : "VoiceOver label for the line under the note with your partner's answer on the Us tab, when you have written in the chat about the question. Your portrait stands before the line. %@ is what you wrote.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17390,7 +17390,7 @@
       }
     },
     "dailyPrompt.card.partnerReacted" : {
-      "comment" : "One line under your partner's name and answer on the Us tab, so it does not repeat the name. The person who reacted is the partner. 1: the emoji they put on your answer.",
+      "comment" : "One line under the note with your partner's answer on the Us tab. Your partner's small portrait stands before it, so it does not repeat the name. 1: the emoji they put on your answer.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17408,7 +17408,7 @@
       }
     },
     "dailyPrompt.card.seeAnswer.button" : {
-      "comment" : "Button on the question card on the Us tab when both have answered and you have not opened your partner's answer. %@ is the partner's name.",
+      "comment" : "Words on the folded note on the Us tab when both have answered and you have not opened your partner's answer. A tap opens it. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17426,7 +17426,7 @@
       }
     },
     "dailyPrompt.card.waiting.message" : {
-      "comment" : "The question card on Us once this person has answered and the partner has not. A small portrait of this person stands before it. %@ is the partner's name. Shown on one or two lines.",
+      "comment" : "VoiceOver label for the empty place of your partner's answer on the Us tab, once you have answered today's question and your partner has not. The screen shows only 'Waiting for' and the name. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -17462,7 +17462,7 @@
       }
     },
     "dailyPrompt.card.yoursNotSent.message" : {
-      "comment" : "Line under the title '(Partner) answered' on the question card on the Us tab. You have answered too, but your answer is still on this phone, so your partner's stays locked. Keep it short, because it is one line beside an envelope.",
+      "comment" : "On the Us tab when your partner has answered today's question and you have too, but your answer is still on this phone, so your partner's stays locked. It stands beside the envelope, or as one line under the folded note. Keep it short.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

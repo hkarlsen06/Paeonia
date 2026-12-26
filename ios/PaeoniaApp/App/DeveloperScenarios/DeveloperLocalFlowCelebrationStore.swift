@@ -20,13 +20,14 @@
     /// With `firstSteps`, the couple starts in the tabs, past the celebration and the first
     /// day, with that saved "Things to try together" card. The local flow has no games or
     /// topics to read, so those two rows fail to load and show as not done unless `firstSteps`
-    /// has them ticked.
-    init(firstSteps: HomeFirstStepsProgress? = nil) {
+    /// has them ticked. With `awaitsFirstFlower`, the couple has not opened its first answers yet.
+    init(firstSteps: HomeFirstStepsProgress? = nil, awaitsFirstFlower: Bool = false) {
       guard let firstSteps, !Self.needsPartnerCheck else { return }
       // Exercise the inviter's Continue with the same locally available checklist rows.
       if !ProcessInfo.processInfo.arguments.contains("-paeonia-scenario-new-inviter") {
         seenCoupleIDs.insert(DeveloperScenarioFixture.coupleID)
-        progressByCoupleID[DeveloperScenarioFixture.coupleID] = PostPairingProgress(isFinished: true)
+        progressByCoupleID[DeveloperScenarioFixture.coupleID] = PostPairingProgress(
+          isFinished: true, awaitsFirstFlower: awaitsFirstFlower)
       }
       firstStepsByCoupleID[DeveloperScenarioFixture.coupleID] = firstSteps
     }

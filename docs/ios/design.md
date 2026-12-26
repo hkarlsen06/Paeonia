@@ -26,7 +26,8 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 - Put primary actions near the bottom when that helps thumb reach. Use `paeoniaBottomBar` so the keyboard covers the action bar. Use `keyboardDoneBar` with the field’s focus state to reserve room for dismissal above the keyboard. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
 - A screen that can show a keyboard sets its background with `paeoniaScreenBackground()`. A plain `.background` stops at the keyboard's top edge, and black shows beside the keyboard's rounded corners.
 - Chats, Games and Memories use inline navigation titles. You centers the Paeonia mark in its toolbar. Us keeps the streak on the leading side and the distance in the middle of its map header.
-- The cards on Us share their lines. The round icon or the envelope centers on a 32-point column, the words start 12 points after it, and a chevron ends on the drawing's trailing edge (`narrowsToHomeTiles(.trailing)`). The icon and the chevron center on all the lines between them, however many there are.
+- The cards on Us share their lines. The round icon centers on a 32-point column, the words start 12 points after it, and a chevron ends on the drawing's trailing edge (`narrowsToHomeTiles(.trailing)`). The icon and the chevron center on all the lines between them, however many there are.
+- Today's answered question has no card. Its title is centered, and the partner's answer lies under it on a pink note (`DailyNote`) that is only as wide as its longest line. The note lies askew by 1 to 2.5 degrees, always the same way for the same words. The space under it is counted from its lowest corner. An empty outline stands for an answer that has not come, and a folded note for words that are not shown.
 - The paywall lets its purchase controls scroll at accessibility text sizes, or when they would take more than half the height.
 - Sheets are for focused tasks. Do not nest sheets more than one level.
 - The app shows no scrollbars. The root hides them, but sheets and covers don't inherit that, so give a new `ScrollView` `.scrollIndicators(.hidden)`. `paeoniaGroupedList` already does it.
@@ -63,7 +64,7 @@ An entrance that runs when a view appears animates its own modifiers with `.anim
 These moments are deliberate:
 
 - The wave after a sent drawing or story, the drawing's flight to the widget and the full-screen arrival before the paywall.
-- The seal breaking and the envelope opening on today's question, and the answer moving into the chat.
+- The seal breaking and the envelope opening on today's question, the note coming out of it, and the answer moving into the chat.
 - The check and petals when Things to try is finished.
 - The heart between the portraits opening into Us when the person who started the couple taps Continue (`UsArrival`), and Us fading in after the joiner's first day.
 - The couple's flower: opening once for each of them when both have answered a question for the first time, and moving to where it stands today when a screen that counts down opens (`Features/Flower/`). It opens with the days alone. It never wilts and never shows that someone did too little.

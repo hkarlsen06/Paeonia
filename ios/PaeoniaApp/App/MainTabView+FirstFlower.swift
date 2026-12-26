@@ -9,7 +9,7 @@ extension MainTabView {
     }
 
     func followingFirstFlower(on content: some View) -> some View {
-        content.background {
+        content.environment(\.dailyLetterIsWhite, awaitsFirstFlower).background {
             FirstFlowerObserver(
                 dailyChallenge: dailyChallengeViewModel,
                 isInFront: isRestingOnUsOrChats,

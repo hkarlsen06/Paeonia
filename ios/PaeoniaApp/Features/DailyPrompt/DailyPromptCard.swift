@@ -9,12 +9,12 @@ extension EnvironmentValues {
 /// Today's Daily Challenge on the Us tab and the Questions tab.
 ///
 /// While there is something to do (and while the questions load) it is the picture card
-/// with the sealed envelope (`DailyPromptHeroCard`). Once today's question is answered it is
-/// a short card (`DailyPromptCompactCard`). The envelope holds the partner's answers, so it
-/// opens only once they can be read. When the last answer comes in and the partner has
-/// answered, the seal breaks, the envelope opens and the card shrinks. Otherwise the card
-/// shrinks with the envelope still sealed, and it opens on the short card when the partner
-/// answers (see `playMoment` and `playOpening`). If the card is out of sight then,
+/// with the sealed envelope (`DailyPromptHeroCard`). Once today's question is answered the
+/// note for the partner's answer lies there (`DailyPromptNote`). The envelope holds the
+/// partner's answers, so it opens only once they can be read. When the last answer comes in
+/// and the partner has answered, the seal breaks, the envelope opens and the note comes out
+/// of it (`playMoment`). Otherwise the picture gives way to the note's empty place, and the
+/// note lands there when the partner answers (`landNote`). If the card is out of sight then,
 /// such as when the flow closes onto the Questions tab, the moment plays when it is next
 /// seen. Until then the picture card stays, but its words and button already show the
 /// answer.
@@ -45,8 +45,6 @@ struct DailyPromptCard: View {
         case waiting
         /// The picture card's moment is playing.
         case breaking
-        /// The short card's envelope is opening.
-        case opening
     }
 
     /// How long the seal moment takes after the answer flow closes, from the wait for the
@@ -62,12 +60,13 @@ struct DailyPromptCard: View {
     @State private var phase = MomentPhase.idle
     @State private var sealBreak = 0.0
     @State private var envelopeOpening = DailyPromptEnvelopeOpening.closed
-    /// The short card's envelope while it opens. Nil shows what the state says.
-    @State private var compactOpening: DailyPromptEnvelopeOpening?
-    @State private var compactSealBreak = 0.0
-    /// The partner's answers became readable while the short card was up. The envelope
-    /// opens when the card is next seen.
-    @State private var opensWhenSeen = false
+    /// In `DailyNoteSpace`.
+    @State private var envelopeFrame: CGRect?
+    /// The letter the note comes out as. Nil when the note takes its place without the moment.
+    @State private var letter: CGRect?
+    /// The partner's answers became readable while the note's place was empty. The note
+    /// lands when the card is next seen.
+    @State private var noteIsOnItsWay = false
     /// Whether the last state that was not loading could read the partner's answers.
     /// Nil until one arrives, so a launch into readable answers shows them open at once.
     @State private var wasReadable: Bool?
@@ -83,8 +82,7 @@ struct DailyPromptCard: View {
             prefersPartnerAnswersWhenComplete: prefersPartnerAnswersWhenComplete
         )
         // One view, not a Group, so the modifiers below apply to the card once instead
-        // of to each shape: one envelope follows the spots, and the card stays on screen
-        // while it changes shape.
+        // of to each shape, and the card stays on screen while it changes shape.
         ZStack(alignment: .top) {
             if isInline {
                 // One view for both shapes, so its parts change instead of crossfading.
@@ -93,6 +91,10 @@ struct DailyPromptCard: View {
                     art: art,
                     copy: copy,
                     people: people,
+                    sealBreak: sealBreak,
+                    envelopeOpening: envelopeOpening,
+                    noteIsOnItsWay: awaitsNote,
+                    letter: letter,
                     zoomNamespace: zoomNamespace,
                     onAnswer: onAnswer,
                     onOpenPartnerQuestion: onOpenPartnerQuestion
@@ -101,11 +103,11 @@ struct DailyPromptCard: View {
                 card(art: art, copy: copy)
             }
         }
-        .overlayPreferenceValue(DailyPromptEnvelopeSpots.self) { spots in
-            envelope(art: art, spots: spots, isLoading: copy.isLoading)
-        }
+        .environment(\.dailyLetterHasLeft, letter != nil)
+        .coordinateSpace(.named(DailyNoteSpace.name))
+        .onPreferenceChange(DailyEnvelopeFrame.self) { envelopeFrame = $0 }
         // The partner's answer arrives while the question waits on screen, so its title and seal change in
-        // view. The short card has its own envelope moment for it.
+        // view. The note lands by itself.
         .animation(
             reduceMotion || art.shape != .hero ? nil : PaeoniaMotion.meaningfulMoment,
             value: state.hasPartnerAnsweredToday
@@ -127,6 +129,12 @@ struct DailyPromptCard: View {
         }
     }
 
+    /// True from the first frame with the partner's answer, before `noteReadability` has noted it, so the
+    /// page doesn't make room for the note and take it back.
+    private var awaitsNote: Bool {
+        noteIsOnItsWay || (wasReadable == false && DailyPromptCardArt.partnerAnswersAreReadable(state))
+    }
+
     private var people: DailyPromptPeople {
         DailyPromptPeople(
             me: LineAuthor(isCurrentUser: true, name: ownName, photoAssetID: ownPhotoAssetID),
@@ -140,11 +148,8 @@ struct DailyPromptCard: View {
         hold.observe(new)
         if case .active = new.kind {
             envelopeOpening = .closed
-            if phase == .opening {
-                endOpening()
-            }
-            opensWhenSeen = false
-            compactOpening = nil
+            noteIsOnItsWay = false
+            letter = nil
         }
         noteReadability(new)
         if hold.isHolding(for: new) {
@@ -159,14 +164,13 @@ struct DailyPromptCard: View {
         }
     }
 
-    /// The partner answered after this person's part was done, so the short card's sealed
-    /// envelope opens once the card is seen. The picture card's moment opens it by itself.
+    /// The partner answered after this person's part was done, so the note lands once the card
+    /// is seen. After the picture card's moment it is there already.
     private func noteReadability(_ new: DailyChallengeCardState) {
         guard new.kind != .loading else { return }
         let isReadable = DailyPromptCardArt.partnerAnswersAreReadable(new)
         if wasReadable == false, isReadable, !hold.isHolding(for: new) {
-            opensWhenSeen = true
-            compactOpening = .closed
+            noteIsOnItsWay = true
             scheduleMomentIfSeen()
         }
         wasReadable = isReadable
@@ -184,7 +188,6 @@ struct DailyPromptCard: View {
     private func interruptMoment() {
         switch phase {
         case .breaking: endMoment()
-        case .opening: endOpening()
         case .idle, .waiting:
             momentTask?.cancel()
             momentTask = nil
@@ -196,7 +199,7 @@ struct DailyPromptCard: View {
             interruptMoment()
             return
         }
-        guard phase == .waiting || (phase == .idle && opensWhenSeen) else { return }
+        guard phase == .waiting || (phase == .idle && noteIsOnItsWay) else { return }
         scheduleMoment()
     }
 
@@ -210,16 +213,17 @@ struct DailyPromptCard: View {
             if phase == .waiting {
                 await playMoment()
             } else {
-                await playOpening()
+                landNote()
             }
         }
     }
 
     /// This person's part is done. With the partner's answers readable, the seal breaks
-    /// with a crack and a tap, the flap folds back and the letter rises. Then the card
-    /// shrinks to the short card, sealed if the partner has not answered yet. With Reduce
-    /// Motion nothing moves: the seal is gone at once and the card crossfades. The sound
-    /// goes quiet with the silent switch. The tap stays.
+    /// with a crack and a tap, the flap folds back and the letter rises. Then the letter
+    /// leaves the envelope as the note. With no answer from the partner yet, the picture
+    /// gives way to the note's empty place. With Reduce Motion nothing moves: the seal is
+    /// gone at once and the card crossfades. The sound goes quiet with the silent switch.
+    /// The tap stays.
     private func playMoment() async {
         phase = .breaking
         PaeoniaHaptics.crossedActionThreshold()
@@ -231,53 +235,38 @@ struct DailyPromptCard: View {
             try? await Task.sleep(for: .milliseconds(150))
         } else {
             withAnimation(PaeoniaMotion.easeOut(duration: 0.4)) { sealBreak = 1 }
-            guard await openEnvelope(pause: .milliseconds(600), show: { envelopeOpening = $0 }) else { return }
+            guard await openEnvelope() else { return }
         }
         guard !Task.isCancelled else { return }
         let collapse = reduceMotion
             ? PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionFast)
             : PaeoniaMotion.heroMorph
-        withAnimation(collapse) { endMoment() }
+        withAnimation(collapse) {
+            if envelopeOpening == .letterOut { letter = envelopeFrame.map(DailyPromptEnvelope.risenLetter) }
+            endMoment()
+        }
     }
 
     /// Folds the flap back once the seal is off, then lifts the letter so it shows for a
-    /// beat before the card shrinks. Returns false if the moment was cancelled.
-    private func openEnvelope(pause: Duration, show: (DailyPromptEnvelopeOpening) -> Void) async -> Bool {
+    /// beat before it leaves. Returns false if the moment was cancelled.
+    private func openEnvelope() async -> Bool {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return false }
-        withAnimation(PaeoniaMotion.envelopeFlap) { show(.flapOpening) }
+        withAnimation(PaeoniaMotion.envelopeFlap) { envelopeOpening = .flapOpening }
         try? await Task.sleep(for: .seconds(PaeoniaMotion.flapClearance))
         guard !Task.isCancelled else { return false }
         GameSound.flip.play(in: .app)
-        withAnimation(.spring(duration: 0.45, bounce: 0.25)) { show(.letterOut) }
-        try? await Task.sleep(for: pause)
+        withAnimation(.spring(duration: 0.45, bounce: 0.25)) { envelopeOpening = .letterOut }
+        try? await Task.sleep(for: .milliseconds(600))
         return !Task.isCancelled
     }
 
-    /// The partner's answers came in after the card shrank. The short card's seal breaks,
-    /// its flap folds back and the letter rises.
-    private func playOpening() async {
-        phase = .opening
-        opensWhenSeen = false
+    /// The partner's answer came in after this person's, so the note lands in its place with the
+    /// sound of paper and a tap.
+    private func landNote() {
         PaeoniaHaptics.crossedActionThreshold()
         GameSound.fold.play(in: .app)
-        guard !reduceMotion else {
-            endOpening()
-            return
-        }
-        withAnimation(PaeoniaMotion.easeOut(duration: 0.4)) { compactSealBreak = 1 }
-        guard await openEnvelope(pause: .milliseconds(450), show: { compactOpening = $0 }) else { return }
-        endOpening()
-    }
-
-    /// Hands the short card's envelope back to the state, which has it open.
-    private func endOpening() {
-        momentTask?.cancel()
-        momentTask = nil
-        phase = .idle
-        opensWhenSeen = false
-        compactOpening = nil
-        compactSealBreak = 0
+        withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.cardReveal) { noteIsOnItsWay = false }
     }
 
     /// Shows the card's real state.
@@ -291,7 +280,7 @@ struct DailyPromptCard: View {
 }
 
 extension DailyPromptCard {
-    /// Outside Home's map layout, the picture card or the short card, each a card of its own.
+    /// Outside Home's map layout: the picture card, or the note.
     @ViewBuilder
     fileprivate func card(art: DailyPromptCardArt, copy: DailyPromptCardCopy) -> some View {
         switch art.shape {
@@ -308,69 +297,19 @@ extension DailyPromptCard {
                 onOpenPartnerQuestion: onOpenPartnerQuestion
             )
             .transition(.opacity)
-        case .compact:
-            DailyPromptCompactCard(
+        case .note:
+            DailyPromptNote(
                 state: state,
                 copy: copy,
                 people: people,
+                isOnItsWay: awaitsNote,
+                letter: letter,
                 zoomNamespace: zoomNamespace,
                 onAnswer: onAnswer,
                 onOpenPartnerQuestion: onOpenPartnerQuestion
             )
-            // No scale, so the words stay beside the envelope drawn over the spot.
-            .transition(.opacity)
+            .transition(letter == nil ? .opacity : .dailyNoteFromEnvelope)
+            .zIndex(1)
         }
     }
-
-    /// One view for both shapes, so the envelope moves and shrinks into the short card, or
-    /// grows out of it on a new day, instead of crossfading. It follows the shown shape's
-    /// `DailyPromptEnvelopeSpot`. The picture card draws its own envelope in its scene, so
-    /// there this one stays hidden until the card shrinks. It then covers the picture's
-    /// envelope at once and shrinks while the picture fades out under it.
-    ///
-    /// The spots come from the same layout pass, so the envelope is drawn on a spot or not at all.
-    /// It never takes the size of the whole card while it waits for one.
-    fileprivate func envelope(art: DailyPromptCardArt, spots: DailyPromptEnvelopeSpots.Value, isLoading: Bool)
-        -> some View {
-        GeometryReader { proxy in
-            if let spot = spots[art.shape] {
-                envelope(art: art, in: proxy[spot], isLoading: isLoading)
-            }
-        }
-    }
-
-    private func envelope(art: DailyPromptCardArt, in spot: CGRect, isLoading: Bool) -> some View {
-        let isHero = art.shape == .hero
-        let drawnWidth = Self.envelopeDrawnWidth
-        let pictureDrawsItsOwn = isHero && !isInline
-        let opening = isHero ? envelopeOpening : compactOpening ?? (art.isEnvelopeOpen ? .letterOut : .closed)
-        // The short card centers all of the drawing on its spot, also the flap that stands above
-        // the envelope once it is open. The envelope makes room for it as the flap folds back.
-        let openFlap = isHero || opening == .closed ? 0 : spot.height * PaeoniaEnvelopeLayer.openFlapHeight
-        // Drawn at one size and scaled, so it shrinks as one picture. Drawn at each
-        // size, its layers come apart on the way, and the letter shows through the pocket.
-        return DailyPromptSealedEnvelope(
-            width: drawnWidth,
-            seal: art.seal,
-            sealBreak: isHero ? sealBreak : compactSealBreak,
-            opening: opening
-        )
-        .scaleEffect(spot.width / drawnWidth, anchor: .topLeading)
-        .shadow(color: isHero && isInline ? .paeoniaShadow.paeoniaShade(.soft) : .clear, radius: 14, y: 8)
-        .frame(width: spot.width, height: spot.height, alignment: .topLeading)
-        .offset(x: spot.minX, y: spot.minY + openFlap / 2)
-        // With Reduce Motion each shape has its own envelope, and they crossfade.
-        .id(reduceMotion ? art.shape : .hero)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .animation(nil) { $0.opacity(pictureDrawsItsOwn ? 0 : 1) }
-        // Not part of the loading look, since the day may turn out done and swap to the
-        // short card. It arrives as a new view at the loaded shape's spot, like the words
-        // beside it. A hidden envelope that stayed would grow or shrink from the loading
-        // spot, a size nobody saw it at.
-        .paeoniaLoadingReveal(isLoading)
-    }
-
-    /// Larger than any spot, so the envelope is only ever scaled down.
-    fileprivate static let envelopeDrawnWidth: CGFloat = 240
 }

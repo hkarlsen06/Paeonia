@@ -16,6 +16,7 @@ package nonisolated enum PaeoniaPalette {
     package static let pink = Color(paeoniaHex: 0xEF_50_94)
     package static let petalWarm = Color(paeoniaHex: 0xE8_5D_86)
     static let petalWarmLight = Color(paeoniaHex: 0xF5_87_A6)
+    package static let petalPaper = Color(paeoniaHex: 0xF6_D3_E1)
     package static let petalMist = Color(paeoniaHex: 0xFD_E7_F1)
     package static let blush = Color(paeoniaHex: 0xFB_F3_F7)
     package static let gold = Color(paeoniaHex: 0xF2_B8_4B)

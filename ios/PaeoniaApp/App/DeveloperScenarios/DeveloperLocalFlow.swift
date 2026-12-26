@@ -106,6 +106,7 @@
         await environment.happen(partnerNews)
       }
       .task { await environment.exchangeFlow?.run() }
+      .task { await environment.landLaterAnswer() }
       .task { await DeveloperPartnerJoin.shared.run(environment.featureDependencies, environment.partnerJoins) }
       .overlay(alignment: .topTrailing) {
         if let gameFlow = environment.gameConversationFlow,
@@ -192,7 +193,7 @@
          waitingLetter: DeveloperWaitingLetterSeed, visits seededVisits: VisitsLocalState?) {
       self.homeLaunch = homeLaunch
       homeDrawing = homeLaunch?.drawing == nil ? nil : DeveloperHomeDrawing()
-      let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil)
+      let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil || exchange != nil)
       self.store = store
       let authService = DeveloperLocalFlowAuthService(store: store)
       let accessService = DeveloperLocalFlowAccessService(store: store)
@@ -253,7 +254,8 @@
         // the old couple's first day.
         pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(
           firstSteps: homeLaunch != nil || seed == .restoreRequested ? HomeFirstStepsProgress(isClosed: true)
-            : seed == .paired ? HomeFirstStepsProgress(doneSteps: [.game, .topic]) : nil
+            : seed == .paired ? HomeFirstStepsProgress(doneSteps: [.game, .topic]) : nil,
+          awaitsFirstFlower: exchange == .firstSeal
         ),
         systemSideEffects: NoOpRootSystemSideEffects(),
         welcomeFlow: WelcomeFlowModel(
@@ -420,6 +422,15 @@
   }
 
   extension DeveloperLocalFlowEnvironment {
+    /// An answer to today's question lands while Us is on screen.
+    func landLaterAnswer() async {
+      guard let later = exchangeFlow?.todayLater else { return }
+      try? await Task.sleep(for: .seconds(8))
+      guard !Task.isCancelled else { return }
+      await dailyService.change(today: later)
+      await dailyViewModel.reload()
+    }
+
     func happen(_ news: DeveloperPartnerNews) async {
       await news.happen(daily: dailyService, viewModel: dailyViewModel, stories: storiesCache)
     }

@@ -10,14 +10,18 @@ extension EnvironmentValues {
 /// it: the envelope beside the title and one line, then the button and the partner's waiting
 /// questions. The envelope sits beside the words so the map above keeps its height, and with it
 /// room to show both partners north up. At accessibility text sizes the words need the full width,
-/// so the envelope goes above them. Once the question is answered `DailyPromptCompactCard` takes
-/// its place and the envelope shrinks into it. `DailyPromptCard` draws the envelope on
-/// `DailyPromptEnvelopeSpot`.
+/// so the envelope goes above them. Once the question is answered `DailyPromptNote` takes its place.
 struct DailyPromptInlineCard: View {
     let state: DailyChallengeCardState
     let art: DailyPromptCardArt
     let copy: DailyPromptCardCopy
     let people: DailyPromptPeople
+    /// How far the seal has broken, from 0 to 1, and how far the envelope has opened after it.
+    var sealBreak: Double = 0
+    var envelopeOpening = DailyPromptEnvelopeOpening.closed
+    var noteIsOnItsWay = false
+    /// The letter in the open envelope, when the note comes out of it.
+    var letter: CGRect?
     var zoomNamespace: Namespace.ID?
     var onAnswer: () -> Void
     var onOpenPartnerQuestion: (UUID) -> Void
@@ -30,30 +34,33 @@ struct DailyPromptInlineCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isStacked: Bool { dynamicTypeSize >= .xxxLarge }
-    private var isCompact: Bool { art.shape == .compact }
+    private var isAnswered: Bool { art.shape == .note }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if isCompact {
-                DailyPromptCompactCard(
+            if isAnswered {
+                DailyPromptNote(
                     state: state,
                     copy: copy,
                     people: people,
+                    isOnItsWay: noteIsOnItsWay,
+                    letter: letter,
                     zoomNamespace: zoomNamespace,
                     onAnswer: onAnswer,
                     onOpenPartnerQuestion: onOpenPartnerQuestion
                 )
-                .transition(.opacity)
+                .transition(letter == nil ? .opacity : .dailyNoteFromEnvelope)
+                .zIndex(1)
             } else {
                 question
-                    // The loading lines leave at once, so they are never under the card's words.
-                    .transition(.asymmetric(insertion: .opacity, removal: copy.isLoading ? .identity : .opacity))
+                    // The loading lines leave at once, so they are never under the note's title.
+                    .transition(.asymmetric(insertion: .opacity, removal: .dailyQuestion(leavesAtOnce: copy.isLoading)))
             }
         }
         .frame(maxWidth: .infinity)
         // The loading lines are the picture's, so a day that is already done has to reveal itself.
         .transaction(value: copy.isLoading) { transaction in
-            guard isCompact else { return }
+            guard isAnswered else { return }
             transaction.animation = reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.loadingReveal
         }
     }
@@ -115,10 +122,7 @@ struct DailyPromptInlineCard: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: PaeoniaSpacing.space16))
         return HStack(alignment: .dailyPromptWords, spacing: PaeoniaSpacing.space16) {
             layout {
-                DailyPromptEnvelopeSpot(
-                    width: isStacked ? Self.stackedEnvelopeWidth : Self.envelopeWidth, shape: .hero
-                )
-                .accessibilityHidden(true)
+                envelope
                 words
             }
             if copy.waitsForPartner && !isStacked {
@@ -128,6 +132,18 @@ struct DailyPromptInlineCard: View {
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    private var envelope: some View {
+        DailyPromptSealedEnvelope(
+            width: isStacked ? Self.stackedEnvelopeWidth : Self.envelopeWidth,
+            seal: art.seal, sealBreak: sealBreak, opening: envelopeOpening
+        )
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 14, y: 8)
+        .accessibilityHidden(true)
+        // Not part of the loading look, since the day may turn out done and show the note instead.
+        .paeoniaLoadingReveal(copy.isLoading)
+        .reportsDailyEnvelope()
     }
 
     private var words: some View {
@@ -226,34 +242,5 @@ struct DailyPromptSealedEnvelope: View {
                     .accessibilityHidden(true)
             }
             .frame(width: width, height: height)
-    }
-}
-
-/// Where a shape of the daily card puts its envelope, `width` wide. The spot is empty.
-/// `DailyPromptCard` draws one envelope that follows the spot of the shape it shows, so
-/// when the card changes shape the same envelope moves and shrinks or grows into its new
-/// place instead of one envelope fading out while another fades in.
-struct DailyPromptEnvelopeSpot: View {
-    let width: CGFloat
-    let shape: DailyPromptCardArt.Shape
-
-    var body: some View {
-        Color.clear
-            .frame(width: width, height: width / PaeoniaEnvelopeLayer.aspect)
-            .contentShape(Rectangle())
-            .anchorPreference(key: DailyPromptEnvelopeSpots.self, value: .bounds) { [shape: $0] }
-    }
-}
-
-/// Each shape's envelope spot in the layout pass that placed it. The card reads them in that same
-/// pass, so its envelope is drawn on a spot or not at all.
-struct DailyPromptEnvelopeSpots: PreferenceKey {
-    static var defaultValue: [DailyPromptCardArt.Shape: Anchor<CGRect>] { [:] }
-
-    static func reduce(
-        value: inout [DailyPromptCardArt.Shape: Anchor<CGRect>],
-        nextValue: () -> [DailyPromptCardArt.Shape: Anchor<CGRect>]
-    ) {
-        value.merge(nextValue()) { $1 }
     }
 }

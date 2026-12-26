@@ -20,8 +20,6 @@ struct PaeoniaEnvelopeLayer: View, Animatable {
 
     /// The art's width over its height.
     nonisolated static let aspect: CGFloat = 900 / 498
-    /// How far the open flap stands above the art, as a fraction of the art's height.
-    nonisolated static let openFlapHeight: CGFloat = 0.63
 
     let part: Part
     let width: CGFloat
@@ -268,12 +266,28 @@ nonisolated private struct EnvelopePocketShape: Shape {
 /// A sheet of paper for an envelope's pocket, with a small heart near its top that
 /// shows above the pocket.
 struct PaeoniaEnvelopeLetter: View {
+    enum Paper {
+        case white
+        /// The pink note that the letter in today's question turns into.
+        case note
+    }
+
     let width: CGFloat
     let height: CGFloat
+    var paper = Paper.white
 
     var body: some View {
-        RoundedRectangle(cornerRadius: width * 0.06, style: .continuous)
-            .fill(Color.paeoniaEnvelopePaper)
+        let shape = RoundedRectangle(cornerRadius: width * 0.06, style: .continuous)
+        shape
+            .fill(paper == .note ? Color.paeoniaNotePaper : .paeoniaEnvelopePaper)
+            .overlay {
+                if paper == .note {
+                    // As fine as on the note when it takes over, scaled down to the letter. Part of the
+                    // fill, so it moves with the paper.
+                    // swiftlint:disable:next accessibility_label_for_image
+                    shape.fill(.image(Image(.homeNoteGrain), scale: width / 150))
+                }
+            }
             .overlay(alignment: .top) {
                 Image(systemName: "heart.fill")
                     .resizable()
