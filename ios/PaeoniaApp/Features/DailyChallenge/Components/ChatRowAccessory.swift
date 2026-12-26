@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// The icon for where the chat's newest message stands and the chevron at the end of a chat card.
+/// The icon for where the chat's newest message stands, at the end of a chat card.
 /// Arrows are the user's own messages and bubbles the partner's, filled until someone opens them.
 /// Something new that is not the newest message, such as an answer or a missed call, shows a dot.
 struct ChatRowAccessory: View {
     let isUnread: Bool
     let status: ThreadChatStatus?
-    var showsChevron = true
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        Group {
             if isUnread, status != .received {
                 Circle()
                     .fill(.paeoniaAccentPrimary)
@@ -22,11 +21,6 @@ struct ChatRowAccessory: View {
                     .contentTransition(.symbolEffect(.replace))
                     .rotationEffect(status.rotation)
                     .animation(PaeoniaMotion.stateChange, value: status)
-            }
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextTertiary)
             }
         }
         .accessibilityHidden(true)

@@ -63,7 +63,7 @@ struct SubjectConversationCard: View {
     }
 
     /// What it is and the date on the first line, a memory's title under them, then the newest
-    /// message with the chevron. A story's or a game's card has no title line: a story's would
+    /// message with the icon. A story's or a game's card has no title line: a story's would
     /// repeat the label and the date, and a game's name joins the label.
     private var labels: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {

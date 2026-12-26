@@ -163,8 +163,8 @@ struct DailyChallengeReadCard: View {
     }
 
     /// Until both answers are in and seen: who has answered and what's next on the left, the
-    /// question and its date on the right, then the answer with the chevron. Without an answer to
-    /// show, the chevron goes under the date, so the card is only as tall as the question.
+    /// question and its date on the right, then the answer with the icon. Without an answer to
+    /// show, the icon goes under the date, so the card is only as tall as the question.
     private func answerStageRow(_ status: Text) -> some View {
         let hasPreviewLine = visiblePreview != nil && !isAnswerable
         return HStack(spacing: PaeoniaSpacing.space12) {
@@ -191,7 +191,7 @@ struct DailyChallengeReadCard: View {
     }
 
     private var accessory: some View {
-        ChatRowAccessory(isUnread: isNew, status: chatStatus, showsChevron: isAnswerable || opensPage)
+        ChatRowAccessory(isUnread: isNew, status: chatStatus)
     }
 
     /// Once both answers are in and seen, the question and the chat's newest message get the
