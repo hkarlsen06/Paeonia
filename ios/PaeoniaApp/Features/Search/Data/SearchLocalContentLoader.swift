@@ -1,30 +1,38 @@
 import Foundation
 
 /// Reads what Search looks through from the copies the phone already keeps for its screens: the
-/// chat cache, the question rounds, today's questions, the topics and Story Chain. It keeps no
-/// copy of its own, so the privacy purge that clears those copies clears Search too, and a
-/// deleted or hidden item leaves Search when it leaves the screen that shows it.
+/// chat cache, the question rounds, today's questions, the topics, Story Chain, the letters and the
+/// countdowns. It keeps no copy of its own, so the privacy purge that clears those copies clears
+/// Search too, and a deleted or hidden item leaves Search when it leaves the screen that shows it.
+/// `OlderHistory` adds what the copies stop before, only for the couple it was read for.
 nonisolated struct SearchLocalContentLoader: Sendable {
     let chatService: any ThreadChatServicing
     let snapshotCache: any DailyChallengeSnapshotCaching
     var topicsCache: any TopicsCaching = FileTopicsCache.shared
     var storyChainCache: any StoryChainCaching = FileStoryChainCache.shared
+    var mailCache: any MailCaching = FileMailCache.shared
+    var datesCache: any CoupleDatesCaching = FileCoupleDatesCache.shared
 
     /// Only the signed-in person's copies, and only those of the current couple, are read.
     @concurrent
     func load(
         ownerUserID: UUID,
         coupleID: UUID?,
+        names: SearchNames = SearchNames(),
         memories: [MemoryRecord],
         stories: [Story],
+        older: OlderHistory = .none,
         locale: Locale = .current
     ) async -> SearchLocalContent {
-        var content = SearchLocalContent(memories: memories, stories: stories, locale: locale)
+        var people = names
+        people.ownerUserID = ownerUserID
+        var content = SearchLocalContent(people: people, memories: memories, stories: stories, locale: locale)
         guard let coupleID else { return content }
+        let older = older.coupleID == coupleID ? older : .none
 
         let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
             .filter { $0.coupleID == coupleID }
-        let chats = await loadChats(summaries, ownerUserID: ownerUserID)
+        let chats = await loadChats(summaries, older: older, ownerUserID: ownerUserID)
         content.chats = chats.chats
 
         let topics = await topicsCache.document(ownerUserID: ownerUserID)
@@ -32,6 +40,7 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         let questions = await loadQuestions(
             questionIDs: Set(summaries.compactMap(\.questionID)),
             topics: topics,
+            older: older,
             ownerUserID: ownerUserID,
             coupleID: coupleID
         )
@@ -39,35 +48,97 @@ nonisolated struct SearchLocalContentLoader: Sendable {
 
         let storyChain = Self.storyChain(
             await storyChainCache.document(ownerUserID: ownerUserID),
+            older: older,
             ownerUserID: ownerUserID,
             coupleID: coupleID
         )
         content.storyChain = storyChain.stories
-        content.historyIsPartial = chats.isPartial || questions.isPartial || storyChain.isPartial
+        // The mailbox can't be read while the phone is locked, and then neither can Search be used.
+        let mail = (try? await mailCache.snapshot(ownerUserID: ownerUserID)) ?? MailSnapshot()
+        let letters = mail.letters
+        let letterIDs = Set(letters.map(\.id))
+        content.letters = letters + older.letters.filter { !letterIDs.contains($0.id) }
+        content.countdowns = await datesCache.dates(ownerUserID: ownerUserID).countdowns
+        let mailIsPartial = mail.received.nextBefore != nil || mail.sent.nextBefore != nil
+        content.historyIsPartial = !older.isComplete
+            && (chats.isPartial || questions.isPartial || storyChain.isPartial || mailIsPartial)
         return content
+    }
+
+    /// Where the phone's copies end, for reading on from there.
+    @concurrent
+    func olderHistoryStart(ownerUserID: UUID, coupleID: UUID) async -> OlderHistoryStart {
+        var start = OlderHistoryStart(coupleID: coupleID)
+        let summaries = await chatService.cachedThreadSummaries(ownerUserID: ownerUserID)
+            .filter { $0.coupleID == coupleID }
+            .sorted { ($0.lastMessageAt ?? .distantPast) > ($1.lastMessageAt ?? .distantPast) }
+        for summary in summaries {
+            guard let position = await olderPosition(in: summary, ownerUserID: ownerUserID) else { continue }
+            let chat = OlderHistoryStart.Chat(
+                threadID: summary.threadID, subjectID: summary.subject.id, position: position
+            )
+            if summary.subject == .couple { start.coupleChat = chat } else { start.otherChats.append(chat) }
+        }
+        if let mail = try? await mailCache.snapshot(ownerUserID: ownerUserID) {
+            start.letters[.received] = mail.received.nextBefore
+            start.letters[.sent] = mail.sent.nextBefore
+        }
+        return start
+    }
+
+    /// Nil when the phone has the whole chat.
+    private func olderPosition(
+        in summary: ThreadChatSummary, ownerUserID: UUID
+    ) async -> OlderHistoryStart.Chat.Position? {
+        guard summary.lastMessageID != nil else { return nil }
+        if case let .game(game) = summary.subject {
+            guard let cached = await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)
+            else { return .game(game, nil) }
+            return cached.hasMore ? .game(game, cached.nextBefore) : nil
+        }
+        let cached = await chatService.cachedMessages(ownerUserID: ownerUserID, subjectID: summary.subject.id)
+        guard Self.isPartial(cached, of: summary) else { return nil }
+        // Without its newest message, the copy may have a hole in front too.
+        guard cached.contains(where: { $0.id == summary.lastMessageID }) else { return .message(nil) }
+        let oldest = cached.filter { $0.delivery == .sent }
+            .map { ThreadChatMessageCursor(createdAt: $0.createdAt, messageID: $0.id) }.min()
+        return .message(oldest)
+    }
+
+    /// Without the newest message, or with a full page or more, older messages may be on the
+    /// server only.
+    private static func isPartial(_ cached: [ThreadChatMessage], of summary: ThreadChatSummary) -> Bool {
+        guard let newest = summary.lastMessageID else { return false }
+        return !cached.contains { $0.id == newest } || cached.count >= ThreadChatMessage.pageSize
     }
 
     private func loadChats(
         _ summaries: [ThreadChatSummary],
+        older: OlderHistory,
         ownerUserID: UUID
     ) async -> (chats: [SearchChat], isPartial: Bool) {
         let deletions = await chatService.pendingDeletions(ownerUserID: ownerUserID, subjectID: nil)
         var chats: [SearchChat] = []
         var isPartial = false
-        for summary in summaries where summary.isSearched {
-            let cached = await chatService.cachedMessages(ownerUserID: ownerUserID, subjectID: summary.subject.id)
-            var messages = cached
-            if let latest = summary.latestMessage, !cached.contains(where: { $0.id == latest.id }) {
-                messages.append(latest)
+        for summary in summaries {
+            let cached: [ThreadChatMessage]
+            if case let .game(game) = summary.subject {
+                let timeline = await chatService.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)
+                cached = timeline?.messages ?? []
+                if timeline?.hasMore != false { isPartial = true }
+            } else {
+                cached = await chatService.cachedMessages(ownerUserID: ownerUserID, subjectID: summary.subject.id)
+                if Self.isPartial(cached, of: summary) { isPartial = true }
             }
-            // Without the newest message, or with a full page or more, older messages may be on
-            // the server only.
-            let lacksNewest = messages.count != cached.count
             if summary.lastMessageUnreadable == true || cached.contains(where: { $0.unreadable == true }) {
                 isPartial = true
-            } else if summary.lastMessageID != nil, lacksNewest || cached.count >= ThreadChatMessage.pageSize {
-                isPartial = true
             }
+            // The phone's own copy is the newest, so it wins over an older read of the same message.
+            var known = Set(cached.map(\.id))
+            var messages = cached
+            messages += (older.messages[summary.subject.id] ?? []).filter { known.insert($0.id).inserted }
+            if let latest = summary.latestMessage, !known.contains(latest.id) { messages.append(latest) }
+            messages.sort { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
             chats.append(SearchChat(
                 summary: summary,
                 messages: ThreadChatMessage.applyingDeletions(messages, deletions: deletions)
@@ -79,10 +150,12 @@ nonisolated struct SearchLocalContentLoader: Sendable {
     private func loadQuestions(
         questionIDs: Set<UUID>,
         topics: TopicsCacheDocument,
+        older: OlderHistory,
         ownerUserID: UUID,
         coupleID: UUID
     ) async -> (questions: [SearchQuestion], isPartial: Bool) {
         var assembly = SearchQuestionAssembly(coupleID: coupleID)
+        assembly.add(older: older)
         for detail in topics.details.values {
             assembly.add(topic: detail)
         }
@@ -124,12 +197,14 @@ nonisolated struct SearchLocalContentLoader: Sendable {
     /// the first page of "Our stories" only titles and first lines.
     private static func storyChain(
         _ document: StoryChainLocalDocument,
+        older: OlderHistory,
         ownerUserID: UUID,
         coupleID: UUID
     ) -> (stories: [SearchStoryChainStory], isPartial: Bool) {
         guard let state = document.state else { return ([], true) }
         guard state.userID == ownerUserID, state.coupleID == coupleID else { return ([], true) }
-        let whole = [state.currentStory, state.previousStory].compactMap(\.self)
+        let onPhone = [state.currentStory, state.previousStory].compactMap(\.self)
+        let whole = (onPhone + older.wholeStories.filter { story in !onPhone.contains { $0.id == story.id } })
             .filter { $0.state == .finished }
             .map { story in
                 SearchStoryChainStory(
@@ -140,7 +215,8 @@ nonisolated struct SearchLocalContentLoader: Sendable {
                 )
             }
         let wholeIDs = Set(whole.map(\.id))
-        let firstLines = (document.historyFirstPage?.stories ?? [])
+        let listed = older.storyChain.isEmpty ? document.historyFirstPage?.stories ?? [] : older.storyChain
+        let firstLines = listed
             .filter { !wholeIDs.contains($0.id) }
             .map { SearchStoryChainStory(id: $0.id, title: $0.title, parts: [$0.firstLine], finishedAt: $0.finishedAt) }
         let finishedCount = state.game?.finishedCount ?? 0
@@ -149,8 +225,9 @@ nonisolated struct SearchLocalContentLoader: Sendable {
 }
 
 /// Puts each question's rounds together from the copies that hold them. Each round comes whole
-/// from one copy: today's questions, then the question's page, then the topic, since the first
-/// follows the server live. An answer removed in that copy does not come back from another.
+/// from one copy: today's questions, then the question's page, then the topic, then the older
+/// answers read for Search, since the first follows the server live. An answer removed in that copy
+/// does not come back from another.
 private nonisolated struct SearchQuestionAssembly {
     let coupleID: UUID
     private struct Round {
@@ -164,6 +241,10 @@ private nonisolated struct SearchQuestionAssembly {
 
     init(coupleID: UUID) {
         self.coupleID = coupleID
+    }
+
+    mutating func add(older: OlderHistory) {
+        add(older.questions, answers: older.answers, rank: 0)
     }
 
     mutating func add(snapshot: DailyChallengeRemoteSnapshotRow) {
@@ -206,18 +287,11 @@ private nonisolated struct SearchQuestionAssembly {
 }
 
 private nonisolated extension ThreadChatSummary {
-    /// A chat whose messages Search shows. The couple chat and game chats have no page Search opens.
-    var isSearched: Bool {
-        switch subject {
-        case .question, .memory, .story: true
-        case .couple, .game: false
-        }
-    }
-
     /// The newest message, which the summary holds even before the chat was opened on this phone.
     var latestMessage: ThreadChatMessage? {
         guard lastMessageUnreadable != true, let lastMessageID, let lastMessageAt, let lastMessageSenderUserID,
-              lastMessageCall == nil, lastMessageTalk == nil, lastMessageLocationAsk == nil
+              lastMessageCall == nil, lastMessageTalk == nil, lastMessageLocationAsk == nil,
+              lastMessageBody?.isEmpty == false
         else { return nil }
         return ThreadChatMessage(
             id: lastMessageID,

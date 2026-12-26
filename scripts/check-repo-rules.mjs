@@ -663,14 +663,15 @@ for (const path of plumHex ? plumCopies : []) {
 }
 
 // Search runs on the phone only, so what a person types never reaches the server, a log or an
-// analytics event. Nothing under Search may reach the network.
+// analytics event. Nothing under Search may reach the network. The history from before the phone's
+// copies comes from Services/History, which is told where to start reading and not what is searched for.
 const SEARCH_NETWORK = /\b(PaeoniaConvexClient|LiveQueryService|URLSession|PaeoniaAnalytics)\b|\.(query|mutation|action)\(\s*"/;
 for (const path of appSwift.filter((path) => path.startsWith("ios/PaeoniaApp/Features/Search/") || path === "ios/PaeoniaApp/App/MainTabView+Search.swift")) {
   read(path)
     .split("\n")
     .forEach((line, index) => {
       if (SEARCH_NETWORK.test(line)) {
-        fail(`${path}:${index + 1} reaches the network or analytics from Search. Search only reads what the phone holds (SearchLocalContentLoader), so what a person types never leaves the phone.`);
+        fail(`${path}:${index + 1} reaches the network or analytics from Search. Search only reads what it is handed (SearchLocalContentLoader, OlderHistory), so what a person types never leaves the phone.`);
       }
     });
 }

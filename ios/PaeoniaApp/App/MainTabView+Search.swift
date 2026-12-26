@@ -9,7 +9,6 @@ extension MainTabView {
                 viewModel: models.search,
                 people: storyPeople,
                 stories: storiesViewModel,
-                loadContent: { await localSearchContent() },
                 onSelect: openSearchResult,
                 onClose: { isSearchPresented = false }
             )
@@ -28,26 +27,47 @@ extension MainTabView {
     func openSearch(term: String) {
         isSearchPresented = true
         let search = models.search
-        Task { await search.begin(query: term, loadContent: { await localSearchContent() }) }
+        let source = SearchViewModel.Source(
+            load: { older in await searchContent(older: older) },
+            readOlder: { await olderHistory() }
+        )
+        Task { await search.begin(query: term, source: source) }
     }
 
-    /// Everything Search looks through, as the phone holds it. Memories are read from the store,
-    /// because the Memories tab loads its list only when it is first opened.
-    private func localSearchContent() async -> SearchLocalContent {
+    private var searchLoader: SearchLocalContentLoader {
+        SearchLocalContentLoader(
+            chatService: models.dailyChallenge.chatService,
+            snapshotCache: models.dailyChallenge.snapshotCache
+        )
+    }
+
+    /// Reads what comes before the phone's own copies. It is not told what is searched for.
+    private func olderHistory() async -> AsyncStream<OlderHistory>? {
+        guard let userID = identity.currentUserID, let coupleID = identity.coupleID,
+              let reader = OlderHistoryReader.live() else { return nil }
+        return reader.read(from: await searchLoader.olderHistoryStart(ownerUserID: userID, coupleID: coupleID))
+    }
+
+    /// Everything Search looks through: what the phone holds, and the older history read so far.
+    /// Memories are read from the store, because the Memories tab loads its list only when it is
+    /// first opened.
+    private func searchContent(older: OlderHistory) async -> SearchLocalContent {
         guard let userID = identity.currentUserID else { return SearchLocalContent() }
         let records = (try? await memoriesViewModel.memoryService.loadCachedMemories(
             ownerUserID: userID,
             includeHidden: false
         )) ?? []
-        let loader = SearchLocalContentLoader(
-            chatService: models.dailyChallenge.chatService,
-            snapshotCache: models.dailyChallenge.snapshotCache
+        let names = SearchNames(
+            own: [identity.currentDisplayName].compactMap(\.self),
+            partner: [identity.partnerName?.display, identity.partnerName?.sharedName].compactMap(\.self)
         )
-        return await loader.load(
+        return await searchLoader.load(
             ownerUserID: userID,
             coupleID: identity.coupleID,
+            names: names,
             memories: MemoryTimeline.grouped(records).flatMap(\.memories),
-            stories: storiesViewModel.stories
+            stories: storiesViewModel.stories,
+            older: older
         )
     }
 
@@ -58,21 +78,44 @@ extension MainTabView {
         case let .memory(id):
             selection.wrappedValue = .memories
             memoriesPath = [MemoriesDestination(memoryID: id)]
-        case let .memoryComments(id):
-            // The memory's comments and the story's replies open the way a push about them does.
-            deepLink.wrappedValue = .memory(memoryID: id, showsComments: true)
-        case let .storyReplies(id):
-            deepLink.wrappedValue = .story(storyID: id, showsReplies: true)
         case let .question(id):
-            startOpeningDailyChat(questionID: id)
-        case let .storyChain(id):
-            Task { await openGameScreen(.storyChainHistoryDetail(id)) }
-        case .story, .widgetDrawing:
-            break
-        case let .drawAndGuessRound(id):
-            Task { await openGameScreen(.drawAndGuessHistoryDetail(id)) }
-        case let .exquisiteCorpseFigure(id):
-            Task { await openGameScreen(.exquisiteCorpseHistoryDetail(id)) }
+            openChat(.question(id))
+        case let .answer(question, answer):
+            openChat(.question(question), at: .answer(answer))
+        case let .message(subject, id):
+            openChat(subject, at: .message(id))
+        case let .letter(id):
+            Task {
+                await mailViewModel.loadOlder(through: id)
+                deepLink.wrappedValue = .mail(letterID: id)
+            }
+        case .dates:
+            deepLink.wrappedValue = .dates
+        case .storyChain, .drawAndGuessRound, .exquisiteCorpseFigure, .story, .widgetDrawing:
+            openGame(destination)
+        }
+    }
+
+    private func openGame(_ destination: SearchDestination) {
+        let screen: GamesDestination? = switch destination {
+        case let .storyChain(id): .storyChainHistoryDetail(id)
+        case let .drawAndGuessRound(id): .drawAndGuessHistoryDetail(id)
+        case let .exquisiteCorpseFigure(id): .exquisiteCorpseHistoryDetail(id)
+        default: nil
+        }
+        if let screen { Task { await openGameScreen(screen) } }
+    }
+
+    /// Opens the chat and scrolls it to `target`. A memory's comments and a story's replies open the
+    /// way a push about them does.
+    private func openChat(_ subject: ThreadChatSubject, at target: ThreadChatItemID? = nil) {
+        if let target { models.threadChatBridge.landings.ask(for: target, in: subject) }
+        switch subject {
+        case let .question(id): startOpeningDailyChat(questionID: id)
+        case let .memory(id): deepLink.wrappedValue = .memory(memoryID: id, showsComments: true)
+        case let .story(id): deepLink.wrappedValue = .story(storyID: id, showsReplies: true)
+        case let .game(game): openGameChat(kind: game.kind)
+        case .couple: showCoupleChat()
         }
     }
 

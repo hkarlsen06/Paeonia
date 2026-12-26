@@ -1,9 +1,11 @@
 import Foundation
 
-/// What the phone already holds, as Search reads it. Search never sends what the person typed
-/// anywhere, so it finds only what is in here. `SearchLocalContentLoader` fills it from the
-/// phone's own copies, which leaving the relationship and signing out clear.
+/// Everything a search looks through. Search never sends what the person typed anywhere, so it finds
+/// only what is in here. `SearchLocalContentLoader` fills it from the phone's own copies, which
+/// leaving the relationship and signing out clear, and `SearchOlderHistory` adds what only the
+/// server still had.
 nonisolated struct SearchLocalContent: Sendable {
+    var people = SearchNames()
     var memories: [MemoryRecord] = []
     var stories: [Story] = []
     /// The couple's chats, each with the messages this phone keeps of it.
@@ -13,11 +15,26 @@ nonisolated struct SearchLocalContent: Sendable {
     /// A topic's name in the person's language, by topic key.
     var topicTitles: [String: String] = [:]
     var storyChain: [SearchStoryChainStory] = []
+    /// Letters both ways. One that is not opened yet has no words here.
+    var letters: [Letter] = []
+    var countdowns: [CustomCountdown] = []
     /// The language of the questions' wording.
     var locale: Locale = .current
     /// Some of the couple's chats, answers or Story Chain stories may be missing from this phone,
     /// so a search can miss them. False only when the phone can tell it holds all of them.
     var historyIsPartial = false
+}
+
+/// Who the two are, so "what Ingrid wrote" and "I sent" know whose words to look among.
+nonisolated struct SearchNames: Equatable, Sendable {
+    var ownerUserID: UUID?
+    var own: [String] = []
+    var partner: [String] = []
+
+    func author(_ userID: UUID?) -> SearchHints.Author? {
+        guard let userID, let ownerUserID else { return nil }
+        return userID == ownerUserID ? .me : .partner
+    }
 }
 
 /// One chat and the messages this phone keeps of it, oldest first.

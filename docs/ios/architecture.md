@@ -6,13 +6,14 @@ Write UI in SwiftUI. Wrap a UIKit view only for what SwiftUI lacks, as the Penci
 
 ## Modules
 
-Seven static libraries hold code that needs nothing from the app. The files stay in their feature folders, and `ios/Modules.xcconfig` lists which module compiles which file. A module uses only the ones named beside it, never the app.
+Eight static libraries hold code that needs nothing from the app. The files stay in their feature folders, and `ios/Modules.xcconfig` lists which module compiles which file. A module uses only the ones named beside it, never the app.
 
 | Module | Holds | Uses |
 |---|---|---|
 | `PaeoniaGameRules` | Game rules and the games' plain values | nothing |
 | `PaeoniaDates` | Calendar days, server timestamps, milestones | nothing |
 | `PaeoniaCrypto` | End-to-end encryption | `PaeoniaDates`, `PaeoniaGameRules` |
+| `PaeoniaSearch` | What Search makes of the words, dates and names somebody types, and how well a text fits them | nothing |
 | `PaeoniaBackend` | The Convex client and encrypted media transfer | `PaeoniaCrypto` |
 | `PaeoniaDesign` | Colors, spacing, type, motion and plain building blocks | nothing |
 | `PaeoniaScreens` | Building blocks that show app strings: buttons, load failures, notices, the partner's place in a toolbar | `PaeoniaDesign`, `PaeoniaBackend` |
@@ -27,7 +28,7 @@ Seven static libraries hold code that needs nothing from the app. The files stay
 - A module with screens gets the app's string symbols, such as `.commonCancel`, from three things in its target: `$(PAEONIA_STRINGS_FILE)` in `INCLUDED_SOURCE_FILE_NAMES`, `STRING_CATALOG_GENERATE_SYMBOLS`, and an empty resources phase, without which Xcode skips the catalog. Strings are still written once, in the app's catalog, and ship in the app.
 - A module reaches an app-owned object through a protocol in the environment. `noticeHost` shows a banner, and `partnerOverlayHost` places the partner's avatar.
 - To add a module, copy an existing module target, give it its own file list in `ios/Modules.xcconfig`, add it to `PAEONIA_MODULE_FILES` and `PAEONIA_APP_MODULE_LINK` there, link it in the app, and export it in `App+Imports.swift`. It pays off when its files need nothing from the app and few declarations become `package`.
-- The first four modules default to `nonisolated`, since their code runs off the main actor. The others default to `MainActor`, as the app does.
+- The first five modules default to `nonisolated`, since their code runs off the main actor. The others default to `MainActor`, as the app does.
 
 ## One enum per lifecycle
 

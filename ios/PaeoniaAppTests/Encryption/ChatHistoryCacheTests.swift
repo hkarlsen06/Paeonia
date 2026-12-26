@@ -68,8 +68,8 @@ struct ChatHistoryCacheTests {
                 mediaAssetID: UUID(), caption: "Weekend", createdAt: .now
             )
             return await loader.load(
-                ownerUserID: owner, coupleID: fixture.pair.couple, memories: [], stories: [story],
-                locale: Locale(identifier: "en")
+                ownerUserID: owner, coupleID: fixture.pair.couple, names: SearchNames(), memories: [],
+                stories: [story], locale: Locale(identifier: "en")
             )
         }
     }
@@ -84,7 +84,7 @@ struct ChatHistoryCacheTests {
         let other = UUID()
         await cache.saveMessages([visible], ownerUserID: other, subjectID: subject)
         let query = SearchQuery("ambermarigold")
-        #expect(LocalContentSearch.search(query, in: await store.load()).first?.key == visible.id)
+        #expect(SearchLibrary(await store.load()).search(query).all.first?.key == visible.id)
         let stale = await cache.beginFetch()
         let generation = await cache.purgeGeneration()
         let preview = try store.preview()
@@ -102,7 +102,7 @@ struct ChatHistoryCacheTests {
         #expect(summaries.first?.lastMessageBody == nil && summaries.first?.lastMessagePreview == hidden.displayBody)
         #expect(await fresh.messages(ownerUserID: other, subjectID: subject) == [visible])
         let after = await store.load(cache: fresh)
-        #expect(after.historyIsPartial && LocalContentSearch.search(query, in: after).isEmpty)
+        #expect(after.historyIsPartial && SearchLibrary(after).search(query).isEmpty)
     }
 
     @Test func liveHistoryReplacesOldSearchHitsAndRejectsAnEarlierContentRead() async throws {
@@ -111,23 +111,24 @@ struct ChatHistoryCacheTests {
         _ = try await store.seed()
         let cached = await store.load()
         let model = SearchViewModel()
-        let observer = Task {
-            await model.observeContentChanges(ownerUserID: store.owner) { await store.load() }
-        }
+        var holdsNextRead = false
+        var release: CheckedContinuation<Void, Never>?
+        let source = SearchViewModel.Source(load: { _ in
+            guard holdsNextRead else { return await store.load() }
+            holdsNextRead = false
+            await withCheckedContinuation { release = $0 }
+            return cached
+        })
+        let observer = Task { await model.observeContentChanges(ownerUserID: store.owner) }
         defer {
             observer.cancel()
             model.end()
         }
-        await model.begin(query: "ambermarigold") { cached }
+        await model.begin(query: "ambermarigold", source: source)
         try #require(await waitUntil { model.results.results(of: .message).count == 1 })
 
-        var release: CheckedContinuation<Void, Never>?
-        let stale = Task {
-            await model.refreshContent {
-                await withCheckedContinuation { release = $0 }
-                return cached
-            }
-        }
+        holdsNextRead = true
+        let stale = Task { await model.refreshContent() }
         defer { release?.resume() }
         try #require(await waitUntil { release != nil })
         try await sendMixedPage(to: store)

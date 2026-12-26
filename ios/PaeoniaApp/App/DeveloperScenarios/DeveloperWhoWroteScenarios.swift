@@ -200,9 +200,9 @@ private struct DeveloperWhoWroteSearch: View {
     var body: some View {
         SearchScreen(
             viewModel: model, people: DeveloperWhoWroteFixture.people, stories: stories,
-            loadContent: { Self.content }, onSelect: { _ in }, onClose: {}
+            onSelect: { _ in }, onClose: {}
         )
-        .task { await model.begin(query: "vannet") { Self.content } }
+        .task { await model.begin(query: "vannet", source: .init(load: { _ in Self.content })) }
     }
 
     private static let content = SearchLocalContent(memories: DeveloperMemoryGalleryFixture.records(), chats: [

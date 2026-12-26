@@ -1,27 +1,22 @@
 import SwiftUI
 
-/// Search over what the couple shared that this phone holds. It opens as a sheet from Home and
-/// lists matches by kind. A tap closes the sheet and opens the match, except a story, which opens
+/// Search over what the couple shared. It opens as a sheet from any tab and lists the best matches
+/// first, then the rest by kind. A tap closes the sheet and opens the match, except a story, which opens
 /// over the sheet.
 struct SearchScreen: View {
     @Bindable var viewModel: SearchViewModel
     let people: StoryPeople
     let stories: StoriesViewModel
-    /// Reads what the phone searches.
-    let loadContent: @MainActor () async -> SearchLocalContent
     let onSelect: (SearchDestination) -> Void
     let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isSearchFocused: Bool
-    @State private var expandedKinds = Set<SearchResultKind>()
+    @State private var expanded = Set<SearchResults.Heading>()
     @State private var storyViewer: StoryViewerContent?
     /// The starred items, shown before anything is typed.
     @State private var starred = SavedFavoritesViewModel.live()
     @State private var drawingPreview: FavoriteSummary?
-
-    /// How many matches of a kind show before "Show all".
-    private static let collapsedCount = 5
 
     var body: some View {
         NavigationStack {
@@ -29,11 +24,10 @@ struct SearchScreen: View {
                 if viewModel.phase == .idle {
                     starredSection
                 }
-                ForEach(viewModel.results.kinds) { kind in
-                    section(of: kind)
-                }
+                ForEach(viewModel.results.sections) { section(of: $0) }
                 searchingProgress
-                if viewModel.phase == .finished, !viewModel.results.isEmpty, viewModel.historyIsPartial {
+                if viewModel.phase == .finished, !viewModel.results.isEmpty, !viewModel.isReadingOlder,
+                   viewModel.historyIsPartial {
                     partialHistoryNote
                 }
             }
@@ -62,44 +56,54 @@ struct SearchScreen: View {
         .sheet(item: $drawingPreview) { favorite in
             FavoriteDrawingPreview(favorite: favorite, people: people)
         }
-        .task { isSearchFocused = true }
+        // Somebody back from a wrong match sees the matches, not the keyboard over them.
+        .task { isSearchFocused = viewModel.query.isEmpty }
         .task(id: starred.refreshKey) { await starred.load() }
         .task(id: people.currentUserID) {
-            await viewModel.observeContentChanges(ownerUserID: people.currentUserID, loadContent: loadContent)
+            await viewModel.observeContentChanges(ownerUserID: people.currentUserID)
         }
         .onChange(of: stories.stories) {
-            Task { await viewModel.refreshContent(loadContent: loadContent) }
+            Task { await viewModel.refreshContent() }
         }
     }
 
     @ViewBuilder
     private var searchingProgress: some View {
-        if viewModel.phase == .searching, !viewModel.results.isEmpty {
-            ProgressView()
-                .accessibilityLabel(Text(.commonLoading))
-                .tint(.paeoniaAccentPrimary)
+        if viewModel.isReadingOlder, !viewModel.results.isEmpty {
+            readingOlder
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
         }
     }
 
+    private var readingOlder: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            ProgressView()
+                .tint(.paeoniaAccentPrimary)
+            Text(.searchReadingOlder)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: - Results
 
-    private func section(of kind: SearchResultKind) -> some View {
-        let all = viewModel.results.results(of: kind)
-        let isExpanded = expandedKinds.contains(kind)
-        let shown = isExpanded ? all : Array(all.prefix(Self.collapsedCount))
+    private func section(of section: SearchResults.Section) -> some View {
+        let all = section.results
+        let isExpanded = expanded.contains(section.heading)
+        let shown = isExpanded ? all : Array(all.prefix(section.collapsedCount))
         return Section {
             ForEach(shown) { result in
                 Button { select(result) } label: {
-                    SearchResultRow(result: result, words: viewModel.words, people: people)
+                    SearchResultRow(result: result, people: people)
                 }
                 .listRowBackground(Color.paeoniaSurfacePrimary)
             }
-            if all.count > Self.collapsedCount {
+            if all.count > section.collapsedCount {
                 Button {
                     withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
-                        if isExpanded { expandedKinds.remove(kind) } else { expandedKinds.insert(kind) }
+                        if isExpanded { expanded.remove(section.heading) } else { expanded.insert(section.heading) }
                     }
                 } label: {
                     Text(toggleTitle(isExpanded: isExpanded, count: all.count))
@@ -109,7 +113,7 @@ struct SearchScreen: View {
                 .listRowBackground(Color.paeoniaSurfacePrimary)
             }
         } header: {
-            Text(kind.title)
+            Text(section.heading.title)
         }
     }
 
@@ -125,6 +129,7 @@ struct SearchScreen: View {
         case let .widgetDrawing(id):
             drawingPreview = starred.summary(for: .widgetDrawing(id))
         default:
+            viewModel.keepForReturn()
             onSelect(result.destination)
         }
     }
@@ -148,7 +153,7 @@ struct SearchScreen: View {
             Section {
                 ForEach(results) { result in
                     Button { select(result) } label: {
-                        SearchResultRow(result: result, words: [], people: people)
+                        SearchResultRow(result: result, people: people)
                     }
                     .listRowBackground(Color.paeoniaSurfacePrimary)
                     .task {
@@ -216,6 +221,8 @@ struct SearchScreen: View {
             }
         case .searching:
             loading
+        case .finished where viewModel.isReadingOlder:
+            PaeoniaLoadingState { readingOlder.frame(maxWidth: .infinity) }
         case .finished:
             PaeoniaEmptyStateView(
                 title: .searchEmptyTitle,
@@ -234,8 +241,8 @@ struct SearchScreen: View {
         }
     }
 
-    /// Says that the phone may not hold every older chat, answer and Story Chain story, so the
-    /// list may be missing some.
+    /// Says that some older chats, answers and Story Chain stories could not be read, so the list
+    /// may be missing some.
     private var partialHistoryNote: some View {
         Text(.searchPartialHistory)
             .font(.footnote)
@@ -244,6 +251,16 @@ struct SearchScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .listRowBackground(Color.clear)
             .accessibilityIdentifier("search.partialHistory")
+    }
+}
+
+private extension SearchResults.Heading {
+    var title: LocalizedStringResource {
+        switch self {
+        case .best: .searchSectionBest
+        case .close: .searchSectionClose
+        case let .kind(kind): kind.title
+        }
     }
 }
 
@@ -256,6 +273,8 @@ private extension SearchResultKind {
         case .message: .searchSectionMessages
         case .story: .searchSectionStories
         case .storyChain: .searchSectionStoryChain
+        case .letter: .searchSectionLetters
+        case .date: .searchSectionDates
         case .drawing: .favoritesRowDrawing
         case .round: .gamesDrawAndGuessName
         case .creature: .exquisiteCorpseName

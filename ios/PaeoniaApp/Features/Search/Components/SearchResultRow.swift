@@ -11,7 +11,6 @@ extension StoryPeople {
 /// One match. The matched words are marked in the lines.
 struct SearchResultRow: View {
     let result: SearchResult
-    let words: [String]
     let people: StoryPeople
 
     private static let tileSize: CGFloat = 44
@@ -20,27 +19,15 @@ struct SearchResultRow: View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             tile
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Group {
-                    if words.isEmpty {
-                        Text(verbatim: titleText)
-                    } else {
-                        Text(SearchText.highlighted(titleText, words: words))
-                    }
-                }
-                .font(PaeoniaTypography.bodyEmphasis)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(3)
+                Text(SearchText.highlighted(titleText, words: result.words))
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(3)
                 if let detail = result.detail, !detail.isEmpty {
-                    Group {
-                        if words.isEmpty {
-                            Text(verbatim: detail)
-                        } else {
-                            Text(SearchText.highlighted(detail, words: words))
-                        }
-                    }
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(2)
+                    Text(SearchText.highlighted(detail, words: result.words))
+                        .font(PaeoniaTypography.body)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .lineLimit(2)
                 }
                 AuthorCaption(people: people, userID: result.authorUserID, details: [dateText, result.label])
                     .font(PaeoniaTypography.caption)
@@ -58,13 +45,12 @@ struct SearchResultRow: View {
         return result.kind == .memory ? String(localized: .searchMemoryUntitled) : ""
     }
 
-    /// A photo for memories and stories, and the kind's symbol for text.
+    /// A photo for memories, stories and messages with one, and the kind's symbol for text.
     @ViewBuilder
     private var tile: some View {
-        switch result.kind {
-        case .memory, .story:
+        if result.media != nil || result.kind == .memory || result.kind == .story {
             MemoryMapThumbnail(media: result.media, context: result.mediaContext, size: Self.tileSize)
-        case .question, .answer, .message, .storyChain, .drawing, .round, .creature:
+        } else {
             RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
                 .fill(.paeoniaSurfaceSecondary)
                 .frame(width: Self.tileSize, height: Self.tileSize)

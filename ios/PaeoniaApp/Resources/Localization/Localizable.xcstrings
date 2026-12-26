@@ -57359,38 +57359,56 @@
         }
       }
     },
-    "search.empty.message" : {
-      "comment" : "Recovery advice below No matches when a search returns no results.",
+    "search.clear" : {
+      "comment" : "VoiceOver label of the button in the Search field that removes what was typed",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Try a shorter word, or check the spelling."
+            "value" : "Clear search"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prøv et kortere ord, eller sjekk stavemåten."
+            "value" : "Tøm søket"
+          }
+        }
+      }
+    },
+    "search.empty.message" : {
+      "comment" : "Advice below No matches when a search returns no results. Last summer is an example of what a person can type",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try another word, or when it was, such as “last summer”."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prøv et annet ord, eller når det var, for eksempel «i fjor sommer»."
           }
         }
       }
     },
     "search.empty.partialMessage" : {
-      "comment" : "Recovery advice below No matches when a search finds nothing and the phone may not hold every older chat and answer",
+      "comment" : "Advice below No matches when a search finds nothing and some older chats and answers could not be read. Last summer is an example of what a person can type",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Try a shorter word. Search looks through what's saved on this phone, so some older chats and answers may be missing."
+            "value" : "Try another word, or when it was, such as “last summer”. Some older chats and answers may be missing."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prøv et kortere ord. Søket ser gjennom det som er lagret på telefonen, så noen eldre chatter og svar kan mangle."
+            "value" : "Prøv et annet ord, eller når det var, for eksempel «i fjor sommer». Noen eldre chatter og svar kan mangle."
           }
         }
       }
@@ -57432,37 +57450,55 @@
       }
     },
     "search.partialHistory" : {
-      "comment" : "Note under the search results. Search only looks through what is saved on the phone, which may not include every older chat, answer or Story Chain story. Story Chain is the name of a game",
+      "comment" : "Note under the search results when some of the couple's older history could not be read",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search looks through what's saved on this phone, so some older chats, answers and Story Chain stories may be missing."
+            "value" : "Some older chats, answers and Story Chain stories may be missing."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Søket ser gjennom det som er lagret på telefonen, så noen eldre chatter, svar og Skrivestafett-historier kan mangle."
+            "value" : "Noen eldre chatter, svar og Skrivestafett-historier kan mangle."
           }
         }
       }
     },
     "search.prompt" : {
-      "comment" : "Placeholder in the Search screen's search field",
+      "comment" : "Placeholder in the Search screen's search field. Search also understands when something was, such as last summer. Keep it short, the field has one line",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Memories, answers and chats"
+            "value" : "A word, a place or a date"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Minner, svar og chatter"
+            "value" : "Et ord, et sted eller en dato"
+          }
+        }
+      }
+    },
+    "search.readingOlder" : {
+      "comment" : "Shown with a spinner under the results in Search while older messages, answers and letters are on their way to the phone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking through older messages…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ser gjennom eldre meldinger …"
           }
         }
       }
@@ -57481,6 +57517,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Svar"
+          }
+        }
+      }
+    },
+    "search.section.best" : {
+      "comment" : "Header of the best few matches at the top of Search, whatever kind they are",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best matches"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beste treff"
+          }
+        }
+      }
+    },
+    "search.section.close" : {
+      "comment" : "Header in Search when nothing has every word that was typed. The list below holds what comes nearest",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close matches"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nærmeste treff"
+          }
+        }
+      }
+    },
+    "search.section.dates" : {
+      "comment" : "Header of the matches among the couple's countdowns in Search",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Countdowns"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nedtellinger"
+          }
+        }
+      }
+    },
+    "search.section.letters" : {
+      "comment" : "Header of the matches in letters (Mail) in Search",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letters"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brev"
           }
         }
       }

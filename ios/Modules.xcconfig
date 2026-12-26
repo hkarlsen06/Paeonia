@@ -93,6 +93,10 @@ PAEONIA_BACKEND_FILES = \
     PaeoniaShared/Encryption/ProfileProtection+Client.swift \
     PaeoniaApp/Services/Sync/NetworkPathSnapshot.swift
 
+// Search's engine: spelling, word forms, meanings, dates in words and ranking, with no content of its own.
+PAEONIA_SEARCH_FILES = \
+    PaeoniaApp/Features/Search/Engine/*.swift
+
 // Colors, spacing, type, motion, haptics and the plain building blocks of a screen.
 PAEONIA_DESIGN_FILES = \
     PaeoniaShared/PaeoniaPalette.swift \
@@ -172,18 +176,18 @@ PAEONIA_ADMIN_FILES = \
 PAEONIA_STRINGS_FILE = PaeoniaApp/Resources/Localization/Localizable.xcstrings
 
 // Every module file. The app and the widget leave these out and link the modules instead.
-PAEONIA_MODULE_FILES = $(PAEONIA_GAME_RULES_FILES) $(PAEONIA_DATES_FILES) $(PAEONIA_CRYPTO_FILES) $(PAEONIA_BACKEND_FILES) $(PAEONIA_DESIGN_FILES) $(PAEONIA_SCREENS_FILES) $(PAEONIA_ADMIN_FILES)
+PAEONIA_MODULE_FILES = $(PAEONIA_GAME_RULES_FILES) $(PAEONIA_DATES_FILES) $(PAEONIA_CRYPTO_FILES) $(PAEONIA_BACKEND_FILES) $(PAEONIA_DESIGN_FILES) $(PAEONIA_SCREENS_FILES) $(PAEONIA_ADMIN_FILES) $(PAEONIA_SEARCH_FILES)
 
 // Links every file of a module, used or not, as if the target compiled them itself. Otherwise the
 // linker drops a file nothing names, and with it a conformance that is only looked up at runtime.
 // The widget loads the three modules built from PaeoniaShared this way.
 PAEONIA_WIDGET_MODULE_LINK = -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDates.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaCrypto.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaBackend.a
-PAEONIA_APP_MODULE_LINK = $(PAEONIA_WIDGET_MODULE_LINK) -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaGameRules.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDesign.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaScreens.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaAdmin.a
+PAEONIA_APP_MODULE_LINK = $(PAEONIA_WIDGET_MODULE_LINK) -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaGameRules.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaDesign.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaScreens.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaAdmin.a -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/libPaeoniaSearch.a
 
 // The folders whose Swift files belong to modules. scripts/check-repo-rules.mjs fails on a file
 // in one of them that no module takes, unless it is listed below because it uses app strings,
 // images or types from the app.
-PAEONIA_MODULE_FOLDERS = PaeoniaShared/Encryption PaeoniaShared/ModuleImports PaeoniaApp/Shared/DesignSystem PaeoniaApp/Shared/DesignSystem/Components
+PAEONIA_MODULE_FOLDERS = PaeoniaShared/Encryption PaeoniaShared/ModuleImports PaeoniaApp/Shared/DesignSystem PaeoniaApp/Shared/DesignSystem/Components PaeoniaApp/Features/Search/Engine
 PAEONIA_APP_ONLY_FILES = \
     PaeoniaShared/ModuleImports/App+Imports.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaHapticCue.swift \

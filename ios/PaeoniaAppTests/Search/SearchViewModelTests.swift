@@ -12,10 +12,10 @@ struct SearchViewModelTests {
             caption: "Birthday dinner", createdAt: .now
         )
         let opening = Task {
-            await model.begin(query: "birthday") {
+            await model.begin(query: "birthday", source: .init(load: { _ in
                 await gate.wait()
                 return SearchLocalContent(stories: [story], historyIsPartial: true)
-            }
+            }))
         }
         #expect(await waitUntil { await gate.isWaiting })
         #expect(model.phase == .searching)
@@ -36,12 +36,12 @@ struct SearchViewModelTests {
         let model = SearchViewModel()
         let gate = ContentGate()
         let opening = Task {
-            await model.begin(query: "birthday") {
+            await model.begin(query: "birthday", source: .init(load: { _ in
                 await gate.wait()
                 return SearchLocalContent(stories: [
                     Story(id: UUID(), authorUserID: UUID(), mediaAssetID: UUID(), caption: "Birthday", createdAt: .now),
                 ])
-            }
+            }))
         }
         #expect(await waitUntil { await gate.isWaiting })
         model.end()
@@ -51,6 +51,42 @@ struct SearchViewModelTests {
         model.query = "birthday"
         try? await Task.sleep(for: .milliseconds(20))
         #expect(model.results.isEmpty)
+    }
+
+    @Test func typingBringsInOlderHistoryAndAWrongMatchComesBackToTheSameSearch() async {
+        let model = SearchViewModel()
+        let (pages, reader) = AsyncStream<OlderHistory>.makeStream()
+        var reads = 0
+        let source = SearchViewModel.Source(
+            load: { older in
+                let caption = older.isComplete ? "Birthday dinner" : "Lake"
+                return SearchLocalContent(stories: [
+                    Story(id: UUID(), authorUserID: UUID(), mediaAssetID: UUID(), caption: caption, createdAt: .now),
+                ])
+            },
+            readOlder: {
+                reads += 1
+                return pages
+            }
+        )
+        await model.begin(source: source)
+        #expect(!model.isReadingOlder)
+
+        model.query = "birthday"
+        #expect(model.isReadingOlder)
+        #expect(await waitUntil { model.phase == .finished && reads == 1 })
+        #expect(model.results.isEmpty)
+        reader.yield(OlderHistory(coupleID: UUID(), isComplete: true))
+        reader.finish()
+        #expect(await waitUntil { !model.isReadingOlder && model.results.all.count == 1 })
+
+        model.keepForReturn()
+        model.end()
+        await model.begin(source: SearchViewModel.Source(load: source.load))
+        #expect(model.query == "birthday")
+        model.end()
+        await model.begin(source: SearchViewModel.Source(load: source.load))
+        #expect(model.query.isEmpty)
     }
 }
 

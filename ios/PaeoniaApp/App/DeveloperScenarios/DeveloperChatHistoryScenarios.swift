@@ -5,7 +5,7 @@
   /// the load. For checking the chat list: flinging up through older pages, keeping the reading
   /// position, the keyboard, and the long-press menu on rows of every length.
   nonisolated extension DeveloperScenario {
-    static let chatHistory: [DeveloperScenario] = [chatLongHistory] + whoWrote
+    static let chatHistory: [DeveloperScenario] = [chatLongHistory] + whoWrote + search
 
     static let chatLongHistory = DeveloperScenario(
       "chat-long-history", "Chat · a long history",
@@ -67,6 +67,26 @@
       let start = max(0, end - pageSize)
       return ThreadChatMessagePage(messages: Array(messages[start..<end]), hasMore: start > 0)
     }
+
+    /// The chat with its newest page on the phone and the rest on the slow server.
+    static func makeViewModel() async -> ThreadChatViewModel {
+      let cache = InMemoryThreadChatCache()
+      let owner = DeveloperScenarioFixture.currentUserID
+      await cache.saveSummaries([summary], ownerUserID: owner)
+      await cache.saveMessages(
+        page(before: nil).messages, ownerUserID: owner, subjectID: ThreadChatSubject.couple.id
+      )
+      let service = ThreadChatService(
+        gateway: DeveloperChatHistoryGateway(), cache: cache,
+        pendingOperationStore: InMemoryPendingSyncOperationRepository()
+      )
+      let model = ThreadChatViewModel(
+        subject: .couple, coupleID: DeveloperScenarioFixture.coupleID,
+        participants: DeveloperCallFixture.participants, service: service
+      )
+      await model.prepare()
+      return model
+    }
   }
 
   struct DeveloperChatHistoryScreen: View {
@@ -78,25 +98,7 @@
           ThreadChatView(viewModel: viewModel, participants: DeveloperCallFixture.participants)
         }
       }
-      .task {
-        let cache = InMemoryThreadChatCache()
-        let owner = DeveloperScenarioFixture.currentUserID
-        await cache.saveSummaries([DeveloperChatHistoryFixture.summary], ownerUserID: owner)
-        await cache.saveMessages(
-          DeveloperChatHistoryFixture.page(before: nil).messages, ownerUserID: owner,
-          subjectID: ThreadChatSubject.couple.id
-        )
-        let service = ThreadChatService(
-          gateway: DeveloperChatHistoryGateway(), cache: cache,
-          pendingOperationStore: InMemoryPendingSyncOperationRepository()
-        )
-        let model = ThreadChatViewModel(
-          subject: .couple, coupleID: DeveloperScenarioFixture.coupleID,
-          participants: DeveloperCallFixture.participants, service: service
-        )
-        await model.prepare()
-        viewModel = model
-      }
+      .task { viewModel = await DeveloperChatHistoryFixture.makeViewModel() }
     }
   }
 

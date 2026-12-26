@@ -62,9 +62,11 @@ enum EncryptedSearchSession {
     ) async throws {
         let model = SearchViewModel()
         defer { model.end() }
-        await model.begin {
-            await loader.load(ownerUserID: owner, coupleID: couple, memories: [], stories: [story])
-        }
+        await model.begin(source: .init(load: { _ in
+            await loader.load(
+                ownerUserID: owner, coupleID: couple, names: SearchNames(), memories: [], stories: [story]
+            )
+        }))
         model.query = story.caption ?? ""
         try await waitForResults(model)
         guard model.results.all.map(\.destination) == [.story(story.id)] else {

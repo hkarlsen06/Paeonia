@@ -26,15 +26,15 @@ struct SearchLocalContentTests {
                 answer(shared, isOwn: false, body: "Zephyrmark partner words"),
             ]
         )
-        await saveChat(body: "Zephyrmark in the chat")
+        let message = await saveChat(body: "Zephyrmark in the chat")
 
         let content = await load()
-        let results = LocalContentSearch.search(SearchQuery("zephyrmark"), in: content)
+        let results = search("zephyrmark", in: content)
 
         #expect(Set(results.filter { $0.kind == .answer }.compactMap(\.title))
             == ["Zephyrmark own words", "Zephyrmark partner words"])
-        #expect(results.first { $0.kind == .message }?.destination == .question(questionID))
-        #expect(LocalContentSearch.search(SearchQuery("quillon"), in: content).map(\.kind) == [.question])
+        #expect(results.first { $0.kind == .message }?.destination == .message(.question(questionID), message.id))
+        #expect(search("quillon", in: content).map(\.kind) == [.question])
     }
 
     @Test func aPartnersHiddenAnswerAndAnUnsharedQuestionNeverMatch() async {
@@ -44,9 +44,9 @@ struct SearchLocalContentTests {
         await saveRounds([unshared.row], answers: [answer(unshared, isOwn: false, body: "Zephyrmark", canView: false)])
         await saveChat(body: "Zephyrmark before both answered")
 
-        let results = LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load())
+        let results = search("zephyrmark", in: await load())
         #expect(results.isEmpty)
-        #expect(LocalContentSearch.search(SearchQuery("quillon"), in: await load()).isEmpty)
+        #expect(search("quillon", in: await load()).isEmpty)
     }
 
     @Test func aTakenBackMessageAndAChatOfADeletedStoryNoLongerMatch() async {
@@ -64,11 +64,11 @@ struct SearchLocalContentTests {
         await chatCache.saveMessages([reply], ownerUserID: owner, subjectID: storyID)
 
         // The story is gone from the phone, so its replies are too.
-        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
+        #expect(search("zephyrmark", in: await load()).isEmpty)
 
         let story = Story(id: storyID, authorUserID: partner, mediaAssetID: UUID(), caption: "Lake", createdAt: .now)
-        let found = LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load(stories: [story]))
-        #expect(found.map(\.destination) == [.storyReplies(storyID)])
+        let found = search("zephyrmark", in: await load(stories: [story]))
+        #expect(found.map(\.destination) == [.message(.story(storyID), reply.id)])
     }
 
     @Test func anotherCouplesCopiesAreNotSearched() async {
@@ -81,7 +81,7 @@ struct SearchLocalContentTests {
         )
         await chatCache.saveMessages([earlier], ownerUserID: owner, subjectID: questionID)
 
-        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
+        #expect(search("zephyrmark", in: await load()).isEmpty)
     }
 
     @Test func aChatWhoseOlderMessagesAreNotOnThePhoneMakesTheHistoryPartial() async {
@@ -99,7 +99,7 @@ struct SearchLocalContentTests {
         let content = await load()
         #expect(content.historyIsPartial)
         // The newest message is still found from the summary.
-        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: content).map(\.kind) == [.message])
+        #expect(search("zephyrmark", in: content).map(\.kind) == [.message])
     }
 
     @Test func finishedStoryChainLinesAreFound() async {
@@ -112,14 +112,39 @@ struct SearchLocalContentTests {
         )
         await storyChainCache.saveState(storyChainState(currentStory: story), ownerUserID: owner)
 
-        let results = LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load())
+        let results = search("zephyrmark", in: await load())
         #expect(results.map(\.destination) == [.storyChain(story.id)])
         #expect(results.first?.title == "Night")
     }
 
+    @Test func olderHistoryIsFoundOnlyWithinTheSameCouple() async {
+        let shared = round(own: UUID(), partner: UUID())
+        await saveRounds([shared.row], answers: [])
+        let newest = await saveChat(body: "Good night")
+        let earlier = chatMessage(subjectID: questionID, threadID: threadID, body: "Zephyrmark long ago")
+
+        let older = OlderHistory(coupleID: couple, messages: [questionID: [earlier]])
+        #expect(search("zephyrmark", in: await load(older: older)).map(\.key) == [earlier.id])
+        #expect(search("night", in: await load(older: older)).map(\.key) == [newest.id])
+        let formerCouples = OlderHistory(coupleID: UUID(), messages: [questionID: [earlier]])
+        #expect(search("zephyrmark", in: await load(older: formerCouples)).isEmpty)
+    }
+
+    @Test func theWordTableInTheAppFindsAMeaningInTheOtherLanguage() {
+        let story = Story(
+            id: UUID(), authorUserID: partner, mediaAssetID: UUID(), caption: "Visning av en leilighet", createdAt: .now
+        )
+        let results = SearchLibrary(SearchLocalContent(stories: [story])).search(SearchQuery("apartment"))
+        #expect(results.all.map(\.destination) == [.story(story.id)])
+    }
+
     // MARK: - Fixtures
 
-    private func load(stories: [Story] = []) async -> SearchLocalContent {
+    private func search(_ text: String, in content: SearchLocalContent) -> [SearchResult] {
+        SearchLibrary(content).search(SearchQuery(text)).all
+    }
+
+    private func load(stories: [Story] = [], older: OlderHistory = .none) async -> SearchLocalContent {
         let service = ThreadChatService(
             gateway: ChatTestGateway(threadID: threadID, messageID: UUID()),
             cache: chatCache,
@@ -132,7 +157,8 @@ struct SearchLocalContentTests {
             storyChainCache: storyChainCache
         )
         return await loader.load(
-            ownerUserID: owner, coupleID: couple, memories: [], stories: stories, locale: Locale(identifier: "en")
+            ownerUserID: owner, coupleID: couple, names: SearchNames(), memories: [], stories: stories,
+            older: older, locale: Locale(identifier: "en")
         )
     }
 

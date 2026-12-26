@@ -481,3 +481,16 @@ extension MailViewModel {
         return false
     }
 }
+
+extension MailViewModel {
+    /// Reads older pages until the mailbox has `letterID`, for a letter Search found further back.
+    func loadOlder(through letterID: UUID) async {
+        for tab in [MailboxTab.received, .sent] {
+            while letter(id: letterID) == nil, let before = list(tab).nextBefore {
+                await loadOlder(tab)
+                // A failed read leaves the list where it was.
+                guard list(tab).nextBefore != before else { break }
+            }
+        }
+    }
+}

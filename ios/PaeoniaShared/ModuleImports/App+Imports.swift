@@ -6,4 +6,5 @@
 #if !WIDGET_EXTENSION
 @_exported import PaeoniaAdmin
 @_exported import PaeoniaScreens
+@_exported import PaeoniaSearch
 #endif

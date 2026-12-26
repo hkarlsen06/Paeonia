@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# How often Search finds the right thing, and how soon in the list, on two invented couples' histories.
+#
+#   scripts/search-benchmark             the dev searches: tune against these
+#   scripts/search-benchmark --misses    also names each dev search whose answer is not in the first three
+#   scripts/search-benchmark --heldout   the held-out searches: only for a number to report, never to tune
+#   scripts/search-benchmark --speed     how long the index and a search take on this Mac
+#
+# It compiles the app's own engine (Features/Search/Engine) and reads the app's own word table. The
+# histories and searches are in scripts/fixtures/search, written by agents that never saw
+# the engine. Most searches are vague on purpose, so the numbers compare versions of the engine and
+# say nothing about how often an everyday search works.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+xcrun swiftc -O -swift-version 6 -package-name paeonia -parse-as-library \
+  ios/PaeoniaApp/Features/Search/Engine/*.swift scripts/lib/search-benchmark.swift -o "$out/benchmark"
+"$out/benchmark" scripts/fixtures/search ios/PaeoniaApp/Resources/Search/SearchWords.bin "${1:-}"

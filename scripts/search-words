@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Builds ios/PaeoniaApp/Resources/Search/SearchWords.bin, the table of what words mean that Search reads.
+
+  python3 -m venv <dir>/venv && <dir>/venv/bin/pip install numpy sentence-transformers
+  <dir>/venv/bin/python scripts/search-words <dir>
+
+It needs about 5 GB in <dir>, which it fills with the word lists and models it downloads, and takes
+about ten minutes on an Apple silicon Mac. Run it again when `SearchStem` changes, because the table
+is looked up by stem, and check the result with scripts/search-benchmark.
+
+The words are the forms in Norsk ordbank (Språkbanken, CC BY) and SCOWL's common English words. Their
+vectors are three sentence models' (Apache 2.0) joined and shortened. No model runs in the app, and
+nothing in the table comes from anyone's messages. IncludedCodeLicences.txt names the sources.
+"""
+
+import collections
+import glob
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tarfile
+import unicodedata
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent.parent
+ENGINE = ROOT / "ios/PaeoniaApp/Features/Search/Engine"
+OUTPUT = ROOT / "ios/PaeoniaApp/Resources/Search/SearchWords.bin"
+SOURCES = {
+    "ordbank": "https://www.nb.no/sbfil/leksikalske_databaser/ordbank/20220201_norsk_ordbank_nob_2005.tar.gz",
+    "scowl": "https://downloads.sourceforge.net/wordlist/scowl-2020.12.07.tar.gz",
+}
+# Each model, the revision it was built with, and its share of the joined vector.
+MODELS = [
+    ("NbAiLab/nb-sbert-base", "08d5129ef1505324e7b3440701709e3d5f80d8ca", 1.0),
+    ("sentence-transformers/paraphrase-multilingual-mpnet-base-v2", "4328cf26390c98c5e3c738b4460a05b95f4911f5", 1.0),
+    ("sentence-transformers/LaBSE", "836121a0533e5664b21c7aacc5d22951f2b8b25b", 0.7),
+]
+DIMENSIONS = 96
+ROWS = 110_000
+LEVELS = 7  # 4 bits per value
+# Words people write that no dictionary has yet.
+NEW_WORDS = """selfie snap insta tiktok netflix spotify lol wtf omg wifi airbnb vipps bae babe hybel flatmate roomie
+bestie crush pyjamas pjs takeaway kebab taco sushi ramen tinder facetime covid corona brunsj kollektivet forlovet
+engaged fiancé samboer russetid førstegangstjeneste grandma grandpa granny mum daddy mummy svigermor svigerfar""".split()
+
+
+def fetch(work):
+    for name, url in SOURCES.items():
+        folder = work / name
+        if folder.exists():
+            continue
+        archive = work / f"{name}.tar.gz"
+        urllib.request.urlretrieve(url, archive)
+        with tarfile.open(archive) as tar:
+            tar.extractall(folder, filter="data")
+
+
+def vocabulary(work):
+    """Every word form, and the ones that are not compounds."""
+    def lines(name):
+        path = next((work / "ordbank").rglob(name))
+        return (line.rstrip("\n").split("\t") for line in path.open(encoding="latin1"))
+    norwegian = {row[2] for row in lines("fullformsliste.txt")
+                 if len(row) > 8 and re.fullmatch(r"[a-zæøåéèêòóô]{2,16}", row[2])}
+    simple = {row[2] for row in lines("leddanalyse.txt") if "simplex" in row}
+    english = set()
+    for size in (10, 20, 35, 40, 50):
+        for kind in ("english", "american", "british"):
+            for path in glob.glob(str(work / f"scowl/**/{kind}-words.{size}"), recursive=True):
+                english |= {word for word in Path(path).read_text(encoding="latin1").split()
+                            if re.fullmatch(r"[a-z]{2,16}", word)}
+    return sorted(norwegian | english | set(NEW_WORDS)), simple | english | set(NEW_WORDS)
+
+
+def stems(words, work):
+    """The app's own stems, from the app's own code."""
+    main = work / "stem.swift"
+    main.write_text("import Foundation\n@main struct Main { static func main() {"
+                    " while let line = readLine() { print(SearchStem.stem(SearchWord(line)).text) } } }\n")
+    subprocess.run(["swiftc", "-O", "-parse-as-library", "-swift-version", "6", "-package-name", "paeonia",
+                    *map(str, sorted(ENGINE.glob("*.swift"))), str(main), "-o", str(work / "stem")], check=True)
+    run = subprocess.run([str(work / "stem")], input="\n".join(words), capture_output=True, text=True, check=True)
+    return run.stdout.split("\n")[:len(words)]
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    work = Path(sys.argv[1]).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("HF_HOME", str(work / "models"))
+    import numpy as np
+    from sentence_transformers import SentenceTransformer
+
+    def unit(rows):
+        return rows / np.maximum(np.linalg.norm(rows, axis=-1, keepdims=True), 1e-9)
+
+    fetch(work)
+    words, known = vocabulary(work)
+
+    # How common a word is, from the second model's word pieces, which come with their frequencies.
+    pieces = SentenceTransformer(MODELS[1][0], revision=MODELS[1][1], device="cpu").tokenizer
+    scores = dict(json.loads(pieces.backend_tokenizer.to_str())["model"]["vocab"])
+    encoded = pieces.backend_tokenizer.encode_batch(words, add_special_tokens=False)
+    common = np.array([sum(scores[piece] for piece in item.tokens if piece in scores) if item.tokens else -99
+                       for item in encoded])
+
+    stem_of = stems(words, work)
+    best = {}
+    for index, stem in enumerate(stem_of):
+        if stem not in best or common[index] > common[best[stem]]:
+            best[stem] = index
+    is_simple = np.array([word in known for word in words]) | (common > -21)
+    is_best = np.zeros(len(words), bool)
+    is_best[list(best.values())] = True
+    keep = np.flatnonzero((is_simple & (common > -28)) | np.array([word in NEW_WORDS for word in words]) | is_best)
+    words, common = [words[i] for i in keep], common[keep]
+    stem_of, is_simple = [stem_of[i] for i in keep], is_simple[keep]
+    print(len(words), "words", flush=True)
+
+    order = sorted(range(len(words)), key=lambda i: len(words[i]))
+    joined = []
+    for name, revision, share in MODELS:
+        model = SentenceTransformer(name, revision=revision).half()
+        vectors = np.empty((len(words), model.get_sentence_embedding_dimension()), np.float32)
+        vectors[order] = model.encode([words[i] for i in order], batch_size=1024, show_progress_bar=False)
+        vectors = unit(vectors)
+        joined.append(share * unit(vectors - vectors[is_simple].mean(0)))
+        print("encoded with", name, flush=True)
+    joined = unit(np.hstack(joined))
+    sample = joined[np.random.default_rng(0).choice(np.flatnonzero(is_simple), 30_000, replace=False)]
+    _, axes = np.linalg.eigh(sample.T @ sample)
+    vectors = unit(joined @ axes[:, ::-1][:, :DIMENSIONS])
+
+    groups = collections.defaultdict(list)
+    for index, stem in enumerate(stem_of):
+        groups[stem].append(index)
+    centre = {stem: unit((vectors[group] * np.exp((common[group] + 4) / 3)[:, None]).sum(0)) for stem, group in groups.items()}
+    simple_stems = {stem_of[i] for i in np.flatnonzero(is_simple)}
+
+    def rebuilt(word):
+        """What `SearchMeanings.meaning(of:)` makes of a compound from its two parts."""
+        for split in range(3, len(word) - 2):
+            last, first = part_stem.get(word[split:]), word[:split]
+            if last not in simple_stems:
+                continue
+            modifier = part_stem.get(first)
+            if modifier not in simple_stems and split > 3 and first.endswith("s"):
+                modifier = part_stem.get(first[:-1])
+            if modifier in simple_stems:
+                return unit(centre[last] + centre[modifier])
+        return None
+
+    compounds = [i for i in range(len(words)) if not is_simple[i] and len(words[i]) >= 7]
+    parts = sorted({part for i in compounds for split in range(3, len(words[i]) - 2)
+                    for part in (words[i][:split], words[i][split:])})
+    part_stem = dict(zip(parts, stems(parts, work)))
+    needless = {i for i in compounds if (made := rebuilt(words[i])) is not None and made @ vectors[i] > 0.6}
+
+    # A row per stem, and one for each word that means something else than its stem's row.
+    rows = []
+    for stem, group in groups.items():
+        if all(i in needless for i in group):
+            continue
+        top = common[group].max()
+        rows.append((top + 3 * is_simple[group].any(), stem, centre[stem], top))
+        for i in group:
+            if vectors[i] @ centre[stem] < 0.8:
+                key = "=" + unicodedata.normalize("NFC", words[i])
+                rows.append((common[i] + 3 * is_simple[i], key, vectors[i], common[i]))
+    rows.sort(key=lambda row: -row[0])
+
+    def fnv(text):
+        value = 2_166_136_261
+        for byte in text.encode():
+            value = ((value ^ byte) * 16_777_619) & 0xFFFFFFFF
+        return value
+
+    table = {}
+    for _, key, vector, frequency in rows[:ROWS]:
+        table.setdefault(fnv(key), (vector, min(1, max(0, (-frequency - 5) / 8.5))))
+    keys = sorted(table)
+    matrix = np.stack([table[key][0] for key in keys])
+    # The scale that keeps each vector's direction best with so few levels.
+    values, fit = None, None
+    for stretch in (1, 1.2, 1.4, 1.7, 2):
+        scaled = np.clip(np.round(matrix / np.abs(matrix).max(1, keepdims=True) * stretch * LEVELS), -LEVELS, LEVELS)
+        agreement = (unit(scaled) * matrix).sum(1)
+        if values is None:
+            values, fit = scaled, agreement
+        else:
+            better = agreement > fit
+            values[better], fit = scaled[better], np.maximum(fit, agreement)
+    nibbles = (values + LEVELS + 1).astype(np.uint8)
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT.open("wb") as file:
+        file.write(b"PSW2" + struct.pack("<II", len(keys), DIMENSIONS))
+        file.write(np.array(keys, "<u4").tobytes())
+        file.write(bytes(round(255 * table[key][1]) for key in keys))
+        file.write((nibbles[:, 0::2] | (nibbles[:, 1::2] << 4)).tobytes())
+    print(f"{OUTPUT.relative_to(ROOT)}: {len(keys)} of {len(rows)} rows, {OUTPUT.stat().st_size / 1e6:.2f} MB")
+
+
+if __name__ == "__main__":
+    main()
