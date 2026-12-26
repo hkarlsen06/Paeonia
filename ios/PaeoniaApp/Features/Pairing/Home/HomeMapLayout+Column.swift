@@ -4,7 +4,9 @@ import SwiftUI
 /// side, as wide as a phone, so they keep the phone's sizes.
 extension HomeMapLayout {
     func columnPage(_ couple: HomeMapCouple?, _ screen: HomeMapScreen, columnWidth: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+        // The map extends below the screen for the fade. What fills that stack ends below the screen too.
+        let visibleHeight = max(0, screen.visibleBottom - screen.topInset)
+        return ZStack(alignment: .topLeading) {
             top(couple, screen)
                 // The map reaches the bottom of the screen, so the open map ends there.
                 .frame(height: screen.visibleBottom + HomeMapMetrics.fadeHeight, alignment: .top)
@@ -19,6 +21,7 @@ extension HomeMapLayout {
                 .padding(.top, PaeoniaSpacing.space8)
 
             Color.clear
+                .frame(height: visibleHeight)
                 .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
                 .allowsHitTesting(false)
                 .padding(.leading, columnWidth)
@@ -26,9 +29,8 @@ extension HomeMapLayout {
             // Address the card column directly when landing on the checklist.
             ScrollViewReader { proxy in
                 cardsColumn(sideMargin: screen.sideMargin)
-                    // The map extends below the screen for the fade. Letting the
-                    // column fill that stack puts the last cards beyond a full scroll.
-                    .frame(width: columnWidth, height: max(0, screen.visibleBottom - screen.topInset))
+                    // Taller, the last cards would be beyond a full scroll.
+                    .frame(width: columnWidth, height: visibleHeight)
                     .environment(\.homeScrollProxy, proxy)
                     .environment(\.homeIsMapColumn, true)
             }

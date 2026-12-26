@@ -86,6 +86,8 @@ private struct HomeMapCreditLine: ViewModifier {
     @State private var wasSeen = HomeMapCreditSeen.value
 
     private static let shownFor: Duration = .seconds(5)
+    /// Slow both ways, so the line never seems to jump in or out of the page.
+    private static let fade = PaeoniaMotion.standardCurve(duration: 0.8)
 
     /// Something else wants the strip above the tab bar.
     private var stripIsTaken: Bool {
@@ -109,15 +111,19 @@ private struct HomeMapCreditLine: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Let the scroll edge soften card titles behind the credit, even when it wraps.
-            .safeAreaBar(edge: .bottom, spacing: 0) {
+            // Not a `safeAreaBar`. Its blur reaches up over the captions above the line, and goes away
+            // at once when the bar empties.
+            .overlay(alignment: .bottom) {
                 ZStack {
                     if isShowing {
                         line.transition(.opacity)
                     }
                 }
                 .allowsHitTesting(false)
-                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isShowing)
+                // Out of the way at once for whatever takes its place.
+                .animation(
+                    reduceMotion ? nil : isShowing || wasSeen ? Self.fade : PaeoniaMotion.stateChange, value: isShowing
+                )
             }
             // Stops reading the touches once seen, so later taps on the map leave this alone.
             .onChange(of: wasSeen ? 0 : explorer.openMapTouches) {
@@ -142,6 +148,14 @@ private struct HomeMapCreditLine: ViewModifier {
             // Wraps at large text sizes rather than cutting off a name.
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            // Dims a card behind the words, and nothing outside the line. On the bare page it doesn't show.
+            .background {
+                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    .fill(Color.paeoniaBackgroundPrimary)
+                    .padding(.horizontal, -PaeoniaSpacing.space12)
+                    .padding(.vertical, -PaeoniaSpacing.space2)
+                    .blur(radius: 3)
+            }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.vertical, PaeoniaSpacing.space8)
