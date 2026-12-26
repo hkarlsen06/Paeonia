@@ -19,35 +19,26 @@ struct SearchScreen: View {
     @State private var drawingPreview: FavoriteSummary?
 
     var body: some View {
-        NavigationStack {
-            List {
-                if viewModel.phase == .idle {
-                    starredSection
-                }
-                ForEach(viewModel.results.sections) { section(of: $0) }
-                searchingProgress
-                if viewModel.phase == .finished, !viewModel.results.isEmpty, !viewModel.isReadingOlder,
-                   viewModel.historyIsPartial {
-                    partialHistoryNote
-                }
+        List {
+            if viewModel.phase == .idle {
+                starredSection
             }
-            .paeoniaGroupedList()
-            .overlay { emptyOverlay }
-            .closesOnSwipeRight(perform: onClose)
-            .searchable(
-                text: $viewModel.query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text(.searchPrompt)
-            )
-            .searchFocused($isSearchFocused)
-            .navigationTitle(Text(.searchTitle))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    PaeoniaToolbarClose(action: onClose)
-                }
+            ForEach(viewModel.results.sections) { section(of: $0) }
+            searchingProgress
+            if viewModel.phase == .finished, !viewModel.results.isEmpty, !viewModel.isReadingOlder,
+               viewModel.historyIsPartial {
+                partialHistoryNote
             }
         }
+        .paeoniaGroupedList()
+        .scrollDismissesKeyboard(.interactively)
+        .overlay { emptyOverlay }
+        .closesOnSwipeRight(perform: onClose)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            SearchField(text: $viewModel.query, isFocused: $isSearchFocused, onClose: onClose)
+        }
+        // The keyboard comes up with the sheet. Somebody back from a wrong match sees the matches instead.
+        .onAppear { isSearchFocused = viewModel.query.isEmpty }
         .presentationBackground(.paeoniaBackgroundPrimary)
         .fullScreenCover(item: $storyViewer) { content in
             StoryViewer(content: content, people: people, viewModel: stories)
@@ -56,8 +47,6 @@ struct SearchScreen: View {
         .sheet(item: $drawingPreview) { favorite in
             FavoriteDrawingPreview(favorite: favorite, people: people)
         }
-        // Somebody back from a wrong match sees the matches, not the keyboard over them.
-        .task { isSearchFocused = viewModel.query.isEmpty }
         .task(id: starred.refreshKey) { await starred.load() }
         .task(id: people.currentUserID) {
             await viewModel.observeContentChanges(ownerUserID: people.currentUserID)
