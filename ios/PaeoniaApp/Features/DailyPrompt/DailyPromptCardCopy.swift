@@ -113,10 +113,4 @@ struct DailyPromptCardCopy {
     static func opensChat(_ state: DailyChallengeCardState) -> Bool {
         state.exchange != nil || state.hiddenExchange != nil
     }
-
-    /// Nothing waits for this person until the partner answers, so the row itself opens their
-    /// answer, with a chevron instead of a button that would outweigh everything below it.
-    var waitsForPartner: Bool {
-        isReviewAction && state.completeFollowUp == .waitingForPartner
-    }
 }

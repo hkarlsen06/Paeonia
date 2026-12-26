@@ -13,11 +13,11 @@ extension EnvironmentValues {
 /// note for the partner's answer lies there (`DailyPromptNote`). The envelope holds the
 /// partner's answers, so it opens only once they can be read. When the last answer comes in
 /// and the partner has answered, the seal breaks, the envelope opens and the note comes out
-/// of it (`playMoment`). Otherwise the picture gives way to the note's empty place, and the
+/// of it (`playMoment`). On Us, where the question has no card (`DailyPromptInlineCard`), the
+/// envelope first moves to the middle. Otherwise the picture gives way to the note's empty place, and the
 /// note lands there when the partner answers (`landNote`). If the card is out of sight then,
 /// such as when the flow closes onto the Questions tab, the moment plays when it is next
-/// seen. Until then the picture card stays, but its words and button already show the
-/// answer.
+/// seen. Until then the picture stays.
 ///
 /// The card is the source the answering flow zooms out of; its parent marks it with
 /// `.matchedTransitionSource`, so the card itself appears to grow into the full-screen
@@ -50,7 +50,7 @@ struct DailyPromptCard: View {
     /// How long the seal moment takes after the answer flow closes, from the wait for the
     /// zoom back to the card settling. The notification ask waits this long, so it doesn't
     /// slide up over the moment.
-    static let momentLength = Duration.milliseconds(2_250)
+    static let momentLength = Duration.milliseconds(2_550)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -58,6 +58,8 @@ struct DailyPromptCard: View {
     @Environment(\.dailyPromptIsInline) private var isInline
     @State private var hold = DailyPromptCardHold()
     @State private var phase = MomentPhase.idle
+    /// On Us the envelope first moves to the middle, where the note beside it was in the way.
+    @State private var envelopeIsAlone = false
     @State private var sealBreak = 0.0
     @State private var envelopeOpening = DailyPromptEnvelopeOpening.closed
     /// In `DailyNoteSpace`.
@@ -91,6 +93,7 @@ struct DailyPromptCard: View {
                     art: art,
                     copy: copy,
                     people: people,
+                    envelopeIsAlone: envelopeIsAlone,
                     sealBreak: sealBreak,
                     envelopeOpening: envelopeOpening,
                     noteIsOnItsWay: awaitsNote,
@@ -226,6 +229,11 @@ struct DailyPromptCard: View {
     /// The tap stays.
     private func playMoment() async {
         phase = .breaking
+        if isInline, !reduceMotion, DailyPromptCardArt.partnerAnswersAreReadable(state) {
+            withAnimation(PaeoniaMotion.stateChange) { envelopeIsAlone = true }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+        }
         PaeoniaHaptics.crossedActionThreshold()
         GameSound.fold.play(in: .app)
         if !DailyPromptCardArt.partnerAnswersAreReadable(state) {
@@ -275,6 +283,7 @@ struct DailyPromptCard: View {
         momentTask = nil
         hold.release()
         phase = .idle
+        envelopeIsAlone = false
         sealBreak = 0
     }
 }

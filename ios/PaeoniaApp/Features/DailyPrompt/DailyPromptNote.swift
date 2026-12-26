@@ -69,25 +69,9 @@ struct DailyPromptNote: View {
         }
     }
 
-    /// What this is and the question's short title.
     private var heading: some View {
-        VStack(spacing: PaeoniaSpacing.space2) {
-            Text(.dailyChallengeHomeActiveTitle)
-                .font(.subheadline)
-                .foregroundStyle(.paeoniaTextSecondary)
-                // The quietest line keeps to one, so the largest text has room for the answer.
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if let shortPrompt = state.todayPrompt {
-                // Which question it is. After a long day an answer alone may mean nothing.
-                Text(verbatim: shortPrompt)
-                    .font(PaeoniaTypography.illustratedTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .modifier(DailyNoteHeadingArrival())
+        DailyQuestionHeading(label: .dailyChallengeHomeActiveTitle, title: state.todayPrompt)
+            .modifier(DailyNoteHeadingArrival())
     }
 
     // MARK: The note
