@@ -29,13 +29,14 @@ final class HomeFirstStepsModel {
         self.memoryService = memoryService
     }
 
-    /// Reads the saved card before Us first shows, so it doesn't come in later and push down what is
-    /// under it.
+    /// Reads the saved card and gift reminder before Us first shows, so they don't come in later and
+    /// push down what is under them.
     func remember(coupleID: UUID?) {
         isRemembered = false
-        guard let coupleID, store.postPairingProgress(forCoupleID: coupleID)?.isFinished == true else { return }
+        guard let coupleID, let day = store.postPairingProgress(forCoupleID: coupleID), day.isFinished else { return }
         self.coupleID = coupleID
         progress = store.homeFirstSteps(forCoupleID: coupleID)
+        deferredGiftRevisionID = day.deferredGiftRevisionID
         isRemembered = true
     }
 

@@ -86,6 +86,7 @@ extension MainTabView {
         (launchScreenHold != .holding || locationMapState != .loading)
             && dailyChallengeViewModel.homeCardState.kind != .loading && models.visits.hasLoaded
             && milestoneViewModel.isPresentationReady && coupleDatesViewModel.hasLoaded
+            && storiesViewModel.hasLoaded
     }
 
     /// Start when the tabs can run their loads. Rebuilding a view or opening

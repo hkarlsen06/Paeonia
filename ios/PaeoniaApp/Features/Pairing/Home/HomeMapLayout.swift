@@ -293,7 +293,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             .padding(.top, reservesMapSpace ? 0 : rowTop(screen))
             // Beside a column of cards, the row sits in the middle of the open map.
             .padding(.leading, reservesMapSpace ? 0 : screen.cardsColumnEnd ?? 0)
-            .opacity(mapState == .loading ? 0 : 1)
+            // Home shows without them when the saved places take too long, and they fade in then.
+            .animation(reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.stateChange) {
+                $0.opacity(mapState == .loading ? 0 : 1)
+            }
             .allowsHitTesting(mapState != .loading)
             .accessibilityHidden(mapState == .loading)
             .animation(nil, value: mapState == .loading)

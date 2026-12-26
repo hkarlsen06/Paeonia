@@ -255,7 +255,7 @@
         pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(
           firstSteps: homeLaunch?.firstSteps ?? (seed == .restoreRequested ? HomeFirstStepsProgress(isClosed: true)
             : seed == .paired ? HomeFirstStepsProgress(doneSteps: [.game, .topic]) : nil),
-          awaitsFirstFlower: exchange == .firstSeal
+          awaitsFirstFlower: exchange == .firstSeal, hasDeferredGift: homeLaunch?.hasDeferredGift == true
         ),
         systemSideEffects: NoOpRootSystemSideEffects(),
         welcomeFlow: WelcomeFlowModel(
@@ -424,8 +424,15 @@
   }
 
   extension DeveloperLocalFlowEnvironment {
-    /// An answer to today's question lands while Us is on screen.
+    /// An answer to today's question, or to yesterday's, lands while Us is on screen.
     func landLaterAnswer() async {
+      if let delay = homeLaunch?.yesterdaysAnswer {
+        try? await Task.sleep(for: delay)
+        guard !Task.isCancelled else { return }
+        _ = try? await dailyService.partnerAnsweredYesterday(currentUserID: DeveloperScenarioFixture.currentUserID)
+        await dailyViewModel.reload()
+        return
+      }
       guard let later = exchangeFlow?.todayLater else { return }
       try? await Task.sleep(for: .seconds(8))
       guard !Task.isCancelled else { return }

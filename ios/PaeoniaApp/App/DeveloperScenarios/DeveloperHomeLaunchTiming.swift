@@ -24,6 +24,10 @@ struct DeveloperHomeLaunchTiming {
     var partnerStatus = Duration.zero
     /// The saved "Things to try together" card.
     var firstSteps = HomeFirstStepsProgress(isClosed: true)
+    /// The person chose Reply later to the partner's first drawing.
+    var hasDeferredGift = false
+    /// When the server brings a question from yesterday that only the partner answered. Nil starts with none.
+    var yesterdaysAnswer: Duration?
 
     static let duringReveal = Self(
         location: .milliseconds(40), question: .milliseconds(80), calendar: .milliseconds(120)
@@ -44,10 +48,12 @@ struct DeveloperHomeLaunchTiming {
       questionIsAnswered: true, mail: .seconds(3.2), visit: .seconds(4.0)
     )
 
-    /// The things to try are open from before, and the partner's status comes once Us shows.
+    /// The things to try and the reminder to draw back are open from before. The partner's status and
+    /// their answer from yesterday come once Us shows.
     static let thingsToTry = Self(
         location: .milliseconds(40), question: .milliseconds(80), calendar: .milliseconds(120),
-        partnerStatus: .seconds(4), firstSteps: HomeFirstStepsProgress(doneSteps: [.memory, .countdown, .story])
+        partnerStatus: .seconds(4), firstSteps: HomeFirstStepsProgress(doneSteps: [.memory, .countdown, .story]),
+        hasDeferredGift: true, yesterdaysAnswer: .seconds(8)
     )
 
     func seedMap(

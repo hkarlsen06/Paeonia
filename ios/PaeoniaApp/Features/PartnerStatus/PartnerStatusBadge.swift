@@ -34,9 +34,13 @@ struct PartnerStatusBadge: View {
         if let status {
             MinuteView { now in
                 let summary = PartnerStatusSummary(status.reading, now: now)
-                if summary.hasBadge || opensFromPortrait {
-                    corners(summary)
+                ZStack {
+                    if summary.hasBadge || opensFromPortrait {
+                        corners(summary)
+                    }
                 }
+                // The first reading comes a moment after the app opens, so the bubbles fade in.
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: summary.shownBubbles)
             }
             .sheet(isPresented: $isShowingSheet) {
                 PartnerStatusSheet(status: status, partnerName: partnerName, locationCapturedAt: locationCapturedAt)

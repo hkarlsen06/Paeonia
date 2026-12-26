@@ -275,6 +275,17 @@
   extension DeveloperDailyChallengeService {
     /// The partner answers today's question, as the live feed would bring it: the answer is there
     /// but stays locked until this person answers too.
+    /// The partner answered yesterday's question and this person didn't, as the server brings it.
+    func partnerAnsweredYesterday(currentUserID: UUID) async throws {
+      let loaded = try await loadToday(currentUserID: currentUserID)
+      let yesterday = previewDailyQuestion(
+        coupleDayID: UUID(), localDate: "2026-07-15", isCurrentDay: false,
+        prompt: "What small moment made you think of your partner today?", short: "A small moment",
+        partnerAnswered: true
+      )
+      today = replacingQuestions(in: loaded, with: loaded.snapshot.questions + [yesterday])
+    }
+
     func partnerAnswersToday(currentUserID: UUID) async throws -> DailyChallengeLoadResult {
       let loaded = try await loadToday(currentUserID: currentUserID)
       let questions = loaded.snapshot.questions.map { question in

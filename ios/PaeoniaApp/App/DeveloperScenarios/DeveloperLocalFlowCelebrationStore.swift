@@ -21,13 +21,15 @@
     /// day, with that saved "Things to try together" card. The local flow has no games or
     /// topics to read, so those two rows fail to load and show as not done unless `firstSteps`
     /// has them ticked. With `awaitsFirstFlower`, the couple has not opened its first answers yet.
-    init(firstSteps: HomeFirstStepsProgress? = nil, awaitsFirstFlower: Bool = false) {
+    /// With `hasDeferredGift`, the person still means to reply to the partner's first drawing.
+    init(firstSteps: HomeFirstStepsProgress? = nil, awaitsFirstFlower: Bool = false, hasDeferredGift: Bool = false) {
       guard let firstSteps, !Self.needsPartnerCheck else { return }
       // Exercise the inviter's Continue with the same locally available checklist rows.
       if !ProcessInfo.processInfo.arguments.contains("-paeonia-scenario-new-inviter") {
         seenCoupleIDs.insert(DeveloperScenarioFixture.coupleID)
         progressByCoupleID[DeveloperScenarioFixture.coupleID] = PostPairingProgress(
-          isFinished: true, awaitsFirstFlower: awaitsFirstFlower)
+          isFinished: true, deferredGiftRevisionID: hasDeferredGift ? UUID() : nil,
+          awaitsFirstFlower: awaitsFirstFlower)
       }
       firstStepsByCoupleID[DeveloperScenarioFixture.coupleID] = firstSteps
     }

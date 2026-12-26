@@ -21,11 +21,24 @@ nonisolated struct PartnerStatusSummary: Equatable, Sendable {
         busyUntil = isBusy ? reading?.partnerTalkStatus?.busyUntil : nil
     }
 
-    /// The badge by the partner's avatar shows only while there is a value to show.
-    var hasBadge: Bool {
-        if isBusy { return true }
-        if case .level = battery { return true }
-        if case .current = weather { return true }
-        return false
+    /// The bubbles by the partner's avatar, whatever they say.
+    nonisolated enum Bubble: Sendable {
+        case busy, battery, weather
     }
+
+    /// Only the values there are to show.
+    var shownBubbles: Set<Bubble> {
+        var bubbles: Set<Bubble> = []
+        // Busy takes the battery's corner.
+        if isBusy {
+            bubbles.insert(.busy)
+        } else if case .level = battery {
+            bubbles.insert(.battery)
+        }
+        if case .current = weather { bubbles.insert(.weather) }
+        return bubbles
+    }
+
+    /// The badge by the partner's avatar shows only while there is a value to show.
+    var hasBadge: Bool { !shownBubbles.isEmpty }
 }

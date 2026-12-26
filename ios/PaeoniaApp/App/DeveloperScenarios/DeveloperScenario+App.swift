@@ -85,7 +85,8 @@
 
     static let homeLaunchThingsToTry = DeveloperScenario(
       "home-launch-things-to-try", "Home launch, things to try still open",
-      "The card is there from the first frame. When Robin was last here fades in 4 s after launch, over Robin's story",
+      "The card and the reminder to draw back are there from the first frame. What Robin's phone says fades in 4 s "
+        + "after launch, over Robin's story, and Robin's answer from yesterday comes 4 s later",
       .launchAndAuth
     ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .thingsToTry, avatarStories: .unseen) }
 
