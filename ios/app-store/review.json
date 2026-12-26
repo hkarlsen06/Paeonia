@@ -12,7 +12,7 @@
   "versions": {
     "1.1": {
       "new": [
-        "Search now finds messages, answers and photos by what they are about, when it was and who sent them, also older ones. It runs on the phone. An encrypted copy of older messages and answers, and notes about what photos show, stay on the phone. It does not recognise faces.",
+        "Search now finds messages, answers and photos by what they are about, when it was and who sent them, also older ones. Memories and guessed rounds of Guess my spot are found by their place. It runs on the phone. An encrypted copy of older messages and answers, and notes about what photos show, stay on the phone. It does not recognise faces.",
         "The couple has a flower with petals from both of them. It opens a little more every day toward the date they count down to, on Us and in a new widget.",
         "While the couple is together on a saved visit, Us offers to hide a letter that arrives on their first evening apart.",
         "Voice calls have a quiet screen, in the ••• menu. It only lowers the light. The microphone stays as it is.",
@@ -24,7 +24,7 @@
         "The widget with a photo from the partner is gone. The other widgets keep their content while the phone is locked, unless App lock is on.",
         "Fixes to saving what people write, notifications, letters, calls and Draw & Guess."
       ],
-      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. Notifications can say the partner's name. Writing a letter starts with choosing an envelope, and some envelopes are for a certain moment. The move from getting started to the Us tab looks different. Opening the partner's first drawing no longer offers a message button. The photo widget is gone. The subscription screen has a new layout. Today's question looks different on Us. A flower appears after the couple's first answers. The features and purchases in the video work the same way."
+      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. Notifications can say the partner's name. Writing a letter starts with choosing an envelope, and some envelopes are for a certain moment. Letters lie on pink paper. The move from getting started to the Us tab looks different. Opening the partner's first drawing no longer offers a message button. The photo widget is gone. The subscription screen has a new layout. Today's question looks different on Us. A flower appears after the couple's first answers. The features and purchases in the video work the same way."
     },
     "1.0.2": {
       "new": [
