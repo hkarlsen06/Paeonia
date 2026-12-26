@@ -34658,7 +34658,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legg til bursdagen din"
+            "value" : "Bursdagen din"
           }
         }
       }
@@ -34676,7 +34676,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legg til bursdagen til %@"
+            "value" : "Bursdagen til %@"
           }
         }
       }
