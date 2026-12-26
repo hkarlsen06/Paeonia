@@ -324,7 +324,7 @@ export function notificationAlertBody(
     case "missed_call":
       return nb ? "Åpne chatten for å ringe tilbake." : "Open your chat to call back.";
     case "location_asked":
-      return nb ? "Du kan svare i chatten." : "You can answer in your chat.";
+      return nb ? "Spør om posisjonen din. Du kan svare i chatten." : "Asked for your location. You can answer in your chat.";
     case "talk_asked":
       return nb ? "Nå, om 10 minutter eller i kveld?" : "Now, in 10 minutes or tonight?";
     case "talk_answered":
@@ -564,13 +564,13 @@ export async function notificationAlertTitle(
       return nb ? `${name} la et bilde på widgeten din` : `${name} put a photo on your widget`;
     case "widget_updated":
     case "thread_message_sent":
+    // The Lock Screen cuts "Partneren din spør om posisjonen din", so the body says it.
+    case "location_asked":
       return name;
     case "topics_waiting":
       return nb ? `Nye svar fra ${inSentence}` : `New answers from ${inSentence}`;
     case "missed_call":
       return nb ? `Tapt anrop fra ${inSentence}` : `Missed call from ${inSentence}`;
-    case "location_asked":
-      return nb ? `${name} spør om posisjonen din` : `${name} is asking for your location`;
     case "talk_asked":
       return nb ? `${name} vil prate` : `${name} wants to talk`;
     case "talk_answered":

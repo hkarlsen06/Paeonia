@@ -81,7 +81,9 @@ describe("asking", () => {
     await ask(p.alice, id);
     expect((await failure(ask(p.alice))).code).toBe("55000");
     const sent = await deliverDuePushes(p.t);
-    expect(sent.map((push) => push.title)).toEqual(["Your partner is asking for your location"]);
+    expect(sent.map((push) => [push.title, push.body])).toEqual([
+      ["Your partner", "Asked for your location. You can answer in your chat."],
+    ]);
     expect(await iconOf(p.bob)).toBe(1);
     expect(await iconOf(p.alice)).toBe(0);
     expect((await failure(decline(p.alice, id))).code).toBe("42501");
