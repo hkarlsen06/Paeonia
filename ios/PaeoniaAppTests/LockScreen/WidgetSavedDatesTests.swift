@@ -149,6 +149,17 @@ struct WidgetSavedDatesTests {
         let fixture = WidgetDetailsFixture()
         let saved = fixture.saved()
         WidgetDetailsPublisher.store(fixture.make(birthdays: 1), dates: saved, in: container)
+        let weather = LockScreenSnapshot.Weather(
+            temperatureC: 4, condition: "snow", symbol: "cloud.snow", isDaylight: true, reportedAt: fixture.now
+        )
+        let couple = UUID()
+        try SavedPartnerWeather(ownerID: fixture.owner, coupleID: couple, weather: weather).store(in: container)
+        func savedWeather(owner: UUID, after hours: Double) -> LockScreenSnapshot.Weather? {
+            let later = fixture.now.addingTimeInterval(hours * 3_600)
+            return SavedPartnerWeather.load(in: container, owner: owner, couple: couple, now: later)
+        }
+        #expect(savedWeather(owner: fixture.owner, after: 2.9) == weather)
+        #expect(savedWeather(owner: fixture.owner, after: 3.1) == nil && savedWeather(owner: UUID(), after: 0) == nil)
         #expect(WidgetSavedDates.load(in: container) == saved)
         #expect(WidgetPrivateDetails.load(in: container) != nil)
         if widgetRemoves {
@@ -158,7 +169,7 @@ struct WidgetSavedDatesTests {
             // The app signs out, leaves the relationship or finds another account.
             _ = WidgetPreviewFiles.removeWidgetVisibleFiles(in: container, fileManager: .default)
         }
-        for path in [WidgetPrivateDetails.path, WidgetSavedDates.path] {
+        for path in [WidgetPrivateDetails.path, WidgetSavedDates.path, SavedPartnerWeather.path] {
             #expect(!FileManager.default.fileExists(atPath: container.appending(path: path).path))
         }
         #expect(WidgetSavedDates.load(in: container) == nil)

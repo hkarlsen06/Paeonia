@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import PaeoniaApp
 
@@ -124,6 +125,42 @@ struct PartnerWeatherTests {
         gateway.events.continuation.finish()
         await task.value
         #expect(model.reading?.weather == last)
+    }
+
+    /// The app restarts, or loses its connection, while the partner has paused. The server refuses every
+    /// lookup, so only the weather from before can keep the pause from showing.
+    @Test func theLastWeatherOutlivesARestartAndADroppedConnectionUntilSharingEnds() async throws {
+        let last = LockScreenSnapshot.Weather(
+            temperatureC: 4, condition: "snow", symbol: "cloud.snow", isDaylight: true, reportedAt: .now
+        )
+        let saves = Mutex<[LockScreenSnapshot.Weather?]>([])
+        let gateway = Gateway()
+        await gateway.lookup.answer(refuses: true)
+        let model = PartnerStatusModel(
+            gateway: gateway, sendBattery: { _ in }, followBatteryClosely: { _ in },
+            saveWeatherMark: false, outbox: TalkStatusOutbox(defaults: nil), accountID: { nil },
+            weatherMemory: PartnerWeatherMemory(
+                load: { _ in last }, save: { weather, _ in saves.withLock { $0.append(weather) } }
+            )
+        )
+        let task = Task { await model.run(coupleID: UUID()) }
+        defer { task.cancel() }
+        let id = UUID()
+        gateway.emit(id)
+        try await wait { model.reading?.weather == last }
+        gateway.events.continuation.yield(nil)
+        try await wait { model.reading?.weather == nil }
+        gateway.emit(id)
+        try await wait { model.reading?.weather == last }
+        // The partner turns sharing off and on again. The old weather is gone for good.
+        gateway.emit(nil)
+        try await wait { model.reading?.weatherFixID == nil }
+        gateway.emit(id)
+        try await wait { model.reading?.weatherFixID == id }
+        #expect(model.reading?.weather == nil)
+        #expect(saves.withLock { $0 } == [nil])
+        // Both share, so the phone may not say that somebody does not.
+        #expect(PartnerStatusSummary(model.reading, now: .now).weather == .tooOld)
     }
 
     @Test func aFocusChangeCannotOverrideAnActiveManualChoiceOrANewerStatus() {

@@ -11,6 +11,7 @@ actor WidgetDetailsPublisher {
     private let privacy = LocalPrivacyWriteGuard.shared
 
     func refresh() async {
+        removeOldWeather()
         guard let identity = try? PaeoniaEncryption.shared.requireIdentity(),
               let coupleID = identity.coupleID, let epoch = identity.epochID, identity.partnerID != nil,
               let container = PaeoniaAppGroup.containerURL, PaeoniaLocalStore.isReadable else { return }
@@ -37,8 +38,7 @@ actor WidgetDetailsPublisher {
         var details = WidgetPrivateDetails(
             ownerID: identity.userID, coupleID: coupleID, epochID: epoch, updatedAt: now,
             startedOn: relationship.startedOn.flatMap(Self.day), dates: calendar,
-            battery: old?.battery,
-            knowsDates: dates != nil && visits != nil,
+            battery: old?.battery, knowsDates: dates != nil && visits != nil,
             hasUnopenedDates: Self.hasUnopened(dates),
             isLocationOff: visibility.map { !($0.viewerSharingEnabled && $0.partnerSharingEnabled) },
             needsLocationAccess: Self.needsAccess(CLLocationManager().authorizationStatus),
@@ -67,6 +67,33 @@ actor WidgetDetailsPublisher {
         let details = Self.applying(status, to: old ?? empty, now: .now)
         if old != details {
             publish(details, identity: identity, token: token, container: container)
+        }
+    }
+
+    private func removeOldWeather() {
+        guard let container = PaeoniaAppGroup.containerURL else { return }
+        SavedPartnerWeather.removeOld(in: container, now: .now)
+    }
+
+    /// The partner's weather from before the app restarted.
+    func savedWeather(coupleID: UUID) -> LockScreenSnapshot.Weather? {
+        guard let identity = try? PaeoniaEncryption.shared.requireIdentity(), identity.coupleID == coupleID,
+              let container = PaeoniaAppGroup.containerURL else { return nil }
+        return SavedPartnerWeather.load(in: container, owner: identity.userID, couple: coupleID, now: .now)
+    }
+
+    /// Keeps the partner's weather for the next start of the app. Nil forgets it.
+    func saveWeather(_ weather: LockScreenSnapshot.Weather?, coupleID: UUID) {
+        guard let container = PaeoniaAppGroup.containerURL else { return }
+        guard let weather else {
+            try? FileManager.default.removeItem(at: container.appending(path: SavedPartnerWeather.path))
+            return
+        }
+        guard let identity = try? PaeoniaEncryption.shared.requireIdentity(), identity.coupleID == coupleID
+        else { return }
+        try? privacy.write(ownerUserID: identity.userID, token: privacy.token(ownerUserID: identity.userID)) {
+            guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
+            try SavedPartnerWeather(ownerID: identity.userID, coupleID: coupleID, weather: weather).store(in: container)
         }
     }
 

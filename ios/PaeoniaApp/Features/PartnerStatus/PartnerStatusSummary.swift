@@ -13,7 +13,9 @@ nonisolated struct PartnerStatusSummary: Equatable, Sendable {
 
     init(_ reading: PartnerStatusReading?, now: Date) {
         battery = LockScreenBattery(reading?.battery, now: now)
-        weather = LockScreenWeather(reading?.weather, now: now)
+        // While both share, missing weather is only old. "Not shared" would be wrong, and show a pause.
+        let lacksWeather = reading?.weather == nil && reading?.weatherFixID != nil
+        weather = lacksWeather ? .tooOld : LockScreenWeather(reading?.weather, now: now)
         clock = LockScreenPartnerClock(timeZoneID: reading?.partnerTimeZoneID)
         isBusy = reading?.partnerTalkStatus?.isBusy(at: now) == true
         busyUntil = isBusy ? reading?.partnerTalkStatus?.busyUntil : nil

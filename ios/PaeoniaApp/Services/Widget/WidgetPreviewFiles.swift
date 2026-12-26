@@ -6,7 +6,7 @@ nonisolated enum WidgetPreviewFiles {
         PaeoniaAppGroup.widgetPayloadPath, PaeoniaAppGroup.widgetPreviewsDirectory,
         LockScreenCache.relativePath,
         PaeoniaAppGroup.communicationPartnerAvatarPath, WidgetPrivateDetails.path, WidgetSavedDates.path,
-        WidgetProjectionApproval.path,
+        SavedPartnerWeather.path, WidgetProjectionApproval.path,
     ]
 
     /// Revoke retained previews before deleting the files a reader can still find.

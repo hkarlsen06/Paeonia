@@ -31,6 +31,10 @@ final class PartnerStatusModel {
     @ObservationIgnored private var weatherCreditTask: Task<Void, Never>?
     @ObservationIgnored private var weatherLookup: Task<Void, Never>?
     private var lastWeatherAttempt: Date?
+    /// The last weather this phone looked up, also from before the app restarted. Nobody can look it up
+    /// again while the partner has paused their location, so losing it would show the pause.
+    private var lastWeather: LockScreenSnapshot.Weather?
+    private let weatherMemory: PartnerWeatherMemory
     private var lastFreshStatusRequest: Date?
     private let outbox: TalkStatusOutbox
     private let accountID: @MainActor () -> String?
@@ -44,7 +48,7 @@ final class PartnerStatusModel {
     /// goes to the background, so the partner sees the level the phone had as it closed. Saving
     /// "Share my battery" on calls it with `force`, so the partner sees the level at once.
     /// `followBatteryClosely` tells the reporter whether the partner is in the app with this person.
-    /// Developer scenarios leave the widgets' copy of the Weather mark alone.
+    /// Developer scenarios leave the widgets' copy of the Weather mark alone and save no weather.
     init(
         gateway: any MemberStatusGateway,
         sendBattery: @escaping @MainActor (_ force: Bool) -> Void = { force in
@@ -55,7 +59,8 @@ final class PartnerStatusModel {
         },
         saveWeatherMark: Bool = true,
         outbox: TalkStatusOutbox = .appGroup,
-        accountID: @escaping @MainActor () -> String? = { PaeoniaClerk.currentAccountID() }
+        accountID: @escaping @MainActor () -> String? = { PaeoniaClerk.currentAccountID() },
+        weatherMemory: PartnerWeatherMemory = .none
     ) {
         self.gateway = gateway
         self.sendBattery = sendBattery
@@ -63,10 +68,11 @@ final class PartnerStatusModel {
         self.saveWeatherMark = saveWeatherMark
         self.outbox = outbox
         self.accountID = accountID
+        self.weatherMemory = weatherMemory
     }
 
     static func live() -> PartnerStatusModel {
-        PartnerStatusModel(gateway: LiveMemberStatusGateway.make())
+        PartnerStatusModel(gateway: LiveMemberStatusGateway.make(), weatherMemory: .phone)
     }
 
     /// Follows the partner's status until the task is cancelled. A new couple starts from nothing.
@@ -75,11 +81,7 @@ final class PartnerStatusModel {
         subscriptionID = id
         cancelWeatherLookup()
         defer { finishRun(id) }
-        if self.coupleID != coupleID {
-            self.coupleID = coupleID
-            reading = nil
-            lastFreshStatusRequest = nil
-        }
+        if self.coupleID != coupleID { await startOver(coupleID: coupleID) }
         // A Focus that changed while the app was closed may not have reached the server.
         if let accountID = accountID() {
             await outbox.flush(using: gateway, accountID: accountID)
@@ -111,6 +113,16 @@ final class PartnerStatusModel {
         }
     }
 
+    private func startOver(coupleID: UUID) async {
+        self.coupleID = coupleID
+        reading = nil
+        lastFreshStatusRequest = nil
+        lastWeather = nil
+        let saved = await weatherMemory.load(coupleID)
+        // Another run may have started meanwhile, for this couple or the next.
+        if self.coupleID == coupleID, lastWeather == nil { lastWeather = saved }
+    }
+
     private func finishRun(_ id: UUID) {
         guard subscriptionID == id else { return }
         subscriptionID = nil
@@ -127,7 +139,7 @@ final class PartnerStatusModel {
         if next.weatherFixID != reading?.weatherFixID {
             if weatherLookup != nil || next.weatherFixID == nil { cancelWeatherLookup() }
         }
-        if next.weatherFixID != nil { next.weather = reading?.weather }
+        if next.weatherFixID != nil { next.weather = lastWeather } else if lastWeather != nil { remember(nil) }
         if reading == nil || next.battery != reading?.battery || next.weather != reading?.weather
             || next.weatherFixID != reading?.weatherFixID || next.partnerTimeZoneID != reading?.partnerTimeZoneID {
             publishWidgetStatus(next)
@@ -135,6 +147,11 @@ final class PartnerStatusModel {
         reading = next
         if case .current = LockScreenWeather(next.weather, now: .now) { prepareWeatherCredit() }
         requestWeatherIfNeeded(now: .now)
+    }
+
+    private func remember(_ weather: LockScreenSnapshot.Weather?) {
+        lastWeather = weather
+        if let coupleID { weatherMemory.save(weather, coupleID) }
     }
 
     private func publishWidgetStatus(_ status: PartnerStatusReading?) {
@@ -160,6 +177,7 @@ final class PartnerStatusModel {
             do {
                 let weather = try await gateway.weather(for: fixID)
                 guard !Task.isCancelled, reading?.weatherFixID == fixID else { return }
+                remember(weather)
                 reading?.weather = weather
                 publishWidgetStatus(reading)
                 if weather != nil { prepareWeatherCredit() }
@@ -266,4 +284,18 @@ final class PartnerStatusModel {
         if confirmedSharesBattery { sendBattery(true) }
         return true
     }
+}
+
+/// Where the partner's last weather waits while the app is closed, by couple.
+nonisolated struct PartnerWeatherMemory: Sendable {
+    var load: @Sendable (UUID) async -> LockScreenSnapshot.Weather?
+    var save: @Sendable (LockScreenSnapshot.Weather?, UUID) -> Void
+
+    static let none = PartnerWeatherMemory(load: { _ in nil }, save: { _, _ in })
+    static let phone = PartnerWeatherMemory(
+        load: { await WidgetDetailsPublisher.shared.savedWeather(coupleID: $0) },
+        save: { weather, couple in
+            Task { await WidgetDetailsPublisher.shared.saveWeather(weather, coupleID: couple) }
+        }
+    )
 }

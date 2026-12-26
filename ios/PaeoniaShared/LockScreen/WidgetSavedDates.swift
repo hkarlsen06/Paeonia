@@ -48,7 +48,7 @@ nonisolated extension LockScreenCache {
 
     /// Nobody is signed in or there is no active couple, so nothing about the two may stay.
     static func removeFiles(in container: URL) {
-        for path in [relativePath, WidgetPrivateDetails.path, WidgetSavedDates.path] {
+        for path in [relativePath, WidgetPrivateDetails.path, WidgetSavedDates.path, SavedPartnerWeather.path] {
             try? FileManager.default.removeItem(at: container.appending(path: path))
         }
     }
