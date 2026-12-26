@@ -836,3 +836,105 @@ and Australian word list.  It is under the following copyright:
   LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
   OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
   SUCH DAMAGE.
+
+Norsk ordvev, bokmål 1.1.2
+https://hdl.handle.net/21.11146/27
+
+Search reads a table of word meanings, SearchWords.bin. Paeonia used the Norwegian synonyms and kinds in
+Norsk ordvev to move words with nearby meanings closer together. Språkbanken at
+Nasjonalbiblioteket makes it available under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Norsk ordvev is based on DanNet, which has this licence:
+
+Commercial Use of DanNet
+
+DanNet may be used in commercial applications in accordance with the following
+license agreement. An attorney representing the commercial interest should
+review this DanNet license with respect to the intended use.
+
+DanNet 1.0 License
+
+DanNet Release 1.0
+
+This software and database is being provided to you, the LICENSEE, by University
+of Copenhagen and Society for Danish Language and Literature under the following
+license. By obtaining, using and/or copying this software and database, you
+agree that you have read, understood, and will comply with these terms and
+conditions.
+
+Permission to use, copy, modify and distribute this software and database and
+its documentation for any purpose and without fee or royalty is hereby granted,
+provided that you agree to comply with the following copyright notice and
+statements, including the disclaimer, and that the same appear on ALL copies of
+the software, database and documentation, including modifications that you make
+for internal use or for distribution.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND UNIVERSITY OF COPENHAGEN and
+SOCIETY FOR DANISH LANGUAGE AND LITERATURE MAKE NO REPRESENTATIONS OR
+WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT NOT LIMITATION,
+UNIVERSITY OF COPENHAGEN AND SOCIETY FOR DANISH LANGUAGE AND LITERATURE MAKE NO
+REPRESENTATIONS OR WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR
+PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL
+NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+The names of University of Copenhagen and Society for Danish Language and
+Literature may not be used in advertising or publicity pertaining to
+distribution of the software and/or database. Title to copyright in this
+software, database and any associated documentation shall at all times remain
+with University of Copenhagen and Society for Danish Language and Literature and
+LICENSEE agrees to preserve same.
+
+DanNet 1.0 Copyright 2009 by University of Copenhagen and Society for Danish
+Language and Literature.
+
+WordNet 3.0
+https://wordnet.princeton.edu
+
+Search reads a table of word meanings, SearchWords.bin. Paeonia used the English synonyms in WordNet, as
+Open Multilingual Wordnet 1.4 packages it, to move words with nearby meanings closer together.
+
+WordNet Release 3.0
+
+This software and database is being provided to you, the LICENSEE, by
+Princeton University under the following license.  By obtaining, using
+and/or copying this software and database, you agree that you have
+read, understood, and will comply with these terms and conditions.:
+
+Permission to use, copy, modify and distribute this software and
+database and its documentation for any purpose and without fee or
+royalty is hereby granted, provided that you agree to comply with
+the following copyright notice and statements, including the disclaimer,
+and that the same appear on ALL copies of the software, database and
+documentation, including modifications that you make for internal
+use or for distribution.
+
+WordNet 3.0 Copyright 2006 by Princeton University.  All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT-
+ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE
+OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT
+INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR
+OTHER RIGHTS.
+
+The name of Princeton University or Princeton may not be used in
+advertising or publicity pertaining to distribution of the software
+and/or database.  Title to copyright in this software, database and
+any associated documentation shall at all times remain with
+Princeton University and LICENSEE agrees to preserve same.
+
+OpenSubtitles v2018, English and Norwegian
+https://opus.nlpl.eu/OpenSubtitles-v2018.php
+
+Search reads a table of word meanings, SearchWords.bin. Paeonia used how often an English and a Norwegian
+word stand for each other in film subtitles to move words with nearby meanings closer together. No
+subtitles are in the app.
+
+The counts come from OPUS, which made them from the subtitles at http://www.opensubtitles.org/.
+
+P. Lison and J. Tiedemann, 2016, OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV
+Subtitles. In Proceedings of the 10th International Conference on Language Resources and Evaluation (LREC 2016).

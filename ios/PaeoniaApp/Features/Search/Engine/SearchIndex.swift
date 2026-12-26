@@ -18,7 +18,7 @@ package struct SearchEntry: Sendable {
     let fields: [Field]
     let traits: Set<SearchHints.Trait>
     let author: SearchHints.Author?
-    let date: Date?
+    package let date: Date?
     /// The conversation it is part of. Entries of one conversation come in the order they were
     /// written, so what stands around a message can speak for it.
     let conversation: Int?
@@ -90,8 +90,10 @@ package final class SearchIndex: Sendable {
     private let terms: [Term]
     private let termsByWord: [SearchWord: Int]
     private let meanings: SearchMeanings?
-    /// One row per term, zero where the word's meaning is not known.
+    /// One row per term, zero where the word's meaning is not known, then one for each other meaning.
     private let termVectors: [Float]
+    /// Which term each of the rows after the first ones is another meaning of.
+    private let otherMeanings: [Int]
     private let entryLengths: [Float]
     private let dimensions: Int
 
@@ -126,14 +128,22 @@ package final class SearchIndex: Sendable {
         termsByWord = byWord
         entryLengths = lengths
 
-        var termVectors = [Float](repeating: 0, count: terms.count * dimensions)
-        if let meanings {
-            for (index, term) in terms.enumerated() where !term.isCommon {
-                guard let entry = meanings.meaning(of: term.spelling) else { continue }
-                termVectors.replaceSubrange(index * dimensions..<(index + 1) * dimensions, with: entry.vector)
+        (termVectors, otherMeanings) = meanings.map { Self.vectors(of: terms, $0) } ?? ([], [])
+    }
+
+    private static func vectors(of terms: [Term], _ meanings: SearchMeanings) -> (vectors: [Float], others: [Int]) {
+        let dimensions = meanings.dimensions
+        var vectors = [Float](repeating: 0, count: terms.count * dimensions)
+        var others: [Int] = []
+        for (index, term) in terms.enumerated() where !term.isCommon {
+            guard let entry = meanings.meaning(of: term.spelling) else { continue }
+            vectors.replaceSubrange(index * dimensions..<(index + 1) * dimensions, with: entry.vector)
+            for other in entry.others {
+                vectors += other
+                others.append(index)
             }
         }
-        self.termVectors = termVectors
+        return (vectors, others)
     }
 }
 
@@ -283,18 +293,20 @@ package extension SearchIndex {
             if quality > closest?.quality ?? 0 { closest = (index, quality) }
         }
         guard byMeaning, dimensions > 0, !query.isCommon else { return found }
-        var vector = query.meaning?.vector
+        var vectors = query.meaning.map { [$0.vector] + $0.others } ?? []
         var certainty: Float = 1
         if !isKnown, let closest, closest.quality > 0.6 {
             // A word nobody knows is a slip, and means what the word it is closest to means.
-            vector = Array(termVectors[closest.term * dimensions..<(closest.term + 1) * dimensions])
+            vectors = [Array(termVectors[closest.term * dimensions..<(closest.term + 1) * dimensions])]
             certainty = closest.quality
         }
-        guard let vector else { return found }
-        let similar = product(termVectors, rows: terms.count, vector)
-        for (index, cosine) in similar.enumerated() where cosine > tuning.meaningFloor {
-            let quality = tuning.meaning * cosine * certainty
-            if quality > found[index] ?? 0 { found[index] = quality }
+        for vector in vectors {
+            let similar = product(termVectors, rows: terms.count + otherMeanings.count, vector)
+            for (row, cosine) in similar.enumerated() where cosine > tuning.meaningFloor {
+                let index = row < terms.count ? row : otherMeanings[row - terms.count]
+                let quality = tuning.meaning * cosine * certainty
+                if quality > found[index] ?? 0 { found[index] = quality }
+            }
         }
         return found
     }

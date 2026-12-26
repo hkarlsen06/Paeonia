@@ -8,7 +8,8 @@ import Foundation
 /// sorted 32-bit hash of each word's stem, one byte per word for how telling it is, and the vectors
 /// as two 4-bit values from -7 to 7 per byte, the first in the low half, each with 8 added. A word
 /// that means something else than the others with its stem, as "sommer" does next to "som", has a row
-/// of its own under "=" and the word as it is spelled.
+/// of its own under "=" and the word as it is spelled. "Flat" means two things, so its other meaning
+/// has a row under "2" and the same key, and a third under "3".
 package final class SearchMeanings: Sendable {
     package let dimensions: Int
     private let count: Int
@@ -36,6 +37,8 @@ package final class SearchMeanings: Sendable {
     struct Entry {
         /// Unit length.
         let vector: [Float]
+        /// What else the word means, when it means more than one thing.
+        var others: [[Float]] = []
         /// From 0 for a word that is everywhere, such as "the", to 1 for a rare one.
         let weight: Float
     }
@@ -60,8 +63,16 @@ package final class SearchMeanings: Sendable {
     }
 
     func entry(of spelling: String) -> Entry? {
-        entry(hash: Self.hash(Array(("=" + spelling).utf8)))
-            ?? entry(hash: Self.hash(SearchStem.stem(SearchWord(spelling)).bytes))
+        entry(key: Array(("=" + spelling).utf8)) ?? entry(key: SearchStem.stem(SearchWord(spelling)).bytes)
+    }
+
+    private func entry(key: [UInt8]) -> Entry? {
+        guard var entry = entry(hash: Self.hash(key)) else { return nil }
+        for number in "23".utf8 {
+            guard let other = self.entry(hash: Self.hash([number] + key)) else { break }
+            entry.others.append(other.vector)
+        }
+        return entry
     }
 
     private func entry(hash wanted: UInt32) -> Entry? {

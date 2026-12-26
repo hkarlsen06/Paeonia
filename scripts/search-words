@@ -9,12 +9,16 @@ about ten minutes on an Apple silicon Mac. Run it again when `SearchStem` change
 is looked up by stem, and check the result with scripts/search-benchmark.
 
 The words are the forms in Norsk ordbank (Språkbanken, CC BY) and SCOWL's common English words. Their
-vectors are three sentence models' (Apache 2.0) joined and shortened. No model runs in the app, and
-nothing in the table comes from anyone's messages. IncludedCodeLicences.txt names the sources.
+vectors are three sentence models' (Apache 2.0) joined and shortened. The models know sentences better
+than single words, so each word is then pulled toward its translations and synonyms: how often two
+words stand for each other in film subtitles (OPUS), Norsk ordvev and WordNet. A word that means two
+things, as "flat" does, gets a row for each. No model runs in the app, and nothing in the table comes
+from anyone's messages. IncludedCodeLicences.txt names the sources.
 """
 
 import collections
 import glob
+import gzip
 import json
 import os
 from pathlib import Path
@@ -25,6 +29,7 @@ import sys
 import tarfile
 import unicodedata
 import urllib.request
+import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / "ios/PaeoniaApp/Features/Search/Engine"
@@ -32,6 +37,9 @@ OUTPUT = ROOT / "ios/PaeoniaApp/Resources/Search/SearchWords.bin"
 SOURCES = {
     "ordbank": "https://www.nb.no/sbfil/leksikalske_databaser/ordbank/20220201_norsk_ordbank_nob_2005.tar.gz",
     "scowl": "https://downloads.sourceforge.net/wordlist/scowl-2020.12.07.tar.gz",
+    "ordvev": "https://www.nb.no/sbfil/leksikalske_databaser/norsk_ordvev_nob_1.1.2.zip",
+    "wordnet": "https://github.com/omwn/omw-data/releases/download/v1.4/omw-1.4.tar.xz",
+    "subtitles": "https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/dic/en-no.dic.gz",
 }
 # Each model, the revision it was built with, and its share of the joined vector.
 MODELS = [
@@ -46,6 +54,16 @@ LEVELS = 7  # 4 bits per value
 NEW_WORDS = """selfie snap insta tiktok netflix spotify lol wtf omg wifi airbnb vipps bae babe hybel flatmate roomie
 bestie crush pyjamas pjs takeaway kebab taco sushi ramen tinder facetime covid corona brunsj kollektivet forlovet
 engaged fiancé samboer russetid førstegangstjeneste grandma grandpa granny mum daddy mummy svigermor svigerfar""".split()
+# Everyday words that the subtitles have too seldom, or in another sense.
+EVERYDAY = """hybel-studio hybel-bedsit hybel-apartment date-deit date-stevnemøte uni-universitet gym-trening
+gym-treningsstudio lift-skyss ride-skyss lift-heis coach-buss jumper-genser cell-mobil propose-fri frieri-proposal
+frieri-propose gloves-votter pus-katt grade-karakter tab-regning check-regning pint-øl row-krangel fight-krangel
+cross-sint fall-høst spring-vår storm-uvær lake-vann sleepy-trøtt play-skuespill pictures-kino trail-sti
+kjæreste-partner samboer-partner forlovet-fiancé forlovet-engaged hangover-bakrus fyllesyk-hungover koselig-cosy
+kollektiv-flatshare flatmate-roommate romkamerat-flatmate kid-unge telly-tv film-kino sneakers-joggesko
+trainers-joggesko bikkje-dog kveldsmat-supper matpakke-lunch snap-snapchat selfie-photo brunsj-brunch
+hyttetur-cabin bursdag-birthday jul-christmas påske-easter nyttår-newyear russ-graduation""".split()
+WORD = re.compile(r"[a-zæøåéèêòóô]{2,16}")
 
 
 def fetch(work):
@@ -53,10 +71,16 @@ def fetch(work):
         folder = work / name
         if folder.exists():
             continue
-        archive = work / f"{name}.tar.gz"
+        archive = work / f"{name}-{url.rsplit('/', 1)[1]}"
         urllib.request.urlretrieve(url, archive)
-        with tarfile.open(archive) as tar:
-            tar.extractall(folder, filter="data")
+        if ".tar." in archive.name:
+            with tarfile.open(archive) as tar:
+                tar.extractall(folder, filter="data")
+        elif archive.suffix == ".zip":
+            zipfile.ZipFile(archive).extractall(folder)
+        else:
+            folder.mkdir()
+            archive.rename(folder / archive.name)
 
 
 def vocabulary(work):
@@ -85,6 +109,114 @@ def stems(words, work):
                     *map(str, sorted(ENGINE.glob("*.swift"))), str(main), "-o", str(work / "stem")], check=True)
     run = subprocess.run([str(work / "stem")], input="\n".join(words), capture_output=True, text=True, check=True)
     return run.stdout.split("\n")[:len(words)]
+
+
+def translations(work):
+    """How often an English and a Norwegian word stand for each other in the subtitles."""
+    counts = collections.Counter()
+    with gzip.open(next((work / "subtitles").iterdir()), "rt", encoding="utf8", errors="replace") as lines:
+        for line in lines:
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) == 6 and WORD.fullmatch(fields[2].lower()) and WORD.fullmatch(fields[3].lower()):
+                counts[fields[2].lower(), fields[3].lower()] += int(fields[0])
+    return counts
+
+
+def synonyms(work):
+    """Pairs of words of one language that mean the same, both ways, and Norwegian words with what
+    they are a kind of, one way. WordNet's Norwegian words are left out, for testing the table with."""
+    folder = next((work / "ordvev").rglob("wordsenses.tab")).parent
+    read = lambda name: (line.rstrip("\n").split("\t") for line in (folder / f"{name}.tab").open(encoding="utf8"))
+    spelled = {row[0]: row[1].lower() for row in read("words")}
+    senses = collections.defaultdict(list)
+    for row in read("wordsenses"):
+        if WORD.fullmatch(word := spelled.get(row[1], "")):
+            senses[row[2]].append(word)
+    meanings = collections.Counter(word for group in senses.values() for word in group)
+    kinds = [(word, broader) for row in read("relations") if row[2] == "has_hyperonym"
+             and len(senses.get(row[3], ())) in (1, 2) for word in senses.get(row[0], ())
+             if meanings[word] <= 2 for broader in senses[row[3]]]
+    english, word, rank = collections.defaultdict(list), "", 0
+    for line in next((work / "wordnet").rglob("omw-en.xml")).open(encoding="utf8"):
+        if found := re.search(r'<Lemma writtenForm="([^"]*)"', line):
+            word, rank = found[1].lower(), 0
+        elif found := re.search(r'<Sense .*synset="([^"]*)"', line):
+            if rank < 2 and WORD.fullmatch(word):
+                english[found[1]].append(word)
+            rank += 1
+    same = [(first, second) for group in [*senses.values(), *english.values()] if len(group) <= 5
+            for place, first in enumerate(group) for second in group[place + 1:]]
+    return same, kinds
+
+
+def pull_together(base, row_of, counts, same, kinds, everyday):
+    """Moves each word toward the words it stands for or means the same as, and keeps some of its own."""
+    import numpy as np
+    pulls = collections.defaultdict(lambda: collections.defaultdict(float))
+    english, norwegian = collections.Counter(), collections.Counter()
+    for (first, second), count in counts.items():
+        english[first] += count
+        norwegian[second] += count
+    for (first, second), count in counts.items():
+        one, other = row_of[first], row_of[second]
+        there, back = count / english[first], count / norwegian[second]
+        if None in (one, other) or one == other or count < 4 or max(there, back) < 0.04:
+            continue
+        pulls[one][other] += 4 * there * back ** 0.25
+        pulls[other][one] += 4 * back * there ** 0.25
+    for pairs, both_ways, strength in ((same, True, 1), (kinds, False, 1), (everyday, True, 4)):
+        for first, second in pairs:
+            one, other = row_of[first], row_of[second]
+            if None in (one, other) or one == other:
+                continue
+            pulls[one][other] = max(pulls[one][other], strength)
+            if both_ways:
+                pulls[other][one] = max(pulls[other][one], strength)
+    pulls = [(row, np.array(list(to)), np.array(list(to.values()), np.float32)) for row, to in pulls.items()]
+    vectors = base
+    for _ in range(8):
+        moved = vectors.copy()
+        for row, others, strengths in pulls:
+            total = base[row] + strengths * min(1, 4 / strengths.sum()) @ vectors[others]
+            moved[row] = total / np.linalg.norm(total)
+        vectors = moved
+    return vectors
+
+
+def other_meanings(vectors, row_of, counts, everyday, weights):
+    """For a word whose translations fall in groups far from its row, the middle of each such group."""
+    import numpy as np
+    partners = collections.defaultdict(collections.Counter)
+    for (first, second), count in counts.items():
+        one, other = row_of[first], row_of[second]
+        if None not in (one, other):
+            partners[one][other] += count
+            partners[other][one] += count
+    totals = {row: sum(to.values()) for row, to in partners.items()}
+    for first, second in everyday:
+        one, other = row_of[first], row_of[second]
+        if None not in (one, other) and one != other:
+            for row, to in ((one, other), (other, one)):
+                share = max(4, totals.get(row, 15) // 4)
+                partners[row][to] = max(partners[row][to], share)
+                totals[row] = max(totals.get(row, 0), 15)
+    found = {}
+    for row, to in partners.items():
+        if totals[row] < 15 or weights[row] < 0.35:
+            continue
+        far = [(count / totals[row], other) for other, count in to.most_common(12)
+               if other != row and count >= 4 and count / totals[row] >= 0.03 and weights[other] >= 0.35
+               and vectors[row] @ vectors[other] < 0.55]
+        groups = []
+        while far and len(groups) < 2:
+            near = [(share, other) for share, other in far if vectors[far[0][1]] @ vectors[other] > 0.55]
+            if sum(share for share, _ in near) >= 0.1:
+                middle = sum(share * vectors[other] for share, other in near)
+                groups.append(middle / np.linalg.norm(middle))
+            far = [item for item in far if item not in near]
+        if groups:
+            found[row] = groups
+    return found
 
 
 def main():
@@ -180,9 +312,28 @@ def main():
             value = ((value ^ byte) * 16_777_619) & 0xFFFFFFFF
         return value
 
-    table = {}
+    kept, number, base = [], {}, []
     for _, key, vector, frequency in rows[:ROWS]:
-        table.setdefault(fnv(key), (vector, min(1, max(0, (-frequency - 5) / 8.5))))
+        if key not in number:
+            number[key] = len(kept)
+            kept.append((key, min(1, max(0, (-frequency - 5) / 8.5))))
+            base.append(vector)
+    base = np.stack(base)
+    counts = translations(work)
+    same, kinds = synonyms(work)
+    everyday = [tuple(pair.split("-")) for pair in EVERYDAY]
+    linked = sorted({word for pair in [*counts, *same, *kinds, *everyday] for word in pair})
+    row_of = {}
+    for word, stem in zip(linked, stems(linked, work)):
+        key = "=" + unicodedata.normalize("NFC", word)
+        row_of[word] = number.get(key, number.get(stem))
+    pulled = pull_together(base, row_of, counts, same, kinds, everyday)
+    table = {fnv(key): (vector, weight) for (key, weight), vector in zip(kept, pulled)}
+    spare = len(table)
+    for row, vectors in other_meanings(pulled, row_of, counts, everyday, [weight for _, weight in kept]).items():
+        for place, vector in enumerate(vectors):
+            table.setdefault(fnv("23"[place] + kept[row][0]), (vector, kept[row][1]))
+    print(len(table) - spare, "words with another meaning", flush=True)
     keys = sorted(table)
     matrix = np.stack([table[key][0] for key in keys])
     # The scale that keeps each vector's direction best with so few levels.
