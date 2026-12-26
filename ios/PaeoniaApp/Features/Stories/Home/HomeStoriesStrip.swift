@@ -19,6 +19,8 @@ struct HomeStoriesStrip: View {
     let viewModel: StoriesViewModel
     let people: StoryPeople
     var avatarSize: CGFloat = 72
+    /// How big the bubbles, the pills and the gaps around the portraits are, to go with `avatarSize`.
+    var scale: CGFloat = 1
     /// Both the preview and the compact map card keep the header's portrait positions.
     var matchesMapRow = false
     /// Places the two avatars itself, as the map does on Home. Nil lays them out in a row.
@@ -75,6 +77,8 @@ struct HomeStoriesStrip: View {
         MinuteView { now in
             row(now: now)
         }
+        // Not on the screens this row opens.
+        .environment(\.storyScale, scale)
         .alignmentGuide(.storyPillsBottom) { [roomBelowPills] in $0.height - roomBelowPills }
         .onChange(of: markerMeasurements) { _, measurements in
             onMarkerMeasurements(measurements)
@@ -311,9 +315,8 @@ extension HomeStoriesStrip {
     }
 
     func markerWidth(_ decoration: AvatarDecoration) -> CGFloat {
-        let width = max(
-            StoryNoteBubble.maxWidth, avatarSize + 2 * max(StoryRingAvatar.ringGap, avatarSize * decoration.outset)
-        )
+        let outset = max(StoryRingAvatar.ringGap, avatarSize * decoration.outset)
+        let width = max(StoryNoteBubble.maxWidth * scale, avatarSize + 2 * outset)
         guard dynamicTypeSize.isAccessibilitySize else { return width }
         let accessibleWidth = max(width, avatarSize + 2 * PaeoniaSpacing.space32)
         // Keep the preview side by side through the first location update.

@@ -59,6 +59,8 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     func hiddenExchange(ownerUserID: UUID) async -> UUID?
     /// Hides a daily question's exchange on Us. Nothing is sent.
     func hideExchange(ownerUserID: UUID, instanceID: UUID) async
+    /// Brings it back. Nothing is sent.
+    func showExchange(ownerUserID: UUID, instanceID: UUID) async
     /// The daily question under which Us said that the words can be hidden, on this phone.
     func hidingTipExchange(ownerUserID: UUID) async -> UUID?
     func saveHidingTip(ownerUserID: UUID, instanceID: UUID) async
@@ -228,6 +230,7 @@ extension ThreadChatServicing {
     ) throws -> (page: ThreadChatMessagePage, purgeGeneration: Int) { throw ThreadChatServiceError.unavailable }
     func hiddenExchange(ownerUserID _: UUID) -> UUID? { nil }
     func hideExchange(ownerUserID _: UUID, instanceID _: UUID) {}
+    func showExchange(ownerUserID _: UUID, instanceID _: UUID) {}
     func hidingTipExchange(ownerUserID _: UUID) -> UUID? { nil }
     func saveHidingTip(ownerUserID _: UUID, instanceID _: UUID) {}
 
@@ -487,22 +490,6 @@ actor ThreadChatService: ThreadChatServicing {
     func markPartnerAnswerSeen(ownerUserID: UUID, instanceID: UUID) async {
         guard await cache.markPartnerAnswerSeen(ownerUserID: ownerUserID, instanceID: instanceID) else { return }
         LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
-    }
-
-    func hiddenExchange(ownerUserID: UUID) async -> UUID? {
-        await cache.hiddenExchange(ownerUserID: ownerUserID)
-    }
-
-    func hideExchange(ownerUserID: UUID, instanceID: UUID) async {
-        await cache.hideExchange(ownerUserID: ownerUserID, instanceID: instanceID)
-    }
-
-    func hidingTipExchange(ownerUserID: UUID) async -> UUID? {
-        await cache.hidingTipExchange(ownerUserID: ownerUserID)
-    }
-
-    func saveHidingTip(ownerUserID: UUID, instanceID: UUID) async {
-        await cache.saveHidingTip(ownerUserID: ownerUserID, instanceID: instanceID)
     }
 }
 

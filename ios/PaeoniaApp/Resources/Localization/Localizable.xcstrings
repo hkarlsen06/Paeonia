@@ -17425,6 +17425,24 @@
         }
       }
     },
+    "dailyPrompt.card.show.action" : {
+      "comment" : "Menu item and VoiceOver action on the folded note on the Us tab, after 'Hide until tomorrow'. It brings back your partner's answer, which you hid. Only this phone knows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the answer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis svaret"
+          }
+        }
+      }
+    },
     "dailyPrompt.card.waiting.message" : {
       "comment" : "VoiceOver label for the empty place of your partner's answer on the Us tab, once you have answered today's question and your partner has not. The screen shows only 'Waiting for' and the name. %@ is the partner's name.",
       "extractionState" : "manual",

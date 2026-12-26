@@ -128,6 +128,10 @@ final class DailyChallengeViewModel {
     @ObservationIgnored var todayChatRefreshedAt: Date?
     /// The day's question whose words this person hid on Us, on this phone (`hideTodayExchange`).
     var hiddenExchangeID: UUID?
+    /// The day's question whose words this person brought back (`showTodayExchange`).
+    @ObservationIgnored var shownAgainExchangeID: UUID?
+    /// Hiding and bringing back reach the store in the order they happened.
+    @ObservationIgnored var exchangeHiding: Task<Void, Never>?
     /// The day's question under which Us told this person that they can hide the words
     /// (`hidingTipShown`). Nil until it has.
     var hidingTipExchangeID: UUID?
@@ -248,6 +252,7 @@ final class DailyChallengeViewModel {
         todayChat = nil
         todayChatRefreshedAt = nil
         hiddenExchangeID = nil
+        shownAgainExchangeID = nil
         hidingTipExchangeID = nil
     }
 

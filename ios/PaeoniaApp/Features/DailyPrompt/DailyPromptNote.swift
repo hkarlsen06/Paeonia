@@ -23,6 +23,8 @@ struct DailyPromptNote: View {
     @Environment(DailyReplyModel.self) private var reply: DailyReplyModel?
     @Environment(\.homeMapExplorer) private var homeMapExplorer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dailyPromptRoom) private var room
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
@@ -37,9 +39,7 @@ struct DailyPromptNote: View {
             // An unopened note already says what a tap does.
             .accessibilityHint(face == .unopened ? Text(verbatim: "") : Text(copy.actionTitle))
             .accessibilityActions {
-                if state.exchange != nil {
-                    Button(.dailyPromptCardHideAction) { reply?.hideUntilTomorrow() }
-                }
+                if let hold { Button(hold.title) { hold.perform(reply) } }
             }
             .accessibilityIdentifier(state.exchange == nil ? "home.dailyPrompt.action" : "home.dailyPrompt.question")
             // It lies on Home's map, so a pinch on it or beside it moves the map.
@@ -93,20 +93,41 @@ struct DailyPromptNote: View {
         return state.completeFollowUp == .bothAnswered ? .folded : .awaited
     }
 
+    /// Only this person's own hiding can be undone. An answer they can't open yet stays closed.
+    private var hold: DailyNoteHold? {
+        if face == .open { return .hidesWords }
+        return face == .folded && state.hiddenExchange != nil ? .showsWords : nil
+    }
+
     /// A new day's note, and a note that is unfolded, lies a little differently.
     private var tilt: Double {
         DailyNoteTilt.degrees(for: (state.todayPrompt ?? "") + (face == .open ? state.exchange?.answer.text ?? "" : ""))
     }
 
+    /// The note only grows as long as its words break where they did.
+    private var scale: CGFloat {
+        let words = switch face {
+        case .folded: ""
+        case .awaited: String(localized: .dailyChallengeHomeCompleteWaitingMessage(copy.partnerName))
+        case .unopened: String(localized: copy.actionTitle)
+        case .open: state.exchange?.answer.words ?? ""
+        }
+        guard !words.isEmpty else { return room.scale }
+        return room.scale(forLine: DailyNoteFont.lineWidth(of: words, at: dynamicTypeSize) + 2 * DailyNoteFont.margin)
+    }
+
     private var note: some View {
         ZStack(alignment: .top) {
             sheet
+                .modifier(DailyNoteFlight(letter: letter, tilt: tilt))
+                // As wide as each other, so the old note and the new one share their middle.
+                .frame(maxWidth: .infinity)
                 .id(face)
                 .transition(.asymmetric(
                     insertion: reduceMotion || face == .awaited ? .opacity : .dailyNoteLanding, removal: .opacity
                 ))
         }
-        .modifier(DailyNoteFlight(letter: letter, tilt: tilt))
+        .environment(\.dailyPromptRoom.scale, scale)
     }
 
     @ViewBuilder
@@ -115,7 +136,7 @@ struct DailyPromptNote: View {
         case .awaited:
             DailyNote(paper: .outline, tilt: tilt) {
                 Text(.dailyChallengeHomeCompleteWaitingMessage(copy.partnerName))
-                    .font(PaeoniaTypography.body)
+                    .font(PaeoniaTypography.body.scaled(by: scale))
                     .foregroundStyle(.paeoniaTextSecondary)
                     .multilineTextAlignment(.center)
             }
@@ -124,17 +145,17 @@ struct DailyPromptNote: View {
                 DailyNoteWords { Text(copy.actionTitle) }
             }
         case .folded:
-            DailyNote(paper: .folded, tilt: tilt) {
+            DailyNote(paper: .folded, tilt: tilt, hold: hold) {
                 DailyNoteAvatar(author: people.partner)
             }
         case .open:
             if let exchange = state.exchange {
-                DailyNote(paper: .open, tilt: tilt, hides: exchange) {
+                DailyNote(paper: .open, tilt: tilt, hold: hold) {
                     DailyExchangeAnswer(exchange: exchange, partner: people.partner)
                 } sticker: {
                     if case let .reacted(emoji) = exchange.since {
                         Text(verbatim: emoji)
-                            .font(PaeoniaTypography.title)
+                            .font(PaeoniaTypography.title.scaled(by: scale))
                             .fixedSize()
                             .transition(reduceMotion ? .opacity : .paeoniaPop)
                     }
@@ -235,8 +256,9 @@ private struct DailyNoteAvatar: View {
     let author: LineAuthor
 
     @ScaledMetric(relativeTo: .title2) private var size: CGFloat = 28
+    @Environment(\.dailyPromptRoom.scale) private var scale
 
     var body: some View {
-        AuthorLineAvatar(author: author, size: size.rounded())
+        AuthorLineAvatar(author: author, size: (size * scale).rounded())
     }
 }

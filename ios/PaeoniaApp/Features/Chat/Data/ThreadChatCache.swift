@@ -142,6 +142,7 @@ protocol ThreadChatCaching: Actor {
     /// The daily question whose exchange the user hid on Us. Only kept on this phone.
     func hiddenExchange(ownerUserID: UUID) -> UUID?
     func hideExchange(ownerUserID: UUID, instanceID: UUID)
+    func showExchange(ownerUserID: UUID, instanceID: UUID)
     /// The daily question under which Us said that the words can be hidden. Nil until it has.
     func hidingTipExchange(ownerUserID: UUID) -> UUID?
     func saveHidingTip(ownerUserID: UUID, instanceID: UUID)
@@ -405,6 +406,11 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     func hideExchange(ownerUserID: UUID, instanceID: UUID) {
         updateCore(ownerUserID) { $0.hiddenExchangeInstanceID = instanceID.uuidString }
+    }
+
+    func showExchange(ownerUserID: UUID, instanceID: UUID) {
+        guard hiddenExchange(ownerUserID: ownerUserID) == instanceID else { return }
+        updateCore(ownerUserID) { $0.hiddenExchangeInstanceID = nil }
     }
 
     func hidingTipExchange(ownerUserID: UUID) -> UUID? {

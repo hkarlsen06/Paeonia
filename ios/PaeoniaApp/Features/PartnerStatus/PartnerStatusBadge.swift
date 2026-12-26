@@ -20,6 +20,7 @@ struct PartnerStatusBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.storyScale) private var scale
     @State private var isShowingSheet = false
 
     /// Leave room for the side toolbar beside the widest story markers.
@@ -75,7 +76,7 @@ struct PartnerStatusBadge: View {
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
-                                .frame(maxWidth: compactReadings ? 52 : 70)
+                                .frame(maxWidth: (compactReadings ? 52 : 70) * scale)
                         }
                     }
                     .accessibilityIdentifier("home.partnerStatus.temperature")
@@ -152,26 +153,30 @@ extension EnvironmentValues {
 struct StatusBubble<Content: View>: View {
     @ViewBuilder let content: Content
 
+    @Environment(\.storyScale) private var scale
+
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space2) {
+        HStack(spacing: PaeoniaSpacing.space2 * scale) {
             content
         }
-        .font(.caption2.weight(.semibold))
+        .font(.caption2.weight(.semibold).scaled(by: scale))
         .monospacedDigit()
         .foregroundStyle(.paeoniaTextPrimary)
-        .padding(.horizontal, PaeoniaSpacing.space8)
-        .padding(.vertical, PaeoniaSpacing.space4)
+        .padding(.horizontal, PaeoniaSpacing.space8 * scale)
+        .padding(.vertical, PaeoniaSpacing.space4 * scale)
         .paeoniaGlassEffect(.regular, in: .capsule)
     }
 }
 
 /// "Busy" with an orange dot, the same by either partner's portrait.
 struct BusyBubble: View {
+    @Environment(\.storyScale) private var scale
+
     var body: some View {
         StatusBubble {
             Circle()
                 .fill(Color.paeoniaWarning)
-                .frame(width: 8, height: 8)
+                .frame(width: 8 * scale, height: 8 * scale)
                 .accessibilityHidden(true)
             // A dot alone reads as a recording light, so it says what it means.
             Text(.homePartnerStatusBusy)

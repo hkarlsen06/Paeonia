@@ -120,6 +120,43 @@ struct DailyExchangeOnUsTests {
         #expect(viewModel.homeCardState.hiddenExchange == .init(hasUnreadMessage: true))
     }
 
+    @Test func wordsBroughtBackStayAfterAnOlderReadAndARestart() async throws {
+        let phone = try Phone()
+        let today = try await phone.open()
+        phone.viewModel.hideTodayExchange()
+        phone.viewModel.showTodayExchange()
+        #expect(phone.since == .nothing)
+        #expect(phone.viewModel.homeCardState.hiddenExchange == nil)
+        await phone.viewModel.exchangeHiding?.value
+
+        // Read between the two, so it says that the words are hidden.
+        phone.viewModel.applyHiddenExchange(today.id)
+        #expect(phone.since == .nothing)
+
+        let restarted = try phone.restarted()
+        _ = try await restarted.open()
+        #expect(restarted.since == .nothing)
+
+        restarted.viewModel.hideTodayExchange()
+        restarted.viewModel.applyHiddenExchange(today.id)
+        #expect(restarted.viewModel.homeCardState.exchange == nil)
+    }
+
+    /// The note lies folded also while the partner's answer waits for this person's own.
+    @Test func bringingWordsBackOpensNoAnswerThatIsStillLocked() async throws {
+        let phone = try Phone(row: dailyQuestionRow(
+            ownAnswerID: nil, ownAnsweredAt: nil, partnerAnswerID: UUID(),
+            partnerAnsweredAt: TestDailyChallengeIDs.answerDate, canViewPartnerAnswer: false
+        ))
+        let today = try await phone.open()
+        phone.viewModel.applyHiddenExchange(today.id)
+        #expect(phone.viewModel.homeCardState.hiddenExchange == nil)
+
+        phone.viewModel.showTodayExchange()
+        #expect(phone.viewModel.homeCardState.exchange == nil)
+        #expect(phone.viewModel.hiddenExchangeID == today.id)
+    }
+
     @Test func signingOutForgetsWhatWasHidden() async throws {
         let phone = try Phone()
         let today = try await phone.open()

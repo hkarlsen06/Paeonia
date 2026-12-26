@@ -9,8 +9,8 @@ extension HomeStoriesStrip {
     /// Reserve the same gap with or without the heart on the map row.
     /// The separate stories row leaves enough room for both note bubbles.
     var avatarSpacing: CGFloat {
-        if middle != nil { return -Self.heartOverlap }
-        if matchesMapRow { return Self.heartGap }
+        if middle != nil { return -Self.heartOverlap * scale }
+        if matchesMapRow { return Self.heartGap * scale }
         return StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8
     }
 
@@ -65,7 +65,7 @@ extension HomeStoriesStrip {
     /// the two rows as between the portrait and the first.
     func pillClearance(_ decoration: AvatarDecoration, below statusHeight: CGFloat) -> CGFloat {
         guard statusHeight > 0 else { return pillClearance(decoration) }
-        return pillClearance(decoration) + statusHeight + Self.avatarGap
+        return pillClearance(decoration) + statusHeight + avatarGap
     }
 
     /// The portrait's frame, with the gap the ring keeps around the photo.
@@ -73,7 +73,7 @@ extension HomeStoriesStrip {
 
     /// The gap between a portrait, its decoration included, and the note bubble above it or the pills
     /// below it, and between two rows of pills.
-    static let avatarGap = PaeoniaSpacing.space8
+    var avatarGap: CGFloat { PaeoniaSpacing.space8 * scale }
 
     /// How far what shows of the portrait reaches past its frame. A plain portrait shows its dark
     /// backing and ring out to the frame. A decorated one has neither, so it shows the photo, which sits
@@ -84,14 +84,14 @@ extension HomeStoriesStrip {
 
     /// From the bottom of the portrait's frame to the top of its first pill.
     func pillClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        let gap = reach(decoration, outset: decoration.bottomOutset) + Self.avatarGap
+        let gap = reach(decoration, outset: decoration.bottomOutset) + avatarGap
         // The temperature can extend below the portrait at accessibility sizes.
         return dynamicTypeSize.isAccessibilitySize ? max(gap, PaeoniaSpacing.space20) : gap
     }
 
     /// From the top of the portrait's frame to the bottom of its note bubble's body.
     func noteClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        reach(decoration, outset: decoration.topOutset) + Self.avatarGap
+        reach(decoration, outset: decoration.topOutset) + avatarGap
     }
 
     func noteSpace(_ text: String?, decoration: AvatarDecoration) -> some View {
@@ -115,6 +115,8 @@ extension HomeStoriesStrip {
 }
 
 extension EnvironmentValues {
+    /// How much bigger than usual the bubbles and the pills around the portraits on Us are.
+    @Entry var storyScale: CGFloat = 1
     @Entry var storyMarkerLabelOpacity: Double = 1
 }
 

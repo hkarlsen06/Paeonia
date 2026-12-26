@@ -6,34 +6,37 @@ struct DailyNote<Content: View, Sticker: View>: View {
     let paper: DailyNotePaper.Look
     /// Degrees, clockwise.
     let tilt: Double
-    /// Touch and hold on the paper hides these words.
-    var hides: DailyQuestionExchange?
+    /// What touch and hold on the paper does.
+    var hold: DailyNoteHold?
     @ViewBuilder let content: Content
     /// Stuck on the lower trailing corner.
     @ViewBuilder let sticker: Sticker
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dailyPromptRoom.scale) private var scale
 
     private var sideMargin: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space16 : PaeoniaSpacing.space24
+        (dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space16 : DailyNoteFont.margin) * scale
     }
 
     var body: some View {
         DailyNoteLayout(tilt: tilt) {
             content
                 .padding(.horizontal, sideMargin)
-                .padding(.vertical, PaeoniaSpacing.space16)
+                .padding(.vertical, PaeoniaSpacing.space16 * scale)
                 .background { DailyNotePaper(look: paper, lowersTrailingCorner: tilt > 0) }
                 .rotationEffect(.degrees(tilt))
-                .hidesExchangeOnHold(hides, tilt: tilt)
+                .dailyNoteHold(hold, tilt: tilt)
             sticker
         }
     }
 }
 
 extension DailyNote where Sticker == EmptyView {
-    init(paper: DailyNotePaper.Look, tilt: Double, @ViewBuilder content: () -> Content) {
-        self.init(paper: paper, tilt: tilt, hides: nil, content: content) { EmptyView() }
+    init(
+        paper: DailyNotePaper.Look, tilt: Double, hold: DailyNoteHold? = nil, @ViewBuilder content: () -> Content
+    ) {
+        self.init(paper: paper, tilt: tilt, hold: hold, content: content) { EmptyView() }
     }
 }
 

@@ -13,6 +13,7 @@ struct PartnerLastInApp: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.storyScale) private var scale
     /// At accessibility sizes the line wraps at this width, about a portrait's, which still holds
     /// "siden" whole. 44 points at the default size is about 146 at the largest.
     @ScaledMetric(relativeTo: .caption) private var accessibleWidth: CGFloat = 44
@@ -33,18 +34,18 @@ struct PartnerLastInApp: View {
     private var line: some View {
         // Written out here, because `Text(_:format:)` keeps its old words while the date is the same.
         Text(verbatim: lastInAppAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
-            .font(PaeoniaTypography.caption.weight(.semibold))
+            .font(PaeoniaTypography.caption.weight(.semibold).scaled(by: scale))
             .foregroundStyle(.paeoniaTextPrimary)
             // One line runs off the screen at accessibility sizes, since the portrait can sit
             // near its edge.
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? accessibleWidth : nil)
-            .padding(.horizontal, PaeoniaSpacing.space8)
-            .padding(.vertical, PaeoniaSpacing.space4)
+            .padding(.horizontal, PaeoniaSpacing.space8 * scale)
+            .padding(.vertical, PaeoniaSpacing.space4 * scale)
             .background(
                 Color.paeoniaBackgroundSecondary.paeoniaShade(.strong),
-                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
             )
             .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
                 lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))

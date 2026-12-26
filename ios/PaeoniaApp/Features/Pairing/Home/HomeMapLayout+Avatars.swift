@@ -14,6 +14,53 @@ extension HomeMapLayout {
         }
     }
 
+    /// Measure the stories while the local snapshot loads. If Home opens first,
+    /// don't show the portraits in a row and then move them onto the map.
+    @ViewBuilder
+    func storiesStrip(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
+        if let stories, let storyPeople {
+            let scale = portraitScale(screen)
+            HomeStoriesStrip(
+                viewModel: stories,
+                people: storyPeople,
+                avatarSize: avatarSize * scale,
+                scale: scale,
+                matchesMapRow: true,
+                arrange: reservesMapSpace ? { own, partner in
+                    AnyView(mapAvatars(own: own, partner: partner, couple: couple, screen: screen))
+                } : nil,
+                middle: !reservesMapSpace && hearts != nil && canSendHearts ? AnyView(rowHeart(scale)) : nil,
+                partnerLocationCapturedAt: reservesMapSpace ? couple?.partner.capturedAt : nil,
+                onMarkerMeasurements: { measurements in
+                    if !reservesMapSpace { portraitRow = PortraitRow(markers: measurements, scale: scale) }
+                    // The map draws them at their usual size.
+                    markerMeasurements = measurements.scaled(by: 1 / scale)
+                }
+            )
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.portraits = $0 }
+            // The row sits below the bar. The map, and the avatars on it, start at the top of
+            // the screen, so the map stays put when it takes over from the row.
+            .padding(.top, reservesMapSpace ? 0 : rowTop(screen))
+            // Beside a column of cards, the row sits in the middle of the open map.
+            .padding(.leading, reservesMapSpace ? 0 : screen.cardsColumnEnd ?? 0)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(homeMapPageSpace)).minY } action: {
+                if !reservesMapSpace, cardsColumnWidth == nil { rowDrop = $0 }
+            }
+            // The page gives the row more height than it needs, as room above it.
+            .frame(maxHeight: reservesMapSpace || cardsColumnWidth != nil ? nil : .infinity, alignment: .bottom)
+            // Home shows without them when the saved places take too long, and they fade in then.
+            .animation(reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.stateChange) {
+                $0.opacity(mapState == .loading ? 0 : 1)
+            }
+            .allowsHitTesting(mapState != .loading)
+            .accessibilityHidden(mapState == .loading)
+            .animation(nil, value: mapState == .loading)
+            // The row and the map put the avatars in the same spots when the map arrives, so
+            // they swap at once instead of fading across, and fly on with the map.
+            .animation(nil, value: reservesMapSpace)
+        }
+    }
+
     func mapAvatars(
         own: AnyView, partner: AnyView, couple: HomeMapCouple?, screen: HomeMapScreen
     ) -> some View {
@@ -34,7 +81,8 @@ extension HomeMapLayout {
                 previewedMap: previewedMap,
                 camera: camera,
                 appleMotion: appleMotion,
-                explorer: explorer
+                explorer: explorer,
+                rowScale: portraitRow.scale
             )
         }
     }
@@ -98,8 +146,8 @@ extension HomeMapLayout {
     /// coordinates, worked out the way `HomeStoriesStrip` lays out the row.
     private func rowPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let screen = metrics.screen
-        let half = metrics.markers.halfWidth + HomeStoriesStrip.heartGap / 2
-        let y = rowTop(screen) + (cardsColumnWidth == nil ? rowDrop : 0) + metrics.markers.above
+        let half = portraitRow.markers.halfWidth + HomeStoriesStrip.heartGap * portraitRow.scale / 2
+        let y = rowTop(screen) + (cardsColumnWidth == nil ? rowDrop : 0) + portraitRow.markers.above
         let middle = ((screen.cardsColumnEnd ?? 0) + screen.width) / 2
         return HomeMapAvatarPoints(
             own: CGPoint(x: middle - half, y: y),

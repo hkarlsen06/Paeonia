@@ -7,16 +7,18 @@ struct DailyExchangeAnswer: View {
     let partner: LineAuthor
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dailyPromptRoom.scale) private var scale
 
     var body: some View {
         let firstWord = String(words.prefix { !$0.isWhitespace })
-        let firstWidth = DailyNoteFont.widestWord(in: firstWord, font: DailyNoteFont.font(at: dynamicTypeSize))
+        let font = DailyNoteFont.font(at: dynamicTypeSize, scale: scale)
+        let firstWidth = DailyNoteFont.widestWord(in: firstWord, font: font)
         DailyNoteWords(unbroken: words) {
             AuthorLine(
                 partner, text, spoken: exchange.spokenAnswer(partnerName: partner.name),
-                textStyle: DailyNoteFont.style, scale: DailyNoteFont.avatarScale,
+                textStyle: DailyNoteFont.style, scale: DailyNoteFont.avatarScale, fontScale: scale,
                 // Such as a link.
-                breaksFirstWord: firstWidth > DailyNoteFont.maxWidth
+                breaksFirstWord: firstWidth > DailyNoteFont.maxWidth * scale
             )
         }
     }
@@ -30,7 +32,7 @@ struct DailyExchangeAnswer: View {
         let isTheirs = answer.words != nil && !answer.isUnavailable
         let words = Text(verbatim: words).foregroundStyle(isTheirs ? .paeoniaPaperInk : .paeoniaPaperInkSecondary)
         guard let symbol = answer.medium.symbol else { return words }
-        return Text("\(Text(symbol).font(.body).foregroundStyle(.paeoniaPaperInkSecondary)) \(words)")
+        return Text("\(Text(symbol).font(.body.scaled(by: scale)).foregroundStyle(.paeoniaPaperInkSecondary)) \(words)")
     }
 }
 
@@ -41,17 +43,18 @@ struct DailyNoteWords<Words: View>: View {
     @ViewBuilder let words: Words
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dailyPromptRoom.scale) private var scale
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
-        let font = DailyNoteFont.font(at: dynamicTypeSize)
+        let font = DailyNoteFont.font(at: dynamicTypeSize, scale: scale)
         DailyNoteTextLayout(
-            maxWidth: isLarge ? .infinity : DailyNoteFont.maxWidth, maxLines: isLarge ? 8 : 4,
+            maxWidth: isLarge ? .infinity : DailyNoteFont.maxWidth * scale, maxLines: isLarge ? 8 : 4,
             lineHeight: font.lineHeight + DailyNoteFont.lineSpacing,
             widestWord: DailyNoteFont.widestWord(in: unbroken, font: font)
         ) {
             words
-                .font(.system(.title2, design: .serif))
+                .font(.system(.title2, design: .serif).scaled(by: scale))
                 .lineSpacing(DailyNoteFont.lineSpacing)
                 .foregroundStyle(.paeoniaPaperInk)
                 .multilineTextAlignment(.center)
@@ -64,13 +67,30 @@ enum DailyNoteFont {
     /// The avatar is as tall as the letters from top to bottom.
     static let avatarScale: CGFloat = 1.5
     static let lineSpacing: CGFloat = 3
+    /// Between the paper's side and the words.
+    static let margin = PaeoniaSpacing.space24
     /// Below the accessibility text sizes, which take the width there is.
     static let maxWidth: CGFloat = 276
 
-    static func font(at size: DynamicTypeSize) -> UIFont {
+    static func font(at size: DynamicTypeSize, scale: CGFloat = 1) -> UIFont {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
-        return font.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: 0) } ?? font
+        guard let serif = font.fontDescriptor.withDesign(.serif) else { return font }
+        return UIFont(descriptor: serif, size: font.pointSize * scale)
+    }
+
+    /// On one line, at the usual size.
+    static func width(of words: String, at size: DynamicTypeSize, weight: UIFont.Weight = .regular) -> CGFloat {
+        let font = font(at: size)
+        let traits = [UIFontDescriptor.TraitKey.weight: weight]
+        let weighted = UIFont(descriptor: font.fontDescriptor.addingAttributes([.traits: traits]), size: 0)
+        return (words as NSString).size(withAttributes: [.font: weighted]).width.rounded(.up)
+    }
+
+    /// The longest line these words need on the note. Two lines are about as long as each other.
+    static func lineWidth(of words: String, at size: DynamicTypeSize) -> CGFloat {
+        let width = width(of: words, at: size)
+        return width <= maxWidth ? width : min(maxWidth, width * 0.6)
     }
 
     /// The avatar and the first word count as one, so they stay together.
@@ -121,9 +141,35 @@ extension View {
     }
 
     /// Touch and hold hides the words until the next question, for a person who knows that today's
-    /// answer is private. It adds nothing to the screen.
-    func hidesExchangeOnHold(_ exchange: DailyQuestionExchange?, tilt: Double) -> some View {
-        modifier(DailyExchangeHiding(isOffered: exchange != nil, tilt: tilt))
+    /// answer is private, and brings them back. It adds nothing to the screen.
+    func dailyNoteHold(_ hold: DailyNoteHold?, tilt: Double) -> some View {
+        modifier(DailyNoteHolding(hold: hold, tilt: tilt))
+    }
+}
+
+enum DailyNoteHold {
+    case hidesWords
+    case showsWords
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .hidesWords: .dailyPromptCardHideAction
+        case .showsWords: .dailyPromptCardShowAction
+        }
+    }
+
+    fileprivate var systemImage: String {
+        switch self {
+        case .hidesWords: "eye.slash"
+        case .showsWords: "eye"
+        }
+    }
+
+    func perform(_ reply: DailyReplyModel?) {
+        switch self {
+        case .hidesWords: reply?.hideUntilTomorrow()
+        case .showsWords: reply?.showHiddenWords()
+        }
     }
 }
 
@@ -140,8 +186,8 @@ private struct DailyExchangeRefreshing: ViewModifier {
     }
 }
 
-private struct DailyExchangeHiding: ViewModifier {
-    let isOffered: Bool
+private struct DailyNoteHolding: ViewModifier {
+    let hold: DailyNoteHold?
     let tilt: Double
     @Environment(DailyReplyModel.self) private var reply: DailyReplyModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -153,13 +199,13 @@ private struct DailyExchangeHiding: ViewModifier {
                 RoundedRectangle(cornerRadius: DailyNotePaper.cornerRadius, style: .continuous).rotation(.degrees(tilt))
             )
             .contextMenu {
-                if isOffered {
+                if let hold {
                     Button {
                         withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange) {
-                            reply?.hideUntilTomorrow()
+                            hold.perform(reply)
                         }
                     } label: {
-                        Label(.dailyPromptCardHideAction, systemImage: "eye.slash")
+                        Label(hold.title, systemImage: hold.systemImage)
                     }
                 }
             }

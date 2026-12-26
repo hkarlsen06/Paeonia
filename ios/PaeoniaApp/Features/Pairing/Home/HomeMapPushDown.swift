@@ -14,6 +14,8 @@ struct HomeMapPageLayout: Layout {
     static let portraitsGap = PaeoniaSpacing.space8
     private static let cardsGap = PaeoniaSpacing.space24
     private static let tilesGap = PaeoniaSpacing.space16
+    /// Under the portraits' row, whose own height has the gap above it.
+    static var smallestGaps: CGFloat { cardsGap + tilesGap }
 
     let fillHeight: CGFloat
     let hasMap: Bool

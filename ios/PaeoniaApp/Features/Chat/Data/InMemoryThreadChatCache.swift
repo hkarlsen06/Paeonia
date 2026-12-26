@@ -41,6 +41,10 @@
 
         func hideExchange(ownerUserID: UUID, instanceID: UUID) { hiddenExchanges[ownerUserID] = instanceID }
 
+        func showExchange(ownerUserID: UUID, instanceID: UUID) {
+            if hiddenExchanges[ownerUserID] == instanceID { hiddenExchanges[ownerUserID] = nil }
+        }
+
         func hidingTipExchange(ownerUserID: UUID) -> UUID? { hidingTips[ownerUserID] }
 
         func saveHidingTip(ownerUserID: UUID, instanceID: UUID) { hidingTips[ownerUserID] = instanceID }

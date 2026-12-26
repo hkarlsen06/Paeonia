@@ -37,8 +37,24 @@ extension DailyChallengeViewModel {
     func hideTodayExchange() {
         guard let currentUserID, let today = snapshot.todayQuestion, exchange(for: today) != nil else { return }
         hiddenExchangeID = today.id
-        let chatService = chatService
-        Task { await chatService.hideExchange(ownerUserID: currentUserID, instanceID: today.id) }
+        shownAgainExchangeID = nil
+        exchangeHiding = Task { [chatService, before = exchangeHiding] in
+            await before?.value
+            await chatService.hideExchange(ownerUserID: currentUserID, instanceID: today.id)
+        }
+    }
+
+    /// Brings back the words this person hid. Only those: a partner's answer that waits for this person's
+    /// own to be sent is not hidden, and stays closed.
+    func showTodayExchange() {
+        guard let currentUserID, let today = snapshot.todayQuestion, homeCardState.hiddenExchange != nil
+        else { return }
+        hiddenExchangeID = nil
+        shownAgainExchangeID = today.id
+        exchangeHiding = Task { [chatService, before = exchangeHiding] in
+            await before?.value
+            await chatService.showExchange(ownerUserID: currentUserID, instanceID: today.id)
+        }
     }
 
     /// The words stand on Us, and with them the line about hiding them if this is the first day they do.
@@ -52,9 +68,10 @@ extension DailyChallengeViewModel {
         Task { await chatService.saveHidingTip(ownerUserID: currentUserID, instanceID: today.id) }
     }
 
-    /// What this phone's store says is hidden. Nothing brings today's words back: a read from before
-    /// the tap can still name an earlier question, so it never replaces today's.
+    /// What this phone's store says is hidden. It never changes today's words: a read from before the tap
+    /// can still name an earlier question, or say that the words this person brought back are hidden.
     func applyHiddenExchange(_ read: UUID?) {
+        if let read, read == shownAgainExchangeID { return }
         if let hiddenExchangeID, hiddenExchangeID == snapshot.todayQuestion?.id { return }
         hiddenExchangeID = read ?? hiddenExchangeID
     }

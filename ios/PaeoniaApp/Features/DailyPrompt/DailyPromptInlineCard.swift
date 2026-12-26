@@ -4,6 +4,18 @@ extension EnvironmentValues {
     /// True on Home's map layout, where today's question sits on the page
     /// instead of in a card.
     @Entry var dailyPromptIsInline = false
+    @Entry var dailyPromptRoom = DailyPromptRoom()
+}
+
+/// Today's question on Us is bigger while the screen has room for it.
+nonisolated struct DailyPromptRoom: Equatable {
+    var scale: CGFloat = 1
+    var width: CGFloat = .infinity
+
+    /// As big as `scale` says, or as fits on one line. Words that need more lines keep their usual size.
+    func scale(forLine width: CGFloat) -> CGFloat {
+        width > 0 ? max(1, min(scale, self.width / width)) : scale
+    }
 }
 
 /// Today's question as part of Home's page, with no card around it. While it waits for an answer
@@ -32,6 +44,8 @@ struct DailyPromptInlineCard: View {
 
     @Environment(\.homeMapExplorer) private var homeMapExplorer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dailyPromptRoom) private var room
 
     private var isAnswered: Bool { art.shape == .note }
 
@@ -100,7 +114,16 @@ struct DailyPromptInlineCard: View {
                     .scaleEffect(envelopeIsAlone ? 0.9 : 1)
                     .opacity(envelopeIsAlone ? 0 : 1)
             }
+            .environment(\.dailyPromptRoom.scale, pairScale)
         }
+    }
+
+    /// The envelope and the note stay side by side, inside the edges the cards on Us share.
+    private var pairScale: CGFloat {
+        let words = DailyNoteFont.width(of: String(localized: action), at: dynamicTypeSize)
+        let gaps = DailyQuestionPairLayout.gap + PaeoniaSpacing.space4
+        return DailyPromptRoom(scale: room.scale, width: room.width - gaps)
+            .scale(forLine: Self.envelopeWidth + words + 2 * DailyNoteFont.margin)
     }
 
     // MARK: Words
@@ -146,7 +169,7 @@ struct DailyPromptInlineCard: View {
 
     private var envelope: some View {
         DailyPromptSealedEnvelope(
-            width: Self.envelopeWidth, seal: art.seal, sealBreak: sealBreak, opening: envelopeOpening
+            width: Self.envelopeWidth * pairScale, seal: art.seal, sealBreak: sealBreak, opening: envelopeOpening
         )
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 14, y: 8)
         .rotationEffect(.degrees(envelopeIsAlone ? 0 : -tilt))
@@ -169,7 +192,7 @@ nonisolated private struct DailyQuestionPairLayout: Layout {
     /// Puts the envelope in the middle. The note keeps its room, so nothing below moves.
     let envelopeIsAlone: Bool
 
-    private static let gap = PaeoniaSpacing.space16
+    static let gap = PaeoniaSpacing.space16
 
     private struct Pair {
         let envelope: CGSize
@@ -220,12 +243,18 @@ struct DailyQuestionHeading: View {
     var isLoading = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dailyPromptRoom) private var room
 
     var body: some View {
+        let scale = room.scale(forLine: title.map {
+            DailyNoteFont.width(of: $0, at: dynamicTypeSize, weight: .semibold)
+        } ?? 0)
         VStack(spacing: PaeoniaSpacing.space2) {
             if let label {
                 Text(label)
-                    .font(.subheadline)
+                    .font(.subheadline.scaled(by: scale))
+                    .contentTransition(.interpolate)
                     .foregroundStyle(.paeoniaTextSecondary)
                     // The quietest line keeps to one, so the largest text has room for the answer.
                     .lineLimit(1)
@@ -236,7 +265,8 @@ struct DailyQuestionHeading: View {
             if let title {
                 // Which question it is. After a long day an answer alone may mean nothing.
                 Text(verbatim: title)
-                    .font(PaeoniaTypography.illustratedTitle)
+                    .font(PaeoniaTypography.illustratedTitle.scaled(by: scale))
+                    .contentTransition(.interpolate)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .paeoniaLoadingReveal(isLoading, delay: 0.04, showsTextPlaceholder: true)

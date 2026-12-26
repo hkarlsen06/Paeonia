@@ -21,14 +21,16 @@ struct StoryStatusBadge: View {
 struct StoryBadgeStyle: ViewModifier {
     var isHighlighted = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.storyScale) private var scale
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
+        let side = dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space4 : PaeoniaSpacing.space8
         content
-            .labelStyle(StoryActionLabelStyle(compact: dynamicTypeSize.isAccessibilitySize))
-            .font(PaeoniaTypography.caption.weight(.semibold))
-            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space4 : PaeoniaSpacing.space8)
-            .padding(.vertical, PaeoniaSpacing.space4)
+            .labelStyle(StoryActionLabelStyle(compact: dynamicTypeSize.isAccessibilitySize, scale: scale))
+            .font(PaeoniaTypography.caption.weight(.semibold).scaled(by: scale))
+            .padding(.horizontal, side * scale)
+            .padding(.vertical, PaeoniaSpacing.space4 * scale)
             .foregroundStyle(isHighlighted ? .paeoniaTextInverse : .paeoniaTextPrimary)
             .background { if isHighlighted { shape.fill(.paeoniaAccentPrimary) } }
             .paeoniaGlassEffect(isHighlighted ? nil : .regular, in: shape)
@@ -39,12 +41,13 @@ struct StoryBadgeStyle: ViewModifier {
 
 private struct StoryActionLabelStyle: LabelStyle {
     let compact: Bool
+    let scale: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         // Keep one title as the label reflows so it keeps its accessibility focus.
         let layout = compact
             ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space2))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space4))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space4 * scale))
         layout {
             icon(configuration)
             configuration.title

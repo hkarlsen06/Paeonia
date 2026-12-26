@@ -39,6 +39,8 @@ struct AuthorLine: View {
     let textStyle: UIFont.TextStyle
     /// The avatar's diameter as a share of a capital letter's height.
     let scale: CGFloat
+    /// How much bigger than the text style the letters are.
+    let fontScale: CGFloat
     /// Breaks a first word that is too long for a line, instead of leaving the avatar alone on one.
     let breaksFirstWord: Bool
 
@@ -46,13 +48,14 @@ struct AuthorLine: View {
 
     init(
         _ author: LineAuthor, _ words: Text, spoken: String, textStyle: UIFont.TextStyle = .body,
-        scale: CGFloat = 1.25, breaksFirstWord: Bool = false
+        scale: CGFloat = 1.25, fontScale: CGFloat = 1, breaksFirstWord: Bool = false
     ) {
         self.author = author
         self.words = words
         self.spoken = spoken
         self.textStyle = textStyle
         self.scale = scale
+        self.fontScale = fontScale
         self.breaksFirstWord = breaksFirstWord
     }
 
@@ -60,7 +63,7 @@ struct AuthorLine: View {
 
     private var capitalHeight: CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-        return UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traits).capHeight
+        return UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traits).capHeight * fontScale
     }
 
     var body: some View {

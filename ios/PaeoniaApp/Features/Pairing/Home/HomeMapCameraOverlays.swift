@@ -32,6 +32,15 @@ struct HomeMapOverlayFlags {
     let reduceMotion: Bool
     let drawsAppleMap: Bool
     let previewedMap: Bool
+    /// How big the portraits were in the row without a map.
+    let rowScale: CGFloat
+
+    /// On their way from the row, the portraits go from the size they had there to the map's.
+    func scaleFromRow(_ projection: HomeMapProjection?) -> CGFloat {
+        guard hasCouple, !reduceMotion, !drawsAppleMap,
+              projection?.introFromPreview ?? previewedMap else { return 1 }
+        return 1 + (rowScale - 1) * (1 - (projection?.introProgress ?? 0))
+    }
 }
 
 /// Precomputed static endpoints for a `(couple, metrics)` pair so 120 Hz camera ticks only
@@ -91,11 +100,12 @@ struct HomeMapAvatarsOverlay: View {
     let camera: HomeMapCamera
     let appleMotion: HomeAppleMap.Motion
     let explorer: HomeMapExplorer
+    let rowScale: CGFloat
 
     var body: some View {
         let flags = HomeMapOverlayFlags(
             hasCouple: hasCouple, reduceMotion: reduceMotion,
-            drawsAppleMap: drawsAppleMap, previewedMap: previewedMap
+            drawsAppleMap: drawsAppleMap, previewedMap: previewedMap, rowScale: rowScale
         )
         own
             .modifier(HomeMapOwnPortraitModifier(
@@ -124,7 +134,7 @@ private struct HomeMapOwnPortraitModifier: ViewModifier {
         let points = endpoints.resolve(
             flags: flags, explorer: explorer, appleMotion: appleMotion, projection: projection, metrics: metrics
         )
-        let scale = flags.drawsAppleMap ? 1 : projection?.markers?.scale ?? 1
+        let scale = flags.drawsAppleMap ? 1 : (projection?.markers?.scale ?? 1) * flags.scaleFromRow(projection)
         content
             .scaleEffect(scale)
             .opacity(metrics.avatarOpacity(at: points.own))
@@ -147,7 +157,7 @@ private struct HomeMapPartnerPortraitModifier: ViewModifier {
         let points = endpoints.resolve(
             flags: flags, explorer: explorer, appleMotion: appleMotion, projection: projection, metrics: metrics
         )
-        let scale = flags.drawsAppleMap ? 1 : projection?.markers?.scale ?? 1
+        let scale = flags.drawsAppleMap ? 1 : (projection?.markers?.scale ?? 1) * flags.scaleFromRow(projection)
         let behind = min(1, max(0, points.separation / max(avatarSize * scale, 1) - 0.35))
         content
             .environment(\.partnerStatusEdge, points.partnerOuterEdge)
@@ -185,12 +195,13 @@ struct HomeMapHeartOverlay<Heart: View>: View {
     let appleMotion: HomeAppleMap.Motion
     let explorer: HomeMapExplorer
     let flights: HeartFlights
+    let rowScale: CGFloat
     let heart: Heart
 
     var body: some View {
         let flags = HomeMapOverlayFlags(
             hasCouple: true, reduceMotion: reduceMotion,
-            drawsAppleMap: drawsAppleMap, previewedMap: previewedMap
+            drawsAppleMap: drawsAppleMap, previewedMap: previewedMap, rowScale: rowScale
         )
         if hasHearts {
             HomeMapTogetherHeart(couple: couple, heart: heart)
@@ -242,6 +253,7 @@ private struct HomeMapHeartPlacementModifier: ViewModifier {
             ? CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
             : .zero
         content
+            .scaleEffect(flags.scaleFromRow(projection))
             .opacity(isVisible ? metrics.avatarOpacity(at: middle) * heartOpacity : 0)
             .position(.zero)
             .offset(x: middle.x, y: middle.y)

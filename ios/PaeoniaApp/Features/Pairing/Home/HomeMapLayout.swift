@@ -39,7 +39,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
     @Environment(\.avatarStyling) var avatarStyling
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.launchContentRevealed) private var launchContentRevealed
+    @Environment(\.launchContentRevealed) var launchContentRevealed
     @Environment(LaunchMapFlight.self) private var launchMapFlight: LaunchMapFlight?
     @Environment(\.scenePhase) private var scenePhase
     @State private var isAtTop = true
@@ -61,6 +61,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
     /// How far the row of portraits sits below its highest place (`rowTop`), where the map's
     /// intro picks the portraits up.
     @State var rowDrop: CGFloat = 0
+    /// How far the portraits and the question have grown without a map, from 0 to 1 (`HomeMapLayout+Room`).
+    @State var growth: CGFloat = 0
+    @State var partHeights = PartHeights()
+    @State var portraitRow = PortraitRow()
     /// The map showed the world before the couple arrived, so it fades in from there.
     @State var previewedMap = false
     /// A successful endpoint check lets MapLibre start again. Keep the
@@ -105,6 +109,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
         // A taller note, a status pill or an extra line of large text can change the
         // minimum map height without a new location or a card arriving.
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: markerMeasurements)
+        .animation(reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.homeLayoutChange, value: growth)
         .animation(reduceMotion || !mapIsVisible ? nil : PaeoniaMotion.homeLayoutChange, value: barHeight)
         .modifier(HomeMapReading(gameLeft: gameLeft, barHeight: barHeight, mapIsVisible: mapIsVisible))
         // The bar, notes and time labels report their new sizes in separate
@@ -192,6 +197,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
             scrollingBar(couple, topInset: screen.topInset, atTop: isAtTop)
         }
         .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
+        // Not `onChange`. Growing changes the room again in the same frame, and it would skip that.
+        .task(id: roomToSpare(screen)) { updateGrowth(roomToSpare(screen)) }
     }
 
     /// The top and the cards, in the one scroll view.
@@ -207,6 +214,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                     noMapNotice
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.notice = $0 }
             sheet
                 .homeCardInset()
                 // Padding, not `.contentMargins(for: .container)`, which here also added the
@@ -214,15 +222,18 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                 .padding(.horizontal, screen.sideMargin)
                 // A pinch or rotation on today's envelope moves the map behind it.
                 .environment(\.homeMapExplorer, couple == nil ? nil : explorer)
+                .environment(\.dailyPromptRoom, questionRoom(screen))
                 // Keep loading and loaded descendants in the same moving coordinate space.
                 .geometryGroup()
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(homeMapPageSpace)).minY } action: {
                     cardsTop = $0
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.cards = $0 }
             tiles
                 .homeCardInset()
                 .padding(.horizontal, screen.sideMargin)
                 .geometryGroup()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.tiles = $0 }
         }
         .coordinateSpace(.named(homeMapPageSpace))
         // ScrollView also asks for an ideal width. Keep that probe at the viewport width,
@@ -274,48 +285,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                 couple: couple, metrics: metrics, endpoints: endpoints, avatarSize: avatarSize,
                 hasHearts: hearts != nil, drawsAppleMap: drawsAppleMap, reduceMotion: reduceMotion,
                 previewedMap: previewedMap, camera: camera, appleMotion: appleMotion,
-                explorer: explorer, flights: flights, heart: togetherHeart
+                explorer: explorer, flights: flights, rowScale: portraitRow.scale, heart: togetherHeart()
             )
-        }
-    }
-
-    /// Measure the stories while the local snapshot loads. If Home opens first,
-    /// don't show the portraits in a row and then move them onto the map.
-    @ViewBuilder
-    private func storiesStrip(_ couple: HomeMapCouple?, _ screen: HomeMapScreen) -> some View {
-        if let stories, let storyPeople {
-            HomeStoriesStrip(
-                viewModel: stories,
-                people: storyPeople,
-                avatarSize: avatarSize,
-                matchesMapRow: true,
-                arrange: reservesMapSpace ? { own, partner in
-                    AnyView(mapAvatars(own: own, partner: partner, couple: couple, screen: screen))
-                } : nil,
-                middle: !reservesMapSpace && hearts != nil && canSendHearts ? AnyView(rowHeart) : nil,
-                partnerLocationCapturedAt: reservesMapSpace ? couple?.partner.capturedAt : nil,
-                onMarkerMeasurements: { markerMeasurements = $0 }
-            )
-            // The row sits below the bar. The map, and the avatars on it, start at the top of
-            // the screen, so the map stays put when it takes over from the row.
-            .padding(.top, reservesMapSpace ? 0 : rowTop(screen))
-            // Beside a column of cards, the row sits in the middle of the open map.
-            .padding(.leading, reservesMapSpace ? 0 : screen.cardsColumnEnd ?? 0)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(homeMapPageSpace)).minY } action: {
-                if !reservesMapSpace, cardsColumnWidth == nil { rowDrop = $0 }
-            }
-            // The page gives the row more height than it needs, as room above it.
-            .frame(maxHeight: reservesMapSpace || cardsColumnWidth != nil ? nil : .infinity, alignment: .bottom)
-            // Home shows without them when the saved places take too long, and they fade in then.
-            .animation(reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.stateChange) {
-                $0.opacity(mapState == .loading ? 0 : 1)
-            }
-            .allowsHitTesting(mapState != .loading)
-            .accessibilityHidden(mapState == .loading)
-            .animation(nil, value: mapState == .loading)
-            // The row and the map put the avatars in the same spots when the map arrives, so
-            // they swap at once instead of fading across, and fly on with the map.
-            .animation(nil, value: reservesMapSpace)
         }
     }
 
@@ -488,24 +459,25 @@ extension HomeMapLayout {
     }
 
     /// The heart between the avatars in the row, with the hearts flying from one to the other.
-    private var rowHeart: some View {
-        let reach = (avatarSize + HomeStoriesStrip.heartGap) / 2
-        return togetherHeart
+    func rowHeart(_ scale: CGFloat) -> some View {
+        let size = avatarSize * scale
+        let reach = (size + HomeStoriesStrip.heartGap * scale) / 2
+        return togetherHeart(width: HomeStoriesStrip.heartWidth * scale)
             .overlay {
                 KissLayer(
-                    start: CGPoint(x: avatarSize / 2, y: avatarSize / 2),
-                    end: CGPoint(x: avatarSize / 2 + 2 * reach, y: avatarSize / 2),
+                    start: CGPoint(x: size / 2, y: size / 2),
+                    end: CGPoint(x: size / 2 + 2 * reach, y: size / 2),
                     tapKisses: flights.kisses
                 )
-                .frame(width: avatarSize + 2 * reach, height: avatarSize)
+                .frame(width: size + 2 * reach, height: size)
                 .allowsHitTesting(false)
             }
     }
 
     /// Side by side, the glossy heart sits in the gap between the two avatars and sends hearts.
-    private var togetherHeart: some View {
+    private func togetherHeart(width: CGFloat = HomeStoriesStrip.heartWidth) -> some View {
         Button(action: sendHeart) {
-            GlossyHeart(width: HomeStoriesStrip.heartWidth, tapCount: flights.sentCount)
+            GlossyHeart(width: width, tapCount: flights.sentCount)
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
         }
@@ -552,4 +524,4 @@ extension HomeMapLayout {
 }
 
 /// The page's own coordinates, which start at the top of the screen.
-private nonisolated let homeMapPageSpace = "HomeMapLayout.page"
+nonisolated let homeMapPageSpace = "HomeMapLayout.page"

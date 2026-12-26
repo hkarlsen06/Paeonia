@@ -45,6 +45,10 @@ final class DailyReplyModel {
         dailyChallenge.hideTodayExchange()
     }
 
+    func showHiddenWords() {
+        dailyChallenge.showTodayExchange()
+    }
+
     /// The words came into view on Us.
     func refresh() async {
         dailyChallenge.hidingTipShown()
