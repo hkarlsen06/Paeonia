@@ -31,16 +31,12 @@ struct CoupleChatCard: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                     avatars
-                    HStack(spacing: PaeoniaSpacing.space12) {
-                        textContent
-                        ChatRowAccessory(isUnread: isUnread, status: status)
-                    }
+                    textContent
                 }
             } else {
                 HStack(spacing: PaeoniaSpacing.space12) {
                     avatars
                     textContent
-                    ChatRowAccessory(isUnread: isUnread, status: status)
                 }
             }
         }
@@ -50,18 +46,51 @@ struct CoupleChatCard: View {
         .contentShape(shape)
     }
 
+    /// The name and the time, then the newest message with the icon, like the cards below it.
     private var textContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            Text(.chatsCoupleChatTitle)
-                .font(PaeoniaTypography.collectionTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-            previewText
-                .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
-                .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
+            if dynamicTypeSize.isAccessibilitySize {
+                title
+                timestampText
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+                    title
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    timestampText
+                        .fixedSize()
+                }
+            }
+            HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                previewText
+                    .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                    .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                ChatRowAccessory(isUnread: isUnread, status: status)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var title: some View {
+        Text(.chatsCoupleChatTitle)
+            .font(PaeoniaTypography.collectionTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+    }
+
+    @ViewBuilder
+    private var timestampText: some View {
+        if let timestamp {
+            Text(verbatim: timestamp)
+                .font(PaeoniaTypography.caption)
+                .monospacedDigit()
+                .foregroundStyle(.paeoniaTextSecondary)
+        }
+    }
+
+    private var timestamp: String? {
+        summary?.lastMessageAt.map(ChatRowTimestamp.text(for:))
     }
 
     /// The newest message after its sender's avatar. A call and the line that invites the first
@@ -154,6 +183,7 @@ struct CoupleChatCard: View {
         if isUnread { parts.append(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))) }
         parts.append(previewLine)
         if let spoken = status?.spoken { parts.append(spoken) }
+        if let timestamp { parts.append(timestamp) }
         return Text(verbatim: parts.joined(separator: ". "))
     }
 }

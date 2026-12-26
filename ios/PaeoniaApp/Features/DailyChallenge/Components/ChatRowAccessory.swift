@@ -17,7 +17,7 @@ struct ChatRowAccessory: View {
             } else if let status {
                 Image(systemName: status.systemImage)
                     .accessibilityHidden(true)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .font(PaeoniaTypography.body.weight(.medium))
                     .foregroundStyle(status == .received ? Color.paeoniaAccentPrimary : Color.paeoniaTextSecondary)
                     .contentTransition(.symbolEffect(.replace))
                     .rotationEffect(status.rotation)
