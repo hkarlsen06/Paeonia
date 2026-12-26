@@ -19,7 +19,7 @@ struct HomeStoriesStrip: View {
     let viewModel: StoriesViewModel
     let people: StoryPeople
     var avatarSize: CGFloat = 72
-    /// How big the bubbles, the pills and the gaps around the portraits are, to go with `avatarSize`.
+    /// How much bigger than on the map `avatarSize` and `middle` are. The bubbles and the pills keep their size.
     var scale: CGFloat = 1
     /// Both the preview and the compact map card keep the header's portrait positions.
     var matchesMapRow = false
@@ -30,7 +30,8 @@ struct HomeStoriesStrip: View {
     var middle: AnyView?
     /// When the partner's place on the map was recorded, for the sheet about them. Nil without one.
     var partnerLocationCapturedAt: Date?
-    var onMarkerMeasurements: (StoryMarkerMeasurements) -> Void = { _ in }
+    /// What the markers take up here, and with the photos at the map's size.
+    var onMarkerMeasurements: (_ here: StoryMarkerMeasurements, _ onMap: StoryMarkerMeasurements) -> Void = { _, _ in }
 
     @State private var viewer: StoryViewerContent?
     @State private var composer: StoryComposerSession?
@@ -77,11 +78,9 @@ struct HomeStoriesStrip: View {
         MinuteView { now in
             row(now: now)
         }
-        // Not on the screens this row opens.
-        .environment(\.storyScale, scale)
         .alignmentGuide(.storyPillsBottom) { [roomBelowPills] in $0.height - roomBelowPills }
         .onChange(of: markerMeasurements) { _, measurements in
-            onMarkerMeasurements(measurements)
+            onMarkerMeasurements(measurements, markerMeasurements(smaller: avatarSize - avatarSize / scale))
         }
         .fullScreenCover(item: $viewer, onDismiss: openComposerAfterViewer) { content in
             StoryViewer(
@@ -270,13 +269,17 @@ struct HomeStoriesStrip: View {
         }
     }
 
-    private var markerMeasurements: StoryMarkerMeasurements {
-        let diameter = portraitDiameter
-        var measurements = StoryMarkerMeasurements(size: ownSize, noteHeight: ownNoteHeight, portraitDiameter: diameter)
-        measurements.include(StoryMarkerMeasurements(
-            size: partnerSize, noteHeight: partnerNoteHeight, portraitDiameter: diameter
+    private var markerMeasurements: StoryMarkerMeasurements { markerMeasurements() }
+
+    private func markerMeasurements(smaller: CGFloat = 0) -> StoryMarkerMeasurements {
+        let decorations = avatarStyling?.decorations ?? CoupleAvatarDecorations()
+        var both = measurements(
+            size: ownSize, noteHeight: ownNoteHeight, decoration: decorations.own, smaller: smaller
+        )
+        both.include(measurements(
+            size: partnerSize, noteHeight: partnerNoteHeight, decoration: decorations.partner, smaller: smaller
         ))
-        return measurements
+        return both
     }
 }
 
@@ -297,12 +300,14 @@ extension HomeStoriesStrip {
                     Button {
                         showNote(.edit(current: note), from: avatarFrames.own)
                     } label: {
-                        StoryNoteBubble(text: note?.text, width: markerWidth(decoration))
+                        StoryNoteBubble(text: note?.text, width: noteWidth(decoration))
                     }
                     .buttonStyle(.paeoniaPressableRow)
                     .accessibilityLabel(Text(ownNoteLabel(note)))
+                    .modifier(overFace(decoration))
                 }
             addButton
+                .modifier(underFace(decoration))
                 .padding(.top, pillClearance(decoration, below: ownStatusHeight))
             if arrange == nil, showsControls {
                 name(Text(.storiesHomeYourStory))
@@ -315,8 +320,12 @@ extension HomeStoriesStrip {
     }
 
     func markerWidth(_ decoration: AvatarDecoration) -> CGFloat {
+        markerWidth(decoration, avatarSize: avatarSize)
+    }
+
+    func markerWidth(_ decoration: AvatarDecoration, avatarSize: CGFloat) -> CGFloat {
         let outset = max(StoryRingAvatar.ringGap, avatarSize * decoration.outset)
-        let width = max(StoryNoteBubble.maxWidth * scale, avatarSize + 2 * outset)
+        let width = max(StoryNoteBubble.maxWidth, avatarSize + 2 * outset)
         guard dynamicTypeSize.isAccessibilitySize else { return width }
         let accessibleWidth = max(width, avatarSize + 2 * PaeoniaSpacing.space32)
         // Keep the preview side by side through the first location update.
@@ -340,6 +349,7 @@ extension HomeStoriesStrip {
                 size: avatarSize,
                 decoration: avatarStyling?.decorations.own ?? .none
             )
+            .modifier(StoryFace())
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { avatarFrames.own = $0 }
         }
         .buttonStyle(.plain)
@@ -392,11 +402,12 @@ extension HomeStoriesStrip {
                         Button {
                             showNote(.read(note), from: avatarFrames.partner)
                         } label: {
-                            StoryNoteBubble(text: note.text, width: markerWidth(decoration))
+                            StoryNoteBubble(text: note.text, width: noteWidth(decoration))
                         }
                         .buttonStyle(.paeoniaPressableRow)
                         .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, note.text)))
                         .modifier(StoryMarkerLabel())
+                        .modifier(overFace(decoration))
                     }
                 }
             if arrange == nil, showsControls {
@@ -424,10 +435,12 @@ extension HomeStoriesStrip {
                 size: avatarSize,
                 decoration: decoration
             )
+            .modifier(StoryFace())
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { avatarFrames.partner = $0 }
             .alignmentGuide(.storyAvatarMiddle) { $0[VerticalAlignment.center] }
             StoryStatusBadge(ring: ring == .noStory ? .seen : ring)
                 .modifier(StoryMarkerLabel())
+                .modifier(underFace(decoration))
                 .opacity(ring == .noStory ? 0 : 1)
                 .frame(minHeight: pillMinHeight(ring), alignment: .top)
                 .padding(.top, pillClearance(decoration, below: ring == .noStory ? 0 : partnerLastInAppHeight))

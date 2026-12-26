@@ -31,10 +31,9 @@ extension HomeMapLayout {
                 } : nil,
                 middle: !reservesMapSpace && hearts != nil && canSendHearts ? AnyView(rowHeart(scale)) : nil,
                 partnerLocationCapturedAt: reservesMapSpace ? couple?.partner.capturedAt : nil,
-                onMarkerMeasurements: { measurements in
-                    if !reservesMapSpace { portraitRow = PortraitRow(markers: measurements, scale: scale) }
-                    // The map draws them at their usual size.
-                    markerMeasurements = measurements.scaled(by: 1 / scale)
+                onMarkerMeasurements: { here, onMap in
+                    if !reservesMapSpace { portraitRow = PortraitRow(markers: here, scale: scale) }
+                    markerMeasurements = onMap
                 }
             )
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.portraits = $0 }

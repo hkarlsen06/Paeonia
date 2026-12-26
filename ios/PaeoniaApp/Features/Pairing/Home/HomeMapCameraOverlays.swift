@@ -32,10 +32,10 @@ struct HomeMapOverlayFlags {
     let reduceMotion: Bool
     let drawsAppleMap: Bool
     let previewedMap: Bool
-    /// How big the portraits were in the row without a map.
+    /// How big the faces and the heart were in the row without a map.
     let rowScale: CGFloat
 
-    /// On their way from the row, the portraits go from the size they had there to the map's.
+    /// On their way from the row, the faces and the heart go from the size they had there to the map's.
     func scaleFromRow(_ projection: HomeMapProjection?) -> CGFloat {
         guard hasCouple, !reduceMotion, !drawsAppleMap,
               projection?.introFromPreview ?? previewedMap else { return 1 }
@@ -134,9 +134,9 @@ private struct HomeMapOwnPortraitModifier: ViewModifier {
         let points = endpoints.resolve(
             flags: flags, explorer: explorer, appleMotion: appleMotion, projection: projection, metrics: metrics
         )
-        let scale = flags.drawsAppleMap ? 1 : (projection?.markers?.scale ?? 1) * flags.scaleFromRow(projection)
         content
-            .scaleEffect(scale)
+            .environment(\.storyFaceScale, flags.scaleFromRow(projection))
+            .scaleEffect(projection?.markers?.scale ?? 1)
             .opacity(metrics.avatarOpacity(at: points.own))
             .position(.zero)
             .offset(x: points.own.x, y: points.own.y)
@@ -157,11 +157,13 @@ private struct HomeMapPartnerPortraitModifier: ViewModifier {
         let points = endpoints.resolve(
             flags: flags, explorer: explorer, appleMotion: appleMotion, projection: projection, metrics: metrics
         )
-        let scale = flags.drawsAppleMap ? 1 : (projection?.markers?.scale ?? 1) * flags.scaleFromRow(projection)
-        let behind = min(1, max(0, points.separation / max(avatarSize * scale, 1) - 0.35))
+        let scale = projection?.markers?.scale ?? 1
+        let faceScale = flags.scaleFromRow(projection)
+        let behind = min(1, max(0, points.separation / max(avatarSize * scale * faceScale, 1) - 0.35))
         content
             .environment(\.partnerStatusEdge, points.partnerOuterEdge)
             .environment(\.storyMarkerLabelOpacity, labelOpacity(points, scale: scale))
+            .environment(\.storyFaceScale, faceScale)
             .scaleEffect(scale)
             .opacity(metrics.avatarOpacity(at: points.partner) * behind)
             .position(.zero)

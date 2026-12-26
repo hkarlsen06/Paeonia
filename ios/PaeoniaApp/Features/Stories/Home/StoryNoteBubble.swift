@@ -23,10 +23,8 @@ struct StoryNoteBubble: View {
     /// A note shows at most this many lines on Home.
     nonisolated static let maxLines = 2
 
-    @Environment(\.storyScale) private var scale
-
     var body: some View {
-        ThoughtBubble(dotSize: ThoughtBubbleMetrics.compactDotSize * scale, isOutlined: true) {
+        ThoughtBubble(dotSize: ThoughtBubbleMetrics.compactDotSize) {
             textBody
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -61,15 +59,14 @@ struct StoryNoteBubble: View {
 
     private struct BodyStyle: ViewModifier {
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-        @Environment(\.storyScale) private var scale
 
         func body(content: Content) -> some View {
             let inset = dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space4 : PaeoniaSpacing.space12
             content
-                .font(PaeoniaTypography.caption.scaled(by: scale))
+                .font(PaeoniaTypography.caption)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, inset * scale)
-                .padding(.vertical, PaeoniaSpacing.space8 * scale)
+                .padding(.horizontal, inset)
+                .padding(.vertical, PaeoniaSpacing.space8)
         }
     }
 }
@@ -79,7 +76,6 @@ struct StoryNoteBubble: View {
 struct ThoughtBubble<Content: View>: View {
     /// The bigger dot's diameter. The rest of the bubble scales with it.
     let dotSize: CGFloat
-    var isOutlined = false
     @ViewBuilder let content: Content
 
     /// How much bigger than the Home bubble this one is. Corners scale with it.
@@ -94,8 +90,8 @@ struct ThoughtBubble<Content: View>: View {
                         .fill(.paeoniaSurfaceHighlight)
                 )
                 .overlay {
-                    if isOutlined {
-                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
+                    if dotSize == ThoughtBubbleMetrics.compactDotSize {
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
                             .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
                             .allowsHitTesting(false)
                     }

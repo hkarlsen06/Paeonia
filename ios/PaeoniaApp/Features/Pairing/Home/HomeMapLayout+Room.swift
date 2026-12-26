@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Without a map, the portraits and today's question grow with the room the page has to spare.
+/// Without a map, the faces and today's question grow with the room the page has to spare.
 extension HomeMapLayout {
     /// How tall each part of the page is, without the gaps between them.
     struct PartHeights: Equatable {
@@ -17,25 +17,27 @@ extension HomeMapLayout {
     }
 
     /// What growing all the way adds to their size.
-    private static var portraitGrowth: CGFloat { 0.4 }
+    private static var portraitGrowth: CGFloat { 0.2 }
     private static var questionGrowth: CGFloat { 0.2 }
     /// The gaps keep this much together beyond their smallest.
     private static var roomForGaps: CGFloat { PaeoniaSpacing.space32 }
     /// About how much taller the page gets when they grow all the way. `updateGrowth` corrects itself
     /// by the room that is left, so it doesn't have to be exact.
-    private static var heightOfGrowth: CGFloat { 78 }
+    private static var heightOfGrowth: CGFloat { 36 }
     /// A smaller change isn't worth moving the page for, and could go back and forth.
     private static var smallestStep: CGFloat { 0.1 }
     /// How far the partner's battery and temperature reach past their portrait.
     private static var statusBubbleWidth: CGFloat { 42 }
 
+    /// How big the faces and the heart are. What is written around them keeps its size.
     func portraitScale(_ screen: HomeMapScreen) -> CGFloat {
         guard growth > 0, !reservesMapSpace else { return 1 }
         // The bubbles hang on the outer side of the portrait, at an angle.
         let portrait = (avatarSize / 2 + StoryRingAvatar.ringGap) * 0.5.squareRoot()
-        let reach = markerMeasurements.halfWidth + HomeStoriesStrip.heartGap / 2 + portrait + Self.statusBubbleWidth
+        let reach = markerMeasurements.halfWidth + HomeStoriesStrip.heartGap / 2 + portrait
+        let room = screen.width / 2 - PaeoniaSpacing.space12 - Self.statusBubbleWidth
         // In steps, because the size also changes what is measured here.
-        let fits = ((screen.width / 2 - PaeoniaSpacing.space12) / reach * 20).rounded(.down) / 20
+        let fits = (room / reach * 20).rounded(.down) / 20
         return max(1, min(1 + Self.portraitGrowth * growth, fits))
     }
 

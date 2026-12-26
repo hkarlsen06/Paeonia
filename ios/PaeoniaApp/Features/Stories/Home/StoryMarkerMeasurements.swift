@@ -16,14 +16,6 @@ nonisolated struct StoryMarkerMeasurements: Equatable, Sendable {
         halfWidth = size.width / 2
     }
 
-    func scaled(by scale: CGFloat) -> Self {
-        var scaled = self
-        scaled.above *= scale
-        scaled.below *= scale
-        scaled.halfWidth *= scale
-        return scaled
-    }
-
     mutating func include(_ other: Self) {
         above = max(above, other.above)
         below = max(below, other.below)

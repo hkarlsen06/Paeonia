@@ -65,7 +65,7 @@ extension HomeStoriesStrip {
     /// the two rows as between the portrait and the first.
     func pillClearance(_ decoration: AvatarDecoration, below statusHeight: CGFloat) -> CGFloat {
         guard statusHeight > 0 else { return pillClearance(decoration) }
-        return pillClearance(decoration) + statusHeight + avatarGap
+        return pillClearance(decoration) + statusHeight + Self.avatarGap
     }
 
     /// The portrait's frame, with the gap the ring keeps around the photo.
@@ -73,7 +73,7 @@ extension HomeStoriesStrip {
 
     /// The gap between a portrait, its decoration included, and the note bubble above it or the pills
     /// below it, and between two rows of pills.
-    var avatarGap: CGFloat { PaeoniaSpacing.space8 * scale }
+    static let avatarGap = PaeoniaSpacing.space8
 
     /// How far what shows of the portrait reaches past its frame. A plain portrait shows its dark
     /// backing and ring out to the frame. A decorated one has neither, so it shows the photo, which sits
@@ -84,18 +84,23 @@ extension HomeStoriesStrip {
 
     /// From the bottom of the portrait's frame to the top of its first pill.
     func pillClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        let gap = reach(decoration, outset: decoration.bottomOutset) + avatarGap
+        let gap = reach(decoration, outset: decoration.bottomOutset) + Self.avatarGap
         // The temperature can extend below the portrait at accessibility sizes.
         return dynamicTypeSize.isAccessibilitySize ? max(gap, PaeoniaSpacing.space20) : gap
     }
 
     /// From the top of the portrait's frame to the bottom of its note bubble's body.
     func noteClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        reach(decoration, outset: decoration.topOutset) + avatarGap
+        reach(decoration, outset: decoration.topOutset) + Self.avatarGap
+    }
+
+    /// As wide as on the map, so a note never wraps anew on its way there.
+    func noteWidth(_ decoration: AvatarDecoration) -> CGFloat {
+        markerWidth(decoration, avatarSize: avatarSize / scale)
     }
 
     func noteSpace(_ text: String?, decoration: AvatarDecoration) -> some View {
-        StoryNoteBubble(text: text, width: markerWidth(decoration)).bodySpace
+        StoryNoteBubble(text: text, width: noteWidth(decoration)).bodySpace
             .padding(.bottom, noteClearance(decoration))
     }
 
@@ -110,14 +115,66 @@ extension HomeStoriesStrip {
             .overlay(alignment: .bottom) {
                 badge()
                     .alignmentGuide(VerticalAlignment.bottom) { $0[.top] - gap }
+                    .modifier(underFace(decoration))
             }
+    }
+
+    // MARK: Bigger faces
+
+    /// Keeps the note bubble on a face drawn bigger than it is laid out.
+    func overFace(_ decoration: AvatarDecoration) -> StoryFaceEdge {
+        StoryFaceEdge(edge: CGPoint(x: 0, y: -faceEdge(decoration, outset: decoration.topOutset)))
+    }
+
+    /// Keeps the pills under a face drawn bigger than it is laid out.
+    func underFace(_ decoration: AvatarDecoration) -> StoryFaceEdge {
+        StoryFaceEdge(edge: CGPoint(x: 0, y: faceEdge(decoration, outset: decoration.bottomOutset)))
+    }
+
+    /// From the middle of the photo to the end of what shows of it.
+    private func faceEdge(_ decoration: AvatarDecoration, outset: CGFloat) -> CGFloat {
+        avatarSize * (0.5 + (decoration == .none ? 0 : outset))
+    }
+
+    /// What a marker takes up when its photo is `smaller` points smaller. The bubble and the pills keep
+    /// their size.
+    func measurements(
+        size: CGSize, noteHeight: CGFloat, decoration: AvatarDecoration, smaller: CGFloat = 0
+    ) -> StoryMarkerMeasurements {
+        var marker = StoryMarkerMeasurements(size: size, noteHeight: noteHeight, portraitDiameter: portraitDiameter)
+        guard smaller > 0, size.height > 0 else { return marker }
+        let share = smaller / avatarSize
+        marker.above -= share * faceEdge(decoration, outset: decoration.topOutset)
+        marker.below -= share * faceEdge(decoration, outset: decoration.bottomOutset)
+        marker.halfWidth = markerWidth(decoration, avatarSize: avatarSize - smaller) / 2
+        return marker
     }
 }
 
 extension EnvironmentValues {
-    /// How much bigger than usual the bubbles and the pills around the portraits on Us are.
-    @Entry var storyScale: CGFloat = 1
+    /// How much bigger than they are laid out the map draws the faces, on their way from the row.
+    @Entry var storyFaceScale: CGFloat = 1
     @Entry var storyMarkerLabelOpacity: Double = 1
+}
+
+/// Draws the face at `storyFaceScale`.
+struct StoryFace: ViewModifier {
+    @Environment(\.storyFaceScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(scale)
+    }
+}
+
+/// Moves what hangs on a face out with the face's edge, at its own size.
+struct StoryFaceEdge: ViewModifier {
+    /// From the middle of the face to where this hangs.
+    let edge: CGPoint
+    @Environment(\.storyFaceScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.offset(x: edge.x * (scale - 1), y: edge.y * (scale - 1))
+    }
 }
 
 /// Keep the marker's measurements and its portrait while its labels pass behind another marker.

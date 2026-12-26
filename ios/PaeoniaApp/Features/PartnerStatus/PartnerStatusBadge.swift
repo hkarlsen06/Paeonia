@@ -20,7 +20,6 @@ struct PartnerStatusBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.storyScale) private var scale
     @State private var isShowingSheet = false
 
     /// Leave room for the side toolbar beside the widest story markers.
@@ -76,7 +75,7 @@ struct PartnerStatusBadge: View {
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
-                                .frame(maxWidth: (compactReadings ? 52 : 70) * scale)
+                                .frame(maxWidth: compactReadings ? 52 : 70)
                         }
                     }
                     .accessibilityIdentifier("home.partnerStatus.temperature")
@@ -119,6 +118,7 @@ struct PartnerStatusBadge: View {
             .frame(width: 0, height: 0)
             .overlay(alignment: edge == .leading ? .trailing : .leading, content: bubble)
             .offset(x: edge == .leading ? -point.x : point.x, y: point.y)
+            .modifier(StoryFaceEdge(edge: CGPoint(x: edge == .leading ? -point.x : point.x, y: point.y)))
             // Change sides without sweeping across the portrait or moving its tap target.
             .id(edge)
             .transition(.opacity)
@@ -153,30 +153,26 @@ extension EnvironmentValues {
 struct StatusBubble<Content: View>: View {
     @ViewBuilder let content: Content
 
-    @Environment(\.storyScale) private var scale
-
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space2 * scale) {
+        HStack(spacing: PaeoniaSpacing.space2) {
             content
         }
-        .font(.caption2.weight(.semibold).scaled(by: scale))
+        .font(.caption2.weight(.semibold))
         .monospacedDigit()
         .foregroundStyle(.paeoniaTextPrimary)
-        .padding(.horizontal, PaeoniaSpacing.space8 * scale)
-        .padding(.vertical, PaeoniaSpacing.space4 * scale)
+        .padding(.horizontal, PaeoniaSpacing.space8)
+        .padding(.vertical, PaeoniaSpacing.space4)
         .paeoniaGlassEffect(.regular, in: .capsule)
     }
 }
 
 /// "Busy" with an orange dot, the same by either partner's portrait.
 struct BusyBubble: View {
-    @Environment(\.storyScale) private var scale
-
     var body: some View {
         StatusBubble {
             Circle()
                 .fill(Color.paeoniaWarning)
-                .frame(width: 8 * scale, height: 8 * scale)
+                .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
             // A dot alone reads as a recording light, so it says what it means.
             Text(.homePartnerStatusBusy)
