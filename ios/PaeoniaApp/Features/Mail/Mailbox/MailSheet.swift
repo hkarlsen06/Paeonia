@@ -35,10 +35,10 @@ private struct MailSheetModifier: ViewModifier {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     func body(content: Content) -> some View {
-        content.sheet(item: $mail.presentation) { _ in
-            if let presentation = Binding($mail.presentation) {
-                MailNavigation(mail: mail, people: people, presentation: presentation)
-            }
+        content.sheet(item: $mail.presentation) { shown in
+            MailNavigation(
+                mail: mail, people: people, presentation: Binding($mail.presentation, whileClosing: shown)
+            )
         }
         .fullScreenCover(isPresented: $mail.isHidingLetter) {
             NavigationStack {

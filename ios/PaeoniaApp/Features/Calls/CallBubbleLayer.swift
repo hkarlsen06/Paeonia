@@ -38,8 +38,11 @@ struct CallBubbleLayer: View {
             let placement = model.placement(in: proxy)
             ZStack {
                 bubble(in: placement)
-                if showsScreen, let screen = Binding(Bindable(model).screenWindow) {
-                    screenWindow(screen, in: placement, origin: proxy.frame(in: .global).origin)
+                if showsScreen, let shown = model.screenWindow {
+                    screenWindow(
+                        Binding(Bindable(model).screenWindow, whileClosing: shown),
+                        in: placement, origin: proxy.frame(in: .global).origin
+                    )
                 }
             }
             .onChange(of: showsScreen, initial: true) { _, shows in
