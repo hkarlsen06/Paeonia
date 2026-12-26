@@ -10,6 +10,22 @@
     }
   },
   "versions": {
+    "1.1": {
+      "new": [
+        "Search now finds messages, answers and photos by what they are about, when it was and who sent them, also older ones. It runs on the phone. An encrypted copy of older messages and answers, and notes about what photos show, stay on the phone. It does not recognise faces.",
+        "The couple has a flower with petals from both of them. It opens a little more every day toward the date they count down to, on Us and in a new widget.",
+        "While the couple is together on a saved visit, Us offers to hide a letter that arrives on their first evening apart.",
+        "Voice calls have a quiet screen, in the ••• menu. It only lowers the light. The microphone stays as it is.",
+        "When a partner does not share their location, Us has a button that asks for it. The request shows in the chat, and the partner chooses Share location or Not now.",
+        "Someone who waits for their partner to join can write them a letter. It stays on the phone until they have seen who joined and give it.",
+        "The newest chat message shows whether it was sent, opened or read.",
+        "Today's question has one card on Us with both answers. Once both have answered, the partner's answer lies there as a pink note.",
+        "The subscription screen says beside the button that the plan renews and how to cancel, and it accepts a redeemed offer code.",
+        "The widget with a photo from the partner is gone. The other widgets keep their content while the phone is locked, unless App lock is on.",
+        "Fixes to saving what people write, notifications, letters, calls and Draw & Guess."
+      ],
+      "sinceVideo": "The partner's picture moved from the bottom right to the top right, and its card shows more. The first board game asks for a mark. Notifications can say the partner's name. Writing a letter starts with choosing an envelope, and some envelopes are for a certain moment. The move from getting started to the Us tab looks different. Opening the partner's first drawing no longer offers a message button. The photo widget is gone. The subscription screen has a new layout. Today's question looks different on Us. A flower appears after the couple's first answers. The features and purchases in the video work the same way."
+    },
     "1.0.2": {
       "new": [
         "Letters can now be for a certain moment, such as \"Open when you can't sleep\". The partner sees the envelope at once and opens the letter when the moment comes. Both partners need this version, so Alex can't receive one.",
