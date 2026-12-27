@@ -77,6 +77,8 @@ private struct LudoBoardScene: View {
     @State private var loadingShownAt = Date()
     /// Whether this phone has ever zoomed the board. The zoom hint stays until it has.
     @AppStorage("paeonia.games.ludo.hasZoomedBoard.v2") private var hasZoomedBoard = false
+    /// The rows under the board rise over it with the keyboard, and the hint would show through them.
+    @State private var isKeyboardDocked = false
 
     var body: some View {
         // Fills the space it is given. The shell decides how much that is.
@@ -94,7 +96,7 @@ private struct LudoBoardScene: View {
                     .opacity(isSceneReady ? 0 : 1)
                     .allowsHitTesting(!isSceneReady)
                     .accessibilityHidden(isSceneReady)
-                if isSceneReady, !hasZoomedBoard {
+                if isSceneReady, !hasZoomedBoard, !isKeyboardDocked {
                     LudoGestureHints()
                 }
                 bloom(size: size, rig: rig)
@@ -115,6 +117,7 @@ private struct LudoBoardScene: View {
             await revealScene()
         }
         .task(id: pendingPartnerMove) { await finishPartnerMove() }
+        .onDockedKeyboardChange { isKeyboardDocked = $0 }
         .onChange(of: stageInput, initial: true) { sync() }
         .onChange(of: inputs.showsOutcome) {
             if !inputs.showsOutcome { bloomStart = nil }
