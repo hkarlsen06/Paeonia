@@ -2,8 +2,9 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
+import { locationPreference } from "./locationPause";
 import { listActiveUserDevices } from "./notifications";
-import { refreshThreadSummary } from "./threadSummary";
+import { hasReadThrough, refreshThreadSummary } from "./threadSummary";
 
 // "Ask for location": an ask is a row in the couple chat with `location_ask` set (`locationAsk.ts`).
 // It waits for the partner, and counts on their app icon, until they turn sharing on, say "Not now",
@@ -44,7 +45,28 @@ export async function recentLocationAsks(ctx: ReaderCtx, coupleId: string): Prom
     .take(10);
 }
 
-/** Changes an ask, refreshes its chat, and lowers the badge on the phones of the partner it waited for. */
+/**
+ * The chat where the partner's open ask waits for `userId`, until they read it or answer it. It is
+ * read from the ask and never kept on the chat's row: the row holds one person's unread mark, and
+ * the asker can have a message there they have not read. Someone who shares has no ask waiting, so
+ * the asker's own badge never reads the ask, and a "Not now" does not make it count again.
+ */
+export async function chatWithWaitingAsk(ctx: ReaderCtx, coupleId: string, userId: string): Promise<string | null> {
+  if ((await locationPreference(ctx, coupleId, userId))?.is_enabled) return null;
+  const ask = (await recentLocationAsks(ctx, coupleId)).find((row) => row.sender_user_id !== userId && locationAskWaits(row));
+  if (!ask) return null;
+  const read = await ctx.db
+    .query("thread_read_states")
+    .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", ask.thread_id).eq("user_id", userId))
+    .unique();
+  return hasReadThrough(read, ask) ? null : ask.thread_id;
+}
+
+/**
+ * Changes an ask and lowers the badge on the phones of the partner it waited for. Every change but a
+ * "Not now" refreshes its chat, also when it ends an ask the partner declined. A write to the chat's
+ * row reaches the asker's phone, so a "Not now" makes none.
+ */
 export async function patchLocationAsk(
   ctx: WriterCtx,
   message: Doc<"thread_messages">,
@@ -52,8 +74,8 @@ export async function patchLocationAsk(
 ): Promise<void> {
   const waited = locationAskWaits(message);
   await ctx.db.patch(message._id, { location_ask: { ...message.location_ask!, ...change } });
+  if (change.declined_at === undefined) await refreshThreadSummary(ctx, message.thread_id);
   if (!waited) return;
-  await refreshThreadSummary(ctx, message.thread_id);
   const partner = (await listActiveMembers(ctx, message.couple_id)).find((member) => member.user_id !== message.sender_user_id);
   if (partner) await ctx.scheduler.runAfter(0, internal.talk.refresh_badge, { user_id: partner.user_id });
 }

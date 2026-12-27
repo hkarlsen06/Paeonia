@@ -12,7 +12,8 @@ import { nowIso } from "./time";
 // Every write that changes what a chat's row shows calls it:
 // - a new message, call or ask to talk row (`insertThreadMessage`, `endCall`, `talk:ask_to_talk`) or
 //   ask for location (`locationAsk:ask_for_location`)
-// - an ask to talk answered or expired (`closeTalk`), or an ask for location (`patchLocationAsk`)
+// - an ask to talk answered or expired (`closeTalk`), or an ask for location (`patchLocationAsk`,
+//   but never for a "Not now")
 // - an edit, a taken back message, a message hidden or shown by moderation
 // - a read mark (`chatPresence:mark_thread_read`)
 // - the chat's subject deleted, a memory or a story (`deleteThreadOfSubject`, the one way a chat is
@@ -58,14 +59,14 @@ const RECOUNT_LIMIT = 50;
  * does, so an older unread message counts again. A completed call and a declined one never do: the
  * person called chose to decline, and the caller sent the row. An ask to talk does only while it is open,
  * and an ask whose alert waits for the partner's morning only from then (`talk:deliver_talk`).
- * An ask for location does until the partner answers it or it runs out.
+ * An ask for location never does, so it leaves the asker's own unread mark alone. The partner it
+ * waits for comes from the ask itself (`chatWithWaitingAsk` in lib/locationAsk.ts).
  */
 function marksUnread(message: Doc<"thread_messages">): boolean {
   if (message.deleted_at !== undefined || message.moderation_status !== "visible") return false;
   if (message.call) return message.call.outcome !== "completed" && message.call.end !== "declined";
   if (message.talk) return message.talk.state === "asked" && (message.talk.deliver_at ?? "") <= nowIso();
-  if (message.location_ask) return message.location_ask.state === "asked" && message.location_ask.declined_at === undefined;
-  return true;
+  return !message.location_ask;
 }
 
 /** Moves the question's chat, if the couple has one, so the chat list checks again whether it can be opened. */

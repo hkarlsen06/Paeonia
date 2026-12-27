@@ -38,7 +38,7 @@ import {
 } from "./lib/threadSubjects";
 import { gameKind } from "./lib/validators";
 import { callOfMessage, projectThreadMessages } from "./lib/threadMessageProjection";
-import { locationAskOfMessage } from "./lib/locationAsk";
+import { chatWithWaitingAsk, locationAskOfMessage } from "./lib/locationAsk";
 import { talkOfMessage } from "./lib/talk";
 import { hasReadThrough, refreshThreadSummary, subjectShowsChat } from "./lib/threadSummary";
 import { saveWindowHasEnded, VIEW_ONCE_SAVE_WINDOW_MS, viewOnceExpiryOf } from "./lib/viewOnce";
@@ -979,7 +979,7 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
           last !== null &&
           last.deleted_at === undefined &&
           last.moderation_status === "visible";
-        const [available, topic, lastMedia] = await Promise.all([
+        const [available, topic, lastMedia, askedIn] = await Promise.all([
           daily === null
             ? Promise.resolve(true)
             : loadQuestionRounds(ctx, coupleId, daily.question_id).then((rounds) => rounds.some(isSharedRound)),
@@ -990,6 +990,7 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
                 .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", last.id))
                 .first()
             : Promise.resolve(null),
+          thread.kind === "couple" ? chatWithWaitingAsk(ctx, coupleId, userId) : Promise.resolve(null),
         ]);
         const lastMediaAsset = lastMedia ? await getByUuid(ctx, "media_assets", lastMedia.media_asset_id) : null;
         return {
@@ -1025,7 +1026,7 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
           viewer_read_through_at: viewerRead?.last_read_message_created_at ?? null,
           viewer_read_through_message_id: viewerRead?.last_read_message_id ?? null,
           // Decided like the app icon's badge, which passes over completed calls.
-          has_unread: thread.unread_for_user_id === userId,
+          has_unread: thread.unread_for_user_id === userId || askedIn === thread.id,
           topic_key: topic?.key ?? null,
           private_topic: topic?.private ?? false,
         };

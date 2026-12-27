@@ -658,8 +658,8 @@ export default defineSchema({
     // Moves with every change the chat list shows (`refreshThreadSummary` in lib/threadSummary.ts).
     updated_at: ts,
     deleted_at: optTs,
-    // The newest message that is not a completed call, and the member it waits for until they
-    // read it. Written only by `refreshThreadSummary`.
+    // The newest message that is not a completed call or an ask for location, and the member it
+    // waits for until they read it. Written only by `refreshThreadSummary`.
     counted_message_id: optUuid,
     unread_for_user_id: optUuid,
     ...moderation,

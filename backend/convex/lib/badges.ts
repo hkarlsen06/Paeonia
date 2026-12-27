@@ -5,6 +5,7 @@ import { instancesOfDay, isLive, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { gamesWaitingFor } from "./gameRegistry";
 import { MAX_WAITING_LETTERS } from "./letters";
+import { chatWithWaitingAsk } from "./locationAsk";
 import { insertNotificationOutbox, listActiveUserDevices, preferenceAllows } from "./notifications";
 import { addMs, nowIso } from "./time";
 import { topicWaitsForUser } from "./topics";
@@ -133,7 +134,8 @@ const MAX_UNREAD_CHATS = 99;
 
 /**
  * Chats that wait for this person (`unread_for_user_id`, kept by `refreshThreadSummary`), whatever
- * they are about. A chat that cannot be opened waits for nobody, so every row read here counts.
+ * they are about, and the couple chat while an ask for location waits there. A chat that cannot be
+ * opened waits for nobody, so every row read here counts.
  */
 async function unreadChats(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Set<string>> {
   const threads = await ctx.db
@@ -141,6 +143,8 @@ async function unreadChats(ctx: ReaderCtx, coupleId: string, userId: string): Pr
     .withIndex("by_couple_id_unread_for_user_id", (q) => q.eq("couple_id", coupleId).eq("unread_for_user_id", userId))
     .take(MAX_UNREAD_CHATS);
   const waiting = new Set<string>();
+  const asked = await chatWithWaitingAsk(ctx, coupleId, userId);
+  if (asked) waiting.add(`thread:${asked}`);
   const dailyThreads: Doc<"conversation_threads">[] = [];
   for (const thread of threads) {
     if (thread.kind === "daily_question") {

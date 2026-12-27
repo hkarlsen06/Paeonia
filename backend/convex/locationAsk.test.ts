@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // "Ask for location": who may ask and when, how an ask ends, and that the asker never learns of a "Not now".
 import { api, internal } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
+import type { PreparedNotification } from "./lib/apns";
 import { newUuid } from "./lib/ids";
-import { failure, sealedSharingChoice } from "./media.testing";
+import { failure, sealedSharingChoice, sealedThreadSend } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, setLocationSharing, type TestConvex, type TestUser } from "./test.setup";
 
@@ -151,6 +152,144 @@ describe("answering", () => {
     await sealedSharingChoice(p, p.alice, { enabled: false });
     expect((await seenBy(p.bob)).ask?.state).toBe("expired");
     expect(await iconOf(p.bob)).toBe(0);
+    await p.t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+});
+
+type Pair = Awaited<ReturnType<typeof setup>>;
+const MINUTE = 60_000;
+const write = async (p: Pair, sender: Pair["bob"]) => {
+  const [sent] = await sender.as.mutation(api.threads.create_couple_thread_with_message, {
+    ...(await sealedThreadSend(sender, `couple:${p.coupleId}`)), p_couple_id: p.coupleId,
+  });
+  return sent!;
+};
+const chatOf = async (user: Asker, after: { p_updated_after?: string; p_cursor_thread_id?: string } = {}) =>
+  (await user.as.query(api.threads.get_conversation_threads, after)).find((row) => row.kind === "couple");
+/** Opens the couple chat, which reads through its newest message. */
+const openChat = async (user: Asker) => {
+  const chat = (await chatOf(user))!;
+  await user.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: chat.thread_id, p_message_id: chat.last_message_id! });
+};
+
+/** All the server gives Alice's phones about the chat and the ask, and the pushes that went to them. */
+async function reaches(p: Pair, pushed: PreparedNotification[]) {
+  const chat = await chatOf(p.alice);
+  const sent = await deliverDuePushes(p.t);
+  const outbox = await p.t.run((ctx) => ctx.db.query("notification_outbox").collect());
+  const devices = await p.t.run((ctx) => ctx.db.query("user_devices").collect());
+  const phones = devices.filter((device) => device.user_id === p.alice.userId).map((device) => device.id);
+  pushed.push(...sent.filter((push) => phones.includes(push.target_device_id)));
+  return {
+    chat,
+    page: chat && await p.alice.as.query(api.threads.get_thread_messages, { p_thread_id: chat.thread_id, p_limit: 10, p_newest: 10 }),
+    offer: await offer(p.alice),
+    badges: await p.alice.as.query(api.badges.get_badges, {}),
+    presence: await p.alice.as.query(api.chatPresence.get_chat_presence, { p_couple_id: p.coupleId, p_subject_kind: "couple" }),
+    pushes: [...pushed],
+    queued: outbox.filter((row) => row.recipient_user_id === p.alice.userId).map((row) => [row.kind, row.scheduled_for, row.payload]),
+  };
+}
+
+/** Leaves out what is random in every run, and numbers the ids in the order they show up. */
+function comparable(steps: unknown): unknown {
+  const random = new Set(["digest", "window", "body", "last_message_body", "message_auth", "last_message_auth", "push_token", "push_token_hash"]);
+  const ids = new Map<string, string>();
+  const text = JSON.stringify(steps, (key, value) => (random.has(key) ? undefined : value));
+  return JSON.parse(text.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => {
+    if (!ids.has(id)) ids.set(id, `id ${ids.size}`);
+    return ids.get(id)!;
+  }));
+}
+
+describe("what the asker can notice", () => {
+  type Plan = { unread: boolean; writes?: "before" | "after"; ends: "runs out" | "yes" };
+  const plans: Plan[] = [true, false].flatMap((unread) => [undefined, "before", "after"].flatMap((writes) =>
+    (["runs out", "yes"] as const).map((ends) => ({ unread, writes: writes as Plan["writes"], ends }))));
+
+  /** Bob writes, Alice asks from the Us tab, Bob opens the chat and answers "Not now" or nothing. */
+  async function run(plan: Plan, declines: boolean) {
+    vi.setSystemTime(new Date(START));
+    const p = await setup();
+    const steps: Record<string, Awaited<ReturnType<typeof reaches>>> = {};
+    const pushed: PreparedNotification[] = [];
+    const step = async (name: string, minute: number, act: () => Promise<unknown>) => {
+      vi.setSystemTime(new Date(START + minute * MINUTE));
+      await act();
+      steps[name] = await reaches(p, pushed);
+    };
+    let id = "";
+    await step("wrote", 0, () => write(p, p.bob));
+    if (!plan.unread) await openChat(p.alice);
+    await step("start", 1, async () => {});
+    await step("asked", 2, async () => { id = await ask(p.alice); });
+    await step("opened", 10, () => openChat(p.bob));
+    if (plan.writes === "before") await step("wrote before", 15, () => write(p, p.bob));
+    await step("answered", 20, async () => { if (declines) await decline(p.bob, id); });
+    if (plan.writes === "after") await step("wrote after", 25, () => write(p, p.bob));
+    if (plan.ends === "yes") await step("yes", 30, () => sealedSharingChoice(p, p.bob));
+    await step("ended", 24 * 60 + 2, () => p.t.mutation(internal.locationAsk.expire_location_ask, { message_id: id }));
+    await step("read", 24 * 60 + 10, () => openChat(p.alice));
+    await p.t.finishAllScheduledFunctions(vi.runAllTimers);
+    return steps;
+  }
+
+  test.each(plans)("a not now and no answer are the same: $unread, $writes, $ends", async (plan) => {
+    const declined = await run(plan, true);
+    const ignored = await run(plan, false);
+    expect(comparable(declined)).toEqual(comparable(ignored));
+    // The answer itself changes nothing at all, digests and sealed text included.
+    const before = declined[plan.writes === "before" ? "wrote before" : "opened"]!;
+    const { badges, ...rest } = declined.answered!;
+    expect(rest).toEqual({ ...before, badges: undefined });
+    expect(badges).toEqual(before.badges);
+
+    let unread = plan.unread;
+    for (const [name, { chat, badges: { icon }, pushes }] of Object.entries(declined).slice(1)) {
+      if (name.startsWith("wrote")) {
+        unread = true;
+        // A real message still moves the chat up, and its alert carries the number.
+        expect(chat!.last_message_at).toBe(new Date(START + (name === "wrote before" ? 15 : 25) * MINUTE).toISOString());
+        expect(chat!.last_message_location_ask).toBeUndefined();
+        expect(pushes.at(-1)).toMatchObject({ badge: 1, payload: { type: "thread_message_sent" } });
+      }
+      if (name === "read") unread = false;
+      expect([name, chat!.has_unread, icon]).toEqual([name, unread, unread ? 1 : 0]);
+    }
+  });
+
+  test("the partner's own mark waits, goes when they read it or say not now, and reaches their other phones", async () => {
+    const p = await setup();
+    await write(p, p.bob);
+    vi.setSystemTime(new Date(START + MINUTE));
+    const id = await ask(p.alice);
+    // Both have something waiting in the one chat.
+    expect([(await chatOf(p.alice))!.has_unread, await iconOf(p.alice)]).toEqual([true, 1]);
+    const waiting = (await chatOf(p.bob))!;
+    expect([waiting.has_unread, await iconOf(p.bob)]).toEqual([true, 1]);
+
+    // Another phone listens from the row it has, and gets the chat again once it is read here.
+    const cursor = { p_updated_after: waiting.updated_at, p_cursor_thread_id: waiting.thread_id };
+    expect(await chatOf(p.bob, cursor)).toBeUndefined();
+    vi.setSystemTime(new Date(START + 10 * MINUTE));
+    await openChat(p.bob);
+    expect((await chatOf(p.bob, cursor))!.has_unread).toBe(false);
+    expect(await iconOf(p.bob)).toBe(0);
+
+    const badgePushes = () => p.t.run(async (ctx) =>
+      (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "badge_update").map((row) => row.recipient_user_id));
+    await decline(p.bob, id);
+    await p.t.finishInProgressScheduledFunctions();
+    vi.runOnlyPendingTimers();
+    await p.t.finishInProgressScheduledFunctions();
+    expect(await badgePushes()).toEqual([p.bob.userId]);
+    await p.t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a not now before the chat counts as read takes the partner's mark away", async () => {
+    const p = await setup();
+    await decline(p.bob, await ask(p.alice));
+    expect([(await chatOf(p.bob))!.has_unread, await iconOf(p.bob)]).toEqual([false, 0]);
     await p.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
