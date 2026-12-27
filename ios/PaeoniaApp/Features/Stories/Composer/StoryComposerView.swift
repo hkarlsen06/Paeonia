@@ -20,6 +20,7 @@ struct StoryComposerView: View {
     let onPosted: () -> Void
 
     @State private var model = StoryComposerModel()
+    @State private var cover = StoryComposerCover()
     /// Read once, so the line does not go away the moment the first story is shared.
     @State private var explainer: LocalizedStringResource?
     @State private var isConfirmingDiscard = false
@@ -66,7 +67,7 @@ struct StoryComposerView: View {
                 .opacity(!isEntered && reduceMotion ? 0 : 1)
         }
         // After the cover's own appearance, so the two never move together.
-        .background(AfterAppearance {
+        .background(AfterAppearance(cover: cover) {
             guard !isClosing else { return }
             withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : Self.slide) { isEntered = true }
         })
@@ -119,6 +120,7 @@ struct StoryComposerView: View {
     private static let slide = PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)
 
     /// Slides off to the right, the way the edge swipe takes it, and only then closes the cover.
+    /// A swipe goes on from the finger, so the composer itself moves on. Otherwise its picture does.
     private func close(afterSwipe: Bool = false) {
         guard !isClosing else { return }
         isClosing = true
@@ -126,7 +128,15 @@ struct StoryComposerView: View {
             withoutCoverSlide { dismiss() }
             return
         }
-        withAnimation(afterSwipe ? PaeoniaMotion.dragRelease : Self.slide, completionCriteria: .removed) {
+        if !afterSwipe, cover.slideOff(done: { leave(.linear(duration: 0.01)) }) { return }
+        leave(afterSwipe ? PaeoniaMotion.dragRelease : Self.slide)
+    }
+
+    /// Moves the composer off, or after its picture, and closes the cover. Only the completion of a
+    /// SwiftUI animation reliably closes it without the cover's own slide. Asked from the picture's
+    /// completion, SwiftUI slid the empty cover down, and the wave waited half a second for that.
+    private func leave(_ motion: Animation) {
+        withAnimation(motion, completionCriteria: .removed) {
             swipeOffset = width
         } completion: {
             withoutCoverSlide { dismiss() }
@@ -148,20 +158,23 @@ struct StoryComposerView: View {
 }
 
 /// Calls `action` once the screen it is in has appeared, after any presentation slide, or at
-/// once when it shows up on a screen that already has.
+/// once when it shows up on a screen that already has. It tells `cover` which screen that is.
 private struct AfterAppearance: UIViewControllerRepresentable {
+    let cover: StoryComposerCover
     let action: () -> Void
 
     func makeUIViewController(context _: Context) -> Controller {
-        Controller(action: action)
+        Controller(cover: cover, action: action)
     }
 
     func updateUIViewController(_: Controller, context _: Context) {}
 
     final class Controller: UIViewController {
+        private let cover: StoryComposerCover
         private var action: (() -> Void)?
 
-        init(action: @escaping () -> Void) {
+        init(cover: StoryComposerCover, action: @escaping () -> Void) {
+            self.cover = cover
             self.action = action
             super.init(nibName: nil, bundle: nil)
         }
@@ -179,6 +192,7 @@ private struct AfterAppearance: UIViewControllerRepresentable {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            cover.controller = sequence(first: self, next: \.parent).suffix(1).first
             action?()
             action = nil
         }
