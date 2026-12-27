@@ -166,6 +166,40 @@ struct StoryChainCacheTests {
         }
     }
 
+    /// A file as 1.0.x and 1.1 wrote it, which says nothing about the couple of the words.
+    @Test func aFileFromAnEarlierVersionKeepsItsUnsentWords() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = """
+        {"schemaVersion":3,"ownerUserID":"\(me.uuidString)","document":\
+        {"notices":[],"draft":"The lighthouse","rescuedLines":["Someone knocked."]}}
+        """
+        try Data(file.utf8).write(to: directory.appending(path: "\(me.uuidString.lowercased()).json"))
+
+        let document = await FileStoryChainCache(directoryURL: directory).document(ownerUserID: me)
+        #expect(document.draft == "The lighthouse")
+        #expect(document.rescuedLines == ["Someone knocked."])
+    }
+
+    @Test func hiddenWordsNeverReachAnotherCouple() async {
+        await eachCache { cache in
+            await cache.saveState(state(version: 2), ownerUserID: me)
+            await cache.saveDraft("The lighthouse", ownerUserID: me)
+            await cache.hideStories()
+            #expect(await cache.document(ownerUserID: me).draft == "The lighthouse")
+
+            await cache.saveState(
+                RemoteStoryChainState(
+                    userID: me, partnerUserID: UUID(), coupleID: UUID(), dataEpoch: "1", game: nil,
+                    openingChoices: nil, wordChoices: nil
+                ),
+                ownerUserID: me
+            )
+            #expect(await cache.document(ownerUserID: me).draft == nil)
+        }
+    }
+
     // MARK: Notices
 
     @Test func aNoticeIsKeptOnceAndTakenOnce() async {

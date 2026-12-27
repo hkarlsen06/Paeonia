@@ -14,6 +14,8 @@ nonisolated struct StoryChainLocalDocument: GamesPersistedDocument {
     /// The words of lines the server refused for good, oldest first. The next
     /// composer takes them, so a refused line is never lost.
     var rescuedLines: [String] = []
+    /// The couple the draft and the rescued lines were written in, while `hideStories` has taken the rest.
+    var wordsCoupleID: UUID?
 }
 
 /// The Story Chain cache. The live feed writes `state`, and the screens read it.
@@ -50,6 +52,9 @@ protocol StoryChainCaching: Actor {
     /// Called when the person leaves the paired state, so private content does not
     /// stay on the phone. A one-shot read still on its way is not saved after it.
     func clearAll()
+    /// Called when premium lapses. The shared stories leave the phone, as with `clearAll`, and this person's
+    /// unsent words wait here for the same couple.
+    func hideStories()
 }
 
 extension StoryChainCaching {
@@ -74,8 +79,21 @@ nonisolated extension StoryChainLocalDocument {
         if let state, newState.isOlder(than: state) {
             return false
         }
+        if let wordsCoupleID, wordsCoupleID != newState.coupleID {
+            self = Self()
+        }
+        wordsCoupleID = nil
         state = newState
         return true
+    }
+
+    /// Only what this person wrote and the partner never got, with the notice that says why a line came back.
+    var ownWords: Self {
+        guard draft != nil || !rescuedLines.isEmpty else { return Self() }
+        return Self(
+            notices: notices, draft: draft, rescuedLines: rescuedLines,
+            wordsCoupleID: state?.coupleID ?? wordsCoupleID
+        )
     }
 
     /// The rescued lines join the composer's text, which becomes the saved draft.
@@ -184,5 +202,10 @@ actor FileStoryChainCache: StoryChainCaching {
     func clearAll() {
         order.overrideFetches()
         store.clear()
+    }
+
+    func hideStories() {
+        order.overrideFetches()
+        store.reduceAll(to: \.ownWords)
     }
 }

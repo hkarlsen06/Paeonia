@@ -110,6 +110,30 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
         try? FileManager.default.removeItem(at: directoryURL)
     }
 
+    /// Keeps only `rest` of every person's document, in memory and on disk. A file with nothing left in it is
+    /// deleted, and so is one that can't be read or written again, because what must go may still be in it.
+    mutating func reduceAll(to rest: (Document) -> Document) {
+        let files = directoryURL.flatMap {
+            try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+        } ?? []
+        let onDisk = files.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+        var kept: Set<String> = []
+        for owner in Set(loaded.keys).union(onDisk) {
+            let document = rest(document(ownerUserID: owner))
+            loaded[owner] = document
+            unwritten.remove(owner)
+            guard document != Document() else { continue }
+            if writeFile(document, ownerUserID: owner) {
+                if let name = fileURL(for: owner)?.lastPathComponent { kept.insert(name) }
+            } else {
+                unwritten.insert(owner)
+            }
+        }
+        for file in files where !kept.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     private func readFile(ownerUserID: UUID) -> Document? {
         guard let fileURL = fileURL(for: ownerUserID),
               let data = try? Data(contentsOf: fileURL),

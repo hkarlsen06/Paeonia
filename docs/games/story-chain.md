@@ -8,6 +8,7 @@ Norwegian "Skrivestafett", the school exercise where people take turns writing a
 - **No points in either play style.** A story has no winner.
 - Sending a line counts toward the streak. Naming a story alone does not.
 - **A refused line goes back into the next composer**, whatever story that is, because user content is never dropped silently.
+- **Unsent words wait out a lapse of premium.** The shared stories leave the phone, and the draft and refused lines stay for the same couple (`StoryChainCache.hideStories`). Signing out, leaving and deleting the account remove them.
 - **A refused start drops the moves queued for that story** instead of retrying forever.
 
 ## Writing openings and dare words
