@@ -412,9 +412,10 @@ struct CallScreen: View {
                 .offset(y: quietReveal.drift)
                 Spacer(minLength: identityClearance(from: .bottom, chrome: chrome))
             }
-            // The previous column must yield to a narrower window before we measure it again.
+            // `CallSides`' column, without waiting for the screen to be measured. The ring pill's buttons
+            // travel to where these are in their first layout.
             bottom(chrome)
-                .frame(minWidth: 0, maxWidth: chrome.sides.columnWidth)
+                .frame(minWidth: 0, maxWidth: PaeoniaSpacing.focusedContentWidth)
                 .offset(y: quietReveal.drift)
         }
         .dynamicTypeSize(...(session.quiet.isOn ? CallQuietLook.largestText(on: displaySize) : .accessibility5))
