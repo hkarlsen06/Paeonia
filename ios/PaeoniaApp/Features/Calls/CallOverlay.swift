@@ -392,9 +392,8 @@ private struct CallOverlayRoot: View {
 
     @ViewBuilder
     private func screenLayer(screenTravel: CGFloat) -> some View {
-        if let session = model.center.session, !session.isEnded {
-            callLayer(session)
-        } else if let ready = model.readyToCall {
+        // One branch for the call under way and ended, so hanging up fades what changes and never swaps the screen.
+        if let ready = model.readyToCall, model.center.session?.isEnded != false {
             readyLayer(ready, screenTravel: screenTravel)
         } else if let session = model.center.session ?? model.lastSession {
             callLayer(session)
