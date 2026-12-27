@@ -32,6 +32,7 @@ extension MainTabView {
     func openSearch(term: String) {
         isSearchPresented = true
         let search = models.search
+        let photos = PhotoContentsReader()
         // Until it has a value, everything from a private topic stays out of Search.
         var topics = TopicsCheck.pending
         let source = SearchViewModel.Source(
@@ -45,7 +46,7 @@ extension MainTabView {
                 return topicsViewModel.hasPrivateTopicsConsent || !rounds.rounds.isEmpty
             },
             readOlder: { await olderHistory(topics: topics) },
-            readPhotos: { await readPhotos($0) }
+            readPhotos: { await readPhotos($0, using: photos) }
         )
         Task { await search.begin(query: term, source: source) }
     }
@@ -87,12 +88,12 @@ extension MainTabView {
     }
 
     /// Has the phone recognise what is in the couple's photos. It is not told what is searched for.
-    private func readPhotos(_ photos: [CouplePhoto]) async -> AsyncStream<Void> {
+    private func readPhotos(_ photos: [CouplePhoto], using reader: PhotoContentsReader) async -> AsyncStream<Void> {
         let purgeCount = await HistoryArchive.shared.purgeCount()
         guard let userID = identity.currentUserID, let coupleID = identity.coupleID else {
             return AsyncStream { $0.finish() }
         }
-        return PhotoContentsReader().read(
+        return reader.read(
             photos, of: .init(userID: userID, coupleID: coupleID), unlessPurgedSince: purgeCount
         )
     }

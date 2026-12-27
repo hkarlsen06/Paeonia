@@ -55,7 +55,19 @@ nonisolated struct PhotoContentsReader: Sendable {
     var recognise: @Sendable (Data) async throws -> PhotoContents = PhotoContents.of
     var mayFetch: @Sendable () async -> Bool = Self.isOnWiFi
 
-    private static let mostFetched = 40
+    /// Search looks again when older history arrives. Both reads share one limit until Search closes.
+    private let downloads = Downloads()
+
+    private actor Downloads {
+        private var remaining = 40
+
+        func takeOne() -> Bool {
+            guard remaining > 0, !Task.isCancelled else { return false }
+            remaining -= 1
+            return true
+        }
+    }
+
     private static let photosPerSave = 20
     /// After this many in a row the phone can't recognise anything right now.
     private static let mostFailures = 3
@@ -109,8 +121,9 @@ nonisolated struct PhotoContentsReader: Sendable {
             if let file = await load(photo, false) { await add(photo, file) } else { elsewhere.append(photo) }
         }
         await save()
-        for photo in elsewhere.prefix(Self.mostFetched) {
-            guard !Task.isCancelled, failures < Self.mostFailures, await mayFetch(), !Task.isCancelled else { break }
+        for photo in elsewhere {
+            guard !Task.isCancelled, failures < Self.mostFailures,
+                  await mayFetch(), await downloads.takeOne() else { break }
             if let file = await load(photo, true) { await add(photo, file) }
         }
         await save()

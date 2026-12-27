@@ -45,6 +45,20 @@ struct PhotoContentsTests {
         #expect(phone.fetched == 1)
     }
 
+    @Test func olderHistorySharesThePhotoLimitWithTheFirstRead() async {
+        defer { try? FileManager.default.removeItem(at: archive.directoryURL) }
+        let phone = Phone(saved: [])
+        let reader = PhotoContentsReader(
+            archive: archive, load: { phone.file($0, fetches: $1) }, recognise: { _ in try phone.look() },
+            mayFetch: { true }
+        )
+        for await _ in reader.read(Array(photos.prefix(15)), of: owner, unlessPurgedSince: 0) {}
+        for await _ in reader.read(photos, of: owner, unlessPurgedSince: 0) {}
+        #expect(phone.fetched == 40)
+        await look(at: photos, on: phone)
+        #expect(phone.fetched == 50)
+    }
+
     @Test func aPhoneThatCannotRecogniseAnythingStopsTrying() async {
         defer { try? FileManager.default.removeItem(at: archive.directoryURL) }
         let phone = Phone(saved: photos.map(\.assetID), recognises: false)
