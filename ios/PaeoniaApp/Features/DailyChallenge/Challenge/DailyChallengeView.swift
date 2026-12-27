@@ -35,6 +35,7 @@ struct DailyChallengeScreen: View {
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.threadChatContext) var chatContext
 
     /// The earlier days under today's list. Built once the signed-in user is known, and
@@ -108,6 +109,8 @@ struct DailyChallengeScreen: View {
         .paeoniaTabBackdrop()
         .clearsDeliveredQuestionTimeReminders()
         .navigationTitle(Text(.mainTabQuestions))
+        // On a wide iPad the tabs sit over this title. It would slide in behind them when a chat closes.
+        .toolbar(removing: horizontalSizeClass == .regular ? .title : nil)
         .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onChange(of: isChatOpen) { _, isOpen in
             if !isOpen { isOpeningChat = false }
