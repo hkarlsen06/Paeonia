@@ -122,12 +122,13 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         .modifier(framing)
     }
 
-    /// The grid's small card fits its picture and visible text.
+    /// The grid's small card fits its picture and visible text, or its row.
     private var tile: some View {
         Button(action: activate) {
             VStack(spacing: 0) {
                 Color.clear
                     .aspectRatio(1 / PaeoniaIllustratedCardLayout.sceneShare, contentMode: .fit)
+                    .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: PaeoniaSpacing.space4) {
                     Text(title)
                         .font(PaeoniaTypography.sectionTitle)
@@ -141,6 +142,7 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                 .frame(maxWidth: .infinity)
                 .padding([.horizontal, .bottom], PaeoniaSpacing.space12)
                 .padding(.top, PaeoniaSpacing.space4)
+                .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
                 .background(alignment: .top) { textScrim }
             }
             .modifier(framing)

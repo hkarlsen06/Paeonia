@@ -135,7 +135,8 @@ package struct PaeoniaPageLimit {
 
 /// An adaptive grid that measures every cell, in place of an adaptive `LazyVGrid`. It fits as
 /// many equal columns of at least `minimumColumnWidth` as the width allows. Each row is as tall as
-/// its tallest cell, and cells sit at the top of their row.
+/// its tallest cell, and cells sit at the top of their row. With `fillsRows` a cell that can grow
+/// is as tall as its row.
 package struct PaeoniaAdaptiveGrid: Layout {
     package struct Cache {
         package var width: CGFloat?
@@ -152,11 +153,15 @@ package struct PaeoniaAdaptiveGrid: Layout {
     package var minimumColumnWidth: CGFloat
     package var columnSpacing: CGFloat
     package var rowSpacing: CGFloat
+    package var fillsRows: Bool
 
-    package init(minimumColumnWidth: CGFloat, columnSpacing: CGFloat, rowSpacing: CGFloat) {
+    package init(
+        minimumColumnWidth: CGFloat, columnSpacing: CGFloat, rowSpacing: CGFloat, fillsRows: Bool = false
+    ) {
         self.minimumColumnWidth = minimumColumnWidth
         self.columnSpacing = columnSpacing
         self.rowSpacing = rowSpacing
+        self.fillsRows = fillsRows
     }
 
     package func makeCache(subviews: Subviews) -> Cache {
@@ -188,7 +193,7 @@ package struct PaeoniaAdaptiveGrid: Layout {
                 guard index < subviews.count else { break }
                 subviews[index].place(
                     at: CGPoint(x: bounds.minX + CGFloat(column) * (cellWidth + columnSpacing), y: y),
-                    proposal: ProposedViewSize(width: cellWidth, height: nil)
+                    proposal: ProposedViewSize(width: cellWidth, height: fillsRows ? height : nil)
                 )
             }
             y += height + rowSpacing

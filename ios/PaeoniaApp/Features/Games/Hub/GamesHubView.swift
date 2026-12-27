@@ -128,7 +128,8 @@ struct GamesHubView: View {
         PaeoniaAdaptiveGrid(
             minimumColumnWidth: typeSize.isAccessibilitySize ? PaeoniaSpacing.focusedContentWidth : 150,
             columnSpacing: PaeoniaSpacing.space16,
-            rowSpacing: PaeoniaSpacing.space16
+            rowSpacing: PaeoniaSpacing.space16,
+            fillsRows: true
         )
     }
 
