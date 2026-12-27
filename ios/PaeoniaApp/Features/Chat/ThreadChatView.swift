@@ -149,12 +149,12 @@ struct ThreadChatView: View {
             viewModel.stopExpandedGameResultObservers()
             updateVisibility()
         }
-        .onChange(of: scenePhase) { updateVisibility() }
+        .onChange(of: appIsOpen) { updateVisibility() }
         .onChange(of: isUncovered) { updateVisibility() }
         // A question's chat can open up while it is on screen, when the partner answers.
         .onChange(of: viewModel.isChatAvailable) { updateVisibility() }
         .onChange(of: viewModel.presence.partnerIsTyping) { _, isTyping in
-            guard isTyping else { return }
+            guard isTyping, isVisible, appIsOpen, isUncovered else { return }
             AccessibilityNotification.Announcement(
                 String(localized: .dailyChatTyping(viewModel.participants.partnerName))
             ).post()
@@ -208,10 +208,15 @@ struct ThreadChatView: View {
         }
     }
 
+    /// After a cancelled unlock the scene is active behind the lock window.
+    private var appIsOpen: Bool {
+        scenePhase == .active && !AppLockModel.shared.isCovering
+    }
+
     /// The tabs hear that the chat is on screen even under the call's screen, because that is what makes
     /// this person's place the chat. Its open room, typing and read receipts wait until the call is small.
     private func updateVisibility() {
-        let active = isVisible && scenePhase == .active
+        let active = isVisible && appIsOpen
         viewModel.setScreenActive(active && isUncovered)
         chatContext.chatVisibilityChanged?(viewModel.subject, active)
     }
@@ -219,7 +224,8 @@ struct ThreadChatView: View {
     /// VoiceOver reads a new message aloud, as it does the typing before it. One without
     /// words, such as a photo or a view-once message, only says that it came.
     private func announceArrivedMessage() {
-        guard let message = viewModel.arrivedMessage, !message.isServerRow, !message.isDeleted else { return }
+        guard isVisible, appIsOpen, isUncovered,
+              let message = viewModel.arrivedMessage, !message.isServerRow, !message.isDeleted else { return }
         let name = viewModel.participants.partnerName
         let words = message.viewOnce == nil && message.unreadable != true
             ? message.body.trimmingCharacters(in: .whitespacesAndNewlines) : ""

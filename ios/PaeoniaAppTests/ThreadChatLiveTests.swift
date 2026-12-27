@@ -43,6 +43,14 @@ struct ThreadChatLiveTests {
         await source.push([morning, fixture.partnerMessage(body: "Written offline", at: 5), evening])
         #expect(await waitUntil { viewModel.messages.count == 3 })
         #expect(viewModel.arrivedMessage?.body == "See you tonight")
+
+        // App Lock covers a chat without taking it out of the view hierarchy.
+        viewModel.setScreenActive(false)
+        let covered = fixture.partnerMessage(body: "Behind the lock", at: 11)
+        await source.push([morning, evening, covered])
+        #expect(await waitUntil { viewModel.messages.last?.id == covered.id })
+        viewModel.setScreenActive(true)
+        #expect(viewModel.arrivedMessage?.id == evening.id)
         observing.cancel()
         await observing.value
     }
