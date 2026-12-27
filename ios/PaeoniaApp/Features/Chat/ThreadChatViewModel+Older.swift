@@ -22,6 +22,7 @@ extension ThreadChatViewModel {
         if !hasMore { hasReachedChatStart = true }
         await readStore(ownerUserID: ownerUserID)
     }
+
     /// Brings a message or answer that Search found onto the page, however old it is. The page's
     /// own refresh goes first, because it can drop older messages it has no connection to.
     /// Returns whether the page has it now.
@@ -31,9 +32,10 @@ extension ThreadChatViewModel {
         guard !hasOnPage(target), case let .message(messageID) = target else { return hasOnPage(target) }
         if case .game = subject {
             while !hasOnPage(target), hasOlderMessages, !Task.isCancelled {
-                let previous = messages.count
+                // A whole page can consist of game results between two messages.
+                let previous = messages.count + gameReferences.count
                 await loadOlderMessages()
-                if messages.count == previous { break }
+                if messages.count + gameReferences.count == previous { break }
             }
         } else {
             await loadOlderMessages(through: messageID)

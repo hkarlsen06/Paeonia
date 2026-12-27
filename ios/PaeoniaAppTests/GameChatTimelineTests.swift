@@ -49,6 +49,25 @@ struct GameChatTimelineTests {
         #expect(sentJSON["p_reply_to_answer_id"] == nil)
     }
 
+    @Test func searchReachesAMessageBeyondAPageOfOnlyGameResults() async {
+        let fixture = ChatTestFixture()
+        let target = message(at: Date(timeIntervalSince1970: 10))
+        func page(_ result: GameChatResultReference) -> GameChatTimeline {
+            GameChatTimeline(
+                threadID: target.threadID, messages: [], results: [result], hasMore: true,
+                nextBefore: .init(at: result.finishedAt, itemKind: "result", key: result.key))
+        }
+        await fixture.gateway.setGameTimelinePages([
+            page(result(at: 30)), page(result(at: 20)),
+            GameChatTimeline(threadID: target.threadID, messages: [target], results: [], hasMore: false),
+        ])
+        let model = ThreadChatViewModel(
+            subject: .game(subject), coupleID: coupleID,
+            participants: .init(currentUserID: ownerID, partnerDisplayName: "Robin"), service: fixture.makeService())
+        await model.load()
+        #expect(await model.bringBack(.message(target.id)))
+    }
+
     @Test func timelineOrdersTiesAndContinuesAcrossAResultOnlyPage() throws {
         let at = Date(timeIntervalSince1970: 100)
         let message = message(at: at)

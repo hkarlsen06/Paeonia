@@ -158,6 +158,16 @@ actor ChatTestGateway: ThreadChatGateway {
     private var deleteError: (any Error)?
     private var roundsRow: DailyQuestionChatRoundsRow?
     private var gameResultUpdates: [GameConversationResult?] = []
+    private var gameTimelinePages: [GameChatTimeline] = []
+
+    func setGameTimelinePages(_ pages: [GameChatTimeline]) {
+        gameTimelinePages = pages
+    }
+
+    func loadGameTimeline(subject _: GameChatSubject, before _: GameChatTimelineCursor?) throws -> GameChatTimeline {
+        guard !gameTimelinePages.isEmpty else { throw ThreadChatServiceError.unavailable }
+        return gameTimelinePages.removeFirst()
+    }
 
     func setGameResultUpdates(_ updates: [GameConversationResult?]) {
         gameResultUpdates = updates
