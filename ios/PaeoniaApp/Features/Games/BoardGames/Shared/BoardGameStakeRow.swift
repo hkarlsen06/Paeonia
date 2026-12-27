@@ -42,7 +42,6 @@ struct BoardGameStakeRow: View {
     @Binding var draft: String
     let partnerName: String
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFocused: Bool
     @State private var isEditing = false
@@ -174,14 +173,13 @@ struct BoardGameStakeRow: View {
             .accessibilityHidden(true)
     }
 
-    /// "Bet: <text>" on one line. A long stake shortens in the middle.
-    /// VoiceOver reads all of it.
+    /// "Bet: <text>". Nothing else shows the stake, so a long one takes more lines.
     private func capsule(_ text: String, showsPencil: Bool) -> some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        let height = PaeoniaSpacing.space40
+        return HStack(spacing: PaeoniaSpacing.space8) {
             giftIcon
             Text(.boardGamesStakePlayingFor(text))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
             if showsPencil {
                 Image(systemName: "pencil")
                     .font(PaeoniaTypography.caption)
@@ -192,8 +190,9 @@ struct BoardGameStakeRow: View {
         .font(PaeoniaTypography.body)
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.horizontal, PaeoniaSpacing.space16)
-        .frame(minHeight: PaeoniaSpacing.space40)
-        .background(.paeoniaSurfaceSecondary, in: Capsule(style: .continuous))
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .frame(minHeight: height)
+        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: height / 2, style: .continuous))
     }
 
     // MARK: Editing
