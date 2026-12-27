@@ -77,9 +77,18 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
 
     private func resolve(_ candidate: CallFloat) -> PartnerPosition {
         let item: CallBubblePlacement.Item = isShare ? .share : (zoomBase == nil ? .voice : .video)
-        let reserved = hasPlacePill ? PresencePlacePill.height + PresencePlacePill.tapMargin : 0
         return placement.position(
-            item, float: candidate, base: zoomBase ?? size, avoiding: otherWindow, pillHeight: reserved)
+            item, float: candidate, base: zoomBase ?? size, avoiding: otherWindow, pillHeight: reservedForPill)
+    }
+
+    private var reservedForPill: CGFloat {
+        hasPlacePill ? PresencePlacePill.height + PresencePlacePill.tapMargin : 0
+    }
+
+    /// Before the voice bubble has heard its own size, `position` is that of a window with none.
+    private var unmeasured: CallWindowPlace.Unmeasured? {
+        guard zoomBase == nil, size == .zero else { return nil }
+        return .init(placement: placement, float: float, otherWindow: otherWindow, pillHeight: reservedForPill)
     }
 
     var body: some View {
@@ -98,7 +107,7 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
     private func window(at result: PartnerPosition) -> some View {
         let scales = Self.scales(for: zoomBase, in: placement)
         let below = placement.growsDownward(fromY: result.center.y, rowHeight: size.height)
-        return content(
+        let window = content(
             pinch == 1 ? result.scale : clamp(result.scale * pinch, to: scales),
             { resize($0, at: result, within: scales) },
             { withAnimation(motion) { float.isTucked = true } }
@@ -129,9 +138,9 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
                 held = nil
             }
         })
-        .position(result.center)
-        .offset(dragOffset)
-        .transition(.move(edge: result.spot.isLeading ? .leading : .trailing).combined(with: .opacity))
+        return CallWindowPlace(center: result.center, unmeasured: unmeasured) { window }
+            .offset(dragOffset)
+            .transition(.move(edge: result.spot.isLeading ? .leading : .trailing).combined(with: .opacity))
     }
 
     /// Notices can be wider than the bubble. Keep them inside the window even when the picture
@@ -249,5 +258,41 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
                     tabDragHeight = 0
                 }
             }
+    }
+}
+
+/// Centers the window at `center`, like `position`. The call screen's photo and background travel to
+/// where the bubble is in its first layout, so there it already has the place its size gives it.
+/// Otherwise they start out as far off as the bubble moves once it is measured.
+private struct CallWindowPlace: Layout {
+    struct Unmeasured {
+        let placement: CallBubblePlacement
+        let float: CallFloat
+        let otherWindow: CGRect?
+        let pillHeight: CGFloat
+    }
+
+    var center: CGPoint
+    let unmeasured: Unmeasured?
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(center.x, center.y) }
+        set { center = CGPoint(x: newValue.first, y: newValue.second) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let window = subviews.first else { return }
+        let center = unmeasured.map {
+            $0.placement.position(
+                .voice, float: $0.float, base: window.sizeThatFits(proposal), avoiding: $0.otherWindow,
+                pillHeight: $0.pillHeight
+            ).center
+        } ?? center
+        window.place(
+            at: CGPoint(x: bounds.minX + center.x, y: bounds.minY + center.y), anchor: .center, proposal: proposal)
     }
 }
