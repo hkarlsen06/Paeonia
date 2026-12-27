@@ -344,9 +344,13 @@ struct MailDeliveryPicker: View {
             return String(localized: .mailDeliveryMorningDetailUnknownZone(partnerName))
         }
         let morning = LetterDelivery.nextMorning(after: now, in: partnerTimeZone)
-        var style = Date.FormatStyle(date: .complete, time: .omitted)
-        style.timeZone = partnerTimeZone
-        let line = String(localized: .mailDeliveryMorningDetail(partnerName, morning.formatted(style)))
+        var day = Date.FormatStyle(date: .complete, time: .omitted)
+        day.timeZone = partnerTimeZone
+        var time = Date.FormatStyle.dateTime.hour().minute()
+        time.timeZone = partnerTimeZone
+        let line = String(localized: .mailDeliveryMorningDetail(
+            partnerName, morning.formatted(day), morning.formatted(time)
+        ))
         guard partnerTimeZone.secondsFromGMT(for: morning) != TimeZone.current.secondsFromGMT(for: morning) else {
             return line
         }

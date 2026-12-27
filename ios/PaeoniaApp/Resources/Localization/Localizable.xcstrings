@@ -39400,19 +39400,19 @@
       }
     },
     "mail.delivery.morning.detail" : {
-      "comment" : "When a morning letter arrives. %1$@ is the partner's name, %2$@ the date on the partner's clock",
+      "comment" : "When a morning letter arrives. %1$@ is the partner's name, %2$@ the date and %3$@ the time on the partner's clock",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "08:00 for %1$@, %2$@"
+            "value" : "%3$@ for %1$@, %2$@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klokken 08.00 for %1$@, %2$@"
+            "value" : "Klokken %3$@ for %1$@, %2$@"
           }
         }
       }
