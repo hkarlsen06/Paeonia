@@ -99,8 +99,16 @@ struct MailboxView: View {
         return Button {
             onOpen(.reader(letter.id))
         } label: {
-            PaeoniaCard(surface: waiting ? .attention : .raised) {
+            // The list cuts off a row's glow at its edges, so a waiting letter has the pink edge alone.
+            PaeoniaCard(surface: waiting ? .tile : .raised) {
                 MailboxRow(letter: letter, isSent: tab == .sent, partnerName: people.partnerName)
+            }
+            .overlay {
+                if waiting {
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+                        .strokeBorder(Color.paeoniaAccentEdge, lineWidth: PaeoniaRadius.strokeEmphasis)
+                        .allowsHitTesting(false)
+                }
             }
             .contentShape(Rectangle())
         }
