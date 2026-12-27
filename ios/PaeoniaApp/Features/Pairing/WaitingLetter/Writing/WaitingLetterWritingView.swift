@@ -46,8 +46,8 @@ struct WaitingLetterWritingView: View {
         var envelope: CGFloat = 0
     }
 
-    /// The slips in the envelope. One on its way there is not in it yet.
-    private var slips: Int { letter.sentenceCount - (flight == nil ? 0 : 1) }
+    /// The slips in the envelope. One on its way there is not in it yet, and the letter can go while it flies.
+    private var slips: Int { max(0, letter.sentenceCount - (flight == nil ? 0 : 1)) }
     private var showsFull: Bool { letter.isFull && !isPaperAway }
     /// A pinned button at the largest text sizes would cover the words.
     private var scrollsButton: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
