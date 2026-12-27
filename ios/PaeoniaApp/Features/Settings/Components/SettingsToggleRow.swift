@@ -27,14 +27,17 @@ struct SettingsToggleRow<Details: View>: View {
     var body: some View {
         Label {
             layout {
-                text
-                    // The loaded switch reads the same title and status.
-                    .accessibilityHidden(isLoaded)
-                HStack(spacing: 0) {
-                    SettingsDetailButton(title: title, kind: detailKind, content: details)
-                    Spacer(minLength: PaeoniaSpacing.space8)
-                    toggle
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                    SettingsTitleWithDetails(title: title, kind: detailKind, isSpoken: !isLoaded, content: details)
+                    statusLine
+                        // The loaded switch reads the same title and status.
+                        .accessibilityHidden(isLoaded)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                // The icon's tap area ends before the switch.
+                Spacer(minLength: dynamicTypeSize.isAccessibilitySize ? 0 : PaeoniaSpacing.space12)
+                toggle
+                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
             }
         } icon: {
             SettingsMenuIcon(systemName: systemImage)
@@ -42,22 +45,21 @@ struct SettingsToggleRow<Details: View>: View {
         .labelStyle(SettingsMenuLabelStyle())
     }
 
-    private var text: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            Text(title)
-                .foregroundStyle(.paeoniaTextPrimary)
-            if let status {
-                status
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .monospacedDigit()
-            }
+    @ViewBuilder
+    private var statusLine: some View {
+        if let status {
+            status
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .monospacedDigit()
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var toggle: some View {
-        Toggle(isOn: isOn) { text }
+        Toggle(isOn: isOn) {
+            Text(title)
+            statusLine
+        }
             .labelsHidden()
             // Scoped to the opacity, so a value that loads with it doesn't slide the knob.
             .animation(PaeoniaMotion.stateChange) { $0.opacity(isLoaded ? 1 : 0) }
@@ -96,6 +98,43 @@ enum SettingsToggleDetailKind {
     }
 }
 
+/// A switch's title with the button right after its last word, on the last line. The icon's place
+/// is part of the text, so the two always wrap together.
+private struct SettingsTitleWithDetails<Content: View>: View {
+    let title: LocalizedStringResource
+    let kind: SettingsToggleDetailKind
+    /// Whether VoiceOver reads the title here. The button is always its own element.
+    let isSpoken: Bool
+    @ViewBuilder let content: () -> Content
+
+    private struct IconSpace: TextAttribute {}
+
+    var body: some View {
+        // The button draws the icon, so this one only keeps its place.
+        let space = Text(Image(systemName: kind.systemImage)).foregroundStyle(.clear).customAttribute(IconSpace())
+        Text("\(Text(title))\u{A0}\u{A0}\(space)")
+            .foregroundStyle(.paeoniaTextPrimary)
+            .accessibilityLabel(Text(title))
+            .accessibilityHidden(!isSpoken)
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                GeometryReader { proxy in
+                    if let text = layouts.first, let place = Self.iconPlace(in: text.layout) {
+                        let origin = proxy[text.origin]
+                        SettingsDetailButton(title: title, kind: kind, content: content)
+                            .position(x: origin.x + place.midX, y: origin.y + place.midY)
+                    }
+                }
+            }
+    }
+
+    private static func iconPlace(in layout: Text.Layout) -> CGRect? {
+        for line in layout {
+            for run in line where run[IconSpace.self] != nil { return run.typographicBounds.rect }
+        }
+        return nil
+    }
+}
+
 /// The button after a switch's title. Its popover is as tall as what it holds, and scrolls
 /// when that is taller than the screen allows.
 private struct SettingsDetailButton<Content: View>: View {
@@ -105,28 +144,17 @@ private struct SettingsDetailButton<Content: View>: View {
 
     @State private var isOpen = false
     @State private var contentHeight: CGFloat = 0
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button {
             isOpen = true
         } label: {
             Image(systemName: kind.systemImage)
-                .font(PaeoniaTypography.body)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : PaeoniaSpacing.space8)
-                .frame(
-                    minWidth: PaeoniaSpacing.compactButtonHeight,
-                    minHeight: PaeoniaSpacing.compactButtonHeight,
-                    alignment: .leading
-                )
+                .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        // The 44 point target reaches into the row's padding, so the row stays as tall as
-        // a row of text.
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -PaeoniaSpacing.space12)
         .accessibilityLabel(Text(kind.accessibilityLabel(for: title)))
         .popover(isPresented: $isOpen) {
             ScrollView {
