@@ -188,6 +188,7 @@ private extension NewMemoryEditor {
 
     func keep() {
         viewModel.saveDraftNow()
+        guard viewModel.draftFailure == nil, !viewModel.draftNeedsSaving else { return }
         dismiss()
     }
 
