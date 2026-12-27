@@ -40,9 +40,10 @@ struct ExquisiteCorpseRevealCredits: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             creditLayout
             ForEach(parts) { part in
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                    // Heads the description under it, which shows only with descriptions on.
-                    if showsMedia {
+                // Without descriptions a part has nothing to show here, so it gets no row either:
+                // four empty rows pushed the reactions off the screen.
+                if showsMedia {
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                         Text(partLabel(part.kind))
                             .font(PaeoniaTypography.caption)
                             .foregroundStyle(.paeoniaTextSecondary)
@@ -50,16 +51,23 @@ struct ExquisiteCorpseRevealCredits: View {
                             .accessibilityValue(Text(part.drawing.map {
                                 DrawingGeometryDescription.text($0, side: GameCanvas.canonicalSide)
                             } ?? ""))
+                        description(of: part)
                     }
-                    MediaAlternativeReadout(text: part.accessibilityText, isVoice: false, isDrawing: true,
-                        editingTarget: part.editingTarget, isCompact: true,
-                        titleOverride: .mediaAccessibilityPartDescription(
-                            String(localized: partLabel(part.kind)).localizedLowercase
-                        ))
+                } else {
+                    description(of: part)
                 }
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func description(of part: ExquisiteCorpseRevealContent.Part) -> some View {
+        MediaAlternativeReadout(
+            text: part.accessibilityText, isVoice: false, isDrawing: true, editingTarget: part.editingTarget,
+            isCompact: true, titleOverride: .mediaAccessibilityPartDescription(
+                String(localized: partLabel(part.kind)).localizedLowercase
+            )
+        )
     }
 
     private var creditLayout: some View {
