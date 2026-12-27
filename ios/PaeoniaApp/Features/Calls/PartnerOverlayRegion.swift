@@ -76,7 +76,7 @@ private struct PartnerRegionReader: View {
         if let host, active, !scrolls {
             GeometryReader { proxy in
                 PartnerRegionMarker(
-                    scene: host.regions, region: region, frame: proxy.frame(in: .global),
+                    scene: host.regions, region: region, size: proxy.size, frame: proxy.frame(in: .global),
                     restFrame: restSpace.map { proxy.frame(in: .named($0)) }, holds: holds)
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
@@ -91,6 +91,9 @@ private struct PartnerRegionReader: View {
 private struct PartnerRegionMarker: UIViewRepresentable {
     let scene: any PartnerRegionTracking
     let region: PartnerOverlayRegion
+    /// The mark's own size, which a screen that shows smaller for a while doesn't change.
+    let size: CGSize
+    /// Changes when the mark moves, so the marker measures again.
     let frame: CGRect
     let restFrame: CGRect?
     let holds: Bool
@@ -105,7 +108,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
     func updateUIView(_ marker: Marker, context: Context) {
         marker.scene = scene
         marker.region = region
-        marker.measuredSize = frame.size
+        marker.measuredSize = size
         marker.restFrame = restFrame
         marker.holds = holds
         marker.report()
