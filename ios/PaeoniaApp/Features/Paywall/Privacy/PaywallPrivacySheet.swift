@@ -28,6 +28,7 @@ struct PaywallPrivacySheet: View {
                     .listRowBackground(Color.paeoniaSurfacePrimary)
             }
             .paeoniaGroupedList()
+            .toggleStyle(.described)
             .navigationTitle(Text(.paywallPrivacyTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

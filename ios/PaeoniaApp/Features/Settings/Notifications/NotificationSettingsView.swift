@@ -38,6 +38,7 @@ struct NotificationSettingsView: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.systemNotificationPermission)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.notificationLoadState)
         .paeoniaGroupedList()
+        .toggleStyle(.described)
         .navigationTitle(Text(.settingsNotificationsSectionTitle))
         .navigationBarTitleDisplayMode(.inline)
         .task {

@@ -40,6 +40,7 @@ struct AccessibilitySettingsView: View {
             .listRowBackground(Color.paeoniaSurfacePrimary)
         }
         .paeoniaGroupedList()
+        .toggleStyle(.described)
         .accessibilityIdentifier("settings.accessibility.form")
         .navigationTitle(Text(.settingsAccessibilityTitle))
         .navigationBarTitleDisplayMode(.inline)

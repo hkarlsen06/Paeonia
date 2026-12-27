@@ -194,17 +194,14 @@ struct ReportAndLeaveView: View {
     private func blockCard(blockPartner: Binding<Bool>) -> some View {
         PaeoniaCard(surface: .raised) {
             Toggle(isOn: blockPartner) {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                    Text(.reportAndLeaveBlockTitle(partnerName))
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
-
-                    Text(.reportAndLeaveBlockDescription(partnerName))
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(.reportAndLeaveBlockTitle(partnerName))
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                Text(.reportAndLeaveBlockDescription(partnerName))
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
             }
+            .toggleStyle(.described)
             .tint(.paeoniaDestructive)
         }
     }

@@ -32,6 +32,7 @@ struct SoundSettingsView: View {
             .listRowBackground(Color.paeoniaSurfacePrimary)
         }
         .paeoniaGroupedList()
+        .toggleStyle(.described)
         .accessibilityIdentifier("settings.sounds.form")
         .navigationTitle(Text(.settingsSoundsTitle))
         .navigationBarTitleDisplayMode(.inline)

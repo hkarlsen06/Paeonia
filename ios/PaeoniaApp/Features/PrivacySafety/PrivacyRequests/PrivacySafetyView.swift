@@ -60,6 +60,7 @@ struct PrivacySafetyView: View {
             // the card's edge and the sections below with its content.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: dataExport.phase.withoutProgress)
         }
+        .toggleStyle(.described)
         .background(.paeoniaBackgroundPrimary)
         .navigationTitle(Text(.privacySafetyTitle))
         .navigationBarTitleDisplayMode(.large)
