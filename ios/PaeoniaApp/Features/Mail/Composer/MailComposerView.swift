@@ -21,6 +21,7 @@ struct MailComposerView: View {
     @State private var closing: ClosingState?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.partnerOverlayHost) private var overlay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isNoteFocused: Bool
     /// Each step replaces the last one, with the control VoiceOver was on, so VoiceOver starts
@@ -91,13 +92,16 @@ struct MailComposerView: View {
                     Button(role: .destructive) {
                         isConfirmingDiscard = true
                     } label: {
+                        // The title keeps its room beside the partner's avatar.
                         let showsChanges = isChange && !dynamicTypeSize.isAccessibilitySize
+                            && overlay?.toolbarAvatarEdge == nil
                         Text(showsChanges ? .mailComposerDiscardChanges : .mailComposerDiscard)
                             .accessibilityLabel(Text(isChange ? .mailComposerDiscardChanges : .mailComposerDiscard))
                     }
                     .disabled(isSending)
                 }
             }
+            PresenceToolbarItem()
         }
         .alert(
             Text(isChange ? .mailComposerDiscardChangesTitle : .mailComposerDiscardTitle),
