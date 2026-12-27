@@ -134,6 +134,14 @@ struct SearchLocalContentTests {
                                     dareWord: nil, createdAt: .now)],
             title: "Night", seenByMe: true, createdAt: .now, updatedAt: .now
         )
+        // A fresh install can search older history before the game has loaded on this phone.
+        let archive = HistoryArchive(directoryURL: topicsDirectory.appending(path: "archive"))
+        defer { try? FileManager.default.removeItem(at: topicsDirectory) }
+        let person = HistoryArchive.Owner(userID: owner, coupleID: couple)
+        await archive.save(HistoryArchive.Rest(wholeStories: [story]), of: person, unlessPurgedSince: 0)
+        let older = await OlderHistoryReader.archived(from: OlderHistoryStart(owner: person), in: archive)
+        #expect(search("zephyrmark", in: await load(older: older)).map(\.destination) == [.storyChain(story.id)])
+
         await storyChainCache.saveState(storyChainState(currentStory: story), ownerUserID: owner)
 
         let results = search("zephyrmark", in: await load())

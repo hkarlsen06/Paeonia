@@ -221,9 +221,11 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         ownerUserID: UUID,
         coupleID: UUID
     ) -> (stories: [SearchStoryChainStory], isPartial: Bool) {
-        guard let state = document.state else { return ([], true) }
-        guard state.userID == ownerUserID, state.coupleID == coupleID else { return ([], true) }
-        let onPhone = [state.currentStory, state.previousStory].compactMap(\.self)
+        // Search can read this couple's archive before the Games tab has ever opened. Only the
+        // game's own copies need its state to tell us whose they are.
+        let state = document.state
+        if let state, state.userID != ownerUserID || state.coupleID != coupleID { return ([], true) }
+        let onPhone = [state?.currentStory, state?.previousStory].compactMap(\.self)
         let whole = (onPhone + older.rest.wholeStories.filter { story in !onPhone.contains { $0.id == story.id } })
             .filter { $0.state == .finished }
             .map { story in
@@ -235,14 +237,14 @@ nonisolated struct SearchLocalContentLoader: Sendable {
                 )
             }
         let wholeIDs = Set(whole.map(\.id))
-        let recent = document.historyFirstPage?.stories ?? []
+        let recent = state == nil ? [] : document.historyFirstPage?.stories ?? []
         let recentIDs = Set(recent.map(\.id))
         let listed = recent + older.rest.storyChain.filter { !recentIDs.contains($0.id) }
         let firstLines = listed
             .filter { !wholeIDs.contains($0.id) }
             .map { SearchStoryChainStory(id: $0.id, title: $0.title, parts: [$0.firstLine], finishedAt: $0.finishedAt) }
-        let finishedCount = state.game?.finishedCount ?? 0
-        return (whole + firstLines, finishedCount > whole.count)
+        let finishedCount = state?.game?.finishedCount ?? 0
+        return (whole + firstLines, state == nil || finishedCount > whole.count)
     }
 }
 
