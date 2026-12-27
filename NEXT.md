@@ -2,7 +2,7 @@
 
 Ideas the developer wants to pick up after 1.1. Nothing here is approved to build: agree on the open questions with the developer first, then move the result to `docs/features/`.
 
-A small 1.1.1 with fixes comes right after 1.1, before the central camera. Its list is on the developer's Mac, at the top of the after-1.1 list in `~/repo/paeonia-sprint/keep/astra-review-1.1.md`.
+The update after 1.1 has the working name 1.3.0. Its fixes come first and land on `main`, and the central camera is planned for the same version. The version number stays at 1.1 until the developer says otherwise, because `main` goes out as 1.1 if Apple rejects the one it has. The list of fixes is on the developer's Mac, at the top of `~/repo/paeonia-sprint/keep/astra-review-1.1.md`.
 
 ## A central camera
 
