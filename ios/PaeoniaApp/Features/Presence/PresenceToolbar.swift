@@ -19,7 +19,8 @@ struct PresenceToolbarSlot: View {
                         .environment(PartnerStatusModel?.none)
                         .scaleEffect(PaeoniaSpacing.compactButtonHeight / PresenceAvatar.outerSize.height)
                         .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                        .paeoniaGlassEffect(.regular, in: Circle())
+                        // Behind the face, as in `PresenceIsland`. A navigation bar bleaches gray content inside glass.
+                        .background { Color.clear.paeoniaGlassEffect(.regular, in: Circle()) }
                         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
                         .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(
                             reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay)))
