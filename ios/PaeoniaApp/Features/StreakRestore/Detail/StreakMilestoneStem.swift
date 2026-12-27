@@ -78,6 +78,9 @@ struct StreakMilestoneStem: View {
                     .foregroundStyle(labelColor(node.state))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    // Any bigger, and the longest names shrink and run into each other.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .padding(.horizontal, PaeoniaSpacing.space2)
             }
         }
         .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight, alignment: .top)
