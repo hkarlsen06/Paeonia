@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // "Ask for location": who may ask and when, how an ask ends, and that the asker never learns of a "Not now".
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { failure, sealedSharingChoice } from "./media.testing";
@@ -96,9 +96,18 @@ describe("answering", () => {
     const p = await setup();
     const id = await ask(p.alice);
     const before = await seenBy(p.alice);
+    const exportedChat = () => Promise.all(["conversation_threads", "thread_messages"].map(async (table) => {
+      const page = await p.t.query(internal.dataExport.export_rows, {
+        user_id: p.alice.userId, table, scope_value: p.coupleId, cursor: null,
+      });
+      return page.rows;
+    }));
+    const copy = await exportedChat();
+    expect(copy).toMatchObject([[{ kind: "couple" }], [{ id, location_ask: { state: "asked" } }]]);
     vi.setSystemTime(new Date(START + HOUR));
     await decline(p.bob, id);
     expect(await seenBy(p.alice)).toEqual(before);
+    expect(await exportedChat()).toEqual(copy);
     expect((await seenBy(p.bob)).ask?.state).toBe("declined");
     expect(await iconOf(p.bob)).toBe(0);
     expect((await failure(ask(p.alice))).code).toBe("55000");

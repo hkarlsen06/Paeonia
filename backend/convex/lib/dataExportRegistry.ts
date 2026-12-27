@@ -511,6 +511,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "The chats you and your partner have: Just us, and one for each question and each memory.",
       nb: "Chattene du og partneren din har: Bare oss, og én for hvert spørsmål og hvert minne.",
     },
+    // In Just us, the unread count and its update time can give away a private "Not now".
+    select: (row) => row.kind === "couple" ? without(row, ["counted_message_id", "unread_for_user_id", "updated_at"]) : row,
   }),
   thread_messages: own("sender_user_id", "by_sender_user_id_created_at", {
     group: "chat",
