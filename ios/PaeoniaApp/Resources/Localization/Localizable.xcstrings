@@ -59418,13 +59418,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When a letter arrives or is opened"
+            "value" : "When a letter arrives or is opened."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Når et brev kommer fram eller blir åpnet"
+            "value" : "Når et brev kommer fram eller blir åpnet."
           }
         }
       }
