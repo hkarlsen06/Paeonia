@@ -177,6 +177,8 @@ struct StoryViewerHeader: View {
                 .accessibilityIdentifier("story.viewer.close")
                 .givesWayToPresenceCard()
         }
+        // An iPad window's own buttons sit in this corner.
+        .containerCornerOffset(.leading, sizeToFit: true)
     }
 
     private static let pictureSize: CGFloat = 36
