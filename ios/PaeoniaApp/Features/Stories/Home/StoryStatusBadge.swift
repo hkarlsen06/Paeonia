@@ -34,6 +34,7 @@ struct StoryBadgeStyle: ViewModifier {
             .paeoniaGlassEffect(isHighlighted ? nil : .regular, in: shape)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            .modifier(StoryPillTextSize())
     }
 }
 

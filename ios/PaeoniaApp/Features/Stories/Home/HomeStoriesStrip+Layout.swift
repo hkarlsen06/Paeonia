@@ -151,6 +151,7 @@ extension HomeStoriesStrip {
             .frame(width: markerWidth(decoration), height: portraitDiameter)
             .overlay(alignment: .bottom) {
                 badge()
+                    .modifier(StoryPillTextSize())
                     .alignmentGuide(VerticalAlignment.bottom) { $0[.top] - gap }
                     .modifier(underFace(decoration))
             }
@@ -192,6 +193,16 @@ extension EnvironmentValues {
     /// How much bigger than they are laid out the map draws the faces, on their way from the row.
     @Entry var storyFaceScale: CGFloat = 1
     @Entry var storyMarkerLabelOpacity: Double = 1
+}
+
+/// Keeps your pill and the partner's clear of each other. They stand side by side until the
+/// accessibility sizes, where they wrap, and any bigger than this they don't both fit.
+struct StoryPillTextSize: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        content.environment(\.dynamicTypeSize, size.isAccessibilitySize ? size : min(size, .xLarge))
+    }
 }
 
 /// Draws the face at `storyFaceScale`.
