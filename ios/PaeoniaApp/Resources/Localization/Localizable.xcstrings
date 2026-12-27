@@ -61406,26 +61406,8 @@
         }
       }
     },
-    "settings.version.build" : {
-      "comment" : "Second of three small lines under the legal links at the bottom of the You tab. %@ is the build number, such as 20261211.0234.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Build %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bygg %@"
-          }
-        }
-      }
-    },
     "settings.version.copied" : {
-      "comment" : "VoiceOver announcement after the version, build and commit are copied to the clipboard.",
+      "comment" : "Shown for two seconds in place of the version lines at the bottom of the You tab after a tap copied them. VoiceOver also reads it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -61443,7 +61425,7 @@
       }
     },
     "settings.version.copy" : {
-      "comment" : "VoiceOver label for the button next to the version lines at the bottom of the You tab. It copies the version, build and commit for a support message.",
+      "comment" : "VoiceOver label for the version lines at the bottom of the You tab. A tap copies the version, build and commit for a support message.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -61461,19 +61443,19 @@
       }
     },
     "settings.version.number" : {
-      "comment" : "First of three small lines under the legal links at the bottom of the You tab. %@ is the app version, such as 1.2.",
+      "comment" : "First of two small lines under the legal links at the bottom of the You tab. %1$@ is the app version, such as 1.2, and %2$@ is the build number, such as 20261211.0234.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version %@"
+            "value" : "Version %1$@ (%2$@)"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versjon %@"
+            "value" : "Versjon %1$@ (%2$@)"
           }
         }
       }

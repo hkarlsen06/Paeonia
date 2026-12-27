@@ -1,10 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// The version, build and commit on three lines at the bottom of the You tab, with a button
-/// that copies all three for a support message.
+/// The version and build on one line and the commit on the next, at the bottom of the You tab.
+/// A tap copies all three for a support message.
 struct SettingsVersionFooter: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copyCount = 0
     @State private var showsCopied = false
@@ -14,35 +13,32 @@ struct SettingsVersionFooter: View {
     private var build: String { info?["CFBundleVersion"] as? String ?? "" }
     private var commit: String { info?["PaeoniaGitCommit"] as? String ?? "" }
 
+    private var versionLine: LocalizedStringResource { .settingsVersionNumber(version, build) }
+
     var body: some View {
-        // At accessibility sizes the lines take the full width and the button goes below them.
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 0))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
-        layout {
-            VStack(spacing: 0) {
-                Text(.settingsVersionNumber(version))
-                Text(.settingsVersionBuild(build))
-                if !commit.isEmpty {
-                    Text(verbatim: commit)
+        Button(action: copy) {
+            ZStack {
+                VStack(spacing: 0) {
+                    Text(versionLine)
+                    if !commit.isEmpty {
+                        Text(verbatim: commit)
+                    }
                 }
+                .opacity(showsCopied ? 0 : 1)
+                Label(.settingsVersionCopied, systemImage: "checkmark")
+                    .opacity(showsCopied ? 1 : 0)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .monospacedDigit()
-            .accessibilityElement(children: .combine)
-
-            Button(action: copy) {
-                Image(systemName: showsCopied ? "checkmark" : "doc.on.doc")
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.paeoniaPressableIcon)
-            .accessibilityLabel(Text(.settingsVersionCopy))
-            .accessibilityIdentifier("settings.version.copy")
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsCopied)
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .contentShape(.rect)
         }
+        .buttonStyle(.paeoniaPressableIcon)
+        .accessibilityLabel(Text(.settingsVersionCopy))
+        .accessibilityValue(Text(verbatim: "\(String(localized: versionLine)) \(commit)"))
+        .accessibilityIdentifier("settings.version.copy")
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextTertiary)
         .task(id: copyCount) {

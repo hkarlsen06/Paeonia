@@ -36,9 +36,12 @@ struct PaeoniaLegalLinksView: View {
         Button {
             activeLink = link
         } label: {
+            // The tap area reaches past the word, so a short word still sits right beside the dot.
             Text(title)
-                .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
+                .padding(.horizontal, PaeoniaSpacing.space8)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
+                .padding(.horizontal, -PaeoniaSpacing.space8)
         }
         // It opens a web page, so VoiceOver and UI tests treat it as a link.
         .accessibilityRemoveTraits(.isButton)
