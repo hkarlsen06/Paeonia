@@ -7,10 +7,9 @@ import SwiftUI
 /// finished. VoiceOver skips the picture, since the card says the same in words.
 ///
 /// On a hub tile with the couple's own content (`gameHubTilePicture`), that content stands
-/// in place of the scene, and the backdrop takes its colors. Without a `kind`, as on the
-/// daily question card, the scene stands in the painted room (`GameHubBackdrop`) instead.
+/// in place of the scene, and the backdrop takes its colors.
 struct GameHubArtwork<Scene: View & Animatable>: View {
-    var kind: GameKind?
+    let kind: GameKind
     let duration: TimeInterval
     var delay: TimeInterval = 0.4
     let scene: (_ progress: Double) -> Scene
@@ -21,26 +20,16 @@ struct GameHubArtwork<Scene: View & Animatable>: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
     @State private var isPlayed = false
 
-    private var paletteSource: GameHubPaletteSource? {
-        if let picture { return .content(picture.preview) }
-        return kind.map { .illustration($0) }
+    private var paletteSource: GameHubPaletteSource {
+        if let picture { .content(picture.preview) } else { .illustration(kind) }
     }
 
     var body: some View {
         GeometryReader { proxy in
             let canvasSize = PaeoniaIllustratedCardLayout.canvasSize
-            let scale = proxy.size.width / canvasSize.width
             let canvas = GameHubCanvasPlacement(width: proxy.size.width, layout: layout)
             ZStack(alignment: .topLeading) {
-                if let paletteSource {
-                    GameHubFluidBackdrop(palette: GameHubPalettes.shared[paletteSource] ?? .fallback)
-                } else {
-                    room(
-                        size: CGSize(width: proxy.size.width, height: canvasSize.height * scale),
-                        top: -layout.top * scale,
-                        textTop: proxy.size.width * layout.share
-                    )
-                }
+                GameHubFluidBackdrop(palette: GameHubPalettes.shared[paletteSource] ?? .fallback)
                 Group {
                     if let picture {
                         GameHubTileContent(picture: picture)
@@ -54,14 +43,12 @@ struct GameHubArtwork<Scene: View & Animatable>: View {
                 .offset(canvas.offset)
             }
         }
-        // The room ends in deep plum, so a card taller than the canvas continues it.
         .background(Color.paeoniaBackgroundSecondary)
         .clipped()
         .dynamicTypeSize(.large)
         .accessibilityHidden(true)
         .onAppear { isPlayed = true }
         .task(id: paletteSource) {
-            guard let paletteSource else { return }
             await GameHubPalettes.shared.load(paletteSource, drawings: picture?.drawings, render: renderPicture)
         }
     }
@@ -78,40 +65,6 @@ struct GameHubArtwork<Scene: View & Animatable>: View {
         }
         let canvas = PaeoniaIllustratedCardLayout.canvasSize
         return GameHubPalettes.render(scene(1).frame(width: canvas.width, height: canvas.height), width: canvas.width)
-    }
-
-    /// The room, sharp above the text and out of focus under it.
-    private func room(size: CGSize, top: CGFloat, textTop: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            GameHubBackdrop()
-                .frame(width: size.width, height: size.height)
-                .offset(y: top)
-            GameHubBackdrop()
-                .frame(width: size.width, height: size.height)
-                .offset(y: top)
-                .blur(radius: PaeoniaIllustratedCardLayout.blurRadius, opaque: true)
-                .mask(alignment: .top) {
-                    VStack(spacing: 0) {
-                        Color.clear
-                            .frame(height: textTop - PaeoniaIllustratedCardLayout.blurLead)
-                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                            .frame(height: PaeoniaIllustratedCardLayout.blurFadeIn)
-                        Color.black
-                    }
-                }
-        }
-    }
-}
-
-/// The daily question card's backdrop: a room at night, its left wall lit pink and its
-/// right wall lavender. The corner where they meet is behind the middle of the scene, and
-/// the floor in front is where the objects stand. Below the scene the floor darkens to
-/// deep plum, so the card's text reads on it.
-struct GameHubBackdrop: View {
-    var body: some View {
-        Image(.gameHubBackdrop)
-            .resizable()
-            .accessibilityHidden(true)
     }
 }
 
@@ -130,16 +83,6 @@ struct GameHubCanvasPlacement {
         offset = CGSize(
             width: canvasSize.width / 2 * (cardScale - scale),
             height: (layout.objectBase - layout.top) * cardScale - objectBase * scale
-        )
-    }
-
-    /// A rectangle in the canvas's pixels, in the card's points.
-    func rect(_ canvasRect: CGRect) -> CGRect {
-        CGRect(
-            x: canvasRect.minX * scale + offset.width,
-            y: canvasRect.minY * scale + offset.height,
-            width: canvasRect.width * scale,
-            height: canvasRect.height * scale
         )
     }
 }

@@ -67,13 +67,7 @@ A white or cream object, like paper, reads as some fringe because its own edge i
 
 For a hub card, ask for two candidates of the main object and keep the better one. Compose the card on deep plum before you write code, with the objects at their planned places, and check it against the zones in `docs/games/hub-artwork.md`. The app colors a game card's backdrop from these objects, so their colors also decide how the card stands apart from its neighbors. Look at it next to the other cards: the same camera, the same size, the same light.
 
-Game cards need no contrast run, since `GameHubPalette` caps their backdrop's colors. If you change the daily question card's room or where a card's text starts, run `text`. Its numbers follow `GameHubBackdrop` and `PaeoniaIllustratedCardLayout.Scene`:
-
-```bash
-/tmp/paeonia-art-venv/bin/python -I .agents/skills/paeonia-illustrations/scripts/art_asset.py text ~/agent-shots/paeonia/art/backdrop.png
-```
-
-Import a new backdrop with `--opaque` at 1536, as `GameHubBackdrop`.
+Game cards need no contrast run, since `GameHubPalette` caps their backdrop's colors.
 
 Done when every file prints `ok` (or passes by eye as a pale object) and looks right on the preview or on the backdrop.
 

@@ -5,14 +5,10 @@ Run with a Python that has Pillow, outside the repository:
     python3 -m venv /tmp/paeonia-art-venv && /tmp/paeonia-art-venv/bin/pip install pillow
     /tmp/paeonia-art-venv/bin/python -I art_asset.py check a.png b.png ...
     /tmp/paeonia-art-venv/bin/python -I art_asset.py import a.png GameHubThing 240 [--opaque] [--folder GameHub]
-    /tmp/paeonia-art-venv/bin/python -I art_asset.py text backdrop.png ...
     /tmp/paeonia-art-venv/bin/python -I art_asset.py selftest
 
 `check` reports each file's size, alpha, corners, edge fringe and the object's
 bounds, and writes a preview on the plum background to ~/agent-shots/paeonia/art-preview/plum.png.
-`text` simulates the card's shadow and blur on a 1024 x 1536 card backdrop and checks
-each line of the card's text against the contrast docs/games/hub-artwork.md asks for, with
-the text where a full card and a hub card start it.
 `import` trims the transparent margin, scales the longest side down to the given
 pixel count (three times the largest size the app shows it at), and writes a
 universal imageset. With --opaque it keeps the whole image and writes a JPEG. Run `import` from the repository root.
@@ -75,106 +71,6 @@ def check(paths):
     return 1 if failed else 0
 
 
-def luminance(rgb):
-    """Relative luminance of an sRGB color with 0 to 255 channels."""
-    def linear(channel):
-        channel /= 255
-        return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
-    r, g, b = rgb
-    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-
-
-# The card frame's Gaussian blur and shadow under the text. Keep in step with
-# PaeoniaIllustratedCardLayout in PaeoniaIllustratedCard.swift.
-BLUR_STRENGTH = 1.0
-SHADOW_AT_NAME = 0.25
-SHADOW_AT_BOTTOM = 0.5
-PLUM = (42, 11, 30)
-BLUSH = (251, 243, 247)
-# Text lines at the narrowest card (335 pt): the band each line can fall in, in points below
-# the 720 px text line (with or without the chip row above the name), the text color, its
-# opacity, and the contrast it needs.
-TEXT_LINES = [
-    ("name", 4, 85, BLUSH, 1.0, 3.0),
-    ("status", 49, 111, BLUSH, 0.74, 4.5),
-    ("your turn", 49, 111, BLUSH, 1.0, 4.5),
-    ("link", 159, 231, BLUSH, 0.74, 4.5),
-]
-CARD_HEIGHT_BELOW_TEXT = 260
-# Where the card's text starts, in canvas pixels. Keep in step with the `textTop` of
-# PaeoniaIllustratedCardLayout.Scene: `full` and `hubBanner`.
-TEXT_TOPS = [("card", 720), ("hub card", 520)]
-# The wall behind the top of the main object's spot, in canvas pixels, and the cream of an
-# object, which must stand out from it by 3:1.
-WALL_BEHIND_OBJECT = (212, 200, 812, 248)
-CREAM = BLUSH
-
-
-def mix(a, b, t):
-    return tuple(x * (1 - t) + y * t for x, y in zip(a, b))
-
-
-def wall_contrast(small):
-    """The lowest contrast of a cream object against the wall behind the main object's spot."""
-    left, top, right, bottom = (v // 4 for v in WALL_BEHIND_OBJECT)
-    return min(contrast(CREAM, small.getpixel((x, y))) for x in range(left, right) for y in range(top, bottom))
-
-
-def contrast(a, b):
-    la, lb = luminance(a), luminance(b)
-    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-
-
-def text(paths):
-    """Simulate the frame's shadow and blur on a 1024 x 1536 card backdrop and check every
-    text line against the contrast it needs, at the narrowest card (335 pt), for each text
-    top. Each line's worst point is its 0.5th percentile, so a stray pixel does not count."""
-    failed = False
-    for path in paths:
-        image = Image.open(path).convert("RGB")
-        name = os.path.basename(path)
-        if image.size != (1024, 1536):
-            print(f"FAIL {name}: {image.size[0]}x{image.size[1]}, expected 1024x1536")
-            failed = True
-            continue
-        backdrop = image.resize((256, 384))
-        ratio = wall_contrast(backdrop)
-        failed |= ratio < 3
-        print(f"{'ok  ' if ratio >= 3 else 'FAIL'} {name}: object on wall {ratio:.1f}")
-        for label, top in TEXT_TOPS:
-            failed |= text_lines(f"{name}, {label}", backdrop, top)
-    return 1 if failed else 0
-
-
-def text_lines(label, small, top):
-    """Checks the text lines that start at canvas row `top` on a quarter-size backdrop.
-    Prints one line and returns whether any line is too faint."""
-    from PIL import ImageFilter
-
-    px_per_pt = 1024 / 335
-    bottom = top + CARD_HEIGHT_BELOW_TEXT * px_per_pt
-    failed = False
-    blurred = small.filter(ImageFilter.GaussianBlur(15))
-    results = []
-    for line, start, end, color, alpha, need in TEXT_LINES:
-        ratios = []
-        # The backdrop is checked at a quarter size, so pixel rows are divided by 4.
-        for y in range(int((top + start * px_per_pt) / 4), int((top + end * px_per_pt) / 4)):
-            depth = min(max((y * 4 - top) / (bottom - top), 0), 1)
-            shadow = SHADOW_AT_NAME + (SHADOW_AT_BOTTOM - SHADOW_AT_NAME) * depth
-            for x in range(15, 241):
-                under = mix(small.getpixel((x, y)), blurred.getpixel((x, y)), BLUR_STRENGTH)
-                under = mix(under, PLUM, shadow)
-                ratios.append(contrast(mix(under, color, alpha), under))
-        ratios.sort()
-        worst = ratios[int(len(ratios) * 0.005)]
-        ok = worst >= need
-        failed |= not ok
-        results.append(f"{line} {worst:.1f}{'' if ok else ' LOW'}")
-    print(f"{'FAIL' if failed else 'ok  '} {label}: " + ", ".join(results))
-    return failed
-
-
 def import_asset(path, name, longest, opaque=False, folder="GameHub"):
     image = Image.open(path).convert("RGBA")
     if not opaque:
@@ -219,8 +115,6 @@ def selftest():
     assert object_bounds(clean) == (20, 20, 44, 44)
     assert fringe_share(clean) == 0
     assert fringe_share(halo) > 0.9
-    assert abs(luminance((255, 255, 255)) - 1) < 1e-9 and luminance((0, 0, 0)) == 0
-    assert 0.05 < luminance((0x6A, 0x2E, 0x52)) < 0.06
     print("selftest ok")
     return 0
 
@@ -232,8 +126,6 @@ if __name__ == "__main__":
     if args[:1] == ["import"] and len(args) >= 4:
         folder = args[args.index("--folder") + 1] if "--folder" in args else "GameHub"
         sys.exit(import_asset(args[1], args[2], int(args[3]), "--opaque" in args, folder))
-    if args[:1] == ["text"] and len(args) > 1:
-        sys.exit(text(args[1:]))
     if args == ["selftest"]:
         sys.exit(selftest())
     print(__doc__)

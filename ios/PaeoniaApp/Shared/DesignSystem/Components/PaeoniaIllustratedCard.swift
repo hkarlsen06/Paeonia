@@ -9,11 +9,10 @@ nonisolated enum PaeoniaIllustratedCardLayout {
     /// How far down the scene reaches, as a share of the card's width. The card's text
     /// starts below it, so the scene keeps its shape at every card width.
     static let sceneShare = Scene.full.share
-    /// The backdrop goes out of focus under the text: a Gaussian blur that fades in over
-    /// `blurFadeIn` points, starting `blurLead` points above where the text starts.
-    static let blurRadius: CGFloat = 20
-    static let blurLead: CGFloat = 24
-    static let blurFadeIn: CGFloat = 40
+    /// The shade under the text fades in over `shadowFadeIn` points, starting `shadowLead`
+    /// points above where the text starts.
+    static let shadowLead: CGFloat = 24
+    static let shadowFadeIn: CGFloat = 40
     static let shadowAtTitle = 0.25
     static let shadowAtBottom = 0.5
 
@@ -22,7 +21,7 @@ nonisolated enum PaeoniaIllustratedCardLayout {
     struct Scene: Sendable {
         /// The canvas row at the top of the picture.
         let top: CGFloat
-        /// The canvas row where the text starts. `art_asset.py text` checks the backdrop from here down.
+        /// The canvas row where the text starts.
         let textTop: CGFloat
         /// The objects' size against the backdrop. The scene shrinks toward the middle of
         /// the main object's lower edge, which keeps the gap above the text in proportion.
@@ -40,7 +39,7 @@ nonisolated enum PaeoniaIllustratedCardLayout {
         static let fullObjectBase: CGFloat = 640
         /// The whole scene, as on the Games grid tiles.
         static let full = Scene(top: 0, textTop: 720, objectScale: 1, badgeAlignment: .top)
-        /// Full cards in Us and Games. The bare wall above the scene is cut away, the
+        /// Full cards in Games. The bare wall above the scene is cut away, the
         /// objects shrink to 70 percent, and the badge moves to the top left corner, so the
         /// next card's name shows on the same screen.
         static let hubBanner = Scene(top: 110, textTop: 520, objectScale: 0.7, badgeAlignment: .topLeading)
@@ -55,17 +54,12 @@ extension EnvironmentValues {
 /// An illustrated card with a title, status, primary action and optional content.
 struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: View>: View {
     let title: LocalizedStringResource
-    /// A `Text`, so a card can show a string that is not in the String Catalog, such as
-    /// today's question.
+    /// A `Text`, so a card can show a string that is not in the String Catalog.
     let status: Text
     let actionTitle: LocalizedStringResource
     let needsAttention: Bool
     let actionIdentifier: String
     let open: () -> Void
-    /// While set, the title and status hide, actions are off, and VoiceOver reads this label.
-    var loadingLabel: LocalizedStringResource?
-    /// False drops the button to the secondary look, for an action that only looks back.
-    var isActionProminent = true
     @ViewBuilder let artwork: () -> Artwork
     /// At the top center, over the picture, such as the score.
     @ViewBuilder let badge: () -> Badge
@@ -73,8 +67,6 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
     @ViewBuilder let header: () -> Header
     /// Optional content below the primary action.
     @ViewBuilder let extras: () -> Extras
-
-    private var isLoading: Bool { loadingLabel != nil }
 
     var isCompact = false
     var fillsHeight = false
@@ -105,14 +97,9 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                     .contentShape(Rectangle())
             }
             .buttonStyle(PaeoniaArtworkPressStyle())
-            .disabled(isLoading)
             .accessibilityHidden(true)
 
             textBlock
-                // The prompt can wrap to more lines than its placeholder. Reveal the
-                // words and action together in their new positions as the card grows.
-                .id(isLoading)
-                .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
         // Grid cards can fill their row's height, with extra room at the bottom.
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
@@ -150,7 +137,6 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .paeoniaLoadingReveal(isLoading, showsTextPlaceholder: true)
                 .padding([.horizontal, .bottom], PaeoniaSpacing.space12)
                 .padding(.top, PaeoniaSpacing.space4)
                 .background(alignment: .top) { textScrim }
@@ -159,9 +145,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             .contentShape(shape)
         }
         .buttonStyle(.paeoniaPressableCard)
-        .disabled(isLoading)
-        .accessibilityLabel(loadingLabel.map { Text($0) } ?? Text(title))
-        .accessibilityValue(isLoading ? Text(verbatim: "") : status)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(status)
         .accessibilityIdentifier(actionIdentifier)
     }
 
@@ -185,8 +170,7 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         PaeoniaIllustratedCardFraming(shape: shape, needsAttention: needsAttention, artwork: artwork)
     }
 
-    /// The optional header, title and status. While loading they hide, and the loading
-    /// label stands in for them in VoiceOver.
+    /// The optional header, title and status.
     private var titleAndStatus: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
             header()
@@ -199,27 +183,15 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.center)
                         .contentTransition(.opacity)
-                        .accessibilityLabel(loadingLabel.map { Text($0) } ?? Text(title))
                         .accessibilityAddTraits(.isHeader)
                     statusLine
-                        .accessibilityHidden(isLoading)
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.paeoniaPressableRow)
-            .disabled(isLoading)
         }
         .frame(maxWidth: .infinity)
-        .paeoniaLoadingReveal(isLoading, showsTextPlaceholder: true)
-        .overlay {
-            if let loadingLabel {
-                Color.clear
-                    .accessibilityElement()
-                    .accessibilityLabel(Text(loadingLabel))
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
     }
 
     /// The header, title, status, button and extras, centered under
@@ -232,15 +204,9 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             }
             titleAndStatus
 
-            Button(action: activate) {
-                // Hidden like the name and status, since the loading title is a guess.
-                Text(actionTitle)
-                    .paeoniaLoadingReveal(isLoading, delay: 0.08, showsTextPlaceholder: true)
-            }
-            .buttonStyle(PaeoniaProminenceButtonStyle(isProminent: isActionProminent))
-            .disabled(isLoading)
-            .accessibilityHidden(isLoading)
-            .accessibilityIdentifier(actionIdentifier)
+            Button(action: activate) { Text(actionTitle) }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .accessibilityIdentifier(actionIdentifier)
 
             extras()
         }
@@ -249,8 +215,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         .background(alignment: .top) { textScrim }
     }
 
-    /// The plum scrim gets darker toward the actions. The artwork contrast check
-    /// uses the same values in `PaeoniaIllustratedCardLayout`.
+    /// The plum scrim gets darker toward the actions. `GameHubPaletteTests` uses the same
+    /// values in `PaeoniaIllustratedCardLayout`.
     private var textScrim: some View {
         let shadow = Color.paeoniaBackgroundSecondary
         return LinearGradient(
@@ -264,11 +230,11 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         .mask {
             VStack(spacing: 0) {
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: PaeoniaIllustratedCardLayout.blurFadeIn)
+                    .frame(height: PaeoniaIllustratedCardLayout.shadowFadeIn)
                 Color.black
             }
         }
-        .padding(.top, -PaeoniaIllustratedCardLayout.blurLead)
+        .padding(.top, -PaeoniaIllustratedCardLayout.shadowLead)
     }
 
     /// Emphasized text stays light so it remains readable over pink artwork.

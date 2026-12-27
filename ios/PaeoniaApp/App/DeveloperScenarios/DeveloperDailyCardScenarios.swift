@@ -6,8 +6,7 @@
   /// answers. Let Robin answer first and it opens as the card shrinks.
   nonisolated extension DeveloperScenario {
     static let dailyCard: [DeveloperScenario] = [
-      dailyCardSealMoment, dailyCardSealMomentUs, dailyCardSealMomentUsPicture, dailyCardEnvelopeStages,
-      dailyCardLoadsAnsweredUs,
+      dailyCardSealMoment, dailyCardSealMomentUs, dailyCardEnvelopeStages, dailyCardLoadsAnsweredUs,
     ]
 
     static let dailyCardSealMoment = DeveloperScenario(
@@ -18,12 +17,6 @@
     static let dailyCardSealMomentUs = DeveloperScenario(
       "daily-card-seal-moment-us", "Us · seal moment",
       "The card as the Us tab shows it. Robin has answered, and your answer lands after two seconds", .questions
-    ) { _ in DeveloperDailyCardSealScenarioView(autoplays: true, isInline: true) }
-
-    static let dailyCardSealMomentUsPicture = DeveloperScenario(
-      "daily-card-seal-moment-us-picture", "Us · seal moment, picture card",
-      "The picture card, as Us shows it on an iPad or without the map. Your answer lands after two seconds",
-      .questions
     ) { _ in DeveloperDailyCardSealScenarioView(autoplays: true) }
 
     static let dailyCardLoadsAnsweredUs = DeveloperScenario(
@@ -74,7 +67,6 @@
     var body: some View {
       PaeoniaReadableScroll(maxWidth: .infinity) {
         DailyPromptCard(state: state, partnerName: "Robin")
-          .environment(\.dailyPromptIsInline, true)
           .padding(.vertical, PaeoniaSpacing.space20)
       }
       .background(.paeoniaBackgroundPrimary)
@@ -89,8 +81,6 @@
   private struct DeveloperDailyCardSealScenarioView: View {
     /// Robin has answered, and this person's answer lands after two seconds.
     var autoplays = false
-    /// Lays the card out as the Us tab's map layout does.
-    var isInline = false
 
     @State private var isFinished = false
     @State private var robinAnswered = false
@@ -110,7 +100,6 @@
       PaeoniaReadableScroll(maxWidth: .infinity) {
         VStack(spacing: PaeoniaSpacing.space12) {
           DailyPromptCard(state: state, partnerName: "Robin")
-            .environment(\.dailyPromptIsInline, isInline)
             .padding(.bottom, PaeoniaSpacing.space12)
 
           if !isFinished {

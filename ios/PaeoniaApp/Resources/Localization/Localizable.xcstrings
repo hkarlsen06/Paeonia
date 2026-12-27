@@ -14167,24 +14167,6 @@
         }
       }
     },
-    "dailyChallenge.home.completePartnerAnsweredMessage" : {
-      "comment" : "Us tab daily card message after the user answered today's question, when the partner has answered a question from an earlier day that the user hasn't. The argument is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ answered an earlier question."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ svarte på et tidligere spørsmål."
-          }
-        }
-      }
-    },
     "dailyChallenge.home.completeWaitingMessage" : {
       "comment" : "On the Us tab after you answered today's question, while your partner has not. It stands in the dashed outline where your partner's answer will lie. Keep it short. The argument is the partner's name.",
       "extractionState" : "manual",
@@ -17493,24 +17475,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du har svart. Venter på %@"
-          }
-        }
-      }
-    },
-    "dailyPrompt.card.youAnswered.title" : {
-      "comment" : "Title of the question card on the Us tab once you have answered today's question and your partner has not. The line under it says 'Waiting for' and the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You answered"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du har svart"
           }
         }
       }

@@ -16,8 +16,7 @@ struct PaeoniaTabBackdrop: View {
     }
 }
 
-/// Pink from the left and lavender from the right, the same two lights as the Games room
-/// (`GameHubBackdrop`), meeting in the middle. Quiet on purpose: it shows around the cards
+/// Pink from the left and lavender from the right, meeting in the middle. Quiet on purpose: it shows around the cards
 /// and behind the top bar. Home's map draws it over itself, so the Us tab has it too.
 package struct PaeoniaTabLight: View {
     /// How far down the light reaches, as a share of the screen height.

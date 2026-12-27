@@ -15,6 +15,12 @@ extension PairedHomeView {
         drawsOwnHeader ? nil : 420
     }
 
+    /// On an upright iPad today's question is as big as the phone's gets with room to spare. The
+    /// cards around it are almost twice as wide as a phone's.
+    var classicQuestionRoom: DailyPromptRoom {
+        DailyPromptRoom(scale: drawsOwnHeader || dynamicTypeSize > .xxLarge ? 1 : 1.2)
+    }
+
     /// On a wide iPad, the navigation bar holds the streak and actions above the map.
     @ViewBuilder
     func mapBarRow(_ place: AnyView?) -> some View {

@@ -1,13 +1,12 @@
 import Foundation
 
-/// What the daily question looks like for a state: the picture card or the note, the color
-/// of the wax seal, and whether the card glows. The views read this
-/// so they hold no rules of their own.
+/// What the daily question looks like for a state: the question or the note, and the color
+/// of the wax seal. The views read this so they hold no rules of their own.
 nonisolated struct DailyPromptCardArt: Equatable, Sendable {
     enum Shape: Equatable, Sendable {
-        /// The picture card with the sealed envelope, while there is something to do.
-        /// It also stands in while the questions load, so the card does not jump.
-        case hero
+        /// The question over the sealed envelope, while there is something to do.
+        /// It also stands in while the questions load, so the page does not jump.
+        case question
         /// The note for the partner's answer, once this person has answered
         /// (`DailyPromptNote`).
         case note
@@ -23,8 +22,6 @@ nonisolated struct DailyPromptCardArt: Equatable, Sendable {
 
     let shape: Shape
     let seal: Seal
-    /// The card glows while a question waits for this person.
-    let glows: Bool
 
     /// This person has answered today's question and the partner has too, so the
     /// partner's answer can be read.
@@ -35,15 +32,8 @@ nonisolated struct DailyPromptCardArt: Equatable, Sendable {
     init(_ state: DailyChallengeCardState) {
         seal = state.hasPartnerAnsweredToday || state.hasEarlierQuestionsToAnswer ? .lavender : .pink
         switch state.kind {
-        case .loading, .loadFailed:
-            shape = .hero
-            glows = false
-        case .noChallenge, .active:
-            shape = .hero
-            glows = true
-        case .complete:
-            shape = .note
-            glows = false
+        case .loading, .loadFailed, .noChallenge, .active: shape = .question
+        case .complete: shape = .note
         }
     }
 }

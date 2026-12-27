@@ -2,7 +2,7 @@ import SwiftUI
 
 /// How the note gets to its place on Us. When the seal has broken it comes out of the open envelope as
 /// the letter that rose there: it starts on the letter, grows to its own size and settles askew, while
-/// the picture card fades out behind it and the title fades in over it.
+/// the envelope fades out behind it and the title fades in over it.
 extension AnyTransition {
     /// For `DailyPromptNote` as a whole. Its parts read `dailyNoteHasLanded` and each move their own way.
     static let dailyNoteFromEnvelope = AnyTransition.asymmetric(

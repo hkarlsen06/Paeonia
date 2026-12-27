@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A letter that waits to be opened. It is the daily card's envelope with the pink wax seal on
-/// the tip of its flap, at the spot measured for `DailyPromptHeroArtwork`. A letter to open when a
+/// A letter that waits to be opened. It is the envelope on today's question with the pink wax seal on
+/// the tip of its flap, at the spot measured for `DailyPromptSealedEnvelope`. A letter to open when a
 /// moment comes has the lavender seal, since pink marks what waits for the person now.
 struct MailSealedEnvelope: View {
     let width: CGFloat

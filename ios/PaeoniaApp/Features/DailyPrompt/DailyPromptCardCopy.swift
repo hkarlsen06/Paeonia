@@ -1,9 +1,8 @@
 import Foundation
 
-/// The words on the daily question card, shared by the picture card and the note.
+/// The words on today's question and on the note that takes its place.
 struct DailyPromptCardCopy {
     let state: DailyChallengeCardState
-    /// The partner's display name, in the title and the line under it.
     let partnerName: String
     let prefersPartnerAnswersWhenComplete: Bool
 
@@ -11,26 +10,11 @@ struct DailyPromptCardCopy {
         state.kind == .loading
     }
 
-    var title: LocalizedStringResource {
-        switch state.kind {
-        case .loadFailed:
-            .dailyChallengeLoadFailedTitle
-        case .loading, .noChallenge:
-            .dailyChallengeHomeNoChallengeTitle
-        case .active:
-            state.hasPartnerAnsweredToday
-                ? .dailyChallengeHomePartnerAnsweredTitle(partnerName) : .dailyChallengeHomeActiveTitle
-        case .complete:
-            state.completeFollowUp == .bothAnswered
-                ? .dailyChallengeHomePartnerAnsweredTitle(partnerName) : .dailyPromptCardYouAnsweredTitle
-        }
-    }
-
-    /// The question while it is active, otherwise one line about what happens next.
-    /// Nil while loading.
+    /// The question while it is active, otherwise one line about why there is none.
+    /// Nil while loading, and once it is answered, when the note has its own words.
     var message: String? {
         switch state.kind {
-        case .loading:
+        case .loading, .complete:
             nil
         case .loadFailed(let failure):
             String(localized: DailyChallengeViewModel.Notice.loadFailed(failure).message)
@@ -38,22 +22,6 @@ struct DailyPromptCardCopy {
             String(localized: .dailyChallengeHomeNoChallengeMessage)
         case let .active(prompt):
             prompt
-        case .complete:
-            switch state.completeFollowUp {
-            case .earlierQuestionsToAnswer:
-                String(localized: .dailyChallengeHomeCompletePartnerAnsweredMessage(partnerName))
-            case .waitingForPartner:
-                // Their part is still to come; say what happens next.
-                String(localized: .dailyChallengeHomeCompleteWaitingMessage(partnerName))
-            case .bothAnswered:
-                if state.isOwnAnswerUnsent {
-                    String(localized: .dailyPromptCardYoursNotSentMessage)
-                } else if hasHiddenMessage {
-                    String(localized: .homeUnreadChatsHiddenPreview)
-                } else {
-                    state.todayPrompt
-                }
-            }
         }
     }
 
@@ -76,7 +44,6 @@ struct DailyPromptCardCopy {
             } else if hasUnopenedAnswer {
                 .dailyPromptCardSeeAnswerButton(partnerName)
             } else if state.completeFollowUp == .bothAnswered, !state.isOwnAnswerUnsent {
-                // The picture card waits for its seal to break, and the answer is already open.
                 .dailyChallengeOpenChatButton
             } else {
                 .dailyChallengeSeeYourAnswersButton
@@ -101,12 +68,6 @@ struct DailyPromptCardCopy {
     /// answered and the user can still unlock, instead of today's answers.
     var showsPartnerAnswersCTA: Bool {
         prefersPartnerAnswersWhenComplete && state.completeFollowUp == .earlierQuestionsToAnswer
-    }
-
-    /// Once today's question is answered the button only reviews answers, so it drops
-    /// to the neutral style, unless an answer from the partner waits.
-    var isReviewAction: Bool {
-        state.kind == .complete && !showsPartnerAnswersCTA && !hasUnopenedAnswer
     }
 
     /// This person has opened the partner's answer, which is in the chat from then on.

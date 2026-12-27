@@ -17,8 +17,8 @@ nonisolated struct GameHubPalette: Hashable, Sendable {
         self.colors = colors.map(Self.capped)
     }
 
-    /// The pink and lavender of the room the daily question card shows, for a picture
-    /// with too few colored pixels to choose from.
+    /// The app's own pink and lavender, for a picture with too few colored pixels to
+    /// choose from.
     static let fallback = GameHubPalette(capping: [
         PaeoniaPalette.pink, PaeoniaPalette.lavender, PaeoniaPalette.petalWarm, PaeoniaPalette.plumPressed,
     ].map { $0.resolve(in: EnvironmentValues()) })

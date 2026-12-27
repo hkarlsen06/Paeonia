@@ -207,7 +207,6 @@ struct DailyChallengeScreen: View {
                     partnerPhotoAssetID: viewModel.participants.partnerProfilePhotoAssetID,
                     onAnswer: onOpenAnswerFlow
                 )
-                .environment(\.dailyPromptIsInline, true)
                 // It has no card, so it stands a little further from the cards around it.
                 .padding(.vertical, PaeoniaSpacing.space12)
                 .transition(.opacity)

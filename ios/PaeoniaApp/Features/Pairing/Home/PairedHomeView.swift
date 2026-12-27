@@ -270,9 +270,6 @@ extension PairedHomeView {
                 }
                 .geometryGroup()
             }
-            // On the phone's map layout today's question sits on the page, with no card. Beside
-            // the map on a wide iPad, the map would show through its words.
-            .environment(\.dailyPromptIsInline, drawsOwnHeader)
         } tiles: {
             // A planned call goes above the tiles, because it is the one thing here with a time.
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
@@ -338,6 +335,9 @@ extension PairedHomeView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 partnerGameCard
                 dailyPromptCard
+                    // It has no card, so it stands a little further from the cards around it, as in Chats.
+                    .padding(.vertical, drawsOwnHeader ? 0 : PaeoniaSpacing.space12)
+                    .environment(\.dailyPromptRoom, classicQuestionRoom)
                 unreadChatsCard
                 callPlanRow
                 anniversaryRecapCard

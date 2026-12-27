@@ -1,9 +1,6 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// True where today's question sits on the page instead of in a card: in Chats and on
-    /// Us, but not beside the map on a wide iPad.
-    @Entry var dailyPromptIsInline = false
     @Entry var dailyPromptRoom = DailyPromptRoom()
 }
 
@@ -140,7 +137,7 @@ struct DailyPromptInlineCard: View {
 
     private var title: String? {
         switch state.kind {
-        case .loadFailed: String(localized: copy.title)
+        case .loadFailed: String(localized: .dailyChallengeLoadFailedTitle)
         case .complete: state.todayPrompt
         case .loading, .noChallenge, .active: copy.messageOrPlaceholder
         }

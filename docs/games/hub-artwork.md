@@ -1,8 +1,8 @@
 # Game hub artwork
 
-The standard for pictures on game cards and the daily question card. Check a new or changed card against it before it ships. Make the objects with the `paeonia-illustrations` skill.
+The standard for pictures on game cards. Check a new or changed card against it before it ships. Make the objects with the `paeonia-illustrations` skill.
 
-- **A game card's backdrop comes from its own objects** (`GameHubPalette`), with no haze, light rays, bokeh, sparkles or floor. That calm keeps the cards from looking generated. Only the daily question card keeps a painted room (`GameHubBackdrop`).
+- **A game card's backdrop comes from its own objects** (`GameHubPalette`), with no haze, light rays, bokeh, sparkles or floor. That calm keeps the cards from looking generated.
 - **Few objects.** The main object and at most two props that belong to the game. The main object stands at the same spot on every card, so the cards line up as you scroll.
 
 ## The canvas
@@ -18,7 +18,7 @@ The picture is laid out on 1024 by 1536 pixels (`PaeoniaIllustratedCardLayout.Sc
 
 ## Contrast
 
-- `art_asset.py text` checks the daily question card's text against its room. Its numbers copy `PaeoniaIllustratedCardLayout` and `GameHubBackdrop`. Change them together.
+- `GameHubPalette` caps the backdrop's colors, so the card's text reads on every game. `GameHubPaletteTests` checks it with the shadow from `PaeoniaIllustratedCardLayout`.
 - A dark object gets a light rim so it stands out from the backdrop.
 
 ## The beat
@@ -27,12 +27,11 @@ The scene is the final frame of the game's moment with one element left out, and
 
 - Give the beat's spot as fractions of the object image (`GameHubPlacement.point`), measured on its pixels, so it lands at every size.
 - An element that moves across an object must share its camera, so cut it out of the object's own image. The Ludo pawn is cut from the Ludo board for that reason.
-- The daily question card's envelope holds the partner's answers, so its seal breaks only once they can be read.
 
 ## Checklist
 
 1. Open the hub with the `games-hub-partner-here`, `games-hub-board-games` and `games-hub-quiet` developer scenarios. Look at the full cards and the grid tiles on the narrowest iPhone and on iPad.
 2. The zones hold, and the badge keeps clear of the objects.
-3. The backdrop differs from its neighbors when the objects differ. After a change to the palette, the cap or where the text starts, `GameHubPaletteTests` and `art_asset.py text` pass.
+3. The backdrop differs from its neighbors when the objects differ. After a change to the palette, the cap or where the text starts, `GameHubPaletteTests` passes.
 4. The beat lands on its spot, and the last frame reads as one picture.
 5. The objects match the set: same camera, light and finish.
