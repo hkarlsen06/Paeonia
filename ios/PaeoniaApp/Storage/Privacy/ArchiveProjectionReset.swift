@@ -35,8 +35,8 @@ nonisolated enum ArchiveProjectionReset {
         }
     }
 
-    /// Opt-ins, pauses and resumes read the choice version at send time. Never sign one
-    /// from a lost archive with the new device, even on a fast clock. Withdrawals still run.
+    /// Opt-ins, pauses and resumes are signed at send time. Never sign one from a lost archive
+    /// with the new device, even if nobody has chosen anything since. Withdrawals still run.
     private static func retireLocationWrites(owner: UUID, couple: UUID, in context: ModelContext) throws {
         let fix = SyncPendingOperationKind.updateLatestPartnerLocation.rawValue
         let consent = SyncPendingOperationKind.updateLocationSharingPreference.rawValue

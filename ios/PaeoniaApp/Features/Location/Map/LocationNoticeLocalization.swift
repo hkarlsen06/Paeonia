@@ -9,6 +9,8 @@ extension LocationMapViewModel.Notice {
             .settingsLocationPermissionDeniedTitle
         case .locationUnavailable:
             .settingsLocationUnavailableTitle
+        case .turnedOffElsewhere:
+            .settingsLocationTurnedOffTitle
         }
     }
 
@@ -22,6 +24,8 @@ extension LocationMapViewModel.Notice {
             .settingsLocationPermissionDeniedMessage(partnerName)
         case .locationUnavailable:
             .settingsLocationUnavailableMessage
+        case .turnedOffElsewhere:
+            .settingsLocationTurnedOffMessage
         }
     }
 }

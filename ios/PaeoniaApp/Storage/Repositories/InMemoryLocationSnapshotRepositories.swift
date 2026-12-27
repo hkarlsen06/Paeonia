@@ -58,6 +58,8 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
     ) throws {
         let snapshotKey = key(ownerUserID: ownerUserID, coupleID: coupleID)
         if otherChoicesPending || pendingChoices[snapshotKey].map({ $0 != confirmation.submitted }) == true {
+            snapshots[snapshotKey]?.viewerChoiceVersion = confirmation.version
+            snapshots[snapshotKey]?.viewerChoiceOperationID = confirmation.operationID
             return
         }
         applyViewerSharing(
@@ -66,6 +68,8 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
             choice: confirmation.confirmed,
             updatedAt: updatedAt
         )
+        snapshots[snapshotKey]?.viewerChoiceVersion = confirmation.version
+        snapshots[snapshotKey]?.viewerChoiceOperationID = confirmation.operationID
         pendingChoices[snapshotKey] = nil
         LocalStoreChanges.post(.locationVisibility, ownerUserID: ownerUserID)
     }
@@ -90,7 +94,9 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
             partnerLocationIsStale: nextState == .visible && existing?.partnerLocationIsStale == true,
             updatedAt: updatedAt,
             refreshedAt: updatedAt,
-            viewerPausedUntil: choice.pausedUntil
+            viewerPausedUntil: choice.pausedUntil,
+            viewerChoiceVersion: existing?.viewerChoiceVersion,
+            viewerChoiceOperationID: existing?.viewerChoiceOperationID
         )
     }
 

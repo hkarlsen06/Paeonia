@@ -59213,6 +59213,42 @@
         }
       }
     },
+    "settings.location.turnedOff.message" : {
+      "comment" : "Banner message under settings.location.turnedOff.title. The person can turn location sharing on again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn it on again if you want to share."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå den på igjen hvis du vil dele."
+          }
+        }
+      }
+    },
+    "settings.location.turnedOff.title" : {
+      "comment" : "Banner title when this phone turned location sharing on, but the person's other phone turned it off after that, so it stays off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location sharing was turned off after you turned it on here"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posisjonsdeling ble slått av etter at du slo den på her"
+          }
+        }
+      }
+    },
     "settings.location.unavailable.message" : {
       "comment" : "Top banner message when the phone cannot fetch current location.",
       "extractionState" : "manual",

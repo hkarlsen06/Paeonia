@@ -29,20 +29,55 @@ actor LiveLocationGateway: LocationGateway {
     ) async throws -> LocationSharingPreferenceUpdateResponse? {
         try await PaeoniaSignedIn.require(isSignedIn)
 
+        let answer = try await saveSharingChoice(ownerUserID: ownerUserID, payload: payload, operation: operation)
+        if let answer, !answer.isEnabled || answer.pausedUntil != nil {
+            // Opt-out works from the paywall even if the archive is locked.
+            try? client.encryption.forgetLatest("location_fix", object: answer.userID.encryptionID)
+        }
+        return answer
+    }
+
+    private func saveSharingChoice(
+        ownerUserID: UUID?,
+        payload: LocationSharingOperationPayload,
+        operation: SyncClientOperation
+    ) async throws -> LocationSharingPreferenceUpdateResponse? {
         var request = UpdateLocationSharingPreferenceRequest(payload: payload, operation: operation)
-        if payload.isEnabled {
-            request.expectedChoiceAt = try await currentChoice(in: payload.coupleID).choiceAt
+        var followsSeenChoice = payload.isEnabled
+        // A withdrawal only reads the current choice when another one waits behind it, and goes out
+        // even if that read fails.
+        let current: ServerSharingChoice? = if payload.isEnabled {
+            try await currentChoice(in: payload.coupleID)
+        } else if payload.seen != nil {
+            try? await currentChoice(in: payload.coupleID)
+        } else {
+            nil
+        }
+        if let current {
+            let order = SharingChoiceOrder(
+                submitted: ViewerSharingChoice(isEnabled: payload.isEnabled, pausedUntil: payload.pausedUntil),
+                seen: payload.seen, queuedAt: operation.localCreatedAt
+            )
+            switch order.verdict(against: current.forOrder, now: Date()) {
+            case let .send(createdAt):
+                request.localCreatedAt = createdAt
+            case .keepsCurrent:
+                guard let ownerUserID else { throw ContentProtectionError.wrongContext }
+                return current.answer(to: ownerUserID)
+            }
+            if payload.isEnabled {
+                request.expectedChoiceAt = current.choiceAt
+            } else {
+                followsSeenChoice = order.follows(current.forOrder)
+            }
         }
         let rows: [LocationSharingPreferenceUpdateResponse] = try await client.mutation(
             "location:update_location_sharing_preference",
             args: LocationWrite(request, ownerID: ownerUserID, coupleID: payload.coupleID)
         )
-
-        if let row = rows.first, !row.isEnabled || row.pausedUntil != nil {
-            // Opt-out works from the paywall even if the archive is locked.
-            try? client.encryption.forgetLatest("location_fix", object: row.userID.encryptionID)
-        }
-        return rows.first
+        var answer = rows.first
+        answer?.followsSeenChoice = followsSeenChoice
+        return answer
     }
 
     func updateLatestPartnerLocation(
@@ -96,22 +131,10 @@ actor LiveLocationGateway: LocationGateway {
         return response.updatesWhileClosed
     }
 
-    private func currentChoice(in coupleID: UUID) async throws -> LocationChoice {
-        let choice: LocationChoice? = try await client.query("location:get_own_location_sharing")
+    private func currentChoice(in coupleID: UUID) async throws -> ServerSharingChoice {
+        let choice: ServerSharingChoice? = try await client.query("location:get_own_location_sharing")
         guard let choice, choice.coupleID == coupleID else { throw ContentProtectionError.wrongContext }
         return choice
-    }
-}
-
-nonisolated private struct LocationChoice: Decodable {
-    let coupleID: UUID
-    let choiceAt: String?
-    let deviceStateAt: String?
-
-    enum CodingKeys: String, CodingKey {
-        case coupleID = "couple_id"
-        case choiceAt = "choice_at"
-        case deviceStateAt = "device_state_at"
     }
 }
 
@@ -143,6 +166,8 @@ nonisolated struct LocationSharingOperationPayload: Codable, Equatable, Sendable
     let source: LocationSharingSource
     /// Sharing is on but paused until this time. `nil` is not paused.
     var pausedUntil: Date?
+    /// What the person saw when they tapped. 1.1 and earlier queued choices without it.
+    var seen: SeenSharingChoice?
 }
 
 /// The outbox holds a reference. Its operation ID must still own the map's current snapshot.
@@ -180,7 +205,10 @@ nonisolated struct LocationSharingPreferenceUpdateResponse: Decodable, Equatable
     let enabledAt: Date?
     let disabledAt: Date?
     var pausedUntil: Date?
+    var choiceAt: String?
     let updatedAt: Date
+    /// No other phone's choice came between this one and the one it was based on. Not from the server.
+    var followsSeenChoice = true
 
     enum CodingKeys: String, CodingKey {
         case coupleID = "couple_id"
@@ -189,6 +217,7 @@ nonisolated struct LocationSharingPreferenceUpdateResponse: Decodable, Equatable
         case enabledAt = "enabled_at"
         case disabledAt = "disabled_at"
         case pausedUntil = "paused_until"
+        case choiceAt = "choice_at"
         case updatedAt = "updated_at"
     }
 }
@@ -236,7 +265,7 @@ nonisolated struct UpdateLocationSharingPreferenceRequest: Encodable {
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
-    let localCreatedAt: Date
+    var localCreatedAt: Date
     var expectedChoiceAt: String?
 
     init(payload: LocationSharingOperationPayload, operation: SyncClientOperation) {
@@ -357,6 +386,7 @@ nonisolated struct PartnerLocationVisibility: Decodable, Equatable, Sendable {
     let partnerLocationCapturedAt: Date?
     let partnerLocationIsStale: Bool
     var viewerPausedUntil: Date?
+    var viewerChoiceAt: String?
     let updatedAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -372,6 +402,7 @@ nonisolated struct PartnerLocationVisibility: Decodable, Equatable, Sendable {
         case partnerLocationCapturedAt = "partner_location_captured_at"
         case partnerLocationIsStale = "partner_location_is_stale"
         case viewerPausedUntil = "viewer_paused_until"
+        case viewerChoiceAt = "viewer_choice_at"
         case updatedAt = "updated_at"
     }
 
@@ -388,7 +419,8 @@ nonisolated struct PartnerLocationVisibility: Decodable, Equatable, Sendable {
             partnerLocationIsStale: partnerLocationIsStale,
             updatedAt: updatedAt,
             refreshedAt: refreshedAt,
-            viewerPausedUntil: viewerPausedUntil
+            viewerPausedUntil: viewerPausedUntil,
+            viewerChoiceVersion: viewerChoiceAt
         )
     }
 

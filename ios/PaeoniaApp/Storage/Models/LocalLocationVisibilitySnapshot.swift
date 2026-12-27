@@ -20,6 +20,8 @@ final class LocalLocationVisibilitySnapshot {
     var updatedAt: Date
     var refreshedAt: Date
     var viewerPausedUntil: Date?
+    var viewerChoiceVersion: String?
+    var viewerChoiceOperationID: UUID?
 
     init(snapshot: LocationVisibilitySnapshot) {
         storageKey = Self.storageKey(ownerUserID: snapshot.ownerUserID, coupleID: snapshot.coupleID)
@@ -39,6 +41,8 @@ final class LocalLocationVisibilitySnapshot {
         updatedAt = snapshot.updatedAt
         refreshedAt = snapshot.refreshedAt
         viewerPausedUntil = snapshot.viewerPausedUntil
+        viewerChoiceVersion = snapshot.viewerChoiceVersion
+        viewerChoiceOperationID = snapshot.viewerChoiceOperationID
     }
 
     var snapshot: LocationVisibilitySnapshot {
@@ -54,7 +58,9 @@ final class LocalLocationVisibilitySnapshot {
             partnerLocationIsStale: partnerLocationIsStale,
             updatedAt: updatedAt,
             refreshedAt: refreshedAt,
-            viewerPausedUntil: viewerPausedUntil
+            viewerPausedUntil: viewerPausedUntil,
+            viewerChoiceVersion: viewerChoiceVersion,
+            viewerChoiceOperationID: viewerChoiceOperationID
         )
     }
 
@@ -84,6 +90,8 @@ final class LocalLocationVisibilitySnapshot {
         updatedAt = snapshot.updatedAt
         refreshedAt = snapshot.refreshedAt
         viewerPausedUntil = snapshot.viewerPausedUntil
+        viewerChoiceVersion = snapshot.viewerChoiceVersion
+        viewerChoiceOperationID = snapshot.viewerChoiceOperationID
     }
 
     static func storageKey(ownerUserID: UUID, coupleID: UUID) -> String {

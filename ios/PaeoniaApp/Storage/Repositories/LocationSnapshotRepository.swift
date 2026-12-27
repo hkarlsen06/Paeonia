@@ -29,8 +29,8 @@ protocol LocationVisibilitySnapshotPersisting: Actor {
         isPendingConfirmation: Bool
     ) async throws
 
-    /// Records the server's answer to a sharing operation. It changes nothing while
-    /// a newer local choice than the one the operation sent is unconfirmed.
+    /// Records the server's answer to a sharing operation. While a newer local choice than the
+    /// one the operation sent is unconfirmed, only the answer's version is kept for it.
     func confirmViewerSharing(
         ownerUserID: UUID,
         coupleID: UUID,
@@ -106,16 +106,15 @@ nonisolated extension LocationVisibilitySnapshot {
         pendingChoice: ViewerSharingChoice?,
         hasPendingSharingOperation: Bool
     ) -> (snapshot: LocationVisibilitySnapshot, pendingChoice: ViewerSharingChoice?) {
-        let localChoice = local.map {
-            ViewerSharingChoice(isEnabled: $0.viewerSharingEnabled, pausedUntil: $0.viewerPausedUntil)
+        var remote = self
+        if let version = viewerChoiceVersion, version == local?.viewerChoiceVersion {
+            remote.viewerChoiceOperationID = local?.viewerChoiceOperationID
         }
-        let choice = pendingChoice ?? (hasPendingSharingOperation ? localChoice : nil)
-        guard let choice else {
-            return (self, nil)
+        guard let choice = pendingChoice ?? (hasPendingSharingOperation ? local?.viewerChoice : nil) else {
+            return (remote, nil)
         }
-        let remoteChoice = ViewerSharingChoice(isEnabled: viewerSharingEnabled, pausedUntil: viewerPausedUntil)
-        if remoteChoice == choice {
-            return (self, hasPendingSharingOperation ? choice : nil)
+        if viewerChoice == choice {
+            return (remote, hasPendingSharingOperation ? choice : nil)
         }
 
         let state = choice.visibilityState(after: visibilityState)
@@ -131,7 +130,10 @@ nonisolated extension LocationVisibilitySnapshot {
             partnerLocationIsStale: state == .visible && partnerLocationIsStale,
             updatedAt: updatedAt,
             refreshedAt: refreshedAt,
-            viewerPausedUntil: choice.pausedUntil
+            viewerPausedUntil: choice.pausedUntil,
+            // The person hasn't been shown the server's choice, so their next tap isn't based on it.
+            viewerChoiceVersion: local?.viewerChoiceVersion,
+            viewerChoiceOperationID: local?.viewerChoiceOperationID
         )
         return (merged, choice)
     }
@@ -228,13 +230,19 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             // The ledger holds the newest choice. It matches the operation that was sent, not the
             // answer: the server drops a pause whose end has passed while the phone was offline.
             if otherChoicesPending || choices[key].map({ $0 != confirmation.submitted }) == true {
+                let context = ModelContext(container)
+                let existing = try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context)
+                existing?.viewerChoiceVersion = confirmation.version
+                existing?.viewerChoiceOperationID = confirmation.operationID
+                try context.save()
                 return false
             }
             try applyViewerSharing(
                 ownerUserID: ownerUserID,
                 coupleID: coupleID,
                 choice: confirmation.confirmed,
-                updatedAt: updatedAt
+                updatedAt: updatedAt,
+                confirmation: confirmation
             )
             choices[key] = nil
             return true
@@ -248,7 +256,8 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
         ownerUserID: UUID,
         coupleID: UUID,
         choice: ViewerSharingChoice,
-        updatedAt: Date
+        updatedAt: Date,
+        confirmation: ViewerSharingConfirmation? = nil
     ) throws {
         let context = ModelContext(container)
         if let existing = try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context) {
@@ -261,6 +270,10 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             existing.visibilityStateRawValue = choice.visibilityState(after: oldState).rawValue
             existing.updatedAt = updatedAt
             existing.refreshedAt = updatedAt
+            if let confirmation {
+                existing.viewerChoiceVersion = confirmation.version
+                existing.viewerChoiceOperationID = confirmation.operationID
+            }
         } else {
             context.insert(
                 LocalLocationVisibilitySnapshot(
@@ -276,7 +289,9 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
                         partnerLocationIsStale: false,
                         updatedAt: updatedAt,
                         refreshedAt: updatedAt,
-                        viewerPausedUntil: choice.pausedUntil
+                        viewerPausedUntil: choice.pausedUntil,
+                        viewerChoiceVersion: confirmation?.version,
+                        viewerChoiceOperationID: confirmation?.operationID
                     )
                 )
             )

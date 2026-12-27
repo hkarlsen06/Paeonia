@@ -120,6 +120,14 @@ nonisolated struct LocationVisibilitySnapshot: Codable, Equatable, Sendable {
     let refreshedAt: Date
     /// When your own pause ends. The server never sends the partner's.
     var viewerPausedUntil: Date?
+    /// Which of your own choices the server had when it confirmed this one. See `SeenSharingChoice`.
+    var viewerChoiceVersion: String?
+    /// This phone's own operation that made that version, if it did.
+    var viewerChoiceOperationID: UUID?
+
+    var viewerChoice: ViewerSharingChoice {
+        ViewerSharingChoice(isEnabled: viewerSharingEnabled, pausedUntil: viewerPausedUntil)
+    }
 
     /// Your pause end if it is still ahead of `now`. A pause the clock has passed is over,
     /// even before the server clears it.
@@ -160,6 +168,11 @@ nonisolated struct ViewerSharingChoice: Equatable, Sendable {
 nonisolated struct ViewerSharingConfirmation: Equatable, Sendable {
     let submitted: ViewerSharingChoice
     let confirmed: ViewerSharingChoice
+    /// The server's version of the confirmed choice.
+    var version: String?
+    /// Set when the server took this phone's choice with nobody else's in between, so a choice
+    /// queued behind it can go on from there.
+    var operationID: UUID?
 
     /// The server kept the choice as it was sent.
     init(_ choice: ViewerSharingChoice) {
@@ -167,9 +180,13 @@ nonisolated struct ViewerSharingConfirmation: Equatable, Sendable {
         confirmed = choice
     }
 
-    init(submitted: ViewerSharingChoice, confirmed: ViewerSharingChoice) {
+    init(
+        submitted: ViewerSharingChoice, confirmed: ViewerSharingChoice, version: String? = nil, operationID: UUID? = nil
+    ) {
         self.submitted = submitted
         self.confirmed = confirmed
+        self.version = version
+        self.operationID = operationID
     }
 }
 

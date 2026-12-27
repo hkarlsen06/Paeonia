@@ -22,7 +22,15 @@ nonisolated struct LocationSharingPendingOperationHandler: PendingSyncOperationH
             return .terminalFailure("Missing location preference payload")
         }
 
-        let payload = try JSONDecoder().decodeQueuedPayload(LocationSharingOperationPayload.self, from: requestData)
+        var payload = try JSONDecoder().decodeQueuedPayload(LocationSharingOperationPayload.self, from: requestData)
+        if let waiting = payload.seen?.waitingOperationID {
+            // The choice this one was based on has been answered by now, or it never went through.
+            let stored = try await visibilityStore.load(ownerUserID: operation.ownerUserID, coupleID: payload.coupleID)
+            payload.seen?.version = stored?.viewerChoiceOperationID == waiting ? stored?.viewerChoiceVersion : nil
+        }
+        if !payload.isEnabled, try await !hasOtherChoices(than: operation, in: context) {
+            payload.seen = nil
+        }
         let response = try await gateway.updateLocationSharingPreference(
             ownerUserID: operation.ownerUserID,
             payload: payload,
@@ -33,26 +41,33 @@ nonisolated struct LocationSharingPendingOperationHandler: PendingSyncOperationH
         }
         // A newer choice may be waiting behind this one. Its own answer is the
         // one that should reach the local store.
-        let otherChoicesPending = try await context.pendingOperationStore.inFlightOperations(
-            ownerUserID: operation.ownerUserID,
-            kind: .updateLocationSharingPreference
-        ).contains { $0.operation.id != operation.operation.id }
+        let otherChoicesPending = try await hasOtherChoices(than: operation, in: context)
+        let submitted = ViewerSharingChoice(isEnabled: payload.isEnabled, pausedUntil: payload.pausedUntil)
+        let confirmed = response.map { ViewerSharingChoice(isEnabled: $0.isEnabled, pausedUntil: $0.pausedUntil) }
+            ?? submitted
+        let isOwnChoice = response?.followsSeenChoice == true && confirmed == submitted
         try await visibilityStore.confirmViewerSharing(
             ownerUserID: response?.userID ?? operation.ownerUserID,
             coupleID: response?.coupleID ?? payload.coupleID,
             // The server's answer wins. It clears a pause whose end passed while the phone was offline.
             confirmation: ViewerSharingConfirmation(
-                submitted: ViewerSharingChoice(isEnabled: payload.isEnabled, pausedUntil: payload.pausedUntil),
-                confirmed: ViewerSharingChoice(
-                    isEnabled: response?.isEnabled ?? payload.isEnabled,
-                    pausedUntil: response.map { $0.pausedUntil } ?? payload.pausedUntil
-                )
+                submitted: submitted, confirmed: confirmed, version: response?.choiceAt,
+                operationID: isOwnChoice ? operation.operation.id : nil
             ),
             updatedAt: response?.updatedAt ?? Date(),
             otherChoicesPending: otherChoicesPending
         )
 
         return .succeeded
+    }
+
+    private func hasOtherChoices(
+        than operation: PendingSyncOperationSnapshot, in context: SyncContext
+    ) async throws -> Bool {
+        try await context.pendingOperationStore.inFlightOperations(
+            ownerUserID: operation.ownerUserID,
+            kind: .updateLocationSharingPreference
+        ).contains { $0.operation.id != operation.operation.id }
     }
 }
 

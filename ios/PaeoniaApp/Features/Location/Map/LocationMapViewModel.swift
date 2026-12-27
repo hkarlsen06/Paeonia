@@ -7,6 +7,7 @@ final class LocationMapViewModel {
         case saveFailed
         case permissionDenied
         case locationUnavailable
+        case turnedOffElsewhere
     }
 
     enum LocationOperationAbort: Error {
@@ -44,7 +45,7 @@ final class LocationMapViewModel {
     private var lastLookupFailed = false
     /// The last stored state, kept so a permission or "finding you" change can
     /// redraw the map card without another store read.
-    private var loadedVisibility: LocationVisibilitySnapshot?
+    private(set) var loadedVisibility: LocationVisibilitySnapshot?
     private var loadedOwnLocation: OwnLocationSnapshot?
     /// How far the first read of the stored snapshots got.
     private enum Readiness {
@@ -97,6 +98,8 @@ final class LocationMapViewModel {
     /// already made a choice.
     var isSharingLoaded: Bool { isPresentationReady || hasResolvedSharingPreference }
     private(set) var hasResolvedSharingPreference = false
+    /// The choice that turned sharing on here, until the server has answered it.
+    @ObservationIgnored var unansweredOn: UUID?
     private(set) var notice: Notice?
     /// iOS location permission as of the last check. Stored so SwiftUI can
     /// follow it; refreshed on every reload, refresh, and sharing change.
@@ -215,6 +218,7 @@ final class LocationMapViewModel {
             let visibility = try await visibilityStore.load(ownerUserID: currentUserID, coupleID: coupleID)
             let ownLocation = try await ownLocationStore.load(ownerUserID: currentUserID, coupleID: coupleID)
             let removal = await removalStatus(for: visibility)
+            let queuedOn = readiness == .loading ? await queuedOn(for: visibility) : nil
             guard identity == requestedIdentity,
                   reloadGeneration == activeReloadGeneration
             else {
@@ -224,6 +228,7 @@ final class LocationMapViewModel {
             if !isUpdatingSharing || visibility?.viewerSharingEnabled == sharingEnabled {
                 locationRemoval = removal
             }
+            unansweredOn = unansweredOn ?? queuedOn
             applyLoaded(visibility: visibility, ownLocation: ownLocation)
         } catch {
             guard identity == requestedIdentity,
@@ -255,6 +260,7 @@ final class LocationMapViewModel {
         trackPause(until: nil)
         locationsRefusedThrough = nil
         hasResolvedSharingPreference = false
+        unansweredOn = nil
     }
 
     private func applyLoaded(visibility: LocationVisibilitySnapshot?, ownLocation: OwnLocationSnapshot?) {
@@ -263,6 +269,7 @@ final class LocationMapViewModel {
         if !isUpdatingSharing {
             sharingEnabled = visibility?.viewerSharingEnabled ?? false
             trackPause(until: visibility?.pausedUntil(at: Date()))
+            noticeAnswer(in: visibility)
         }
         hasResolvedSharingPreference = visibility != nil
         if visibility != nil, loadedVisibility == nil, readiness == .loaded {
@@ -272,6 +279,18 @@ final class LocationMapViewModel {
         loadedOwnLocation = ownLocation
         readiness = .loaded
         publishMapState()
+    }
+
+    /// The person's other phone can have turned sharing off after they turned it on here.
+    private func noticeAnswer(in visibility: LocationVisibilitySnapshot?) {
+        guard let unansweredOn, let visibility else { return }
+        if !visibility.viewerSharingEnabled {
+            self.unansweredOn = nil
+            endSharingStart()
+            show(.turnedOffElsewhere)
+        } else if visibility.viewerChoiceOperationID == unansweredOn {
+            self.unansweredOn = nil
+        }
     }
 
     func promptForCurrentLocation() async {

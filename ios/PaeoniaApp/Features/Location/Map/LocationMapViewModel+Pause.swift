@@ -76,6 +76,7 @@ extension LocationMapViewModel {
             )
             await syncAfterLocalChange()
             try requireCurrent(operationID, identity: operationIdentity)
+            finishOperation(operationID)
             await reload()
             return true
         } catch LocationOperationAbort.superseded {
@@ -104,6 +105,8 @@ extension LocationMapViewModel {
         ensureCurrent: () throws -> Void
     ) async throws {
         try ensureCurrent()
+        let seen = await seenSharingChoice(ownerUserID: ownerUserID, coupleID: coupleID)
+        try ensureCurrent()
         try await visibilityStore.setViewerSharingEnabled(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
@@ -114,14 +117,17 @@ extension LocationMapViewModel {
         trackPause(until: end)
         try ensureCurrent()
 
-        try await enqueueLocationPreference(
+        let choice = try await enqueueLocationPreference(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
             isEnabled: true,
             pausedUntil: end,
+            seen: seen,
             source: .settingsToggle
         )
         try ensureCurrent()
+        // An On that still waits is answered together with what was chosen after it.
+        if unansweredOn != nil { unansweredOn = choice }
 
         if end != nil {
             // Drop our local copy and any position still waiting in the queue so nothing

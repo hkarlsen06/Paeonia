@@ -48,6 +48,7 @@ extension LocationMapViewModel {
 
         let previousValue = sharingEnabled
         let previousPause = pausedUntil
+        unansweredOn = nil
         showSharingChoice(enabled)
 
         do {
@@ -67,6 +68,8 @@ extension LocationMapViewModel {
                 // Turning sharing back on later does not lift this on the server.
                 locationsRefusedThrough = Date()
             }
+            // The server may have kept another choice, and a reload leaves the switch alone until then.
+            finishOperation(operationID)
             await reload()
         } catch LocationOperationAbort.superseded {
             return
@@ -81,20 +84,50 @@ extension LocationMapViewModel {
         }
     }
 
+    /// The choice on screen at a tap, so the server can tell whether the tap still answers its newest
+    /// one. Call it before anything else waits.
+    func seenSharingChoice(ownerUserID: UUID, coupleID: UUID) async -> SeenSharingChoice {
+        let shown = loadedVisibility
+        let tappedAt = Date()
+        let queued = try? await pendingOperationStore.inFlightOperations(
+            ownerUserID: ownerUserID, kind: .updateLocationSharingPreference
+        ).last { $0.coupleID == nil || $0.coupleID == coupleID }
+        if let queued {
+            return SeenSharingChoice(waitingOperationID: queued.operation.id, tappedAt: tappedAt)
+        }
+        // The answer to this phone's last choice may have been stored since the screen was drawn.
+        let stored = try? await visibilityStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
+        let seen = stored?.viewerChoice == shown?.viewerChoice ? stored : shown
+        return SeenSharingChoice(version: seen?.viewerChoiceVersion, tappedAt: tappedAt)
+    }
+
+    /// An On from before a relaunch that still waits in the outbox.
+    func queuedOn(for snapshot: LocationVisibilitySnapshot?) async -> UUID? {
+        guard let snapshot, snapshot.viewerSharingEnabled, let queued = try? await pendingOperationStore
+            .inFlightOperations(ownerUserID: snapshot.ownerUserID, kind: .updateLocationSharingPreference).last,
+            let data = queued.requestData,
+            let payload = try? JSONDecoder().decodeQueuedPayload(LocationSharingOperationPayload.self, from: data),
+            payload.coupleID == snapshot.coupleID, payload.isEnabled, payload.pausedUntil == nil else { return nil }
+        return queued.operation.id
+    }
+
+    @discardableResult
     func enqueueLocationPreference(
         ownerUserID: UUID,
         coupleID: UUID,
         isEnabled: Bool,
         pausedUntil: Date? = nil,
+        seen: SeenSharingChoice,
         source: LocationSharingSource
-    ) async throws {
+    ) async throws -> UUID {
         let operation = operationProvider.makeOperation()
         let payload = LocationSharingOperationPayload(
             coupleID: coupleID,
             isEnabled: isEnabled,
             consentVersion: isEnabled ? Self.consentVersion : nil,
             source: source,
-            pausedUntil: pausedUntil
+            pausedUntil: pausedUntil,
+            seen: seen
         )
         try await pendingOperationStore.enqueue(
             PendingSyncOperationRequest(
@@ -110,6 +143,7 @@ extension LocationMapViewModel {
                 coupleID: coupleID
             )
         )
+        return operation.id
     }
 
     private func persistSharingChange(
@@ -122,6 +156,8 @@ extension LocationMapViewModel {
         let ensureCurrent = { [self] in
             try requireCurrent(operationID, identity: operationIdentity)
         }
+        // Before the lookup, which can take so long that the other phone turns sharing off meanwhile.
+        let seen = await seenSharingChoice(ownerUserID: ownerUserID, coupleID: coupleID)
         let capturedLocation = try await captureLocationForSharing(enabled: enabled)
         try ensureCurrent()
 
@@ -133,13 +169,15 @@ extension LocationMapViewModel {
         )
         try ensureCurrent()
 
-        try await enqueueLocationPreference(
+        let choice = try await enqueueLocationPreference(
             ownerUserID: ownerUserID,
             coupleID: coupleID,
             isEnabled: enabled,
+            seen: seen,
             source: .settingsToggle
         )
         try ensureCurrent()
+        unansweredOn = enabled ? choice : nil
 
         if let capturedLocation {
             try await saveFirstFix(

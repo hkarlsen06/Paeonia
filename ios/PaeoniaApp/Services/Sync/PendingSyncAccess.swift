@@ -131,9 +131,11 @@ extension PendingSyncOperationSnapshot {
               session.activeCoupleID == nil || session.activeCoupleID == current,
               coupleID == nil || coupleID == current,
               let requestData,
-              let choice = try? JSONDecoder().decode(LocationSharingOperationPayload.self, from: requestData),
+              var choice = try? JSONDecoder().decode(LocationSharingOperationPayload.self, from: requestData),
               choice.coupleID == current, !choice.isEnabled, choice.consentVersion == nil, choice.pausedUntil == nil
         else { return nil }
+        // The choice on screen only matters to one queued behind this, and that one waits for the lock.
+        choice.seen = nil
         return choice
     }
 }
