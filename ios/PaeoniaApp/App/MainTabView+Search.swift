@@ -211,19 +211,27 @@ private struct SearchToolbarButton: ViewModifier {
     let needsWidth: Bool
     let action: () -> Void
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var barRoom = PaeoniaBarRoom.allButtons
+
+    /// The leading side has room when the trailing side is too narrow for three buttons.
+    private var placementWithRoom: ToolbarItemPlacement {
+        needsWidth && barRoom == .twoButtons ? .topBarLeading : placement
+    }
 
     func body(content: Content) -> some View {
-        content.toolbar {
-            if !needsWidth || horizontalSizeClass == .regular {
-                ToolbarItem(placement: placement) {
-                    Button(action: action) {
-                        Image(systemName: "magnifyingglass")
+        content
+            .onBarRoomChange { barRoom = $0 }
+            .toolbar {
+                if !needsWidth || horizontalSizeClass == .regular {
+                    ToolbarItem(placement: placementWithRoom) {
+                        Button(action: action) {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .tint(.paeoniaTextPrimary)
+                        .accessibilityLabel(Text(.searchTitle))
+                        .keyboardShortcut("f", modifiers: .command)
                     }
-                    .tint(.paeoniaTextPrimary)
-                    .accessibilityLabel(Text(.searchTitle))
-                    .keyboardShortcut("f", modifiers: .command)
                 }
             }
-        }
     }
 }

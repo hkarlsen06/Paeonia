@@ -90,6 +90,7 @@ struct PairedHomeView: View {
     /// Keep the reader's layout and card order through tracking, scrolling and deceleration.
     @State private var reading: HomeReadingPosition?
     @State private var mapIsVisible = true
+    @State var barRoom = PaeoniaBarRoom.allButtons
     @State var scrollingGame: GameKind?
     @State var gameHeight: CGFloat = 0
     @State private var gameScroll: CGFloat = 0
@@ -198,6 +199,7 @@ extension PairedHomeView {
             }
             if phase == .idle { reading?.anchor = anchor }
         }
+        .onBarRoomChange { barRoom = $0 }
         .toolbar {
             if !drawsOwnHeader {
                 barItems

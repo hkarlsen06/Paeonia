@@ -129,6 +129,7 @@ PAEONIA_DESIGN_FILES = \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTabBackdrop.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTextFieldChrome.swift \
     PaeoniaApp/Shared/DesignSystem/Components/PaeoniaTypingDots.swift \
+    PaeoniaApp/Shared/DesignSystem/PaeoniaBarRoom.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaColors.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaMotion.swift \
     PaeoniaApp/Shared/DesignSystem/PaeoniaPagedList.swift \

@@ -20,6 +20,7 @@ struct MemoriesScreen: View {
     @State private var isKeepingPhoto = false
     @State private var isShowingStories = false
     @State private var isShowingMap = false
+    @State private var barRoom = PaeoniaBarRoom.allButtons
     /// How many memories the timeline builds. More come in near the end.
     @State private var memoryLimit = PaeoniaPageLimit()
     /// A memory's screen zooms out of the card that opened it.
@@ -27,6 +28,7 @@ struct MemoriesScreen: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.callBubbleSource) private var overlay
     @Environment(\.memoryCamera) private var camera
 
@@ -50,6 +52,7 @@ struct MemoriesScreen: View {
             .paeoniaTabBackdrop()
             .navigationTitle(Text(.mainTabMemories))
             .navigationBarTitleDisplayMode(.inline)
+            .onBarRoomChange { barRoom = $0 }
             .toolbar {
                 // The map is useful from the first memory: with no places yet it lists
                 // the memories with "Add place" buttons.
@@ -67,20 +70,11 @@ struct MemoriesScreen: View {
                 }
                 if !viewModel.hasLoadedOnce || !viewModel.timeline.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            openCreate()
-                        } label: {
-                            if viewModel.hasDraft {
-                                Text(.memoriesDraftResume)
-                            } else {
-                                Image(systemName: "plus")
-                            }
-                        }
-                        .tint(.paeoniaTextPrimary)
-                        .accessibilityLabel(Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesAddAccessibility))
+                        addButton
                     }
                 }
-                PresenceToolbarItem()
+                // The draft's button is wide.
+                if !viewModel.hasDraft || !sharesBarWithTabs || barRoom == .buttonsAndAvatar { PresenceToolbarItem() }
             }
             .navigationDestination(isPresented: $isShowingStories) {
                 if let stories {
@@ -136,6 +130,25 @@ struct MemoriesScreen: View {
                 showBanner(for: notice)
             }
     }
+
+    private var addButton: some View {
+        Button {
+            openCreate()
+        } label: {
+            if !viewModel.hasDraft {
+                Image(systemName: "plus")
+            } else if sharesBarWithTabs && barRoom == .twoButtons {
+                Image(systemName: "square.and.pencil")
+            } else {
+                Text(.memoriesDraftResume)
+            }
+        }
+        .tint(.paeoniaTextPrimary)
+        .accessibilityLabel(Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesAddAccessibility))
+    }
+
+    /// On iPad the tabs stand in the bar, between the buttons.
+    private var sharesBarWithTabs: Bool { horizontalSizeClass == .regular }
 
     private var shownMemoryIDs: Set<UUID> {
         Set(viewModel.timeline.flatMap(\.memories).map(\.snapshot.memoryID))

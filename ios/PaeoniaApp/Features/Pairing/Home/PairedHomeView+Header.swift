@@ -83,6 +83,8 @@ extension PairedHomeView {
         ToolbarItem(placement: .topBarTrailing) {
             JustUsButton(action: onOpenJustUs)
         }
-        PresenceToolbarItem()
+        // The last to go into the bar's "..." menu, in a window too narrow for all of them.
+        .visibilityPriority(.high)
+        if barRoom == .buttonsAndAvatar { PresenceToolbarItem() }
     }
 }
