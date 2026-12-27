@@ -33,6 +33,7 @@ struct GuessMySpotPhotoDescriptionEditor: View {
                 .paeoniaGroupedList()
                 .navigationTitle(Text(.mediaAccessibilityPhotoDescription))
                 .toolbar {
+                    PresenceToolbarItem()
                     ToolbarItem(placement: .confirmationAction) {
                         PaeoniaToolbarConfirmation(.commonDone) { isPresented = false }
                             .disabled(viewModel.photoDescriptionTooLong)

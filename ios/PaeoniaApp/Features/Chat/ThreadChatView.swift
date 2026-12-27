@@ -112,7 +112,7 @@ struct ThreadChatView: View {
         .chatConversationOnScreenForSiri(viewModel.subject)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .favoriteToolbarItem(questionFavorite, identifier: "dailyChat.star")
+        .toolbar { ThreadChatToolbar(subject: viewModel.subject, favorite: questionFavorite) }
         .task(id: viewModel.isChatAvailable) {
             guard viewModel.isChatAvailable else { return }
             // Observe live updates and store changes concurrently with load so newest messages

@@ -65,11 +65,19 @@ enum PaeoniaAppWindow {
     static let screenDidCancel =
         Notification.Name("UINavigationControllerDidCancelShowingViewControllerNotification")
 
-    /// The navigation that `notification` is about, when it is one of the app's tabs and not a sheet's.
+    /// The navigation that `notification` is about, when it is one of the app's tabs and not a sheet's
+    /// or a game chat's, which lies over the tab's own.
     static func tabNavigation(in notification: Notification) -> UINavigationController? {
         guard let navigation = notification.object as? UINavigationController, let window,
-              navigation.tabBarController?.viewIfLoaded?.window === window else { return nil }
-        return navigation
+              let tabs = navigation.tabBarController, tabs.viewIfLoaded?.window === window else { return nil }
+        // SwiftUI's tabs aren't in `viewControllers`.
+        let tab = sequence(first: navigation as UIViewController, next: \.parent).first { $0.parent === tabs }
+        return tab.flatMap(firstNavigation) === navigation ? navigation : nil
+    }
+
+    private static func firstNavigation(in controller: UIViewController) -> UINavigationController? {
+        if let navigation = controller as? UINavigationController { return navigation }
+        return controller.children.lazy.compactMap { firstNavigation(in: $0) }.first
     }
 
     /// The sheet, cover or alert that `notification` is about, when it is over the app's screens.

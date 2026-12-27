@@ -100,12 +100,6 @@ struct ThreadChatScreen: View {
         )
         .environment(\.partnerOverlayTracksSlide, presentation == .slideOver || presentation == .panel)
         .environment(\.threadChatUsesPartialHeight, presentation == .panel || presentation == .sheet)
-        .toolbar {
-            // "Just us" calls the partner from its top bar.
-            if viewModel.subject == .couple {
-                ToolbarItem(placement: .topBarTrailing) { CallButton() }
-            }
-        }
         // Here and not on the screen under the chat, which SwiftUI does not update while covered.
         .onChange(of: memoryHeader) { _, header in
             if let header { viewModel.header = header }
@@ -130,6 +124,20 @@ struct ThreadChatScreen: View {
               let record = context.memories?.record(for: viewModel.subject.id)
         else { return nil }
         return ThreadChatHeader(memory: record)
+    }
+}
+
+/// The end of a chat's toolbar. "Just us" calls the partner from it, and a question's chat has the star.
+struct ThreadChatToolbar: ToolbarContent {
+    let subject: ThreadChatSubject
+    let favorite: FavoriteTarget?
+
+    var body: some ToolbarContent {
+        if subject == .couple {
+            ToolbarItem(placement: .topBarTrailing) { CallButton() }
+        }
+        FavoriteToolbarItem(target: favorite, identifier: "dailyChat.star")
+        PresenceToolbarItem()
     }
 }
 

@@ -28,6 +28,7 @@ struct WidgetDrawingDescriptionSheet: View {
             .navigationTitle(Text(.mediaAccessibilityDrawingDescription))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                PresenceToolbarItem()
                 ToolbarItem(placement: .confirmationAction) {
                     PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
                         .disabled(isTooLong)

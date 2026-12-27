@@ -47,6 +47,7 @@ struct GameChatPanel: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.gameChatIsOpen) private var gameChatIsOpen
+    @Environment(\.callBubbleSource) private var callOverlay
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var screen = CGSize.zero
     /// The screen inside its safe area, in global coordinates.
@@ -235,15 +236,18 @@ struct GameChatPanel: ViewModifier {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
-                ChatPanelSurface(viewModel: mounted.viewModel, close: close)
+                ChatPanelSurface(viewModel: mounted.viewModel, onDrag: { offset, isHeld in
+                    let progress = reduceMotion || height <= 0 ? 0 : min(1, max(0, offset / height))
+                    callOverlay?.surroundings.panelDrag = .init(progress: progress, interactive: isHeld)
+                }, close: close)
                     .frame(height: height)
                     .modifier(PanelSlide(offset: isRaised ? 0 : height - raiseStartLift))
                     .id(mounted.id)
             }
         }
         .ignoresSafeArea()
-        // A call's bubble moves above the open panel.
-        .callBubbleBottomEdge(mounted == nil ? nil : screen.height - height)
+        // A call's bubble and the partner's avatar move above the open panel, and back as it goes.
+        .callBubbleBottomEdge(isRaised ? screen.height - height : nil)
     }
 }
 
@@ -406,6 +410,8 @@ private struct GameChatPeekStrip: View {
 struct ChatPanelSurface: View {
     let viewModel: ThreadChatViewModel
     var dragDown: (() -> Void)?
+    /// How far down the panel is dragged, and whether a finger holds it.
+    var onDrag: ((CGFloat, Bool) -> Void)?
     let close: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -416,10 +422,14 @@ struct ChatPanelSurface: View {
             .background(.paeoniaBackgroundPrimary)
             .clipShape(.rect(topLeadingRadius: PaeoniaRadius.radius28, topTrailingRadius: PaeoniaRadius.radius28))
             .background {
-                GameChatPanelDrag { dragOffset = $0 } onEnded: { closes in
+                GameChatPanelDrag { offset in
+                    dragOffset = offset
+                    onDrag?(offset, true)
+                } onEnded: { closes in
                     if closes {
                         (dragDown ?? close)()
                     } else {
+                        onDrag?(0, false)
                         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
                     }
                 }

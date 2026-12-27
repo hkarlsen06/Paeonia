@@ -24,6 +24,8 @@ struct StoryViewer: View {
     @State private var shownPhotoID: UUID?
     @State private var videoPlayback = StoryVideoPlayback()
     @State var dragOffset: CGFloat = 0
+    /// Dragged from its place, until it is back.
+    @State var isMoved = false
     /// The story fills the screen. False while it sits on `content.source`, before it grows
     /// and as it closes.
     @State var isOpen: Bool
@@ -70,6 +72,7 @@ struct StoryViewer: View {
     /// one (`keepsSafeFrame`), or at once when the window changes size, which a keyboard never does.
     @State private var measuredFrame = CGRect.zero
     @Environment(\.threadChatContext) var chatContext
+    @Environment(\.callBubbleSource) var callOverlay
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityEnabled) private var assistiveTechnologyEnabled
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -120,27 +123,17 @@ struct StoryViewer: View {
         return !story.isVideo || videoPlayback.isReady(story)
     }
 
-    /// A finger is on the story, the delete question or the share screen is open, or the
-    /// delete is on its way, or the story is growing or closing. A video pauses too.
+    /// A finger is on the story, the delete question, the share screen or the partner's card is
+    /// open, or the delete is on its way, or the story is growing or closing. A video pauses too.
     private var isPaused: Bool {
         touchStart != nil || isConfirmingDelete || isDeleting || shareable != nil || isShowingReplies
-            || isReadingDescription || isGrowing || isClosing
+            || isReadingDescription || isGrowing || isClosing || callOverlay?.presence.mode.isExpanded == true
     }
-
-    private static let backdropFadeDistance: CGFloat = 360
 
     /// The photo on screen, once it shows. Nil for a video.
     private var shownPhoto: Story? {
         guard let story, case .photo = story.media, shownPhotoID == story.id else { return nil }
         return story
-    }
-
-    private var dragScale: CGFloat {
-        reduceMotion ? 1 : 1 - min(dragOffset, Self.backdropFadeDistance) / 3_000
-    }
-
-    private var backdropOpacity: Double {
-        max(0, 1 - Double(dragOffset / Self.backdropFadeDistance))
     }
 
     /// Reading and scanning must not race a timer. The same controls remain available
@@ -157,6 +150,7 @@ struct StoryViewer: View {
                 .ignoresSafeArea()
             if let story {
                 page(for: story)
+                    .environment(\.partnerOverlayMarksHold, isMoved || isGrowing || isClosing)
                     .scaleEffect(dragScale, anchor: .top)
                     .offset(y: dragOffset)
                     .allowsHitTesting(panelChat == nil && isOpen && !isClosing)
@@ -203,13 +197,12 @@ struct StoryViewer: View {
             }
         }
         .task(id: touchStart) { await trackHold() }
+        .task(id: isGrowing) { await holdAvatarWhileGrowing() }
         .onChange(of: isTouching) { _, touching in
             guard !touching, touchStart != nil else { return }
             touchStart = nil
             setHolding(false)
-            if dragOffset != 0 {
-                withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
-            }
+            if dragOffset != 0 { moveBack() }
         }
         .preferredColorScheme(.dark)
         .task(id: TimerKey(

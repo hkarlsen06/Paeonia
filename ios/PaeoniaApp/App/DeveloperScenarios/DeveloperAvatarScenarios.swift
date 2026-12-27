@@ -14,7 +14,8 @@ nonisolated extension DeveloperScenario {
         "avatar-stories-empty", "Avatars, no partner story", "Decorations without a partner story", .localFlows
     ) { _ in DeveloperLocalFlowHost(seed: .paired, homeLaunch: .duringReveal, avatarStories: .noStory) }
     static let storyViewerPartner = DeveloperScenario(
-        "story-viewer-partner", "Stories · Robin's story", "Robin's story open full screen. Swipe up for its chat",
+        "story-viewer-partner", "Stories · Robin's story",
+        "Robin's story open full screen. Swipe up for its chat. `-paeonia-scenario-partner-here YES` adds the avatar",
         .localFlows
     ) { _ in storyViewer(DeveloperAvatarFixture.partnerStoryID) }
     static let storyViewerPartnerChat = DeveloperScenario(
@@ -30,7 +31,10 @@ nonisolated extension DeveloperScenario {
         let replies = showsReplies ? "&replies=1" : ""
         return DeveloperLocalFlowHost(
             seed: .paired, launchLink: "paeonia://stories/story?storyId=\(storyID.uuidString)\(replies)",
-            avatarStories: .unseen)
+            avatarStories: .unseen,
+            // `-paeonia-scenario-partner-here YES` has Robin in the app, with the avatar over the story.
+            presence: UserDefaults.standard.bool(forKey: "paeonia-scenario-partner-here")
+                ? DeveloperPresenceFixture.model(partner: .at(.tab(.us))) : nil)
     }
 }
 

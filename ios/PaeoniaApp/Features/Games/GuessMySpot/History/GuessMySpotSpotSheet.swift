@@ -25,6 +25,7 @@ struct GuessMySpotSpotSheet: View {
             .navigationTitle(Text(verbatim: rounds.first?.placeName ?? String(localized: .guessMySpotHistorySomewhere)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                PresenceToolbarItem()
                 ToolbarItem(placement: .topBarTrailing) {
                     PaeoniaToolbarClose { dismiss() }
                 }

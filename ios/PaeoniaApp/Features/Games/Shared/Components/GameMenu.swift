@@ -122,15 +122,32 @@ struct GameMenuItems: View {
     }
 }
 
-/// The end of a game's toolbar: the call button, the game's chat, then its menu. A game puts
+/// The end of a game's toolbar: the call button, the game's chat, its menu, then the avatar. A game puts
 /// its score before this, so the score comes first and the buttons sit together.
+///
+/// An iPhone's bar has no room for the score and all four, and iOS would tuck some into a menu of its
+/// own. The avatar's card calls the partner, so the avatar takes the call button's place.
 struct GameToolbarActions<Menu: View>: ToolbarContent {
     let kind: GameKind
+    /// Off while a board shows the partner's portrait, which holds the avatar.
+    var hasAvatar = true
     @ViewBuilder var menu: () -> Menu
 
+    @Environment(\.partnerOverlayHost) private var overlay
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(CallStarter.self) private var calls: CallStarter?
+
+    private var showsCallButton: Bool {
+        !hasAvatar || overlay?.toolbarAvatarEdge == nil || sizeClass == .regular
+            || calls?.center.callToRejoin != nil
+    }
+
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { CallButton() }
+        if showsCallButton {
+            ToolbarItem(placement: .topBarTrailing) { CallButton() }
+        }
         ToolbarItem(placement: .topBarTrailing) { GameConversationButton(kind: kind) }
         ToolbarItem(placement: .topBarTrailing) { menu() }
+        if hasAvatar { PresenceToolbarItem() }
     }
 }

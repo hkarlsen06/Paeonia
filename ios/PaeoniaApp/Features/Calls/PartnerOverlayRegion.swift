@@ -6,6 +6,8 @@ import UIKit
 package nonisolated enum PartnerOverlayRegion {
     case writing, controls, avoid, playfield, column, tools, openSpace
     case playerPortrait, boardHeader, boardSideHeader, boardVideo, toolbarAvatar
+    /// The toolbar's place in a screen that slides in over the front one, measured where it comes to rest.
+    case slidingToolbarAvatar
     /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
     case banner
 }
@@ -29,6 +31,8 @@ package protocol PartnerRegionTracking: AnyObject {
 extension EnvironmentValues {
     @Entry package var partnerOverlayTabIsActive = true
     @Entry package var partnerOverlayContentScrolls = false
+    /// The screen is moving under a finger or on its way in, so its marks keep the places they had at rest.
+    @Entry package var partnerOverlayMarksHold = false
     /// Set by the app while someone is signed in.
     @Entry package var partnerOverlayHost: (any PartnerOverlayHost)?
 }
@@ -60,11 +64,13 @@ private struct PartnerRegionReader: View {
     @Environment(\.partnerOverlayHost) private var host
     @Environment(\.partnerOverlayTabIsActive) private var active
     @Environment(\.partnerOverlayContentScrolls) private var scrolls
+    @Environment(\.partnerOverlayMarksHold) private var holds
 
     var body: some View {
         if let host, active, !scrolls {
             GeometryReader { proxy in
-                PartnerRegionMarker(scene: host.regions, region: region, frame: proxy.frame(in: .global))
+                PartnerRegionMarker(
+                    scene: host.regions, region: region, frame: proxy.frame(in: .global), holds: holds)
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -79,6 +85,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
     let scene: any PartnerRegionTracking
     let region: PartnerOverlayRegion
     let frame: CGRect
+    let holds: Bool
 
     func makeUIView(context: Context) -> Marker {
         let marker = Marker()
@@ -91,6 +98,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
         marker.scene = scene
         marker.region = region
         marker.measuredSize = frame.size
+        marker.holds = holds
         marker.report()
     }
 
@@ -104,6 +112,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
         // it measures from accessibility hit testing even with interaction disabled.
         var measuredSize = CGSize.zero
         var region = PartnerOverlayRegion.avoid
+        var holds = false
         private var pending = false
 
         override func didMoveToWindow() {
@@ -122,11 +131,25 @@ private struct PartnerRegionMarker: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 pending = false
+                guard !holds else { return }
                 let rect = CGRect(origin: .zero, size: measuredSize)
                 guard let window else { return leaveWindow() }
                 guard !rect.isEmpty else { return removeRegion() }
-                scene?.report(id: ObjectIdentifier(self), region: region, frame: convert(rect, to: window), from: self)
+                let place = place(of: rect, in: window)
+                scene?.report(id: ObjectIdentifier(self), region: region, frame: place, from: self)
             }
+        }
+
+        /// Where the mark comes to rest in the window: once its screen has slid in, and at the full size of
+        /// a game that shows smaller over its chat (`GameChatShrink`).
+        private func place(of rect: CGRect, in window: UIWindow) -> CGRect {
+            let navigation = sequence(first: self as UIResponder, next: \.next)
+                .lazy.compactMap { $0 as? UINavigationController }.first
+            guard let screen = navigation?.view, let host = screen.superview else { return convert(rect, to: window) }
+            if region == .slidingToolbarAvatar { return convert(rect, to: screen) }
+            guard !CATransform3DIsIdentity(host.layer.sublayerTransform) else { return convert(rect, to: window) }
+            let inHost = convert(rect, to: screen).offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
+            return host.convert(inHost, to: window)
         }
 
         private func leaveWindow() {

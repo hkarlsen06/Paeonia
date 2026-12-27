@@ -43,7 +43,7 @@ struct PresencePillLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let standing = overlay.surroundings.isMeasuring ? lastStanding : overlay.avatarStanding(in: proxy)
+            let standing = overlay.surroundings.keepsAvatarStill ? lastStanding : overlay.avatarStanding(in: proxy)
             let layout = avatarLayout(in: proxy, standing: standing)
             ZStack {
                 if model.mode.isExpanded {
@@ -76,7 +76,7 @@ struct PresencePillLayer: View {
             .onChange(of: layout.position, initial: true) { _, result in overlay.showAvatar(at: result) }
             .onChange(of: toolbarCard(in: layout)) { _, card in overlay.toolbarCard = card }
             .onChange(of: standing, initial: true) { old, new in stand(new, animated: old != new) }
-            .movingPartner(in: layout.placement.layout, held: isDragging, reduceMotion: reduceMotion)
+            .movingPartner(in: layout.placement.layout, held: isDragging, panel: panelDrag, reduceMotion: reduceMotion)
             .offset(x: hasEntered || reduceMotion || layout.placement.toolbarAvatar != nil
                 ? 0 : pastEdge(overlay.spot.edge, in: layout.placement))
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
@@ -132,7 +132,7 @@ extension PresencePillLayer {
         var tabPlacement: CallBubblePlacement
         /// The tab's height before it makes way for anything.
         var tabStart: CGFloat
-        let position: PartnerPosition
+        var position: PartnerPosition
         let anchor: PartnerPosition
 
         // Move the compact face within the layout, leaving the coordinate
@@ -144,10 +144,17 @@ extension PresencePillLayer {
         }
     }
 
+    private var panelDrag: PartnerOverlayScene.Slide { overlay.surroundings.panelDrag }
+
     /// Tucked away for a cover, the avatar only slides sideways past its edge, so it leaves from its
     /// place and comes back to it.
     private func avatarLayout(in proxy: GeometryProxy, standing: AvatarStanding) -> AvatarLayout {
         var layout = avatarLayout(in: overlay.placement(in: proxy, over: standing.ground))
+        if panelDrag.progress > 0, layout.placement.layout.visit == .gameChat {
+            // The game chat's panel is on its way down with the finger, and the avatar to its place in the game.
+            let game = avatarLayout(in: overlay.placement(in: proxy, over: standing.ground, underPanel: true))
+            layout.position = layout.position.moved(toward: game.position, by: panelDrag.progress)
+        }
         // A tab that was there before a pop-up stays there.
         let hadTab = model.isPutAway || layout.position.needsTab
         if hadTab { layout.tabStart = layout.placement.tabHeight(at: layout.tabStart, edge: overlay.spot.edge) }

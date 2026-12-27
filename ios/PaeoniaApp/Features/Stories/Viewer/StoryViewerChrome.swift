@@ -144,6 +144,7 @@ struct StoryViewerHeader: View {
     let onShare: () -> Void
     let onClose: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.callBubbleSource) private var overlay
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
@@ -155,10 +156,13 @@ struct StoryViewerHeader: View {
             )
             .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
             .accessibilityHidden(true)
+            .givesWayToPresenceCard()
             if !dynamicTypeSize.isAccessibilitySize {
                 StoryViewerByline(story: story, people: people, mode: mode)
+                    .givesWayToPresenceCard()
             }
             Spacer(minLength: 0)
+            if overlay?.toolbarAvatarEdge == .trailing { PresenceToolbarSlot() }
             if story.media != nil { shareButton }
             StoryViewerIconButton(systemImage: "xmark", label: .commonClose, action: onClose)
                 .accessibilityIdentifier("story.viewer.close")
@@ -182,6 +186,7 @@ struct StoryViewerByline: View {
     let story: Story
     let people: StoryPeople
     let mode: StoryViewerContent.Mode
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
@@ -189,6 +194,8 @@ struct StoryViewerByline: View {
                 .font(PaeoniaTypography.bodyEmphasis)
             Text(subtitle)
                 .font(PaeoniaTypography.caption)
+                .lineLimit(dynamicTypeSize > .large ? nil : 1)
+                .minimumScaleFactor(0.75)
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.94))
         }
@@ -202,7 +209,7 @@ struct StoryViewerByline: View {
     private var subtitle: String {
         switch mode {
         case .home:
-            let posted = story.createdAt.formatted(.relative(presentation: .named))
+            let posted = story.createdAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
             let left = Duration.seconds(max(story.expiresAt.timeIntervalSinceNow, 60))
                 .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1))
             return String(localized: .storiesViewerHomeSubtitle(posted, left))

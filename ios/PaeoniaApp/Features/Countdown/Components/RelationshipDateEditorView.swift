@@ -58,6 +58,8 @@ struct RelationshipDateEditorView: View {
             .tint(.paeoniaTextPrimary)
         }
 
+        // The longer title of the first date leaves no room for the avatar.
+        if isEditing { PresenceToolbarItem() }
         ToolbarItem(placement: .confirmationAction) {
             PaeoniaToolbarConfirmation(.homeMilestoneEditorSaveAction, isLoading: isSaving, action: save)
             .accessibilityLabel(

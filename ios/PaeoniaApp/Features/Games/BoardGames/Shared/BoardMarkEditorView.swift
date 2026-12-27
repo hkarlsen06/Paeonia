@@ -40,6 +40,7 @@ struct BoardMarkEditorView: View {
                     if !isBeforeFirstGame { cancelButton }
                 }
                 .gameClearDrawingToolbar(board: board, identifier: "boardGames.mark.clear")
+                .toolbar { PresenceToolbarItem() }
         }
         .drawingCompositionSheet(
             isPresented: $isCompositionPresented,

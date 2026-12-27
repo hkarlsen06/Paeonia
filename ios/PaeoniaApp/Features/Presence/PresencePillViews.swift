@@ -123,9 +123,10 @@ struct PresenceAvatar: View {
     let overlay: CallOverlayModel
     let isAway: Bool
 
-    static let size: CGFloat = 44
+    nonisolated static let size: CGFloat = 44
     /// The face with the glass around it, which is what sits at the edge.
-    static let outerSize = CGSize(width: size + 2 * PaeoniaSpacing.space4, height: size + 2 * PaeoniaSpacing.space4)
+    nonisolated static let outerSize = CGSize(
+        width: size + 2 * PaeoniaSpacing.space4, height: size + 2 * PaeoniaSpacing.space4)
 
     /// How far the glass is inside the layout's edges, where a toolbar draws it at `scale`.
     static func glassInset(scale: CGFloat) -> CGFloat { outerSize.height * (1 - scale) / 2 }

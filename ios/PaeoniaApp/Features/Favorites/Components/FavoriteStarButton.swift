@@ -63,11 +63,19 @@ extension View {
         isShown: Bool = true,
         identifier: String = "favorite.star"
     ) -> some View {
-        toolbar {
-            if isShown, let target {
-                ToolbarItem(placement: .topBarTrailing) {
-                    FavoriteStarButton(target: target, identifier: identifier)
-                }
+        toolbar { FavoriteToolbarItem(target: isShown ? target : nil, identifier: identifier) }
+    }
+}
+
+/// The favorite star among a toolbar's trailing buttons, while there is something to star.
+struct FavoriteToolbarItem: ToolbarContent {
+    let target: FavoriteTarget?
+    let identifier: String
+
+    var body: some ToolbarContent {
+        if let target {
+            ToolbarItem(placement: .topBarTrailing) {
+                FavoriteStarButton(target: target, identifier: identifier)
             }
         }
     }

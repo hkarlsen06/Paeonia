@@ -49,7 +49,7 @@ struct MailboxView: View {
             ToolbarItem(placement: .cancellationAction) {
                 PaeoniaToolbarClose { dismiss() }
             }
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     onOpen(.composer)
                 } label: {
@@ -61,6 +61,7 @@ struct MailboxView: View {
                 }
                 .accessibilityIdentifier("mail.mailbox.write")
             }
+            PresenceToolbarItem()
         }
         .task(id: tab) {
             // The Sent list shows that the partner opened a letter, so its push has been seen.

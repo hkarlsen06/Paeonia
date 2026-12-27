@@ -112,11 +112,12 @@ struct RelationshipTimelineView: View {
         }
 
         if coupleDates != nil {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 addMenu
             }
         }
 
+        PresenceToolbarItem()
         ToolbarItem(placement: .confirmationAction) {
             PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
         }

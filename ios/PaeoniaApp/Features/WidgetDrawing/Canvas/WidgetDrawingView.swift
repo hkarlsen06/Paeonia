@@ -109,6 +109,8 @@ struct WidgetDrawingView: View {
         } action: { sideColumnWidth = $0 }
         .background(.paeoniaBackgroundSecondary)
         .navigationTitle(title.map { Text($0) } ?? Text(verbatim: ""))
+        // The avatar and the buttons need the room. The name stays for VoiceOver and the back button's menu.
+        .toolbar(removing: firstDrawing == nil ? .title : nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)

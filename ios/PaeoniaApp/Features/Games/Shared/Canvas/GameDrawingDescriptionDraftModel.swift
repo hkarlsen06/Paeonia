@@ -122,6 +122,7 @@ private struct GameDrawingDescriptionSheet: View {
             .navigationTitle(Text(.mediaAccessibilityDrawingDescription))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                PresenceToolbarItem()
                 ToolbarItem(placement: .confirmationAction) {
                     PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
                         .accessibilityIdentifier("game.drawing.description.done")

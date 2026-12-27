@@ -43,6 +43,16 @@ func withoutCoverSlide(_ change: () -> Void) {
 }
 
 extension StoryViewer {
+    private static var backdropFadeDistance: CGFloat { 360 }
+
+    var dragScale: CGFloat {
+        reduceMotion ? 1 : 1 - min(dragOffset, Self.backdropFadeDistance) / 3_000
+    }
+
+    var backdropOpacity: Double {
+        max(0, 1 - Double(dragOffset / Self.backdropFadeDistance))
+    }
+
     private var flightMotion: Animation? { reduceMotion || voiceOverEnabled ? nil : PaeoniaMotion.heroMorph }
 
     /// A preference change can arrive with a growth queued or a close in progress.
@@ -69,6 +79,17 @@ extension StoryViewer {
         }
     }
 
+    /// The partner's avatar stays where it was until the story is open and its place there is marked.
+    func holdAvatarWhileGrowing() async {
+        guard let surroundings = callOverlay?.surroundings else { return }
+        if isGrowing {
+            surroundings.isCoverGrowing = true
+        } else if surroundings.isCoverGrowing {
+            try? await Task.sleep(for: .milliseconds(50))
+            surroundings.isCoverGrowing = false
+        }
+    }
+
     /// Every way out of the story. One that grew from a source shrinks back into it from
     /// wherever a drag left it, and only then goes, so the cover's slide never plays.
     func close() {
@@ -79,6 +100,8 @@ extension StoryViewer {
             return
         }
         isClosing = true
+        callOverlay?.surroundings.isCoverGrowing = false
+        callOverlay?.surroundings.closeFront()
         withAnimation(flightMotion) {
             isOpen = false
             dragOffset = 0
@@ -197,6 +220,7 @@ extension StoryViewer {
                     dragOffset = max(0, value.translation.height)
                 } else if value.translation.height > Self.touchSlop,
                           value.translation.height > abs(value.translation.width) {
+                    isMoved = true
                     dragOffset = value.translation.height
                 }
             }
@@ -217,7 +241,7 @@ extension StoryViewer {
             close()
             return
         }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
+        moveBack()
         if opensChat(value, ended: true) {
             openReplies()
             return
@@ -228,6 +252,15 @@ extension StoryViewer {
             goBack()
         } else {
             goForward()
+        }
+    }
+
+    /// Back to its place after a drag that didn't close it.
+    func moveBack() {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
+            dragOffset = 0
+        } completion: {
+            if dragOffset == 0 { isMoved = false }
         }
     }
 

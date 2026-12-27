@@ -215,7 +215,7 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
-        GameToolbarActions(kind: viewModel.kind) {
+        GameToolbarActions(kind: viewModel.kind, hasAvatar: viewModel.phase != .game) {
             GameMenu(
                 history: history,
                 editMark: viewModel.openMarkEditor,

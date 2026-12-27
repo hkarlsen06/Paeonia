@@ -94,6 +94,7 @@ private struct DrawingCompositionView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(.drawingComposeTitle))
             .toolbar {
+                PresenceToolbarItem()
                 ToolbarItem(placement: .confirmationAction) {
                     PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
                         .accessibilityIdentifier("drawing.compose.done")

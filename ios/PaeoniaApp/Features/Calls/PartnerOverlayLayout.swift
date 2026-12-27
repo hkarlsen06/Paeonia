@@ -21,6 +21,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     private var slots: [PartnerOverlayRegion: CGRect] = [:]
     var portrait: CGRect? { slots[.playerPortrait] }
     var toolbarAvatar: CGRect? { slots[.toolbarAvatar] }
+    /// Where the avatar comes to rest in the toolbar of the chat that slides in.
+    var slidingToolbarAvatar: CGRect? { slots[.slidingToolbarAvatar] }
     var video: CGRect? { slots[.boardVideo] }
     var videoInSideColumn = false
     var column: CGRect?
@@ -118,16 +120,15 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             if region == .tools { tools = rect }
             occupied.append(rect)
         case .banner: occupied.append(rect)
-        case .boardVideo, .playerPortrait, .toolbarAvatar: slots[region] = rect
+        case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar: slots[region] = rect
         }
     }
 
     /// The place in the top row the front screen has for the avatar at `edge`.
     func avatarSlot(at edge: HorizontalEdge) -> CGRect? {
         // A player's portrait holds the avatar on a board. Other fixed content is below the bar.
-        let barSlot = heldSlot ?? openBarSlots[edge]
-        guard visit == nil || isCover || (portrait == nil && barSlot != nil) else { return nil }
-        return heldSlot ?? toolbarAvatar ?? barSlot
+        guard visit == nil || isCover || portrait == nil else { return nil }
+        return heldSlot ?? toolbarAvatar ?? openBarSlots[edge]
     }
 
     /// A tab at `edge` can sit at height `y` up in the cover's bar, where the bar has no button.
@@ -147,6 +148,14 @@ nonisolated struct PartnerPosition: Equatable {
     var needsTab = false
 
     var spot: CallBubbleSpot { CallBubbleSpot(edge: edge, height: .center(center.y), x: center.x) }
+
+    /// On the way from here to `end`, as far as a finger or a slide has come.
+    func moved(toward end: Self, by progress: CGFloat) -> Self {
+        func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * progress }
+        return Self(
+            CGPoint(x: between(center.x, end.center.x), y: between(center.y, end.center.y)),
+            edge: end.edge, scale: between(scale, end.scale))
+    }
 
     func frame(of base: CGSize) -> CGRect {
         CGRect(origin: center, size: .zero).insetBy(dx: -base.width * scale / 2, dy: -base.height * scale / 2)
@@ -183,15 +192,12 @@ nonisolated extension CallBubblePlacement {
         if progress == 0 {
             return resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
         }
-        // The slot belongs to the tab sliding away. Chat has its own full toolbar.
-        let destination = toolbarAvatar == nil ? self : CallBubblePlacement(size: size, layout: layout)
+        // The slot belongs to the tab sliding away. Chat has a toolbar of its own.
+        let destination = CallBubblePlacement(size: size, layout: layout).fitting(layout.slidingToolbarAvatar)
         let end = destination.resolve(item, float: float, base: base, other: other, chat: true, pillHeight: pillHeight)
         guard progress < 1 else { return end }
-        let start = resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
-        func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * progress }
-        return PartnerPosition(
-            CGPoint(x: between(start.center.x, end.center.x), y: between(start.center.y, end.center.y)),
-            edge: end.spot.edge, scale: between(start.scale, end.scale))
+        return resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
+            .moved(toward: end, by: progress)
     }
 
     private func resolve(
@@ -200,8 +206,9 @@ nonisolated extension CallBubblePlacement {
         let manual = (chat ? .justUs : layout.visit).flatMap { float.adjustments[$0] }
         let home = manual?.spot ?? float.spot
         let requested = manual?.scale ?? float.scale
-        if manual?.spot == nil, !chat,
-           let dock = dock(item, base: base, scale: requested, pillHeight: pillHeight),
+        if manual?.spot == nil,
+           let dock = chat ? (item == .avatar ? toolbarAvatar : nil)
+               : dock(item, base: base, scale: requested, pillHeight: pillHeight),
            item == .avatar || !meetsPopup(dock, base: base) { return dock }
         if manual?.spot == nil, item == .video, let picture = videoSpace(
             for: base, edge: home.edge, scale: requested, chat: chat, pillHeight: pillHeight
@@ -328,9 +335,14 @@ nonisolated extension CallBubblePlacement {
 
 extension View {
     /// The overlay lives in a different window, so the chat's transaction doesn't reach it.
-    func movingPartner(in layout: PartnerOverlayLayout, held: Bool, reduceMotion: Bool) -> some View {
+    func movingPartner(
+        in layout: PartnerOverlayLayout, held: Bool, panel: PartnerOverlayScene.Slide = .init(), reduceMotion: Bool
+    ) -> some View {
         let follows = layout.followsFinger || held || reduceMotion
         return animation(follows ? nil : PaeoniaMotion.panelSlide, value: layout.slide)
+            // Together with the game, which grows back as its chat goes down.
+            .animation(follows ? nil : PaeoniaMotion.panelSlide, value: layout.visit == .gameChat)
+            .animation(follows || panel.interactive ? nil : PaeoniaMotion.dragRelease, value: panel.progress)
             .animation(follows ? nil : PaeoniaMotion.callOverlay, value: layout)
     }
 }

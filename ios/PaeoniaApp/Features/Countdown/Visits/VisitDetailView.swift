@@ -74,13 +74,14 @@ struct VisitDetailView: View {
     @ToolbarContentBuilder
     private func toolbar(editing visit: Visit?) -> some ToolbarContent {
         if let visit, visit.unreadable != true {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { editing = visit } label: {
                     Text(.visitDetailEdit)
                 }
                 .accessibilityIdentifier("visit.detail.edit")
             }
         }
+        PresenceToolbarItem()
         ToolbarItem(placement: .cancellationAction) {
             PaeoniaToolbarClose { dismiss() }
                 .accessibilityIdentifier("visit.detail.done")

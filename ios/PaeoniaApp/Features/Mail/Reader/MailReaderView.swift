@@ -43,8 +43,9 @@ struct MailReaderView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .toolbar {
                     if letter.recipientUserID == people.currentUserID, letter.state == .opened, !showsEnvelope(letter) {
-                        ToolbarItem(placement: .primaryAction) { reportMenu(letter) }
+                        ToolbarItem(placement: .topBarTrailing) { reportMenu(letter) }
                     }
+                    PresenceToolbarItem()
                 }
             } else {
                 PaeoniaScreenScroll {

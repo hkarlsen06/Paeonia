@@ -4,6 +4,7 @@ import SwiftUI
 /// Only the live avatar has gestures, an accessibility element and activity.
 struct PresenceToolbarSlot: View {
     @Environment(\.callBubbleSource) private var overlay
+    @Environment(\.partnerOverlayTracksSlide) private var slides
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -22,7 +23,7 @@ struct PresenceToolbarSlot: View {
                             reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay)))
                 }
             }
-            .partnerOverlayRegion(.toolbarAvatar)
+            .partnerOverlayRegion(slides ? .slidingToolbarAvatar : .toolbarAvatar)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

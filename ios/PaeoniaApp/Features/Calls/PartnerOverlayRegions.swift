@@ -26,7 +26,12 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     private(set) var isCovered = false
     /// A cover's bar and marks are known a moment after it starts to open. Until then the avatar stays put.
     private(set) var isMeasuring = false
+    /// The cover grows out of something on the screen, and its marks are known once it is open.
+    var isCoverGrowing = false
+    var keepsAvatarStill: Bool { isMeasuring || isCoverGrowing }
     var slide = Slide()
+    /// How far a finger has dragged the game chat's panel down, from open to gone.
+    var panelDrag = Slide()
     /// The bar of a screen pushed in the front tab. The tab's own screen marks the avatar's place itself.
     private(set) var pushedBar: PartnerOverlayCovers.Bar?
     private(set) var isPushed = false
@@ -95,6 +100,11 @@ final class PartnerOverlayScene: PartnerRegionTracking {
             self?.closing = controller
             self?.refreshCovers()
         }
+    }
+
+    /// The front cover runs its own closing move, such as a story that shrinks back into its avatar.
+    func closeFront() {
+        if let front = Array(PaeoniaAppWindow.presentedControllers).last { close(front) }
     }
 
     func didClose() {
@@ -247,17 +257,24 @@ extension CallOverlayModel {
     }
 
     func endVisit(_ visit: PartnerOverlayLayout.Visit) {
+        if visit == .gameChat { surroundings.panelDrag = .init() }
         if bubble.adjustments[visit] != nil { bubble.adjustments[visit] = nil }
         if screenWindow?.adjustments[visit] != nil { screenWindow?.adjustments[visit] = nil }
     }
 
-    func placement(in proxy: GeometryProxy, over ground: PartnerOverlayLayout.Ground = .front) -> CallBubblePlacement {
-        placement(in: proxy.frame(in: .global), over: ground)
+    /// With `underPanel`, as if the game chat's panel were gone.
+    func placement(
+        in proxy: GeometryProxy, over ground: PartnerOverlayLayout.Ground = .front, underPanel: Bool = false
+    ) -> CallBubblePlacement {
+        placement(in: proxy.frame(in: .global), over: ground, underPanel: underPanel)
     }
 
-    func placement(in frame: CGRect, over ground: PartnerOverlayLayout.Ground = .front) -> CallBubblePlacement {
+    func placement(
+        in frame: CGRect, over ground: PartnerOverlayLayout.Ground = .front, underPanel: Bool = false
+    ) -> CallBubblePlacement {
         let layout = PartnerOverlayLayout(
-            scene: surroundings, frame: frame, controlsTop: controlsTop, panelTop: panelTop, ground: ground)
+            scene: surroundings, frame: frame, controlsTop: controlsTop, panelTop: underPanel ? nil : panelTop,
+            ground: ground)
         return CallBubblePlacement(size: frame.size, layout: layout)
     }
 }

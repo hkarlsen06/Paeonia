@@ -55,5 +55,6 @@ extension WidgetDrawingView {
                 .accessibilityLabel(Text(.widgetHistoryOpenButton))
             }
         }
+        PresenceToolbarItem()
     }
 }

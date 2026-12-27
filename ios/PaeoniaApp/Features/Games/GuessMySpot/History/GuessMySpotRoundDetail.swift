@@ -43,6 +43,7 @@ struct GuessMySpotRoundDetail: View {
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .toolbar {
             if showsClose {
+                PresenceToolbarItem()
                 ToolbarItem(placement: .topBarTrailing) {
                     PaeoniaToolbarClose { dismiss() }
                     .accessibilityIdentifier("guessMySpot.history.detail.close")
