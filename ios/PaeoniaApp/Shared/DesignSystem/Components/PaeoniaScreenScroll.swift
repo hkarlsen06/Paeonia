@@ -32,10 +32,12 @@ extension View {
     /// Grows the view to `height` and sets its content a little above the middle:
     /// two fifths of the free space above it and three fifths below. A geometric
     /// middle looks low on a phone, because the bottom bar weighs the screen down.
-    package func paeoniaOpticallyCentered(in height: CGFloat) -> some View {
+    /// Without a height it takes the room its stack has left.
+    package func paeoniaOpticallyCentered(in height: CGFloat? = nil) -> some View {
         frame(
             maxWidth: .infinity,
             minHeight: height,
+            maxHeight: height == nil ? .infinity : nil,
             alignment: Alignment(horizontal: .center, vertical: .paeoniaOpticalCenter)
         )
     }

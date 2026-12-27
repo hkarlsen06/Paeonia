@@ -144,7 +144,7 @@ struct MemoriesScreen: View {
                     PaeoniaLoadingState { MemoryTimelinePlaceholder(wide: wide) }
                 }
             } else if viewModel.timeline.isEmpty {
-                emptyState
+                PaeoniaWindowLayout { wide in emptyState(wide: wide) }
             } else {
                 PaeoniaWindowLayout { wide in timeline(wide: wide) }
             }
@@ -249,32 +249,44 @@ struct MemoriesScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var emptyState: some View {
-        PaeoniaReadableScroll {
-            storiesRow
-                .padding(.top, PaeoniaSpacing.space16)
-            PaeoniaEmptyStateView(
-                title: .memoriesEmptyTitle,
-                message: .memoriesEmptyMessage,
-                illustration: .memoriesPhotoStack
-            ) {
-                Button {
-                    openCreate()
-                } label: {
-                    Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesEmptyAction)
-                }
-                .buttonStyle(PaeoniaPrimaryButtonStyle())
-                .frame(maxWidth: 280)
-                .padding(.top, PaeoniaSpacing.space8)
+    /// The Stories row is where the timeline has it, so it stays put when the first memory comes.
+    /// The invitation sits in the middle of the space under it.
+    private func emptyState(wide: Bool) -> some View {
+        PaeoniaReadableScroll(
+            maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth,
+            fillsHeight: true
+        ) {
+            VStack(spacing: 0) {
+                storiesRow
+                    .padding(.top, PaeoniaSpacing.space16)
+                invitation
+                    .paeoniaOpticallyCentered()
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, PaeoniaSpacing.space24)
+            // Stories can arrive after the empty state itself.
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: stories?.stories.isEmpty == false)
         }
-        .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
         .refreshable { await viewModel.refresh() }
     }
 
+    private var invitation: some View {
+        PaeoniaEmptyStateView(
+            title: .memoriesEmptyTitle,
+            message: .memoriesEmptyMessage,
+            illustration: .memoriesPhotoStack
+        ) {
+            Button {
+                openCreate()
+            } label: {
+                Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesEmptyAction)
+            }
+            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .frame(maxWidth: 280)
+            .padding(.top, PaeoniaSpacing.space8)
+        }
+        .padding(.vertical, PaeoniaSpacing.space24)
+    }
 }
+
 private extension MemoriesScreen {
     /// The day and within-day order comes from `MemoryTimeline.grouped`; each card
     /// carries its own date, so sections are per month rather than per day.
