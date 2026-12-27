@@ -25,7 +25,8 @@ nonisolated enum LockScreenBattery: Equatable, Sendable {
 
     /// When a shown reading becomes too old, so a widget timeline can change then without a fetch.
     static func expiry(of battery: LockScreenSnapshot.Battery?) -> Date? {
-        battery.map { $0.reportedAt.addingTimeInterval(maxAge) }
+        // Exactly maxAge is still current. The next entry after this can be hours away.
+        battery.map { $0.reportedAt.addingTimeInterval(maxAge + 1) }
     }
 
     /// "80 %" or "80%", in `locale`'s style.

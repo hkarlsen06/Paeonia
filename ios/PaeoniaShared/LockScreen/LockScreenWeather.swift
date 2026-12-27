@@ -25,7 +25,8 @@ nonisolated enum LockScreenWeather: Equatable, Sendable {
 
     /// When shown weather becomes too old, so a widget timeline can change then without a fetch.
     static func expiry(of weather: LockScreenSnapshot.Weather?) -> Date? {
-        weather.map { $0.reportedAt.addingTimeInterval(maxAge) }
+        // Exactly maxAge is still current. The next entry after this can be hours away.
+        weather.map { $0.reportedAt.addingTimeInterval(maxAge + 1) }
     }
 
     /// "12°" in Celsius, or in Fahrenheit for a US locale, as a whole number.

@@ -124,8 +124,12 @@ struct LockScreenSnapshotTests {
 
         let dates = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
 
-        #expect(dates.contains(now.addingTimeInterval(11 * 3_600)))
-        #expect(dates.contains(now.addingTimeInterval(2 * 3_600)))
+        let batteryEntry = try #require(dates.first { $0 >= now.addingTimeInterval(11 * 3_600) })
+        let weatherEntry = try #require(dates.first { $0 >= now.addingTimeInterval(2 * 3_600) })
+        #expect(batteryEntry == now.addingTimeInterval(11 * 3_600 + 1))
+        #expect(weatherEntry == now.addingTimeInterval(2 * 3_600 + 1))
+        #expect(snapshot.batteryStatus(at: batteryEntry) == .tooOld)
+        #expect(snapshot.weatherStatus(at: weatherEntry) == .tooOld)
     }
 
     @Test func rejectsABadCalendarDate() {
