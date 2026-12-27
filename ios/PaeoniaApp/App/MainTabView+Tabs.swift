@@ -321,9 +321,6 @@ extension MainTabView {
             hook: topicsHook,
             isShown: !topicsViewModel.hasLoadedOverview || !topicsViewModel.overview.isEmpty,
             onOpen: openTopics,
-            shelfTopics: topicsViewModel.overview,
-            newQuestionCount: topicsViewModel.newQuestionCount(for:),
-            onOpenTopic: openTopic,
             waitingQuestions: topicsViewModel.waitingQuestions,
             topicTitles: topicsViewModel.titlesByKey
         )

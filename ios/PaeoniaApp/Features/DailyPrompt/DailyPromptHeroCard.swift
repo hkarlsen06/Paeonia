@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The daily question card while there is something to do, while the question loads, and
-/// while its seal breaks after the answer, where it is a card (`DailyPromptInlineCard` is
-/// Home's map layout).
+/// while its seal breaks after the answer, beside the map on a wide iPad
+/// (`DailyPromptInlineCard` is everywhere else).
 /// It is a game hub card with a sealed envelope as its picture: the title, today's
 /// question, the main button, and the partner's waiting questions from earlier days sit
 /// under the picture. The card glows while a question waits.

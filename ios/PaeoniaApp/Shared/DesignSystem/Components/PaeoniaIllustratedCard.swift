@@ -40,7 +40,7 @@ nonisolated enum PaeoniaIllustratedCardLayout {
         static let fullObjectBase: CGFloat = 640
         /// The whole scene, as on the Games grid tiles.
         static let full = Scene(top: 0, textTop: 720, objectScale: 1, badgeAlignment: .top)
-        /// Full cards in Us, Games and Chats. The bare wall above the scene is cut away, the
+        /// Full cards in Us and Games. The bare wall above the scene is cut away, the
         /// objects shrink to 70 percent, and the badge moves to the top left corner, so the
         /// next card's name shows on the same screen.
         static let hubBanner = Scene(top: 110, textTop: 520, objectScale: 0.7, badgeAlignment: .topLeading)

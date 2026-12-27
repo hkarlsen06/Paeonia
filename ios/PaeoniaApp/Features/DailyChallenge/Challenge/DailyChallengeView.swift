@@ -3,10 +3,10 @@ import SwiftUI
 /// Unanswered partner questions stay above the activity-ordered conversations.
 struct DailyChallengeScreen: View {
     let viewModel: DailyChallengeViewModel
-    /// Namespace for the daily question zoom transition. The hero card and each
-    /// answerable row mark themselves as zoom sources in it, so the tapped card appears
+    /// Namespace for the daily question zoom transition. Today's question and each
+    /// answerable row mark themselves as zoom sources in it, so the one tapped appears
     /// to grow into its full-screen answer flow. Once today's question is answered, its
-    /// row takes the hero card's place, and the flow closes into the row.
+    /// row takes its place, and the flow closes into the row.
     var zoomNamespace: Namespace.ID?
     var focusedQuestionIDs: Binding<[UUID]> = .constant([])
     var chatQuestion: Binding<DailyChallengeQuestion?> = .constant(nil)
@@ -65,10 +65,9 @@ struct DailyChallengeScreen: View {
 
     var body: some View {
         let content = tabContent
-        let isCalm = isCalm(content)
         ScrollViewReader { proxy in
             PaeoniaReadableScroll(alignment: .leading) {
-                screenContent(content, isCalm: isCalm)
+                screenContent(content)
                 // Today's card turns into its row behind the answer flow, which closes into
                 // the row, so the swap must be done before the flow starts closing. A new
                 // day's card still fades in.
@@ -78,7 +77,7 @@ struct DailyChallengeScreen: View {
                 // Sections and rows fade in and out, and the rest glides to its new place.
                 .animation(
                     reduceMotion ? nil : PaeoniaMotion.stateChange,
-                    value: sectionLayout(content, isCalm: isCalm)
+                    value: sectionLayout(content)
                 )
                 .padding(.top, PaeoniaSpacing.space12)
                 // Leave room above the floating tab bar.
@@ -155,15 +154,27 @@ struct DailyChallengeScreen: View {
         }
     }
 
-    private func screenContent(_ content: QuestionsTabContent, isCalm: Bool) -> some View {
+    private enum LeadingPart {
+        case today, coupleChat, waiting
+    }
+
+    /// Today's question has no card around it until it is answered, so nothing with a card stands
+    /// over it. Its row then goes under Just us. It moves with the swap, behind the answer flow.
+    private var leadingParts: [LeadingPart] {
+        isDayComplete ? [.coupleChat, .waiting, .today] : [.today, .coupleChat, .waiting]
+    }
+
+    private func screenContent(_ content: QuestionsTabContent) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
-            coupleChatCard
-            waitingSection(content)
-            todaySlot
-                .reportsInView(.today)
-            topicsEntry(isCalm: isCalm)
-                .reportsInView(.topics)
-            topicsShelf(isCalm: isCalm)
+            // By identity, so the answer flow's zoom source stays the same view when it moves.
+            ForEach(leadingParts, id: \.self) { part in
+                switch part {
+                case .today: todaySlot.reportsInView(.today)
+                case .coupleChat: coupleChatCard
+                case .waiting: waitingSection(content)
+                }
+            }
+            topicsEntry
                 .reportsInView(.topics)
             activeGameChats
             conversationSection(content)
@@ -176,14 +187,14 @@ struct DailyChallengeScreen: View {
         viewModel.streakPill
     }
 
-    /// Whether today's question is answered, so its row stands in the big card's place.
+    /// Whether today's question is answered, so its row stands in the question's place.
     private var isDayComplete: Bool {
         viewModel.homeCardState.kind == .complete
     }
 
-    /// Today's question: the big card until it is answered, then its chat row. The swap
+    /// Today's question: as on Us until it is answered, then its chat row. The swap
     /// happens while the answer flow covers the screen. The zoom keeps the view it opened
-    /// from, so the source is the slot rather than the card, and the flow closes into the row.
+    /// from, so the source is the slot rather than the question, and the flow closes into the row.
     private var todaySlot: some View {
         let state = viewModel.homeCardState
         return ZStack {
@@ -196,13 +207,15 @@ struct DailyChallengeScreen: View {
                     partnerPhotoAssetID: viewModel.participants.partnerProfilePhotoAssetID,
                     onAnswer: onOpenAnswerFlow
                 )
-                .environment(\.paeoniaIllustratedScene, .hubBanner)
+                .environment(\.dailyPromptIsInline, true)
+                // It has no card, so it stands a little further from the cards around it.
+                .padding(.vertical, PaeoniaSpacing.space12)
                 .transition(.opacity)
             } else if let today = viewModel.snapshot.todayQuestion {
                 todayRow(.question(today))
             }
         }
-        .zoomSource(DailyFlowZoom.questions, in: zoomNamespace)
+        .zoomSource(DailyFlowZoom.questions, in: zoomNamespace, glow: isDayComplete ? 0 : DailyPromptCard.glow)
     }
 
     /// Pull to refresh reloads today's questions and the earlier days together.
@@ -376,12 +389,11 @@ extension DailyChallengeScreen {
 
     /// Everything that adds, removes or moves a section or a row, such as the hero
     /// giving way to today's row. The screen animates on it as a whole.
-    func sectionLayout(_ content: QuestionsTabContent, isCalm: Bool) -> ChatsSectionLayout {
+    func sectionLayout(_ content: QuestionsTabContent) -> ChatsSectionLayout {
         ChatsSectionLayout(
             dailyCard: viewModel.homeCardState,
-            topics: visibleTopics(isCalm: isCalm),
+            topics: visibleTopics,
             topicsHook: topicsCard?.hook,
-            isCalm: isCalm,
             waiting: content.waitingForYou.map(\.id),
             recent: content.recent.map(\.id),
             quietGames: quietGameKinds,
@@ -389,24 +401,17 @@ extension DailyChallengeScreen {
         )
     }
 
-    /// The shelf or the compact Topics card can arrive after the conversations.
-    private func visibleTopics(isCalm: Bool) -> [TopicSummary] {
+    /// The Topics card can arrive after the conversations.
+    private var visibleTopics: [TopicSummary] {
         guard let topicsCard, topicsCard.isShown else { return [] }
-        return isCalm ? topicsCard.shelfTopics : topicsCard.topics
-    }
-
-    /// Nothing in the list or the topics waits for this person. Today's question is left
-    /// out: it has the big card, and answering it happens on screen, so the Topics card
-    /// would turn into the grid in front of the person.
-    private func isCalm(_ content: QuestionsTabContent) -> Bool {
-        content.waitingForYou.isEmpty && topicsCard?.hook == nil
-            && !(topicsCard?.shelfTopics.isEmpty ?? true)
+        return topicsCard.topics
     }
 
     /// Topics remain reachable above the full conversation history, below unanswered questions.
+    /// The card stays small, so the conversations are easy to find.
     @ViewBuilder
-    func topicsEntry(isCalm: Bool) -> some View {
-        if let topicsCard, topicsCard.isShown, !isCalm {
+    var topicsEntry: some View {
+        if let topicsCard, topicsCard.isShown {
             TopicsCard(
                 topics: topicsCard.topics,
                 hook: topicsCard.hook,
@@ -415,15 +420,6 @@ extension DailyChallengeScreen {
                 onOpen: topicsCard.onOpen
             )
             .transition(.opacity)
-        }
-    }
-
-    /// Every topic below the daily prompt while the tab is calm.
-    @ViewBuilder
-    func topicsShelf(isCalm: Bool) -> some View {
-        if let topicsCard, topicsCard.isShown, isCalm {
-            TopicsShelfSection(content: topicsCard)
-                .transition(.opacity)
         }
     }
 }

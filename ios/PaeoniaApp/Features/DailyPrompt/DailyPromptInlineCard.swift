@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// True on Home's map layout, where today's question sits on the page
-    /// instead of in a card.
+    /// True where today's question sits on the page instead of in a card: in Chats and on
+    /// Us, but not beside the map on a wide iPad.
     @Entry var dailyPromptIsInline = false
     @Entry var dailyPromptRoom = DailyPromptRoom()
 }
@@ -18,7 +18,7 @@ nonisolated struct DailyPromptRoom: Equatable {
     }
 }
 
-/// Today's question as part of Home's page, with no card around it. While it waits for an answer
+/// Today's question as part of the page on Us and in Chats, with no card around it. While it waits for an answer
 /// its title is centered over a pair: the sealed envelope, and the pink note this person writes
 /// on. The two are about as tall as each other, lean opposite ways and stand side by side, so the
 /// map above keeps its height, and with it room to show both partners north up. Once the question is

@@ -13,7 +13,7 @@ extension EnvironmentValues {
 /// note for the partner's answer lies there (`DailyPromptNote`). The envelope holds the
 /// partner's answers, so it opens only once they can be read. When the last answer comes in
 /// and the partner has answered, the seal breaks, the envelope opens and the note comes out
-/// of it (`playMoment`). On Us, where the question has no card (`DailyPromptInlineCard`), the
+/// of it (`playMoment`). Where the question has no card (`DailyPromptInlineCard`), the
 /// envelope first moves to the middle. Otherwise the picture gives way to the note's empty place, and the
 /// note lands there when the partner answers (`landNote`). If the card is out of sight then,
 /// such as when the flow closes onto the Questions tab, the moment plays when it is next
@@ -52,7 +52,7 @@ struct DailyPromptCard: View {
     /// slide up over the moment.
     static let momentLength = Duration.milliseconds(2_550)
 
-    /// How far the shadows of the envelope and the note on Us reach outside the card.
+    /// How far the shadows of the envelope and the note reach outside the question without a card.
     static let glow = PaeoniaSpacing.space40
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -61,7 +61,7 @@ struct DailyPromptCard: View {
     @Environment(\.dailyPromptIsInline) private var isInline
     @State private var hold = DailyPromptCardHold()
     @State private var phase = MomentPhase.idle
-    /// On Us the envelope first moves to the middle, where the note beside it was in the way.
+    /// Without a card the envelope first moves to the middle, where the note beside it was in the way.
     @State private var envelopeIsAlone = false
     @State private var sealBreak = 0.0
     @State private var envelopeOpening = DailyPromptEnvelopeOpening.closed
@@ -292,7 +292,7 @@ struct DailyPromptCard: View {
 }
 
 extension DailyPromptCard {
-    /// Outside Home's map layout: the picture card, or the note.
+    /// Beside the map on a wide iPad: the picture card, or the note.
     @ViewBuilder
     fileprivate func card(art: DailyPromptCardArt, copy: DailyPromptCardCopy) -> some View {
         switch art.shape {
