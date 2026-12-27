@@ -1,6 +1,6 @@
 # Ideas for the next update
 
-Ideas the developer wants to pick up after 1.1. Nothing here is approved to build: agree on the open questions with the developer first, then move the result to `docs/features/`.
+Ideas the developer wants to pick up after 1.1. Nothing here is approved to build until the developer says so. Settle any open questions first, then move the result to `docs/features/`.
 
 The update after 1.1 has the working name 1.3.0. Its fixes come first and land on `main`, and the central camera is planned for the same version. The version number stays at 1.1 until the developer says otherwise, because `main` goes out as 1.1 if Apple rejects the one it has. The list of fixes is on the developer's Mac, at the top of `~/repo/paeonia-sprint/keep/astra-review-1.1.md`.
 
@@ -29,15 +29,13 @@ It is easy to give up on a picture. You have to work out where to send it, and y
 - **A camera opened from a chat keeps working as it does now** and sends straight there. Only the central camera shows the list.
 - **Deg is a button under your own picture on Us**, where Story is today, and carries Deg's badge. The page is the same, with a back button. Tapping the picture still opens your story when you have one, and otherwise opens Deg. The Story button goes away, so stories start from the camera tab.
 - **Texts that say "under Deg" say "under Deg i Oss" instead.** The developer approved this for the location question. The encryption steps, the privacy footnotes and the App Review notes need the same change.
+- **The things to try card teaches where Deg is.** Its first row is "Pynt på profilbildet", because it is quick and fun. The row goes to the top of Us and outlines the Deg button in pink for a moment. When the person taps Deg, the "Pynt på profilbildet" row there gets the same outline. The row is ticked once they have picked a decoration.
+- **"Send et bilde fra kameraet" replaces "Legg ut en story"** on the same card. It opens the camera tab.
+- **Everyone who already uses Paeonia sees the outline around the Deg button once**, the first time they open the new version, with no text or pop-up. People who finished or hid the card never see its rows.
 
 The sketch is on the developer's Mac: `~/repo/paeonia-sprint/design/central-camera/agreed.png`.
 
-Pictures of the camera tab are in the same folder: `1-proposals.png` (A) and `5-A-where-deg-is.png`.
-
-### Open
-
-1. **How do people learn where Deg went?** The developer suggested the things to try card. The proposal adds a "Pynt på profilbildet" row that goes to the top of Us and outlines the Deg button for a moment, and turns the story row into "Send et bilde fra kameraet" (`6-teaching-deg.png`).
-2. **What about people who finished or hid that card?** They never see it again. The proposal outlines the Deg button once, the first time they open the new version.
+Pictures of the camera tab are in the same folder: `1-proposals.png` (A), `5-A-where-deg-is.png` and `6-teaching-deg.png`.
 
 ### Where it starts in code
 
