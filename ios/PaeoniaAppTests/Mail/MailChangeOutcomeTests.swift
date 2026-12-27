@@ -84,10 +84,11 @@ struct MailChangeOutcomeTests {
         return (mail, cache)
     }
 
-    @Test func aChangeWhoseAnswerIsLostIsNotCalledUnsavedAndSettlesWhenTheLetterShowsIt() async throws {
+    @Test(arguments: [false, true])
+    func aChangeWhoseAnswerIsLostSettlesWhenTheLetterShowsIt(keepingPhoto: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let server = Server()
-        let letter = sealed(photo: nil)
+        let letter = sealed(photo: keepingPhoto ? UUID() : nil)
         await server.put(letter)
         let (mail, cache) = await mail(server, showing: [letter])
         #expect(mail.change(letter))

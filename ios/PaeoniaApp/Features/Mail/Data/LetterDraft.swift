@@ -42,8 +42,9 @@ nonisolated struct LetterContent: Codable, Equatable, Sendable {
     /// that went at another time lost nothing the author wrote.
     /// An envelope this phone can't read is no reason to send the letter twice.
     func matches(_ letter: Letter) -> Bool {
-        letter.templateKey == templateKey && letter.body == trimmedBody
-            && (letter.mediaAssetID != nil) == (photo != nil) && matchesEnvelope(letter)
+        let hasPhoto = photo != nil || storedPhotoID != nil
+        return letter.templateKey == templateKey && letter.body == trimmedBody
+            && (letter.mediaAssetID != nil) == hasPhoto && matchesEnvelope(letter)
     }
 
     private func matchesEnvelope(_ letter: Letter) -> Bool {
