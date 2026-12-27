@@ -11,6 +11,19 @@ struct DailyQuestionExchangeTests {
 
     private let partnerAnswerID = UUID()
 
+    @Test func aFractionalAvatarWidthCannotKeepTheNoteMeasuringForever() {
+        let note = DailyNoteTextLayout(maxWidth: 276, maxLines: 4, lineHeight: 26, widestWord: 80.5)
+        var measured: Set<CGFloat> = []
+        let width = note.fittingWidth(for: CGSize(width: 124, height: 52)) { candidate in
+            guard measured.insert(candidate).inserted else {
+                Issue.record("The note measured the same width twice")
+                return .infinity
+            }
+            return candidate >= 81 ? 52 : 78
+        }
+        #expect(width == 81)
+    }
+
     /// Both have answered today, the partner last.
     private func question(
         hasOwn: Bool = true, canView: Bool = true, isCurrentDay: Bool = true, topicKey: String? = nil

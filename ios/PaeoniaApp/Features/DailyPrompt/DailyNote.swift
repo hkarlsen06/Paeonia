@@ -246,18 +246,28 @@ nonisolated struct DailyNoteTextLayout: Layout {
         let whole = text.sizeThatFits(ProposedViewSize(width: limit, height: nil))
         let tallest = (CGFloat(maxLines) + 0.5) * lineHeight
         guard whole.height <= tallest else { return ProposedViewSize(width: limit, height: tallest) }
-        // The narrowest width that keeps the number of lines.
+        let width = fittingWidth(for: whole) { candidate in
+            let size = text.sizeThatFits(ProposedViewSize(width: candidate, height: nil))
+            return size.height
+        }
+        return ProposedViewSize(width: width, height: whole.height)
+    }
+
+    /// The narrowest width that keeps the number of lines.
+    func fittingWidth(for whole: CGSize, heightAt: (CGFloat) -> CGFloat) -> CGFloat {
         var fits = whole.width.rounded(.up)
-        var tooNarrow = min(widestWord, fits) - 1
+        // The avatar adds a fraction of a point. Both bounds must be whole points
+        // or the rounded midpoint can keep landing on the same upper bound.
+        var tooNarrow = min(widestWord.rounded(.up), fits) - 1
         while whole.height > 1.5 * lineHeight, fits - tooNarrow > 1 {
             let width = ((fits + tooNarrow) / 2).rounded(.up)
-            if text.sizeThatFits(ProposedViewSize(width: width, height: nil)).height <= whole.height + 0.5 {
+            if heightAt(width) <= whole.height + 0.5 {
                 fits = width
             } else {
                 tooNarrow = width
             }
         }
-        return ProposedViewSize(width: fits, height: whole.height)
+        return fits
     }
 }
 
