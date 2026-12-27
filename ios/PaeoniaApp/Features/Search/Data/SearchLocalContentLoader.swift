@@ -28,10 +28,10 @@ nonisolated struct SearchLocalContentLoader: Sendable {
         photos: [UUID: PhotoContents] = [:],
         locale: Locale = .current
     ) async -> SearchLocalContent {
-        var people = names
-        people.ownerUserID = ownerUserID
-        var content = SearchLocalContent(people: people, memories: memories, stories: stories, locale: locale)
+        var content = SearchLocalContent(people: names, stories: stories, locale: locale)
+        content.people.ownerUserID = ownerUserID
         guard let coupleID else { return content }
+        content.memories = memories.filter { $0.snapshot.coupleID == coupleID }
         content.photos = photos
         content.rounds = rounds
         content.seenAnswers = await chatService.seenPartnerAnswers(ownerUserID: ownerUserID)

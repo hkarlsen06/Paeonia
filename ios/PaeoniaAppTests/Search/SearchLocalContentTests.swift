@@ -96,8 +96,14 @@ struct SearchLocalContentTests {
             ownerUserID: owner
         )
         await chatCache.saveMessages([earlier], ownerUserID: owner, subjectID: questionID)
-
-        #expect(search("zephyrmark", in: await load()).isEmpty)
+        let memories = [couple, UUID()].map { id in
+            let row = MemoryRemoteRow.fixture(
+                ownerUserID: owner, memoryID: UUID(), coupleID: id, title: "Zephyrmark", syncUpdatedAt: .now
+            )
+            return MemoryRecord(snapshot: row.snapshot(ownerUserID: owner))
+        }
+        let results = search("zephyrmark", in: await load(memories: memories))
+        #expect(results.map(\.destination) == [.memory(memories[0].snapshot.memoryID)])
     }
 
     @Test func aChatWhoseOlderMessagesAreNotOnThePhoneMakesTheHistoryPartial() async {
@@ -176,7 +182,9 @@ struct SearchLocalContentTests {
         SearchLibrary(content).search(SearchQuery(text)).all
     }
 
-    private func load(stories: [Story] = [], older: OlderHistory = .none) async -> SearchLocalContent {
+    private func load(
+        stories: [Story] = [], memories: [MemoryRecord] = [], older: OlderHistory = .none
+    ) async -> SearchLocalContent {
         let service = ThreadChatService(
             gateway: ChatTestGateway(threadID: threadID, messageID: UUID()),
             cache: chatCache,
@@ -189,7 +197,7 @@ struct SearchLocalContentTests {
             storyChainCache: storyChainCache
         )
         return await loader.load(
-            ownerUserID: owner, coupleID: couple, names: SearchNames(), memories: [], stories: stories,
+            ownerUserID: owner, coupleID: couple, names: SearchNames(), memories: memories, stories: stories,
             older: older, locale: Locale(identifier: "en")
         )
     }

@@ -113,26 +113,16 @@ final class MemoriesViewModel {
 
     // MARK: - Configuration
 
-    /// Configures the tab with the signed-in user and active couple. Only a change of
-    /// the signed-in user reloads. The couple id can refresh without re-reading the
-    /// list (it only affects creating new memories). Keep this the load-bearing input
-    /// for `.task(id:)`; route cosmetic refreshes through `updateContext`.
+    /// An earlier build can have saved memories for more than one couple of the same user.
     func configure(currentUserID: UUID?, coupleID: UUID?) async {
-        if self.coupleID != coupleID { queuedCacheWrite = nil }
-        self.coupleID = coupleID
-
-        guard self.currentUserID != currentUserID else { return }
+        let changedUser = self.currentUserID != currentUserID
+        guard changedUser || self.coupleID != coupleID else { return }
         // Text typed for the previous user is saved to that user before switching.
-        flushDraft()
-        queuedCacheWrite = nil
+        if changedUser { flushDraft() }
         self.currentUserID = currentUserID
         if currentUserID == nil { pendingImportedPhotos.removeAll() }
-        timeline = []
-        joinedMemoryIDs = [:]
-        hasLoadedOnce = false
-        loadFailure = nil
-        mediaPreparation.reset()
-        restoreDraft()
+        resetTimeline(for: coupleID)
+        if changedUser { restoreDraft() }
 
         guard currentUserID != nil else { return }
 
@@ -141,17 +131,28 @@ final class MemoriesViewModel {
         // edits call `syncInBackground()` directly so configuring this tab never bypasses launch deferral.
     }
 
-    /// Updates context that does not change what's loaded (the active couple id used
-    /// for new memories). Safe to call from `.onChange` without triggering a reload.
+    /// Take the previous couple off screen before reading the new one's memories.
     func updateContext(coupleID: UUID?) {
-        if self.coupleID != coupleID { queuedCacheWrite = nil }
+        guard self.coupleID != coupleID else { return }
+        resetTimeline(for: coupleID)
+        Task { await load() }
+    }
+
+    private func resetTimeline(for coupleID: UUID?) {
         self.coupleID = coupleID
+        loadGeneration &+= 1
+        queuedCacheWrite = nil
+        timeline = []
+        joinedMemoryIDs = [:]
+        hasLoadedOnce = false
+        loadFailure = nil
+        mediaPreparation.reset()
     }
 
     // MARK: - Loading
 
     func load() async {
-        guard let currentUserID else {
+        guard let currentUserID, let coupleID else {
             timeline = []
             hasLoadedOnce = true
             return
@@ -163,7 +164,7 @@ final class MemoriesViewModel {
             let records = try await memoryService.loadCachedMemories(
                 ownerUserID: currentUserID,
                 includeHidden: false
-            )
+            ).filter { $0.snapshot.coupleID == coupleID }
             let joins = await joinedMemories(
                 leaving: timeline.flatMap(\.memories), for: records, ownerUserID: currentUserID
             )
@@ -426,6 +427,7 @@ extension MemoriesViewModel {
     func storedVisibleRecord(_ memoryID: UUID) async throws -> MemoryRecord? {
         guard let currentUserID,
               let record = try await memoryService.loadCachedMemory(ownerUserID: currentUserID, memoryID: memoryID),
+              currentUserID == self.currentUserID, record.snapshot.coupleID == coupleID,
               record.snapshot.isVisible,
               record.syncStatus != .pendingDelete
         else { return nil }

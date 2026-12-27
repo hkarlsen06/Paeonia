@@ -66,6 +66,26 @@ struct MemoriesViewModelTests {
         #expect(env.viewModel.timeline.isEmpty)
     }
 
+    @Test func anUpdateCanLeaveThisPersonsMemoriesFromTwoCouplesOnThePhone() async throws {
+        let env = makeEnvironment()
+        let earlier = UUID()
+        let rows = [earlier, env.coupleID].map {
+            MemoryRemoteRow.fixture(
+                ownerUserID: env.userID, memoryID: UUID(), coupleID: $0, title: "Trip", syncUpdatedAt: .now
+            )
+        }
+        try await env.memoryStore.saveRemote(rows, ownerUserID: env.userID, mergePolicy: .preserveLocalChanges)
+
+        await env.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)
+        #expect(env.viewModel.timeline.flatMap(\.memories).map(\.snapshot.coupleID) == [env.coupleID])
+        #expect(try await env.viewModel.storedVisibleRecord(rows[0].memoryID) == nil)
+
+        env.viewModel.updateContext(coupleID: earlier)
+        #expect(env.viewModel.timeline.isEmpty)
+        await waitUntil { env.viewModel.record(for: rows[0].memoryID) != nil }
+        #expect(env.viewModel.timeline.flatMap(\.memories).map(\.snapshot.coupleID) == [earlier])
+    }
+
     @Test func observeStoreChangesShowsAPartnersMemoryAndRemovesItWhenHidden() async throws {
         let env = makeEnvironment()
         await env.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)

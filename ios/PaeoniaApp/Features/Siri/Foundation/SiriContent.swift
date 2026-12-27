@@ -49,6 +49,6 @@ enum SiriContent {
             ownerUserID: couple.ownerUserID,
             includeHidden: false
         )) ?? []
-        return MemoryTimeline.grouped(records).flatMap(\.memories)
+        return MemoryTimeline.grouped(records.filter { $0.snapshot.coupleID == couple.coupleID }).flatMap(\.memories)
     }
 }
