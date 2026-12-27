@@ -175,8 +175,12 @@ struct MemoriesRecoveryTests {
         #expect(try store.draft(for: env.userID)?.title == "Trip")
         #expect(try store.draft(.camera, for: env.userID)?.media.compactMap(\.photoData) == [Data([1])])
 
+        // Opening the form again before the write succeeds must not append the backup.
+        env.model.restoreCameraDraft()
+        #expect(env.model.draft.media.compactMap(\.photoData) == [Data([1])])
         store.failsWrites = false
-        env.model.saveDraftNow()
+        env.model.restoreCameraDraft()
+        #expect(try store.draft(.camera, for: env.userID) == nil)
         let reopened = makeEnvironment(draftStore: store)
         await reopened.model.configure(currentUserID: env.userID, coupleID: env.coupleID)
         #expect(reopened.model.draft.title == "Trip")

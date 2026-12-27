@@ -69,6 +69,12 @@ extension MemoriesViewModel {
     /// can't be read yet, such as while the phone is locked, stays saved until the next try.
     func restoreCameraDraft() {
         guard let currentUserID, cameraDraft.isEmpty else { return }
+        // Reopening the form after a failed write retries the save. The photo and
+        // its words are already in memory, with the camera copy still safe on disk.
+        if cameraCopyIsInDraft {
+            saveDraftNow()
+            return
+        }
         do {
             guard let waiting = try draftStore.draft(.camera, for: currentUserID) else { return }
             cameraDraft = waiting
