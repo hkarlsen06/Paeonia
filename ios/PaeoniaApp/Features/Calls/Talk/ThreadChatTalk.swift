@@ -54,13 +54,13 @@ nonisolated struct ThreadChatTalk: Codable, Equatable, Hashable, Sendable {
             return String(localized: .callsTalkRowTalked)
         }
         if state == .answered, let plannedFor {
-            let time = plannedFor.formatted(date: .omitted, time: .shortened)
+            let time = plannedFor.formatted(.clock())
             let isNextDay = answer == .tonight && !calendar.isDate(plannedFor, inSameDayAs: deliverAt ?? askedAt)
             return isNextDay
                 ? String(localized: .callsTalkRowPlannedTomorrow(time)) : String(localized: .callsTalkRowPlanned(time))
         }
         if waits(at: now), let deliverAt {
-            let time = deliverAt.formatted(date: .omitted, time: .shortened)
+            let time = deliverAt.formatted(.clock())
             return isFromCurrentUser
                 ? String(localized: .callsTalkRowWaitingOwn(time))
                 : String(localized: .callsTalkRowWaiting(partnerName, time))

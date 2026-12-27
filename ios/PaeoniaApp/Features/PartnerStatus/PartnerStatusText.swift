@@ -21,13 +21,13 @@ enum PartnerStatusText {
     /// "Busy until 15:00", or "Busy" until they turn it off.
     static func busy(until: Date?) -> String {
         guard let until else { return String(localized: .homePartnerStatusBusy) }
-        return String(localized: .homePartnerStatusBusyUntil(until.formatted(date: .omitted, time: .shortened)))
+        return String(localized: .homePartnerStatusBusyUntil(until.formatted(.clock())))
     }
 
     /// "You show as busy until 15:00", or until you turn it off, over the menu that ends it.
     static func ownBusy(until: Date?) -> String {
         guard let until else { return String(localized: .homeOwnStatusBusy) }
-        return String(localized: .homeOwnStatusBusyUntil(until.formatted(date: .omitted, time: .shortened)))
+        return String(localized: .homeOwnStatusBusyUntil(until.formatted(.clock())))
     }
 
     /// "Battery 64 %", or "Battery 64 %, charging".

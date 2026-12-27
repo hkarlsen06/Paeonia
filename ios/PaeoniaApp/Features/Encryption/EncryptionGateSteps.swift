@@ -87,7 +87,7 @@ struct EncryptionRequestStep: View {
             EncryptionCodeDisplay(label: .encryptionRequestCodeLabel, code: code)
             EncryptionFact(
                 symbol: "clock",
-                text: .encryptionRequestExpires(expires.formatted(date: .omitted, time: .shortened))
+                text: .encryptionRequestExpires(expires.formatted(.clock()))
             )
             EncryptionDisclosure(title: .encryptionRequestWhereTitle, identifier: "encryption.request.where") {
                 Text(.encryptionRequestWhereDetail)

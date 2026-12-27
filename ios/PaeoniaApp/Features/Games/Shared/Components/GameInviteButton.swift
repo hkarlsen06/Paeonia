@@ -29,7 +29,7 @@ struct GameInviteButton: View {
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
                 .disabled(true)
                 .accessibilityIdentifier("\(identifier).sent")
-                Text(.gamesInviteSentUntil(until.formatted(date: .omitted, time: .shortened)))
+                Text(.gamesInviteSentUntil(until.formatted(.clock())))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
                     .multilineTextAlignment(.center)

@@ -48,7 +48,7 @@ extension ThreadChatHeader {
                 ? String(localized: .chatHeaderYourStory)
                 : String(localized: .chatHeaderStory(people.partnerName)),
             title: story.caption ?? "",
-            detail: story.createdAt.formatted(date: .abbreviated, time: .shortened),
+            detail: story.createdAt.formatted(.clock(date: .abbreviated)),
             media: story.media, mediaContext: story.mediaContext
         )
     }

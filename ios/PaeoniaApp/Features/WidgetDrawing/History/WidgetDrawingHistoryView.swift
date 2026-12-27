@@ -237,7 +237,7 @@ private struct WidgetDrawingHistoryRow: View {
                 ? AnyLayout(VStackLayout(alignment: item.isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space4))
                 : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
             layout {
-                Text(item.createdAt, format: Date.FormatStyle(date: .abbreviated, time: .shortened))
+                Text(item.createdAt, format: .clock(date: .abbreviated))
                     .font(PaeoniaTypography.caption)
                     .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)

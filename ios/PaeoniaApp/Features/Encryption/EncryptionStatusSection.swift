@@ -27,7 +27,7 @@ struct EncryptionStatusSection: View {
             }
 
             if let lastChecked = model.lastChecked {
-                Text(.encryptionSettingsCurrentAsOf(lastChecked.formatted(date: .abbreviated, time: .shortened)))
+                Text(.encryptionSettingsCurrentAsOf(lastChecked.formatted(.clock(date: .abbreviated))))
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextTertiary)
             }

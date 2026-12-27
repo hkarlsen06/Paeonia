@@ -195,7 +195,7 @@ struct DataExportSection: View {
             .accessibilityAddTraits(.isHeader)
 
             if let expiresAt = export.expiresAt {
-                let date = expiresAt.formatted(date: .abbreviated, time: .shortened)
+                let date = expiresAt.formatted(.clock(date: .abbreviated))
                 detail(.privacySafetyDataExportReadyExpires(date))
             }
             detail(.privacySafetyDataExportReadySize(export.byteSize.formatted(.byteCount(style: .file))))

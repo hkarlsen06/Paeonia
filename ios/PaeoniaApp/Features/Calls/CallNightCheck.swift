@@ -71,7 +71,7 @@ nonisolated enum CallNightCheck {
 
     /// The partner's clock, such as "02:14", in the person's own locale.
     static func localTime(at date: Date, in timeZone: TimeZone) -> String {
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        var style = Date.FormatStyle.clock()
         style.timeZone = timeZone
         return date.formatted(style)
     }

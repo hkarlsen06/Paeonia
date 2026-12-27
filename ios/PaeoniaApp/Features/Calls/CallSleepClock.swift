@@ -42,7 +42,7 @@ struct CallSleepClock: View {
             Group {
                 partnerLine
                 if let endsAt = session.sleep.endsAt {
-                    Text(.callsSleepEndsAt(endsAt.formatted(date: .omitted, time: .shortened)))
+                    Text(.callsSleepEndsAt(endsAt.formatted(.clock())))
                 }
                 if case .reconnecting = session.phase {
                     Text(.callsStatusReconnecting)

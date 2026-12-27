@@ -17,7 +17,7 @@ struct EncryptionRequestLabel: View {
     var body: some View {
         EncryptionRowLabel(
             title: Text(request.title),
-            detail: Text(.encryptionRequestRowExpires(request.expires.formatted(date: .omitted, time: .shortened))),
+            detail: Text(.encryptionRequestRowExpires(request.expires.formatted(.clock()))),
             accessory: .chevron,
             titleColor: .paeoniaAccentPrimary
         )
@@ -218,7 +218,7 @@ struct EncryptionApprovalSheet: View {
     }
 
     private var expiry: some View {
-        Text(.encryptionApproveExpires(request.expires.formatted(date: .omitted, time: .shortened)))
+        Text(.encryptionApproveExpires(request.expires.formatted(.clock())))
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
             .fixedSize(horizontal: false, vertical: true)

@@ -218,7 +218,7 @@ struct PaeoniaWidgetEntryView: View {
     /// entry when the timeline is built, so "today" must mean the entry's day.
     private func timestampText(_ date: Date) -> String {
         if Calendar.current.isDate(date, inSameDayAs: entry.date) {
-            return date.formatted(date: .omitted, time: .shortened)
+            return date.formatted(.clock())
         }
         return date.formatted(date: .abbreviated, time: .omitted)
     }

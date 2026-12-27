@@ -184,7 +184,7 @@ struct WidgetHomeScreenMock: View {
                         .foregroundStyle(.paeoniaTextPrimary)
                 }
 
-                Text(savedAt, style: .time)
+                Text(savedAt, format: .clock())
                     .font(.system(size: side * 0.038, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)

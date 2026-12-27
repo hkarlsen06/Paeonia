@@ -115,7 +115,7 @@ struct CallSleepScreen: View {
             }
         } message: {
             if let endsAt = session.sleep.endsAt {
-                Text(.callsSleepEndsAt(endsAt.formatted(date: .omitted, time: .shortened)))
+                Text(.callsSleepEndsAt(endsAt.formatted(.clock())))
             } else {
                 Text(.callsSleepTimerNone)
             }
@@ -326,7 +326,7 @@ extension CallSleepNotice {
         case .partnerTurnedOn: .callsSleepPartnerTurnedOn(partnerName)
         case .partnerTurnedOff: .callsSleepPartnerTurnedOff(partnerName)
         case let .partnerSetTimer(endsAt):
-            .callsSleepPartnerSetTimer(partnerName, endsAt.formatted(date: .omitted, time: .shortened))
+            .callsSleepPartnerSetTimer(partnerName, endsAt.formatted(.clock()))
         case .partnerRemovedTimer: .callsSleepPartnerRemovedTimer(partnerName)
         }
     }

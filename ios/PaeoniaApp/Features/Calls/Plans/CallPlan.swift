@@ -83,12 +83,12 @@ nonisolated struct CallPlanLine: Equatable, Sendable {
                 title: title, detail: String(localized: .callsPlanTalked(ThreadChatCall.length(seconds: seconds))),
                 partnerTime: nil, occurrence: occurrence)
         }
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        var style = Date.FormatStyle.clock()
         style.timeZone = calendar.timeZone
         let time = occurrence.formatted(style)
         // The partner's clock shows only when it says something else than the person's own.
         let partnerTime = partnerTimeZone.flatMap { zone -> String? in
-            var partnerStyle = Date.FormatStyle(date: .omitted, time: .shortened)
+            var partnerStyle = Date.FormatStyle.clock()
             partnerStyle.timeZone = zone
             let partnerClock = occurrence.formatted(partnerStyle)
             return partnerClock == time ? nil : String(localized: .callsPlanPartnerTime(partnerClock, partnerName))

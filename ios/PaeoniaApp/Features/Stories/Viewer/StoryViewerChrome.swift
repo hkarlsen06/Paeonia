@@ -242,7 +242,7 @@ struct StoryViewerByline: View {
                 .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1))
             return String(localized: .storiesViewerHomeSubtitle(posted, left))
         case .archive:
-            return story.createdAt.formatted(date: .abbreviated, time: .shortened)
+            return story.createdAt.formatted(.clock(date: .abbreviated))
         }
     }
 }

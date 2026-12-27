@@ -131,7 +131,7 @@ struct WidgetDrawingCanvasHeader: View {
     /// the date.
     nonisolated private static func attributionTimestamp(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) {
-            return date.formatted(date: .omitted, time: .shortened)
+            return date.formatted(.clock())
         }
         return date.formatted(date: .abbreviated, time: .omitted)
     }

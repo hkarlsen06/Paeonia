@@ -69,7 +69,7 @@ struct MailLetterPage: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused(isFocused)
                 if let createdAt = letter.createdAt {
-                    Text(.mailReaderWritten(createdAt.formatted(date: .long, time: .shortened)))
+                    Text(.mailReaderWritten(createdAt.formatted(.clock(date: .long))))
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaPaperInkSecondary)
                 }

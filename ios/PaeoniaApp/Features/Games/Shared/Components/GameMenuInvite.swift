@@ -118,6 +118,6 @@ private struct GameMenuInviteModifier: ViewModifier {
     }
 
     private func time(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.formatted(.clock())
     }
 }

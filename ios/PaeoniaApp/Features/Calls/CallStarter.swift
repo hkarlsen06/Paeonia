@@ -226,7 +226,7 @@ final class CallStarter {
         if start.asksIfBusy, let status = partnerTalkStatus(), status.isBusy(at: .now) {
             asked = start
             busyPrompt = BusyPrompt(
-                partnerName: partnerName, until: status.busyUntil?.formatted(date: .omitted, time: .shortened))
+                partnerName: partnerName, until: status.busyUntil?.formatted(.clock()))
             closeQuestionAtDeadline(of: start.request)
             return
         }

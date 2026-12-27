@@ -208,7 +208,7 @@ struct QuestionTimeStep: View {
     private static func timeText(_ minutes: Int) -> String {
         QuestionTimeReminder(minutes: minutes)
             .time(on: Date())
-            .formatted(date: .omitted, time: .shortened)
+            .formatted(.clock())
     }
 
     private static func symbol(for choice: QuestionTimeChoice) -> String {

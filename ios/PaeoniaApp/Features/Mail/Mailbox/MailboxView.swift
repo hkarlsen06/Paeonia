@@ -275,7 +275,7 @@ private struct MailboxRow: View {
     /// The time for a letter that came today, then "Yesterday", then the day and month.
     private static func arrivalDay(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+        if calendar.isDateInToday(date) { return date.formatted(.clock()) }
         if calendar.isDateInYesterday(date) { return String(localized: .mailMailboxArrivedYesterday) }
         if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
             return date.formatted(.dateTime.day().month(.abbreviated))

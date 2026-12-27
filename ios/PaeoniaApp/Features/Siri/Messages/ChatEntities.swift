@@ -112,7 +112,7 @@ struct ChatMessageEntity: IndexedEntity, OwnershipProvidingEntity {
     var ownership: EntityOwnership { .shared }
     var displayRepresentation: DisplayRepresentation {
         let title = body.map { String($0.characters) }?.trimmedNonEmpty ?? String(localized: .siriMessagesMessage)
-        let sentAt = date.formatted(date: .abbreviated, time: .shortened)
+        let sentAt = date.formatted(.clock(date: .abbreviated))
         return .init(title: "\(title)", subtitle: "\(author.name) · \(sentAt)")
     }
 

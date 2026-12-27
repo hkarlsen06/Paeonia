@@ -16,7 +16,7 @@ struct ThreadChatTalkTests {
     }
 
     private func time(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.formatted(.clock())
     }
 
     @Test func aTonightAnswerForTheNextMorningSaysTomorrow() {

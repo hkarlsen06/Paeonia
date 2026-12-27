@@ -322,7 +322,7 @@ struct HomeWidgetCard: View {
 
     private static func timestampText(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) {
-            return date.formatted(date: .omitted, time: .shortened)
+            return date.formatted(.clock())
         }
         if Calendar.current.isDateInYesterday(date) {
             return String(localized: .homeWidgetYesterday)

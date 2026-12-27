@@ -168,7 +168,7 @@ struct WelcomeWidgetDoodle: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
 
-            Text(Date.now.formatted(date: .omitted, time: .shortened))
+            Text(Date.now.formatted(.clock()))
                 .font(.caption2.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)

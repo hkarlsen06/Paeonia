@@ -62,7 +62,7 @@ extension PrivacyReportTarget {
         }
         let name = String(localized: title)
         guard let sentAt else { return name }
-        return "\(name) · \(sentAt.formatted(date: .abbreviated, time: .shortened))"
+        return "\(name) · \(sentAt.formatted(.clock(date: .abbreviated)))"
     }
 
     /// Content the reporter can choose to share. A conduct report holds only what they write.

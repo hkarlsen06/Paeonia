@@ -327,7 +327,7 @@ struct MailDeliveryPicker: View {
 
     private func birthdayNote(_ arrival: Date) -> some View {
         let zone = options?.partnerTimeZoneID.flatMap(TimeZone.init(identifier:)) ?? .current
-        var style = Date.FormatStyle(date: .complete, time: .shortened)
+        var style = Date.FormatStyle.clock(date: .complete)
         style.timeZone = zone
         var line = String(localized: .mailDeliveryBirthday(partnerName, arrival.formatted(style)))
         if zone.secondsFromGMT(for: arrival) != TimeZone.current.secondsFromGMT(for: arrival) {
