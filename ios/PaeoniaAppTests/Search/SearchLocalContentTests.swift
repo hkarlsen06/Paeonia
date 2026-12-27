@@ -65,6 +65,17 @@ struct SearchLocalContentTests {
         #expect(search("zephyrmark", in: await load()).count == 3)
     }
 
+    @Test func aReplyBetweenTheTwoHistoryReadsWaitsForItsReveal() {
+        // An earlier round already made the question searchable.
+        let shared = round(own: UUID(), partner: UUID())
+        let waiting = round(own: UUID(), partner: nil)
+        let rounds = [shared.row, waiting.row]
+        let reply = answer(waiting, isOwn: false, body: "Zephyrmark reply")
+        #expect([reply].opened(in: rounds, seen: []).isEmpty)
+        let question = SearchQuestion(questionID: questionID, rounds: rounds, answers: [reply])
+        #expect(search("zephyrmark", in: SearchLocalContent(questions: [question])).isEmpty)
+    }
+
     @Test func aTakenBackMessageAndAChatOfADeletedStoryNoLongerMatch() async {
         let shared = round(own: UUID(), partner: UUID())
         await saveRounds([shared.row], answers: [])

@@ -36,7 +36,9 @@ nonisolated extension DailyQuestionRow {
     /// This person's own answer, or the partner's once this person has opened it.
     func hasOpened(_ answer: DailyAnswerDetailRow, seen: Set<UUID>) -> Bool {
         guard answer.instanceID == instanceID, answer.canViewAnswer else { return false }
-        return answer.isOwnAnswer || (ownAnswerID != nil && !hasNewPartnerAnswer(seen: seen))
+        if answer.isOwnAnswer { return true }
+        // The details can include a reply that arrived after the question list was read.
+        return ownAnswerID != nil && partnerAnswerID == answer.answerID && !hasNewPartnerAnswer(seen: seen)
     }
 }
 
