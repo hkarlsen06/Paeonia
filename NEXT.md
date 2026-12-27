@@ -23,7 +23,7 @@ It is easy to give up on a picture. You have to work out where to send it, and y
 - **Saving to memories is a small icon beside "Send til"**, on the screen right after the picture.
 - **A camera opened from a chat or from Story keeps working as it does now** and sends straight there. Only the central camera shows the list.
 
-The sketch is on the developer's Mac: `~/agent-shots/paeonia/2026-12-27-send-to/agreed.png`.
+The sketch is on the developer's Mac: `~/repo/paeonia-sprint/design/central-camera/agreed.png`.
 
 ### Open
 
