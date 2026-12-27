@@ -129,8 +129,10 @@ final class ThreadChatTableView: UITableView {
                 leavingRows = (visibleCells + footers).filter { $0.frame.minY >= top }.compactMap(leavePicture(of:))
             }
             let pictures = leavingRows
-            DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
                 pictures.forEach { $0.removeFromSuperview() }
+                // A newer movement has pictures of its own by now.
+                if self?.leavingRows == pictures { self?.leavingRows = [] }
             }
         }
         contentOffset.y = offset
