@@ -40648,13 +40648,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back to Mail"
+            "value" : "Back to Mailbox"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tilbake til Post"
+            "value" : "Tilbake til postkassen"
           }
         }
       }
