@@ -282,6 +282,19 @@ struct TopicsViewModelTests {
         #expect(await gateway.skipCalls.first?.0 == TopicIDs.freshQuestion)
     }
 
+    @Test func aPreviousCouplesAnswersStayOutWhenOnlyTheCoupleChanges() async throws {
+        let (viewModel, _) = try await makeViewModel()
+        let key = "travel_and_places"
+        await viewModel.follow(key)
+        #expect(viewModel.items[key]?.count == 2)
+        await viewModel.configure(currentUserID: TopicIDs.me, coupleID: UUID())
+        #expect(viewModel.items[key] == nil)
+        await viewModel.refreshTopic(key)
+        #expect(viewModel.items[key] == nil)
+        await viewModel.configure(currentUserID: TopicIDs.me, coupleID: TopicIDs.couple)
+        #expect(viewModel.items[key]?.count == 2)
+    }
+
     @Test func aTopicThatLeavesTheShelfLeavesThePhone() async throws {
         let (viewModel, gateway) = try await makeViewModel()
         await viewModel.follow("travel_and_places")

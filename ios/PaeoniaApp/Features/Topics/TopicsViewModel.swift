@@ -516,8 +516,15 @@ extension TopicsViewModel {
     }
 
     private func buildItems(for detail: RemoteTopicDetail) {
-        guard currentUserID != nil, let coupleID else { return }
+        guard currentUserID != nil else { return }
         let key = detail.topic.topicKey
+        // Older phones kept one copy per account. Wait for this couple's copy if an
+        // earlier relationship started any of these questions.
+        guard let coupleID, detail.questions.compactMap(\.row).allSatisfy({ $0.coupleID == coupleID }) else {
+            items[key] = nil
+            dailyChallenge?.setTopicQuestions([], topicKey: key)
+            return
+        }
         let built = TopicQuestionItem.items(
             from: detail,
             coupleID: coupleID,
