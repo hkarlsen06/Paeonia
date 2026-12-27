@@ -11,6 +11,9 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
     var fillsHeight = false
     var contentWidth = PaeoniaSpacing.focusedContentWidth
     var barRidesKeyboard = false
+    /// The ID of the field being written in. iOS only keeps the text above the bar that rides the
+    /// keyboard, which leaves half the field behind it when the page is short of room.
+    var writingIn: AnyHashable?
     var barBackground = Color.paeoniaBackgroundSecondary
     @ViewBuilder var content: Content
     @ViewBuilder var bottom: Bottom
@@ -24,13 +27,19 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
             let scrollsBottom = !barRidesKeyboard && (
                 dynamicTypeSize.isAccessibilitySize || GameMetrics.scrollsActions(barHeight, in: proxy.size.height)
             )
-            ScrollView {
-                VStack(spacing: 0) {
-                    content
-                        .padding(.vertical, PaeoniaSpacing.space16)
-                        .frame(minHeight: fillsHeight ? max(0, proxy.size.height - barHeight) : 0, alignment: .top)
-                        .paeoniaReadableWidth(in: proxy, maxWidth: contentWidth)
-                    if scrollsBottom, Bottom.self != EmptyView.self { bar(in: proxy) }
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        content
+                            .padding(.vertical, PaeoniaSpacing.space16)
+                            .frame(minHeight: fillsHeight ? max(0, proxy.size.height - barHeight) : 0, alignment: .top)
+                            .paeoniaReadableWidth(in: proxy, maxWidth: contentWidth)
+                        if scrollsBottom, Bottom.self != EmptyView.self { bar(in: proxy) }
+                    }
+                }
+                .onChange(of: writingIn) { showField(with: reader) }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, _ in
+                    showField(with: reader)
                 }
             }
             .scrollIndicators(.hidden)
@@ -45,6 +54,12 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
                 }
             })
         }
+    }
+
+    /// Scrolls no further than it takes to show the whole field.
+    private func showField(with reader: ScrollViewProxy) {
+        guard let writingIn else { return }
+        reader.scrollTo(writingIn)
     }
 
     private func bar(in proxy: GeometryProxy) -> some View {

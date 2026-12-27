@@ -13,7 +13,7 @@ struct ConsensioChooseView: View {
     }
 
     var body: some View {
-        GameFocusedLayout(barRidesKeyboard: viewModel.isWritingOwn) {
+        GameFocusedLayout(barRidesKeyboard: viewModel.isWritingOwn, writingIn: focusedField) {
             VStack(spacing: PaeoniaSpacing.space20) {
                 heading
                 if !viewModel.isWritingOwn {
@@ -206,6 +206,7 @@ struct ConsensioChooseView: View {
             .paeoniaSurfaceSecondary,
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
         )
+        .id(field)
     }
 }
 

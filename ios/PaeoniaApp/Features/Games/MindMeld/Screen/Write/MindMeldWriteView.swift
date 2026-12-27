@@ -23,9 +23,10 @@ struct MindMeldWriteView: View {
 
     /// Earlier rounds shown above the pair to connect.
     private static let earlierRoundsShown = 2
+    private static let fieldID = "field"
 
     var body: some View {
-        GameFocusedLayout(barRidesKeyboard: true) {
+        GameFocusedLayout(barRidesKeyboard: true, writingIn: isFieldFocused ? Self.fieldID : nil) {
             VStack(spacing: PaeoniaSpacing.space20) {
                 VStack(spacing: PaeoniaSpacing.space8) {
                     topLine
@@ -34,6 +35,7 @@ struct MindMeldWriteView: View {
                 earlierWords
                 fieldBlock
                     .partnerOverlayRegion(.avoid)
+                    .id(Self.fieldID)
             }
             .frame(maxWidth: .infinity)
         } bottom: {
