@@ -4,7 +4,8 @@ import SwiftUI
 /// the screen with the bubble above it, and closing flies it back.
 ///
 /// Editing your own note, the bubble is the text field and the row on the keyboard says
-/// who sees it and shares it. A tap on empty space closes it, keyboard up or not. A
+/// who sees it and shares it. The keyboard stays up until the note closes, which a tap on
+/// empty space does too. A
 /// failed save keeps the text here, and the error shows in the banner. Reading your
 /// partner's note, the bubble shows all of it and the row says when it was shared.
 ///
@@ -36,11 +37,14 @@ struct StoryNoteScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.avatarStyling) private var avatarStyling
 
     private static let avatarSize: CGFloat = 112
     /// The widest the text in the bubble gets before it wraps.
     private static let bubbleTextWidth: CGFloat = 200
     private static let bubbleDotSize: CGFloat = 14
+    /// A bubble as wide as this has the dots under it with the shortest note.
+    private static let bubbleMinWidth: CGFloat = 96
     private static let maxLines = 3
 
     init(
@@ -91,7 +95,6 @@ struct StoryNoteScreen: View {
         .onTapGesture { if !viewModel.isSavingNote { close() } }
         .accessibilityAction(.escape) { if !viewModel.isSavingNote { close() } }
         .allowsHitTesting(!isClosing)
-        .keyboardDoneBar(isFocused: isFocused)
         .paeoniaBanner(bannerCenter)
         .preferredColorScheme(.dark)
     }
@@ -137,25 +140,39 @@ struct StoryNoteScreen: View {
         CGPoint(x: point.x - origin.x, y: point.y - origin.y)
     }
 
+    /// The frame flies with the photo.
     private var avatar: some View {
-        PaeoniaProfilePhotoAvatar(
+        PaeoniaDecoratedAvatar(
             mediaAssetID: isEditing ? people.currentPhotoAssetID : people.partnerPhotoAssetID,
             name: isEditing ? people.currentName : people.partnerName,
             tint: isEditing ? .paeoniaMe : .paeoniaPartner,
-            size: Self.avatarSize
+            size: Self.avatarSize,
+            decoration: decoration
         )
         .accessibilityHidden(true)
     }
 
+    private var decoration: AvatarDecoration {
+        (isEditing ? avatarStyling?.decorations.own : avatarStyling?.decorations.partner) ?? .none
+    }
+
+    /// The bigger dot sits over the side of the head, and the smaller one leads down to it. A frame's
+    /// horns or flowers stand there, so with a frame the dots lead down between them.
+    private var dotsFromMiddle: CGFloat { decoration == .none ? 30 : 18 }
+
+    /// The room a frame takes above and below the photo.
+    private var frameOutset: CGFloat { decoration.noteClearance(photoSize: Self.avatarSize) }
+
     private var avatarAndBubble: some View {
         avatar
-            .storyNoteBubble {
-                ThoughtBubble(dotSize: Self.bubbleDotSize) {
+            .storyNoteBubble(clearance: frameOutset + PaeoniaSpacing.space12) {
+                ThoughtBubble(dotSize: Self.bubbleDotSize, dotsFromMiddle: dotsFromMiddle) {
                     if isEditing {
                         bubbleField
                     } else {
                         WrappedWidth(maxWidth: Self.bubbleTextWidth) { noteText }
                             .modifier(BubbleTextStyle())
+                            .frame(minWidth: Self.bubbleMinWidth)
                     }
                 }
             }
@@ -163,7 +180,7 @@ struct StoryNoteScreen: View {
                 // Under the avatar: the button's top sits a little below the avatar's bottom.
                 // The guide wraps the condition, because a guide inside an if is lost.
                 removeButtonIfNeeded
-                    .alignmentGuide(.bottom) { $0[.top] - PaeoniaSpacing.space8 }
+                    .alignmentGuide(.bottom) { [frameOutset] in $0[.top] - frameOutset - PaeoniaSpacing.space8 }
             }
     }
 
@@ -292,14 +309,15 @@ private extension StoryNoteScreen {
         }
     }
 
-    /// An empty copy of the open layout: room for the tallest note, then the avatar. It
-    /// centers the two between the close button and the bottom row, and the flying
-    /// avatar rests where its avatar is.
+    /// An empty copy of the open layout: a note of two lines, the avatar, and the button under it.
+    /// It centers them between the close button and the bottom row, and the flying avatar rests
+    /// where its avatar is. A shorter or taller note is a line off the middle, so the avatar
+    /// stays still while the person writes.
     var restingPlace: some View {
         VStack(spacing: 0) {
             // An empty string reserves only one line, so this holds a space.
             Text(verbatim: " ")
-                .lineLimit(Self.maxLines, reservesSpace: true)
+                .lineLimit(2, reservesSpace: true)
                 .modifier(BubbleTextStyle())
             Color.clear
                 .frame(width: Self.avatarSize, height: Self.avatarSize)
@@ -316,6 +334,10 @@ private extension StoryNoteScreen {
                         withAnimation(reduceMotion ? nil : motion) { restingCenter = center }
                     }
                 }
+                .padding(.top, PaeoniaSpacing.space12)
+                .padding(.vertical, frameOutset)
+            removeButtonIfNeeded
+                .padding(.top, PaeoniaSpacing.space8)
         }
         .hidden()
         .accessibilityHidden(true)
@@ -338,7 +360,7 @@ private extension StoryNoteScreen {
             ScrollView {
                 VStack(spacing: isEditing ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
                     scrollingBubble
-                    avatar
+                    avatar.padding(.vertical, frameOutset)
                     removeButtonIfNeeded
                     caption
                 }
@@ -350,7 +372,7 @@ private extension StoryNoteScreen {
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
             .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.never)
             // Keep the field at the top as the keyboard appears and leaves.
             // A note being read can use the center of the available space.
             .defaultScrollAnchor(isEditing ? .top : .center, for: .alignment)
@@ -363,11 +385,11 @@ private extension StoryNoteScreen {
     }
 
     var scrollingBubble: some View {
-        ThoughtBubble(dotSize: Self.bubbleDotSize) {
+        ThoughtBubble(dotSize: Self.bubbleDotSize, dotsFromMiddle: dotsFromMiddle) {
             if isEditing {
                 bubbleField
             } else {
-                noteText.modifier(BubbleTextStyle())
+                noteText.modifier(BubbleTextStyle()).frame(minWidth: Self.bubbleMinWidth)
             }
         }
     }

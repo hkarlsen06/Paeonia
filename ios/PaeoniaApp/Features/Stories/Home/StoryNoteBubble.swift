@@ -76,6 +76,9 @@ struct StoryNoteBubble: View {
 struct ThoughtBubble<Content: View>: View {
     /// The bigger dot's diameter. The rest of the bubble scales with it.
     let dotSize: CGFloat
+    /// How far the bigger dot sits to the left of the bubble's middle, for a bubble that is wider than
+    /// the face under it. Nil keeps the dots by the left edge.
+    var dotsFromMiddle: CGFloat?
     @ViewBuilder let content: Content
 
     /// How much bigger than the Home bubble this one is. Corners scale with it.
@@ -83,7 +86,7 @@ struct ThoughtBubble<Content: View>: View {
     private var smallDotSize: CGFloat { dotSize * ThoughtBubbleMetrics.smallDotRatio }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+        VStack(alignment: dotsFromMiddle == nil ? .leading : .center, spacing: PaeoniaSpacing.space2) {
             content
                 .background(
                     RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
@@ -102,11 +105,13 @@ struct ThoughtBubble<Content: View>: View {
             Circle()
                 .fill(.paeoniaSurfaceHighlight)
                 .frame(width: dotSize, height: dotSize)
-                .padding(.leading, dotSize)
+                .padding(.leading, dotsFromMiddle == nil ? dotSize : 0)
+                .offset(x: -(dotsFromMiddle ?? 0))
             Circle()
                 .fill(.paeoniaSurfaceHighlight)
                 .frame(width: smallDotSize, height: smallDotSize)
-                .padding(.leading, dotSize * 2)
+                .padding(.leading, dotsFromMiddle == nil ? dotSize * 2 : 0)
+                .offset(x: dotsFromMiddle.map { (dotSize + smallDotSize) / 2 - $0 } ?? 0)
         }
         // Lifts the bubble off the avatar and the background behind it.
         .compositingGroup()
