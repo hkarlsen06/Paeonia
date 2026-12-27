@@ -616,8 +616,10 @@ export const get_partner_location_visibility = query({
     const partnerPreference = await locationPreference(ctx, coupleId, partner.user_id);
     const viewerEnabled = viewerPreference?.is_enabled ?? false;
     const partnerEnabled = partnerPreference?.is_enabled ?? false;
-    // Without a location, updated_at is the newest sharing preference change, so the value is stable between writes.
-    const preferencesUpdatedAt = [couple.updated_at, viewerPreference?.updated_at, partnerPreference?.updated_at].reduce<string>(
+    // updated_at is the newest sharing preference change, so the value is stable between writes. For the
+    // partner it only counts turning sharing on or off: a change without one would say that they paused.
+    const partnerChangedAt = partnerEnabled ? partnerPreference?.enabled_at : partnerPreference?.disabled_at;
+    const preferencesUpdatedAt = [couple.updated_at, viewerPreference?.updated_at, partnerChangedAt].reduce<string>(
       (best, value) => (value !== undefined && value > best ? value : best),
       "",
     );

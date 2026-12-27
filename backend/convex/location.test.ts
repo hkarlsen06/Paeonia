@@ -570,6 +570,7 @@ describe("pausing location sharing", () => {
         lockScreen: await partner.as.query(api.widget.get_lock_screen_state, { p_now: "2026-06-28T12:30:00.000Z" }),
       });
       const before = await reads();
+      vi.setSystemTime(new Date("2026-06-28T12:31:00.000Z"));
       if (pauses) {
         await choose(p, away, { pause: "2026-06-28T18:30:00.000Z" });
         await addDevice(t, away.userId, { timeZone: "Asia/Tokyo", lastSeenAt: "2026-06-28T12:31:00.000Z" });
@@ -595,6 +596,18 @@ describe("pausing location sharing", () => {
       status: { partner: { time_zone_id: "Europe/Oslo" } }, letter: { partner_time_zone_id: "Europe/Oslo" },
     });
     expect(comparable(await partnerReads(true))).toEqual(noSignal);
+  });
+
+  test("a pause changes nothing on the screen of a partner who doesn't share", async () => {
+    const { p, couple } = await setup();
+    await choose(p, couple.first);
+    await choose(p, couple.second, { enabled: false });
+    const before = await readVisibility(couple.second, couple.coupleId);
+    vi.setSystemTime(new Date("2026-06-28T12:40:00.000Z"));
+    await choose(p, couple.first, { pause: PAUSE_END });
+    expect(await readVisibility(couple.second, couple.coupleId)).toEqual(before);
+    await choose(p, couple.first, { enabled: false });
+    expect(await readVisibility(couple.second, couple.coupleId)).not.toEqual(before);
   });
 
   test("a longer pause keeps the first time zone, and the end of a pause lets it go", async () => {
