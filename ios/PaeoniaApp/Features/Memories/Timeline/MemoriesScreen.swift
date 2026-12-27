@@ -20,6 +20,10 @@ struct MemoriesScreen: View {
     @State private var isKeepingPhoto = false
     @State private var isShowingStories = false
     @State private var isShowingMap = false
+    /// Hides the tabs before the map is pushed, where they share its bar. Hidden from the map
+    /// instead, they leave once it is open, its title jumps up into their place, and they come
+    /// back only after it has closed. Chats does the same.
+    @State private var isOpeningMap = false
     @State private var barRoom = PaeoniaBarRoom.allButtons
     /// How many memories the timeline builds. More come in near the end.
     @State private var memoryLimit = PaeoniaPageLimit()
@@ -51,6 +55,10 @@ struct MemoriesScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .paeoniaTabBackdrop()
             .navigationTitle(Text(.mainTabMemories))
+            .toolbar(removing: sharesBarWithTabs ? .title : nil)
+            .toolbarVisibility(
+                sharesBarWithTabs && (isOpeningMap || isShowingMap) ? .hidden : .automatic, for: .tabBar
+            )
             .navigationBarTitleDisplayMode(.inline)
             .onBarRoomChange { barRoom = $0 }
             .toolbar {
@@ -60,7 +68,7 @@ struct MemoriesScreen: View {
                     // Group the map with Search when Add and the avatar share the other end.
                     ToolbarItem(placement: overlay?.toolbarAvatarEdge == .trailing ? .topBarLeading : .topBarTrailing) {
                         Button {
-                            isShowingMap = true
+                            openMap()
                         } label: {
                             Image(systemName: "map")
                         }
@@ -84,6 +92,8 @@ struct MemoriesScreen: View {
             }
             .navigationDestination(isPresented: $isShowingMap) {
                 MemoriesMapScreen(viewModel: viewModel, currentUserID: currentUserID, gameRounds: gameRounds)
+                    // Full screen: the carousel owns the bottom edge. The tabs come back on the way out.
+                    .toolbarVisibility(sharesBarWithTabs ? .automatic : .hidden, for: .tabBar)
                     .analyticsScreen("memories_map")
             }
             .navigationDestination(for: MemoriesDestination.self) { destination in
@@ -179,6 +189,16 @@ struct MemoriesScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.timeline.isEmpty)
     }
 
+    private func openMap() {
+        guard sharesBarWithTabs else { return isShowingMap = true }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isOpeningMap = true }
+        Task {
+            await Task.yield()
+            isShowingMap = true
+            isOpeningMap = false
+        }
+    }
+
     /// The Stories row, once the couple has shared a story.
     @ViewBuilder
     private var storiesRow: some View {
@@ -192,7 +212,7 @@ struct MemoriesScreen: View {
     @ViewBuilder
     private func mapCard(_ content: MemoriesMapContent) -> some View {
         if !content.placed.isEmpty {
-            MemoriesMapCard(content: content) { isShowingMap = true }
+            MemoriesMapCard(content: content, action: openMap)
         }
     }
 

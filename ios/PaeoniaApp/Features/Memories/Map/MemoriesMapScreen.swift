@@ -81,8 +81,6 @@ struct MemoriesMapScreen: View {
         .navigationTitle(Text(.memoriesMapTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        // Full screen: the carousel owns the bottom edge. The tabs come back on the way out.
-        .toolbarVisibility(.hidden, for: .tabBar)
         .background(Color.paeoniaBackgroundSecondary.ignoresSafeArea())
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: selectedID == nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.placed.isEmpty)
