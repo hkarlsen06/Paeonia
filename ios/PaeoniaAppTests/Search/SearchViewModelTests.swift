@@ -32,6 +32,25 @@ struct SearchViewModelTests {
         #expect(!model.historyIsPartial)
     }
 
+    @Test(arguments: [LocalStoreDomain.mail, .coupleDates, .dailyChallenge])
+    func aChangeOnThePhoneRefreshesAnOpenSearch(_ domain: LocalStoreDomain) async {
+        let owner = UUID()
+        let model = SearchViewModel()
+        var reads = 0
+        let watching = Task { await model.observeContentChanges(ownerUserID: owner) }
+        defer { watching.cancel() }
+        await model.begin(source: .init(load: { _ in
+            reads += 1
+            return SearchLocalContent()
+        }))
+
+        #expect(await waitUntil {
+            if reads > 1 { return true }
+            LocalStoreChanges.post(domain, ownerUserID: owner)
+            return false
+        })
+    }
+
     @Test func contentThatLoadsAfterSearchClosedIsDropped() async {
         let model = SearchViewModel()
         let gate = ContentGate()

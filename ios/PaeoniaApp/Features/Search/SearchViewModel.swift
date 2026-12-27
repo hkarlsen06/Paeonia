@@ -143,10 +143,12 @@ final class SearchViewModel {
     /// Discard chat matches before reloading. An old search or an overlapping
     /// content read cannot put an unavailable message back on screen.
     func observeContentChanges(ownerUserID: UUID?) async {
-        for await change in LocalStoreChanges.changes(in: .memories, .threadChat, .topics) {
+        for await change in LocalStoreChanges.changes(
+            in: .memories, .threadChat, .topics, .mail, .coupleDates, .dailyChallenge
+        ) {
             guard !Task.isCancelled else { return }
+            if let owner = change.ownerUserID, owner != ownerUserID { continue }
             if change.domain == .threadChat {
-                if let owner = change.ownerUserID, owner != ownerUserID { continue }
                 searchTask?.cancel()
                 library = .empty
                 hasContent = false
