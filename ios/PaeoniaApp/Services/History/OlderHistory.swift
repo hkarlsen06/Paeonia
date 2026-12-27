@@ -6,6 +6,7 @@ nonisolated struct OlderHistory: Sendable {
     let coupleID: UUID?
     /// By the chat's subject, in no particular order.
     fileprivate(set) var messages: [UUID: [ThreadChatMessage]] = [:]
+    fileprivate(set) var takenBackIDs: Set<UUID> = []
     fileprivate(set) var rest = HistoryArchive.Rest()
     /// Everything there is was read, or is known to be as it was.
     fileprivate(set) var isComplete = false
@@ -310,7 +311,11 @@ private actor Progress {
 
     var history: OlderHistory {
         var history = OlderHistory(coupleID: start.owner.coupleID)
-        for chat in start.chats { history.messages[chat.subject.id] = chats[chat.threadID]?.messages }
+        for chat in start.chats {
+            guard let saved = chats[chat.threadID] else { continue }
+            history.messages[chat.subject.id] = saved.messages
+            history.takenBackIDs.formUnion(saved.takenBackIDs)
+        }
         history.rest = rest
         return history
     }

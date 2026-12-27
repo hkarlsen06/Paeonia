@@ -21,6 +21,8 @@ nonisolated struct ThreadChatNamedMessage: Codable, Equatable, Sendable {
     let createdAt: Date
     /// Nil for a message no chat shows.
     let message: ThreadChatMessage?
+    /// Only an explicit deletion is final. A missing key or a view-once photo can change later.
+    var wasTakenBack: Bool?
 
     var cursor: ThreadChatMessageCursor {
         ThreadChatMessageCursor(createdAt: createdAt, messageID: name.id)

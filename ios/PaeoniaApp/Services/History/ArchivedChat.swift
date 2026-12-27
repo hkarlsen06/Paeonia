@@ -21,6 +21,10 @@ nonisolated struct ArchivedChat: Codable, Equatable, Sendable {
         rows.values.compactMap(\.message)
     }
 
+    var takenBackIDs: [UUID] {
+        rows.values.compactMap { $0.wasTakenBack == true ? $0.name.id : nil }
+    }
+
     /// Some messages came without the key that opens them. They are asked for again each time.
     var hasUnreadable: Bool {
         rows.values.contains(where: \.isUnreadable)
@@ -82,7 +86,8 @@ private nonisolated extension ThreadChatNamedMessage {
         if message.unreadable == true {
             return Self(name: .init(id: name.id, digest: Self.unreadable), createdAt: createdAt, message: nil)
         }
-        let isKept = !message.isDeleted && !message.isServerRow && message.viewOnce == nil
+        if message.isDeleted { return Self(name: name, createdAt: createdAt, message: nil, wasTakenBack: true) }
+        let isKept = !message.isServerRow && message.viewOnce == nil
         return isKept ? self : Self(name: name, createdAt: createdAt, message: nil)
     }
 }

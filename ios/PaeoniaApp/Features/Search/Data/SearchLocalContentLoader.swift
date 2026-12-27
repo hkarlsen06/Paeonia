@@ -152,6 +152,8 @@ nonisolated struct SearchLocalContentLoader: Sendable {
                 $0.matchesThread(summary.threadID) && known.insert($0.id).inserted
             }
             if let latest = summary.latestMessage, !known.contains(latest.id) { messages.append(latest) }
+            // The history read can learn of a deletion before the chat or its preview refreshes.
+            if !older.takenBackIDs.isEmpty { messages.removeAll { older.takenBackIDs.contains($0.id) } }
             messages.sort { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
             chats.append(SearchChat(
                 summary: summary,

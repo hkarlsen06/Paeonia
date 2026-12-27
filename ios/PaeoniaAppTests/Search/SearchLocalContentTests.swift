@@ -98,6 +98,26 @@ struct SearchLocalContentTests {
         #expect(found.map(\.destination) == [.message(.story(storyID), reply.id)])
     }
 
+    @Test func aDeletionReadBySearchWinsOverTheLastChatPageAndItsPreview() async {
+        defer { try? FileManager.default.removeItem(at: topicsDirectory) }
+        await saveRounds([round(own: UUID(), partner: UUID()).row], answers: [])
+        let message = await saveChat(body: "Zephyrmark taken back")
+        let gone = ThreadChatNamedMessage(
+            name: .init(id: message.id, digest: "deleted"), createdAt: message.createdAt, message: message.takenBack
+        )
+        var chat = ArchivedChat(threadID: threadID)
+        _ = chat.replace(before: nil, with: .init(names: [gone.name], messages: [gone], hasMore: false), missing: [])
+        let archive = HistoryArchive(directoryURL: topicsDirectory.appending(path: "archive"))
+        let person = HistoryArchive.Owner(userID: owner, coupleID: couple)
+        await archive.save(chat, of: person, unlessPurgedSince: 0)
+        var start = OlderHistoryStart(owner: person)
+        start.knowsChats = true
+        start.otherChats = [.init(threadID: threadID, subject: .question(questionID), updatedAt: .now)]
+        let older = await OlderHistoryReader.archived(from: start, in: archive)
+        #expect(search("zephyrmark", in: await load()).count == 1)
+        #expect(search("zephyrmark", in: await load(older: older)).isEmpty)
+    }
+
     @Test func anotherCouplesCopiesAreNotSearched() async {
         let shared = round(own: UUID(), partner: UUID(), couple: UUID())
         await saveRounds([shared.row], answers: [answer(shared, isOwn: true, body: "Zephyrmark")])
