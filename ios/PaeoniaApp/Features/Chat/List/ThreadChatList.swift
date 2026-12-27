@@ -56,8 +56,18 @@ final class ThreadChatTableView: UITableView {
     private var resizeInteraction: Int?
     private var heldOffset: CGFloat?
     /// The table is inverted. Its lower edge, next to the oldest visible row, is
-    /// the one that meets the navigation bar. This layer never takes touches.
-    private let historyEdge: CAGradientLayer = {
+    /// the one that meets the navigation bar. These layers never take touches.
+    private let historyEdge = edgeFade()
+    /// The table's upper edge is above the home indicator, where rows that scroll away under the
+    /// composer would end in a straight cut below it.
+    private let newestEdge: CAGradientLayer = {
+        let fade = edgeFade()
+        fade.startPoint = CGPoint(x: 0.5, y: 1)
+        fade.endPoint = CGPoint(x: 0.5, y: 0)
+        return fade
+    }()
+
+    private static func edgeFade() -> CAGradientLayer {
         let fade = CAGradientLayer()
         let background = UIColor(Color.paeoniaBackgroundPrimary)
         fade.colors = [
@@ -68,7 +78,7 @@ final class ThreadChatTableView: UITableView {
         fade.locations = [0, 0.46, 1]
         fade.zPosition = 1
         return fade
-    }()
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -87,7 +97,7 @@ final class ThreadChatTableView: UITableView {
         lastBottomEdge = bottomEdge
         super.layoutSubviews()
         keepReadingPosition()
-        updateHistoryEdge()
+        updateEdges()
         // Folding a group of games can shorten the list and bring its newest
         // message into view without a scroll callback. Check after UIKit has
         // finished laying out, before leaving the down arrow over the last row.
@@ -117,19 +127,24 @@ final class ThreadChatTableView: UITableView {
         onOffsetChange(offset)
     }
 
-    /// Fade only content that continues beyond the screen. The first date and
+    /// Fade only content that continues beyond the list. The first date and
     /// short conversations stay fully visible at rest, including during bounce.
-    private func updateHistoryEdge() {
-        let remaining = contentSize.height + adjustedContentInset.bottom - bounds.maxY
-        let height = min(PaeoniaSpacing.space24, bounds.height, remaining)
+    private func updateEdges() {
+        let older = min(
+            PaeoniaSpacing.space24, bounds.height, contentSize.height + adjustedContentInset.bottom - bounds.maxY)
+        place(historyEdge, y: bounds.maxY - older, height: older)
+        place(newestEdge, y: bounds.minY, height: min(PaeoniaSpacing.space24, bounds.height, bounds.minY))
+    }
+
+    private func place(_ edge: CAGradientLayer, y: CGFloat, height: CGFloat) {
         guard height > 0 else {
-            if historyEdge.superlayer != nil { historyEdge.removeFromSuperlayer() }
+            if edge.superlayer != nil { edge.removeFromSuperlayer() }
             return
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if historyEdge.superlayer == nil { layer.addSublayer(historyEdge) }
-        historyEdge.frame = CGRect(x: bounds.minX, y: bounds.maxY - height, width: bounds.width, height: height)
+        if edge.superlayer == nil { layer.addSublayer(edge) }
+        edge.frame = CGRect(x: bounds.minX, y: y, width: bounds.width, height: height)
         CATransaction.commit()
     }
 
