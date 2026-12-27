@@ -396,6 +396,22 @@ extension LiveQueryServiceTests {
         #expect(await iterator.next() == nil)
     }
 
+    @Test func aFeedWaitingForApprovalCannotStartAfterALockEvenIfTheSamePhoneReopens() async {
+        let pair = EncryptionFixture.Pair()
+        let session = pair.session(for: pair.alice)
+        let keys = PaeoniaEncryption.inMemory()
+        keys.installOffline(session, confirming: true)
+        let transport = ScriptedTransport([.init(values: ["null"], ending: .stayOpen)])
+        let service = LiveQueryService(transport: transport, encryption: keys, reconnects: nil)
+        let stream = service.subscribe("stories:get_stories", as: Int?.self)
+
+        keys.lock()
+        keys.install(session)
+        var iterator = stream.makeAsyncIterator()
+        #expect(await iterator.next() == nil)
+        #expect(transport.openedPaths.value.isEmpty)
+    }
+
     /// Screens open on saved content while the server still checks the keys. Their feeds must
     /// start once it answers, because a screen subscribes only once.
     @Test(arguments: [true, false])
@@ -415,7 +431,13 @@ extension LiveQueryServiceTests {
         for _ in 0..<20 { await Task.yield() }
         #expect(transport.openedPaths.value.isEmpty)
 
-        if approved { keys.install(session) } else { keys.stopConfirming() }
+        if approved {
+            // History restored by a partner arrives only with the online approval.
+            session.updateHistoryRevision(grants: [UUID()])
+            keys.install(session)
+        } else {
+            keys.stopConfirming()
+        }
         let received = await first.value
         if approved {
             guard case .value? = received else {

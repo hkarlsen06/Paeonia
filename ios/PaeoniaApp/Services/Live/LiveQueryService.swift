@@ -156,16 +156,16 @@ nonisolated final class LiveQueryService: Sendable {
         guard let encoded = try? args.mapValues({ try $0?.convexEncode() ?? "null" }) else {
             return Self.invalidArguments()
         }
-        guard encryption.isConfirming, !ContentWire.availableDuringOfflineRead(path) else {
+        guard let check = encryption.pendingConfirmation, !ContentWire.availableDuringOfflineRead(path) else {
             return open(path, args: encoded, as: type)
         }
         // This device's saved keys are open and the server still checks them. Open after the answer.
         let opened = Mutex<AsyncStream<LiveResult<Value>>?>(nil)
         return AsyncStream(unfolding: { [self] in
             if opened.withLock({ $0 == nil }) {
-                await encryption.waitUntilConfirmed()
-                guard !Task.isCancelled else { return nil }
-                let stream = open(path, args: encoded, as: type)
+                guard let generation = try? await encryption.confirmedGeneration(for: check),
+                      !Task.isCancelled else { return nil }
+                let stream = open(path, args: encoded, as: type, generation: generation)
                 opened.withLock { $0 = stream }
             }
             guard let stream = opened.withLock({ $0 }) else { return nil }
@@ -182,9 +182,9 @@ nonisolated final class LiveQueryService: Sendable {
     }
 
     private func open<Value: Decodable & Sendable>(
-        _ path: String, args: [String: String], as type: Value.Type
+        _ path: String, args: [String: String], as type: Value.Type, generation: UInt64? = nil
     ) -> AsyncStream<LiveResult<Value>> {
-        let isCurrent = accessCheck(for: path)
+        let isCurrent = accessCheck(for: path, generation: generation)
         guard !encryption.isOffline || ContentWire.availableDuringOfflineRead(path) else {
             return AsyncStream { $0.finish() }
         }
@@ -222,8 +222,8 @@ nonisolated final class LiveQueryService: Sendable {
         }, onCancel: { task.cancel() })
     }
 
-    private func accessCheck(for path: String) -> @Sendable () -> Bool {
-        let generation = ContentWire.handles(path) ? encryption.accessGeneration : nil
+    private func accessCheck(for path: String, generation checked: UInt64?) -> @Sendable () -> Bool {
+        let generation = checked ?? (ContentWire.handles(path) ? encryption.accessGeneration : nil)
         return { [encryption] in generation == nil || generation == encryption.accessGeneration }
     }
 

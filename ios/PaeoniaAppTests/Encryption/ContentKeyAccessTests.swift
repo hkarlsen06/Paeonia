@@ -86,6 +86,18 @@ struct ContentKeyAccessTests {
         }
     }
 
+    @Test func aRejectedCheckCannotAuthorizeWorkEvenIfAnotherAccountIsReady() async throws {
+        let pair = EncryptionFixture.Pair()
+        let service = PaeoniaEncryption.inMemory()
+        service.installOffline(pair.session(for: pair.alice), confirming: true)
+        let check = try #require(service.pendingConfirmation)
+        service.lock()
+        service.install(pair.session(for: pair.bob))
+        await #expect(throws: ContentProtectionError.revoked) {
+            try await service.confirmedGeneration(for: check)
+        }
+    }
+
     private let message = ContentBinding("thread_body", object: UUID().encryptionID, revision: UUID().encryptionID)
     private let draft = ContentBinding(
         "draft", object: UUID().encryptionID, revision: UUID().encryptionID, audience: .personal

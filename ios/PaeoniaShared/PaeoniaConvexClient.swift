@@ -121,8 +121,7 @@ package nonisolated final class PaeoniaConvexClient: Sendable {
     }
 
     private func upload(_ source: UploadSource, contentType: String, to uploadURL: URL) async throws -> String {
-        await encryption.waitUntilConfirmed()
-        let generation = encryption.accessGeneration
+        let generation = try await confirmedGeneration()
         try checkPendingIdentity()
         guard !encryption.isOffline else { throw ContentProtectionError.locked }
         let byteCount = switch source {
@@ -156,6 +155,11 @@ package nonisolated final class PaeoniaConvexClient: Sendable {
         try checkPendingIdentity()
     }
 
+    private func confirmedGeneration() async throws -> UInt64 {
+        guard let check = encryption.pendingConfirmation else { return encryption.accessGeneration }
+        return try await encryption.confirmedGeneration(for: check)
+    }
+
     private func checkPendingIdentity() throws {
         try Task.checkCancellation()
         if let expected = PaeoniaEncryption.pendingIdentity, try encryption.requireOnlineIdentity() != expected {
@@ -169,12 +173,10 @@ package nonisolated final class PaeoniaConvexClient: Sendable {
         args: some Encodable
     ) async throws -> Result {
         // The check itself must not wait for its own answer.
-        if !ContentWire.availableDuringOfflineRead(path) { await encryption.waitUntilConfirmed() }
+        let availableOffline = ContentWire.availableDuringOfflineRead(path)
+        let generation = if availableOffline { encryption.accessGeneration } else { try await confirmedGeneration() }
         let start = ContinuousClock.now
-        let generation = encryption.accessGeneration
-        guard !encryption.isOffline || ContentWire.availableDuringOfflineRead(path) else {
-            throw ContentProtectionError.locked
-        }
+        guard !encryption.isOffline || availableOffline else { throw ContentProtectionError.locked }
         try checkPendingIdentity()
         do {
             var request = URLRequest(

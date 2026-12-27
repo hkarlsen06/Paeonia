@@ -27,14 +27,14 @@ package nonisolated final class PaeoniaEncryption: Sendable {
     private struct State {
         var keys: EncryptionSession?
         var offline = false
-        /// The keys are open for reading while the server still checks this device.
-        var confirming = false
+        /// Kept when the same phone is approved, even if it gets more history.
+        var confirmationID: UUID?
+        var confirming: Bool { offline && confirmationID != nil }
         var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
         var generation: UInt64 = 0
         var signingOut = false
 
-        mutating func endConfirming() -> [CheckedContinuation<Void, Never>] {
-            confirming = false
+        mutating func takeWaiters() -> [CheckedContinuation<Void, Never>] {
             defer { waiting = [:] }
             return Array(waiting.values)
         }
@@ -76,16 +76,15 @@ package nonisolated final class PaeoniaEncryption: Sendable {
     private func install(_ keys: EncryptionSession, offline: Bool, confirming: Bool) {
         let waiting = session.withLock {
             // The check approved the keys that are already open, so reads and waiting calls go on.
+            let changed = $0.keys?.identity != keys.identity || $0.keys?.archiveID != keys.archiveID
             let approved = $0.confirming && !offline
-            if $0.keys?.identity != keys.identity || $0.keys?.archiveID != keys.archiveID ||
-                $0.keys?.historyRevision != keys.historyRevision || ($0.offline != offline && !approved) {
+            if offline || changed { $0.confirmationID = confirming ? UUID() : nil }
+            if changed || $0.keys?.historyRevision != keys.historyRevision || ($0.offline != offline && !approved) {
                 $0.generation &+= 1
             }
             $0.offline = offline
             $0.keys = keys
-            let waiting = $0.endConfirming()
-            $0.confirming = confirming
-            return waiting
+            return $0.takeWaiters()
         }
         waiting.forEach { $0.resume() }
     }
@@ -94,17 +93,32 @@ package nonisolated final class PaeoniaEncryption: Sendable {
         let waiting = session.withLock {
             $0.generation &+= 1
             $0.keys = nil
+            $0.confirmationID = nil
             $0.offline = false
-            return $0.endConfirming()
+            return $0.takeWaiters()
         }
         waiting.forEach { $0.resume() }
     }
 
-    package var isConfirming: Bool { session.withLock { $0.confirming } }
+    package var isConfirming: Bool { pendingConfirmation != nil }
+    package var pendingConfirmation: UUID? { session.withLock { $0.confirming ? $0.confirmationID : nil } }
+
+    /// A lock also wakes the callers. They must never start under a different sign-in.
+    package func confirmedGeneration(for check: UUID) async throws -> UInt64 {
+        await waitUntilConfirmed()
+        return try session.withLock {
+            guard !$0.offline else { throw ContentProtectionError.locked }
+            guard $0.confirmationID == check else { throw ContentProtectionError.revoked }
+            return $0.generation
+        }
+    }
 
     /// The check could not reach the server. The keys stay open for reading only.
     package func stopConfirming() {
-        session.withLock { $0.endConfirming() }.forEach { $0.resume() }
+        session.withLock {
+            if $0.confirming { $0.confirmationID = nil }
+            return $0.takeWaiters()
+        }.forEach { $0.resume() }
     }
 
     /// Returns at once unless a check of already open keys is running. The caller still checks its
@@ -130,7 +144,9 @@ package nonisolated final class PaeoniaEncryption: Sendable {
         cancelSignOut()
         try retryLock.withLock { _ in try retries?.removeAll() }
     }
+}
 
+extension PaeoniaEncryption {
     package func forgetLatest(_ kind: String, object: String) throws {
         try retryLock.withLock { _ in
             try withKeys { try retries?.forgetLatest(kind, object: object, author: $0.identity.userID) }
