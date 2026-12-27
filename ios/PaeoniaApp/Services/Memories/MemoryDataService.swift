@@ -24,7 +24,8 @@ nonisolated protocol MemoryDataServicing: Actor {
         place: MemoryPlace?,
         visitID: UUID?,
         callID: UUID?,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token?
     ) async throws -> MemoryRecord
     func updateMemory(
         ownerUserID: UUID,
@@ -60,7 +61,8 @@ nonisolated protocol MemoryDataServicing: Actor {
         optimisticMedia: [MemoryMediaSnapshot],
         uploads: [MemoryQueuedUpload],
         callID: UUID?,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token?
     ) async throws -> MemoryRecord
     func removeMemoryMedia(
         ownerUserID: UUID,
@@ -72,25 +74,6 @@ nonisolated protocol MemoryDataServicing: Actor {
         -> MemoryRecord
 }
 // swiftlint:enable function_parameter_count
-
-extension MemoryDataServicing {
-    func attachMemoryMedia(
-        ownerUserID: UUID,
-        memoryID: UUID,
-        optimisticMedia: [MemoryMediaSnapshot],
-        uploads: [MemoryQueuedUpload] = [],
-        operation: SyncClientOperation
-    ) async throws -> MemoryRecord {
-        try await attachMemoryMedia(
-            ownerUserID: ownerUserID,
-            memoryID: memoryID,
-            optimisticMedia: optimisticMedia,
-            uploads: uploads,
-            callID: nil,
-            operation: operation
-        )
-    }
-}
 
 nonisolated enum MemoryDataServiceError: Error, Equatable, Sendable {
     case missingMemory
@@ -150,9 +133,14 @@ actor MemoryDataService: MemoryDataServicing {
         try await cacheQueuedRecord(record)
     }
 
-    func cacheQueuedRecord(_ record: MemoryRecord) async throws {
+    func cacheQueuedRecord(
+        _ record: MemoryRecord, privacyToken: LocalPrivacyWriteGuard.Token? = nil
+    ) async throws {
         do {
-            try await memoryStore.saveLocal(record)
+            try await memoryStore.saveLocal(record, privacyToken: privacyToken)
+        } catch let ended as LocalPrivacyWriteGuard.WriteError {
+            // The purge took the queued request too, so nothing is left to show or repair.
+            throw ended
         } catch {
             throw QueuedMemoryCacheWriteFailure(record: record)
         }
@@ -180,10 +168,12 @@ actor MemoryDataService: MemoryDataServicing {
         operation: SyncClientOperation,
         kind: SyncPendingOperationKind,
         scope: String,
-        payload: Payload
+        payload: Payload,
+        privacyToken: LocalPrivacyWriteGuard.Token? = nil
     ) async throws {
         try await pendingOperationStore.enqueue(try request(
-            ownerUserID: ownerUserID, operation: operation, kind: kind, scope: scope, payload: payload
+            ownerUserID: ownerUserID, operation: operation, kind: kind, scope: scope, payload: payload,
+            privacyToken: privacyToken
         ))
     }
 
@@ -192,14 +182,16 @@ actor MemoryDataService: MemoryDataServicing {
         operation: SyncClientOperation,
         kind: SyncPendingOperationKind,
         scope: String,
-        payload: Payload
+        payload: Payload,
+        privacyToken: LocalPrivacyWriteGuard.Token? = nil
     ) throws -> PendingSyncOperationRequest {
         PendingSyncOperationRequest(
             ownerUserID: ownerUserID,
             operation: operation,
             operationKind: kind,
             idempotencyScope: scope,
-            requestData: try encoder.encode(payload)
+            requestData: try encoder.encode(payload),
+            privacyToken: privacyToken
         )
     }
 

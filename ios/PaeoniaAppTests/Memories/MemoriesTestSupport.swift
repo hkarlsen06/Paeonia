@@ -132,3 +132,10 @@ func makeIsolatedMemoryDraftStore() -> LocalMemoryDraftStore {
         .appendingPathComponent(name, isDirectory: true)
     return LocalMemoryDraftStore(defaults: defaults, directoryURL: directory)
 }
+
+extension MemoriesViewModel {
+    /// A call photo whose clip is ready the moment the shutter is pressed.
+    func keepCallPhoto(_ photo: Data, motion: PreparedVideo?, callID: UUID) async -> UUID? {
+        await callPhotoKeeper(callID: callID)?(photo, motion)
+    }
+}

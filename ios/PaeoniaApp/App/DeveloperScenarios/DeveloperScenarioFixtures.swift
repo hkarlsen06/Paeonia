@@ -302,14 +302,15 @@
     func createMemory(
       ownerUserID: UUID, coupleID: UUID, memoryID: UUID, title: String, memoryDate: String,
       noteBody: String?, optimisticMedia: [MemoryMediaSnapshot], uploads: [MemoryQueuedUpload],
-      place: MemoryPlace?, visitID: UUID?, callID: UUID?, operation: SyncClientOperation
+      place: MemoryPlace?, visitID: UUID?, callID: UUID?, operation: SyncClientOperation,
+      privacyToken: LocalPrivacyWriteGuard.Token?
     ) async throws -> MemoryRecord {
       // `-paeonia-scenario-save-fails YES` shows what a new memory's form does then.
       if UserDefaults.standard.bool(forKey: "paeonia-scenario-save-fails") { throw CocoaError(.fileWriteOutOfSpace) }
       return try await service.createMemory(
         ownerUserID: ownerUserID, coupleID: coupleID, memoryID: memoryID, title: title,
         memoryDate: memoryDate, noteBody: noteBody, optimisticMedia: optimisticMedia, uploads: uploads,
-        place: place, visitID: visitID, callID: callID, operation: operation)
+        place: place, visitID: visitID, callID: callID, operation: operation, privacyToken: privacyToken)
     }
     // swiftlint:disable:next function_parameter_count
     func updateMemory(
@@ -345,11 +346,12 @@
     // swiftlint:disable:next function_parameter_count
     func attachMemoryMedia(
       ownerUserID: UUID, memoryID: UUID, optimisticMedia: [MemoryMediaSnapshot],
-      uploads: [MemoryQueuedUpload], callID: UUID?, operation: SyncClientOperation
+      uploads: [MemoryQueuedUpload], callID: UUID?, operation: SyncClientOperation,
+      privacyToken: LocalPrivacyWriteGuard.Token?
     ) async throws -> MemoryRecord {
       try await service.attachMemoryMedia(
         ownerUserID: ownerUserID, memoryID: memoryID, optimisticMedia: optimisticMedia,
-        uploads: uploads, callID: callID, operation: operation)
+        uploads: uploads, callID: callID, operation: operation, privacyToken: privacyToken)
     }
     func removeMemoryMedia(
       ownerUserID: UUID, memoryID: UUID, memoryMediaID: UUID, operation: SyncClientOperation

@@ -37,14 +37,15 @@ extension MemoriesViewModel {
 
     /// Typing saves after a short pause, like the new-memory form.
     func updateCameraDraft(_ newDraft: MemoryDraft) {
-        guard newDraft != cameraDraft else { return }
+        // The photo went with a breakup or a sign-out, also while its form is still open.
+        guard newDraft != cameraDraft, !forgetEndedDrafts() else { return }
         cameraDraft = newDraft
         cameraDraftNeedsSaving = true
         scheduleDraftSave()
     }
 
     func saveCameraDraftNow() {
-        guard let currentUserID else { return }
+        guard let currentUserID, !forgetEndedDrafts() else { return }
         // An earlier photo has its only copy there. This one is saved once that one has joined the
         // draft, which `flushDraft` tries first.
         guard isCameraFree else {
@@ -80,6 +81,7 @@ extension MemoriesViewModel {
     /// Moves the photo into the new-memory draft once its own form is closed. What the draft held
     /// stays. The camera's saved copy goes once the draft is saved, so a failure loses nothing.
     func keepCameraDraft() {
+        forgetEndedDrafts()
         guard !cameraDraft.isEmpty, draftFailure != .read else { return }
         let kept = cameraDraft
         cameraDraft = MemoryDraft()

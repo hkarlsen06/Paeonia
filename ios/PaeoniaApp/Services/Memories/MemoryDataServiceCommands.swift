@@ -15,7 +15,8 @@ extension MemoryDataService {
         place: MemoryPlace? = nil,
         visitID: UUID? = nil,
         callID: UUID? = nil,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token? = nil
     ) async throws -> MemoryRecord {
         let normalizedNote = Self.normalizedOptional(noteBody)
         guard normalizedNote != nil || !optimisticMedia.isEmpty else {
@@ -41,12 +42,15 @@ extension MemoryDataService {
             uploads: uploads
         )
 
-        return try await queueCreation(payload, ownerUserID: ownerUserID, operation: operation)
+        return try await queueCreation(
+            payload, ownerUserID: ownerUserID, operation: operation, privacyToken: privacyToken
+        )
     }
 
     @discardableResult
     func queueCreation(
-        _ payload: CreateMemoryOperationPayload, ownerUserID: UUID, operation: SyncClientOperation
+        _ payload: CreateMemoryOperationPayload, ownerUserID: UUID, operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token? = nil
     ) async throws -> MemoryRecord {
         if payload.joinedFrom != nil,
            let prior = try await memoryStore.load(ownerUserID: ownerUserID, memoryID: payload.memoryID) {
@@ -58,7 +62,8 @@ extension MemoryDataService {
             operation: operation,
             kind: .createMemory,
             scope: "memory:\(payload.memoryID.uuidString.lowercased())",
-            payload: payload
+            payload: payload,
+            privacyToken: privacyToken
         )
         let record = Self.createdMemory(payload, ownerUserID: ownerUserID, operation: operation)
         try await memoryStore.saveLocal(record, sending: request, in: pendingOperationStore)
@@ -279,7 +284,8 @@ extension MemoryDataService {
         optimisticMedia: [MemoryMediaSnapshot],
         uploads: [MemoryQueuedUpload] = [],
         callID: UUID? = nil,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token? = nil
     ) async throws -> MemoryRecord {
         guard !optimisticMedia.isEmpty else {
             throw MemoryDataServiceError.emptyMediaAttachment
@@ -312,9 +318,10 @@ extension MemoryDataService {
             operation: operation,
             kind: .attachMemoryMedia,
             scope: "memory-media:\(memoryID.uuidString.lowercased())",
-            payload: payload
+            payload: payload,
+            privacyToken: privacyToken
         )
-        try await cacheQueuedRecord(next)
+        try await cacheQueuedRecord(next, privacyToken: privacyToken)
         return next
     }
 

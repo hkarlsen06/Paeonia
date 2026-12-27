@@ -74,6 +74,8 @@ final class MemoriesViewModel {
     var loadingMedia: [UUID: Int] = [:]
     /// `MemoryDraftStoring.changeCount` when this model last read or changed the saved draft.
     @ObservationIgnored var savedDraftChange = 0
+    /// The right to save the drafts above. A breakup or a sign-out ends it (`forgetEndedDrafts`).
+    @ObservationIgnored var draftToken: LocalPrivacyWriteGuard.Token?
     @ObservationIgnored var pendingImportedPhotos: [UUID: [MemoryDraftMedia]] = [:]
     @ObservationIgnored var pendingDraftSave: Task<Void, Never>?
     /// The last photo from a call that is saving. The next one waits for it.
@@ -125,7 +127,7 @@ final class MemoriesViewModel {
         self.currentUserID = currentUserID
         if currentUserID == nil { pendingImportedPhotos.removeAll() }
         resetTimeline(for: coupleID)
-        if changedUser { restoreDraft() }
+        if changedUser { restoreDraft() } else { forgetEndedDrafts() }
 
         guard currentUserID != nil else { return }
 
@@ -138,6 +140,7 @@ final class MemoriesViewModel {
     func updateContext(coupleID: UUID?) {
         guard self.coupleID != coupleID else { return }
         resetTimeline(for: coupleID)
+        forgetEndedDrafts()
         Task { await load() }
     }
 
@@ -224,7 +227,8 @@ final class MemoriesViewModel {
     /// or one photo or video (the UI enforces both before enabling Save; the guards here are a
     /// backstop). The queued create uploads the photos and videos before the memory, so a save
     /// works without a connection. If a photo cannot be read, nothing is saved and the form
-    /// stays put. Content is never silently dropped. Returns whether the memory was saved.
+    /// stays put. Content is never silently dropped. Returns whether the memory was saved. A breakup,
+    /// a sign-out or another couple meanwhile ends the save without a word, and the form is gone then.
     func createMemory(
         memoryID: UUID = UUID(),
         title: String,
@@ -235,8 +239,9 @@ final class MemoriesViewModel {
         visitID: UUID? = nil,
         from slot: MemoryDraftSlot = .form
     ) async -> Bool {
-        guard !isSaving else { return false }
-        guard let currentUserID, let coupleID else {
+        // A tap on Save just after a breakup or a sign-out, while the form is still up, is too late.
+        guard !isSaving, !forgetEndedDrafts() else { return false }
+        guard let permission = savePermission() else {
             notice = .createFailed
             return false
         }
@@ -249,16 +254,13 @@ final class MemoriesViewModel {
         // An earlier failed save's notice is about that try.
         notice = nil
 
-        guard let prepared = await mediaPreparation.prepare(
-            media, coupleID: coupleID, ownerUserID: currentUserID, startingSortOrder: 0
-        ) else {
-            notice = .photoUploadFailed
-            return false
-        }
+        guard let prepared = await prepare(
+            media, coupleID: permission.coupleID, startingSortOrder: 0, permission: permission
+        ) else { return false }
         let created = await perform("Saving a new memory failed", notice: .createFailed) {
             _ = try await self.memoryService.createMemory(
-                ownerUserID: currentUserID,
-                coupleID: coupleID,
+                ownerUserID: permission.userID,
+                coupleID: permission.coupleID,
                 memoryID: memoryID,
                 title: trimmedTitle,
                 memoryDate: date,
@@ -268,7 +270,8 @@ final class MemoriesViewModel {
                 place: place,
                 visitID: visitID,
                 callID: nil,
-                operation: self.operationProvider.makeOperation()
+                operation: self.operationProvider.makeOperation(),
+                privacyToken: permission.token
             )
         }
         guard created else { return false }
@@ -289,7 +292,7 @@ final class MemoriesViewModel {
     /// so the form can retain only the remaining changes.
     func saveEdits(_ edit: MemoryEdit) async -> MemorySaveResult {
         let title = edit.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isSaving, let currentUserID, !title.isEmpty else { return .failed }
+        guard !isSaving, let permission = savePermission(), !title.isEmpty else { return .failed }
         isSaving = true
         defer { isSaving = false }
         notice = nil
@@ -308,13 +311,15 @@ final class MemoriesViewModel {
                 changed = true
             }
             // A failed read is not evidence that the partner removed the memory.
-            let steps = [saveDetails, savePlace, saveNote, removePhotos, addMedia]
+            let steps = [saveDetails, savePlace, saveNote, removePhotos, { edit, latest, _ in
+                await self.addMedia(edit, latest, permission)
+            }]
             for step in steps {
                 guard let current = try await storedVisibleRecord(edit.base.snapshot.memoryID) else {
                     await noticeRemovalUnlessJoined(edit.base.snapshot.memoryID)
                     return await failedEditResult(edit, changed: changed)
                 }
-                let result = await step(edit, current, currentUserID)
+                let result = await step(edit, current, permission.userID)
                 changed = changed || result.savedChanges
                 if result.hasFailed {
                     return await failedEditResult(edit, changed: changed)
@@ -412,6 +417,8 @@ extension MemoriesViewModel {
 
     /// Shows the right notice for a failed local write and logs it.
     func report(_ context: String, _ error: Error, notice failureNotice: MemoriesNotice) {
+        // The couple ended or the person signed out, so there is nothing to try again.
+        if error is LocalPrivacyWriteGuard.WriteError { return }
         if let queued = error as? QueuedMemoryCacheWriteFailure {
             queuedCacheWrite = queued.record
         }

@@ -15,16 +15,24 @@ nonisolated final class LocalPrivacyWriteGuard: Sendable {
     nonisolated struct Token: Equatable, Sendable {
         fileprivate let ownerUserID: UUID
         fileprivate let generation: Int
+        /// See `ownWorkToken`.
+        fileprivate var isForOwnWork = false
     }
 
     nonisolated enum WriteError: Error { case purged }
 
     private struct Owner {
         var generation = 0
+        /// The generation of the latest purge that also deleted what the person made.
+        var ownWorkGeneration = 0
         /// Bodies that are running, by the generation they were checked against.
         var running: [Int: Int] = [:]
         /// Purges that wait for every body checked against an earlier generation than theirs.
         var purges: [(generation: Int, started: CheckedContinuation<Void, Never>)] = []
+
+        func admits(_ token: Token) -> Bool {
+            token.isForOwnWork ? ownWorkGeneration <= token.generation : generation == token.generation
+        }
     }
 
     /// Held only to read or change these numbers, never while a body runs.
@@ -34,20 +42,30 @@ nonisolated final class LocalPrivacyWriteGuard: Sendable {
         owners.withLock { Token(ownerUserID: ownerUserID, generation: $0[ownerUserID]?.generation ?? 0) }
     }
 
+    /// For something the person makes, from when they begin until it is saved. Only a purge that
+    /// deletes their own work refuses it, as after a breakup or a sign-out. A lapsed subscription
+    /// hides what was downloaded and keeps what they made, so it doesn't.
+    func ownWorkToken(ownerUserID: UUID) -> Token {
+        var token = self.token(ownerUserID: ownerUserID)
+        token.isForOwnWork = true
+        return token
+    }
+
     func isCurrent(_ token: Token) -> Bool {
-        owners.withLock { ($0[token.ownerUserID]?.generation ?? 0) == token.generation }
+        owners.withLock { ($0[token.ownerUserID] ?? Owner()).admits(token) }
     }
 
     /// Refuses every earlier token from now on. Bodies that passed their check may still be
     /// running. A purge calls `startPurge`, which also waits for them.
     func invalidate(ownerUserID: UUID) {
-        _ = advance(ownerUserID)
+        _ = advance(ownerUserID, keepsOwnWork: false)
     }
 
-    /// The start of a purge. Refuses every earlier token, then returns once each body that
-    /// passed its check with one has finished, so none of them lands after the purge begins.
-    func startPurge(ownerUserID: UUID) async {
-        let generation = advance(ownerUserID)
+    /// The start of a purge. Refuses every earlier token, except those for the person's own work
+    /// when the purge keeps that, then returns once each body that passed its check with an
+    /// earlier one has finished, so none of them lands after the purge begins.
+    func startPurge(ownerUserID: UUID, keepsOwnWork: Bool = false) async {
+        let generation = advance(ownerUserID, keepsOwnWork: keepsOwnWork)
         await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
             let waits = owners.withLock { owners in
                 guard owners[ownerUserID]?.running.keys.contains(where: { $0 < generation }) == true else {
@@ -63,26 +81,33 @@ nonisolated final class LocalPrivacyWriteGuard: Sendable {
     func write<Value>(ownerUserID: UUID, token: Token?, _ body: () throws -> Value) throws -> Value {
         // Other outbox operations keep their existing behavior.
         guard let token else { return try body() }
-        try begin(ownerUserID: ownerUserID, token: token)
-        defer { finish(ownerUserID: ownerUserID, generation: token.generation) }
+        let generation = try begin(ownerUserID: ownerUserID, token: token)
+        defer { finish(ownerUserID: ownerUserID, generation: generation) }
         return try body()
     }
 
-    private func advance(_ ownerUserID: UUID) -> Int {
+    private func advance(_ ownerUserID: UUID, keepsOwnWork: Bool) -> Int {
         owners.withLock { owners in
-            owners[ownerUserID, default: Owner()].generation += 1
-            return owners[ownerUserID, default: Owner()].generation
+            var owner = owners[ownerUserID] ?? Owner()
+            owner.generation += 1
+            if !keepsOwnWork { owner.ownWorkGeneration = owner.generation }
+            owners[ownerUserID] = owner
+            return owner.generation
         }
     }
 
-    private func begin(ownerUserID: UUID, token: Token) throws {
-        let admitted = owners.withLock { owners in
-            guard token.ownerUserID == ownerUserID,
-                  (owners[ownerUserID]?.generation ?? 0) == token.generation else { return false }
-            owners[ownerUserID, default: Owner()].running[token.generation, default: 0] += 1
-            return true
+    /// The generation the body runs in. That can be a later one than the token's, for the person's
+    /// own work, and the next purge waits for the body either way.
+    private func begin(ownerUserID: UUID, token: Token) throws -> Int {
+        let generation: Int? = owners.withLock { owners in
+            var owner = owners[ownerUserID] ?? Owner()
+            guard token.ownerUserID == ownerUserID, owner.admits(token) else { return nil }
+            owner.running[owner.generation, default: 0] += 1
+            owners[ownerUserID] = owner
+            return owner.generation
         }
-        guard admitted else { throw WriteError.purged }
+        guard let generation else { throw WriteError.purged }
+        return generation
     }
 
     private func finish(ownerUserID: UUID, generation: Int) {

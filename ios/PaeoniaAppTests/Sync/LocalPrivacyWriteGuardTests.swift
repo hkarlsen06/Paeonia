@@ -119,6 +119,45 @@ struct LocalPrivacyWriteGuardTests {
         #expect(try privacy.write(ownerUserID: owner, token: privacy.token(ownerUserID: owner)) { true })
     }
 
+    /// A lapsed subscription keeps what the person made, so a photo on its way still saves. The end
+    /// of the relationship refuses it, after waiting for the one that is being saved.
+    @Test(.timeLimit(.minutes(1)))
+    func aLapseLetsThePersonsOwnWorkThroughAndAnEndRefusesIt() async throws {
+        let privacy = LocalPrivacyWriteGuard()
+        let owner = UUID()
+        let downloaded = privacy.token(ownerUserID: owner)
+        let made = privacy.ownWorkToken(ownerUserID: owner)
+
+        await privacy.startPurge(ownerUserID: owner, keepsOwnWork: true)
+        #expect(!privacy.isCurrent(downloaded))
+        #expect(privacy.isCurrent(made))
+
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let events = OSAllocatedUnfairLock<[String]>(initialState: [])
+        Self.run {
+            _ = try? privacy.write(ownerUserID: owner, token: made) {
+                entered.signal()
+                _ = release.wait(timeout: .now() + 10)
+                events.withLock { $0.append("photo saved") }
+            }
+        }
+        #expect(Self.wait(for: entered))
+        let end = Task {
+            await privacy.startPurge(ownerUserID: owner)
+            events.withLock { $0.append("purge started") }
+        }
+        while privacy.isCurrent(made) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(events.withLock { $0 }.isEmpty)
+        release.signal()
+        await end.value
+
+        #expect(events.withLock { $0 } == ["photo saved", "purge started"])
+        #expect(throws: LocalPrivacyWriteGuard.WriteError.purged) {
+            try privacy.write(ownerUserID: owner, token: made) {}
+        }
+    }
+
     /// A widget extension that iOS suspends while it holds the file lock keeps it until it runs
     /// again. Writers give up, and removing private files goes ahead anyway.
     @Test func aWidgetFileLockHeldElsewhereEndsTheWaitButNotARemoval() throws {

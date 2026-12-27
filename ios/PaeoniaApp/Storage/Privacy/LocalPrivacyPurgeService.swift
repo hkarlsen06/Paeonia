@@ -103,7 +103,9 @@ actor LocalPrivacyPurgeService: LocalPrivacyPurging {
         ownerUserID: UUID,
         scope: LocalPrivacyPurgeScope
     ) async -> LocalPrivacyPurgeResult {
-        await LocalPrivacyWriteGuard.shared.startPurge(ownerUserID: ownerUserID)
+        await LocalPrivacyWriteGuard.shared.startPurge(
+            ownerUserID: ownerUserID, keepsOwnWork: scope == .relationshipAccessHidden
+        )
         return await LocalPrivacyPurgeQueue.shared.perform {
             await self.startPurge(ownerUserID: ownerUserID, scope: scope)
         }

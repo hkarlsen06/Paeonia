@@ -7,6 +7,10 @@ extension MemoriesViewModel {
     /// Typing saves after a short pause, because each save rewrites the stored draft.
     /// Adding or removing a photo or video, and emptying the draft, save right away.
     func updateDraft(_ newDraft: MemoryDraft) {
+        // Words and photos from before a breakup or a sign-out went with it, also while their form
+        // is still open.
+        let isFromBefore = !draft.isEmpty
+        if forgetEndedDrafts(), isFromBefore { return }
         guard draftFailure != .read, newDraft != draft else { return }
         let changesMediaOrEmpties = newDraft.media != draft.media || newDraft.isEmpty
         draft = newDraft
@@ -24,6 +28,7 @@ extension MemoriesViewModel {
     /// the tab then loads.
     func startNewMemory(adding photos: [Data], for userID: UUID?) {
         guard let userID else { return }
+        forgetEndedDrafts()
         let added = MemoryDraftMedia.photos(photos)
         if currentUserID == userID, draftFailure == .read {
             pendingImportedPhotos[userID, default: []] += added
@@ -56,13 +61,7 @@ extension MemoriesViewModel {
     }
 
     func restoreDraft() {
-        draft = MemoryDraft()
-        recoverableDraft = nil
-        draftNeedsSaving = false
-        draftFailure = nil
-        cameraDraft = MemoryDraft()
-        cameraDraftNeedsSaving = false
-        cameraCopy = .unread
+        resetDrafts()
         guard let currentUserID else { return }
         do {
             draft = try draftStore.draft(for: currentUserID) ?? MemoryDraft()
@@ -119,7 +118,7 @@ extension MemoriesViewModel {
     func saveDraftNow() {
         pendingDraftSave?.cancel()
         pendingDraftSave = nil
-        guard let currentUserID else { return }
+        guard let currentUserID, !forgetEndedDrafts() else { return }
         guard draftFailure != .read else { return }
         do {
             try draftStore.setDraft(draft, for: currentUserID)
@@ -137,17 +136,16 @@ extension MemoriesViewModel {
 }
 
 extension MemoriesViewModel {
-    func addMedia(_ edit: MemoryEdit, _ latest: MemoryRecord, _ userID: UUID) async -> StepResult {
+    func addMedia(
+        _ edit: MemoryEdit, _ latest: MemoryRecord, _ permission: MemorySavePermission
+    ) async -> StepResult {
         guard !edit.newMedia.isEmpty else { return .unchanged }
-        guard let prepared = await mediaPreparation.prepare(
+        guard let prepared = await prepare(
             edit.newMedia,
             coupleID: latest.snapshot.coupleID,
-            ownerUserID: userID,
-            startingSortOrder: (latest.snapshot.media.map(\.sortOrder).max() ?? 0) + 1
-        ) else {
-            notice = .photoUploadFailed
-            return .failed
-        }
+            startingSortOrder: (latest.snapshot.media.map(\.sortOrder).max() ?? 0) + 1,
+            permission: permission
+        ) else { return .failed }
         // A retry after the attach was queued finds its photos on the memory already.
         let visibleIDs = Set(latest.snapshot.media.filter(\.isVisible).map(\.memoryMediaID))
         let remaining = prepared.snapshots.filter { !visibleIDs.contains($0.memoryMediaID) }
@@ -160,11 +158,13 @@ extension MemoriesViewModel {
             "Attaching photos to a memory failed", notice: .photoUploadFailed, memoryID: latest.snapshot.memoryID
         ) {
             _ = try await self.memoryService.attachMemoryMedia(
-                ownerUserID: userID,
+                ownerUserID: permission.userID,
                 memoryID: latest.snapshot.memoryID,
                 optimisticMedia: remaining,
                 uploads: prepared.uploads.filter { !visibleIDs.contains($0.memoryMediaID) },
-                operation: self.operationProvider.makeOperation()
+                callID: nil,
+                operation: self.operationProvider.makeOperation(),
+                privacyToken: permission.token
             )
         }
         guard attached else { return .failed }

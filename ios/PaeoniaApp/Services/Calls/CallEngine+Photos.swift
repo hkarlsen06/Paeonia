@@ -13,12 +13,12 @@ extension CallEngine {
         guard let run, !run.isFinished, isUnderWay else { return }
         let feeds = Dictionary(uniqueKeysWithValues: layout.tiles.map { ($0.video, feed(of: $0.video)) })
         let images = feeds.compactMapValues { $0.snapshot() }
-        guard !images.isEmpty, let keep = center?.keepPhoto else {
+        // Asked now, so a couple that ends while the photo is being made leaves none behind.
+        guard !images.isEmpty, let keep = center?.keepPhoto?(run.callID) else {
             photoNoticeChanged(.failed, in: run)
             return
         }
         center?.session?.photoFlashes += 1
-        let callID = run.callID
         let moment = CallMomentRecording(layout: layout, feeds: feeds)
         // The photo lives only in memory until `keep` saves it, a couple of seconds after the
         // shutter, so the app keeps running for it when the person leaves the app meanwhile.
@@ -28,7 +28,7 @@ extension CallEngine {
             async let still = CallPhoto.make(layout: layout, images: images, scale: scale)
             let motion = await moment.finish()
             // The memory takes the photo even when the call ended meanwhile.
-            guard let photo = await still, let memoryID = await keep(photo.jpeg, motion, callID) else {
+            guard let photo = await still, let memoryID = await keep(photo.jpeg, motion) else {
                 motion.map { try? FileManager.default.removeItem(at: $0.fileURL) }
                 self?.photoNoticeChanged(.failed, in: run)
                 return

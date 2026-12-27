@@ -137,11 +137,10 @@ final class CallCenter {
     /// location sharing is off. The call screens show the partner's time from it, so the time is
     /// there in the screen's first frame and slides up with it.
     var partnerTimeZone: TimeZone?
-    /// Saves a photo from the call, and its moving part when there is one, in a memory of the
-    /// signed-in person's on the phone, the same memory for every photo of the call, and returns
-    /// the memory's id, or nil when it did not save. The app sets it while someone is signed in.
-    /// Without it a photo fails.
-    @ObservationIgnored var keepPhoto: (@MainActor (Data, _ motion: PreparedVideo?, _ callID: UUID) async -> UUID?)?
+    /// Asked at the shutter, for what saves that photo from the call and its moving part in a memory
+    /// of the signed-in person's on the phone, the same memory for every photo of the call. The app
+    /// sets it while someone is signed in. Without it a photo fails.
+    @ObservationIgnored var keepPhoto: (@MainActor (_ callID: UUID) -> CallPhotoSaver?)?
     /// Runs when the person goes back to the app with Picture in Picture's own button, with what its
     /// window last said in words. The call overlay sets it to open that, or where the partner is.
     @ObservationIgnored var returnedFromPictureInPicture: (@MainActor (PresenceCallout?) -> Void)?

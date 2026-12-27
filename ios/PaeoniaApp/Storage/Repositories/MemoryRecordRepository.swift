@@ -8,6 +8,8 @@ protocol MemoryRecordPersisting: Actor {
         mergePolicy: MemoryRemoteMergePolicy
     ) async throws
     func saveLocal(_ record: MemoryRecord) async throws
+    /// Refuses the record once a purge has ended the token.
+    func saveLocal(_ record: MemoryRecord, privacyToken: LocalPrivacyWriteGuard.Token?) async throws
     /// Saves a new memory and the request that sends it, or neither. A memory that the person is
     /// told was not saved is then never sent.
     func saveLocal(
@@ -27,6 +29,13 @@ protocol MemoryRecordPersisting: Actor {
 }
 
 extension MemoryRecordPersisting {
+    func saveLocal(_ record: MemoryRecord, privacyToken: LocalPrivacyWriteGuard.Token?) async throws {
+        if let privacyToken, !LocalPrivacyWriteGuard.shared.isCurrent(privacyToken) {
+            throw LocalPrivacyWriteGuard.WriteError.purged
+        }
+        try await saveLocal(record)
+    }
+
     func saveLocal(
         _ record: MemoryRecord, sending request: PendingSyncOperationRequest,
         in queue: any PendingSyncOperationPersisting
@@ -90,13 +99,18 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
     }
 
     func saveLocal(_ record: MemoryRecord) async throws {
+        try await saveLocal(record, privacyToken: nil)
+    }
+
+    func saveLocal(_ record: MemoryRecord, privacyToken: LocalPrivacyWriteGuard.Token?) async throws {
+        let owner = record.snapshot.ownerUserID
         let context = ModelContext(container)
         context.autosaveEnabled = false
         let candidates = try apply(record, in: context)
-        try await evictUnshown(candidates, ownerUserID: record.snapshot.ownerUserID, in: context)
-        try context.save()
-        MemoryRecordCache.shared.invalidate(container: container, ownerUserID: record.snapshot.ownerUserID)
-        LocalStoreChanges.post(.memories, ownerUserID: record.snapshot.ownerUserID)
+        try await evictUnshown(candidates, ownerUserID: owner, in: context)
+        try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: privacyToken) { try context.save() }
+        MemoryRecordCache.shared.invalidate(container: container, ownerUserID: owner)
+        LocalStoreChanges.post(.memories, ownerUserID: owner)
     }
 
     /// Both are rows in one database, so one save writes them.

@@ -84,7 +84,8 @@ actor GatedMemoryDataService {
         place: MemoryPlace?,
         visitID: UUID?,
         callID: UUID?,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token?
     ) async throws -> MemoryRecord {
         try await base.createMemory(
             ownerUserID: ownerUserID,
@@ -98,7 +99,8 @@ actor GatedMemoryDataService {
             place: place,
             visitID: visitID,
             callID: callID,
-            operation: operation
+            operation: operation,
+            privacyToken: privacyToken
         )
     }
 
@@ -176,7 +178,8 @@ actor GatedMemoryDataService {
         optimisticMedia: [MemoryMediaSnapshot],
         uploads: [MemoryQueuedUpload],
         callID: UUID?,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token?
     ) async throws -> MemoryRecord {
         if failsNextAttach {
             failsNextAttach = false
@@ -188,7 +191,8 @@ actor GatedMemoryDataService {
             optimisticMedia: optimisticMedia,
             uploads: uploads,
             callID: callID,
-            operation: operation
+            operation: operation,
+            privacyToken: privacyToken
         )
     }
 

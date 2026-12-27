@@ -32,12 +32,14 @@ final class MemoryMediaPreparation {
         prepared = [:]
     }
 
-    /// Returns nil when a photo cannot be read, so nothing is saved without it.
+    /// Returns nil when a photo cannot be read, so nothing is saved without it, and when a purge
+    /// has ended the save's `token`. No photo or video then goes into the caches it emptied.
     func prepare(
         _ media: [MemoryDraftMedia],
         coupleID: UUID,
         ownerUserID: UUID,
-        startingSortOrder: Int
+        startingSortOrder: Int,
+        token: LocalPrivacyWriteGuard.Token
     ) async -> Prepared? {
         // Read before the caches are written, so a purge meanwhile keeps the videos out.
         let videoGeneration = await VideoFileCache.shared?.privacyGeneration ?? 0
@@ -50,7 +52,8 @@ final class MemoryMediaPreparation {
                 upload = earlier
             } else {
                 guard let made = await prepare(
-                    item, coupleID: coupleID, ownerUserID: ownerUserID, videoGeneration: videoGeneration
+                    item, coupleID: coupleID, ownerUserID: ownerUserID, videoGeneration: videoGeneration,
+                    token: token
                 ) else {
                     return nil
                 }
@@ -74,7 +77,8 @@ final class MemoryMediaPreparation {
     }
 
     private func prepare(
-        _ item: MemoryDraftMedia, coupleID: UUID, ownerUserID: UUID, videoGeneration: UInt64
+        _ item: MemoryDraftMedia, coupleID: UUID, ownerUserID: UUID, videoGeneration: UInt64,
+        token: LocalPrivacyWriteGuard.Token
     ) async -> MemoryQueuedUpload? {
         let mediaAssetID = UUID()
         let memoryMediaID = UUID()
@@ -84,7 +88,8 @@ final class MemoryMediaPreparation {
         var motion: MemoryQueuedUpload.Motion?
         switch item.content {
         case let .photo(photo), let .livePhoto(photo, _):
-            guard let compressed = await Self.compress(photo) else { return nil }
+            guard let compressed = await Self.compress(photo),
+                  LocalPrivacyWriteGuard.shared.isCurrent(token) else { return nil }
             local = .photo(compressed.data, mimeType: compressed.mediaType, fileExtension: compressed.fileExtension)
             size = (compressed.width, compressed.height)
             await imageCache?.cacheImageData(compressed.data, for: mediaAssetID, context: context)
@@ -92,6 +97,7 @@ final class MemoryMediaPreparation {
                 motion = await prepareMotion(clip, context: context, videoGeneration: videoGeneration)
             }
         case .video(let video):
+            guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return nil }
             local = .video(fileName: video.fileURL.lastPathComponent)
             size = (video.width, video.height)
             // The person plays their own copy, before and after it uploads.

@@ -302,7 +302,7 @@ struct CallTogetherSharing: ViewModifier {
     }
 }
 
-/// Saves photos taken during a call in a memory of the signed-in person's (`keepCallPhoto`). The
+/// Saves photos taken during a call in a memory of the signed-in person's (`callPhotoKeeper`). The
 /// call's notice opens that memory.
 struct CallPhotoKeeping: ViewModifier {
     let userID: UUID?
@@ -316,9 +316,7 @@ struct CallPhotoKeeping: ViewModifier {
                 callCenter?.keepPhoto = nil
                 return
             }
-            callCenter?.keepPhoto = { [memories] photo, motion, callID in
-                await memories.keepCallPhoto(photo, motion: motion, callID: callID)
-            }
+            callCenter?.keepPhoto = { [memories] callID in memories.callPhotoKeeper(callID: callID) }
         }
     }
 }

@@ -231,7 +231,7 @@
     /// Robin's screen (`DeveloperCallStills`). Its moving part slowly zooms in on the big video, written
     /// by `CallMotion`.
     func takePhoto(_ layout: CallPhotoLayout, scale: CGFloat) {
-      guard let center, let session = center.session, let keep = center.keepPhoto else { return }
+      guard let center, let session = center.session, let keep = center.keepPhoto?(session.id) else { return }
       let pictures = layout.tiles.compactMap { tile in
         DeveloperCallStills.image(for: tile.video, in: session)?.cgImage.map { (tile.video, $0) }
       }
@@ -244,7 +244,7 @@
       Task {
         async let motion = DeveloperLivePhotoFixture.motion(layout: layout, images: images)
         guard let photo = await CallPhoto.make(layout: layout, images: images, scale: scale),
-              let memoryID = await keep(photo.jpeg, await motion, session.id) else {
+              let memoryID = await keep(photo.jpeg, await motion) else {
           center.session?.photoNotice = .failed
           return
         }
