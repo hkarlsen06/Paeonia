@@ -13,7 +13,8 @@ enum ChatRowTimestamp {
         }
         let today = calendar.startOfDay(for: .now)
         if let weekAgo = calendar.date(byAdding: .day, value: -6, to: today), date >= weekAgo, date < today {
-            return date.formatted(.dateTime.weekday(.wide))
+            // It stands alone, so it starts with a capital in every language, like "Yesterday".
+            return date.formatted(Date.FormatStyle(capitalizationContext: .beginningOfSentence).weekday(.wide))
         }
         if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
             return date.formatted(.dateTime.day().month(.abbreviated))

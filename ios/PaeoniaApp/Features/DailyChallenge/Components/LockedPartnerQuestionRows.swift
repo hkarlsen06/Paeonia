@@ -10,7 +10,7 @@ extension DailyFlowZoom {
 
 /// Questions from earlier days that the partner answered and the user has not, shown
 /// inside a daily question card as locked rows: Robin answered "**A memory that
-/// stayed**" yesterday. A row shows only the question's short prompt, never the
+/// stayed**", and "Yesterday" below it. A row shows only the question's short prompt, never the
 /// partner's answer, and opens that question's answer flow.
 struct LockedPartnerQuestionRows: View {
     let state: DailyChallengeCardState
@@ -63,12 +63,18 @@ struct LockedPartnerQuestionRows: View {
                 }
             }
 
-            Text(rowText(question))
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(rowText(question))
+                    .foregroundStyle(.paeoniaTextPrimary)
+                if let day = Self.dayText(daysAgo: question.daysAgo) {
+                    Text(verbatim: day)
+                        .foregroundStyle(.paeoniaTextTertiary)
+                }
+            }
+            .font(PaeoniaTypography.caption)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if !dynamicTypeSize.isAccessibilitySize {
                 disclosure
@@ -87,22 +93,17 @@ struct LockedPartnerQuestionRows: View {
             .accessibilityHidden(true)
     }
 
-    /// The row's sentence with the question's short prompt in bold, then the day it is
-    /// from in gray, such as "yesterday".
+    /// The row's sentence with the question's short prompt in bold.
     private func rowText(_ question: DailyChallengeCardState.LockedPartnerQuestion) -> AttributedString {
         var text = AttributedString(localized: .dailyChallengeLockedRow(partnerName, question.shortPrompt))
         // Search from the end so a partner name that contains the prompt stays plain.
         if let range = text.range(of: question.shortPrompt, options: .backwards) {
             text[range].inlinePresentationIntent = .stronglyEmphasized
         }
-        if let day = Self.dayText(daysAgo: question.daysAgo) {
-            var suffix = AttributedString(" " + day)
-            suffix.foregroundColor = Color.paeoniaTextTertiary
-            text += suffix
-        }
         return text
     }
 
+    /// The day the question is from, on its own line, such as "Yesterday".
     private static func dayText(daysAgo: Int) -> String? {
         switch daysAgo {
         case ...0: nil

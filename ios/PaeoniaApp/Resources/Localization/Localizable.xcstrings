@@ -14402,7 +14402,7 @@
       }
     },
     "dailyChallenge.locked.daysAgo" : {
-      "comment" : "Gray words after a locked partner question row when the partner's question is two or more days old. %lld is the number of days, always 2 or more.",
+      "comment" : "Gray line under a locked partner question row when the partner's question is two or more days old. %lld is the number of days, always 2 or more. It stands alone, so it starts with a capital letter.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -14414,7 +14414,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "for %lld dager siden"
+            "value" : "For %lld dager siden"
           }
         }
       }
@@ -14456,19 +14456,19 @@
       }
     },
     "dailyChallenge.locked.yesterday" : {
-      "comment" : "Gray word after a locked partner question row when the partner's question is from yesterday. Lowercase because it ends the sentence.",
+      "comment" : "Gray line under a locked partner question row when the partner's question is from yesterday. It stands alone, so it starts with a capital letter.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "yesterday"
+            "value" : "Yesterday"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "i går"
+            "value" : "I går"
           }
         }
       }
