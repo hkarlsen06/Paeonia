@@ -187,6 +187,7 @@ final class StoryVideoPlayback {
 struct StoryVideoView: View {
     let playback: StoryVideoPlayback
     let story: Story
+    let zoom: StoryZoom
     /// Called once the first frame can show, so the viewer only starts then.
     var onLoaded: () -> Void = {}
 
@@ -194,13 +195,11 @@ struct StoryVideoView: View {
         ZStack {
             if playback.isReady(story) {
                 GeometryReader { proxy in
-                    let fills = MediaFit.fills(playback.videoSize, in: proxy.size)
-                    StoryPlayerLayerView(
-                        player: playback.player, videoGravity: fills ? .resizeAspectFill : .resizeAspect
+                    StoryZoomableMedia(
+                        content: .video(playback.player, size: playback.videoSize),
+                        fills: MediaFit.fills(playback.videoSize, in: proxy.size), zoom: zoom
                     )
                 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
                 .onAppear(perform: onLoaded)
             } else if playback.hasFailed(story) {
                 StoryMediaRetry(message: .storiesViewerVideoFailed) { playback.load(story) }

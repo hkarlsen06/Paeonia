@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Full-screen stories. A tap on the right goes forward, a tap on the left goes back,
-/// a swipe up opens the story's chat, and a swipe down closes. Opening the partner's story
-/// marks it seen. On your own story you can see whether your partner opened it, add
+/// a swipe up opens the story's chat, a swipe down closes and a pinch zooms. Opening the
+/// partner's story marks it seen. On your own story you can see whether your partner opened it, add
 /// another, or delete it.
 struct StoryViewer: View {
     let content: StoryViewerContent
@@ -23,6 +23,7 @@ struct StoryViewer: View {
     /// The story whose photo or first video frame showed. The timer waits for it.
     @State private var shownPhotoID: UUID?
     @State private var videoPlayback = StoryVideoPlayback()
+    @State var zoom = StoryZoom()
     @State var dragOffset: CGFloat = 0
     /// Dragged from its place, until it is back.
     @State var isMoved = false
@@ -123,10 +124,10 @@ struct StoryViewer: View {
         return !story.isVideo || videoPlayback.isReady(story)
     }
 
-    /// A finger is on the story, the delete question, the share screen or the partner's card is
-    /// open, or the delete is on its way, or the story is growing or closing. A video pauses too.
+    /// A finger is on the story, it is zoomed, the delete question, the share screen or the partner's
+    /// card is open, or the delete is on its way, or the story is growing or closing. A video pauses too.
     private var isPaused: Bool {
-        touchStart != nil || isConfirmingDelete || isDeleting || shareable != nil || isShowingReplies
+        touchStart != nil || zoom.isZoomed || isConfirmingDelete || isDeleting || shareable != nil || isShowingReplies
             || isReadingDescription || isGrowing || isClosing || callOverlay?.presence.mode.isExpanded == true
     }
 
@@ -313,15 +314,16 @@ extension StoryViewer {
 
     private func card(for story: Story) -> some View {
         ZStack {
-            // The tap zones sit under the photo, which only takes taps on its retry
-            // button, so a failed photo can be retried without moving on.
+            // Under the photo, so they take the touches while it loads and around its retry button.
             tapZones(for: story)
             Group {
                 if let media = story.displayMedia {
                     if media.reference.isVideo {
-                        StoryVideoView(playback: videoPlayback, story: story) { shownPhotoID = story.id }
+                        StoryVideoView(playback: videoPlayback, story: story, zoom: zoom) {
+                            shownPhotoID = story.id
+                        }
                     } else {
-                        StoryPhotoView(media: media) { shownPhotoID = story.id }
+                        StoryPhotoView(media: media, zoom: zoom) { shownPhotoID = story.id }
                     }
                 } else {
                     Text(.storiesViewerPhotoFailed)
@@ -330,6 +332,9 @@ extension StoryViewer {
                 }
             }
             .id(story.displayMedia)
+            // The picture takes the touches that zoom it, so the story's gesture follows them there too.
+            // A failed photo can be retried without moving on.
+            .simultaneousGesture(touchGesture, including: isMediaShown ? .all : .subviews)
             overlay(for: story)
                 .opacity(chromeOpacity)
         }
@@ -337,10 +342,10 @@ extension StoryViewer {
         .clipShape(.rect(cornerRadius: PaeoniaRadius.radius24, style: .continuous))
     }
 
-    /// The bars and text fade while a finger holds the story, and as its chat slides up and
-    /// back down.
+    /// The bars and text fade while a finger holds the story or it is zoomed, and as its chat
+    /// slides up and back down.
     private var chromeOpacity: Double {
-        (isHolding && !showsControls) || isPanelRaised || !isOpen ? 0 : 1
+        ((isHolding || zoom.isZoomed) && !showsControls) || isPanelRaised || !isOpen ? 0 : 1
     }
 
     @ViewBuilder

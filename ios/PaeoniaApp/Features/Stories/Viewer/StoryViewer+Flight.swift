@@ -179,13 +179,12 @@ extension StoryViewer {
     /// One touch layer for the whole story. A tap on the left third goes back and anywhere
     /// else goes forward. Holding pauses the story until the finger lifts. Dragging down or
     /// swiping right closes it and swiping up opens its chat. One gesture tells these apart, because
-    /// separate tap, hold and drag gestures compete for the same touch.
+    /// separate tap, hold and drag gestures compete for the same touch. While the picture is zoomed,
+    /// a drag moves it and a tap brings it back to rest.
     func tapZones(for story: Story) -> some View {
-        GeometryReader { proxy in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(touchGesture(width: proxy.size.width))
-        }
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(touchGesture)
         // One VoiceOver element with next and previous actions stands in for the gesture.
         .accessibilityElement()
         .accessibilityLabel(Text(.storiesViewerPhotoAccessibility(people.name(of: story))))
@@ -208,13 +207,18 @@ extension StoryViewer {
         return "\(caption)\n\(media)"
     }
 
-    private func touchGesture(width: CGFloat) -> some Gesture {
+    var touchGesture: some Gesture {
         // The viewer moves with the drag, so measure outside its moving coordinate space.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
-                if touchStart == nil { touchStart = .now }
-                if dragOffset == 0, opensChat(value, ended: false) {
+                if touchStart == nil {
+                    touchStart = .now
+                    zoom.isPinching = false
+                }
+                if zoom.ownsTouch {
+                    if dragOffset != 0 { moveBack() }
+                } else if dragOffset == 0, opensChat(value, ended: false) {
                     openReplies()
                 } else if dragOffset > 0 {
                     dragOffset = max(0, value.translation.height)
@@ -224,14 +228,21 @@ extension StoryViewer {
                     dragOffset = value.translation.height
                 }
             }
-            .onEnded { touchEnded($0, width: width) }
+            .onEnded(touchEnded)
     }
 
     /// A drag far or fast enough down or right closes the story, as a swipe right closes a chat,
     /// and one up opens its chat. A tap goes back on the left third and forward anywhere else.
-    private func touchEnded(_ value: DragGesture.Value, width: CGFloat) {
+    private func touchEnded(_ value: DragGesture.Value) {
         let heldFor = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
         touchStart = nil
+        let isTap = hypot(value.translation.width, value.translation.height) < Self.touchSlop
+            && heldFor < Self.holdDuration
+        if zoom.ownsTouch {
+            if dragOffset != 0 { moveBack() }
+            if isTap, !zoom.isPinching { zoom.controls.fit() }
+            return
+        }
         if value.translation.height > Self.closeDistance
             || value.predictedEndTranslation.height > Self.closeDistance * 2
             || (value.translation.width > Self.touchSlop
@@ -246,9 +257,8 @@ extension StoryViewer {
             openReplies()
             return
         }
-        let moved = hypot(value.translation.width, value.translation.height)
-        guard moved < Self.touchSlop, heldFor < Self.holdDuration else { return }
-        if value.startLocation.x < width / 3 {
+        guard isTap else { return }
+        if value.startLocation.x < cardFrame.width / 3 {
             goBack()
         } else {
             goForward()

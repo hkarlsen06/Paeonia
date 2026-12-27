@@ -6,6 +6,7 @@ import UIKit
 /// cache, since a story photo is stored the same way. A failed photo retries on tap.
 struct StoryPhotoView: View {
     let media: Story.DisplayMedia
+    let zoom: StoryZoom
     private var mediaAssetID: UUID { media.reference.assetID }
     private var context: MediaReadContext { media.context }
     /// Called once the photo shows, so the viewer only starts its timer then.
@@ -23,8 +24,9 @@ struct StoryPhotoView: View {
     /// The longest side a story photo is decoded at for the screen.
     static let maxPixelSize = 2_048
 
-    init(media: Story.DisplayMedia, onLoaded: @escaping () -> Void = {}) {
+    init(media: Story.DisplayMedia, zoom: StoryZoom, onLoaded: @escaping () -> Void = {}) {
         self.media = media
+        self.zoom = zoom
         self.onLoaded = onLoaded
         if let cached = MemoryImageDecoding.cachedImage(
             for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize
@@ -39,12 +41,9 @@ struct StoryPhotoView: View {
                 // A cached image can be ready on the very first frame.
                 GeometryReader { proxy in
                     let fills = MediaFit.fills(image.size, in: proxy.size)
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: fills ? .fill : .fit)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                    StoryZoomableMedia(content: .image(image), fills: fills, zoom: zoom)
                         .background {
-                            // Only draw the blurred copy where the photo leaves space.
+                            // Only draw the blurred copy where the photo leaves space. It doesn't zoom.
                             if !fills {
                                 Image(uiImage: image)
                                     .resizable()
@@ -55,7 +54,6 @@ struct StoryPhotoView: View {
                         }
                 }
                 .clipped()
-                .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .onAppear(perform: onLoaded)
             } else if load.hasFailed(for: mediaAssetID) {

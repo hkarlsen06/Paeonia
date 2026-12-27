@@ -138,6 +138,7 @@ extension StoryViewer {
             isShowingReplies = false
             return
         }
+        if zoom.isZoomed { zoom.controls.fit() }
         storyShrink = panelShrink
         panelChat = chat
         DispatchQueue.main.async {

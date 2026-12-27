@@ -23,15 +23,25 @@ enum PaeoniaZoomableContent {
     }
 }
 
-/// Pinch and double-tap zoom for one photo or video in the full-screen viewer. A single
+/// Pinch and double-tap zoom for one photo or video over the whole screen. A single
 /// tap, once it is clearly not a double tap, calls `onTap`. Holding a photo plays its
-/// `livePhoto` over it.
+/// `livePhoto` over it. The chat's viewer, stories and view-once pictures zoom with it.
 struct PaeoniaZoomableMediaView: UIViewRepresentable {
     let content: PaeoniaZoomableContent
     let isActive: Bool
     let controls: PaeoniaImageZoomController
     let onZoomStateChanged: (Bool) -> Void
-    var onTap: () -> Void = {}
+    /// Nil leaves taps to the screen around it.
+    var onTap: (() -> Void)?
+    /// Off for a screen whose taps and drags act at once. A tap there never waits for a second
+    /// one, the screen's own gestures run on the same touches, and the zoomed picture may leave
+    /// its frame, because nothing beside it has to stay in view.
+    var doubleTapZooms = true
+    /// Fills the frame and cuts off what does not fit, instead of showing the whole picture.
+    var fills = false
+    var cornerRadius: CGFloat = 0
+    /// Called with true as two fingers begin to zoom, and with false as they let go.
+    var onPinchChanged: (Bool) -> Void = { _ in }
     /// Fades the photo in when it arrives after a spinner. The fade runs in UIKit,
     /// because a SwiftUI transition does not animate this view in the viewer's pages.
     var fadesIn = false
@@ -39,13 +49,14 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
-            content: content, livePhoto: livePhoto, controls: controls,
-            onZoomStateChanged: onZoomStateChanged, onTap: onTap
+            content: content, livePhoto: livePhoto, cornerRadius: cornerRadius, controls: controls,
+            onZoomStateChanged: onZoomStateChanged, onPinchChanged: onPinchChanged, onTap: onTap
         )
     }
 
     func makeUIView(context: Context) -> UIScrollView {
-        let scrollView = ZoomScrollView()
+        let scrollView = doubleTapZooms ? ZoomScrollView() : TouchSharingZoomScrollView()
+        scrollView.clipsToBounds = doubleTapZooms
         scrollView.delegate = context.coordinator
         scrollView.backgroundColor = .clear
         scrollView.showsHorizontalScrollIndicator = false
@@ -62,6 +73,7 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
             coordinator?.layoutIfNeeded(in: scrollView)
         }
         context.coordinator.isActive = isActive
+        context.coordinator.fills = fills
         context.coordinator.configure(content: content, in: scrollView, forceReset: true)
         if fadesIn {
             scrollView.alpha = 0
@@ -79,7 +91,9 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onZoomStateChanged = onZoomStateChanged
+        coordinator.onPinchChanged = onPinchChanged
         coordinator.onTap = onTap
+        coordinator.fills = fills
 
         // Reset only when the page stops being the selected one. Resetting on every
         // parent update would redo the layout on each frame of a drag.
@@ -89,18 +103,21 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
     }
 
     private func addGestures(to scrollView: UIScrollView, coordinator: Coordinator) {
-        let doubleTapRecognizer = UITapGestureRecognizer(
-            target: coordinator,
-            action: #selector(Coordinator.handleDoubleTap(_:))
-        )
-        doubleTapRecognizer.numberOfTapsRequired = 2
-        scrollView.addGestureRecognizer(doubleTapRecognizer)
+        guard onTap != nil else { return }
         let tapRecognizer = UITapGestureRecognizer(
             target: coordinator,
             action: #selector(Coordinator.handleTap)
         )
-        tapRecognizer.require(toFail: doubleTapRecognizer)
         scrollView.addGestureRecognizer(tapRecognizer)
+        if doubleTapZooms {
+            let doubleTapRecognizer = UITapGestureRecognizer(
+                target: coordinator,
+                action: #selector(Coordinator.handleDoubleTap(_:))
+            )
+            doubleTapRecognizer.numberOfTapsRequired = 2
+            scrollView.addGestureRecognizer(doubleTapRecognizer)
+            tapRecognizer.require(toFail: doubleTapRecognizer)
+        }
         if livePhoto != nil {
             let holdRecognizer = UILongPressGestureRecognizer(
                 target: coordinator,
@@ -116,12 +133,22 @@ struct PaeoniaZoomableMediaView: UIViewRepresentable {
         coordinator.controls.release(scrollView)
     }
 
-    private final class ZoomScrollView: UIScrollView {
+    private class ZoomScrollView: UIScrollView {
         var onLayout: ((UIScrollView) -> Void)?
 
         override func layoutSubviews() {
             super.layoutSubviews()
             onLayout?(self)
+        }
+    }
+
+    /// Pinches and pans on touches that the SwiftUI screen around it also follows. The system's own
+    /// pans and pinches, such as the one that closes a cover, still take turns with it.
+    private final class TouchSharingZoomScrollView: ZoomScrollView, UIGestureRecognizerDelegate {
+        func gestureRecognizer(
+            _: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            other.view !== self && !(other is UIPanGestureRecognizer) && !(other is UIPinchGestureRecognizer)
         }
     }
 }
@@ -131,8 +158,10 @@ extension PaeoniaZoomableMediaView {
         /// A `UIImageView` for a photo, a player layer for a video.
         let contentView: UIView
         var onZoomStateChanged: (Bool) -> Void
-        var onTap: () -> Void
+        var onPinchChanged: (Bool) -> Void
+        var onTap: (() -> Void)?
         var isActive = true
+        var fills = false
         let controls: PaeoniaImageZoomController
         private let livePhoto: PaeoniaLivePhotoPlayback?
 
@@ -148,20 +177,18 @@ extension PaeoniaZoomableMediaView {
         init(
             content: PaeoniaZoomableContent,
             livePhoto: PaeoniaLivePhotoPlayback?,
+            cornerRadius: CGFloat,
             controls: PaeoniaImageZoomController,
             onZoomStateChanged: @escaping (Bool) -> Void,
-            onTap: @escaping () -> Void
+            onPinchChanged: @escaping (Bool) -> Void,
+            onTap: (() -> Void)?
         ) {
             switch content {
-            case .image:
-                let imageView = UIImageView()
-                imageView.contentMode = .scaleToFill
-                contentView = imageView
-            case .video:
-                let playerView = StoryPlayerLayerView.PlayerView()
-                playerView.playerLayer.videoGravity = .resizeAspect
-                contentView = playerView
+            case .image: contentView = UIImageView()
+            case .video: contentView = StoryPlayerLayerView.PlayerView()
             }
+            contentView.layer.cornerRadius = cornerRadius
+            contentView.layer.cornerCurve = .continuous
             contentView.accessibilityIgnoresInvertColors = true
             if let livePhoto {
                 livePhoto.view.frame = contentView.bounds
@@ -170,6 +197,7 @@ extension PaeoniaZoomableMediaView {
             self.livePhoto = livePhoto
             self.controls = controls
             self.onZoomStateChanged = onZoomStateChanged
+            self.onPinchChanged = onPinchChanged
             self.onTap = onTap
         }
 
@@ -179,7 +207,7 @@ extension PaeoniaZoomableMediaView {
 
         @objc
         func handleTap() {
-            onTap()
+            onTap?()
         }
 
         @objc
@@ -189,6 +217,12 @@ extension PaeoniaZoomableMediaView {
             case .ended, .cancelled, .failed: livePhoto?.hold(false)
             default: break
             }
+        }
+
+        func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with _: UIView?) {
+            // A zoom the app runs itself, as back to the fitted size, has no fingers on it.
+            guard let pinch = scrollView.pinchGestureRecognizer, pinch.numberOfTouches > 1 else { return }
+            onPinchChanged(true)
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -206,6 +240,7 @@ extension PaeoniaZoomableMediaView {
             with _: UIView?,
             atScale scale: CGFloat
         ) {
+            onPinchChanged(false)
             if scale <= scrollView.minimumZoomScale + minimumZoomSnapThreshold {
                 resetZoom(in: scrollView)
                 return
@@ -265,7 +300,7 @@ extension PaeoniaZoomableMediaView {
             currentContentIdentifier = contentIdentifier
             lastBoundsSize = boundsSize
             show(content)
-            fittedContentSize = Self.fittedSize(for: content.size, in: boundsSize)
+            fittedContentSize = fills ? boundsSize : Self.fittedSize(for: content.size, in: boundsSize)
 
             if contentChanged || forceReset || !isZoomed(scrollView) {
                 resetZoom(in: scrollView)
@@ -278,13 +313,15 @@ extension PaeoniaZoomableMediaView {
         }
 
         private func show(_ content: PaeoniaZoomableContent) {
+            contentView.clipsToBounds = fills || contentView.layer.cornerRadius > 0
             switch content {
             case let .image(image):
+                contentView.contentMode = fills ? .scaleAspectFill : .scaleToFill
                 (contentView as? UIImageView)?.image = image
             case let .video(player, _):
-                guard let playerLayer = (contentView as? StoryPlayerLayerView.PlayerView)?.playerLayer,
-                      playerLayer.player !== player else { return }
-                playerLayer.player = player
+                guard let playerLayer = (contentView as? StoryPlayerLayerView.PlayerView)?.playerLayer else { return }
+                playerLayer.videoGravity = fills ? .resizeAspectFill : .resizeAspect
+                if playerLayer.player !== player { playerLayer.player = player }
             }
         }
 
