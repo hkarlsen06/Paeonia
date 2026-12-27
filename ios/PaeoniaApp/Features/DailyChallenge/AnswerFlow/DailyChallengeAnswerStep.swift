@@ -172,6 +172,8 @@ struct DailyChallengeAnswerStep: View {
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             composerContent
                 .padding(PaeoniaSpacing.space16)
+                // A row that comes in with the keyboard moves with the card, instead of waiting where it ends.
+                .geometryGroup()
                 .environment(\.dailyAnswerComposerColors, .composer)
                 .background(.paeoniaSurfacePrimary, in: shape)
                 .overlay {
