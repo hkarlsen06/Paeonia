@@ -22,18 +22,32 @@ struct StoryChainHistoryDetailHost: View {
             .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .preferredColorScheme(.dark)
+            // There as the screen opens. A button that came with the story would push the others aside.
+            .paeoniaShareToolbar(shareable, keepsPlace: !hasFailed, identifier: "storyChain.history.share")
+            .gameConversationToolbar(hasFailed ? nil : .storyChain(storyID), result: story.map { .storyChain($0) })
             .favoriteToolbarItem(
                 .storyChainStory(storyID),
-                isShown: isLoaded,
+                isShown: !hasFailed,
                 identifier: "storyChain.history.star"
             )
             .task { await loadStory() }
             .accessibilityIdentifier("storyChain.history.detail")
     }
 
-    private var isLoaded: Bool {
-        if case .loaded = load { return true }
+    private var story: RemoteStoryChainStory? {
+        if case let .loaded(story) = load { return story }
+        return nil
+    }
+
+    private var hasFailed: Bool {
+        if case .failed = load { return true }
         return false
+    }
+
+    private var shareable: PaeoniaShareable? {
+        guard let story, let title = story.title else { return nil }
+        return StoryChainShare.shareable(
+            title: title, number: story.storyNumber, content: history.pageContent(of: story))
     }
 
     @ViewBuilder
@@ -98,7 +112,7 @@ struct StoryChainHistoryDetailScreen: View {
     var body: some View {
         StoryChainPageScroll {
             StoryChainPageView(
-                content: content,
+                content: history.pageContent(of: story),
                 eyebrow: Text(.storyChainStoryNumber(story.storyNumber)),
                 title: story.title,
                 byline: byline,
@@ -111,21 +125,6 @@ struct StoryChainHistoryDetailScreen: View {
             .padding(.bottom, PaeoniaSpacing.space32)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .paeoniaShareToolbar(shareable, identifier: "storyChain.history.share")
-        .gameConversationToolbar(.storyChain(story.id), result: .storyChain(story))
-    }
-
-    private var content: StoryChainPageContent {
-        story.pageContent(
-            currentUserID: history.currentUserID,
-            youName: String(localized: .storyChainPageYou),
-            partnerName: history.partnerName
-        )
-    }
-
-    private var shareable: PaeoniaShareable? {
-        guard let title = story.title else { return nil }
-        return StoryChainShare.shareable(title: title, number: story.storyNumber, content: content)
     }
 
     private var byline: Text? {
@@ -152,5 +151,15 @@ struct StoryChainHistoryDetailScreen: View {
             ReactionSection(target: .storyChainStory(story.id), alignment: .center)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+private extension StoryChainHistoryViewModel {
+    func pageContent(of story: RemoteStoryChainStory) -> StoryChainPageContent {
+        story.pageContent(
+            currentUserID: currentUserID,
+            youName: String(localized: .storyChainPageYou),
+            partnerName: partnerName
+        )
     }
 }

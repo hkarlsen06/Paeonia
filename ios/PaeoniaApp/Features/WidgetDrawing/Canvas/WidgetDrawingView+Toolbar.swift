@@ -4,7 +4,9 @@ import SwiftUI
 extension WidgetDrawingView {
     /// The reaction target of the partner's drawing, when it is the one on screen.
     var partnersDrawingReaction: WidgetDrawingReactionTarget? {
-        guard viewModel.isShowingSavedAttribution,
+        // Known before the canvas has loaded the drawing, so the button is there as the screen opens.
+        let isLoading = firstDrawing == nil && !viewModel.hasFinishedLoading
+        guard isLoading || viewModel.isShowingSavedAttribution,
               let reaction = LatestWidgetDrawing.shared.reactionTarget(
                   showing: WidgetCanvasSyncService.lastSyncedRevisionID(),
                   currentUserID: reactionStore?.participants.currentUserID

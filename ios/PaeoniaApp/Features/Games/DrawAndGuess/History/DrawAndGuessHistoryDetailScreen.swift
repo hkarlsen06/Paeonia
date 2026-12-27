@@ -116,7 +116,7 @@ struct DrawAndGuessHistoryDetailScreen: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .preferredColorScheme(.dark)
         .favoriteToolbarItem(.gameRound(viewModel.round.id), identifier: "draw.history.star")
-        .paeoniaShareToolbar(viewModel.shareable, identifier: "draw.history.share")
+        .paeoniaShareToolbar(viewModel.shareable, keepsPlace: true, identifier: "draw.history.share")
         .task { await viewModel.load(showsAtOnce: reduceMotion) }
         .onChange(of: reduceMotion && viewModel.drawingState == .ready) { _, finish in
             if finish { viewModel.showWholeDrawing() }

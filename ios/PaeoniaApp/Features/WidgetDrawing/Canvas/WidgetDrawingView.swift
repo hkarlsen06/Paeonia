@@ -15,7 +15,7 @@ struct WidgetDrawingView: View {
     private let title: LocalizedStringResource?
     let showsHistory: Bool
     private let showsShareButton: Bool
-    private let firstDrawing: FirstDrawingPurpose?
+    let firstDrawing: FirstDrawingPurpose?
     private let emptyCanvasHint: LocalizedStringResource?
     /// Runs once a send has saved the drawing and its wave is over, so a flow that moves
     /// on then, such as onboarding, does not change the screen under the wave's picture.
@@ -119,7 +119,9 @@ struct WidgetDrawingView: View {
         // this canvas and rescale the drawing underneath the composer.
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .toolbar { toolbarButtons }
-        .paeoniaShareToolbar(showsShareButton ? viewModel.shareable : nil, identifier: "widgetDrawing.share")
+        .paeoniaShareToolbar(
+            showsShareButton ? viewModel.shareable : nil, keepsPlace: showsShareButton,
+            identifier: "widgetDrawing.share")
         .drawingCompositionSheet(
             isPresented: $isCompositionPresented,
             drawing: viewModel.drawing, side: viewModel.currentCanvasSide(), isLocked: false,

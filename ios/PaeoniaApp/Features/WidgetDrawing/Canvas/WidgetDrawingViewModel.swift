@@ -155,7 +155,7 @@ final class WidgetDrawingViewModel {
     /// the draft can't be read, as while the phone is locked.
     @ObservationIgnored var draftIsWaiting = false
     /// The first load is done, so strokes added from code land on top of it.
-    @ObservationIgnored var hasFinishedLoading = false
+    var hasFinishedLoading = false
     /// Strokes from another screen that join the canvas once it has loaded
     /// (`addStrokesOnceLoaded`).
     @ObservationIgnored var strokesToAdd: StrokesToAdd?

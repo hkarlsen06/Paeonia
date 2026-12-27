@@ -133,7 +133,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .preferredColorScheme(.dark)
         .favoriteToolbarItem(.corpseFigure(viewModel.figure.id), identifier: "corpse.history.star")
-        .paeoniaShareToolbar(viewModel.content.shareable, identifier: "corpse.history.share")
+        .paeoniaShareToolbar(viewModel.content.shareable, keepsPlace: true, identifier: "corpse.history.share")
         .task { await viewModel.load(showsAtOnce: reduceMotion) }
         .onChange(of: reduceMotion) { _, reduced in viewModel.setReduceMotion(reduced) }
         .onChange(of: viewModel.timeline.stage) { _, stage in
