@@ -22,6 +22,10 @@ struct VisitDetailView: View {
     /// Planning a visit opens the flower and cancelling it closes the flower, in two different rows.
     @State private var flowerMemory = CountdownFlowerMemory()
 
+    private static let addRowID = "add"
+    /// Grows with a longer idea.
+    @State private var addRowHeight: CGFloat = 0
+
     init(visits: VisitsViewModel, isTogetherToday: Bool = false) {
         _visits = Bindable(visits)
         self.isTogetherToday = isTogetherToday
@@ -32,23 +36,29 @@ struct VisitDetailView: View {
         let today = LockScreenCalendarDate(containing: now, in: .current)
         let visit = visits.state.currentOrNext(on: today)
         NavigationStack {
-            List {
-                Section {
-                    if let visit {
-                        visitHeader(visit, today: today)
-                    } else {
-                        planningHeader
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        if let visit {
+                            visitHeader(visit, today: today)
+                        } else {
+                            planningHeader
+                        }
                     }
+                    .listRowBackground(Color.paeoniaSurfacePrimary)
+                    listSection
                 }
-                .listRowBackground(Color.paeoniaSurfacePrimary)
-                listSection
+                .paeoniaGroupedList()
+                // The planning fields give way to the visit they planned.
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit?.id)
+                // Things to do slide in and out as either partner adds or deletes them.
+                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visits.state.items.map(\.id))
+                .scrollDismissesKeyboard(.interactively)
+                // The field moves down as the list grows, and its error stands under it.
+                .onChange(of: visits.state.items.map(\.id)) { keepAddRowInView(proxy) }
+                .onChange(of: visits.listError) { keepAddRowInView(proxy) }
+                .onChange(of: addRowHeight) { keepAddRowInView(proxy) }
             }
-            .paeoniaGroupedList()
-            // The planning fields give way to the visit they planned.
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit?.id)
-            // Things to do slide in and out as either partner adds or deletes them.
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visits.state.items.map(\.id))
-            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(isTogetherToday && visit == nil ? .homeVisitTogetherToday : .homeVisitLabel))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar(editing: visit) }
@@ -107,6 +117,8 @@ struct VisitDetailView: View {
                 }
             }
             addRow
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { addRowHeight = $0 }
+                .id(Self.addRowID)
         } header: {
             Text(.visitListTitle)
         } footer: {
@@ -263,6 +275,14 @@ struct VisitDetailView: View {
 
     private func addItem() {
         Task { await visits.addItem() }
+    }
+
+    /// Writing the next idea goes on above the keyboard.
+    private func keepAddRowInView(_ proxy: ScrollViewProxy) {
+        guard isAddFieldFocused else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+            proxy.scrollTo(Self.addRowID, anchor: .bottom)
+        }
     }
 }
 
