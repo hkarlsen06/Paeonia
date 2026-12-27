@@ -75,6 +75,26 @@ struct DailyExchangeOnUsTests {
         #expect(phone.viewModel.unreadChatsOnHome.isEmpty)
     }
 
+    @Test func aMessageBeforeTheDayLoadsCannotShowWordsHiddenOnThisPhone() async throws {
+        let phone = try Phone()
+        _ = try await phone.open()
+        let model = phone.viewModel
+        model.hideTodayExchange()
+        let day = model.snapshot
+        model.snapshot = .empty(currentUserID: Self.me)
+        model.hasResolvedTodayState = false
+        let message = phone.message("Are you there?", by: Self.partner, after: 60)
+        phone.receive(message)
+        #expect(model.hidesWords(of: phone.summary(of: message)))
+        #expect(model.unreadChatsOnHome.isEmpty)
+
+        model.snapshot = day
+        model.hasResolvedTodayState = true
+        #expect(model.homeCardState.hiddenExchange?.hasUnreadMessage == true)
+        model.showTodayExchange()
+        #expect(!model.hidesWords(of: phone.summary(of: message)))
+    }
+
     @Test func hiddenWordsStayHiddenAfterARestartUntilTheNextQuestion() async throws {
         let phone = try Phone()
         let today = try await phone.open()

@@ -128,6 +128,8 @@ final class DailyChallengeViewModel {
     @ObservationIgnored var todayChatRefreshedAt: Date?
     /// The day's question whose words this person hid on Us, on this phone (`hideTodayExchange`).
     var hiddenExchangeID: UUID?
+    /// A live answer can arrive while the phone is still reading the person's choice.
+    private(set) var isReadingHiddenExchange = false
     /// The day's question whose words this person brought back (`showTodayExchange`).
     @ObservationIgnored var shownAgainExchangeID: UUID?
     /// Hiding and bringing back reach the store in the order they happened.
@@ -252,6 +254,7 @@ final class DailyChallengeViewModel {
         todayChat = nil
         todayChatRefreshedAt = nil
         hiddenExchangeID = nil
+        isReadingHiddenExchange = newUserID != nil
         shownAgainExchangeID = nil
         hidingTipExchangeID = nil
     }
@@ -263,6 +266,7 @@ final class DailyChallengeViewModel {
         guard self.currentUserID == newUserID else { return }
         hiddenExchangeID = hidden
         hidingTipExchangeID = hidingTip
+        isReadingHiddenExchange = false
         // Seed from the local cache so the first render uses real data instead of
         // placeholders. The cache holds the last successful network load for this
         // specific user, so a different signed-in user never sees stale content.

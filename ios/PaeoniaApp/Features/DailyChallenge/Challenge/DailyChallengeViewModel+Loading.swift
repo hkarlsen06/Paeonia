@@ -120,7 +120,7 @@ extension DailyChallengeViewModel {
         // A cached question for today shows immediately; once resolved the card keeps
         // the real, last-known state even while a refresh is in flight, so it never
         // drops back to loading.
-        if !hasResolvedTodayState && snapshot.todayQuestion == nil {
+        if isReadingHiddenExchange || (!hasResolvedTodayState && snapshot.todayQuestion == nil) {
             return DailyChallengeCardState(kind: .loading)
         }
         var state = snapshot.homeCardState

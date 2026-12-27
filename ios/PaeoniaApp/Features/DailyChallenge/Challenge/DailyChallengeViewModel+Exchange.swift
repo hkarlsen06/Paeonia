@@ -21,9 +21,15 @@ extension DailyChallengeViewModel {
         )
     }
 
+    /// If the person hid a day, wait until we can tell which chat it was.
+    var isWaitingForExchangePrivacy: Bool {
+        isReadingHiddenExchange || (hiddenExchangeID != nil && !hasResolvedTodayState && snapshot.todayQuestion == nil)
+    }
+
     /// The unread chats with a card of their own on Us. Today's leaves the list only while the
     /// question card says that the message came, so an unread message always shows somewhere.
     var unreadChatsOnHome: [ThreadChatSummary] {
+        guard !isWaitingForExchangePrivacy else { return [] }
         let state = homeCardState
         let isOnCard = state.exchange?.hasUnreadMessage ?? state.hiddenExchange?.hasUnreadMessage
             // An answer that has not been opened leads to the same chat.
@@ -78,7 +84,10 @@ extension DailyChallengeViewModel {
 
     /// `summary` is the chat whose words this person hid, so a banner says only that a message came.
     func hidesWords(of summary: ThreadChatSummary) -> Bool {
-        homeCardState.hiddenExchange != nil && summary.questionID == snapshot.todayQuestion?.questionID
+        guard let questionID = summary.questionID, summary.topicKey == nil else { return false }
+        if isWaitingForExchangePrivacy { return true }
+        guard let today = snapshot.todayQuestion else { return false }
+        return hiddenExchangeID == today.id && questionID == today.questionID
     }
 
     /// Reads this phone's copy of today's chat, for the reactions and for what this person wrote.
