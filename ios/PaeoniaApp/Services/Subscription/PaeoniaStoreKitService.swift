@@ -135,7 +135,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
             throw PaeoniaPurchaseError.restoreFailed
         }
 
-        var didConfirmPurchase = false
+        var restoredAccess = false
         var foundAnotherAccountsPurchase = false
 
         for await result in Transaction.currentEntitlements {
@@ -152,12 +152,13 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
             let displayPrice = productDisplayPrice(for: transaction.productID)
             do {
-                try await confirm(
+                let response = try await confirm(
                     transaction: transaction,
                     jwsRepresentation: result.jwsRepresentation,
                     priceDisplay: displayPrice,
                     deviceVerificationID: deviceVerificationID
                 )
+                restoredAccess = restoredAccess || response.entitled
             } catch PaeoniaPurchaseError.purchaseLinkedToAnotherAccount where transaction.appAccountToken != token {
                 foundAnotherAccountsPurchase = true
                 continue
@@ -165,14 +166,13 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
             // A purchase that was paid for but never confirmed is still
             // unfinished. Now that the server has it, finish it.
             await transaction.finish()
-            didConfirmPurchase = true
         }
 
-        if !didConfirmPurchase && foundAnotherAccountsPurchase {
+        if !restoredAccess && foundAnotherAccountsPurchase {
             throw PaeoniaPurchaseError.purchaseLinkedToAnotherAccount
         }
 
-        return didConfirmPurchase
+        return restoredAccess
     }
 
     func redeemStreakRestore() async throws -> Int? {
@@ -401,14 +401,15 @@ extension PaeoniaStoreKitService {
         products.first { $0.id == productID }?.displayPrice
     }
 
+    @discardableResult
     private func confirm(
         transaction: Transaction,
         jwsRepresentation: String,
         priceDisplay: String?,
         deviceVerificationID: UUID? = nil
-    ) async throws {
+    ) async throws -> PaeoniaStoreKitUploadResponse {
         do {
-            _ = try await upload(
+            return try await upload(
                 transaction: transaction,
                 jwsRepresentation: jwsRepresentation,
                 priceDisplay: priceDisplay,

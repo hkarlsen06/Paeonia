@@ -28,6 +28,17 @@ struct PurchaseWithoutAccountTests {
         #expect(await shop.unfinished() == 0)
     }
 
+    @Test func restoreFinishesAnExpiredPurchaseWithoutReportingAccess() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        try await shop.buy()
+        shop.server.openNothing()
+        shop.service.configure(userID: shop.server.account.uuidString)
+
+        #expect(try await !shop.service.restorePurchases())
+        #expect(await shop.unfinished() == 0)
+    }
+
     @Test func anotherAccountHavingItIsSaid() async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
