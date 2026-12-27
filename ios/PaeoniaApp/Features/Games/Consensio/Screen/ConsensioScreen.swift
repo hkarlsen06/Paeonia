@@ -93,6 +93,7 @@ struct ConsensioScreen: View {
                     Image(systemName: "chevron.backward")
                         .accessibilityLabel(Text(.consensioPlaceBack))
                 }
+                .tint(.paeoniaTextPrimary)
                 .accessibilityIdentifier("consensio.place.back")
             }
         }

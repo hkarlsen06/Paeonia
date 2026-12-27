@@ -76,6 +76,7 @@ struct ThreadChatScreen: View {
         } label: {
             Image(systemName: "chevron.backward")
         }
+        .tint(.paeoniaTextPrimary)
         .accessibilityLabel(Text(.commonBack))
         .accessibilityIdentifier("chat.slideOver.back")
     }
