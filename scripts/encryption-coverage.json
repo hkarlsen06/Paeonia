@@ -200,7 +200,7 @@
         "metadata": ["couple_id", "user_id", "ordinal:number", "created_at"]
       },
       "conversation_threads": {
-        "export": "shared",
+        "export": "shared select",
         "secret": ["moderated_by?", "moderation_report_id?"],
         "metadata": [
           "id", "couple_id", "kind:literal", "created_by_user_id", "created_at", "updated_at", "deleted_at?",
