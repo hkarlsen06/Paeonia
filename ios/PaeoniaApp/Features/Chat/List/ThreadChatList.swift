@@ -30,7 +30,11 @@ struct ThreadChatList<Row: View>: UIViewRepresentable {
         let controller = context.coordinator
         let row = row
         controller.rowConfiguration = { id in
-            UIHostingConfiguration { row(id).rotationEffect(.degrees(180)) }
+            UIHostingConfiguration {
+                row(id)
+                    .labelStyle(ThreadChatLabelStyle())
+                    .rotationEffect(.degrees(180))
+            }
                 .minSize(width: 0, height: 0)
                 .margins(.all, 0)
         }
@@ -328,5 +332,16 @@ extension ThreadChatTableView {
         // Move up only as far as the score needs, stopping at the top of the panel.
         let target = top - min(upperEdge, max(oldTop, height + lowerEdge))
         contentOffset.y = max(-lowerEdge, min(target, contentSize.height - upperEdge))
+    }
+}
+
+/// In a table a plain `Label` gets the wide icon column of a list row, which has no place in a bubble.
+private struct ThreadChatLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: PaeoniaSpacing.space4) {
+            configuration.icon
+                .accessibilityHidden(true)
+            configuration.title
+        }
     }
 }
