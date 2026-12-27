@@ -7,6 +7,9 @@ protocol ThreadChatCaching: Actor {
     func messages(ownerUserID: UUID, subjectID: UUID) -> [ThreadChatMessage]
     /// The messages still sending or failed, in every chat.
     func unsentMessages(ownerUserID: UUID) -> [ThreadChatMessage]
+    /// `unsentMessages`, for deciding which files nothing needs any more. Throws when a chat can't
+    /// be read, which every other read shows as an empty chat.
+    func unsentMessagesForCleanup(ownerUserID: UUID) throws -> [ThreadChatMessage]
     /// Keeps the summaries. Returns whether they differ from what was kept.
     @discardableResult
     func saveSummaries(_ summaries: [ThreadChatSummary], ownerUserID: UUID) -> Bool
@@ -149,6 +152,10 @@ protocol ThreadChatCaching: Actor {
 }
 
 extension ThreadChatCaching {
+    func unsentMessagesForCleanup(ownerUserID: UUID) throws -> [ThreadChatMessage] {
+        unsentMessages(ownerUserID: ownerUserID)
+    }
+
     /// Adds a page of older messages to the confirmed ones already kept, unless
     /// `clearAll()` ran after `generation` was read. Runs without suspending, so no
     /// live result lands between the read and the save. Returns whether it wrote.
@@ -191,13 +198,13 @@ extension ThreadChatCaching {
 actor FileThreadChatCache: ThreadChatCaching {
     static let shared = FileThreadChatCache()
 
-    private let files: ThreadChatCacheFiles
+    let files: ThreadChatCacheFiles
     private var generation = 0
     private var discards = 0
     var fetchOrder = ThreadChatFetchOrder()
     private var cores: [UUID: ThreadChatCoreDocument] = [:]
     /// Per user, the subject files read so far, keyed by subject id.
-    private var subjectDocuments: [UUID: [String: ThreadChatSubjectDocument]] = [:]
+    private(set) var subjectDocuments: [UUID: [String: ThreadChatSubjectDocument]] = [:]
 
     init(directoryURL: URL = FileThreadChatCache.defaultDirectoryURL()) {
         files = ThreadChatCacheFiles(directoryURL: directoryURL)

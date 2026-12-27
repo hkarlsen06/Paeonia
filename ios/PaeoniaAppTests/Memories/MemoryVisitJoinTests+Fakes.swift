@@ -229,10 +229,12 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
 
     private let inner: InMemoryPendingSyncOperationRepository
     private var hook: (@Sendable () async throws -> Void)?
+    /// The launch cleanup has asked which files the queue names. This queue names none.
+    private(set) var isReadForCleanup = false
 
     init(
-        _ inner: InMemoryPendingSyncOperationRepository,
-        onFirstFailure hook: @escaping @Sendable () async throws -> Void
+        _ inner: InMemoryPendingSyncOperationRepository = InMemoryPendingSyncOperationRepository(),
+        onFirstFailure hook: @escaping @Sendable () async throws -> Void = {}
     ) {
         self.inner = inner
         self.hook = hook
@@ -263,6 +265,13 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
     func inFlightOperations(ownerUserID: UUID, kind: SyncPendingOperationKind) async throws
         -> [PendingSyncOperationSnapshot] {
         try await inner.inFlightOperations(ownerUserID: ownerUserID, kind: kind)
+    }
+
+    func operationsForMediaRetention(
+        ownerUserID _: UUID, kind _: SyncPendingOperationKind
+    ) -> [PendingSyncOperationSnapshot]? {
+        isReadForCleanup = true
+        return []
     }
 
     func markSending(clientOperationID: UUID, at date: Date) async throws {

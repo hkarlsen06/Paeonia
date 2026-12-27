@@ -135,7 +135,7 @@ struct MemoryDraftStoreTests {
         let item = MemoryDraftMedia(content: .livePhoto(Data([1]), motion: motion), accessibilityText: "A wave")
         try store.setDraft(MemoryDraft(title: "Lake", media: [item]), for: userID)
         #expect(try store.draft(for: userID)?.media.first?.motion == motion)
-        #expect(store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
+        #expect(try store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
 
         try FileManager.default.removeItem(at: url)
         do {
@@ -146,11 +146,11 @@ struct MemoryDraftStoreTests {
             #expect(failure.readable.media.first?.photoData == Data([1]))
             #expect(failure.readable.media.first?.accessibilityText == "A wave")
             #expect(failure.readable.media.first?.motion == nil)
-            #expect(store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
+            #expect(try store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
             try store.setDraft(failure.readable, for: userID)
         }
         #expect(try store.draft(for: userID)?.media.first?.motion == nil)
-        #expect(!store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
+        #expect(try !store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
     }
 
     @Test func restoresAPickedVideoByItsFileAndFailsWhenTheFileIsGone() throws {

@@ -51,6 +51,18 @@ extension PendingSyncOperationHandling {
     }
 }
 
+extension FileThreadChatCache {
+    /// Reads every file again, because memory holds an empty chat in place of one it couldn't read.
+    /// What only memory has counts too, such as a failed message whose write to disk failed.
+    func unsentMessagesForCleanup(ownerUserID: UUID) throws -> [ThreadChatMessage] {
+        let saved = try files.savedSubjectKeys(ownerUserID).compactMap { key in
+            try files.loadForRecovery(ThreadChatSubjectDocument.self, from: files.subjectURL(ownerUserID, key))
+        }
+        let inMemory = subjectDocuments[ownerUserID] ?? [:]
+        return (saved + inMemory.values).flatMap { $0.messages.filter(\.isUnsent) }
+    }
+}
+
 nonisolated extension ThreadChatCacheFiles {
     func persistRecovery(
         _ content: PendingChatContent, cached: ThreadChatSubjectDocument?, token: LocalPrivacyWriteGuard.Token
@@ -69,7 +81,8 @@ nonisolated extension ThreadChatCacheFiles {
         return document
     }
 
-    private func loadForRecovery<Document: Codable>(_ type: Document.Type, from url: URL) throws -> Document? {
+    /// Nil only when there is no file. Throws when there is one that can't be read.
+    func loadForRecovery<Document: Codable>(_ type: Document.Type, from url: URL) throws -> Document? {
         let saved = try load(type, from: url)
         if saved == nil, FileManager.default.fileExists(atPath: url.path) {
             throw CocoaError(.fileReadCorruptFile)

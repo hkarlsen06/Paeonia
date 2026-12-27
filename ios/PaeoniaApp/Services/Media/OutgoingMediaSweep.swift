@@ -9,6 +9,8 @@ import Foundation
 /// A file stays when a queued send, memory save or story post, a refused story post kept to try
 /// again, a chat message still sending or failed, or a saved chat or memory draft names it, and
 /// when it changed after this app process started, because something open now may name it.
+/// When any of those can't be read, such as while the phone is locked, nothing is deleted and the
+/// next launch tries again.
 /// Runs once per launch, for the signed-in account. Signing out clears the whole folder, so
 /// another account's sends and messages name nothing here.
 nonisolated enum OutgoingMediaSweep {
@@ -52,22 +54,22 @@ nonisolated enum OutgoingMediaSweep {
         }
     }
 
-    /// The files that drafts and unsent messages still need. Nil when the stories can't be read
-    /// now, such as while the phone is locked.
+    /// The files that drafts, unsent messages and a refused story still need. Nil when one of them
+    /// can't be read now, such as while the phone is locked.
     @MainActor
     static func retained(
         ownerUserID: UUID, chatCache: any ThreadChatCaching, chatDrafts: FileThreadChatAttachmentDraftStore,
         memoryDrafts: LocalMemoryDraftStore, storiesCache: any StoriesCaching
     ) async -> Retained? {
-        var kept = Retained(
-            chat: chatDrafts.fileNamesInAllDrafts(), memories: memoryDrafts.videoFileNamesInAllDrafts()
-        )
+        guard let chat = try? chatDrafts.fileNamesInAllDrafts(),
+              let memories = try? memoryDrafts.videoFileNamesInAllDrafts(),
+              let unsent = try? await chatCache.unsentMessagesForCleanup(ownerUserID: ownerUserID),
+              let stories = try? await storiesCache.savedSnapshot(ownerUserID: ownerUserID)
+        else { return nil }
+        var kept = Retained(chat: chat, memories: memories)
         kept.chat.formUnion(
-            await chatCache.unsentMessages(ownerUserID: ownerUserID)
-                .flatMap { $0.attachments ?? [] }
-                .compactMap { $0.localFileURL?.lastPathComponent }
+            unsent.flatMap { $0.attachments ?? [] }.compactMap { $0.localFileURL?.lastPathComponent }
         )
-        guard let stories = try? await storiesCache.savedSnapshot(ownerUserID: ownerUserID) else { return nil }
         if let refused = stories.refusedPost {
             kept.memories.formUnion(refused.upload.fileURLs.map(\.lastPathComponent))
             kept.refusedReservation = refused.upload.reserveOperation.id
@@ -85,44 +87,56 @@ nonisolated enum OutgoingMediaSweep {
             owner: ownerUserID, before: files.processStart.addingTimeInterval(-86_400)
         )
         var uploads = EncryptedUploadSweep(candidates)
-        var kept = Retained()
-        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
-            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind)
-            else { return }
-            uploads.keepQueued(operations)
-            kept.chat.formUnion(operations.flatMap { attachmentFileNames(in: $0, of: kind) })
-        }
-        for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia, .postStory] {
-            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind)
-            else { return }
-            uploads.keepQueued(operations)
-            kept.memories.formUnion(
-                operations.flatMap(MemoryQueuedUploads.uploads(in:)).flatMap(\.fileURLs).map(\.lastPathComponent)
-            )
-        }
-        // A refusal can move a file from the queue to a draft while these reads suspend.
-        // Read the destination last so the file is always covered by at least one snapshot.
-        // The next launch sweeps when one of them can't be read now.
-        guard let saved = await drafts() else { return }
-        if let reservation = saved.refusedReservation { uploads.keep(reservation: reservation) }
-        kept.chat.formUnion(saved.chat)
-        kept.memories.formUnion(saved.memories)
+        // A save can move a file from a draft to the queue while these reads suspend, and a refusal
+        // can move one from the queue to a draft. The drafts are read before the queue and again
+        // after it, so one of the reads finds the file either way.
+        guard let before = await drafts(),
+              let waiting = await queued(ownerUserID: ownerUserID, in: pending, keeping: &uploads),
+              let after = await drafts() else { return }
+        let reads = [before, waiting, after]
+        for reservation in reads.compactMap(\.refusedReservation) { uploads.keep(reservation: reservation) }
+        let chat = Set(reads.flatMap(\.chat))
+        let memories = Set(reads.flatMap(\.memories))
         guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
-        await deleteFiles(in: files.chat, except: kept.chat, changedBefore: files.processStart, token: token)
-        await deleteFiles(in: files.memories, except: kept.memories, changedBefore: files.processStart, token: token)
+        await deleteFiles(in: files.chat, except: chat, changedBefore: files.processStart, token: token)
+        await deleteFiles(in: files.memories, except: memories, changedBefore: files.processStart, token: token)
         await deleteFiles(in: files.temporary, except: [], changedBefore: files.processStart, token: token)
         await uploads.finish(owner: ownerUserID, pending: pending, files: files, token: token)
     }
 
+    /// The files that waiting sends, memory saves and story posts need. Nil when one of them can't
+    /// be read now.
+    private static func queued(
+        ownerUserID: UUID, in pending: any PendingSyncOperationPersisting, keeping uploads: inout EncryptedUploadSweep
+    ) async -> Retained? {
+        var kept = Retained()
+        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
+            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind),
+                  let names = try? operations.flatMap({ try attachmentFileNames(in: $0, of: kind) })
+            else { return nil }
+            uploads.keepQueued(operations)
+            kept.chat.formUnion(names)
+        }
+        for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia, .postStory] {
+            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind),
+                  let media = try? operations.flatMap(MemoryQueuedUploads.readUploads(in:))
+            else { return nil }
+            uploads.keepQueued(operations)
+            kept.memories.formUnion(media.flatMap(\.fileURLs).map(\.lastPathComponent))
+        }
+        return kept
+    }
+
+    /// Throws when the message can't be read, since it may name any file.
     private static func attachmentFileNames(
         in operation: PendingSyncOperationSnapshot,
         of kind: SyncPendingOperationKind
-    ) -> [String] {
-        guard let data = operation.requestData else { return [] }
+    ) throws -> [String] {
+        guard let data = operation.requestData else { throw CocoaError(.fileReadCorruptFile) }
         let decoder = JSONDecoder()
         let attachments = kind == .sendThreadMessage
-            ? (try? decoder.decode(SendChatMessagePayload.self, from: data))?.attachments
-            : (try? decoder.decode(CreateChatThreadPayload.self, from: data))?.attachments
+            ? try decoder.decode(SendChatMessagePayload.self, from: data).attachments
+            : try decoder.decode(CreateChatThreadPayload.self, from: data).attachments
         return (attachments?.pendingAttachments ?? []).compactMap { $0.localFileURL?.lastPathComponent }
     }
 

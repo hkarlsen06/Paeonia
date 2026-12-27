@@ -239,8 +239,9 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
         }
     }
 
-    /// The video files that any saved draft names, of every account on this phone.
-    func videoFileNamesInAllDrafts() -> Set<String> {
+    /// The video files that any saved draft names, of every account on this phone. Throws when one
+    /// can't be read, since it may name any of them.
+    func videoFileNamesInAllDrafts() throws -> Set<String> {
         syncCacheVersion()
         if let cachedVideoFileNames {
             return cachedVideoFileNames
@@ -248,9 +249,8 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
         let prefix = key(forUserIDString: "")
         var names = Set<String>()
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
-            guard let data = try? defaults.privateData(forKey: key),
-                  let stored = try? decoder.decode(StoredDraft.self, from: data)
-            else { continue }
+            guard let data = try defaults.privateData(forKey: key) else { continue }
+            let stored = try decoder.decode(StoredDraft.self, from: data)
             names.formUnion(stored.media.compactMap { ($0.video ?? $0.motion)?.fileName })
         }
         cachedVideoFileNames = names

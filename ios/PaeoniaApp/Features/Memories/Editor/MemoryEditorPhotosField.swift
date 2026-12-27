@@ -192,9 +192,11 @@ struct MemoryEditorPhotosField: View {
 
     private func deleteIfUnused(_ item: MemoryDraftMedia) {
         // If saving the updated draft failed, its old clip still belongs to the
-        // on-disk copy. The outgoing-media sweep handles it after a later save.
+        // on-disk copy. The outgoing-media sweep handles it after a later save, and
+        // also when a saved draft can't be read now.
         guard let clip = item.motion ?? item.video,
-              !LocalMemoryDraftStore.shared.videoFileNamesInAllDrafts().contains(clip.fileURL.lastPathComponent)
+              let saved = try? LocalMemoryDraftStore.shared.videoFileNamesInAllDrafts(),
+              !saved.contains(clip.fileURL.lastPathComponent)
         else { return }
         MemoryDraftMedia.deleteVideoFiles(of: [item])
     }

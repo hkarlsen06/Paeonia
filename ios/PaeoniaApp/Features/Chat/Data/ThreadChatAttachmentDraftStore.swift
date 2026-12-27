@@ -96,18 +96,18 @@ nonisolated final class FileThreadChatAttachmentDraftStore: @unchecked Sendable 
         }
     }
 
-    /// The GIF and video files that any saved draft names, of every account on this phone.
-    func fileNamesInAllDrafts() -> Set<String> {
-        lock.withLock {
-            let folders = (try? FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil
-            )) ?? []
+    /// The GIF and video files that any saved draft names, of every account on this phone. Throws
+    /// when one can't be read, since it may name any of them.
+    func fileNamesInAllDrafts() throws -> Set<String> {
+        try lock.withLock {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
             var names = Set<String>()
-            for folder in folders {
-                guard let data = try? Data(contentsOf: folder.appendingPathComponent("draft.json")),
-                      let stored = try? JSONDecoder().decode(StoredDraft.self, from: data)
-                else { continue }
+            for folder in try FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil
+            ) {
+                let url = folder.appendingPathComponent("draft.json")
+                guard FileManager.default.fileExists(atPath: url.path) else { continue }
+                let stored = try JSONDecoder().decode(StoredDraft.self, from: Data(contentsOf: url))
                 names.formUnion(stored.attachments.compactMap { $0.attachment.localFileURL?.lastPathComponent })
             }
             return names

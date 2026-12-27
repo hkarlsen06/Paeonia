@@ -139,18 +139,23 @@ nonisolated enum MemoryQueuedUploads {
         }
     }
 
-    /// The queued uploads of a memory create or attach, or of a story post, for the handlers and the
-    /// outgoing media sweep.
+    /// The queued uploads of a memory create or attach, or of a story post, for the handlers.
     static func uploads(in operation: PendingSyncOperationSnapshot) -> [MemoryQueuedUpload] {
-        guard let data = operation.requestData else { return [] }
+        (try? readUploads(in: operation)) ?? []
+    }
+
+    /// `uploads(in:)`, for the outgoing media sweep. Throws when the write can't be read, since it
+    /// may need any file.
+    static func readUploads(in operation: PendingSyncOperationSnapshot) throws -> [MemoryQueuedUpload] {
+        guard let data = operation.requestData else { throw CocoaError(.fileReadCorruptFile) }
         let decoder = JSONDecoder()
         switch operation.operationKind {
         case .createMemory:
-            return (try? decoder.decode(CreateMemoryOperationPayload.self, from: data))?.uploads ?? []
+            return try decoder.decode(CreateMemoryOperationPayload.self, from: data).uploads
         case .attachMemoryMedia:
-            return (try? decoder.decode(AttachMemoryMediaOperationPayload.self, from: data))?.uploads ?? []
+            return try decoder.decode(AttachMemoryMediaOperationPayload.self, from: data).uploads
         case .postStory:
-            return (try? decoder.decode(PostStoryOperationPayload.self, from: data)).map { [$0.upload] } ?? []
+            return [try decoder.decode(PostStoryOperationPayload.self, from: data).upload]
         default:
             return []
         }
