@@ -182,7 +182,7 @@ struct CoupleChatCard: View {
         var parts = [String(localized: .chatsCoupleChatAccessibilityLabel(participants.partnerName))]
         if isUnread { parts.append(String(localized: .dailyChatCardUnreadTitle(participants.partnerName))) }
         parts.append(previewLine)
-        if let spoken = status?.spoken { parts.append(spoken) }
+        if let spoken = status?.spoken(partnerName: participants.partnerName) { parts.append(spoken) }
         if let timestamp { parts.append(timestamp) }
         return Text(verbatim: parts.joined(separator: ". "))
     }

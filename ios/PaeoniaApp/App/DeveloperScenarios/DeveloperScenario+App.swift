@@ -29,7 +29,7 @@
       paywallTrial, paywallStandard, paywallDrawing, paywallPaired, paywallPairedEnded, paywallPairedPaymentFailed,
       paywallLoading, paywallPrivacy,
       pairedHome, homeLocationAsk, pairedHomeTodayOpens, homeUnreadChats, homeDrawingReacted, homeDrawingToReactTo,
-      questions, chatsAttention, chatsAttentionAnswered,
+      questions, chatsAttention, chatsAttentionAnswered, chatsQuestionRows, chatsCallCards,
       questionsPartial, questionsRevealed, questionsEmpty, questionsLoading,
       questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionAnswerFlowLoading,
       questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,

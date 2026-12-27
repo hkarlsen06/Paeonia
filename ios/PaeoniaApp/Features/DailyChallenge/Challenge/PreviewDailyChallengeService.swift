@@ -89,7 +89,8 @@ nonisolated func previewDailyQuestion(
     prompt: String,
     short: String,
     answerKinds: [DailyChallengeAnswerKind] = [.text],
-    partnerAnswered: Bool = false
+    partnerAnswered: Bool = false,
+    canViewPartnerAnswer: Bool = false
 ) -> DailyChallengeQuestion {
     let startsAt = isCurrentDay ? Date.now : Date.now.addingTimeInterval(-86_400)
     return DailyChallengeQuestion(
@@ -109,7 +110,7 @@ nonisolated func previewDailyQuestion(
         answerKinds: answerKinds,
         ownAnswer: nil,
         partnerAnswer: partnerAnswered ? DailyQuestionAnswerSummary(id: UUID(), answeredAt: .now) : nil,
-        canViewPartnerAnswer: false,
+        canViewPartnerAnswer: canViewPartnerAnswer,
         ownAnswerDetail: nil,
         partnerAnswerDetail: nil,
         isCurrentDay: isCurrentDay

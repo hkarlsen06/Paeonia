@@ -75,12 +75,16 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
         return newestCounts || hasUnread
     }
 
-    /// Where the newest message stands. Nil for a call, an ask to talk and an ask for location, which
-    /// nobody opens, for the user's own message the server has not said anything about, and while an
-    /// older message from the partner is unread under the user's own.
+    /// Where the newest message stands, or who called. Nil for an ask to talk and an ask for location,
+    /// which nobody opens, for the user's own message the server has not said anything about, and while
+    /// an older message from the partner is unread under the user's own or under a call.
     func status(for userID: UUID, isUnread: Bool) -> ThreadChatStatus? {
         guard lastMessageID != nil, let sender = lastMessageSenderUserID,
-              lastMessageCall == nil, lastMessageTalk == nil, lastMessageLocationAsk == nil else { return nil }
+              lastMessageTalk == nil, lastMessageLocationAsk == nil else { return nil }
+        if let lastMessageCall {
+            if isUnread { return sender != userID && lastMessageCall.marksUnread ? .missedCall : nil }
+            return sender == userID ? .outgoingCall : .incomingCall
+        }
         if sender != userID { return isUnread ? .received : .read }
         guard !isUnread, let lastMessageOpened else { return nil }
         return lastMessageOpened ? .opened : .sent
@@ -105,6 +109,12 @@ nonisolated enum ThreadChatStatus: Equatable, Sendable {
     case received
     /// The partner's, which the user has read.
     case read
+    /// The user called, answered or not.
+    case outgoingCall
+    /// The partner called, and nothing is left to see.
+    case incomingCall
+    /// The partner called and the user has not seen it.
+    case missedCall
 }
 
 /// One read of a thread's messages, oldest first. The newest page follows the chat live,

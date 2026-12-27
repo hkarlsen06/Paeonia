@@ -11,6 +11,8 @@ nonisolated struct DailySendingPreview: Equatable, Hashable, Sendable {
     var text: String?
     var mediaAccessibilityText: String?
     var isHeldOnPhone = false
+
+    var showsMedia: Bool { mediaData != nil }
 }
 
 /// A short row for one question in a list: the question, who has answered, and what
@@ -18,8 +20,8 @@ nonisolated struct DailySendingPreview: Equatable, Hashable, Sendable {
 /// a row you have answered opens that page, where the answers start the chat.
 ///
 /// A question the partner answered that the user can still answer opens the answer flow
-/// instead, and is the zoom source for it. A row whose answer is still saving shows what
-/// was saved.
+/// instead, and is the zoom source for it. A row whose answer is still saving looks as it
+/// does once it is saved.
 struct DailyChallengeReadCard: View {
     let question: DailyChallengeQuestion
     var participants = DailyChallengeParticipants()
@@ -93,17 +95,15 @@ struct DailyChallengeReadCard: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            if let sending {
-                questionHeading
-                DailySendingAnswerView(preview: sending)
-            } else if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     questionHeading
-                    previewText
+                    previewText(lines: nil)
                 }
+                sendingMedia
                 statusRow
             } else {
-                columns
+                stageRows
             }
         }
         .padding(PaeoniaSpacing.cardContentPadding)
@@ -153,40 +153,46 @@ struct DailyChallengeReadCard: View {
         }
     }
 
-    @ViewBuilder
-    private var columns: some View {
-        if let shortStatusText {
-            answerStageRow(shortStatusText)
-        } else {
-            chatStageRows
-        }
-    }
-
-    /// Until both answers are in and seen: who has answered and what's next on the left, the
-    /// question and its date on the right, then the answer with the icon. Without an answer to
-    /// show, the icon goes under the date, so the card is only as tall as the question.
-    private func answerStageRow(_ status: Text) -> some View {
+    /// Who has answered, what's next and the date on one line, then the question over the whole width,
+    /// then the answer or the chat's newest message with the icon. Without one, the icon goes after
+    /// the question, so the card is only as tall as the question.
+    private var stageRows: some View {
         let hasPreviewLine = visiblePreview != nil && !isAnswerable
-        return HStack(spacing: PaeoniaSpacing.space12) {
-            answerersColumn(status)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                topicTitleText
-                HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
-                    promptText
-                    VStack(alignment: .trailing, spacing: PaeoniaSpacing.space8) {
-                        activityDateText
-                        if !hasPreviewLine { accessory }
-                    }
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                answerers
+                if shortStatusText == nil { topicTitleText.lineLimit(1) }
+                Spacer(minLength: 0)
+                activityDateText
                     .fixedSize()
+                    // VoiceOver reads the question before its date.
+                    .accessibilitySortPriority(-1)
+            }
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                if shortStatusText != nil { topicTitleText }
+                HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
+                    promptText
+                    if !hasPreviewLine { accessory }
                 }
                 if hasPreviewLine {
                     HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
-                        previewText
-                        Spacer(minLength: 0)
+                        chatLine
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         accessory
                     }
+                    .accessibilitySortPriority(-2)
                 }
             }
+            sendingMedia
+                .accessibilitySortPriority(-2)
+        }
+    }
+
+    /// A photo or voice note that is still sending, from the phone's own copy.
+    @ViewBuilder
+    private var sendingMedia: some View {
+        if let sending, sending.showsMedia {
+            DailySendingAnswerView(preview: sending)
         }
     }
 
@@ -194,60 +200,56 @@ struct DailyChallengeReadCard: View {
         ChatRowAccessory(isUnread: isNew, status: chatStatus)
     }
 
-    /// Once both answers are in and seen, the question and the chat's newest message get the
-    /// whole width.
-    private var chatStageRows: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            questionHeading
-            HStack(alignment: .lastTextBaseline, spacing: PaeoniaSpacing.space12) {
-                chatLine
-                    .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
-                    .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                    .lineLimit(2)
-                Spacer(minLength: 0)
-                accessory
-            }
-        }
-    }
-
-    /// The chat's newest message, else what the row says about the question.
+    /// An answer on one line, or once both answers are in and seen, the chat's newest message on two.
     @ViewBuilder
     private var chatLine: some View {
         if let preview = visiblePreview {
             // Unread shows only as the bold message and the dot, so VoiceOver hears it in words.
             previewLine(preview, spoken: chatLineLabel(preview))
-        } else if let statusText {
-            statusText
+                .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
+                .lineLimit(shortStatusText == nil ? 2 : 1)
+                // The status over it already says the partner answered.
+                .accessibilityHidden(preview.isSealed && !isUnread)
         }
     }
 
     @ViewBuilder
-    private var previewText: some View {
+    private func previewText(lines: Int?) -> some View {
         if let preview = visiblePreview, !isAnswerable {
             previewLine(preview, spoken: spokenLine(preview))
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .lineLimit(lines)
                 // The status beside it already says the partner answered.
                 .accessibilityHidden(preview.isSealed)
         }
     }
 
-    /// Who has answered and a word or two on what's next, in the column where a memory's,
-    /// story's or game's card has its photo. VoiceOver reads the whole sentence instead.
-    private func answerersColumn(_ status: Text) -> some View {
+    /// Who has answered and what's next, in a word or two when the whole sentence has no room
+    /// beside the date. VoiceOver always reads the sentence. Once both answers are in and seen,
+    /// the two ticks say it.
+    private var answerers: some View {
         let isProminent = isNew || isAnswerable
-        return VStack(spacing: PaeoniaSpacing.space4) {
-            DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
-            status
+        return HStack(spacing: PaeoniaSpacing.space8) {
+            answererAvatars
+            if let shortStatusText {
+                ViewThatFits(in: .horizontal) {
+                    if let statusText { statusText }
+                    shortStatusText
+                }
+                .lineLimit(1)
                 .font(isProminent ? PaeoniaTypography.caption.weight(.semibold) : PaeoniaTypography.caption)
                 .foregroundStyle(isProminent ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(width: SubjectConversationCard.photoSize)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(statusText ?? status)
+        .accessibilityLabel(shortStatusText == nil
+            ? Text(.dailyChallengeRowBothAnswered) : statusText ?? Text(verbatim: ""))
+    }
+
+    private var answererAvatars: some View {
+        DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
     }
 
     /// The avatars and the whole status sentence on their own lines, for the largest text
@@ -255,7 +257,10 @@ struct DailyChallengeReadCard: View {
     private var statusRow: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             HStack {
-                DailyAnswerersView(question: question, participants: participants, hasPendingOwnAnswer: sending != nil)
+                answererAvatars
+                    .accessibilityElement()
+                    .accessibilityLabel(Text(.dailyChallengeRowBothAnswered))
+                    .accessibilityHidden(statusText != nil)
                 Spacer(minLength: PaeoniaSpacing.space12)
                 accessory
             }
@@ -273,7 +278,14 @@ struct DailyChallengeReadCard: View {
 
 extension DailyChallengeReadCard {
     fileprivate var visiblePreview: DailyRowPreview? {
-        preview?.body.trimmedNonEmpty == nil ? nil : preview
+        if let sending {
+            guard !sending.showsMedia, let body = (sending.text?.trimmedNonEmpty ?? sending.partnerChoiceName)
+            else { return nil }
+            return DailyRowPreview(
+                isOwn: true, sender: String(localized: .chatsCoupleChatYou), body: body, isSealed: false
+            )
+        }
+        return preview?.body.trimmedNonEmpty == nil ? nil : preview
     }
 
     /// The chat's icon, while the row shows the chat's newest message.
@@ -320,11 +332,13 @@ extension DailyChallengeReadCard {
     }
 
     /// `statusText` in a word or two while the answers are still coming in or unseen. Nothing
-    /// once both answers are in and seen, when the row is about the chat instead.
+    /// once both answers are in and seen, when the ticks say it and the row is about the chat.
     private var shortStatusText: Text? {
         if isAnswerable { return Text(.dailyChallengeRowShortYourTurn) }
         if isUnread { return nil }
-        if sending != nil { return Text(.dailyChallengeRowShortSending) }
+        if sending != nil {
+            return Text(question.hasPartnerAnswer ? .dailyChallengeRowShortNewAnswer : .dailyChallengeRowShortWaiting)
+        }
         guard question.hasOwnAnswer else { return Text(.dailyChallengeRowShortYourTurn) }
         guard question.hasPartnerAnswer else { return Text(.dailyChallengeRowShortWaiting) }
         if !question.hasRevealedPartnerAnswer || isNew { return Text(.dailyChallengeRowShortNewAnswer) }
@@ -339,7 +353,7 @@ private struct DailyAnswerersView: View {
     let participants: DailyChallengeParticipants
     var hasPendingOwnAnswer = false
 
-    /// Two side by side fill the width of a photo on a memory's or story's card.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let size: CGFloat = 26
 
     var body: some View {
@@ -373,7 +387,10 @@ private struct DailyAnswerersView: View {
                         .background(.paeoniaSurfacePrimary, in: Circle())
                         .offset(x: 2, y: 2)
                         .accessibilityHidden(true)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.3).combined(with: .opacity))
                 }
             }
+            // The answer comes in while the card is on screen.
+            .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.squishRelease, value: answered)
     }
 }

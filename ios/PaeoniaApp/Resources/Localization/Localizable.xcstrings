@@ -11593,6 +11593,24 @@
         }
       }
     },
+    "chats.status.partnerCalled" : {
+      "comment" : "VoiceOver, on a chat card in the Chats tab whose newest entry is a call, after its result such as Missed call or Call · 12 min. %@ is the partner's name, who placed the call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ called"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ringte"
+          }
+        }
+      }
+    },
     "chats.status.sent" : {
       "comment" : "VoiceOver, after the person's own newest message on a chat card, while the partner has not opened it. The card shows a filled arrow.",
       "extractionState" : "manual",
@@ -11607,6 +11625,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ikke åpnet ennå"
+          }
+        }
+      }
+    },
+    "chats.status.youCalled" : {
+      "comment" : "VoiceOver, on a chat card in the Chats tab whose newest entry is a call, after its result such as No answer or Call · 12 min. This person placed the call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You called"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du ringte"
           }
         }
       }
@@ -15050,7 +15086,7 @@
       }
     },
     "dailyChallenge.row.short.newAnswer" : {
-      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the partner's answer is there for the user to read.",
+      "comment" : "Short status beside the two avatars on a question row on the Chats tab, when the whole sentence has no room. Keep it to one or two short words. Shown when the partner's answer is there for the user to read.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -15067,26 +15103,8 @@
         }
       }
     },
-    "dailyChallenge.row.short.sending" : {
-      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown while the user's answer is still being sent.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sending"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sender"
-          }
-        }
-      }
-    },
     "dailyChallenge.row.short.waiting" : {
-      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the user answered and the partner has not.",
+      "comment" : "Short status beside the two avatars on a question row on the Chats tab, when the whole sentence has no room. Keep it to one or two short words. Shown when the user answered and the partner has not.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -15104,7 +15122,7 @@
       }
     },
     "dailyChallenge.row.short.yourTurn" : {
-      "comment" : "Short status under the two avatars on a question row on the Chats tab. Keep it to one or two short words; the column is narrow. Shown when the user has not answered yet.",
+      "comment" : "Short status beside the two avatars on a question row on the Chats tab, when the whole sentence has no room. Keep it to one or two short words. Shown when the user has not answered yet.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

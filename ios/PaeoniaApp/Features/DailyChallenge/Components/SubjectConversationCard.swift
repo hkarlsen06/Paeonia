@@ -80,8 +80,10 @@ struct SubjectConversationCard: View {
                     let name = isOwn ? String(localized: .chatsCoupleChatYou) : people.partnerName
                     AuthorLine(
                         people.author(isCurrentUser: isOwn), Text(verbatim: preview),
-                        spoken: [String(localized: .chatsCoupleChatPreview(name, preview)), status?.spoken]
-                            .compactMap(\.self).joined(separator: ". ")
+                        spoken: [
+                            String(localized: .chatsCoupleChatPreview(name, preview)),
+                            status?.spoken(partnerName: people.partnerName)
+                        ].compactMap(\.self).joined(separator: ". ")
                     )
                     .font(conversation.isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
                     .foregroundStyle(conversation.isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)

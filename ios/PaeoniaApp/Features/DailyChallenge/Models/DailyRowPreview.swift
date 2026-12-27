@@ -13,7 +13,7 @@ nonisolated struct DailyRowPreview: Equatable, Sendable {
 
     var spokenText: String {
         let line = String(localized: .chatsCoupleChatPreview(sender, body))
-        guard let status = status?.spoken else { return line }
+        guard let status = status?.spoken(partnerName: sender) else { return line }
         return "\(line). \(status)"
     }
 }
