@@ -74,7 +74,7 @@ nonisolated enum AnalyticsPolicy {
         "pairing_celebration", "partner_contact_primer", "partner_contact_primer_after_call",
         "post_pairing_drawingLanded", "post_pairing_gift", "post_pairing_widgetNudge", "privacy_safety",
         "problem_report", "push_primer", "push_primer_waiting", "question_time_primer", "questions",
-        "recap", "relationship_timeline", "search", "settings", "settings_app_lock", "settings_dates",
+        "recap", "relationship_timeline", "search", "settings", "settings_dates",
         "settings_licences", "settings_notifications", "settings_partner_nickname", "settings_profile",
         "settings_purchases", "share_sheet", "start_date_editor", "stories_archive", "story_chain_dare",
         "story_chain_history", "story_chain_history_detail", "story_composer", "story_note",

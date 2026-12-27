@@ -2253,7 +2253,7 @@
       }
     },
     "appLock.lockWith" : {
-      "comment" : "Settings row and switch that turns on the app lock. %@ is Face ID, Touch ID, Optic ID or passcode.",
+      "comment" : "First line of what the info button after the App lock switch opens. %@ is Face ID, Touch ID, Optic ID or passcode.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -2307,7 +2307,7 @@
       }
     },
     "appLock.rowTitle" : {
-      "comment" : "Title of the You tab row that opens the app lock settings. The row shows Face ID, Touch ID, On or Off after it.",
+      "comment" : "Title of the switch in the You tab that turns on the app lock",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -2320,24 +2320,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applås"
-          }
-        }
-      }
-    },
-    "appLock.screenTitle" : {
-      "comment" : "Title of the app lock screen in Settings",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lock Paeonia"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lås Paeonia"
           }
         }
       }

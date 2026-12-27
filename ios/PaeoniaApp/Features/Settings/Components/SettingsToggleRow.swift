@@ -14,6 +14,8 @@ struct SettingsToggleRow<Details: View>: View {
     var isSaving = false
     var status: Text?
     var detailKind = SettingsToggleDetailKind.info
+    /// Opens the button's popover from outside, such as when the switch can't be turned on.
+    var showsDetails: Binding<Bool>?
     @ViewBuilder let details: () -> Details
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -28,7 +30,8 @@ struct SettingsToggleRow<Details: View>: View {
         Label {
             layout {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                    SettingsTitleWithDetails(title: title, kind: detailKind, isSpoken: !isLoaded, content: details)
+                    SettingsTitleWithDetails(
+                        title: title, kind: detailKind, isSpoken: !isLoaded, isOpen: showsDetails, content: details)
                     statusLine
                         // The loaded switch reads the same title and status.
                         .accessibilityHidden(isLoaded)
@@ -105,6 +108,7 @@ private struct SettingsTitleWithDetails<Content: View>: View {
     let kind: SettingsToggleDetailKind
     /// Whether VoiceOver reads the title here. The button is always its own element.
     let isSpoken: Bool
+    let isOpen: Binding<Bool>?
     @ViewBuilder let content: () -> Content
 
     private struct IconSpace: TextAttribute {}
@@ -120,7 +124,7 @@ private struct SettingsTitleWithDetails<Content: View>: View {
                 GeometryReader { proxy in
                     if let text = layouts.first, let place = Self.iconPlace(in: text.layout) {
                         let origin = proxy[text.origin]
-                        SettingsDetailButton(title: title, kind: kind, content: content)
+                        SettingsDetailButton(title: title, kind: kind, isOpen: isOpen, content: content)
                             .position(x: origin.x + place.midX, y: origin.y + place.midY)
                     }
                 }
@@ -140,14 +144,27 @@ private struct SettingsTitleWithDetails<Content: View>: View {
 private struct SettingsDetailButton<Content: View>: View {
     let title: LocalizedStringResource
     let kind: SettingsToggleDetailKind
+    let outsideIsOpen: Binding<Bool>?
     @ViewBuilder let content: () -> Content
 
-    @State private var isOpen = false
+    @State private var opensItself = false
     @State private var contentHeight: CGFloat = 0
+
+    init(
+        title: LocalizedStringResource, kind: SettingsToggleDetailKind, isOpen: Binding<Bool>?,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.kind = kind
+        outsideIsOpen = isOpen
+        self.content = content
+    }
+
+    private var isOpen: Binding<Bool> { outsideIsOpen ?? $opensItself }
 
     var body: some View {
         Button {
-            isOpen = true
+            isOpen.wrappedValue = true
         } label: {
             Image(systemName: kind.systemImage)
                 .foregroundStyle(.paeoniaTextSecondary)
@@ -156,7 +173,7 @@ private struct SettingsDetailButton<Content: View>: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(Text(kind.accessibilityLabel(for: title)))
-        .popover(isPresented: $isOpen) {
+        .popover(isPresented: isOpen) {
             ScrollView {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                     content()

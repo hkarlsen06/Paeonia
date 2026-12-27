@@ -45,7 +45,7 @@
       widgetDrawing, widgetDrawingColors, widgetHistoryEmpty, widgetHistoryPopulated, widgetHistoryFocused,
       gamesSetup, gamesPartnerPicked, gamesHubYourTurn, gamesHubWaiting, gamesHubReveal, gamesHubPartnerHere,
       gamesHubBoardGames, gamesHubQuiet, liveActivityGame, liveActivityViews,
-      notificationPrimer, locationPrimer, contactPrimer, youTab, settings, settingsPartnerPays,
+      notificationPrimer, locationPrimer, contactPrimer, youTab, settings, settingsAppLock, settingsPartnerPays,
       settingsNotificationsDenied, privacySafety, reportAndLeave, licences,
       deepLinkDailyToday, deepLinkDailyReveal, deepLinkWidget, deepLinkStreak, deepLinkSubscription,
     ] + paywallArrival
