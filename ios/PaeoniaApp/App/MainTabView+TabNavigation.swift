@@ -4,25 +4,14 @@ import UIKit
 extension MainTabView {
     var tabNavigation: some View {
         TabView(selection: tabViewSelection) {
-            ForEach(tabs) { tab in
-                Tab(value: tab) {
-                    tabRoot(for: tab)
-                        .modifier(PartnerFrontTab())
-                        .environment(\.partnerOverlayTabIsActive, tab == selection.wrappedValue)
-                        .scrollEdgeEffectStyle(.soft, for: .bottom)
-                        .paeoniaBannerBottomEdge(at: .bottom, isActive: tab == selection.wrappedValue)
-                        .modifier(TabBarPlacementReporter { tabBarPlacement = $0 })
-                        .onGeometryChange(for: CGFloat.self) {
-                            $0.frame(in: .global).maxY - $0.safeAreaInsets.bottom
-                        } action: { bottom in
-                            guard tab == .questions else { return }
-                            gameChatReturn.layout.chatBottom = bottom
-                        }
+            ForEach(MainTabBarItem.all) { item in
+                Tab(value: item) {
+                    if case let .tab(tab) = item { tabScreen(tab) }
                 } label: {
-                    tabLabel(for: tab)
+                    Label(item.title, systemImage: item.systemImage)
                 }
-                .badge(badgeCount(for: tab))
-                .accessibilityIdentifier("mainTab.\(tab.rawValue)")
+                .badge(badgeCount(for: item))
+                .accessibilityIdentifier("mainTab.\(item.id)")
             }
         }
         .tabBarMinimizeBehavior(.never)
@@ -62,6 +51,21 @@ extension MainTabView {
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private func tabScreen(_ tab: MainTab) -> some View {
+        tabRoot(for: tab)
+            .modifier(PartnerFrontTab())
+            .environment(\.partnerOverlayTabIsActive, tab == selection.wrappedValue)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .paeoniaBannerBottomEdge(at: .bottom, isActive: tab == selection.wrappedValue)
+            .modifier(TabBarPlacementReporter { tabBarPlacement = $0 })
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).maxY - $0.safeAreaInsets.bottom
+            } action: { bottom in
+                guard tab == .questions else { return }
+                gameChatReturn.layout.chatBottom = bottom
+            }
     }
 
     private func finishGameChatReturn(after frame: Date) {

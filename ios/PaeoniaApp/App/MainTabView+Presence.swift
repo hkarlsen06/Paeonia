@@ -34,7 +34,7 @@ extension MainTabView {
     /// Runs the presence model while the app is in front or a call runs, keeps it told what is on
     /// screen, and opens what the avatar asks for. The model is in the environment for Settings.
     /// High-churn `@Observable` observers live in `MainTabPresenceObserver` so status/presence/chat
-    /// ticks never invalidate `MainTabView.body` or the five tab subtrees.
+    /// ticks never invalidate `MainTabView.body` or the tab subtrees.
     func runningPresence(on content: some View) -> some View {
         showingPartner(on: content)
             .environment(presenceModel)
@@ -102,16 +102,18 @@ extension MainTabView {
         switch tab {
         case .us where widgetDrawingPresented.wrappedValue:
             return .drawing
+        case .us where models.youPage.isOpen:
+            return .tab(.you)
         case .games:
             if let openGameKind { return .game(openGameKind) }
         case .questions:
             if case let .topic(key) = questionsPath.last { return .topic(key) }
         case .memories:
             if let memoryID = memoriesPath.last?.memoryID { return .memory(memoryID) }
-        case .us, .settings:
+        case .us:
             break
         }
-        return .tab(tab)
+        return .tab(TabPlace(tab))
     }
 
     /// This person's visit to Us, for the line that says the partner sees them too.
@@ -190,13 +192,25 @@ extension MainTabView {
     private func openPresenceSetting() {
         isCoupleChatSlidOver = false
         models.settings(userID: identity.currentUserID).isShowingPresence = true
-        selection.wrappedValue = .settings
-        // A screen left open in the You tab covers the menu, which hears of this only once it shows.
+        let wasOpen = models.youPage.isOpen
+        openYou()
+        // A screen left open over the You page covers the menu, which hears of this only once it shows.
+        guard wasOpen else { return }
         Task {
             await FirstStepsLanding.nextLayout()
-            guard selection.wrappedValue == .settings else { return }
-            PartnerOverlayCovers.pushedNavigation?.popToRootViewController(animated: false)
+            guard selection.wrappedValue == .us, models.youPage.isOpen,
+                  let navigation = PartnerOverlayCovers.pushedNavigation, navigation.viewControllers.count > 2
+            else { return }
+            navigation.popToViewController(navigation.viewControllers[1], animated: false)
         }
+    }
+
+    /// The You page is on Us, which shows one pushed screen at a time.
+    func openYou() {
+        widgetDrawingPresented.wrappedValue = false
+        usChat.question = nil
+        selection.wrappedValue = .us
+        models.youPage.isOpen = true
     }
 
     /// Goes where the partner is. A tab opens at its first screen. The call overlay opens the call.
@@ -220,15 +234,18 @@ extension MainTabView {
             models.topicRounds.open(round)
         case .todaysQuestion:
             PaeoniaNotificationRouter.shared.route(.dailyToday(coupleDayID: nil))
-        case let .tab(tab):
+        case .tab(.you):
+            openYou()
+        case let .tab(place):
+            guard let tab = place.mainTab else { break }
             switch tab {
             case .us:
+                models.youPage.isOpen = false
                 widgetDrawingPresented.wrappedValue = false
                 usChat.question = nil
             case .questions: questionsPath = []
             case .games: gamesPath = []
             case .memories: memoriesPath = []
-            case .settings: break
             }
             selection.wrappedValue = tab
         case .chat, .call:

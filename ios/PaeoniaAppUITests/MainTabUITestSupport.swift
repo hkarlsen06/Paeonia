@@ -23,5 +23,5 @@ extension XCUIApplication {
 }
 
 enum PaeoniaUITestTab: Int {
-    case us, questions, games, memories, settings
+    case us, questions, camera, games, memories
 }

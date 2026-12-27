@@ -41271,6 +41271,24 @@
         }
       }
     },
+    "mainTab.camera" : {
+      "comment" : "Title of the camera in the middle of the main tab bar. It opens the camera over the tab that is showing. Keep it short, it shares the tab bar with four other tabs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera"
+          }
+        }
+      }
+    },
     "mainTab.games" : {
       "comment" : "Title for the Games tab in the main tab bar",
       "extractionState" : "manual",

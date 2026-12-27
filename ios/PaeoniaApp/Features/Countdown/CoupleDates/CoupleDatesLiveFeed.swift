@@ -5,7 +5,7 @@ import Foundation
 nonisolated struct CoupleDatesLiveFeed: LiveFeed {
     /// Home shows the dates and the You tab edits them.
     var activation: LiveFeedActivation {
-        .whileNeeded([.usTab, .settingsTab])
+        .whileNeeded([.usTab])
     }
 
     private let cache: any CoupleDatesCaching

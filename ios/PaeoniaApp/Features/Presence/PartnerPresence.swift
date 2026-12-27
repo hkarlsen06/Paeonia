@@ -5,7 +5,7 @@ import SwiftUI
 /// A screen the partner could not follow into, or one that would give a surprise away, such as a
 /// letter being written, counts as its tab. A new place also joins `MainTabView.presencePlace`.
 nonisolated enum AppPlace: Codable, Hashable, Sendable {
-    case tab(MainTab)
+    case tab(TabPlace)
     case game(GameKind)
     /// The couple's widget drawing.
     case drawing
@@ -39,6 +39,35 @@ nonisolated enum AppPlace: Codable, Hashable, Sendable {
         case let .chat(.game(chat)): chat.kind
         default: nil
         }
+    }
+}
+
+/// A tab as a place, or the You page, which was a tab of its own up to 1.1. Those versions only
+/// read the names they know, so You keeps its old one.
+nonisolated enum TabPlace: String, Codable, Sendable {
+    case us, questions, games, memories
+    case you = "settings"
+
+    init(_ tab: MainTab) {
+        self = switch tab {
+        case .us: .us
+        case .questions: .questions
+        case .games: .games
+        case .memories: .memories
+        }
+    }
+
+    /// Nil for You, a page on Us.
+    var mainTab: MainTab? {
+        MainTab(rawValue: rawValue)
+    }
+
+    var title: LocalizedStringResource {
+        mainTab?.title ?? .mainTabSettings
+    }
+
+    var systemImage: String {
+        mainTab?.systemImage ?? "person.crop.circle.fill"
     }
 }
 

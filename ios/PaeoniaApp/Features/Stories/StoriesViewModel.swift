@@ -24,8 +24,7 @@ final class StoriesViewModel {
     /// A story push asks Home to open this story. The Home strip clears it once it has opened the
     /// story or found that it is gone.
     private(set) var openRequest: StoryOpenRequest?
-    /// Home asks the strip to open the composer, as if the plus on your avatar was tapped.
-    /// The strip clears it once the composer is open.
+    /// Asks for the camera over the tabs (`MainTabView+Camera.swift`), which clears it once it opens.
     private(set) var isComposerRequested = false
     /// The retry action and its explanation must refer to the same post.
     struct PostFailure: Equatable {
@@ -35,6 +34,8 @@ final class StoriesViewModel {
 
     private(set) var postFailure: PostFailure?
     private(set) var composerID: UUID?
+    /// Grows when a story went from the camera and Home shows, so the strip plays its wave.
+    private(set) var postedWaves = 0
     @ObservationIgnored private var requestedPost: (post: PostStoryOperationPayload, stamp: WriteStamp)?
     /// `stories` holds this person's cached stories, so an empty list means there are none.
     private(set) var hasLoaded = false
@@ -98,6 +99,10 @@ extension StoriesViewModel {
     func requestComposer() {
         guard composerID == nil else { return }
         isComposerRequested = true
+    }
+
+    func playPostedWave() {
+        postedWaves += 1
     }
 
     func consumeComposerRequest() {

@@ -302,6 +302,7 @@ extension MainTabView {
             isHomeInFront: selection.wrappedValue == .us && firstStepsLanding?.isPending != true
                 && !isModalOpen
                 && !widgetDrawingPresented.wrappedValue
+                && !models.youPage.isOpen
                 && dailyChatQuestion == nil
                 && usChat.question == nil,
             openable: openableTodaysQuestion,

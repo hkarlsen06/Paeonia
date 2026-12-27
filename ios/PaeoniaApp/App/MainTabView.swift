@@ -105,6 +105,7 @@ final class MainTabModels {
     lazy var chatSummaries = ThreadChatSummaries(service: dailyChallenge.chatService)
     lazy var reactions = dependencies.reactionStore ?? ReactionStore()
     lazy var dailyReply = DailyReplyModel(dailyChallenge: dailyChallenge)
+    let youPage = YouPage()
     lazy var topics = dependencies.topicsViewModel ?? TopicsViewModel()
     lazy var topicRounds = TopicRoundCoordinator(topics: topics, dailyChallenge: dailyChallenge)
     lazy var firstSteps = HomeFirstStepsModel(store: pairingCelebrationStore, memoryService: memories.memoryService)
@@ -140,7 +141,6 @@ final class MainTabModels {
 /// update, so the screen can never open hidden behind another tab. Deep links,
 /// the daily answer flows, and the streak sheets live in `MainTabView+Flows.swift`.
 struct MainTabView: View {
-    let tabs: [MainTab]
     let identity: MainTabIdentity
     let locationMapState: CoupleMapState
     let locationViewModel: LocationMapViewModel
@@ -248,12 +248,16 @@ struct MainTabView: View {
     @State var launchScreenGaveWay = false
     /// Today's question opened in place and is still being read or made.
     @State var isLoadingQuestionInPlace = false
-    @State var profileTabIcon: MainTabProfileIcon?
+    /// The camera over the tabs (`MainTabView+Camera.swift`).
+    @State var camera: StoryComposerSession?
+    /// The camera holds a photo or video, which only the person may throw away.
+    @State var cameraHoldsMedia = false
+    /// A story went from the camera, so its wave plays once the camera has closed.
+    @State var cameraHasPosted = false
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.scenePhase) var scenePhase
-    @Environment(\.profilePhotoImageProvider) var environmentPhotoProvider
     @Environment(\.homeIsCovered) var rootCoversHome
     @Environment(CallCenter.self) var callCenter: CallCenter?
     /// Card and chat reads wait for the cold-launch intro to finish.
@@ -262,7 +266,6 @@ struct MainTabView: View {
     @Environment(\.launchOverlayShowing) var launchOverlayShowing
 
     init(
-        tabs: [MainTab] = MainTab.allCases,
         identity: MainTabIdentity,
         locationMapState: CoupleMapState,
         locationViewModel: LocationMapViewModel,
@@ -273,10 +276,10 @@ struct MainTabView: View {
         dependencies: RootFeatureDependencies? = nil,
         pairingCelebrationStore: (any PairingCelebrationStoring)? = nil,
         todaysQuestionOpenings: TodaysQuestionOpeningStore? = nil,
-        opensUnderLaunchScreen: Bool = false
+        opensUnderLaunchScreen: Bool = false,
+        opensYou: Bool = false
     ) {
         let dependencies = dependencies ?? RootFeatureDependencies()
-        self.tabs = tabs
         self.identity = identity
         self.locationMapState = locationMapState
         self.locationViewModel = locationViewModel
@@ -287,12 +290,12 @@ struct MainTabView: View {
         self.dependencies = dependencies
         self.todaysQuestionOpenings = todaysQuestionOpenings
         _launchScreenHold = State(initialValue: opensUnderLaunchScreen ? .holding : .done)
-        _models = State(
-            initialValue: MainTabModels(
-                dependencies: dependencies,
-                pairingCelebrationStore: pairingCelebrationStore ?? UserDefaultsPairingCelebrationStore.shared
-            )
+        let models = MainTabModels(
+            dependencies: dependencies,
+            pairingCelebrationStore: pairingCelebrationStore ?? UserDefaultsPairingCelebrationStore.shared
         )
+        models.youPage.isOpen = opensYou
+        _models = State(initialValue: models)
     }
 
     var dailyChallengeViewModel: DailyChallengeViewModel { models.dailyChallenge }
@@ -313,7 +316,7 @@ struct MainTabView: View {
     var body: some View {
         tellingRouterTheScreen(on: runningPresence(on: openingTodaysQuestion(on: presentingSearch(
             on: presentingTopicRounds(on: presentingDailyFlows(
-                on: followingFirstSteps(on: offeringPartnerName(on: tabContent))))))))
+                on: followingFirstSteps(on: offeringPartnerName(on: presentingCamera(on: tabContent)))))))))
             // Outside the covers and sheets, so the Home drawing, the story viewer and every game
             // screen can show and take reactions.
             .environment(reactionStore)
@@ -349,7 +352,6 @@ struct MainTabView: View {
         .tracksTabArrival(isReady: loadsMayStart && isHomeLayoutSettled, hasArrived: $hasArrived)
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))
-        .task(id: profileTabIconSource) { await loadProfileTabIcon(profileTabIconSource) }
         // Key the load on the signed-in user alone. The partner id, display names,
         // and profile photos all populate/refresh shortly after launch; if they were
         // in this id, every one of those changes would cancel and restart the task,
@@ -491,6 +493,7 @@ extension MainTabView {
             || isLookBackDrawingHistoryPresented
             || models.mail.isHidingLetter
             || models.recap.presented != nil
+            || camera != nil
             || isCoupleChatSlidOver
     }
 
@@ -504,7 +507,8 @@ extension MainTabView {
     /// Home is in front with nothing over it, so the couple chat may peek in from the edge to
     /// show its swipe. Games show their own chat's swipe.
     var coupleChatPeekIsWelcome: Bool {
-        selection.wrappedValue == .us && !widgetDrawingPresented.wrappedValue && coupleChatPartnerPeekIsWelcome
+        selection.wrappedValue == .us && !widgetDrawingPresented.wrappedValue && !models.youPage.isOpen
+            && coupleChatPartnerPeekIsWelcome
     }
 
     /// Nothing is over the tabs, so the couple chat may peek in from the edge on any of them when the

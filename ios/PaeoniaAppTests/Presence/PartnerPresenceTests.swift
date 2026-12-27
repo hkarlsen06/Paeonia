@@ -11,6 +11,12 @@ struct PresenceRelayRoomTests {
         .partner(PresenceRelayMessage.Body(from: socket, here: true, place: place))
     }
 
+    /// Versions up to 1.1 drop a whole message whose tab they don't know, and called You `settings`.
+    @Test func theYouPageKeepsTheNameOlderVersionsRead() throws {
+        let sent = try JSONEncoder().encode(AppPlace.tab(.you))
+        #expect(String(bytes: sent, encoding: .utf8) == #"{"tab":{"_0":"settings"}}"#)
+    }
+
     @Test func aSessionThatEndsKeepsThePartnerUntilTheirPhoneComesBack() {
         var room = PresenceRelayRoom()
         room.apply(.connected(socketID: "me", partnerSockets: 1), now: start)

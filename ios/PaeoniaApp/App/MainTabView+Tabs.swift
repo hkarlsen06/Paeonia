@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// The five tabs and the views they show.
+/// The tabs and the views they show.
 extension MainTabView {
     /// Declared above the Games stack, before it appears. Only Games gets it there: above
     /// a stack it overrides every screen in it, so another tab's chat couldn't hide the bar.
@@ -58,8 +58,6 @@ extension MainTabView {
             MainTabQuestionsRoot(root: self)
         case .games:
             MainTabGamesRoot(root: self)
-        case .settings:
-            MainTabSettingsRoot(root: self)
         case .memories:
             MainTabMemoriesRoot(root: self)
         }
@@ -67,8 +65,9 @@ extension MainTabView {
 
     var mailViewModel: MailViewModel { models.mail }
 
-    func badgeCount(for tab: MainTab) -> Int {
-        switch tab {
+    func badgeCount(for item: MainTabBarItem) -> Int {
+        guard case let .tab(tab) = item else { return 0 }
+        return switch tab {
         // The server's counts, the same ones the app icon adds up. Questions includes
         // the unread memory and story chats, since its list shows them. Home counts
         // the stories and letters from this phone's own lists, so opening one clears it at once.
@@ -77,8 +76,8 @@ extension MainTabView {
         case .us:
             StoryTimeline.unseenCount(storiesViewModel.stories, partner: identity.partnerUserID, at: storyBadgeDate)
                 + mailViewModel.waiting.count
-        // Replies to problem reports this person has not read.
-        case .settings: AppBadges.shared.counts.more
+                // Shown on the You button too, whose page is on this tab.
+                + AppBadges.shared.counts.more
         case .memories: 0
         }
     }
@@ -136,7 +135,8 @@ extension MainTabView {
     }
 
     var usTab: some View {
-        NavigationStack {
+        @Bindable var youPage = models.youPage
+        return NavigationStack {
             // On iPhone, Home leaves its navigation bar empty and draws its own header
             // (`emptyNavigationBar`). Screens pushed from it fill the bar.
             pushingUsChat(on: withRecap(pairedHome))
@@ -147,6 +147,7 @@ extension MainTabView {
                 .navigationDestination(isPresented: widgetDrawingPresented) {
                     widgetDrawingScreen
                 }
+                .navigationDestination(isPresented: $youPage.isOpen) { youScreen }
                 .lookBackDrawingHistory(
                     isPresented: $isLookBackDrawingHistoryPresented,
                     revisionID: lookBackDrawingRevisionID, dependencies: dependencies
@@ -160,8 +161,9 @@ extension MainTabView {
                 .onChange(of: widgetDrawingPresented.wrappedValue) { _, isPresented in
                     if isPresented {
                         didSendWidgetDrawing = false
-                        // The widget's link can come while a chat is open here.
+                        // The widget's link can come while a chat or the You page is open here.
                         usChat.question = nil
+                        models.youPage.isOpen = false
                     } else if didSendWidgetDrawing {
                         didSendWidgetDrawing = false
                         offerPrimers(after: .drawing)
@@ -252,6 +254,7 @@ extension MainTabView {
             }
         )
         .onOpenSavedMemory(openSavedVisitMemory)
+        .environment(models.youPage)
         .environment(\.nearbyVisitExpiry, locationViewModel.nearbyVisitExpiry(
             userID: identity.currentUserID, coupleID: identity.coupleID, partnerID: identity.partnerUserID
         ))
@@ -329,18 +332,16 @@ extension MainTabView {
         )
     }
 
-    var settingsTab: some View {
-        NavigationStack {
-            settingsView
-                .searchToolbarButton(action: openSearch)
-                .toolbar {
-                    PaeoniaToolbarMark()
-                    PresenceToolbarItem()
-                }
-                .analyticsScreen("settings")
-        }
-        // Privacy and safety has the switch for private topics.
-        .environment(topicsViewModel)
+    private var youScreen: some View {
+        settingsView
+            .searchToolbarButton(action: openSearch)
+            .toolbar {
+                PaeoniaToolbarMark()
+                PresenceToolbarItem()
+            }
+            .analyticsScreen("settings")
+            // Privacy and safety has the switch for private topics.
+            .environment(topicsViewModel)
     }
 
     private var settingsView: some View {
@@ -390,7 +391,7 @@ struct StoryBadgeKey: Equatable {
 
 /// Separate `View` boundaries for each tab so `@Observable` reads inside one tab
 /// register on that tab's AttributeGraph node instead of invalidating `MainTabView.body`
-/// and all four sibling tabs.
+/// and its sibling tabs.
 private struct MainTabUsRoot: View {
     let root: MainTabView
     var body: some View { root.usTab }
@@ -409,9 +410,4 @@ private struct MainTabGamesRoot: View {
 private struct MainTabMemoriesRoot: View {
     let root: MainTabView
     var body: some View { root.memoriesTab }
-}
-
-private struct MainTabSettingsRoot: View {
-    let root: MainTabView
-    var body: some View { root.settingsTab }
 }

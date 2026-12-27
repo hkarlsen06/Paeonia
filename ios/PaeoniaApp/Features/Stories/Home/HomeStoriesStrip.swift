@@ -12,7 +12,7 @@ struct HomeNoteIsOpenKey: PreferenceKey {
 
 /// The two partners at the top of Home. A ring around an avatar means there is a story
 /// from the last day: bright while the partner's is new to you, quiet once you opened it.
-/// Your own avatar opens your stories, and a separate button adds one. A thought bubble over an
+/// Your own avatar opens your stories, and the You button under it opens the You page. A thought bubble over an
 /// avatar holds that person's note, and your own bubble opens the note editor. Each marker
 /// reserves room for its note, decoration and one story action.
 struct HomeStoriesStrip: View {
@@ -34,9 +34,6 @@ struct HomeStoriesStrip: View {
     var onMarkerMeasurements: (_ here: StoryMarkerMeasurements, _ onMap: StoryMarkerMeasurements) -> Void = { _, _ in }
 
     @State private var viewer: StoryViewerContent?
-    @State private var composer: StoryComposerSession?
-    /// A story went from the composer, so its wave plays once the composer has closed.
-    @State private var hasPostedStory = false
     @State private var openNote: OpenNote?
     private final class AvatarFrameBox {
         var own: CGRect = .zero
@@ -46,10 +43,10 @@ struct HomeStoriesStrip: View {
     /// Both avatars on screen, so the note screen and story viewer can fly them from here
     /// without mutating `@State` on every 120 Hz scroll frame.
     @State private var avatarFrames = AvatarFrameBox()
-    /// The viewer's Add button closes it first, then the composer opens.
+    /// The viewer's Add button closes it first, then the camera opens.
     @State private var composesAfterViewer = false
     @State private var isStyling = false
-    /// The viewer, the composer or a note covers Home. Home hears it a moment after the cover
+    /// The viewer, the camera or a note covers Home. Home hears it a moment after the cover
     /// opens or closes. Told in the same update, Home's own update opened the cover again, this
     /// time with the system's slide that `withoutCoverSlide` had turned off.
     @State private var isStoryOpen = false
@@ -63,6 +60,7 @@ struct HomeStoriesStrip: View {
     @State private var ownStatusHeight: CGFloat = 0
     @AccessibilityPresentation(.controls) var showsControls
     @Environment(\.avatarStyling) private var avatarStyling
+    @Environment(YouPage.self) private var youPage: YouPage?
     @Environment(PartnerStatusModel.self) var partnerStatusModel: PartnerStatusModel?
     @Environment(\.screenWave) private var screenWave
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -97,26 +95,7 @@ struct HomeStoriesStrip: View {
         .onChange(of: viewModel.openRequest, initial: true) { _, request in
             openRequestedStory(request)
         }
-        // The "Post a story" row on Home's things to try.
-        .onChange(of: viewModel.isComposerRequested, initial: true) { _, isRequested in
-            guard isRequested else { return }
-            viewModel.consumeComposerRequest()
-            openComposer()
-        }
-        // Clear behind, so Home shows as a swipe from the left edge moves the composer away.
-        .fullScreenCover(item: $composer, onDismiss: playPostedWave) { session in
-            if session.isCurrent {
-                StoryComposerView(destination: session, partnerName: people.partnerName) {
-                    hasPostedStory = true
-                }
-                .onDisappear { session.finish() }
-                .analyticsScreen("story_composer")
-                .presentationBackground(.clear)
-            }
-        }
-        .onChange(of: viewModel.composerID) { _, id in
-            if composer?.id != id { composer = nil }
-        }
+        .onChange(of: viewModel.postedWaves) { playPostedWave() }
         .sheet(isPresented: $isStyling) {
             if let avatarStyling {
                 NavigationStack {
@@ -141,7 +120,7 @@ struct HomeStoriesStrip: View {
             .analyticsScreen("story_note")
             .presentationBackground(.clear)
         }
-        .onChange(of: viewer != nil || composer != nil || openNote != nil) { _, covers in
+        .onChange(of: viewer != nil || viewModel.composerID != nil || openNote != nil) { _, covers in
             Task { isStoryOpen = covers }
         }
         // Keeps what the partner's status badge says, whose sheet covers Home too.
@@ -180,13 +159,10 @@ struct HomeStoriesStrip: View {
         let sourceFrame: CGRect
     }
 
-    /// A wave from a cover would play under it, so the story's wave waits for the composer to
-    /// close and rings out from your avatar, which now shows the new story. By then the composer is
+    /// The wave rings out from your avatar, which now shows the new story. By then the camera is
     /// off the screen (`StoryComposerCover`), so starting the wave, which holds the app for up to a
     /// tenth of a second, stops nothing that moves.
     private func playPostedWave() {
-        guard hasPostedStory else { return }
-        hasPostedStory = false
         if !screenWave(from: avatarFrames.own, style: .storyPosted) { PaeoniaHaptics.storyShared() }
     }
 
@@ -304,7 +280,7 @@ extension HomeStoriesStrip {
                     .accessibilityLabel(Text(ownNoteLabel(note)))
                     .modifier(overFace(decoration))
                 }
-            addButton
+            youButton
                 .modifier(underFace(decoration))
                 .padding(.top, pillClearance(decoration, below: ownStatusHeight))
             if arrange == nil, showsControls {
@@ -330,11 +306,11 @@ extension HomeStoriesStrip {
         return matchesMapRow ? accessibleWidth : max(accessibleWidth, accessibleRowMarkerWidth)
     }
 
-    /// Opens your stories, or the composer when you have none.
+    /// Opens your stories, or the You page when you have none.
     private func ownAvatarButton(_ stories: [Story]) -> some View {
         Button {
             if stories.isEmpty {
-                openComposer()
+                youPage?.isOpen = true
             } else {
                 openViewer(StoryViewerContent(stories: stories, startIndex: 0, mode: .home), from: avatarFrames.own)
             }
@@ -351,7 +327,7 @@ extension HomeStoriesStrip {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { avatarFrames.own = $0 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(stories.isEmpty ? .storiesHomeAddAccessibility : .storiesHomeYourStory))
+        .accessibilityLabel(Text(stories.isEmpty ? .mainTabSettings : .storiesHomeYourStory))
         .accessibilityValue(Text((avatarStyling?.decorations.own ?? .none).title))
         .accessibilityIdentifier("stories.own")
         .contextMenu {
@@ -363,13 +339,17 @@ extension HomeStoriesStrip {
         }
     }
 
-    private var addButton: some View {
-        Button {
-            openComposer()
+    private var youButton: some View {
+        let unread = AppBadges.shared.counts.more
+        return Button {
+            youPage?.isOpen = true
         } label: {
-            // Let the one-word action keep its width in the preview row and on the map.
-            Label { Text(.storiesHomeAddButton).fixedSize() } icon: { Image(systemName: "camera.fill") }
+            // Let the one word keep its width in the preview row and on the map.
+            Label { Text(.mainTabSettings).fixedSize() } icon: { Image(systemName: "person.fill") }
                 .modifier(StoryBadgeStyle())
+                .overlay(alignment: .topTrailing) {
+                    if unread > 0 { YouBadge(count: unread) }
+                }
                 .frame(
                     minWidth: PaeoniaSpacing.compactButtonHeight,
                     minHeight: PaeoniaSpacing.compactButtonHeight,
@@ -378,8 +358,9 @@ extension HomeStoriesStrip {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.paeoniaPressableIcon)
-        .accessibilityLabel(Text(.storiesHomeAddAccessibility))
-        .accessibilityIdentifier("stories.add")
+        .accessibilityLabel(Text(.mainTabSettings))
+        .accessibilityValue(unread > 0 ? Text(unread, format: .number) : Text(verbatim: ""))
+        .accessibilityIdentifier("home.you")
     }
 
     private func partnerAvatar(_ stories: [Story], ring: StoryRingState, note: StoryNote?) -> some View {
@@ -490,15 +471,26 @@ extension HomeStoriesStrip {
             .accessibilityHidden(true)
     }
 
-    /// The composer slides in from the right by itself (`StoryComposerView`).
-    private func openComposer() {
-        guard let session = viewModel.beginComposer() else { return }
-        withoutCoverSlide { composer = session }
-    }
-
     private func openComposerAfterViewer() {
         guard composesAfterViewer else { return }
         composesAfterViewer = false
-        openComposer()
+        viewModel.requestComposer()
+    }
+}
+
+/// The count on the You button, as the tab bar draws one.
+private struct YouBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count, format: .number)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, PaeoniaSpacing.space4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(.red, in: Capsule())
+            .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+            .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+            .accessibilityHidden(true)
     }
 }

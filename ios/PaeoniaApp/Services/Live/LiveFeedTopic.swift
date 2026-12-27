@@ -9,7 +9,6 @@ nonisolated enum LiveFeedTopic: Hashable, Sendable {
     case questionsTab
     case gamesTab
     case memoriesTab
-    case settingsTab
     /// The partner has this game open. The Home card follows the game while the
     /// partner plays it.
     case partnerInGame(GameKind)

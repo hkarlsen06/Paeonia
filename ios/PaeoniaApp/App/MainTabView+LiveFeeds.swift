@@ -8,7 +8,6 @@ extension MainTab {
         case .questions: .questionsTab
         case .games: .gamesTab
         case .memories: .memoriesTab
-        case .settings: .settingsTab
         }
     }
 }

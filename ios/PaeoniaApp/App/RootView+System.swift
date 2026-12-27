@@ -130,7 +130,7 @@ extension RootView {
         }
     }
 
-    /// App Store subscription management, the data download screen, or Report a problem in the You tab.
+    /// App Store subscription management, the data download screen, or Report a problem on the You page, which is on Us.
     @MainActor
     private func openAccountLink(_ deepLink: PaeoniaDeepLink) {
         switch deepLink {
@@ -138,7 +138,7 @@ extension RootView {
             openURL(PaeoniaDeepLink.appStoreSubscriptionsURL)
             self.deepLink = nil
         case .problemReports:
-            selectTabForDeepLink(.settings)
+            selectTabForDeepLink(.us)
         default:
             openDataExport()
         }

@@ -38,9 +38,9 @@ final class AccountJourneyUITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
 
-        let settingsTab = app.mainTabButton(.settings)
-        XCTAssertTrue(settingsTab.waitForExistence(timeout: 10))
-        settingsTab.tap()
+        let you = app.buttons["home.you"]
+        XCTAssertTrue(you.waitForExistence(timeout: 10))
+        you.tap()
 
         let profileRow = app.buttons["settings.profile"]
         XCTAssertTrue(profileRow.waitForExistence(timeout: 5))

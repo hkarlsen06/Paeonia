@@ -495,7 +495,7 @@
       "contact-primer", "Contacts · primer", "What adding the partner to Contacts does, before iOS asks"
     )
     static let youTab = pairedApp(
-      "you-tab", "You tab", "The real paired tabs on the You tab, with no birthdays set", .settings
+      "you-tab", "You page", "The real paired tabs with the You page open on Us, with no birthdays set", .settings
     )
     static let settings = settingsScreen(
       "settings", "Settings", "Paired settings; Alex pays and is in the free trial"

@@ -40,7 +40,7 @@ final class CoupleChatJourneyUITests: XCTestCase {
 
         attach(app, named: "Just us pinned with the newest message")
 
-        tabs.buttons.element(boundBy: 2).tap()
+        tabs.buttons.element(boundBy: 3).tap()
         sendFromOverAGame(in: app)
     }
 

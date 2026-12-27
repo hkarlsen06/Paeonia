@@ -18,8 +18,14 @@ extension MainTabView {
         UIDevice.current.userInterfaceIdiom == .pad && tabPassThrough != .done
     }
 
-    var tabViewSelection: Binding<MainTab> {
-        Binding(get: { tabPassThrough.passingTab ?? selection.wrappedValue }, set: selectTab)
+    /// The camera never becomes the selection. It opens over the tab that is showing.
+    var tabViewSelection: Binding<MainTabBarItem> {
+        Binding(get: { .tab(tabPassThrough.passingTab ?? selection.wrappedValue) }, set: { item in
+            switch item {
+            case let .tab(tab): selectTab(tab)
+            case .camera: openCamera()
+            }
+        })
     }
 
     @ViewBuilder
@@ -36,7 +42,7 @@ extension MainTabView {
     func passThroughTab() async {
         guard tabPassThrough == .pending, !launchScreenCoversTabs else { return }
         guard UIDevice.current.userInterfaceIdiom == .pad,
-              let other = tabs.first(where: { $0 != selection.wrappedValue })
+              let other = MainTab.allCases.first(where: { $0 != selection.wrappedValue })
         else {
             tabPassThrough = .done
             return

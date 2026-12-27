@@ -223,7 +223,6 @@
           }
       } else {
         MainTabView(
-          tabs: Self.tabs(for: scenario),
           identity: MainTabIdentity(
             currentUserID: DeveloperScenarioFixture.currentUserID,
             currentDisplayName: "Alex",
@@ -257,7 +256,8 @@
           // Past the first day with a saved card, for the `home-first-steps` scenarios.
           pairingCelebrationStore: DeveloperLocalFlowCelebrationStore(firstSteps: scenario.firstStepsProgress),
           todaysQuestionOpenings: scenario == .pairedHomeTodayOpens ? Self.todaysQuestionOpenings : nil,
-          opensUnderLaunchScreen: scenario == .pairedHomeTodayOpens
+          opensUnderLaunchScreen: scenario == .pairedHomeTodayOpens,
+          opensYou: Self.isAboutYou(scenario)
         )
         .environment(\.homeWidgetPreviewLoader, homeDrawing?.loader ?? HomeWidgetPreviewLoader())
         .task { await prepareTabs() }
@@ -344,7 +344,7 @@
     fileprivate func prepareTabs() async {
       await seedUnreadChats()
       await homeDrawing?.showWithReactions()
-      guard Self.isAboutYouTab(scenario) else { return }
+      guard Self.isAboutYou(scenario) else { return }
       await locationViewModel.configure(
         identity: LocationIdentity(
           currentUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID
@@ -368,12 +368,7 @@
       }
     }
 
-    /// The You tab is left out unless the scenario is about it.
-    fileprivate static func tabs(for scenario: DeveloperScenario) -> [MainTab] {
-      isAboutYouTab(scenario) ? MainTab.allCases : [.us, .questions, .games, .memories]
-    }
-
-    private static func isAboutYouTab(_ scenario: DeveloperScenario) -> Bool {
+    private static func isAboutYou(_ scenario: DeveloperScenario) -> Bool {
       scenario == .youTab || DeveloperScenario.ownMarkTabs.contains(scenario)
     }
 
@@ -385,7 +380,6 @@
     }
 
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
-      if isAboutYouTab(scenario) { return .settings }
       if DeveloperScenario.answerStates.contains(scenario) { return .questions }
       return switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,

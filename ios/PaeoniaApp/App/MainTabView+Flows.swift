@@ -302,10 +302,10 @@ extension MainTabView {
 
     /// RootView opens App Store subscription management and the data download screen, then
     /// consumes the link, so acting on those here as well would race the root task. A reply to a
-    /// problem report opens Report a problem in the You tab.
+    /// problem report opens Report a problem from the You page.
     private func openAccountLink(_ deepLink: PaeoniaDeepLink) {
         guard deepLink == .problemReports else { return }
-        selection.wrappedValue = .settings
+        openYou()
         models.settings(userID: identity.currentUserID).isShowingProblemReports = true
         self.deepLink.wrappedValue = nil
     }
@@ -318,6 +318,7 @@ extension MainTabView {
     /// and ends the first day. A question answered already ends it at once.
     private func openUs(for deepLink: PaeoniaDeepLink) async {
         selection.wrappedValue = .us
+        models.youPage.isOpen = false
         if deepLink == .dates {
             coupleDatesViewModel.requestTimeline()
         }

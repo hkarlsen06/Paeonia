@@ -23,10 +23,11 @@ extension MainTabView {
         }
     }
 
-    /// Something is over the front tab, or a chat or the drawing is open in it.
+    /// Something is over the front tab, or a chat, the drawing or the You page is open in it.
     var isFrontTabCovered: Bool {
         rootCoversHome || isBehindCelebration || isModalOpen || models.mail.presentation != nil
             || firstDayQuestionOpenedAt != nil || visibleChatSubject != nil || widgetDrawingPresented.wrappedValue
+            || models.youPage.isOpen && selection.wrappedValue == .us
     }
 
     /// By a sheet that a screen opened itself, or by a call.
