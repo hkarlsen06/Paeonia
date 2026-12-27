@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The couple chat ("Just us"), pinned above everything else on the Chats tab. Both partners'
-/// faces, the newest message after its sender's avatar, or a line that invites the first
-/// message. It glows while a message from the partner waits, like the other cards that need
-/// this person. It reads the phone's chat summaries, so it is complete on the first frame.
+/// The couple chat ("Just us"), pinned above everything else on the Chats tab. The partner's face,
+/// the newest message after its sender's avatar, or a line that invites the first message.
+/// It glows while a message from the partner waits, like the other cards that need this person.
+/// It reads the phone's chat summaries, so it is complete on the first frame.
 struct CoupleChatCard: View {
     let participants: DailyChallengeParticipants
     /// The chat once someone has written in it.
@@ -11,8 +11,9 @@ struct CoupleChatCard: View {
     let isUnread: Bool
     let onOpen: () -> Void
 
-    @ScaledMetric(relativeTo: .body) private var scaledAvatarSize: CGFloat = 48
-    private var avatarSize: CGFloat { min(scaledAvatarSize, 72) }
+    @ScaledMetric(relativeTo: .body) private var scaledAvatarSize: CGFloat = 64
+    private var avatarSize: CGFloat { min(scaledAvatarSize, 88) }
+    @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
@@ -30,12 +31,12 @@ struct CoupleChatCard: View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                    avatars
+                    avatar
                     textContent
                 }
             } else {
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    avatars
+                HStack(spacing: PaeoniaSpacing.space16) {
+                    avatar
                     textContent
                 }
             }
@@ -73,10 +74,16 @@ struct CoupleChatCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The icon reads as part of the name, in the same color and on the same line.
     private var title: some View {
-        Text(.chatsCoupleChatTitle)
-            .font(PaeoniaTypography.collectionTitle)
-            .foregroundStyle(.paeoniaTextPrimary)
+        HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+            Image(systemName: "bubble.left.fill")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+            Text(.chatsCoupleChatTitle)
+        }
+        .font(PaeoniaTypography.collectionTitle)
+        .foregroundStyle(.paeoniaTextPrimary)
     }
 
     @ViewBuilder
@@ -127,40 +134,20 @@ struct CoupleChatCard: View {
         )
     }
 
-    /// The two faces side by side, the partner's slightly over the user's.
-    private var avatars: some View {
-        HStack(spacing: -avatarSize * 0.35) {
-            PaeoniaCoupleAvatar(
-                mediaAssetID: participants.currentProfilePhotoAssetID,
-                name: participants.currentDisplayName ?? String(localized: .chatsCoupleChatYou),
-                tint: .paeoniaMe,
-                size: avatarSize,
-                isCurrentUser: true
-            )
-            PaeoniaCoupleAvatar(
-                mediaAssetID: participants.partnerProfilePhotoAssetID,
-                name: participants.partnerName,
-                tint: .paeoniaPartner,
-                size: avatarSize,
-                isCurrentUser: false
-            )
-            .background(Circle().fill(Color.paeoniaSurfaceSecondary).padding(-2))
-        }
-        .overlay(alignment: .bottom) { heart }
-        .padding(.bottom, avatarSize * 0.18)
+    /// The photo keeps its place with any frame, which reaches a little into the card's padding. A
+    /// frame that would come near the card's edge gets a slightly smaller photo.
+    private var avatar: some View {
+        let decoration = avatarStyling?.decorations.partner ?? .none
+        let photo = min(avatarSize, (avatarSize + PaeoniaSpacing.space12) / (1 + 2 * decoration.outset))
+        return PaeoniaDecoratedAvatar(
+            mediaAssetID: participants.partnerProfilePhotoAssetID,
+            name: participants.partnerName,
+            tint: .paeoniaPartner,
+            size: photo,
+            decoration: decoration
+        )
+        .frame(width: avatarSize, height: avatarSize)
         .accessibilityHidden(true)
-    }
-
-    /// A small heart where the two faces meet.
-    private var heart: some View {
-        Image(systemName: "heart.fill")
-            .font(.system(size: avatarSize * 0.26, weight: .bold))
-            .foregroundStyle(.paeoniaTextInverse)
-            .frame(width: avatarSize * 0.44, height: avatarSize * 0.44)
-            .background(Circle().fill(PaeoniaPalette.petalLight))
-            .overlay(Circle().strokeBorder(Color.paeoniaSurfaceSecondary, lineWidth: 2))
-            .offset(y: avatarSize * 0.22)
-            .accessibilityHidden(true)
     }
 
     /// What VoiceOver reads: "Robin: Miss you" for the newest message, or the line that invites the first one. A call

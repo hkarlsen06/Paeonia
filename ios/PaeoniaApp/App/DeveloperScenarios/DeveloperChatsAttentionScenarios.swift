@@ -18,7 +18,8 @@ nonisolated extension DeveloperScenario {
 
     static let chatsCallCards = DeveloperScenario(
         "chats-call-cards", "Chats · Just us after a call",
-        "Who called: an own call without an answer and with one, then the partner's missed and seen", .questions
+        "A new and a read message, then who called: an own call without an answer and with one, and the "
+            + "partner's missed and seen. `-avatar-frame-partner` adds a frame", .questions
     ) { _ in DeveloperCallCardsHost() }
 }
 
@@ -29,6 +30,8 @@ private struct DeveloperCallCardsHost: View {
     var body: some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space12) {
+                card(from: partner, message: "Miss you", isUnread: true)
+                card(from: partner, message: "Miss you")
                 card(from: me, .init(outcome: .missed, durationSeconds: nil))
                 card(from: me, .init(outcome: .completed, durationSeconds: 720))
                 card(from: partner, .init(outcome: .missed, durationSeconds: nil), isUnread: true)
@@ -41,14 +44,17 @@ private struct DeveloperCallCardsHost: View {
         .preferredColorScheme(.dark)
     }
 
-    private func card(from sender: UUID, _ call: ThreadChatCall, isUnread: Bool = false) -> some View {
+    private func card(
+        from sender: UUID, _ call: ThreadChatCall? = nil, message: String? = nil, isUnread: Bool = false
+    ) -> some View {
         CoupleChatCard(
             participants: DailyChallengeParticipants(
                 currentUserID: me, currentDisplayName: "Alex", partnerUserID: partner, partnerDisplayName: "Robin"
             ),
             summary: ThreadChatSummary(
                 threadID: UUID(), coupleID: UUID(), subject: .couple, createdAt: .now, updatedAt: .now,
-                lastMessageID: UUID(), lastMessageAt: .now, lastMessageSenderUserID: sender, lastMessageCall: call
+                lastMessageID: UUID(), lastMessageAt: .now, lastMessageSenderUserID: sender,
+                lastMessageBody: message, lastMessageCall: call
             ),
             isUnread: isUnread, onOpen: {}
         )
