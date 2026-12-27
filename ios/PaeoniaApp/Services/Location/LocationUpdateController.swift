@@ -85,15 +85,25 @@ final class LocationUpdateController: NSObject {
         /// signed in, so an expired session followed by a different sign-in never
         /// sends under the wrong person.
         static let accountID = "paeonia.location.updatesWhileClosed.accountID"
-        /// Set after a new sign-in or relationship, until the choice the server
-        /// kept arrives or the person sets the switch.
-        static let needsServerChoice = "paeonia.location.updatesWhileClosed.needsServerChoice"
+        /// The phone the choice was made on. A backup restored to a new phone
+        /// brings the switch along, and the new phone's owner has not said yes there.
+        static let deviceID = "paeonia.location.updatesWhileClosed.deviceID"
+        /// The switch was turned off here and the server has not heard it yet.
+        static let turnedOffHere = "paeonia.location.updatesWhileClosed.turnedOffHere"
+        /// When sharing was turned on, in the server's words. Another time means
+        /// that sharing was off in between, which ended this choice.
+        static let sharingSince = "paeonia.location.updatesWhileClosed.sharingSince"
+        /// The couple has no access for now, as when a subscription lapses.
+        static let waitsForAccess = "paeonia.location.updatesWhileClosed.waitsForAccess"
+
+        static let ofTheChoice = [userID, coupleID, accountID, turnedOffHere, sharingSince, waitsForAccess]
     }
 
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var uploader: BackgroundLocationUploader?
-    @ObservationIgnored private let deviceStateReporter = LocationDeviceStateReporter()
+    @ObservationIgnored private let deviceStateReporter: LocationDeviceStateReporter
+    @ObservationIgnored private let deviceID: String?
     @ObservationIgnored private var deliveryTask: Task<Void, Never>?
     /// Set by the root view. Called as soon as the checks start, so the partner
     /// never waits a minute for a fresh place, then once a minute while they run.
@@ -115,18 +125,41 @@ final class LocationUpdateController: NSObject {
     @ObservationIgnored private var appliedPlan: LocationUpdatePlan?
     @ObservationIgnored private var serviceSession: CLServiceSession?
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        deviceStateReporter: LocationDeviceStateReporter = LocationDeviceStateReporter(),
+        deviceID: String? = UIDevice.current.identifierForVendor?.uuidString
+    ) {
         self.defaults = defaults
+        self.deviceStateReporter = deviceStateReporter
+        self.deviceID = deviceID
         authorization = manager.authorizationStatus
         prefersUpdatesWhileClosed = defaults.bool(forKey: Key.prefersUpdatesWhileClosed)
         super.init()
+        if prefersUpdatesWhileClosed {
+            let chosenOn = defaults.string(forKey: Key.deviceID)
+            if Self.isChoice(madeOn: chosenOn, validOn: deviceID, authorization: authorization) {
+                if chosenOn == nil { defaults.set(deviceID, forKey: Key.deviceID) }
+            } else {
+                setPrefersUpdatesWhileClosed(false)
+            }
+        }
         manager.delegate = self
         // For the one position after a pause ends. The significant-change service ignores it.
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         deviceStateReporter.currentState = { [unowned self] in currentDeviceState }
-        deviceStateReporter.handleAnswer = { [unowned self] state, kept in
-            takeServerAnswer(to: state, kept: kept)
+        deviceStateReporter.handleAnswer = { [unowned self] state, answer in
+            takeServerAnswer(answer, to: state)
         }
+    }
+
+    /// 1.1 and earlier didn't write down the phone, and copied the choice to every phone the person
+    /// signed in on. iOS only allows Always after a yes on the phone itself, so that decides.
+    nonisolated static func isChoice(
+        madeOn chosenOn: String?, validOn deviceID: String?, authorization: CLAuthorizationStatus
+    ) -> Bool {
+        guard let chosenOn else { return authorization == .authorizedAlways }
+        return deviceID == nil || chosenOn == deviceID
     }
 
     /// Whether updates while closed are actually running: chosen and allowed.
@@ -162,12 +195,7 @@ final class LocationUpdateController: NSObject {
             let changedAccount = accountID != nil && storedAccountID != nil && accountID != storedAccountID
             if changedIdentity || changedAccount {
                 // Another account or relationship never inherits this choice.
-                setPrefersUpdatesWhileClosed(false)
-            }
-            if stored == nil || changedIdentity || changedAccount {
-                // A new sign-in takes the choice the server kept for this
-                // account and relationship. See `currentDeviceState`.
-                defaults.set(true, forKey: Key.needsServerChoice)
+                forgetChoice()
             }
             defaults.set(userID.uuidString, forKey: Key.userID)
             defaults.set(coupleID.uuidString, forKey: Key.coupleID)
@@ -180,8 +208,8 @@ final class LocationUpdateController: NSObject {
             // back on later does not quietly restart them. The server clears
             // its copy of the choice at the same time.
             setPrefersUpdatesWhileClosed(false)
-            defaults.set(false, forKey: Key.needsServerChoice)
         }
+        if sharingEnabled != nil { defaults.removeObject(forKey: Key.waitsForAccess) }
         apply()
         deviceStateReporter.report()
     }
@@ -191,7 +219,9 @@ final class LocationUpdateController: NSObject {
     /// after that the settings screen points to the Settings app.
     func setUpdatesWhileClosed(_ enabled: Bool) {
         setPrefersUpdatesWhileClosed(enabled)
-        defaults.set(false, forKey: Key.needsServerChoice)
+        defaults.set(!enabled, forKey: Key.turnedOffHere)
+        defaults.removeObject(forKey: Key.sharingSince)
+        if enabled { defaults.set(deviceID, forKey: Key.deviceID) }
         if enabled, authorization == .authorizedWhenInUse || authorization == .notDetermined {
             manager.requestAlwaysAuthorization()
         }
@@ -222,14 +252,25 @@ final class LocationUpdateController: NSObject {
     /// private data is cleared: signing out, account deletion, or the
     /// relationship ending.
     func resetUpdatesWhileClosed() {
-        setPrefersUpdatesWhileClosed(false)
         asksAboutUpdatesWhileClosed = false
-        defaults.removeObject(forKey: Key.userID)
-        defaults.removeObject(forKey: Key.coupleID)
-        defaults.removeObject(forKey: Key.accountID)
-        defaults.removeObject(forKey: Key.needsServerChoice)
+        forgetChoice()
         deviceStateReporter.forget()
         apply()
+    }
+
+    /// Stops updates while closed until the couple has access again. The choice was made on this
+    /// phone, so a lapsed subscription doesn't undo it.
+    func suspendUpdatesWhileClosed() {
+        deliveryTask?.cancel()
+        asksAboutUpdatesWhileClosed = false
+        defaults.set(true, forKey: Key.waitsForAccess)
+        deviceStateReporter.forget()
+        apply()
+    }
+
+    private func forgetChoice() {
+        setPrefersUpdatesWhileClosed(false)
+        Key.ofTheChoice.forEach(defaults.removeObject)
     }
 
     private var storedIdentity: (userID: UUID, coupleID: UUID)? {
@@ -258,7 +299,7 @@ final class LocationUpdateController: NSObject {
             isPaused: isSharingPaused,
             hasIdentity: storedIdentity != nil,
             authorization: authorization,
-            prefersUpdatesWhileClosed: prefersUpdatesWhileClosed
+            prefersUpdatesWhileClosed: prefersUpdatesWhileClosed && !defaults.bool(forKey: Key.waitsForAccess)
         )
         guard plan != appliedPlan else { return }
         if plan.sessionGoal != appliedPlan?.sessionGoal {
@@ -365,7 +406,6 @@ final class LocationUpdateController: NSObject {
         }
         if outcome == .sharingOff {
             setPrefersUpdatesWhileClosed(false)
-            defaults.set(false, forKey: Key.needsServerChoice)
             apply()
         }
     }
@@ -389,51 +429,51 @@ final class LocationUpdateController: NSObject {
 
 extension LocationUpdateController {
     /// Tells the server this phone's choice and iOS access while the app is
-    /// open: once per launch and after either changes. After a new sign-in it
-    /// sends no choice, and takes the one the server kept. If iOS has never
-    /// asked about Always on this phone, it asks then, as it does after the
-    /// switch is turned on. Otherwise Location settings says how to allow it.
+    /// open: once per launch and after either changes. The server has one
+    /// answer for all of the person's phones, so a phone where the switch was
+    /// never on says nothing about it.
     private var currentDeviceState: LocationDeviceState? {
-        guard isAppActive,
+        guard isAppActive, !defaults.bool(forKey: Key.waitsForAccess),
               let identity = storedIdentity,
               let permission = LocationPermission(authorization)
         else {
             return nil
         }
+        let choice: Bool? = prefersUpdatesWhileClosed ? true
+            : defaults.bool(forKey: Key.turnedOffHere) ? false : nil
         return LocationDeviceState(
-            userID: identity.userID,
-            coupleID: identity.coupleID,
-            updatesWhileClosed: defaults.bool(forKey: Key.needsServerChoice) ? nil : prefersUpdatesWhileClosed,
-            permission: permission
+            userID: identity.userID, coupleID: identity.coupleID, updatesWhileClosed: choice, permission: permission
         )
     }
 
     /// Returns the state the server now holds, or `nil` to report again.
-    private func takeServerAnswer(to state: LocationDeviceState, kept: Bool) -> LocationDeviceState? {
+    private func takeServerAnswer(
+        _ answer: ReportLocationDeviceStateResponse, to state: LocationDeviceState
+    ) -> LocationDeviceState? {
         guard let identity = storedIdentity,
               identity.userID == state.userID,
               identity.coupleID == state.coupleID
         else {
             return nil
         }
-        guard state.updatesWhileClosed == nil else {
-            // The server turns the choice off while it does not know sharing
-            // is on yet. Report again at the next change, once it does.
-            return kept == state.updatesWhileClosed ? state : nil
+        guard let choice = state.updatesWhileClosed else { return state }
+        // The server turns the choice off while it does not know sharing
+        // is on yet. Report again at the next change, once it does.
+        guard answer.updatesWhileClosed == choice else { return nil }
+        guard choice else {
+            defaults.removeObject(forKey: Key.turnedOffHere)
+            return LocationDeviceState(
+                userID: state.userID, coupleID: state.coupleID, updatesWhileClosed: nil, permission: state.permission
+            )
         }
-        // A switch set while the report ran wins over the kept choice.
-        guard defaults.bool(forKey: Key.needsServerChoice) else {
+        guard prefersUpdatesWhileClosed, let since = answer.sharingSince else { return state }
+        if let known = defaults.string(forKey: Key.sharingSince), known != since {
+            // Sharing was turned off on another phone and is on again. That ended updates while closed.
+            setUpdatesWhileClosed(false)
             return nil
         }
-        defaults.set(false, forKey: Key.needsServerChoice)
-        setPrefersUpdatesWhileClosed(kept)
-        apply()
-        return LocationDeviceState(
-            userID: state.userID,
-            coupleID: state.coupleID,
-            updatesWhileClosed: kept,
-            permission: state.permission
-        )
+        defaults.set(since, forKey: Key.sharingSince)
+        return state
     }
 }
 

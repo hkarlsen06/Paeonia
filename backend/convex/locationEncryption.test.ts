@@ -523,7 +523,7 @@ describe("protected consent", () => {
     await expect(p.alice.as.mutation(device, { ...background, p_approval: approval })).rejects.toThrow(/42501/);
     const key = await sha256Hex([Date.parse(background.p_reported_at), Date.parse(choice), "-", "always"].join("\n"));
     const proof = await p.alice.seal("location_background", p.alice.userId, key, "");
-    expect(await p.alice.as.mutation(device, { ...background, p_approval: proof })).toEqual({ updates_while_closed: true });
+    expect(await p.alice.as.mutation(device, { ...background, p_approval: proof })).toMatchObject({ updates_while_closed: true });
   });
 
   test("turning background updates off invalidates an old permission without cancelling a concurrent pause", async () => {
@@ -541,7 +541,7 @@ describe("protected consent", () => {
     await p.alice.as.mutation(report, {
       p_couple_id: p.coupleId, p_updates_while_closed: false, p_reported_at: now, p_permission: "always",
     });
-    expect(await p.alice.as.mutation(report, prior)).toEqual({ updates_while_closed: false });
+    expect(await p.alice.as.mutation(report, prior)).toMatchObject({ updates_while_closed: false });
     const answer = await p.alice.as.mutation(api.location.update_location_sharing_preference, pending);
     expect(answer).toMatchObject([{ paused_until: until }]);
   });

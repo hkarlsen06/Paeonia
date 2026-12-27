@@ -336,7 +336,7 @@ describe("report_location_device_state", () => {
     const { t, p, couple } = await setup();
     const stored = () => storedPreference(t, couple.coupleId, couple.first.userId);
 
-    expect(await turnOn(p, couple.first)).toEqual({ updates_while_closed: true });
+    expect(await turnOn(p, couple.first)).toMatchObject({ updates_while_closed: true });
     expect(await stored()).toMatchObject({
       updates_while_closed: true,
       location_permission: "always",
@@ -346,7 +346,7 @@ describe("report_location_device_state", () => {
     // An older report arriving late changes nothing.
     expect(
       await turnOn(p, couple.first, { p_permission: "when_in_use", p_reported_at: "2026-06-28T12:28:00.000Z" }),
-    ).toEqual({ updates_while_closed: true });
+    ).toMatchObject({ updates_while_closed: true });
     expect((await stored())?.location_permission).toBe("always");
 
     // A phone after a new sign-in asks for the stored choice.
@@ -356,7 +356,7 @@ describe("report_location_device_state", () => {
         p_permission: "when_in_use",
         p_reported_at: "2026-06-28T12:29:30.000Z",
       }),
-    ).toEqual({ updates_while_closed: true });
+    ).toMatchObject({ updates_while_closed: true });
     expect((await stored())?.location_permission).toBe("when_in_use");
 
     await choose(p, couple.first, { enabled: false });
@@ -366,7 +366,24 @@ describe("report_location_device_state", () => {
     await choose(p, couple.first);
     expect((await stored())?.updates_while_closed).toBe(false);
     await choose(p, couple.first, { enabled: false });
-    expect(await turnOn(p, couple.first, { p_reported_at: "2026-06-28T12:34:00.000Z" })).toEqual({ updates_while_closed: false });
+    expect(await turnOn(p, couple.first, { p_reported_at: "2026-06-28T12:34:00.000Z" })).toMatchObject({ updates_while_closed: false });
+  });
+
+  test("tells a phone when sharing was turned on, so an off on another phone also ends its own choice", async () => {
+    const { p, couple } = await setup();
+    const ask = async () =>
+      (await report(couple.first, couple.coupleId, { p_updates_while_closed: null })).sharing_since;
+    await choose(p, couple.first, { enabled: false });
+    await choose(p, couple.first);
+    const since = await ask();
+    expect(since).toEqual(expect.any(String));
+    vi.advanceTimersByTime(1000);
+    await choose(p, couple.first, { pause: "2026-06-28T13:00:00.000Z" });
+    expect(await ask()).toBe(since);
+    await choose(p, couple.first, { enabled: false });
+    expect(await ask()).toBeNull();
+    await choose(p, couple.first);
+    expect(await ask()).not.toBe(since);
   });
 
   test("turning background updates on needs a signed approval, and turning them off needs none", async () => {
@@ -374,8 +391,8 @@ describe("report_location_device_state", () => {
     await expect(report(couple.first, couple.coupleId, { p_updates_while_closed: true })).rejects.toThrow(/42501/);
     expect((await storedPreference(t, couple.coupleId, couple.first.userId))?.updates_while_closed).toBe(false);
     await expect(report(couple.first, couple.coupleId, { p_approval: "p1.not-signed" })).rejects.toThrow(/42501/);
-    expect(await turnOn(p, couple.first)).toEqual({ updates_while_closed: true });
-    expect(await report(couple.first, couple.coupleId, { p_reported_at: "2026-06-28T12:29:30.000Z" })).toEqual({
+    expect(await turnOn(p, couple.first)).toMatchObject({ updates_while_closed: true });
+    expect(await report(couple.first, couple.coupleId, { p_reported_at: "2026-06-28T12:29:30.000Z" })).toMatchObject({
       updates_while_closed: false,
     });
   });

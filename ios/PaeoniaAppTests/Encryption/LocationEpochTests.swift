@@ -123,12 +123,12 @@ nonisolated struct LocationEpochTests {
         let reporter = LocationDeviceStateReporter { _, _ in
             let result = await withCheckedContinuation { requests.continuation.yield($0) }
             finished.continuation.yield()
-            return result
+            return ReportLocationDeviceStateResponse(updatesWhileClosed: result)
         }
         var applied = [Bool]()
         reporter.currentState = { state }
-        reporter.handleAnswer = { value, kept in
-            applied.append(kept)
+        reporter.handleAnswer = { value, answer in
+            applied.append(answer.updatesWhileClosed)
             return value
         }
         var replies = requests.stream.makeAsyncIterator()

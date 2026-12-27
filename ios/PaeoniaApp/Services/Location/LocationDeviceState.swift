@@ -2,12 +2,12 @@ import CoreLocation
 import Foundation
 
 /// What this phone tells the server about sending moves while Paeonia is
-/// closed. The server keeps the choice so a new sign-in can restore it, and
-/// keeps the iOS access so it is clear whether the moves can arrive.
+/// closed. The server wakes the person's phones when a pause ends if any of them
+/// does, and keeps the iOS access so it is clear whether the moves can arrive.
 nonisolated struct LocationDeviceState: Equatable, Sendable {
     let userID: UUID
     let coupleID: UUID
-    /// `nil` asks for the choice stored on the server without changing it.
+    /// `nil` leaves what another of the person's phones said.
     let updatesWhileClosed: Bool?
     let permission: LocationPermission
 }
@@ -64,8 +64,11 @@ nonisolated struct ReportLocationDeviceStateRequest: Encodable {
 
 nonisolated struct ReportLocationDeviceStateResponse: Decodable, Sendable {
     let updatesWhileClosed: Bool
+    /// When the person last turned sharing on. A pause doesn't change it.
+    var sharingSince: String?
 
     enum CodingKeys: String, CodingKey {
         case updatesWhileClosed = "updates_while_closed"
+        case sharingSince = "sharing_since"
     }
 }

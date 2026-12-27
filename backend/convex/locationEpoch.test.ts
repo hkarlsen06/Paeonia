@@ -109,7 +109,7 @@ async function sharing() {
   for (const user of [p.bob, p.alice]) {
     expect(await grant(user, p.period)).toMatchObject([{ is_enabled: true }]);
     advance();
-    expect(await background(user, p.period)).toEqual({ updates_while_closed: true });
+    expect(await background(user, p.period)).toMatchObject({ updates_while_closed: true });
     await batteryChoice(user, p.period, (await user.as.query(status.get_battery_choice, {})).choice_at);
     advance();
     expect(await battery(user, p.period)).toMatchObject({ stored: true });
@@ -171,7 +171,7 @@ describe("location and availability after mutual re-verification", () => {
       expect(own.sharing?.location_permission).toBeUndefined();
       expect(own.sharing?.choice_at).not.toEqual(previous.sharing!.choice_at);
       await expect(next.as.mutation(move, await fix(next, change))).rejects.toThrow(/42501/);
-      expect(await background(next, change)).toEqual({ updates_while_closed: false });
+      expect(await background(next, change)).toMatchObject({ updates_while_closed: false });
       expect(await grant(next, change, previous.sharing!.choice_at)).toMatchObject([{ is_enabled: false }]);
       expect(await battery(next, change)).toEqual({ stored: false, shares_battery: false });
       await expect(batteryChoice(next, change, previous.profile!.battery_choice_at!)).rejects.toThrow(/40001/);
@@ -179,7 +179,7 @@ describe("location and availability after mutual re-verification", () => {
       expect((await read(p, next)).sharing?.updates_while_closed).toBe(false);
       await batteryChoice(next, change, own.profile!.battery_choice_at!);
       advance();
-      expect(await background(next, change)).toEqual({ updates_while_closed: true });
+      expect(await background(next, change)).toMatchObject({ updates_while_closed: true });
     } else {
       expect(prior).toEqual(previous.status!.sealed_talk);
     }

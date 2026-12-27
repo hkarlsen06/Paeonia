@@ -6,11 +6,13 @@ import Foundation
 final class LocationDeviceStateReporter {
     /// The state to send now, or `nil` when nothing should be sent.
     var currentState: @MainActor () -> LocationDeviceState? = { nil }
-    /// Gets the state that was sent and the choice the server kept. Returns
-    /// the state the server now holds, or `nil` to send again next time.
-    var handleAnswer: @MainActor (LocationDeviceState, Bool) -> LocationDeviceState? = { state, _ in state }
+    /// Gets the state that was sent and the server's answer. Returns the
+    /// state the server now holds, or `nil` to send again next time.
+    var handleAnswer: @MainActor (LocationDeviceState, ReportLocationDeviceStateResponse) -> LocationDeviceState? = {
+        state, _ in state
+    }
 
-    typealias Send = @MainActor (LocationDeviceState, Date) async throws -> Bool
+    typealias Send = @MainActor (LocationDeviceState, Date) async throws -> ReportLocationDeviceStateResponse
     private var send: Send?
     private var task: Task<Void, Never>?
     private var reportsAgain = false
@@ -30,10 +32,10 @@ final class LocationDeviceStateReporter {
         }
         task = Task {
             guard !Task.isCancelled else { return }
-            let kept = try? await send(state, Date())
+            let answer = try? await send(state, Date())
             // A reply to the same account and couple can predate a key reset.
             guard !Task.isCancelled else { return }
-            if let kept { lastConfirmed = handleAnswer(state, kept) }
+            if let answer { lastConfirmed = handleAnswer(state, answer) }
             task = nil
             if reportsAgain {
                 reportsAgain = false

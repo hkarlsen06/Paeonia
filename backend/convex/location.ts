@@ -473,10 +473,12 @@ export const resume_paused_location_sharing = internalMutation({
 /**
  * The phone reports whether it sends moves while Paeonia is closed and which
  * iOS location access it has. It reports when either changes and when the app
- * opens. `p_updates_while_closed: null` asks for the stored choice without
- * changing it, which a phone does after a new sign-in to restore the choice.
- * The choice is only kept while sharing is on. A report older than the stored
- * one changes nothing. Returns the stored choice.
+ * opens. `p_updates_while_closed: null` leaves the stored choice as it is, which
+ * a phone sends when nobody has used the switch on it: the choice may be another
+ * phone's. (1.1 and earlier took over the answer after a new sign-in.) The choice
+ * is only kept while sharing is on. A report older than the stored one changes
+ * nothing. Returns the stored choice and when sharing was last turned on, so a
+ * phone can tell that another one turned it off in between.
  */
 export const report_location_device_state = mutation({
   args: {
@@ -501,6 +503,9 @@ export const report_location_device_state = mutation({
     await assertNoPendingAccountDeletion(ctx, userId);
 
     const existing = await locationPreference(ctx, coupleId, userId);
+    const answer = (updates_while_closed: boolean) => ({
+      updates_while_closed, sharing_since: (existing?.is_enabled && existing.enabled_at) || null,
+    });
     if (args.p_updates_while_closed) {
       const expected = optionalTimestampArg(args.p_expected_choice_at);
       const deviceState = optionalTimestampArg(args.p_expected_device_state_at);
@@ -508,18 +513,18 @@ export const report_location_device_state = mutation({
         Date.parse(reportedAt), choiceVersion(expected), choiceVersion(deviceState), args.p_permission,
       ]);
       if (deviceState !== existing?.device_state_reported_at || isPriorGrant(existing, expected, reportedAt, nowIso())) {
-        return { updates_while_closed: existing?.updates_while_closed ?? false };
+        return answer(existing?.updates_while_closed ?? false);
       }
     } else if (args.p_approval !== undefined) {
       return refuseEncryption();
     }
     // Without a row, sharing was never turned on, so there is nothing to keep.
     if (!existing) {
-      return { updates_while_closed: false };
+      return answer(false);
     }
     const revoke = args.p_updates_while_closed === false;
     if (!revoke && existing.device_state_reported_at !== undefined && existing.device_state_reported_at >= reportedAt) {
-      return { updates_while_closed: existing.updates_while_closed };
+      return answer(existing.updates_while_closed);
     }
     const updatesWhileClosed =
       args.p_updates_while_closed === null
@@ -532,7 +537,7 @@ export const report_location_device_state = mutation({
       // A background opt-out invalidates pending background grants independently of a map pause.
       device_state_reported_at: revoke ? nextChoice(existing.device_state_reported_at, reportedAt) : reportedAt,
     });
-    return { updates_while_closed: updatesWhileClosed };
+    return answer(updatesWhileClosed);
   },
 });
 

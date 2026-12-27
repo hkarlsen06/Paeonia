@@ -111,10 +111,12 @@ actor LiveLocationGateway: LocationGateway {
         return (try? await store.localSharingSnapshot(for: identity)) != nil
     }
 
-    /// Sends the state and returns the choice the server keeps. The server
+    /// Sends the state and returns what the server keeps. The server
     /// only keeps the choice on while sharing is on. Called directly, not
     /// through the outbox, since the newest state replaces any older one.
-    func reportDeviceState(_ state: LocationDeviceState, reportedAt: Date) async throws -> Bool {
+    func reportDeviceState(
+        _ state: LocationDeviceState, reportedAt: Date
+    ) async throws -> ReportLocationDeviceStateResponse {
         try await PaeoniaSignedIn.require(isSignedIn)
 
         var request = ReportLocationDeviceStateRequest(state: state, reportedAt: reportedAt)
@@ -124,11 +126,10 @@ actor LiveLocationGateway: LocationGateway {
             request.expectedDeviceStateAt = current.deviceStateAt
         }
         let owner = state.updatesWhileClosed == true ? state.userID : nil
-        let response: ReportLocationDeviceStateResponse = try await client.mutation(
+        return try await client.mutation(
             "location:report_location_device_state",
             args: LocationWrite(request, ownerID: owner, coupleID: state.coupleID)
         )
-        return response.updatesWhileClosed
     }
 
     private func currentChoice(in coupleID: UUID) async throws -> ServerSharingChoice {
