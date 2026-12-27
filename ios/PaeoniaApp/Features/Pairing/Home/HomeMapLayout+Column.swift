@@ -28,7 +28,7 @@ extension HomeMapLayout {
 
             // Address the card column directly when landing on the checklist.
             ScrollViewReader { proxy in
-                cardsColumn(sideMargin: screen.sideMargin)
+                cardsColumn(sideMargin: screen.sideMargin, bottomInset: screen.bottomInset)
                     // Taller, the last cards would be beyond a full scroll.
                     .frame(width: columnWidth, height: visibleHeight)
                     .environment(\.homeScrollProxy, proxy)
@@ -55,7 +55,7 @@ extension HomeMapLayout {
         .accessibilityHidden(true)
     }
 
-    private func cardsColumn(sideMargin: CGFloat) -> some View {
+    private func cardsColumn(sideMargin: CGFloat, bottomInset: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 if !reservesMapSpace {
@@ -81,6 +81,8 @@ extension HomeMapLayout {
                     .frame(height: PaeoniaSpacing.space16)
                 Color.black
             }
+            // The cards go on under the home indicator, down to the screen's edge.
+            .padding(.bottom, -bottomInset)
         }
         .refreshable {
             await onRefresh()
