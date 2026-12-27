@@ -293,6 +293,28 @@ struct PartnerPresenceModelTests {
         #expect(harness.model.mode.shownNotice == message)
     }
 
+    @Test func aWithdrawnMessageCannotReturnWhenTheStatusCardCloses() async throws {
+        let harness = PresenceHarness()
+        let task = harness.start()
+        defer { task.cancel() }
+        harness.readings.yield(both)
+        let model = harness.model
+        try await harness.until { model.isShown }
+        let notice = PresenceNotice.message(.init(messageID: UUID(), chat: .couple, preview: "Hi"))
+        model.expandStatusCard()
+        #expect(model.receive(notice))
+        model.dismissChatNotices { $0 == .couple }
+        model.collapse()
+        #expect(model.mode.shownNotice == nil)
+
+        model.callCover = .fullScreen
+        #expect(model.receive(notice))
+        model.dismissChatNotices { $0 != .couple }
+        #expect(model.callNotice == notice)
+        model.dismissChatNotices { $0 == .couple }
+        #expect(model.callNotice == nil)
+    }
+
     /// Partners often answer and leave at once.
     @Test func aPartnerWhoLeavesDoesNotTakeTheirNewsAway() async throws {
         let harness = PresenceHarness()

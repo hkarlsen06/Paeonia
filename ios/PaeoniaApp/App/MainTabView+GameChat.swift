@@ -238,12 +238,14 @@ extension MainTabView {
     func announcePartnerMessage(
         previous: [ThreadChatSubject: ThreadChatSummary], current: [ThreadChatSubject: ThreadChatSummary]
     ) {
-        // A live edit, deletion or read on another device also invalidates a preview behind an error.
-        bannerCenter.dismissChatNotices { chat in
+        // A preview can be waiting behind an error or in the partner's open status card.
+        func isStale(_ chat: ThreadChatSubject) -> Bool {
             guard let before = previous[chat], let now = current[chat] else { return true }
             return before.lastMessageID != now.lastMessageID || before.lastMessagePreview != now.lastMessagePreview
                 || before.isPrivateTopic != now.isPrivateTopic || !chatSummaries.isUnread(chat)
         }
+        bannerCenter.dismissChatNotices(where: isStale)
+        presenceModel.dismissChatNotices(where: isStale)
         guard scenePhase == .active, let partnerID = identity.partnerUserID else { return }
         let arrivals = current.values.filter { summary in
             guard let messageID = summary.lastMessageID, let date = summary.lastMessageAt else { return false }

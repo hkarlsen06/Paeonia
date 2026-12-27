@@ -568,6 +568,14 @@ final class PartnerPresenceModel {
         choose(pill.chosen.keepingNotice { $0 != .partnerSeesYou })
     }
 
+    /// A read, edited or withdrawn message can be waiting for the status card to close.
+    func dismissChatNotices(where isStale: (ThreadChatSubject) -> Bool) {
+        choose(pill.chosen.keepingNotice {
+            if case let .message(message) = $0 { !isStale(message.chat) } else { true }
+        })
+        if case let .message(message) = callNotice, isStale(message.chat) { clearCallNotice() }
+    }
+
     /// Drops a notice, shown or kept for later, about a game that no longer needs this person.
     func dropGameNotice(unlessIn needs: [GameKind: GameNeed]) {
         choose(pill.chosen.keepingNotice {
