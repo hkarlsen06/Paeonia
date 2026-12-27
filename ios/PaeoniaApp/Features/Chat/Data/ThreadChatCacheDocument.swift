@@ -75,6 +75,8 @@ nonisolated struct ThreadChatConfirmedSend {
     var mediaAssetIDs: [UUID] = []
     /// What the chat's preview calls a message with no text, as the server names it.
     var mediaType: String?
+
+    fileprivate var mediaContext: MediaReadContext { .init(.chat, parentID: messageID, authorID: senderUserID) }
 }
 
 nonisolated extension ThreadChatSubjectDocument {
@@ -93,13 +95,15 @@ nonisolated extension ThreadChatSubjectDocument {
         let index = messages.firstIndex(where: { $0.clientOperationID == send.clientOperationID })
         // A voice message keeps playing from this phone's copy until the server's
         // copy, which carries the uploaded file, replaces it. Attachments learn their
-        // uploaded ids, so a sent video shows from the video cache once its file is gone.
+        // uploaded ids and the same read context as a live row, so a GIF or video can
+        // play from the cache once the outgoing file is gone.
         // A view-once message keeps none of its bytes on the sender's phone once it is sent.
         let viewOnce = index.flatMap { messages[$0].viewOnce }
         let attachments = index.flatMap { messages[$0].attachments }.map { attachments in
             attachments.enumerated().map { offset, attachment in
                 var uploaded = attachment
                 if send.mediaAssetIDs.indices.contains(offset) { uploaded.mediaAssetID = send.mediaAssetIDs[offset] }
+                if viewOnce == nil, uploaded.mediaAssetID != nil { uploaded.mediaContext = send.mediaContext }
                 if viewOnce != nil { uploaded.local = nil }
                 return uploaded
             }

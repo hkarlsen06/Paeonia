@@ -232,6 +232,10 @@ struct ThreadChatVoiceTests {
         #expect(try await handler.send(queued, context: context) == .succeeded)
         await handler.didRecordSuccess(of: queued)
         #expect(!FileManager.default.fileExists(atPath: ThreadChatMediaFiles.url(named: name).path))
+        // Before the live row arrives the viewer already needs to read the uploaded copy.
+        let sent = try #require(await fixture.cachedMessages().first)
+        let expected = MediaReadContext(.chat, parentID: sent.id, authorID: fixture.ownerUserID)
+        #expect(sent.attachments?.first?.mediaContext == expected)
     }
 
     @Test func theServerCopyOfAVoiceMessageIsMatchedByItsID() {
