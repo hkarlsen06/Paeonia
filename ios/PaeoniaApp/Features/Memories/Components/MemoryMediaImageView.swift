@@ -220,7 +220,8 @@ struct MemoryMediaImageView: View {
             .accessibilityHidden(true)
         } else if didFail {
             Image(systemName: isVideo ? "video" : "photo")
-                .font(.largeTitle)
+                // Follows the frame, or a small one such as the Stories row's circle cuts it off.
+                .font(.system(size: min(34, height * 0.4)))
                 .foregroundStyle(.paeoniaTextTertiary)
                 .accessibilityHidden(true)
         }
