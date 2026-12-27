@@ -130,6 +130,8 @@ struct GameChatPanel: ViewModifier {
         )
         // Half height leaves the board visible. The keyboard raises the sheet to full height.
         .presentationDetents([.medium, .large])
+        // The sheet grows faster than the chat in it. The system's own background showed as a dark band.
+        .presentationBackground(.paeoniaBackgroundPrimary)
         .presentationContentInteraction(.scrolls)
     }
 
