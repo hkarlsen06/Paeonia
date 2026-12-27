@@ -15157,6 +15157,42 @@
         }
       }
     },
+    "dailyChallenge.shuffle.confirm.action" : {
+      "comment" : "Button in the dialog that replaces today's question for both partners.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New question"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nytt spørsmål"
+          }
+        }
+      }
+    },
+    "dailyChallenge.shuffle.confirm.title" : {
+      "comment" : "Title of the dialog shown before today's question is replaced for both partners.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the question for both of you?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytte spørsmål for dere begge?"
+          }
+        }
+      }
+    },
     "dailyChallenge.shuffle.forBoth" : {
       "comment" : "Button that replaces today's question for both partners.",
       "extractionState" : "manual",

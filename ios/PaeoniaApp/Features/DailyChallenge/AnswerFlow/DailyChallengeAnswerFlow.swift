@@ -24,6 +24,8 @@ struct DailyChallengeAnswerFlow: View {
     @State var chat: ThreadChatViewModel?
     @State var sentQuestionID: UUID?
     @State var submittedAnswer: DailySendingPreview?
+    /// The header has no room for the line about the partner.
+    @State var isStatusMoved = false
     @FocusState var isComposerFocused: Bool
 
     enum Phase {

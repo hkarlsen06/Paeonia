@@ -46,6 +46,8 @@ struct DailyPartnerAnswerFlow: View {
     @State private var heldQuestion: DailyChallengeQuestion?
     @State private var visualHold: DailyAnswerStepVisualHold?
     @State private var submittedAnswer: DailySendingPreview?
+    /// The header has no room for the line about the partner.
+    @State private var isStatusMoved = false
     @FocusState private var isComposerFocused: Bool
 
     /// `.sending` holds the composer while the phone prepares the conversation.
@@ -100,7 +102,8 @@ struct DailyPartnerAnswerFlow: View {
             skipTitle: .dailyChallengeSkipButton,
             isSkipDisabled: isSubmitting || viewModel.hasUnsentWork(for: question.id),
             onSkip: { onSkip?() },
-            sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil
+            sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil,
+            isStatusMoved: $isStatusMoved
         )
         return VStack(spacing: 0) {
             header.partnerOverlayRegion(.avoid)

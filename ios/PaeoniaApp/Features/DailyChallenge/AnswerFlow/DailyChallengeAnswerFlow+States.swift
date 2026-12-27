@@ -17,20 +17,18 @@ extension DailyChallengeAnswerFlow {
         DailyAnswerFlowHeader(
             question: currentQuestion,
             participants: viewModel.participants,
-            onClose: headerClose,
+            onClose: canClose ? { dismiss() } : nil,
             canSkip: canSkipCurrent,
             isSkipDisabled: isSkipBlockedForCurrent || isSubmittingCurrent,
             isSkipping: isShufflingCurrent,
-            onSkip: { Task { await skipCurrent() } }
+            onSkip: { Task { await skipCurrent() } },
+            isStatusMoved: $isStatusMoved
         )
     }
 
     private var answeringState: some View {
         VStack(spacing: 0) {
-            // Close and Skip can both be missing, as while the first day's question loads.
-            // The row keeps its height, so the question doesn't move when Skip arrives.
             answerHeader
-                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .partnerOverlayRegion(.avoid)
 
             ZStack {
@@ -65,13 +63,6 @@ extension DailyChallengeAnswerFlow {
             isSubmitDisabled: isPrimaryDisabled,
             onSubmit: { Task { await submitCurrent() } }
         )
-    }
-
-    private var headerClose: (() -> Void)? {
-        guard canClose else {
-            return nil
-        }
-        return dismiss
     }
 
     private var shownQuestion: DailyChallengeQuestion? {

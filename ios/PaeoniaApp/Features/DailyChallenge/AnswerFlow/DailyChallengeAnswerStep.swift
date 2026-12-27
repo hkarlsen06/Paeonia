@@ -118,7 +118,7 @@ struct DailyChallengeAnswerStep: View {
     private func answer(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             if dynamicTypeSize.isAccessibilitySize {
-                header.scrollingActions.partnerOverlayRegion(.avoid)
+                header.sentLabel.partnerOverlayRegion(.avoid)
                 questionHeader(size: questionSize)
             } else {
                 questionContent
@@ -161,6 +161,7 @@ struct DailyChallengeAnswerStep: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .dailyRevealMorphPart(.question, fontSize: size)
                 .accessibilityIdentifier("daily.answer.question")
+            header.movedStatus
         }
         .partnerOverlayRegion(.avoid)
         .frame(maxWidth: .infinity, alignment: .leading)
