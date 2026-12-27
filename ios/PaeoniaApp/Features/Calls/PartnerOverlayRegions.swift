@@ -26,11 +26,8 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     private(set) var isCovered = false
     /// A cover's bar and marks are known a moment after it starts to open. Until then the avatar stays put.
     private(set) var isMeasuring = false
-    /// The cover grows out of something on the screen, and its marks are known once it is open.
-    var isCoverGrowing = false
     /// The avatar stands in for the partner's own picture on the front screen.
     var avatarIsInPicture = false
-    var keepsAvatarStill: Bool { isMeasuring || isCoverGrowing }
     var slide = Slide()
     /// How far a finger has dragged the game chat's panel down, from open to gone.
     var panelDrag = Slide()

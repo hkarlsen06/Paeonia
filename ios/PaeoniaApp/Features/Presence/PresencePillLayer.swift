@@ -44,7 +44,7 @@ struct PresencePillLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let standing = overlay.surroundings.keepsAvatarStill ? lastStanding : overlay.avatarStanding(in: proxy)
+            let standing = overlay.surroundings.isMeasuring ? lastStanding : overlay.avatarStanding(in: proxy)
             let layout = avatarLayout(in: proxy, standing: standing)
             ZStack {
                 if model.mode.isExpanded {

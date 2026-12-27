@@ -79,17 +79,6 @@ extension StoryViewer {
         }
     }
 
-    /// The partner's avatar stays where it was until the story is open and its place there is marked.
-    func holdAvatarWhileGrowing() async {
-        guard let surroundings = callOverlay?.surroundings else { return }
-        if isGrowing {
-            surroundings.isCoverGrowing = true
-        } else if surroundings.isCoverGrowing {
-            try? await Task.sleep(for: .milliseconds(50))
-            surroundings.isCoverGrowing = false
-        }
-    }
-
     /// Every way out of the story. One that grew from a source shrinks back into it from
     /// wherever a drag left it, and only then goes, so the cover's slide never plays.
     func close() {
@@ -100,7 +89,6 @@ extension StoryViewer {
             return
         }
         isClosing = true
-        callOverlay?.surroundings.isCoverGrowing = false
         callOverlay?.surroundings.closeFront()
         withAnimation(flightMotion) {
             isOpen = false

@@ -35,6 +35,9 @@ extension EnvironmentValues {
     @Entry package var partnerOverlayContentScrolls = false
     /// The screen is moving under a finger or on its way in, so its marks keep the places they had at rest.
     @Entry package var partnerOverlayMarksHold = false
+    /// The screen is growing into place. Its marks are measured in this named space, which lies where the
+    /// window will be, so they say from the start where everything comes to rest.
+    @Entry package var partnerOverlayRestSpace: String?
     /// Set by the app while someone is signed in.
     @Entry package var partnerOverlayHost: (any PartnerOverlayHost)?
 }
@@ -67,12 +70,14 @@ private struct PartnerRegionReader: View {
     @Environment(\.partnerOverlayTabIsActive) private var active
     @Environment(\.partnerOverlayContentScrolls) private var scrolls
     @Environment(\.partnerOverlayMarksHold) private var holds
+    @Environment(\.partnerOverlayRestSpace) private var restSpace
 
     var body: some View {
         if let host, active, !scrolls {
             GeometryReader { proxy in
                 PartnerRegionMarker(
-                    scene: host.regions, region: region, frame: proxy.frame(in: .global), holds: holds)
+                    scene: host.regions, region: region, frame: proxy.frame(in: .global),
+                    restFrame: restSpace.map { proxy.frame(in: .named($0)) }, holds: holds)
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -87,6 +92,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
     let scene: any PartnerRegionTracking
     let region: PartnerOverlayRegion
     let frame: CGRect
+    let restFrame: CGRect?
     let holds: Bool
 
     func makeUIView(context: Context) -> Marker {
@@ -100,6 +106,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
         marker.scene = scene
         marker.region = region
         marker.measuredSize = frame.size
+        marker.restFrame = restFrame
         marker.holds = holds
         marker.report()
     }
@@ -113,6 +120,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
         // Only the origin needs a view. A full-size UIKit view can obscure the controls
         // it measures from accessibility hit testing even with interaction disabled.
         var measuredSize = CGSize.zero
+        var restFrame: CGRect?
         var region = PartnerOverlayRegion.avoid
         var holds = false
         private var pending = false
@@ -137,7 +145,7 @@ private struct PartnerRegionMarker: UIViewRepresentable {
                 let rect = CGRect(origin: .zero, size: measuredSize)
                 guard let window else { return leaveWindow() }
                 guard !rect.isEmpty else { return removeRegion() }
-                let place = place(of: rect, in: window)
+                let place = restFrame ?? place(of: rect, in: window)
                 scene?.report(id: ObjectIdentifier(self), region: region, frame: place, from: self)
             }
         }

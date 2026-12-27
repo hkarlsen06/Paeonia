@@ -87,6 +87,7 @@ struct StoryViewer: View {
 
     private static let storyDuration: Double = 6
     private static let tick: Double = 0.05
+    private static let cardSpace = "StoryViewer.card"
 
     init(
         content: StoryViewerContent,
@@ -151,7 +152,7 @@ struct StoryViewer: View {
                 .ignoresSafeArea()
             if let story {
                 page(for: story)
-                    .environment(\.partnerOverlayMarksHold, isMoved || isGrowing || isClosing)
+                    .environment(\.partnerOverlayMarksHold, isMoved || isClosing)
                     .scaleEffect(dragScale, anchor: .top)
                     .offset(y: dragOffset)
                     .allowsHitTesting(panelChat == nil && isOpen && !isClosing)
@@ -198,7 +199,6 @@ struct StoryViewer: View {
             }
         }
         .task(id: touchStart) { await trackHold() }
-        .task(id: isGrowing) { await holdAvatarWhileGrowing() }
         .onChange(of: isTouching) { _, touching in
             guard !touching, touchStart != nil else { return }
             touchStart = nil
@@ -272,6 +272,9 @@ extension StoryViewer {
         ZStack {
             card(for: story)
                 .frame(width: cardFrame.width, height: cardFrame.height)
+                // The partner's avatar goes to its place on the story while the story grows.
+                .environment(\.partnerOverlayRestSpace, isGrowing ? Self.cardSpace : nil)
+                .coordinateSpace(.named(Self.cardSpace))
                 .modifier(isPanelRaised ? storyShrink : StoryShrink())
                 .modifier(StoryFlight(source: content.source, screen: screen, isOpen: isOpen, isLanding: isLanding))
                 .position(x: cardFrame.midX, y: cardFrame.midY)
