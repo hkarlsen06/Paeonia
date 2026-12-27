@@ -58026,19 +58026,19 @@
       }
     },
     "safetyHelp.emergency.norway" : {
-      "comment" : "First on the report page, whatever the reason is, on phones set to Norway. 112 is the police and 113 is the ambulance.",
+      "comment" : "First on the report page, whatever the reason is, on phones set to Norway. 112 is the police and 113 is the ambulance, in Norway only: a phone set to Norway can be abroad.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Is anyone in danger right now? Call the police on 112 or an ambulance on 113."
+            "value" : "Is anyone in danger right now? In Norway, call the police on 112 or an ambulance on 113. In other countries, call the local emergency number."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Er noen i fare nå? Ring politiet på 112 eller ambulanse på 113."
+            "value" : "Er noen i fare nå? I Norge ringer du politiet på 112 eller ambulanse på 113. I andre land ringer du nødnummeret der du er."
           }
         }
       }
@@ -58062,19 +58062,19 @@
       }
     },
     "safetyHelp.norway.title" : {
-      "comment" : "Row that calls VO-linjen, Norway's help line for violence and abuse in close relationships. VO-linjen is its name. Shows on phones set to Norway, in Privacy and safety and on the report page.",
+      "comment" : "Row that calls VO-linjen, Norway's help line for violence and abuse in close relationships. VO-linjen is its name. The number only works in Norway, and a phone set to Norway can be abroad. Shows on phones set to Norway, in Privacy and safety and on the report page.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Call VO-linjen, 116 006"
+            "value" : "Call VO-linjen in Norway, 116 006"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ring VO-linjen, 116 006"
+            "value" : "Ring VO-linjen i Norge, 116 006"
           }
         }
       }
