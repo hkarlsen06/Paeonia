@@ -62,7 +62,7 @@ extension MemoriesViewModel {
         draftFailure = nil
         cameraDraft = MemoryDraft()
         cameraDraftNeedsSaving = false
-        cameraCopyIsInDraft = false
+        cameraCopy = .unread
         guard let currentUserID else { return }
         do {
             draft = try draftStore.draft(for: currentUserID) ?? MemoryDraft()

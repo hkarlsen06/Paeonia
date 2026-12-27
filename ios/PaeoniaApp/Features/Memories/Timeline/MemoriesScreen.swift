@@ -16,6 +16,8 @@ struct MemoriesScreen: View {
 
     @State private var viewModel: MemoriesViewModel
     @State private var isCreating = false
+    /// The new-memory form asks first about a photo from the camera button that can't be opened.
+    @State private var offersCameraCopy = false
     @State private var isCameraRequested = false
     @State private var isKeepingPhoto = false
     @State private var isShowingStories = false
@@ -121,7 +123,7 @@ struct MemoriesScreen: View {
                 openCreate()
             }
             .sheet(isPresented: $isCreating, onDismiss: { viewModel.flushDraft() }) {
-                NewMemoryEditor(viewModel: viewModel)
+                NewMemoryEditor(viewModel: viewModel, offersCameraCopy: offersCameraCopy)
             }
             .memoryCamera(
                 isRequested: $isCameraRequested,
@@ -375,10 +377,14 @@ private extension MemoriesScreen {
     }
 
     /// Opens the camera for a memory of its own. A saved draft that can't be opened comes first,
-    /// because the photo could not join it if the person closes the photo's form.
+    /// because the photo could not join it if the person closes the photo's form. So does an
+    /// earlier photo whose only saved copy the next one would replace.
     func openCamera() {
         if viewModel.draftFailure == .read { viewModel.restoreDraft() }
-        if viewModel.draftFailure == .read { openCreate() } else { isCameraRequested = true }
+        viewModel.restoreCameraDraft()
+        guard !viewModel.isCameraFree else { return isCameraRequested = true }
+        openCreate()
+        offersCameraCopy = true
     }
 
     /// Opens the new-memory form. A fresh (empty) draft defaults its date to today;
@@ -390,6 +396,8 @@ private extension MemoriesScreen {
         if draft.isEmpty { draft = MemoryDraft() }
         draft.visitID = nil
         if draft != viewModel.draft { viewModel.updateDraft(draft) }
+        // A draft that opens comes first, so "the saved draft" never seems to be that one.
+        offersCameraCopy = viewModel.draft.isEmpty
         isCreating = true
     }
 

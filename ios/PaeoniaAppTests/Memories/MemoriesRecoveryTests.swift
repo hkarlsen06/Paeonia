@@ -233,7 +233,7 @@ struct MemoriesRecoveryTests {
         )
     }
 
-    private func makeEnvironment(draftStore: (any MemoryDraftStoring)? = nil) -> Environment {
+    func makeEnvironment(draftStore: (any MemoryDraftStoring)? = nil) -> Environment {
         let pending = InMemoryPendingSyncOperationRepository()
         let store = InMemoryMemoryRecordRepository()
         let service = GatedMemoryDataService(base: MemoryDataService(
@@ -246,7 +246,7 @@ struct MemoriesRecoveryTests {
         return Environment(model: model, service: service, pending: pending, store: store)
     }
 
-    private struct Environment {
+    struct Environment {
         let model: MemoriesViewModel
         let service: GatedMemoryDataService
         let pending: InMemoryPendingSyncOperationRepository
@@ -257,19 +257,27 @@ struct MemoriesRecoveryTests {
 }
 
 @MainActor
-private final class FailingMemoryDraftStore: MemoryDraftStoring {
+final class FailingMemoryDraftStore: MemoryDraftStoring {
     let base = makeIsolatedMemoryDraftStore()
-    var failsWrites = false
+    var failingWrites: Set<MemoryDraftSlot> = []
+    var failingReads: [MemoryDraftSlot: any Error] = [:]
+    var failsWrites: Bool {
+        get { !failingWrites.isEmpty }
+        set { failingWrites = newValue ? Set(MemoryDraftSlot.allCases) : [] }
+    }
 
-    func draft(_ slot: MemoryDraftSlot, for userID: UUID) throws -> MemoryDraft? { try base.draft(slot, for: userID) }
+    func draft(_ slot: MemoryDraftSlot, for userID: UUID) throws -> MemoryDraft? {
+        if let error = failingReads[slot] { throw error }
+        return try base.draft(slot, for: userID)
+    }
     func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) throws {
-        if failsWrites { throw CocoaError(.fileWriteOutOfSpace) }
+        if failingWrites.contains(slot) { throw CocoaError(.fileWriteOutOfSpace) }
         try base.setDraft(draft, slot, for: userID)
     }
     func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) { base.clearDraft(slot, for: userID) }
 }
 
-private actor FailingMemoryRecordStore {
+actor FailingMemoryRecordStore {
     let base = InMemoryMemoryRecordRepository()
     var failsWrites = false
     func failWrites(_ value: Bool) { failsWrites = value }

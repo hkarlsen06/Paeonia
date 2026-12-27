@@ -41,7 +41,7 @@ final class MemoriesViewModel {
     private(set) var loadFailure: PaeoniaFailure?
     var draftFailure: MemoryDraftFailure?
     var recoverableDraft: MemoryDraft?
-    var hasDraft: Bool { !draft.isEmpty || draftFailure == .read }
+    var hasDraft: Bool { !draft.isEmpty || draftFailure == .read || cameraCopy.isUnreadable }
     var draftNeedsSaving = false
     /// True while a new memory or an edit is being saved. A second save is refused
     /// until it finishes, so a double tap (or reopening the form mid-save) can't
@@ -69,8 +69,7 @@ final class MemoriesViewModel {
     /// A photo taken with the camera button and what the person writes about it, while its form is open.
     var cameraDraft = MemoryDraft()
     var cameraDraftNeedsSaving = false
-    /// The draft took the photo in but isn't saved yet, so the photo's own saved copy still waits.
-    @ObservationIgnored var cameraCopyIsInDraft = false
+    var cameraCopy = CameraCopy.unread
     @ObservationIgnored var pendingImportedPhotos: [UUID: [MemoryDraftMedia]] = [:]
     @ObservationIgnored var pendingDraftSave: Task<Void, Never>?
     /// The last photo from a call that is saving. The next one waits for it.

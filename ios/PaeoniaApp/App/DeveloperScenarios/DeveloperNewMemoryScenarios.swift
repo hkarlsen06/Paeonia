@@ -8,6 +8,7 @@
   nonisolated extension DeveloperScenario {
     static let newMemory: [DeveloperScenario] = [
       memoryEditor, memoryEditorPictures, memoryEditorWords, memoryEditorPlace, memoryEditorTogether, memoryCamera,
+      memoryCameraUnreadable,
     ]
 
     static let memoryEditor = scenario("memory-editor", "photos, none yet", "The first step before any photo is picked")
@@ -20,6 +21,9 @@
       "memory-editor-no-photos", "title and note, no photos", "The second step without photos, where a note is required"
     )
     static let memoryCamera = scenario("memory-camera", "from the camera", "The page right after taking a photo")
+    static let memoryCameraUnreadable = scenario(
+      "memory-camera-unreadable", "camera photo that can't be opened", "What the camera button opens before the next photo"
+    )
 
     private static func scenario(_ id: String, _ title: String, _ detail: String) -> DeveloperScenario {
       DeveloperScenario(id, "New memory · \(title)", detail, .memories) { DeveloperNewMemoryScenarioView(scenario: $0) }
@@ -53,7 +57,9 @@
           if scenario == .memoryCamera {
             CameraMemoryEditor(viewModel: viewModel)
           } else {
-            NewMemoryEditor(viewModel: viewModel, opensAt: step)
+            NewMemoryEditor(
+              viewModel: viewModel, offersCameraCopy: scenario == .memoryCameraUnreadable, opensAt: step
+            )
           }
         }
         .environment(bannerCenter)
@@ -64,6 +70,8 @@
           switch scenario {
           case .memoryCamera:
             viewModel.startCameraDraft(photo: DeveloperMemoryDrawing.camera)
+          case .memoryCameraUnreadable:
+            viewModel.cameraCopy = .unreadable(MemoryDraft(title: "An evening by the water"))
           case .memoryEditorPictures, .memoryEditorWords, .memoryEditorPlace:
             var media = MemoryDraftMedia.photos(DeveloperMemoryDrawing.bergen)
             // `-paeonia-scenario-live-photo YES` makes the first one a Live Photo.

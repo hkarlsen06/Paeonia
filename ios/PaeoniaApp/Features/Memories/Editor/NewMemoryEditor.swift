@@ -12,6 +12,8 @@ import SwiftUI
 struct NewMemoryEditor: View {
     let viewModel: MemoriesViewModel
     let visitID: UUID?
+    /// Whether a photo from the camera button that can't be opened comes before the form.
+    let offersCameraCopy: Bool
     /// Called with the memory's id once it is saved, before the form closes.
     let onSaved: ((UUID) -> Void)?
     /// Fixed while the form is open, so the step the person is on never changes under them.
@@ -40,21 +42,29 @@ struct NewMemoryEditor: View {
     init(
         viewModel: MemoriesViewModel,
         visitID: UUID? = nil,
+        offersCameraCopy: Bool = false,
         opensAt: NewMemoryStep? = nil,
         onSaved: ((UUID) -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.visitID = visitID
+        self.offersCameraCopy = offersCameraCopy
         self.onSaved = onSaved
         let steps: [NewMemoryStep] = viewModel.canAttachPhotos
             ? [.pictures, .words, .dayAndPlace] : [.words, .dayAndPlace]
-        let step = opensAt ?? (viewModel.draft.hasWords ? .words : steps[0])
+        let choosesFirst = offersCameraCopy && viewModel.cameraCopy.isUnreadable
+        let step = opensAt ?? (viewModel.draft.hasWords && !choosesFirst ? .words : steps[0])
         _steps = State(initialValue: steps)
         _path = State(initialValue: steps.firstIndex(of: step).map { Array(steps[0...$0].dropFirst()) } ?? [])
     }
 
     private var draft: Binding<MemoryDraft> {
         Binding(get: { saving ?? viewModel.draft }, set: { viewModel.updateDraft($0) })
+    }
+
+    /// Something saved can't be opened, and the person chooses what happens to it before the form shows.
+    private var showsUnreadable: Bool {
+        viewModel.draftFailure == .read || (offersCameraCopy && viewModel.cameraCopy.isUnreadable)
     }
 
     private var retryDraft: (() -> Void)? {
@@ -65,7 +75,17 @@ struct NewMemoryEditor: View {
         NavigationStack(path: $path) {
             Group {
                 if viewModel.draftFailure == .read {
-                    unreadableDraft
+                    unreadablePage(UnreadableMemoryDraft(
+                        retry: { viewModel.restoreDraft() },
+                        recover: viewModel.recoverableDraft == nil ? nil : { viewModel.recoverDraft() },
+                        delete: discard
+                    ))
+                } else if offersCameraCopy, case let .unreadable(readable) = viewModel.cameraCopy {
+                    unreadablePage(UnreadableMemoryDraft(
+                        retry: { viewModel.restoreCameraDraft() },
+                        recover: readable == nil ? nil : { viewModel.recoverCameraCopy() },
+                        delete: { viewModel.discardCameraCopy() }
+                    ))
                 } else {
                     page(steps[0])
                 }
@@ -137,14 +157,9 @@ struct NewMemoryEditor: View {
         .paeoniaBanner(bannerCenter)
     }
 
-    private var unreadableDraft: some View {
+    private func unreadablePage(_ choices: UnreadableMemoryDraft) -> some View {
         PaeoniaReadableScroll {
-            UnreadableMemoryDraft(
-                retry: { viewModel.restoreDraft() },
-                recover: viewModel.recoverableDraft == nil ? nil : { viewModel.recoverDraft() },
-                delete: discard
-            )
-            .padding(.vertical, PaeoniaSpacing.space16)
+            choices.padding(.vertical, PaeoniaSpacing.space16)
         }
         .paeoniaScreenBackground()
         .navigationTitle(Text(.memoriesEditorNewTitle))
@@ -153,7 +168,7 @@ struct NewMemoryEditor: View {
     }
 
     private var cancelButton: some ToolbarContent {
-        let title: LocalizedStringResource = viewModel.draftFailure == .read ? .commonClose : .commonCancel
+        let title: LocalizedStringResource = showsUnreadable ? .commonClose : .commonCancel
         return ToolbarItem(placement: .cancellationAction) {
             Button(role: .cancel, action: cancel) {
                 if dynamicTypeSize.isAccessibilitySize { Image(systemName: "xmark") } else { Text(title) }
@@ -175,7 +190,7 @@ private extension NewMemoryEditor {
     /// Cancel on a memory with content lets the person choose whether to keep the draft or
     /// delete it.
     func cancel() {
-        if viewModel.draftFailure == .read {
+        if showsUnreadable {
             dismiss()
         } else if viewModel.draftFailure == .write {
             isConfirmingDiscard = true
