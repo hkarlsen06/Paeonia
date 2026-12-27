@@ -377,7 +377,7 @@ extension HomeStoriesStrip {
             openComposer()
         } label: {
             // Let the one-word action keep its width in the preview row and on the map.
-            Label { Text(.storiesHomeAddButton).fixedSize() } icon: { Image(systemName: "plus") }
+            Label { Text(.storiesHomeAddButton).fixedSize() } icon: { Image(systemName: "camera.fill") }
                 .modifier(StoryBadgeStyle())
                 .frame(
                     minWidth: PaeoniaSpacing.compactButtonHeight,
