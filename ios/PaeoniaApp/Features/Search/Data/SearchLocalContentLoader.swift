@@ -146,9 +146,11 @@ nonisolated struct SearchLocalContentLoader: Sendable {
                 isPartial = true
             }
             // The phone's own copy is the newest, so it wins over an older read of the same message.
-            var known = Set(cached.map(\.id))
-            var messages = cached
-            messages += (older.messages[summary.subject.id] ?? []).filter { known.insert($0.id).inserted }
+            var messages = cached.filter { $0.matchesThread(summary.threadID) }
+            var known = Set(messages.map(\.id))
+            messages += (older.messages[summary.subject.id] ?? []).filter {
+                $0.matchesThread(summary.threadID) && known.insert($0.id).inserted
+            }
             if let latest = summary.latestMessage, !known.contains(latest.id) { messages.append(latest) }
             messages.sort { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
             chats.append(SearchChat(

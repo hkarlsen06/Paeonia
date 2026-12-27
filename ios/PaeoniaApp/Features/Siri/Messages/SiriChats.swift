@@ -120,7 +120,7 @@ nonisolated enum SiriChats {
             ownerUserID: couple.ownerUserID, coupleID: couple.coupleID, subjectID: conversation.subject.id)
         let linked = ThreadChatMessage.claimingPending(remote: remote, cached: cached, pending: pending)
         for message in ThreadChatMessage.visibleOrdered(remote: linked, optimistic: pending)
-        where !message.isDeleted {
+        where !message.isDeleted && message.matchesThread(conversation.threadID) {
             guard let author = conversation.recipients.first(where: { $0.id == message.senderUserID }) else { continue }
             let cursor = ThreadChatMessageCursor(createdAt: message.createdAt, messageID: message.id)
             let read =

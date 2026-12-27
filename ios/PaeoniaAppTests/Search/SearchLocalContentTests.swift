@@ -284,3 +284,39 @@ struct SearchLocalContentTests {
         DailyChallengeRemoteSnapshotRow(questions: [], answerDetails: [], streak: nil, generatedAt: .now)
     }
 }
+
+extension SearchLocalContentTests {
+    @Test func justUsHidesMessagesForAnotherThreadWithoutDeletingThem() async {
+        let subject = ThreadChatSubject.couple
+        let old = UUID()
+        func failed(_ thread: UUID?) -> ThreadChatMessage {
+            ThreadChatMessage(
+                id: UUID(), threadID: thread, subjectID: subject.id, senderUserID: owner,
+                body: "Try again", createdAt: .now, clientOperationID: UUID(), delivery: .failed
+            )
+        }
+        let previous = chatMessage(subjectID: subject.id, threadID: old, body: "Zephyrmark last year")
+        let current = chatMessage(subjectID: subject.id, threadID: threadID, body: "Zephyrmark today")
+        let retry = failed(nil)
+        let saved = [previous, failed(old), current, retry]
+        await chatCache.saveMessages(saved, ownerUserID: owner, subjectID: subject.id)
+        await chatCache.saveSummaries([summary(subject, thread: threadID, last: current)], ownerUserID: owner)
+
+        let service = ThreadChatService(
+            gateway: ChatTestGateway(threadID: threadID, messageID: UUID()), cache: chatCache,
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
+        let people = DailyChallengeParticipants(
+            currentUserID: owner, currentDisplayName: "Me", partnerUserID: partner, partnerDisplayName: "Kim"
+        )
+        let chat = ThreadChatViewModel(subject: subject, coupleID: couple, participants: people, service: service)
+        await chat.readStore(ownerUserID: owner)
+        let pair = SiriCouple(ownerUserID: owner, coupleID: couple, partnerUserID: partner, partnerName: "Kim")
+        let siri = await SiriChats.snapshot(for: pair, preloadedMemories: [], service: service)
+
+        #expect(Set(chat.messages.map(\.id)) == [current.id, retry.id])
+        #expect(Set(siri.messages.map(\.id)) == [current.id, retry.id])
+        #expect(search("zephyrmark", in: await load()).map(\.key) == [current.id])
+        #expect(await chatCache.messages(ownerUserID: owner, subjectID: subject.id).count == saved.count)
+    }
+}

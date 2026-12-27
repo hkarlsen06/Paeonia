@@ -231,6 +231,13 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// No delivery confirmation yet. A send may have reached the server despite a lost response.
     var isUnsent: Bool { delivery != .sent }
 
+    /// An older build can have kept two couples' messages under the same subject, especially
+    /// Just us. A first send can have no thread yet, and must stay available for a retry.
+    func matchesThread(_ current: UUID?) -> Bool {
+        guard let current, let threadID else { return true }
+        return threadID == current
+    }
+
     /// What is left of a message once its sender took it back: who sent it and when.
     var takenBack: ThreadChatMessage {
         ThreadChatMessage(

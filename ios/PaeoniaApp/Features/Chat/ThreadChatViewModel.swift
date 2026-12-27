@@ -305,7 +305,7 @@ extension ThreadChatViewModel {
         if case let .game(game) = subject {
             cachedTimeline = await service.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)
         }
-        let cached = await service.cachedMessages(ownerUserID: ownerUserID, subjectID: subject.id)
+        let saved = await service.cachedMessages(ownerUserID: ownerUserID, subjectID: subject.id)
         let pending = await service.pendingMessages(ownerUserID: ownerUserID, coupleID: coupleID, subjectID: subject.id)
         let deletions = await service.pendingDeletions(ownerUserID: ownerUserID, subjectID: subject.id)
         let isCreatingThread = await service.hasPendingThreadCreation(
@@ -320,6 +320,7 @@ extension ThreadChatViewModel {
         }
         if hasQueuedThreadCreation != isCreatingThread { hasQueuedThreadCreation = isCreatingThread }
         if pendingDeletions != deletions { pendingDeletions = deletions }
+        let cached = saved.filter { $0.matchesThread(threadID) }
         let nextMessages = ThreadChatMessage.visibleOrdered(remote: cached, optimistic: pending)
         if messages != nextMessages { messages = nextMessages }
         dropTargetsOfDeletedMessages()
