@@ -258,6 +258,10 @@ export async function prepareNotification(
   if (!device || device.disabled_at !== undefined || row.recipient_user_id !== device.user_id) {
     return await drop(ctx, row, TARGET_INELIGIBLE);
   }
+  // A phone can update while the alert waits. Only 1.0.x has the photo widget and its screen.
+  if (row.kind === "widget_photo_updated" && device.app_version && !device.app_version.startsWith("1.0.")) {
+    return await drop(ctx, row, TARGET_INELIGIBLE);
+  }
   // Never send a row's copy or reaction, even one queued before the redaction rules were this strict.
   const generic = row.kind !== "breach_notice";
   if (generic) {

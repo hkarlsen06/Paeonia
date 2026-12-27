@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { cleanupCoupleContent } from "./lib/relationshipCleanup";
 import { failure, op, photo, sealedCouple, setMediaEnv, uploadAsset } from "./media.testing";
+import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, type TestConvex, type TestUser } from "./test.setup";
 
 type Couple = Awaited<ReturnType<typeof sealedCouple>>;
@@ -109,6 +110,23 @@ describe("send and remove", () => {
     expect(await photosOf(couple.second)).toEqual({ from_partner: null, from_me: null });
     expect(await asset(t, assetId)).toMatchObject({ storage_delete_status: "pending" });
     expect(await couple.first.as.mutation(api.widgetPhotos.remove_widget_photo, { ...op() })).toEqual({ removed: false });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a phone updated while a photo alert waited no longer has the widget, but older phones still do", async () => {
+    const couple = await sealedCouple();
+    const { t } = couple;
+    const older = [];
+    for (const app_version of ["1.0.0", "1.0.1", "1.0.2"]) {
+      const device = await addDevice(t, couple.second.userId);
+      await t.run((ctx) => ctx.db.patch(device._id, { app_version }));
+      older.push(device.id);
+    }
+    const updated = await addDevice(t, couple.second.userId);
+    await send(t, couple);
+    await t.run((ctx) => ctx.db.patch(updated._id, { app_version: "1.1" }));
+    const alerts = (await deliverDuePushes(t)).filter((push) => push.apns_push_type === "alert");
+    expect(alerts.map((push) => push.target_device_id).sort()).toEqual(older.sort());
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
