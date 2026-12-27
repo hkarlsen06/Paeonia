@@ -66,6 +66,11 @@ final class MemoriesViewModel {
     /// user on the device and restored when the user's session loads. A successful save
     /// or a deliberate discard clears it.
     var draft = MemoryDraft()
+    /// A photo taken with the camera button and what the person writes about it, while its form is open.
+    var cameraDraft = MemoryDraft()
+    var cameraDraftNeedsSaving = false
+    /// The draft took the photo in but isn't saved yet, so the photo's own saved copy still waits.
+    @ObservationIgnored var cameraCopyIsInDraft = false
     @ObservationIgnored var pendingImportedPhotos: [UUID: [MemoryDraftMedia]] = [:]
     @ObservationIgnored var pendingDraftSave: Task<Void, Never>?
     /// The last photo from a call that is saving. The next one waits for it.
@@ -223,7 +228,8 @@ final class MemoriesViewModel {
         note: String,
         media: [MemoryDraftMedia],
         place: MemoryPlace? = nil,
-        visitID: UUID? = nil
+        visitID: UUID? = nil,
+        from slot: MemoryDraftSlot = .form
     ) async -> Bool {
         guard !isSaving else { return false }
         guard let currentUserID, let coupleID else {
@@ -264,7 +270,7 @@ final class MemoriesViewModel {
         guard created else { return false }
 
         // The queued create now owns the videos' files, and deletes them once they are sent.
-        updateDraft(MemoryDraft())
+        emptyDraft(in: slot)
         mediaPreparation.reset()
         PaeoniaHaptics.memorySaved()
         await load()

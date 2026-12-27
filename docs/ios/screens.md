@@ -54,7 +54,8 @@ The rest (Consensio, Piccante, Dots and Boxes, Ultimate Tic-Tac-Toe, Ludo) use t
 
 ## Memories
 
-- A memory's page and its form: `Features/Memories/Detail/`, `Features/Memories/Editor/`.
+- A memory's page: `Features/Memories/Detail/`.
+- A new memory in three steps is `NewMemoryEditor`, the page after the camera button is `CameraMemoryEditor`, and changing a memory is `MemoryEditorView`, all in `Features/Memories/Editor/`.
 - Our places (Stedene våre): `Features/Memories/Map/`.
 
 ## You

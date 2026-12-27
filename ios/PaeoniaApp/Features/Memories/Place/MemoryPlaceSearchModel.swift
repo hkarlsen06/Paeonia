@@ -38,14 +38,7 @@ final class MemoryPlaceSearchModel: NSObject {
     /// The suggestions for each distinct photo spot (see `MemoryPlaceLookup.photoSuggestions`).
     /// Failures leave the list empty: search still works.
     func loadPhotoPlaces(from coordinates: [CLLocationCoordinate2D]) async {
-        var places: [MemoryPlace] = []
-        for coordinate in coordinates.prefix(2) {
-            for place in await MemoryPlaceLookup.photoSuggestions(around: coordinate)
-            where !places.contains(where: { $0.isSameSpot(as: place) }) {
-                places.append(place)
-            }
-        }
-        photoPlaces = places
+        photoPlaces = await MemoryPlaceLookup.photoPlaces(at: coordinates)
     }
 
     /// The place behind a search suggestion, or nil after a failure (shown in the list).

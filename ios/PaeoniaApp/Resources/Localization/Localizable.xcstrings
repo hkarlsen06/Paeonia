@@ -41955,6 +41955,96 @@
         }
       }
     },
+    "memories.camera.keep.add" : {
+      "comment" : "Alert button that adds the photo to the draft the person already has",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to draft"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg i utkastet"
+          }
+        }
+      }
+    },
+    "memories.camera.keep.delete" : {
+      "comment" : "Destructive alert button that deletes the photo the person just took",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett bildet"
+          }
+        }
+      }
+    },
+    "memories.camera.keep.message" : {
+      "comment" : "Alert message when the person cancels a memory made from a photo they just took, while another new memory waits as a draft",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already have a draft. You can add the photo to it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har allerede et utkast. Du kan legge bildet i det."
+          }
+        }
+      }
+    },
+    "memories.camera.keep.title" : {
+      "comment" : "Alert title when the person cancels a memory made from a photo they just took, while another new memory waits as a draft",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep this photo?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beholde bildet?"
+          }
+        }
+      }
+    },
+    "memories.camera.today" : {
+      "comment" : "The day of a memory made from a photo the person just took",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dag"
+          }
+        }
+      }
+    },
     "memories.card.photoCount" : {
       "comment" : "VoiceOver description of a memory card with several photos. The value is the number of photos",
       "extractionState" : "manual",
@@ -42873,24 +42963,6 @@
         }
       }
     },
-    "memories.editor.needsContent" : {
-      "comment" : "Required content for a new memory.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a note, photo or video."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg til et notat, et bilde eller en video."
-          }
-        }
-      }
-    },
     "memories.editor.needsNote" : {
       "comment" : "Requirement when attachments are unavailable.",
       "extractionState" : "manual",
@@ -42923,6 +42995,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Legg til en tittel."
+          }
+        }
+      }
+    },
+    "memories.editor.needsTitleAndNote" : {
+      "comment" : "Requirement under the fields of a new memory without photos, while both the title and the note are empty",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a title and a note."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg til en tittel og et notat."
           }
         }
       }
@@ -43647,6 +43737,150 @@
         }
       }
     },
+    "memories.new.day.title" : {
+      "comment" : "Heading of the last step of a new memory, with a calendar and a place",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When and where?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Når og hvor?"
+          }
+        }
+      }
+    },
+    "memories.new.next" : {
+      "comment" : "Button that goes to the next step of a new memory",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neste"
+          }
+        }
+      }
+    },
+    "memories.new.note.optional" : {
+      "comment" : "Placeholder of the note field of a new memory that has photos, where the note is optional",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a little about the day, if you like"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv litt om dagen, hvis du vil"
+          }
+        }
+      }
+    },
+    "memories.new.note.required" : {
+      "comment" : "Placeholder of the note field of a new memory without photos, where a note is required",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a little about the day"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv litt om dagen"
+          }
+        }
+      }
+    },
+    "memories.new.pictures.skip" : {
+      "comment" : "Button on the first step of a new memory that goes on without any photos",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue without photos"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsett uten bilder"
+          }
+        }
+      }
+    },
+    "memories.new.pictures.title" : {
+      "comment" : "Heading of the first step of a new memory, where the person picks photos and videos",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose your photos"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg bildene"
+          }
+        }
+      }
+    },
+    "memories.new.step" : {
+      "comment" : "VoiceOver label of the progress marks over a new memory. %1$lld is the step on screen, %2$lld how many steps there are",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step %1$lld of %2$lld"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steg %1$lld av %2$lld"
+          }
+        }
+      }
+    },
+    "memories.new.words.title" : {
+      "comment" : "Heading of the step of a new memory where the couple writes a title and a note",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want to remember?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hva vil dere huske?"
+          }
+        }
+      }
+    },
     "memories.notice.createFailed.title" : {
       "comment" : "Error banner title shown when saving a new memory failed.",
       "extractionState" : "manual",
@@ -44237,6 +44471,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Søk etter et sted"
+          }
+        }
+      }
+    },
+    "memories.place.searchAnother" : {
+      "comment" : "Button on the last step of a new memory, under places from the person's photos. Opens the place search",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search for another place"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Søk etter et annet sted"
           }
         }
       }

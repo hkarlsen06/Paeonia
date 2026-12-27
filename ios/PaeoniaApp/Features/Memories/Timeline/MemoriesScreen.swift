@@ -16,6 +16,8 @@ struct MemoriesScreen: View {
 
     @State private var viewModel: MemoriesViewModel
     @State private var isCreating = false
+    @State private var isCameraRequested = false
+    @State private var isKeepingPhoto = false
     @State private var isShowingStories = false
     @State private var isShowingMap = false
     /// How many memories the timeline builds. More come in near the end.
@@ -26,6 +28,7 @@ struct MemoriesScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.callBubbleSource) private var overlay
+    @Environment(\.memoryCamera) private var camera
 
     init(
         currentUserID: UUID?,
@@ -115,6 +118,15 @@ struct MemoriesScreen: View {
             }
             .sheet(isPresented: $isCreating, onDismiss: { viewModel.flushDraft() }) {
                 NewMemoryEditor(viewModel: viewModel)
+            }
+            .memoryCamera(
+                isRequested: $isCameraRequested,
+                onCapture: { viewModel.startCameraDraft(photo: $0) },
+                onClosed: { isKeepingPhoto = !viewModel.cameraDraft.isEmpty },
+                onChooseFromLibrary: openCreate
+            )
+            .sheet(isPresented: $isKeepingPhoto, onDismiss: { viewModel.keepCameraDraft() }) {
+                CameraMemoryEditor(viewModel: viewModel)
             }
             // New-memory alerts are seen once their memory is on the timeline.
             .task(id: shownMemoryIDs) {
@@ -248,10 +260,12 @@ struct MemoriesScreen: View {
             .padding(.top, PaeoniaSpacing.space8)
             .accessibilityAddTraits(.isHeader)
     }
+}
 
+private extension MemoriesScreen {
     /// The Stories row is where the timeline has it, so it stays put when the first memory comes.
     /// The invitation sits in the middle of the space under it.
-    private func emptyState(wide: Bool) -> some View {
+    func emptyState(wide: Bool) -> some View {
         PaeoniaReadableScroll(
             maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth,
             fillsHeight: true
@@ -268,26 +282,42 @@ struct MemoriesScreen: View {
         .refreshable { await viewModel.refresh() }
     }
 
-    private var invitation: some View {
+    var invitation: some View {
         PaeoniaEmptyStateView(
             title: .memoriesEmptyTitle,
             message: .memoriesEmptyMessage,
             illustration: .memoriesPhotoStack
         ) {
+            addButtons
+                .frame(maxWidth: 280)
+                .padding(.top, PaeoniaSpacing.space8)
+        }
+        .padding(.vertical, PaeoniaSpacing.space24)
+    }
+
+    var addButtons: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
             Button {
                 openCreate()
             } label: {
                 Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesEmptyAction)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .frame(maxWidth: 280)
-            .padding(.top, PaeoniaSpacing.space8)
+            if viewModel.canAttachPhotos, camera.isAvailable() {
+                Button(action: openCamera) {
+                    Image(systemName: "camera.fill")
+                        .font(.title3)
+                        // The button's own padding would make it wider than it is tall.
+                        .padding(.horizontal, -PaeoniaSpacing.space16)
+                }
+                .frame(width: PaeoniaSpacing.buttonHeight)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .accessibilityLabel(Text(.memoriesEditorTakePhoto))
+                .accessibilityIdentifier("memories.camera")
+            }
         }
-        .padding(.vertical, PaeoniaSpacing.space24)
+        .buttonStyle(PaeoniaPrimaryButtonStyle())
     }
-}
 
-private extension MemoriesScreen {
     /// The day and within-day order comes from `MemoryTimeline.grouped`; each card
     /// carries its own date, so sections are per month rather than per day.
     var months: [MemoryTimelineMonth] {
@@ -310,12 +340,20 @@ private extension MemoriesScreen {
         viewModel.timeline.flatMap { $0.memories.map(\.snapshot.memoryID) }
     }
 
+    /// Opens the camera for a memory of its own. A saved draft that can't be opened comes first,
+    /// because the photo could not join it if the person closes the photo's form.
+    func openCamera() {
+        if viewModel.draftFailure == .read { viewModel.restoreDraft() }
+        if viewModel.draftFailure == .read { openCreate() } else { isCameraRequested = true }
+    }
+
     /// Opens the new-memory form. A fresh (empty) draft defaults its date to today;
     /// a draft left over from an earlier dismissal is restored untouched.
     func openCreate() {
         if viewModel.draftFailure == .read { viewModel.restoreDraft() }
+        viewModel.restoreCameraDraft()
         var draft = viewModel.draft
-        if draft.isEmpty { draft.date = Date() }
+        if draft.isEmpty { draft = MemoryDraft() }
         draft.visitID = nil
         if draft != viewModel.draft { viewModel.updateDraft(draft) }
         isCreating = true

@@ -1,14 +1,38 @@
 import Foundation
 
+/// Which unsaved new memory a draft is.
+enum MemoryDraftSlot: CaseIterable {
+    /// What the new-memory form holds.
+    case form
+    /// A photo just taken with the camera button. It has its own place, so taking one never
+    /// replaces a draft the person already has.
+    case camera
+}
+
 /// Local persistence for a half-written new memory, so it survives the Memories tab
 /// being torn down (for example when the app switches to the paywall or an account
-/// notice) and an app relaunch. One draft per user, so one person's unsaved memory
+/// notice) and an app relaunch. Drafts are kept per user, so one person's unsaved memory
 /// never shows up in another person's session on a shared device.
 protocol MemoryDraftStoring: AnyObject {
-    func draft(for userID: UUID) throws -> MemoryDraft?
+    func draft(_ slot: MemoryDraftSlot, for userID: UUID) throws -> MemoryDraft?
     /// Saves the draft, or removes the stored one when the draft has no content.
-    func setDraft(_ draft: MemoryDraft, for userID: UUID) throws
-    func clearDraft(for userID: UUID)
+    func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) throws
+    func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID)
+}
+
+extension MemoryDraftStoring {
+    func draft(for userID: UUID) throws -> MemoryDraft? {
+        try draft(.form, for: userID)
+    }
+
+    func setDraft(_ draft: MemoryDraft, for userID: UUID) throws {
+        try setDraft(draft, .form, for: userID)
+    }
+
+    /// Removes everything the person has not saved, for the privacy purge.
+    func clearDraft(for userID: UUID) {
+        for slot in MemoryDraftSlot.allCases { clearDraft(slot, for: userID) }
+    }
 }
 
 /// Preserve the original until the person explicitly accepts a partial restore.
@@ -35,9 +59,14 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     /// The media last written per user, so typing in the title or note doesn't
     /// rewrite every photo file on each keystroke, and adding/removing one photo
     /// hard-links unchanged photos instead of rewriting megabytes to flash.
-    private var writtenMedia: [UUID: [UUID]] = [:]
+    private var writtenMedia: [Owner: [UUID]] = [:]
     private var cachedVideoFileNames: Set<String>?
     private var cacheVersion: UInt64 = LocalMemoryDraftStore.mutationVersion
+
+    private struct Owner: Hashable {
+        let userID: UUID
+        let slot: MemoryDraftSlot
+    }
 
     init(
         defaults: UserDefaults = .standard,
@@ -61,9 +90,10 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             .appendingPathComponent("MemoryDrafts", isDirectory: true)
     }
 
-    func draft(for userID: UUID) throws -> MemoryDraft? {
+    func draft(_ slot: MemoryDraftSlot, for userID: UUID) throws -> MemoryDraft? {
+        let owner = Owner(userID: userID, slot: slot)
         syncCacheVersion()
-        guard let data = try defaults.privateData(forKey: key(for: userID)) else { return nil }
+        guard let data = try defaults.privateData(forKey: key(for: owner)) else { return nil }
         let stored = try decoder.decode(StoredDraft.self, from: data)
         var incomplete = false
         let media = stored.media.enumerated().compactMap { index, item -> MemoryDraftMedia? in
@@ -72,7 +102,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
                 if let video = item.video {
                     content = .video(try video.prepared())
                 } else {
-                    let photo = try Data(contentsOf: photoURL(userID: userID, index: index))
+                    let photo = try Data(contentsOf: photoURL(owner, index: index))
                     if let motion = item.motion, let clip = try? motion.prepared() {
                         content = .livePhoto(photo, motion: clip)
                     } else {
@@ -92,17 +122,20 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             note: stored.note,
             media: media,
             place: stored.place,
-            visitID: stored.visitID
+            visitID: stored.visitID,
+            // Older versions didn't note who chose the day, so theirs stays as it is.
+            isDateChosen: stored.isDateChosen ?? true
         )
         guard !incomplete else { throw IncompleteMemoryDraft(readable: draft) }
-        writtenMedia[userID] = media.map(\.id)
+        writtenMedia[owner] = media.map(\.id)
         return draft.isEmpty ? nil : draft
     }
 
-    func setDraft(_ draft: MemoryDraft, for userID: UUID) throws {
+    func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) throws {
+        let owner = Owner(userID: userID, slot: slot)
         syncCacheVersion()
         guard !draft.isEmpty else {
-            clearDraft(for: userID)
+            clearDraft(slot, for: userID)
             return
         }
 
@@ -120,29 +153,31 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
                 )
             },
             place: draft.place,
-            visitID: draft.visitID
+            visitID: draft.visitID,
+            isDateChosen: draft.isDateChosen
         )
-        let data = try AppPrivatePreferences.seal(encoder.encode(stored), key: key(for: userID))
-        if writtenMedia[userID] != mediaIDs {
+        let data = try AppPrivatePreferences.seal(encoder.encode(stored), key: key(for: owner))
+        if writtenMedia[owner] != mediaIDs {
             let previousIndexByID = Dictionary(
-                (writtenMedia[userID] ?? []).enumerated().map { ($1, $0) },
+                (writtenMedia[owner] ?? []).enumerated().map { ($1, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
-            try writePhotos(draft.media, userID: userID, previousIndexByID: previousIndexByID)
-            writtenMedia[userID] = mediaIDs
+            try writePhotos(draft.media, owner: owner, previousIndexByID: previousIndexByID)
+            writtenMedia[owner] = mediaIDs
         }
-        defaults.set(data, forKey: key(for: userID))
+        defaults.set(data, forKey: key(for: owner))
         Self.mutationVersion &+= 1
         cacheVersion = Self.mutationVersion
         cachedVideoFileNames = nil
     }
 
-    func clearDraft(for userID: UUID) {
+    func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) {
+        let owner = Owner(userID: userID, slot: slot)
         syncCacheVersion()
-        defaults.removeObject(forKey: key(for: userID))
-        try? FileManager.default.removeItem(at: userDirectory(for: userID))
-        try? FileManager.default.removeItem(at: stagingDirectory(for: userID))
-        writtenMedia[userID] = nil
+        defaults.removeObject(forKey: key(for: owner))
+        try? FileManager.default.removeItem(at: photoDirectory(for: owner))
+        try? FileManager.default.removeItem(at: stagingDirectory(for: owner))
+        writtenMedia[owner] = nil
         Self.mutationVersion &+= 1
         cacheVersion = Self.mutationVersion
         cachedVideoFileNames = nil
@@ -154,11 +189,11 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     /// hard-linked into staging in O(1) instead of rewriting megabytes on every add/remove.
     private func writePhotos(
         _ media: [MemoryDraftMedia],
-        userID: UUID,
+        owner: Owner,
         previousIndexByID: [UUID: Int]
     ) throws {
         let fileManager = FileManager.default
-        let directory = userDirectory(for: userID)
+        let directory = photoDirectory(for: owner)
         let photos = media.enumerated().compactMap { index, item in
             item.photoData.map { (index: index, id: item.id, data: $0) }
         }
@@ -167,7 +202,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             return
         }
 
-        let staging = stagingDirectory(for: userID)
+        let staging = stagingDirectory(for: owner)
         do {
             try? fileManager.removeItem(at: staging)
             try AppStoragePrivacy.createDirectory(at: directoryURL)
@@ -213,24 +248,34 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
         return names
     }
 
-    private func key(for userID: UUID) -> String {
-        key(forUserIDString: userID.uuidString)
+    /// The camera's key starts like the form's, so `videoFileNamesInAllDrafts` finds both.
+    private func key(for owner: Owner) -> String {
+        let user = owner.userID.uuidString
+        return switch owner.slot {
+        case .form: key(forUserIDString: user)
+        case .camera: key(forUserIDString: "camera.\(user)")
+        }
     }
 
     private func key(forUserIDString userID: String) -> String {
         "paeonia.memories.draft.v\(Self.schemaVersion).\(userID)"
     }
 
-    private func stagingDirectory(for userID: UUID) -> URL {
-        directoryURL.appending(path: "\(userID.uuidString.lowercased()).staging", directoryHint: .isDirectory)
+    private func stagingDirectory(for owner: Owner) -> URL {
+        directoryURL.appending(path: "\(folderName(for: owner)).staging", directoryHint: .isDirectory)
     }
 
-    private func userDirectory(for userID: UUID) -> URL {
-        directoryURL.appendingPathComponent(userID.uuidString.lowercased(), isDirectory: true)
+    private func photoDirectory(for owner: Owner) -> URL {
+        directoryURL.appendingPathComponent(folderName(for: owner), isDirectory: true)
     }
 
-    private func photoURL(userID: UUID, index: Int) -> URL {
-        userDirectory(for: userID).appendingPathComponent("\(index)", isDirectory: false)
+    private func folderName(for owner: Owner) -> String {
+        let user = owner.userID.uuidString.lowercased()
+        return owner.slot == .form ? user : "\(user).camera"
+    }
+
+    private func photoURL(_ owner: Owner, index: Int) -> URL {
+        photoDirectory(for: owner).appendingPathComponent("\(index)", isDirectory: false)
     }
 }
 
@@ -242,6 +287,7 @@ private struct StoredDraft: Codable {
     var media: [StoredMedia]
     var place: MemoryPlace?
     var visitID: UUID?
+    var isDateChosen: Bool?
 }
 
 private struct StoredMedia: Codable {

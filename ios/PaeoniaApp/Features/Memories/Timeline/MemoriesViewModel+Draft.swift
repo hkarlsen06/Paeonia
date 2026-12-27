@@ -29,6 +29,8 @@ extension MemoriesViewModel {
             pendingImportedPhotos[userID, default: []] += added
         } else if currentUserID == userID {
             var next = draft
+            // The day a new draft falls on when its photos don't say.
+            if next.isEmpty { next = MemoryDraft() }
             next.media += added
             updateDraft(next)
         } else {
@@ -49,8 +51,8 @@ extension MemoriesViewModel {
     /// Saves typed text that is still waiting for its delayed save. Call when the form
     /// closes or the app leaves the foreground.
     func flushDraft() {
-        guard draftNeedsSaving else { return }
-        saveDraftNow()
+        if draftNeedsSaving { saveDraftNow() }
+        if cameraDraftNeedsSaving { saveCameraDraftNow() }
     }
 
     func restoreDraft() {
@@ -58,6 +60,9 @@ extension MemoriesViewModel {
         recoverableDraft = nil
         draftNeedsSaving = false
         draftFailure = nil
+        cameraDraft = MemoryDraft()
+        cameraDraftNeedsSaving = false
+        cameraCopyIsInDraft = false
         guard let currentUserID else { return }
         do {
             draft = try draftStore.draft(for: currentUserID) ?? MemoryDraft()
@@ -66,6 +71,7 @@ extension MemoriesViewModel {
                 draftNeedsSaving = true
                 saveDraftNow()
             }
+            restoreCameraDraft()
         } catch {
             if let partial = error as? IncompleteMemoryDraft, !partial.readable.isEmpty {
                 recoverableDraft = partial.readable
@@ -82,13 +88,15 @@ extension MemoriesViewModel {
         draftFailure = nil
         draft = recovered
         saveDraftNow()
+        restoreCameraDraft()
     }
 
     func discardDraft() {
         guard let currentUserID else { return }
         pendingDraftSave?.cancel()
         pendingDraftSave = nil
-        draftStore.clearDraft(for: currentUserID)
+        draftStore.clearDraft(.form, for: currentUserID)
+        clearJoinedCameraCopy()
         MemoryDraftMedia.deleteVideoFiles(of: recoverableDraft?.media ?? draft.media)
         recoverableDraft = nil
         draft = MemoryDraft()
@@ -97,12 +105,12 @@ extension MemoriesViewModel {
         pendingImportedPhotos[currentUserID] = nil
     }
 
-    private func scheduleDraftSave() {
+    func scheduleDraftSave() {
         pendingDraftSave?.cancel()
         pendingDraftSave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
-            self?.saveDraftNow()
+            self?.flushDraft()
         }
     }
 
@@ -115,6 +123,7 @@ extension MemoriesViewModel {
             try draftStore.setDraft(draft, for: currentUserID)
             draftNeedsSaving = false
             draftFailure = nil
+            clearJoinedCameraCopy()
         } catch {
             draftNeedsSaving = true
             draftFailure = .write

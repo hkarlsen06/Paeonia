@@ -1,48 +1,249 @@
+import CoreLocation
 import SwiftUI
 
-/// The new-memory form on the view model's draft, for the Memories tab and the Us tab's visit
-/// photo card. Present it in a sheet that calls `flushDraft()` when it closes. Swipe dismissal
-/// waits for draft persistence, and a failed write keeps the form open with its attachments and
-/// a retry action.
+/// A new memory in three steps: photos, words, and the day with a place. The Memories tab and
+/// the Us tab's visit photo card open it. Present it in a sheet that calls `flushDraft()` when it
+/// closes.
+///
+/// Everything goes into the view model's `MemoryDraft` as the person makes it, so a step back, a
+/// swipe down or a closed app loses nothing. Swipe dismissal waits for the draft to be saved, and
+/// a failed write keeps the form open with its attachments and a retry action. Photos and videos
+/// are uploaded only when the memory is saved.
 struct NewMemoryEditor: View {
     let viewModel: MemoriesViewModel
-    var visitID: UUID?
+    let visitID: UUID?
     /// Called with the memory's id once it is saved, before the form closes.
-    var onSaved: ((UUID) -> Void)?
+    let onSaved: ((UUID) -> Void)?
+    /// Fixed while the form is open, so the step the person is on never changes under them.
+    @State private var steps: [NewMemoryStep]
+    /// The steps after the first, down to the one on screen.
+    @State private var path: [NewMemoryStep]
     /// The saved draft, shown while the sheet closes. `createMemory` empties the view model's draft
     /// as soon as the memory is saved, so a kept draft can never save the same memory twice.
     @State private var saving: MemoryDraft?
+    @State private var isSaving = false
+    @State private var loadingMediaCount = 0
+    @State private var isDiscarded = false
+    @State private var isConfirmingDiscard = false
+    @State private var isConfirmingDraftCancel = false
+    /// The day the photos gave the draft, to take back when those photos are removed.
+    @State private var photoDay: String?
+    @State private var photoSpots: [CLLocationCoordinate2D] = []
+    @State private var photoPlaces: [MemoryPlace] = []
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+
+    /// A draft with words opens on them, with the photos one step back. `opensAt` is for
+    /// developer scenarios.
+    init(
+        viewModel: MemoriesViewModel,
+        visitID: UUID? = nil,
+        opensAt: NewMemoryStep? = nil,
+        onSaved: ((UUID) -> Void)? = nil
+    ) {
+        self.viewModel = viewModel
+        self.visitID = visitID
+        self.onSaved = onSaved
+        let steps: [NewMemoryStep] = viewModel.canAttachPhotos
+            ? [.pictures, .words, .dayAndPlace] : [.words, .dayAndPlace]
+        let step = opensAt ?? (viewModel.draft.hasWords ? .words : steps[0])
+        _steps = State(initialValue: steps)
+        _path = State(initialValue: steps.firstIndex(of: step).map { Array(steps[0...$0].dropFirst()) } ?? [])
+    }
+
+    private var draft: Binding<MemoryDraft> {
+        Binding(get: { saving ?? viewModel.draft }, set: { viewModel.updateDraft($0) })
+    }
+
+    private var retryDraft: (() -> Void)? {
+        viewModel.draftFailure == .write ? { viewModel.saveDraftNow() } : nil
+    }
 
     var body: some View {
-        MemoryEditorView(
-            draft: Binding(get: { saving ?? viewModel.draft }, set: { viewModel.updateDraft($0) }),
-            allowsPhotos: viewModel.canAttachPhotos,
-            knownPlaces: viewModel.knownPlaces,
-            draftFailure: viewModel.draftFailure,
-            draftNeedsSaving: viewModel.draftNeedsSaving,
-            onRecoverDraft: viewModel.recoverableDraft == nil ? nil : { viewModel.recoverDraft() },
-            onRetryDraft: {
+        NavigationStack(path: $path) {
+            Group {
                 if viewModel.draftFailure == .read {
-                    viewModel.restoreDraft()
+                    unreadableDraft
                 } else {
-                    viewModel.saveDraftNow()
+                    page(steps[0])
                 }
-            },
-            onKeepDraft: { viewModel.saveDraftNow() },
-            onDiscardDraft: { viewModel.discardDraft() }
-        ) { title, date, note, media, _, place in
-            saving = viewModel.draft
-            let memoryID = UUID()
-            let saved = await viewModel.createMemory(
-                memoryID: memoryID, title: title, date: date, note: note, media: media, place: place,
-                visitID: viewModel.draft.visitLink(forCardOf: visitID)
-            )
-            guard saved else {
-                saving = nil
-                return .failed
             }
-            onSaved?(memoryID)
-            return .saved
+            .navigationDestination(for: NewMemoryStep.self) { page($0) }
         }
+        .alert(Text(.memoriesEditorDiscardTitle), isPresented: $isConfirmingDiscard) {
+            Button(role: .cancel) {} label: { Text(.memoriesEditorDiscardKeepEditing) }
+            Button(role: .destructive, action: discard) { Text(.memoriesEditorDiscardAction) }
+                .accessibilityIdentifier("memories.editor.discard")
+        } message: {
+            Text(.memoriesEditorDiscardMessage)
+        }
+        .alert(Text(.memoriesEditorDraftCancelTitle), isPresented: $isConfirmingDraftCancel) {
+            Button(action: keep) { Text(.memoriesEditorDraftCancelKeep) }
+                .accessibilityIdentifier("memories.editor.draftCancel.keep")
+            Button(role: .destructive, action: discard) { Text(.memoriesEditorDraftCancelDelete) }
+                .accessibilityIdentifier("memories.editor.draftCancel.delete")
+            Button(role: .cancel) {} label: { Text(.memoriesEditorDiscardKeepEditing) }
+        } message: {
+            Text(.memoriesEditorDraftCancelMessage)
+        }
+        .presentationBackground(.paeoniaBackgroundPrimary)
+        // Only a saved draft can be swiped away, and not while a pick still loads.
+        .interactiveDismissDisabled(
+            isSaving || viewModel.draftNeedsSaving || viewModel.draftFailure == .write || loadingMediaCount > 0
+        )
+        .task(id: draft.wrappedValue.media.map(\.id)) { await readPhotos() }
+    }
+
+    @ViewBuilder
+    private func page(_ step: NewMemoryStep) -> some View {
+        Group {
+            switch step {
+            case .pictures:
+                NewMemoryPicturesStep(
+                    draft: draft,
+                    loadingCount: $loadingMediaCount,
+                    isDiscarded: $isDiscarded,
+                    retryDraft: retryDraft,
+                    onNext: { goOn(from: step) }
+                )
+            case .words:
+                NewMemoryWordsStep(draft: draft, retryDraft: retryDraft, onNext: { goOn(from: step) })
+            case .dayAndPlace:
+                NewMemoryDayStep(
+                    draft: draft,
+                    photoSpots: photoSpots,
+                    photoPlaces: photoPlaces,
+                    knownPlaces: viewModel.knownPlaces,
+                    isSaving: isSaving,
+                    retryDraft: retryDraft,
+                    onSave: { Task { await save() } }
+                )
+            }
+        }
+        .paeoniaScreenBackground()
+        .navigationTitle(Text(.memoriesEditorNewTitle))
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isSaving)
+        .toolbar {
+            if step == steps[0] { cancelButton }
+            ToolbarItem(placement: .principal) {
+                NewMemoryProgress(step: (steps.firstIndex(of: step) ?? 0) + 1, count: steps.count)
+            }
+        }
+        // The sheet covers the app's banner, so show it here too. Otherwise a
+        // failed save would look like nothing happened.
+        .paeoniaBanner(bannerCenter)
+    }
+
+    private var unreadableDraft: some View {
+        PaeoniaReadableScroll {
+            UnreadableMemoryDraft(
+                retry: { viewModel.restoreDraft() },
+                recover: viewModel.recoverableDraft == nil ? nil : { viewModel.recoverDraft() },
+                delete: discard
+            )
+            .padding(.vertical, PaeoniaSpacing.space16)
+        }
+        .paeoniaScreenBackground()
+        .navigationTitle(Text(.memoriesEditorNewTitle))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { cancelButton }
+    }
+
+    private var cancelButton: some ToolbarContent {
+        let title: LocalizedStringResource = viewModel.draftFailure == .read ? .commonClose : .commonCancel
+        return ToolbarItem(placement: .cancellationAction) {
+            Button(role: .cancel, action: cancel) {
+                if dynamicTypeSize.isAccessibilitySize { Image(systemName: "xmark") } else { Text(title) }
+            }
+            .tint(.paeoniaTextPrimary)
+            .disabled(isSaving)
+            .accessibilityLabel(Text(title))
+            .accessibilityIdentifier("memories.editor.cancel")
+        }
+    }
+}
+
+private extension NewMemoryEditor {
+    func goOn(from step: NewMemoryStep) {
+        guard let index = steps.firstIndex(of: step), index + 1 < steps.count else { return }
+        path = Array(steps[1...(index + 1)])
+    }
+
+    /// Cancel on a memory with content lets the person choose whether to keep the draft or
+    /// delete it.
+    func cancel() {
+        if viewModel.draftFailure == .read {
+            dismiss()
+        } else if viewModel.draftFailure == .write {
+            isConfirmingDiscard = true
+        } else if !viewModel.draft.isEmpty || viewModel.draftNeedsSaving {
+            isConfirmingDraftCancel = true
+        } else {
+            discard()
+        }
+    }
+
+    func keep() {
+        viewModel.saveDraftNow()
+        dismiss()
+    }
+
+    func discard() {
+        isDiscarded = true
+        viewModel.discardDraft()
+        dismiss()
+    }
+
+    func save() async {
+        let memory = viewModel.draft
+        guard memory.hasRequiredWords, loadingMediaCount == 0, !isSaving else { return }
+        isSaving = true
+        saving = memory
+        defer { isSaving = false }
+        let memoryID = UUID()
+        let saved = await viewModel.createMemory(
+            memoryID: memoryID,
+            title: memory.title,
+            date: MemoryTimeline.localDateString(for: memory.day),
+            note: memory.note,
+            media: memory.media,
+            place: memory.place,
+            visitID: memory.visitLink(forCardOf: visitID)
+        )
+        guard saved else {
+            saving = nil
+            return
+        }
+        onSaved?(memoryID)
+        dismiss()
+    }
+
+    /// Reads the day and the spots from the photos' own data. The day becomes the memory's
+    /// until the person picks one, and the spots only suggest places. The city and the places
+    /// around a spot come from Apple's map service, as in the place sheet.
+    func readPhotos() async {
+        guard saving == nil else { return }
+        let photos = viewModel.draft.media.compactMap(\.photoData)
+        let today = MemoryTimeline.localDateString(for: Date())
+        let day = PhotoDay.defaultDay(of: await PhotoDay.days(in: photos), today: today)
+        let spots = await PhotoLocation.spots(in: photos)
+        guard !Task.isCancelled else { return }
+        followPhotos(to: day)
+        photoSpots = spots
+        // The search sheet has the rest.
+        let places = await MemoryPlaceLookup.photoPlaces(at: spots, limit: 4)
+        guard !Task.isCancelled else { return }
+        photoPlaces = places
+    }
+
+    private func followPhotos(to day: String?) {
+        defer { photoDay = day }
+        var next = viewModel.draft
+        guard !next.isDateChosen, day != photoDay else { return }
+        next.date = day.flatMap { MemoryTimeline.pickerDate(forLocalDate: $0) } ?? Date()
+        viewModel.updateDraft(next)
     }
 }

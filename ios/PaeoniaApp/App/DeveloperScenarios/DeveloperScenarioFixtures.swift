@@ -304,7 +304,9 @@
       noteBody: String?, optimisticMedia: [MemoryMediaSnapshot], uploads: [MemoryQueuedUpload],
       place: MemoryPlace?, visitID: UUID?, callID: UUID?, operation: SyncClientOperation
     ) async throws -> MemoryRecord {
-      try await service.createMemory(
+      // `-paeonia-scenario-save-fails YES` shows what a new memory's form does then.
+      if UserDefaults.standard.bool(forKey: "paeonia-scenario-save-fails") { throw CocoaError(.fileWriteOutOfSpace) }
+      return try await service.createMemory(
         ownerUserID: ownerUserID, coupleID: coupleID, memoryID: memoryID, title: title,
         memoryDate: memoryDate, noteBody: noteBody, optimisticMedia: optimisticMedia, uploads: uploads,
         place: place, visitID: visitID, callID: callID, operation: operation)

@@ -72,6 +72,8 @@ struct MemoryDraft: Equatable {
     var media: [MemoryDraftMedia] = []
     var place: MemoryPlace?
     var visitID: UUID?
+    /// The person picked `date`, or a visit gave it. Until then it follows the pictures (`PhotoDay`).
+    var isDateChosen = false
 
     var isEmpty: Bool {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -103,6 +105,45 @@ extension MemoryDraft {
             note = saved.snapshot.ownNote?.visibleBody ?? ""
         }
         if place == base.snapshot.place { place = saved.snapshot.place }
+    }
+
+    var hasWords: Bool {
+        title.trimmedNonEmpty != nil || note.trimmedNonEmpty != nil
+    }
+
+    var isNoteTooLong: Bool {
+        MemoryDataService.isOverLimit(note, MemoryDataService.noteCharacterLimit)
+    }
+
+    /// Whether a new memory holds the words it needs: a title, and a note when it has no photos.
+    var hasRequiredWords: Bool {
+        missingWords == nil && !isNoteTooLong && media.allSatisfy { !PhotoDescription.isTooLong($0.accessibilityText) }
+    }
+
+    var missingWords: LocalizedStringResource? {
+        let needsNote = media.isEmpty && note.trimmedNonEmpty == nil
+        guard title.trimmedNonEmpty == nil else { return needsNote ? .memoriesEditorNeedsNote : nil }
+        return needsNote ? .memoriesEditorNeedsTitleAndNote : .memoriesEditorNeedsTitle
+    }
+
+    /// The day this memory is saved on. A draft from a time zone ahead can lie on tomorrow here.
+    var day: Date { min(date, Date()) }
+
+    /// Adds a photo taken with the camera button, and what the person wrote about it, after
+    /// what this draft already holds. A second title goes into the note, so no words are lost.
+    mutating func add(_ other: MemoryDraft) {
+        guard !isEmpty else {
+            self = other
+            return
+        }
+        media += other.media
+        place = place ?? other.place
+        var words = [note, other.title, other.note]
+        if title.trimmedNonEmpty == nil {
+            title = other.title
+            words.remove(at: 1)
+        }
+        note = words.compactMap(\.trimmedNonEmpty).joined(separator: "\n\n")
     }
 
     func visitLink(forCardOf cardVisitID: UUID?) -> UUID? {

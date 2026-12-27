@@ -35,7 +35,7 @@
       questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
       streakRestoreExpired, streakRestored,
-      memoriesEmpty, memoriesPopulated, memoriesCards, memoryEditor, memoryDetail, memoryCelebration, memoryLivePhoto,
+      memoriesEmpty, memoriesPopulated, memoriesCards, memoryDetail, memoryCelebration, memoryLivePhoto,
       mediaViewerPhoto, mediaViewerVideo,
       countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
       locationNotSharing, locationCurrentMissing, locationLive, locationStale, homeMapOutage, homeMapOffline,
@@ -379,9 +379,6 @@
       "memories-cards", "Memories · timeline cards",
       "Short, long and extreme titles, photos, notes, a place and a queued memory", .memories
     )
-    static let memoryEditor = DeveloperScenario(
-      "memory-editor", "Memory · editor", "New-memory form without opening the timeline first", .memories
-    ) { _ in DeveloperMemoryEditorScenarioView() }
     static let memoryDetail = DeveloperScenario(
       "memory-detail", "Memory · detail", "One memory with both partners' notes", .memories
     ) { _ in DeveloperMemoryDetailScenarioView() }

@@ -3,7 +3,8 @@ import UIKit
 
 /// A month calendar where no day is picked until the person picks one, as tall as `UIDatePicker`'s
 /// calendar at the width it gets. Going to another month or year lets go of the day, so the
-/// picked day is always one the person can see.
+/// picked day is always one the person can see. With `keepsDay` there is always a day, as on a form
+/// that opens with one: looking at another month keeps it, and so does a second tap on it.
 ///
 /// `UIDatePicker` and SwiftUI's `DatePicker` always have a day picked, so a screen that opens
 /// with one would save today for someone who only taps Continue. SwiftUI's graphical
@@ -15,12 +16,16 @@ package struct GraphicalDatePicker: UIViewRepresentable {
     package let latest: Date
     package let label: LocalizedStringResource
     package let tint: Color
+    package let keepsDay: Bool
 
-    package init(selection: Binding<Date?>, latest: Date, label: LocalizedStringResource, tint: Color) {
+    package init(
+        selection: Binding<Date?>, latest: Date, label: LocalizedStringResource, tint: Color, keepsDay: Bool = false
+    ) {
         _selection = selection
         self.latest = latest
         self.label = label
         self.tint = tint
+        self.keepsDay = keepsDay
     }
 
     package func makeUIView(context: Context) -> UICalendarView {
@@ -65,12 +70,13 @@ package struct GraphicalDatePicker: UIViewRepresentable {
     }
 
     package func makeCoordinator() -> Coordinator {
-        Coordinator(selection: $selection)
+        Coordinator(selection: $selection, keepsDay: keepsDay)
     }
 
     package final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
         package var selection: Binding<Date?>
         package let calendar = Calendar.current
+        let keepsDay: Bool
         /// Never on screen. It gives the height of the system's own calendar.
         let ruler: UIDatePicker = {
             let picker = UIDatePicker()
@@ -79,16 +85,26 @@ package struct GraphicalDatePicker: UIViewRepresentable {
             return picker
         }()
 
-        package init(selection: Binding<Date?>) {
+        package init(selection: Binding<Date?>, keepsDay: Bool) {
             self.selection = selection
+            self.keepsDay = keepsDay
         }
 
-        package func dateSelection(_: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
+        package func dateSelection(
+            _ days: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?
+        ) {
+            if keepsDay, dateComponents == nil, let picked = selection.wrappedValue {
+                days.setSelected(
+                    calendar.dateComponents([.era, .year, .month, .day], from: picked), animated: false
+                )
+                return
+            }
             selection.wrappedValue = dateComponents.flatMap(calendar.date(from:))
         }
 
         package func calendarView(_ view: UICalendarView, didChangeVisibleDateComponentsFrom _: DateComponents) {
-            guard let picked = selection.wrappedValue,
+            guard !keepsDay,
+                  let picked = selection.wrappedValue,
                   let shown = calendar.date(from: view.visibleDateComponents),
                   !calendar.isDate(picked, equalTo: shown, toGranularity: .month)
             else { return }

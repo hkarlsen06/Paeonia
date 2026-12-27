@@ -46,6 +46,19 @@ enum MemoryPlaceLookup {
         return places
     }
 
+    /// The suggestions for the first two spots the photos were taken at, each place and name once.
+    /// `limit` shares the room between the spots, the best of each first.
+    static func photoPlaces(at spots: [CLLocationCoordinate2D], limit: Int = .max) async -> [MemoryPlace] {
+        var places: [MemoryPlace] = []
+        for spot in spots.prefix(2) {
+            let new = await photoSuggestions(around: spot).filter { place in
+                !places.contains { $0.isSameSpot(as: place) || $0.name == place.name }
+            }
+            places += new.prefix(limit / min(spots.count, 2))
+        }
+        return places
+    }
+
     /// Kinds of places a couple makes memories at, best first. Landmarks and nature
     /// come before culture, and culture before food, drink and stays, so a photo taken
     /// at a landmark suggests the landmark before the café next to it. Shops, banks,

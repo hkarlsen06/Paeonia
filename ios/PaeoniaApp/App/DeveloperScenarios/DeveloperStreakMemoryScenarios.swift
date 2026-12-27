@@ -100,28 +100,6 @@
     }
   }
 
-  struct DeveloperMemoryEditorScenarioView: View {
-    @State private var draft = MemoryDraft(
-      title: "A Sunday worth keeping",
-      date: DeveloperScenarioFixture.now,
-      note: "Coffee, rain, and nowhere we needed to be."
-    )
-
-    var body: some View {
-      MemoryEditorView(
-        draft: $draft,
-        allowsPhotos: false,
-        onSave: { _, _, _, _, _, _ in
-          // Hold the editor in its saving state to check the toolbar and dismissal.
-          let delay = UserDefaults.standard.double(forKey: "paeonia-scenario-save-delay")
-          if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-          return .failed
-        }
-      )
-      .environment(PaeoniaBannerCenter())
-    }
-  }
-
   @MainActor
   struct DeveloperMemoryDetailScenarioView: View {
     private let memoryID: UUID

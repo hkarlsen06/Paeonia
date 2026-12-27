@@ -5,8 +5,15 @@ import UIKit
 
 /// The photos part of the memory form: photos and videos already on the memory, ones
 /// picked for this save, placeholders while picked ones load, and the library and camera
-/// buttons.
+/// buttons. A memory being edited shows them in a strip over its fields. A new memory gives them
+/// a step of their own, in a grid.
 struct MemoryEditorPhotosField: View {
+    enum Arrangement {
+        case strip
+        case grid
+    }
+
+    var arrangement = Arrangement.strip
     @Binding var media: [MemoryDraftMedia]
     @Binding var existingDescriptions: [UUID: String]
     @Binding var removedExistingMediaIDs: Set<UUID>
@@ -22,15 +29,36 @@ struct MemoryEditorPhotosField: View {
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.memoryCamera) var camera
     @State private var soundTracks: [UUID: Bool] = [:]
     @State private var pickerItems: [PhotosPickerItem] = []
-    @State private var isCameraPresented = false
+    @State var isLibraryPresented = false
+    @State var isCameraRequested = false
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
 
     private let thumbnailSize: CGFloat = 104
 
     var body: some View {
+        Group {
+            switch arrangement {
+            case .strip: strip
+            case .grid: grid
+            }
+        }
+        .onChange(of: pickerItems) { _, items in
+            loadPickedMedia(items)
+        }
+        .photosPicker(isPresented: $isLibraryPresented, selection: $pickerItems, matching: Self.pickable)
+        .memoryCamera(isRequested: $isCameraRequested, onCapture: appendCapturedPhoto) {
+            isLibraryPresented = true
+        }
+        .paeoniaImageViewer(selection: $imageViewerSelection)
+    }
+
+    private static let pickable = PHPickerFilter.any(of: [.images, .videos])
+
+    private var strip: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             if !visibleExistingMedia.isEmpty || !media.isEmpty || loadingCount > 0 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -52,14 +80,6 @@ struct MemoryEditorPhotosField: View {
                 pickerControls
             }
         }
-        .onChange(of: pickerItems) { _, items in
-            loadPickedMedia(items)
-        }
-        .fullScreenCover(isPresented: $isCameraPresented) {
-            DailyCameraPicker(onCapture: appendCapturedPhoto)
-                .ignoresSafeArea()
-        }
-        .paeoniaImageViewer(selection: $imageViewerSelection)
     }
 
     private func existingPhotoEditor(_ media: MemoryMediaSnapshot) -> some View {
@@ -86,12 +106,7 @@ struct MemoryEditorPhotosField: View {
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityHidden(true)
-                    .task(id: item.id) {
-                        let asset = AVURLAsset(url: clip.fileURL)
-                        if let tracks = try? await asset.loadTracks(withMediaType: .audio) {
-                            soundTracks[item.id] = !tracks.isEmpty
-                        }
-                    }
+                    .task(id: item.id) { await readSound(of: clip, in: item) }
                 Button(.memoriesEditorLiveStill) {
                     useStill(item)
                 }
@@ -99,17 +114,21 @@ struct MemoryEditorPhotosField: View {
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .disabled(isSaving)
             }
-            PhotoDescriptionField(text: Binding(
-                get: { media.first { $0.id == item.id }?.accessibilityText ?? "" },
-                set: { value in
-                    if let index = media.firstIndex(where: { $0.id == item.id }) {
-                        media[index].accessibilityText = value
-                    }
-                }
-            ))
-            .frame(width: 200)
-            .disabled(isSaving)
+            descriptionField(item)
+                .frame(width: 200)
         }
+    }
+
+    func descriptionField(_ item: MemoryDraftMedia) -> some View {
+        PhotoDescriptionField(text: Binding(
+            get: { media.first { $0.id == item.id }?.accessibilityText ?? "" },
+            set: { value in
+                if let index = media.firstIndex(where: { $0.id == item.id }) {
+                    media[index].accessibilityText = value
+                }
+            }
+        ))
+        .disabled(isSaving)
     }
 
     private func existingThumbnail(_ media: MemoryMediaSnapshot) -> some View {
@@ -131,9 +150,13 @@ struct MemoryEditorPhotosField: View {
     }
 
     private func stagedThumbnail(_ item: MemoryDraftMedia) -> some View {
+        stagedThumbnail(item, size: thumbnailSize, cornerRadius: PaeoniaRadius.radius12)
+    }
+
+    func stagedThumbnail(_ item: MemoryDraftMedia, size: CGFloat, cornerRadius: CGFloat) -> some View {
         ZStack(alignment: .topTrailing) {
-            MemoryStagedMediaThumbnail(item: item, size: thumbnailSize, cornerRadius: PaeoniaRadius.radius12)
-                .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            MemoryStagedMediaThumbnail(item: item, size: size, cornerRadius: cornerRadius)
+                .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .onTapGesture {
                     presentStaged(item)
                 }
@@ -147,12 +170,19 @@ struct MemoryEditorPhotosField: View {
         }
     }
 
-    private func soundLabel(_ item: MemoryDraftMedia) -> LocalizedStringResource {
+    func readSound(of clip: PreparedVideo, in item: MemoryDraftMedia) async {
+        let asset = AVURLAsset(url: clip.fileURL)
+        if let tracks = try? await asset.loadTracks(withMediaType: .audio) {
+            soundTracks[item.id] = !tracks.isEmpty
+        }
+    }
+
+    func soundLabel(_ item: MemoryDraftMedia) -> LocalizedStringResource {
         guard let hasSound = soundTracks[item.id] else { return .memoriesEditorLiveUnknown }
         return hasSound ? .memoriesEditorLiveSound : .memoriesEditorLiveSilent
     }
 
-    private func useStill(_ item: MemoryDraftMedia) {
+    func useStill(_ item: MemoryDraftMedia) {
         guard let photo = item.photoData, let index = media.firstIndex(where: { $0.id == item.id }) else { return }
         // A fresh identity invalidates prepared upload and thumbnail caches.
         media[index] = MemoryDraftMedia(content: .photo(photo), accessibilityText: item.accessibilityText)
@@ -207,7 +237,7 @@ struct MemoryEditorPhotosField: View {
             PhotosPicker(
                 selection: $pickerItems,
                 maxSelectionCount: nil,
-                matching: .any(of: [.images, .videos])
+                matching: Self.pickable
             ) {
                 Label {
                     Text(.memoriesEditorAddPhoto)
@@ -218,9 +248,9 @@ struct MemoryEditorPhotosField: View {
             .buttonStyle(PaeoniaQuietButtonStyle())
             .frame(maxWidth: .infinity)
 
-            if DailyCameraPicker.isAvailable {
+            if camera.isAvailable() {
                 Button {
-                    isCameraPresented = true
+                    isCameraRequested = true
                 } label: {
                     Label {
                         Text(.memoriesEditorTakePhoto)

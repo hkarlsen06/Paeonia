@@ -112,7 +112,8 @@ struct HomeVisitMemoryCard: View {
                 MemoryDraft(
                     date: MemoryTimeline.pickerDate(forLocalDate: visit.startDate) ?? Date(),
                     place: visit.place,
-                    visitID: visit.id
+                    visitID: visit.id,
+                    isDateChosen: true
                 )
             )
         }

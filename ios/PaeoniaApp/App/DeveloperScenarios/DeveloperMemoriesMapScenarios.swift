@@ -1,8 +1,6 @@
 #if DEBUG
   import CoreLocation
-  import ImageIO
   import SwiftUI
-  import UniformTypeIdentifiers
 
   /// "Our places" scenarios, built for the App Store frame: 13 memories with real photos
   /// in 4 countries and 11 cities, and two memories at the Oslo Opera House that open as
@@ -12,7 +10,7 @@
   nonisolated extension DeveloperScenario {
     static let memoriesMap: [DeveloperScenario] = [
       memoriesMapTab, memoriesMapPopulated, memoriesMapSelected, memoriesMapCluster, memoriesMapEmpty,
-      memoryEditorPlace, memoryPlaceSheet,
+      memoryPlaceSheet,
     ]
 
     /// The real path: the paired app on the Memories tab, whose toolbar map button pushes
@@ -33,10 +31,6 @@
       "memories-map-empty", "Memories · map, no places", "Memories without places and the Add place panel",
       .memories
     ) { _ in DeveloperMemoriesMapScenarioView(state: .empty) }
-    static let memoryEditorPlace = DeveloperScenario(
-      "memory-editor-place", "Memory · editor, photo place", "New memory with a photo taken at Bryggen",
-      .memories
-    ) { _ in DeveloperMemoryEditorPlaceScenarioView() }
     static let memoryPlaceSheet = DeveloperScenario(
       "memory-place-sheet", "Memory · place sheet", "Place picker with photo places and used places", .memories
     ) { _ in DeveloperMemoryPlaceSheetScenarioView() }
@@ -86,24 +80,6 @@
           coupleID: DeveloperScenarioFixture.coupleID
         )
       }
-    }
-  }
-
-  struct DeveloperMemoryEditorPlaceScenarioView: View {
-    @State private var draft = MemoryDraft(
-      title: "Rain all weekend",
-      date: DeveloperScenarioFixture.now,
-      note: "We hid in every café on Bryggen and didn't mind the rain one bit.",
-      media: DeveloperMemoriesMapFixture.bryggenPhotoWithLocation().map { MemoryDraftMedia.photos([$0]) } ?? []
-    )
-
-    var body: some View {
-      MemoryEditorView(
-        draft: $draft,
-        allowsPhotos: true,
-        knownPlaces: DeveloperMemoriesMapFixture.places,
-        onSave: { _, _, _, _, _, _ in .failed }
-      )
     }
   }
 
@@ -178,26 +154,6 @@
           try? data.write(to: file, options: .atomic)
         }
       }
-    }
-
-    /// The Bryggen photo with GPS metadata added, as if picked from the photo library.
-    static func bryggenPhotoWithLocation() -> Data? {
-      guard let data = photoData("bergen-bryggen"),
-            let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let type = CGImageSourceGetType(source)
-      else { return nil }
-      let output = NSMutableData()
-      guard let destination = CGImageDestinationCreateWithData(output, type, 1, nil) else { return nil }
-      var properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]) ?? [:]
-      properties[kCGImagePropertyGPSDictionary] = [
-        kCGImagePropertyGPSLatitude: bryggen.latitude,
-        kCGImagePropertyGPSLatitudeRef: "N",
-        kCGImagePropertyGPSLongitude: bryggen.longitude,
-        kCGImagePropertyGPSLongitudeRef: "E",
-      ] as [CFString: Any]
-      CGImageDestinationAddImageFromSource(destination, source, 0, properties as CFDictionary)
-      guard CGImageDestinationFinalize(destination) else { return nil }
-      return output as Data
     }
 
     private static func record(for memory: Memory, withPlace: Bool) -> MemoryRecord {

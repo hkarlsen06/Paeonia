@@ -222,6 +222,37 @@ struct MemoriesViewModelTests {
         #expect(try store.draft(for: env.userID) == nil)
     }
 
+    @Test func aPhotoFromTheCameraNeverReplacesTheDraftOrGetsLost() async throws {
+        let store = makeIsolatedMemoryDraftStore()
+        let env = makeEnvironment(draftStore: store)
+        await env.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)
+        env.viewModel.updateDraft(MemoryDraft(title: "Trip", note: "Great"))
+        env.viewModel.flushDraft()
+        let photo = makeMemoryTestImageData(color: .systemPink)
+
+        env.viewModel.startCameraDraft(photo: photo)
+        let camera = env.viewModel.cameraDraft
+        #expect(await env.viewModel.createMemory(
+            title: "Sunset", date: "2026-06-30", note: "", media: camera.media, from: .camera
+        ))
+        #expect(try store.draft(for: env.userID)?.title == "Trip")
+        #expect(try store.draft(.camera, for: env.userID) == nil)
+
+        // Paeonia closes before the next photo is saved.
+        env.viewModel.startCameraDraft(photo: photo)
+        var titled = env.viewModel.cameraDraft
+        titled.title = "Harbor"
+        env.viewModel.updateCameraDraft(titled)
+        env.viewModel.flushDraft()
+        let relaunched = makeEnvironment(draftStore: store)
+        await relaunched.viewModel.configure(currentUserID: env.userID, coupleID: env.coupleID)
+
+        #expect(relaunched.viewModel.draft.title == "Trip")
+        #expect(relaunched.viewModel.draft.note == "Great\n\nHarbor")
+        #expect(relaunched.viewModel.draft.media.compactMap(\.photoData) == [photo])
+        #expect(try store.draft(.camera, for: env.userID) == nil)
+    }
+
     // MARK: - Environment
 
     private func makeEnvironment(draftStore: (any MemoryDraftStoring)? = nil) -> MemoriesTestEnvironment {

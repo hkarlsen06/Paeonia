@@ -23,7 +23,7 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 
 ## Layout
 
-- Put primary actions near the bottom when that helps thumb reach. Use `paeoniaBottomBar` so the keyboard covers the action bar. Use `keyboardDoneBar` with the field’s focus state to reserve room for dismissal above the keyboard. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
+- Put primary actions near the bottom when that helps thumb reach. Use `paeoniaBottomBar` so the keyboard covers the action bar. Use `keyboardDoneBar` with the field’s focus state to reserve room for dismissal above the keyboard. Only inputs that belong above the keyboard, like a chat composer, ride up with it. The exception is a page whose whole job is one short text, such as the title of a new memory (`NewMemoryPage.keepsBarOverKeyboard`), where the next step stays one tap away.
 - A screen that can show a keyboard sets its background with `paeoniaScreenBackground()`. A plain `.background` stops at the keyboard's top edge, and black shows beside the keyboard's rounded corners.
 - Chats, Games and Memories use inline navigation titles. You centers the Paeonia mark in its toolbar. Us keeps the streak on the leading side and the distance in the middle of its map header.
 - The cards on Us share their lines. The round icon centers on a 32-point column, the words start 12 points after it, and a chevron ends on the card's own padding. The question, the cards, the calendar and the drawing all come in 20 points from the screen's margins (`homeCardInset`), so they end on the same two lines. At accessibility text sizes they take the whole width. The icon and the chevron center on all the lines between them, however many there are.

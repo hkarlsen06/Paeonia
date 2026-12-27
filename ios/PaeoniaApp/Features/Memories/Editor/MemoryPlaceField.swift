@@ -19,7 +19,7 @@ struct MemoryPlaceField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             if let place {
-                chosenRow(place)
+                MemoryChosenPlaceRow(place: place, onChange: { isPicking = true }, onRemove: { self.place = nil })
             } else {
                 addRow
                 if let suggestion {
@@ -102,20 +102,36 @@ struct MemoryPlaceField: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func chosenRow(_ place: MemoryPlace) -> some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
-            Button {
-                isPicking = true
-            } label: {
-                chosenLabel(place)
-            }
-            .buttonStyle(.paeoniaPressableRow)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint(Text(.memoriesPlaceSheetChangeTitle))
+    /// Reads the photos' spots off the main actor, then names the first one's city for
+    /// the suggestion. Camera shots and photos shared without their location have no spot.
+    private func readPhotoSpots() async {
+        let spots = await PhotoLocation.spots(in: media.compactMap(\.photoData))
+        guard !Task.isCancelled else { return }
+        photoSpots = spots
+        guard let first = spots.first else {
+            suggestion = nil
+            return
+        }
+        let city = try? await MemoryPlaceLookup.cityPlace(at: first)
+        guard !Task.isCancelled else { return }
+        suggestion = city
+    }
+}
 
-            Button {
-                self.place = nil
-            } label: {
+/// The chosen place, with a small map. A tap changes it, and the cross takes it away.
+struct MemoryChosenPlaceRow: View {
+    let place: MemoryPlace
+    let onChange: () -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: PaeoniaSpacing.space12) {
+            Button(action: onChange) { label }
+                .buttonStyle(.paeoniaPressableRow)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(Text(.memoriesPlaceSheetChangeTitle))
+
+            Button(action: onRemove) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
@@ -132,7 +148,7 @@ struct MemoryPlaceField: View {
         )
     }
 
-    private func chosenLabel(_ place: MemoryPlace) -> some View {
+    private var label: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             MemoryPlaceMapThumbnail(coordinate: place.coordinate)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
@@ -148,21 +164,6 @@ struct MemoryPlaceField: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
-    }
-
-    /// Reads the photos' spots off the main actor, then names the first one's city for
-    /// the suggestion. Camera shots and photos shared without their location have no spot.
-    private func readPhotoSpots() async {
-        let spots = await PhotoLocation.spots(in: media.compactMap(\.photoData))
-        guard !Task.isCancelled else { return }
-        photoSpots = spots
-        guard let first = spots.first else {
-            suggestion = nil
-            return
-        }
-        let city = try? await MemoryPlaceLookup.cityPlace(at: first)
-        guard !Task.isCancelled else { return }
-        suggestion = city
     }
 }
 

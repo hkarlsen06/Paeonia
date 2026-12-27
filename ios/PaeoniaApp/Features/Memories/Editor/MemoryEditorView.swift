@@ -1,35 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// The memory form, for a new memory or an edit. Title and date are required. A new
-/// memory also needs a note or at least one photo or video, so it always carries something
-/// to remember. Media is uploaded only when the memory is saved; the form just stages
-/// picked photos and prepared videos until then.
+/// The form for a memory that is already saved, all on one page. A new memory is made in steps
+/// (`NewMemoryEditor`). Title and date are required. Media is uploaded only when the edit is
+/// saved; the form just stages picked photos and prepared videos until then.
 ///
-/// A new memory should take as few taps as possible: the title is focused when the form
-/// opens, Return moves on to the note, the date starts at today, and Save sits in the
-/// top bar so the keyboard never covers it.
-///
-/// A new memory's contents live in a `MemoryDraft` owned by the view model, so the
-/// form survives an accidental swipe-down. An edit can't be swiped away while it has
-/// changes; Cancel asks before throwing them away.
+/// Save sits in the top bar so the keyboard never covers it. An edit can't be swiped away while
+/// it has changes; Cancel asks before throwing them away.
 struct MemoryEditorView: View {
-    enum Mode: Equatable {
-        case create
-        case edit
-
-        var title: LocalizedStringResource {
-            switch self {
-            case .create:
-                .memoriesEditorNewTitle
-            case .edit:
-                .memoriesEditorEditTitle
-            }
-        }
-    }
-
     @Binding var draft: MemoryDraft
-    var mode: Mode = .create
     var existingMedia: [MemoryMediaSnapshot] = []
     var currentUserID: UUID?
     /// Whether the person already has a note on this memory. Notes can be changed but
@@ -42,17 +21,10 @@ struct MemoryEditorView: View {
     /// Set once the memory joined another memory for the same visit, which the form now edits.
     var join: MemoryJoinNotice?
     /// Whether photo and video attachment is available (false in scenarios that leave it out,
-    /// or before the active couple is known). When false the controls are hidden and a note
-    /// is required.
+    /// or before the active couple is known). When false the controls are hidden.
     let allowsPhotos: Bool
     /// Places on the couple's other memories, for the place sheet.
     var knownPlaces: [MemoryPlace] = []
-    var draftFailure: MemoryDraftFailure?
-    var draftNeedsSaving = false
-    var onRecoverDraft: (() -> Void)?
-    var onRetryDraft: (() -> Void)?
-    var onKeepDraft: (() -> Void)?
-    var onDiscardDraft: (() -> Void)?
     /// Reports a full save, a failure, or the saved baseline after a partial save.
     /// Unsaved input stays in the form.
     let onSave: (
@@ -72,7 +44,6 @@ struct MemoryEditorView: View {
     @State private var isDiscarded = false
     @State private var isSaving = false
     @State private var isConfirmingDiscard = false
-    @State private var isConfirmingDraftCancel = false
     @State private var removedExistingMediaIDs: Set<UUID> = []
     /// The edit form as it opened, to tell whether anything changed.
     @State private var initialDraft: MemoryDraft?
@@ -96,50 +67,21 @@ struct MemoryEditorView: View {
                 .toolbar { editorToolbar }
                 .alert(Text(.memoriesEditorDiscardTitle), isPresented: $isConfirmingDiscard) {
                     Button(role: .cancel) {} label: { Text(.memoriesEditorDiscardKeepEditing) }
-                    Button(role: .destructive) {
-                        if mode == .create { discardNewDraft() } else { discardEdit() }
-                    } label: { Text(.memoriesEditorDiscardAction) }
-                    .accessibilityIdentifier("memories.editor.discard")
+                    Button(role: .destructive, action: discardEdit) { Text(.memoriesEditorDiscardAction) }
+                        .accessibilityIdentifier("memories.editor.discard")
                 } message: {
                     Text(hasPartiallySaved ? .memoriesEditorDiscardRemainingMessage : .memoriesEditorDiscardMessage)
-                }
-                .alert(Text(.memoriesEditorDraftCancelTitle), isPresented: $isConfirmingDraftCancel) {
-                    Button {
-                        keepNewDraft()
-                    } label: { Text(.memoriesEditorDraftCancelKeep) }
-                    .accessibilityIdentifier("memories.editor.draftCancel.keep")
-                    Button(role: .destructive) {
-                        discardNewDraft()
-                    } label: { Text(.memoriesEditorDraftCancelDelete) }
-                    .accessibilityIdentifier("memories.editor.draftCancel.delete")
-                    Button(role: .cancel) {} label: { Text(.memoriesEditorDiscardKeepEditing) }
-                } message: {
-                    Text(.memoriesEditorDraftCancelMessage)
                 }
         }
         // The sheet covers the app's banner, so show it here too. Otherwise a
         // failed save would look like nothing happened.
         .paeoniaBanner(bannerCenter)
         .presentationBackground(.paeoniaBackgroundPrimary)
-        // Only a persisted new draft can be swiped away, and not while a pick still loads.
-        // Edits require an explicit discard, and every form stays open while saving.
-        .interactiveDismissDisabled(
-            isSaving || hasUnsavedEdits || draftNeedsSaving || draftFailure == .write || loadingMediaCount > 0
-        )
+        // Changes require an explicit discard, and the form stays open while saving or while a
+        // pick still loads.
+        .interactiveDismissDisabled(isSaving || hasUnsavedEdits || loadingMediaCount > 0)
         .onAppear {
-            switch mode {
-            case .create:
-                guard draftFailure != .read else { return }
-                if draft.title.isEmpty {
-                    focusedField = .title
-                } else if draft.note.isEmpty {
-                    focusedField = .note
-                }
-            case .edit:
-                if initialDraft == nil {
-                    initialDraft = draft
-                }
-            }
+            if initialDraft == nil { initialDraft = draft }
         }
     }
 
@@ -152,15 +94,7 @@ struct MemoryEditorView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                 }
-                if draftFailure == .read {
-                    UnreadableMemoryDraft(
-                        retry: { onRetryDraft?() },
-                        recover: onRecoverDraft,
-                        delete: discardNewDraft
-                    )
-                } else {
-                    editorFields.disabled(isSaving)
-                }
+                editorFields.disabled(isSaving)
             }
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space24)
@@ -171,12 +105,6 @@ struct MemoryEditorView: View {
     private var editorFields: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             statusMessages
-            if draftFailure == .write {
-                Text(.memoriesDraftSaveFailed)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                draftRetryButton
-            }
             if isMemoryRemoved {
                 MemoryRemovedNotice(copyableText: draft.copyableText)
             }
@@ -202,8 +130,7 @@ struct MemoryEditorView: View {
 
     @ViewBuilder
     private var photoFields: some View {
-        // Photos and videos come first so the keyboard, which opens on the title, never
-        // covers them.
+        // Photos and videos come first so the keyboard never covers them.
         if allowsPhotos || !existingMedia.isEmpty {
             MemoryEditorPhotosField(
                 media: $draft.media,
@@ -217,11 +144,6 @@ struct MemoryEditorView: View {
                 isSaving: isSaving
             )
         }
-    }
-
-    private var draftRetryButton: some View {
-        Button { onRetryDraft?() } label: { Text(.commonTryAgain) }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
     }
 
     // MARK: - Fields
@@ -274,7 +196,7 @@ struct MemoryEditorView: View {
                 lineLimit: 3...8,
                 // A note that is already too long, such as one the form put a title above when the
                 // memory joined, stays whole until the person shortens it.
-                characterLimit: isNoteTooLong ? nil : MemoryDataService.noteCharacterLimit
+                characterLimit: draft.isNoteTooLong ? nil : MemoryDataService.noteCharacterLimit
             )
 
             noteMessage
@@ -291,12 +213,12 @@ extension MemoryEditorView {
                 if dynamicTypeSize.isAccessibilitySize {
                     Image(systemName: "xmark")
                 } else {
-                    Text(draftFailure == .read ? .commonClose : .commonCancel)
+                    Text(.commonCancel)
                 }
             }
             .tint(.paeoniaTextPrimary)
             .disabled(isSaving)
-            .accessibilityLabel(Text(draftFailure == .read ? .commonClose : .commonCancel))
+            .accessibilityLabel(Text(.commonCancel))
             .accessibilityIdentifier("memories.editor.cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
@@ -310,7 +232,7 @@ extension MemoryEditorView {
     }
 
     private var navigationTitle: Text {
-        Text(mode.title)
+        Text(.memoriesEditorEditTitle)
     }
 
     // MARK: - State
@@ -318,25 +240,22 @@ extension MemoryEditorView {
     /// The person emptied a note they already have. The server can't remove a note, so
     /// saving would quietly keep the old one.
     private var isClearingExistingNote: Bool {
-        mode == .edit && hasExistingNote && draft.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        hasExistingNote && draft.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var requirement: LocalizedStringResource? {
-        guard draftFailure != .read, !isMemoryRemoved else { return nil }
-        if draft.title.trimmedNonEmpty == nil { return .memoriesEditorNeedsTitle }
-        guard mode == .create, draft.note.trimmedNonEmpty == nil, draft.media.isEmpty else { return nil }
-        return allowsPhotos ? .memoriesEditorNeedsContent : .memoriesEditorNeedsNote
+        !isMemoryRemoved && draft.title.trimmedNonEmpty == nil ? .memoriesEditorNeedsTitle : nil
     }
 
     private var canSave: Bool {
-        guard !isMemoryRemoved, !isNoteTooLong, draftFailure != .read, loadingMediaCount == 0 else { return false }
+        guard !isMemoryRemoved, !draft.isNoteTooLong, loadingMediaCount == 0 else { return false }
         guard (draft.media.map(\.accessibilityText) + Array(draft.existingDescriptions.values))
             .allSatisfy({ !PhotoDescription.isTooLong($0) }) else { return false }
         return requirement == nil && !isClearingExistingNote
     }
 
     private var hasUnsavedEdits: Bool {
-        guard mode == .edit, let initialDraft else { return false }
+        guard let initialDraft else { return false }
         return draft.existingDescriptions != initialDraft.existingDescriptions
             || draft.title != initialDraft.title
             || draft.note != initialDraft.note
@@ -352,26 +271,12 @@ extension MemoryEditorView {
 
     // MARK: - Actions
 
-    /// Cancel on a new memory with content lets the person choose whether to keep the
-    /// draft or delete it. Cancel on an edit with changes asks before throwing them away.
+    /// Cancel on an edit with changes asks before throwing them away.
     private func cancel() {
-        switch mode {
-        case .create:
-            if draftFailure == .read {
-                dismiss()
-            } else if draftFailure == .write {
-                isConfirmingDiscard = true
-            } else if !draft.isEmpty || draftNeedsSaving {
-                isConfirmingDraftCancel = true
-            } else {
-                discardNewDraft()
-            }
-        case .edit:
-            if hasUnsavedEdits {
-                isConfirmingDiscard = true
-            } else {
-                discardEdit()
-            }
+        if hasUnsavedEdits {
+            isConfirmingDiscard = true
+        } else {
+            discardEdit()
         }
     }
 
@@ -404,17 +309,6 @@ extension MemoryEditorView {
         }
     }
 
-    private func keepNewDraft() {
-        onKeepDraft?()
-        dismiss()
-    }
-
-    private func discardNewDraft() {
-        isDiscarded = true
-        if let onDiscardDraft { onDiscardDraft() } else { draft = MemoryDraft() }
-        dismiss()
-    }
-
     /// An edit's picks live only in this form, so their prepared videos go with it.
     private func discardEdit() {
         isDiscarded = true
@@ -424,12 +318,8 @@ extension MemoryEditorView {
 }
 
 private extension MemoryEditorView {
-    var isNoteTooLong: Bool {
-        MemoryDataService.isOverLimit(draft.note, MemoryDataService.noteCharacterLimit)
-    }
-
     @ViewBuilder var noteMessage: some View {
-        if isNoteTooLong {
+        if draft.isNoteTooLong {
             Text(.memoriesEditorNoteTooLong)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextPrimary)

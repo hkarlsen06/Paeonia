@@ -127,9 +127,28 @@ struct MemoryPlaceTests {
         #expect(content.totals == MemoryPlaceTotals(places: [.bryggen]))
     }
 
+    // MARK: - Photo day
+
+    @Test func readsTheDayOnTheClockWhereAPhotoWasTaken() throws {
+        #expect(PhotoDay.day(in: try photo(gps: nil, takenAt: "2026:12:26 23:40:00")) == "2026-12-26")
+        #expect(PhotoDay.day(in: try photo(gps: nil)) == nil)
+        // A camera whose clock was never set, and a day that doesn't exist.
+        #expect(PhotoDay.day(fromTimestamp: "0000:00:00 00:00:00") == nil)
+        #expect(PhotoDay.day(fromTimestamp: "2026:02:30 10:00:00") == nil)
+    }
+
+    @Test func aMemoryStartsOnTheDayMostPhotosAreFromAndNeverAfterToday() {
+        let today = "2026-12-27"
+        #expect(PhotoDay.defaultDay(of: ["2025-06-01", "2026-12-26", "2026-12-26"], today: today) == "2026-12-26")
+        // A weekend with one photo from each day starts on its first day.
+        #expect(PhotoDay.defaultDay(of: ["2026-12-20", "2026-12-18", "2026-12-19"], today: today) == "2026-12-18")
+        #expect(PhotoDay.defaultDay(of: ["2026-12-28", "2026-12-28", "2026-12-27"], today: today) == "2026-12-27")
+        #expect(PhotoDay.defaultDay(of: ["2026-12-28"], today: today) == nil)
+    }
+
     // MARK: - Helpers
 
-    private func photo(gps: [CFString: Any]?) throws -> Data {
+    private func photo(gps: [CFString: Any]?, takenAt timestamp: String? = nil) throws -> Data {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { context in
             UIColor.systemPink.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
@@ -139,8 +158,10 @@ struct MemoryPlaceTests {
         let destination = try #require(
             CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil)
         )
-        let properties = gps.map { [kCGImagePropertyGPSDictionary: $0] as CFDictionary }
-        CGImageDestinationAddImage(destination, cgImage, properties)
+        var properties: [CFString: Any] = [:]
+        properties[kCGImagePropertyGPSDictionary] = gps
+        properties[kCGImagePropertyExifDictionary] = timestamp.map { [kCGImagePropertyExifDateTimeOriginal: $0] }
+        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
         #expect(CGImageDestinationFinalize(destination))
         return output as Data
     }

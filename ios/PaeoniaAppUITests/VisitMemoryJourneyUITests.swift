@@ -1,8 +1,8 @@
 import XCTest
 
-/// The Us tab's card after a visit, in the paired local flow: it opens the new-memory form on
-/// the visit's first day and place. Saving a photo from the visit opens the memory in the
-/// Memories tab, and back on the Us tab the card is gone.
+/// The Us tab's card after a visit, in the paired local flow: it opens the new-memory steps,
+/// which end on the visit's first day and place. Saving a photo from the visit opens the memory
+/// in the Memories tab, and back on the Us tab the card is gone.
 final class VisitMemoryJourneyUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -24,31 +24,28 @@ final class VisitMemoryJourneyUITests: XCTestCase {
         scrollUntilHittable(card, in: app)
         card.tap()
 
-        // The visit started five days ago, at Bryggen.
-        let firstDay = Calendar.current.date(byAdding: .day, value: -5, to: Date()) ?? Date()
-        let date = firstDay.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier: "en_US")))
-        XCTAssertTrue(element(labelled: date, in: app).waitForExistence(timeout: 5), date)
-        // The card behind the sheet also names the place.
-        let editor = app.scrollViews.containing(.staticText, identifier: "memories.editor.requirement")
-        let place = editor.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Bryggen")).firstMatch
-        XCTAssertTrue(place.exists)
-
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        app.typeText("Rainy Bergen")
-
         // The system photo picker runs out of process, and its grid shows in the app's tree.
-        app.buttons["Library"].tap()
+        let library = app.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        library.tap()
         let firstPhoto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
         XCTAssertTrue(firstPhoto.waitForExistence(timeout: 10))
         firstPhoto.tap()
         let add = app.buttons["Add"]
         if add.waitForExistence(timeout: 3) { add.tap() }
+        XCTAssertTrue(app.buttons["Remove photo"].waitForExistence(timeout: 10))
+        let next = app.buttons["memories.editor.next"].firstMatch
+        next.tap()
+
+        XCTAssertTrue(app.textViews["memories.editor.title"].waitForExistence(timeout: 5)
+            || app.textFields["memories.editor.title"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("Rainy Bergen")
+        next.tap()
 
         let save = app.buttons["memories.editor.save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 5))
-        let enabled = NSPredicate(format: "isEnabled == true")
-        expectation(for: enabled, evaluatedWith: save)
-        waitForExpectations(timeout: 10)
+        checkVisitDayAndPlace(in: app)
         save.tap()
 
         XCTAssertTrue(save.waitForNonExistence(timeout: 10))
@@ -61,6 +58,19 @@ final class VisitMemoryJourneyUITests: XCTestCase {
         app.buttons["mainTab.us"].tap()
         XCTAssertTrue(app.buttons["mainTab.us"].waitForExistence(timeout: 5))
         XCTAssertTrue(card.waitForNonExistence(timeout: 10))
+    }
+
+    /// The visit started five days ago, at Bryggen. The photo is older and doesn't change that.
+    @MainActor
+    private func checkVisitDayAndPlace(in app: XCUIApplication) {
+        let firstDay = Calendar.current.date(byAdding: .day, value: -5, to: Date()) ?? Date()
+        let date = firstDay.formatted(.dateTime.month(.wide).day().locale(Locale(identifier: "en_US")))
+        let day = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label ENDSWITH %@ AND isSelected == true", date)).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 5), date)
+        // The card behind the sheet also names the place.
+        let editor = app.scrollViews.containing(.staticText, identifier: "memories.editor.place")
+        XCTAssertTrue(editor.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Bryggen")).firstMatch.exists)
     }
 
     @MainActor

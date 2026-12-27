@@ -160,6 +160,29 @@ struct MemoriesRecoveryTests {
         #expect(reopened.model.draft.media.map(\.accessibilityText) == photos.map(\.accessibilityText))
     }
 
+    @Test func aCameraPhotoThatFailsToJoinTheDraftIsKeptOnceAndOnlyOnce() async throws {
+        let store = FailingMemoryDraftStore()
+        let env = makeEnvironment(draftStore: store)
+        await env.model.configure(currentUserID: env.userID, coupleID: env.coupleID)
+        env.model.updateDraft(MemoryDraft(title: "Trip"))
+        env.model.flushDraft()
+        env.model.startCameraDraft(photo: Data([1]))
+        store.failsWrites = true
+        env.model.keepCameraDraft()
+
+        // Closing Paeonia here still leaves both on the phone.
+        #expect(env.model.draftFailure == .write)
+        #expect(try store.draft(for: env.userID)?.title == "Trip")
+        #expect(try store.draft(.camera, for: env.userID)?.media.compactMap(\.photoData) == [Data([1])])
+
+        store.failsWrites = false
+        env.model.saveDraftNow()
+        let reopened = makeEnvironment(draftStore: store)
+        await reopened.model.configure(currentUserID: env.userID, coupleID: env.coupleID)
+        #expect(reopened.model.draft.title == "Trip")
+        #expect(reopened.model.draft.media.compactMap(\.photoData) == [Data([1])])
+    }
+
     @Test(arguments: [false, true])
     func queuedEditSurvivesCacheFailureAndRetriesWithoutAnotherOperation(addingPhoto: Bool) async throws {
         let store = FailingMemoryRecordStore()
@@ -234,12 +257,12 @@ private final class FailingMemoryDraftStore: MemoryDraftStoring {
     let base = makeIsolatedMemoryDraftStore()
     var failsWrites = false
 
-    func draft(for userID: UUID) throws -> MemoryDraft? { try base.draft(for: userID) }
-    func setDraft(_ draft: MemoryDraft, for userID: UUID) throws {
+    func draft(_ slot: MemoryDraftSlot, for userID: UUID) throws -> MemoryDraft? { try base.draft(slot, for: userID) }
+    func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) throws {
         if failsWrites { throw CocoaError(.fileWriteOutOfSpace) }
-        try base.setDraft(draft, for: userID)
+        try base.setDraft(draft, slot, for: userID)
     }
-    func clearDraft(for userID: UUID) { base.clearDraft(for: userID) }
+    func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) { base.clearDraft(slot, for: userID) }
 }
 
 private actor FailingMemoryRecordStore {

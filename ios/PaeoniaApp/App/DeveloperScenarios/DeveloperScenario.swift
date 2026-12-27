@@ -18,7 +18,7 @@
     /// list here.
     static let allCases: [DeveloperScenario] =
       [gamePresenceControls, accessibilityColors, gameChatPreviews]
-      + app + appGate + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + inviter
+      + app + appGate + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + newMemory + inviter
       + waitingLetter + dailyCard + dailyExchange
       + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
@@ -74,7 +74,11 @@
 
     /// The screen this scenario opens.
     @MainActor func makeView() -> AnyView {
-      content(self)
+      #if targetEnvironment(simulator)
+        AnyView(content(self).environment(\.memoryCamera, .drawn))
+      #else
+        content(self)
+      #endif
     }
 
     static func == (lhs: DeveloperScenario, rhs: DeveloperScenario) -> Bool {

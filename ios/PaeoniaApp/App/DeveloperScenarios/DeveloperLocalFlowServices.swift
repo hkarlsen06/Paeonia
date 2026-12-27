@@ -420,12 +420,12 @@
 
   @MainActor
   final class DeveloperLocalFlowMemoryDraftStore: MemoryDraftStoring {
-    private var storage: [UUID: MemoryDraft] = [:]
-    func draft(for userID: UUID) -> MemoryDraft? { storage[userID] }
-    func setDraft(_ draft: MemoryDraft, for userID: UUID) {
-      storage[userID] = draft.isEmpty ? nil : draft
+    private var storage: [MemoryDraftSlot: [UUID: MemoryDraft]] = [:]
+    func draft(_ slot: MemoryDraftSlot, for userID: UUID) -> MemoryDraft? { storage[slot]?[userID] }
+    func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) {
+      storage[slot, default: [:]][userID] = draft.isEmpty ? nil : draft
     }
-    func clearDraft(for userID: UUID) { storage[userID] = nil }
+    func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) { storage[slot]?[userID] = nil }
   }
 
   @MainActor

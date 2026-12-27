@@ -42,6 +42,20 @@ struct MemoryDraftStoreTests {
         #expect(restored?.media.first?.accessibilityText == "Two mugs beside the lake")
     }
 
+    /// What 1.0 saved, before a draft noted who chose its day. The day in it stays.
+    @Test func opensADraftFromAnOlderVersion() throws {
+        let name = "MemoryDraftTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let saved = Data(#"{"schemaVersion":2,"title":"Lake","date":800000000,"note":"Cold","media":[]}"#.utf8)
+        try defaults.setPrivateData(saved, forKey: "paeonia.memories.draft.v2.\(userID.uuidString)")
+
+        let restored = try LocalMemoryDraftStore(defaults: defaults).draft(for: userID)
+        #expect(restored?.title == "Lake")
+        #expect(restored?.date == Date(timeIntervalSinceReferenceDate: 800_000_000))
+        #expect(restored?.isDateChosen == true)
+    }
+
     @Test func savingAnEmptyDraftRemovesTheStoredOne() throws {
         let store = makeIsolatedMemoryDraftStore()
         try store.setDraft(MemoryDraft(title: "Lake"), for: userID)

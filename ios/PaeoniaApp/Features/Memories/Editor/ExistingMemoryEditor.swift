@@ -52,7 +52,6 @@ struct ExistingMemoryEditor: View {
     private func editor(current: MemoryRecord, latest: MemoryRecord?) -> some View {
         MemoryEditorView(
             draft: $draft,
-            mode: .edit,
             existingMedia: current.snapshot.media.filter(\.isVisible).sortedForMemoryDisplay(),
             currentUserID: currentUserID,
             hasExistingNote: current.snapshot.ownNote?.visibleBody != nil,
