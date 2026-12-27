@@ -28,6 +28,12 @@ extension EnvironmentValues {
     @Entry var attachmentImageProvider: (any MemoryMediaImageProviding)?
 }
 
+/// Which picture to load, and how many times it has been tried again.
+private struct MemoryMediaLoadKey: Equatable {
+    let id: UUID?
+    let retries: Int
+}
+
 /// Loads and shows a memory photo. Fetches a signed download once, decodes it at display
 /// size off the main actor, and keeps the result in `MemoryImageDecoding`'s cache so a
 /// card that scrolls back into view shows its photo right away. Shows a quiet placeholder
@@ -55,6 +61,7 @@ struct MemoryMediaImageView: View {
     let onTapImage: ((UUID, UIImage) -> Void)?
 
     @State private var load = ImageLoad<UUID?>.loading
+    @State private var retries = 0
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
     @State private var motionPlays = 0
 
@@ -171,7 +178,17 @@ struct MemoryMediaImageView: View {
             // placeholder instead of snapping into the frame when the download lands.
             .animation(PaeoniaMotion.stateChange, value: image != nil)
             .animation(PaeoniaMotion.stateChange, value: didFail)
-            .task(id: loadID) { await loadPhoto() }
+            .task(id: MemoryMediaLoadKey(id: loadID, retries: retries)) { await loadPhoto() }
+            .task(id: didFail) {
+                guard didFail, mediaAssetID != nil else { return }
+                // A picture that could not be downloaded is tried again when the phone is back online
+                // or the app comes back, as in a chat.
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    guard !Task.isCancelled else { return }
+                    retries += 1
+                    return
+                }
+            }
     }
 
     private var imageShape: RoundedRectangle {
