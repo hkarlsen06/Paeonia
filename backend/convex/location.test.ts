@@ -289,8 +289,12 @@ describe("get_own_location_sharing", () => {
     await shareWithoutAccess(t, couple);
     const read = (user: TestCouple["first"]) => user.as.query(api.location.get_own_location_sharing, {});
 
-    expect(await read(couple.first)).toEqual({ couple_id: couple.coupleId, is_enabled: true, choice_at: null, device_state_at: null });
-    expect(await read(couple.second)).toEqual({ couple_id: couple.coupleId, is_enabled: false, choice_at: null, device_state_at: null });
+    expect(await read(couple.first)).toEqual({
+      couple_id: couple.coupleId, is_enabled: true, paused_until: null, choice_at: null, device_state_at: null,
+    });
+    expect(await read(couple.second)).toEqual({
+      couple_id: couple.coupleId, is_enabled: false, paused_until: null, choice_at: null, device_state_at: null,
+    });
     expect(await read(await createSignedInUser(t))).toBeNull();
     await expect(t.query(api.location.get_own_location_sharing, {})).rejects.toThrow(
       /42501.*authenticated user required/,

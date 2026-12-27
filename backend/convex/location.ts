@@ -9,7 +9,7 @@ import { consumeRateLimit } from "./lib/rateLimits";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs } from "./lib/clientOperationArgs";
-import { runClientOperation } from "./lib/clientOperations";
+import { isSupersededClientOperation, runClientOperation } from "./lib/clientOperations";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { refuseEncryption } from "./lib/encryption";
@@ -278,6 +278,23 @@ export const update_location_sharing_preference = mutation({
     const operationId = uuidArg(args.p_client_operation_id);
     const clientId = uuidArg(args.p_client_id);
     const createdAt = timestampArg(args.p_local_created_at);
+    const input = {
+      client_operation_id: operationId,
+      client_id: clientId,
+      client_sequence: args.p_client_sequence,
+      local_created_at: createdAt,
+      operation_kind: "update_location_sharing_preference",
+      idempotency_scope: "location",
+      request: {
+        kind: "update_location_sharing_preference",
+        couple_id: coupleId,
+        user_id: userId,
+        is_enabled: isEnabled,
+        consent_version: consentVersion ?? "",
+        paused_until: pausedUntilInput ?? null,
+        source,
+      },
+    };
     const existing = await locationPreference(ctx, coupleId, userId);
     if (isEnabled) {
       if (consentVersion !== "location-sharing-v4") return refuseEncryption();
@@ -286,7 +303,9 @@ export const update_location_sharing_preference = mutation({
         operationId, clientId, args.p_client_sequence, Date.parse(createdAt),
         choiceVersion(expected), choiceVersion(pausedUntilInput), source, consentVersion!,
       ]);
-      if (isPriorGrant(existing, expected, createdAt, nowIso())) {
+      // The phone's clock can't put its own choices in the wrong order: a resume that waited in the
+      // queue while the same phone turned sharing off from the paywall is older, whatever it says.
+      if (isPriorGrant(existing, expected, createdAt, nowIso()) || (await isSupersededClientOperation(ctx, userId, input))) {
         if (!existing) return fail("40001", "location sharing choice changed");
         return [preferenceRow(existing)];
       }
@@ -296,23 +315,7 @@ export const update_location_sharing_preference = mutation({
     await runClientOperation(
       ctx,
       userId,
-      {
-        client_operation_id: operationId,
-        client_id: clientId,
-        client_sequence: args.p_client_sequence,
-        local_created_at: createdAt,
-        operation_kind: "update_location_sharing_preference",
-        idempotency_scope: "location",
-        request: {
-          kind: "update_location_sharing_preference",
-          couple_id: coupleId,
-          user_id: userId,
-          is_enabled: isEnabled,
-          consent_version: consentVersion ?? "",
-          paused_until: pausedUntilInput ?? null,
-          source,
-        },
-      },
+      input,
       async () => {
         await assertNoPendingAccountDeletion(ctx, userId);
         const now = nowIso();
@@ -428,7 +431,7 @@ export const get_own_location_sharing = query({
     if (!couple) return null;
     const preference = await locationPreference(ctx, couple.id, userId);
     return {
-      couple_id: couple.id, is_enabled: preference?.is_enabled ?? false,
+      couple_id: couple.id, is_enabled: preference?.is_enabled ?? false, paused_until: preference?.paused_until ?? null,
       choice_at: preference?.choice_at ?? null, device_state_at: preference?.device_state_reported_at ?? null,
     };
   },
@@ -564,6 +567,7 @@ export const get_partner_location_visibility = query({
       )[0];
 
     const now = nowIso();
+    let viewerChoiceAt: string | null = null;
     const result = (
       state: string,
       viewerEnabled: boolean,
@@ -581,6 +585,9 @@ export const get_partner_location_visibility = query({
         partner_sharing_enabled: partnerEnabled,
         // Only the viewer's own pause. Nothing in this result tells the viewer the partner paused.
         viewer_paused_until: viewerPausedUntil ?? null,
+        // Which of the viewer's own choices this is, so their next one can say what it was based on.
+        // "-" is no choice yet. Null says nothing, as when the relationship has ended.
+        viewer_choice_at: viewerChoiceAt,
         ...(location ? { partner_location_fix: protectedPosition(location) } : {}),
         partner_location_latitude: null,
         partner_location_longitude: null,
@@ -600,6 +607,7 @@ export const get_partner_location_visibility = query({
     }
 
     const viewerPreference = await locationPreference(ctx, coupleId, userId);
+    viewerChoiceAt = viewerPreference?.choice_at ?? "-";
     const partnerPreference = await locationPreference(ctx, coupleId, partner.user_id);
     const viewerEnabled = viewerPreference?.is_enabled ?? false;
     const partnerEnabled = partnerPreference?.is_enabled ?? false;

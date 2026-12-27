@@ -472,9 +472,12 @@ describe("location-triggered delivery", () => {
   });
 });
 
-function grant(p: Pair, at = nowIso(), expected?: string, pause?: string) {
+function grant(
+  p: Pair, at = nowIso(), expected?: string, pause?: string,
+  phone: { p_client_id?: string; p_client_sequence?: number } = {},
+) {
   const args = {
-    ...operation(), p_couple_id: p.coupleId, p_is_enabled: true, p_source: "settings_toggle",
+    ...operation(), ...phone, p_couple_id: p.coupleId, p_is_enabled: true, p_source: "settings_toggle",
     p_consent_version: "location-sharing-v4", p_local_created_at: at, p_expected_choice_at: expected ?? null,
     p_paused_until: pause ?? null,
   };
@@ -568,6 +571,52 @@ describe("protected consent", () => {
     expect(await latest(p.t)).toEqual([]);
     await move(p.alice, await fix(p, p.alice));
     expect(await latest(p.t)).toHaveLength(1);
+  });
+
+  test("a phone's own later off or pause wins over an earlier choice still in its queue", async () => {
+    const p = await encryptedPair();
+    const save = api.location.update_location_sharing_preference;
+    const read = async () => (await p.alice.as.query(api.location.get_own_location_sharing, {}))!;
+    const phone = newUuid();
+    const queued = async (sequence: number, at: string, expected?: string | null, pause?: string) => {
+      const choice = grant(p, at, expected ?? undefined, pause, { p_client_id: phone, p_client_sequence: sequence });
+      return { ...choice.args, p_approval: await choice.approval() };
+    };
+    await p.alice.as.mutation(save, await queued(1, now));
+    const until = addMs(now, 60 * minute);
+    await p.alice.as.mutation(save, await queued(2, now, (await read()).choice_at, until));
+
+    // The clock is three minutes fast. Off goes out from the paywall while the resume still waits,
+    // and 1.0 and 1.1 read the version to expect only when they send.
+    const off = { p_couple_id: p.coupleId, p_is_enabled: false, ...operation(), p_client_id: phone, p_client_sequence: 4 };
+    await p.alice.as.mutation(save, off);
+    const resume = await queued(3, addMs(now, 3 * minute), (await read()).choice_at);
+    expect(await p.alice.as.mutation(save, resume)).toMatchObject([{ is_enabled: false }]);
+    expect(await read()).toMatchObject({ is_enabled: false });
+
+    // The next tap on the same phone still turns sharing on, and a new installation starts over.
+    expect(await p.alice.as.mutation(save, await queued(5, addMs(now, 3 * minute), (await read()).choice_at)))
+      .toMatchObject([{ is_enabled: true }]);
+    await p.alice.as.mutation(save, { ...off, ...operation() });
+    const reinstalled = grant(p, addMs(now, minute), (await read()).choice_at!);
+    expect(await p.alice.as.mutation(save, { ...reinstalled.args, p_approval: await reinstalled.approval() }))
+      .toMatchObject([{ is_enabled: true }]);
+  });
+
+  test("the person's own phones learn which choice they are looking at, and the partner's phone doesn't", async () => {
+    const p = await encryptedPair();
+    const save = api.location.update_location_sharing_preference;
+    const seen = async (user: Pair["alice"]) =>
+      (await user.as.query(api.location.get_partner_location_visibility, { p_couple_id: p.coupleId }))[0]!;
+    expect((await seen(p.alice)).viewer_choice_at).toBe("-");
+    const until = addMs(now, 30 * minute);
+    const pause = grant(p, now, undefined, until);
+    const [answer] = await p.alice.as.mutation(save, { ...pause.args, p_approval: await pause.approval() });
+    const own = await p.alice.as.query(api.location.get_own_location_sharing, {});
+    expect(own).toMatchObject({ is_enabled: true, paused_until: until });
+    expect(answer!.choice_at).toBe(own!.choice_at);
+    expect((await seen(p.alice)).viewer_choice_at).toBe(own!.choice_at);
+    expect((await seen(p.bob)).viewer_choice_at).toBe("-");
   });
 
   test("resuming requires a new approval and a fix captured during a pause stays excluded", async () => {

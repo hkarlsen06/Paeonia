@@ -37,6 +37,7 @@ export function preferenceRow(row: Preference) {
     enabled_at: row.enabled_at ?? null,
     disabled_at: row.disabled_at ?? null,
     paused_until: row.paused_until ?? null,
+    choice_at: row.choice_at ?? null,
     updated_at: row.updated_at,
   };
 }
