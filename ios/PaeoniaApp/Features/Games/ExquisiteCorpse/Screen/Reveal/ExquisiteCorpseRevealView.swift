@@ -158,6 +158,7 @@ struct ExquisiteCorpseRevealView: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade(overBar: !dynamicTypeSize.isAccessibilitySize)
         .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
         // The figure stays put while it plays. It scrolls once the reveal has settled.
         .scrollDisabled(!timeline.isSettled)

@@ -126,6 +126,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
+            .gameScrollFade()
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationBarTitleDisplayMode(.inline)

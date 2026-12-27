@@ -125,6 +125,7 @@ struct StoryChainHistoryDetailScreen: View {
             .padding(.bottom, PaeoniaSpacing.space32)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade()
     }
 
     private var byline: Text? {

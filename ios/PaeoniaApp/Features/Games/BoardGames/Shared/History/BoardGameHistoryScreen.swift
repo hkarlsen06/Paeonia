@@ -18,6 +18,7 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
                 .padding(.bottom, PaeoniaSpacing.space32)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade()
         .onScrollNearEnd(hasMore: viewModel.hasMore) {
             Task { await viewModel.loadMoreIfNeeded() }
         }

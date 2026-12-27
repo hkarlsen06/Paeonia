@@ -110,6 +110,7 @@ struct DrawAndGuessHistoryDetailScreen: View {
             .padding(.vertical, PaeoniaSpacing.space16)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade()
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)

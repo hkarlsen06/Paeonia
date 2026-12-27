@@ -123,6 +123,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         .scrollIndicators(.hidden)
         .scrollPosition($scrollPosition)
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade(overBar: !dynamicTypeSize.isAccessibilitySize)
         .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
         .onScrollPhaseChange { _, phase in
             userIsScrolling = phase == .tracking || phase == .interacting || phase == .decelerating

@@ -23,6 +23,7 @@ struct ConsensioHistoryScreen: View {
             .padding(.bottom, PaeoniaSpacing.space32)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade()
         .onScrollNearEnd(hasMore: viewModel.hasMore) {
             Task { await viewModel.loadMoreIfNeeded() }
         }

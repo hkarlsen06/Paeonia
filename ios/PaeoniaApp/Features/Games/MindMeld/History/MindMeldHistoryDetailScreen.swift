@@ -37,6 +37,7 @@ struct MindMeldHistoryDetailScreen: View {
             .padding(.vertical, PaeoniaSpacing.space24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .gameScrollFade()
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)

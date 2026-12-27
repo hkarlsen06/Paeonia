@@ -72,7 +72,7 @@ private struct GamesIntroPage<Content: View>: View {
     @ScaledMetric(relativeTo: .title) private var badgeSize: CGFloat = 52
 
     var body: some View {
-        GameFocusedLayout(barBackground: .paeoniaBackgroundPrimary) {
+        GameFocusedLayout(barBackground: .paeoniaBackgroundPrimary, fadesUnderTopBar: false) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                 header
                 content.disabled(isContinuing)

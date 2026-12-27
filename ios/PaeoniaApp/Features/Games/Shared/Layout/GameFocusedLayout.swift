@@ -15,6 +15,8 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
     /// keyboard, which leaves half the field behind it when the page is short of room.
     var writingIn: AnyHashable?
     var barBackground = Color.paeoniaBackgroundSecondary
+    /// False under a see-through bar, where the system blurs the page on its own.
+    var fadesUnderTopBar = true
     @ViewBuilder var content: Content
     @ViewBuilder var bottom: Bottom
 
@@ -44,6 +46,9 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
+            .gameScrollFade(
+                barBackground, underTopBar: fadesUnderTopBar,
+                overBar: !scrollsBottom && Bottom.self != EmptyView.self)
             .partnerOverlayScrollContent(columnWidth: contentWidth)
             .scrollDismissesKeyboard(.interactively)
             .modifier(BottomBar(ridesKeyboard: barRidesKeyboard) {
