@@ -437,8 +437,11 @@ extension ThreadChatView {
                 )
             }
         case .gif:
-            return PaeoniaImageViewerItem(id: key, accessibilityText: attachment.accessibilityText) {
-                await ThreadChatAttachmentLayout.imageData(of: attachment)
+            return PaeoniaImageViewerItem(id: key, accessibilityText: attachment.accessibilityText) { [viewModel] in
+                // A GIF loses its outgoing file on send too. Save reads the bytes again.
+                var current = attachment
+                if let message { current = await viewModel.currentAttachment(attachment, of: message) }
+                return await ThreadChatAttachmentLayout.imageData(of: current)
             }
         case .photo:
             return PaeoniaImageViewerItem(
