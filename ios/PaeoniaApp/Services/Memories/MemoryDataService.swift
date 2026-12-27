@@ -182,14 +182,24 @@ actor MemoryDataService: MemoryDataServicing {
         scope: String,
         payload: Payload
     ) async throws {
-        try await pendingOperationStore.enqueue(
-            PendingSyncOperationRequest(
-                ownerUserID: ownerUserID,
-                operation: operation,
-                operationKind: kind,
-                idempotencyScope: scope,
-                requestData: try encoder.encode(payload)
-            )
+        try await pendingOperationStore.enqueue(try request(
+            ownerUserID: ownerUserID, operation: operation, kind: kind, scope: scope, payload: payload
+        ))
+    }
+
+    func request<Payload: Encodable>(
+        ownerUserID: UUID,
+        operation: SyncClientOperation,
+        kind: SyncPendingOperationKind,
+        scope: String,
+        payload: Payload
+    ) throws -> PendingSyncOperationRequest {
+        PendingSyncOperationRequest(
+            ownerUserID: ownerUserID,
+            operation: operation,
+            operationKind: kind,
+            idempotencyScope: scope,
+            requestData: try encoder.encode(payload)
         )
     }
 

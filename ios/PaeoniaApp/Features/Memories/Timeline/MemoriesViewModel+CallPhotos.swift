@@ -99,14 +99,19 @@ extension MemoriesViewModel {
     ) async throws -> UUID {
         switch target {
         case let .existing(memory):
-            _ = try await memoryService.attachMemoryMedia(
-                ownerUserID: userID,
-                memoryID: memory.snapshot.memoryID,
-                optimisticMedia: prepared.snapshots,
-                uploads: prepared.uploads,
-                callID: callID,
-                operation: operationProvider.makeOperation()
-            )
+            do {
+                _ = try await memoryService.attachMemoryMedia(
+                    ownerUserID: userID,
+                    memoryID: memory.snapshot.memoryID,
+                    optimisticMedia: prepared.snapshots,
+                    uploads: prepared.uploads,
+                    callID: callID,
+                    operation: operationProvider.makeOperation()
+                )
+            } catch let queued as QueuedMemoryCacheWriteFailure {
+                // It waits to be sent and needs its clip, so it is saved. The memory shows it once it is sent.
+                logFailure("Showing a photo from a call failed", queued)
+            }
             return memory.snapshot.memoryID
         case let .new(memoryID):
             _ = try await memoryService.createMemory(

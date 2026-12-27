@@ -53,7 +53,7 @@ extension MemoryDataService {
             guard prior.snapshot.coupleID == payload.coupleID else { throw ContentProtectionError.wrongContext }
             return prior
         }
-        try await enqueue(
+        let request = try request(
             ownerUserID: ownerUserID,
             operation: operation,
             kind: .createMemory,
@@ -61,7 +61,7 @@ extension MemoryDataService {
             payload: payload
         )
         let record = Self.createdMemory(payload, ownerUserID: ownerUserID, operation: operation)
-        try await memoryStore.saveLocal(record)
+        try await memoryStore.saveLocal(record, sending: request, in: pendingOperationStore)
         return record
     }
 

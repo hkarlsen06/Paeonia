@@ -86,33 +86,41 @@ nonisolated enum PendingSyncOperationRetention {
 }
 
 actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
-    private let container: ModelContainer
+    nonisolated let container: ModelContainer
 
     init(container: ModelContainer) {
         self.container = container
     }
 
     func enqueue(_ request: PendingSyncOperationRequest) throws {
+        let context = ModelContext(container)
+        try Self.save(request, in: context)
+    }
+
+    /// Saves `request` with everything else that `context` has not saved yet, or none of it.
+    nonisolated static func save(_ request: PendingSyncOperationRequest, in context: ModelContext) throws {
         try LocalPrivacyWriteGuard.shared.write(ownerUserID: request.ownerUserID, token: request.privacyToken) {
-            let context = ModelContext(container)
-            if try fetchOperation(id: request.operation.id, in: context) != nil { return }
-            context.insert(
-                LocalPendingSyncOperation(
-                    ownerUserID: request.ownerUserID,
-                    operation: request.operation,
-                    operationKind: request.operationKind,
-                    idempotencyScope: try storedScope(of: request, in: context),
-                    requestHash: request.requestHash,
-                    requestData: request.requestData
+            if try fetchOperation(id: request.operation.id, in: context) == nil {
+                context.insert(
+                    LocalPendingSyncOperation(
+                        ownerUserID: request.ownerUserID,
+                        operation: request.operation,
+                        operationKind: request.operationKind,
+                        idempotencyScope: try storedScope(of: request, in: context),
+                        requestHash: request.requestHash,
+                        requestData: request.requestData
+                    )
                 )
-            )
+            }
             try context.save()
         }
-        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: request.ownerUserID)
+        PendingSyncOperationCache.shared.invalidate(container: context.container, ownerUserID: request.ownerUserID)
         LocalStoreChanges.post(.pendingOperations, ownerUserID: request.ownerUserID)
     }
 
-    private func storedScope(of request: PendingSyncOperationRequest, in context: ModelContext) throws -> String {
+    private nonisolated static func storedScope(
+        of request: PendingSyncOperationRequest, in context: ModelContext
+    ) throws -> String {
         let owner = request.ownerUserID
         var couple = request.coupleID
         if couple == nil, request.operationKind != .setFirstDayStartedOn {
@@ -183,7 +191,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         let context = ModelContext(container)
         // The batch was read earlier. An operation cancelled, finished, or purged
         // since then must not be sent.
-        guard let operation = try fetchOperation(id: clientOperationID, in: context),
+        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
               operation.status.canStart
         else {
             throw PendingSyncOperationClaimError.notPending
@@ -259,7 +267,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     // swiftlint:disable:next async_without_await
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
         let context = ModelContext(container)
-        guard let operation = try fetchOperation(id: clientOperationID, in: context) else { return false }
+        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context) else { return false }
         guard operation.status != .sending, operation.status != .succeeded,
               operation.status != .unconfirmed, operation.attemptCount == 0,
               operation.lastFailureKind != .interrupted
@@ -302,7 +310,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         let context = ModelContext(container)
 
         // A late response must never revive a cancelled or superseded operation.
-        guard let operation = try fetchOperation(id: clientOperationID, in: context),
+        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
               operation.status.canStart || operation.status == .sending else {
             return
         }
@@ -313,7 +321,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
     }
 
-    private func fetchOperation(
+    private nonisolated static func fetchOperation(
         id: UUID,
         in context: ModelContext
     ) throws -> LocalPendingSyncOperation? {
@@ -418,7 +426,7 @@ extension SwiftDataPendingSyncOperationRepository {
     // swiftlint:disable:next async_without_await
     func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool {
         let context = ModelContext(container)
-        let current = try fetchOperation(id: operation.operation.id, in: context)
+        let current = try Self.fetchOperation(id: operation.operation.id, in: context)
         return current?.ownerUserID == operation.ownerUserID && current?.status == .sending
     }
 }

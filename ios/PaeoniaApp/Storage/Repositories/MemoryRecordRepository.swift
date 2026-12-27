@@ -8,6 +8,12 @@ protocol MemoryRecordPersisting: Actor {
         mergePolicy: MemoryRemoteMergePolicy
     ) async throws
     func saveLocal(_ record: MemoryRecord) async throws
+    /// Saves a new memory and the request that sends it, or neither. A memory that the person is
+    /// told was not saved is then never sent.
+    func saveLocal(
+        _ record: MemoryRecord, sending request: PendingSyncOperationRequest,
+        in queue: any PendingSyncOperationPersisting
+    ) async throws
     func load(
         ownerUserID: UUID,
         includeHidden: Bool
@@ -18,6 +24,30 @@ protocol MemoryRecordPersisting: Actor {
     ) async throws -> MemoryRecord?
     /// Deletes this phone's copy of a memory the server never kept under that id.
     func remove(ownerUserID: UUID, memoryID: UUID) async throws
+}
+
+extension MemoryRecordPersisting {
+    func saveLocal(
+        _ record: MemoryRecord, sending request: PendingSyncOperationRequest,
+        in queue: any PendingSyncOperationPersisting
+    ) async throws {
+        try await saveInTurn(record, sending: request, in: queue)
+    }
+
+    /// For a store and a queue that don't share a database. The request goes last, because only it
+    /// leaves the phone, and the memory goes again when the queue refuses it.
+    func saveInTurn(
+        _ record: MemoryRecord, sending request: PendingSyncOperationRequest,
+        in queue: any PendingSyncOperationPersisting
+    ) async throws {
+        try await saveLocal(record)
+        do {
+            try await queue.enqueue(request)
+        } catch {
+            try await remove(ownerUserID: record.snapshot.ownerUserID, memoryID: record.snapshot.memoryID)
+            throw error
+        }
+    }
 }
 
 nonisolated enum MemoryRemoteMergePolicy: Equatable, Sendable {
@@ -67,6 +97,24 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         try context.save()
         MemoryRecordCache.shared.invalidate(container: container, ownerUserID: record.snapshot.ownerUserID)
         LocalStoreChanges.post(.memories, ownerUserID: record.snapshot.ownerUserID)
+    }
+
+    /// Both are rows in one database, so one save writes them.
+    func saveLocal(
+        _ record: MemoryRecord, sending request: PendingSyncOperationRequest,
+        in queue: any PendingSyncOperationPersisting
+    ) async throws {
+        let owner = record.snapshot.ownerUserID
+        guard let shared = queue as? SwiftDataPendingSyncOperationRepository, shared.container === container else {
+            return try await saveInTurn(record, sending: request, in: queue)
+        }
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let candidates = try apply(record, in: context)
+        try await evictUnshown(candidates, ownerUserID: owner, in: context)
+        try SwiftDataPendingSyncOperationRepository.save(request, in: context)
+        MemoryRecordCache.shared.invalidate(container: container, ownerUserID: owner)
+        LocalStoreChanges.post(.memories, ownerUserID: owner)
     }
 
     private func allRowsUnchanged(
