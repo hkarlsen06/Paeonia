@@ -164,14 +164,19 @@ test.each(["photo", "voice"] as const)("withholds the %s descriptor, transcript 
   expect((await failure(signed())).code).toBe("42501");
 });
 
-test("an answer sent to another couple's question is refused for access before the question's state is read", async () => {
-  const { t, instance } = await start();
+test("another couple cannot tell when a question was asked or whether it was shuffled", async () => {
+  const { t, alice } = await encryptedPair();
+  await seedCatalog(t, [{ key: "first" }, { key: "second" }]);
+  await alice.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+  const instance = await currentQuestionFor(t, alice.userId);
   const other = await enrollPair(t, await createCouple(t));
   const args = await textRequest(other.alice, instance.id, "theirs");
-  // Dated before the question's day, which used to be refused first and so told the day apart.
-  for (const p_local_created_at of [args.p_local_created_at, "2026-10-01T12:00:00.000Z"]) {
-    expect(await failure(other.alice.as.mutation(api.daily.submit_daily_answer, { ...args, p_local_created_at }))).toEqual({
-      code: "42501", message: "active entitled couple access is required",
-    });
-  }
+  const denied = { code: "42501", message: "active entitled couple access is required" };
+  const attempt = (p_local_created_at: string) =>
+    failure(other.alice.as.mutation(api.daily.submit_daily_answer, { ...args, p_local_created_at }));
+
+  expect(await attempt(args.p_local_created_at)).toEqual(denied);
+  expect(await attempt("2026-10-01T12:00:00.000Z")).toEqual(denied);
+  await alice.as.mutation(api.daily.shuffle_daily_question_snapshot, op());
+  expect(await attempt(args.p_local_created_at)).toEqual(denied);
 });

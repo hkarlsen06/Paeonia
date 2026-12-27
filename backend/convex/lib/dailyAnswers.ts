@@ -239,6 +239,7 @@ type AnswerContext = {
 
 async function instanceContext(
   ctx: ReaderCtx,
+  userId: string,
   instanceId: string,
   shuffledMessage: string,
 ): Promise<AnswerContext> {
@@ -246,10 +247,14 @@ async function instanceContext(
   if (!instance) {
     return fail("22023", "daily question instance was not found");
   }
+  // Check access before saying whether the question was shuffled or when it was asked.
+  const day = await instanceDay(ctx, instance);
+  if (!day || day.couple_id !== instance.couple_id || !(await canAccessCoupleContent(ctx, userId, day.couple_id))) {
+    return fail("42501", "active entitled couple access is required");
+  }
   if (instance.status === "shuffled") {
     return fail("23514", shuffledMessage);
   }
-  const day = (await instanceDay(ctx, instance))!;
   return { instance, day };
 }
 
@@ -380,11 +385,7 @@ export async function submitDailyAnswer(
       request: { kind: "submit_daily_answer", instance_id: instanceId, payload },
     },
     async () => {
-      const { instance, day } = await instanceContext(ctx, instanceId, "shuffled daily questions cannot be answered");
-      // Access comes first, so the refusals below say nothing about another couple's question.
-      if (!(await canAccessCoupleContent(ctx, userId, day.couple_id))) {
-        fail("42501", "active entitled couple access is required");
-      }
+      const { instance, day } = await instanceContext(ctx, userId, instanceId, "shuffled daily questions cannot be answered");
       if (!(await isActiveCoupleMember(ctx, userId, day.couple_id))) {
         fail("42501", "answer user must be an active couple member");
       }
@@ -495,16 +496,13 @@ export async function updateDailyAnswerText(
       request: { kind: "update_daily_answer_text", instance_id: instanceId, text: body, edit },
     },
     async () => {
-      const { instance, day } = await instanceContext(ctx, instanceId, "shuffled daily questions cannot be edited");
+      const { instance, day } = await instanceContext(ctx, userId, instanceId, "shuffled daily questions cannot be edited");
       // A topic question has no day to end, so its answer can change until the partner answers.
       if (
         !isTopicInstance(instance) &&
         (operation.localCreatedAt < day.starts_at || operation.localCreatedAt >= day.ends_at)
       ) {
         fail("23514", "daily answer timestamp is outside the question day");
-      }
-      if (!(await canAccessCoupleContent(ctx, userId, day.couple_id))) {
-        fail("42501", "active entitled couple access is required");
       }
       const own = await ctx.db
         .query("daily_question_answers")
