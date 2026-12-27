@@ -94,6 +94,8 @@ export const ask_for_location = mutation({
     await enqueueNotificationForUser(ctx, {
       recipient_user_id: partnerId,
       kind: "location_asked",
+      // One updated phone allows the ask. Only phones that can show it should invite a reply.
+      reaches: (device) => device.takes_location_asks === true,
       payload: {
         type: "location_asked",
         couple_id: coupleId,

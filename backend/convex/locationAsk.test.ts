@@ -76,11 +76,14 @@ describe("asking", () => {
 
   test("waits for the partner in the chat, once, with one alert", async () => {
     const p = await setup();
+    // The same person also uses an older build that cannot show the question.
+    const older = await addDevice(p.t, p.bob.userId);
     expect(await offer(p.alice)).toEqual({ can_ask: true, is_open: false, next_ask_at: null });
     const id = await ask(p.alice);
     await ask(p.alice, id);
     expect((await failure(ask(p.alice))).code).toBe("55000");
     const sent = await deliverDuePushes(p.t);
+    expect(sent.some((push) => push.target_device_id === older.id)).toBe(false);
     expect(sent.map((push) => [push.title, push.body])).toEqual([
       ["Your partner", "Asked for your location. You can answer in your chat."],
     ]);
