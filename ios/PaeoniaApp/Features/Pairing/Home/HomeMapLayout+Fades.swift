@@ -11,6 +11,8 @@ extension HomeMapLayout {
         } else if couple == nil {
             // Without the couple, the world fades out above the cards.
             fadeMask(bottom: cardsTop + screen.mapBleed.height, fadeLength: cardsTop * 0.6)
+                .overlay(alignment: .top) { pulledTopFade(bleed: screen.mapBleed.height) }
+                .compositingGroup()
         } else {
             fadeMask(bottom: metrics.bandHeight + screen.mapBleed.height, fadeLength: metrics.fadeLength)
         }
@@ -35,6 +37,31 @@ extension HomeMapLayout {
             .frame(height: max(fadeLength, 0))
         }
         .frame(height: max(bottom, 0))
+    }
+
+    /// The world moves down with a pull, so its top edge fades out instead of ending in a line. At rest
+    /// the fade lies in the part above the screen. It grows with the pull, softer the more of it shows.
+    private func pulledTopFade(bleed: CGFloat) -> some View {
+        let longest: CGFloat = 200
+        return LinearGradient(
+            stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.94), location: 0.18),
+                .init(color: .black.opacity(0.8), location: 0.4),
+                .init(color: .black.opacity(0.55), location: 0.65),
+                .init(color: .black.opacity(0.25), location: 0.85),
+                .init(color: .clear, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: longest)
+        .visualEffect { content, proxy in
+            // The frame starts `bleed` above the page, so this is how far the page is pulled down.
+            let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY + bleed)
+            return content.scaleEffect(y: min(longest, bleed + pull) / longest, anchor: .top)
+        }
+        .blendMode(.destinationOut)
     }
 
     /// The other tabs' light from the top, drawn over the map so Home has it too. The map is
