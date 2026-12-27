@@ -26,7 +26,9 @@ It is easy to give up on a picture. You have to work out where to send it, and y
 - **The icon is the memories icon, and it saves at once** with the date as the title. The person can change the title later.
 - **The camera is a tab in the middle**: Oss, Chatter, Kamera, Spill, Minner. The developer chose it because people know it from other apps. It opens over the tab the person was on, and closing it goes back there.
 - **A camera button for the Lock Screen** joins the two call buttons. App Lock still asks first.
-- **A camera opened from a chat or from Story keeps working as it does now** and sends straight there. Only the central camera shows the list.
+- **A camera opened from a chat keeps working as it does now** and sends straight there. Only the central camera shows the list.
+- **Deg is a button under your own picture on Us**, where Story is today, and carries Deg's badge. The page is the same, with a back button. Tapping the picture still opens your story when you have one, and otherwise opens Deg. The Story button goes away, so stories start from the camera tab.
+- **Texts that say "under Deg" say "under Deg i Oss" instead.** The developer approved this for the location question. The encryption steps, the privacy footnotes and the App Review notes need the same change.
 
 The sketch is on the developer's Mac: `~/repo/paeonia-sprint/design/central-camera/agreed.png`.
 
@@ -34,8 +36,8 @@ Pictures of the camera tab are in the same folder: `1-proposals.png` (A) and `5-
 
 ### Open
 
-1. **Where does Deg go?** The tab bar has room for five, so Deg gives up its place. The proposal is a "Deg" button under your own picture on Us, where Story is today, with Deg's badge on it. Tapping the picture still opens your story when you have one, and otherwise opens Deg. The Story button goes away, so stories start from the camera tab.
-2. **The wording that says "under Deg"** changes with it, in the location questions, the encryption steps and the privacy footnotes. The developer has to approve the location text.
+1. **How do people learn where Deg went?** The developer suggested the things to try card. The proposal adds a "Pynt på profilbildet" row that goes to the top of Us and outlines the Deg button for a moment, and turns the story row into "Send et bilde fra kameraet" (`6-teaching-deg.png`).
+2. **What about people who finished or hid that card?** They never see it again. The proposal outlines the Deg button once, the first time they open the new version.
 
 ### Where it starts in code
 
