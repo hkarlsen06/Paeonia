@@ -101,6 +101,10 @@ struct DailyChallengeScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .keepsTabBarBottomInset(whileHidden: hidesTabBar)
+        // Nothing here is written in. When the keyboard of the answer flow moved the list, it came
+        // to rest half a point down, and iOS drew a line under the bar as for a scrolled list.
+        // After the inset above, which would otherwise sit between the list and the keyboard.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .paeoniaTabBackdrop()
         .clearsDeliveredQuestionTimeReminders()
         .navigationTitle(Text(.mainTabQuestions))
