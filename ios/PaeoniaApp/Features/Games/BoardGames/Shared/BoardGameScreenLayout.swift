@@ -162,7 +162,8 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         // Outside the bottom bar, which hides while the keyboard is up.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             stakeRow
-                .contentMargins(for: .container, edges: .horizontal)
+                // Container margins would leave no room for a bet's second line.
+                .padding(.horizontal, PaeoniaSpacing.space16)
                 .padding(.top, PaeoniaSpacing.space8)
                 .paeoniaReadableWidth()
                 // The board can be under it while the keyboard is up for the bet. A fixed
@@ -318,7 +319,8 @@ extension BoardGameScreenLayout {
                 }
                 .paeoniaBannerBottomEdge(isActive: content.colorChoice != nil || content.stake != .hidden)
             }
-            .contentMargins(for: .container, edges: .horizontal)
+            // Container margins would leave no room for a bet's second line.
+            .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.top, PaeoniaSpacing.space8)
             .paeoniaReadableWidth()
             .animation(PaeoniaMotion.stateChange, value: content.stake)
