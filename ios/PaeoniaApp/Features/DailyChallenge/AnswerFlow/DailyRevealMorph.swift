@@ -4,8 +4,8 @@ import SwiftUI
 /// the chat as one screen fades into the other. The chat is a UIKit table, which
 /// `matchedGeometryEffect` can't reach into, so each part on both screens reports where
 /// it sits, and when the move starts each copy is drawn at the other's place and travels
-/// to its own. The answer screen's copy fades out with its screen and the chat's copy
-/// fades in with the chat, so the text and the photo seem to move into the bubbles.
+/// to its own. The answer screen's copy fades out with its screen, over the chat's copy,
+/// so the text and the photo seem to move into the bubbles.
 @MainActor
 @Observable
 final class DailyRevealMorph {

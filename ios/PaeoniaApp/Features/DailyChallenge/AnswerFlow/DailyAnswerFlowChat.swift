@@ -48,15 +48,18 @@ struct DailyAnswerFlowChat<AnswerScreen: View>: View {
     }
 
     var body: some View {
-        // The fade carries its own timing, so the chat's first layout doesn't animate.
+        // The fade carries its own timing, so the chat's first layout doesn't animate. The answer
+        // screen fades out over a chat already in full. The chat's layers fade one by one, so
+        // the black behind its page would darken the screen if it faded in.
         ZStack {
             if let chat, stage != .answerScreen {
                 conversation(chat)
                     .environment(\.dailyRevealMorph, isMorphRunning ? .init(morph: morph, side: .chat) : nil)
-                    .animation(morph.phase == .moving ? DailyRevealMorph.animation : nil) { content in
-                        content.opacity(stage == .morphing && morph.phase < .moving ? 0 : 1)
-                    }
-                    .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
+                    .opacity(stage == .morphing && morph.phase < .moving ? 0 : 1)
+                    .transition(.asymmetric(
+                        insertion: .identity,
+                        removal: .opacity.animation(PaeoniaMotion.loadingReveal)
+                    ))
             }
             if stage != .chat {
                 answerScreen()
@@ -65,6 +68,7 @@ struct DailyAnswerFlowChat<AnswerScreen: View>: View {
                         content.opacity(morph.phase >= .moving ? 0 : 1)
                     }
                     .transition(.opacity.animation(PaeoniaMotion.loadingReveal))
+                    .zIndex(1)
             }
         }
         .task(id: stage == .morphing) {
