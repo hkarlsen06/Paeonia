@@ -11,6 +11,7 @@ struct CountdownEditorView: View {
     let onDelete: () async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var title: String
     @State private var day: Date
@@ -111,7 +112,16 @@ struct CountdownEditorView: View {
     }
 
     private var repeatPicker: some View {
-        LabeledContent {
+        // The menu's button is as tall as one line, so a choice that wrapped would run into the row below.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        return layout {
+            Text(.homeMilestoneCountdownRepeat)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
             Picker(selection: $repeats) {
                 Text(.homeMilestoneCountdownRepeatNever).tag(CountdownRepeat?.none)
                 Text(.homeMilestoneCountdownRepeatWeekly).tag(CountdownRepeat?.some(.weekly))
@@ -122,11 +132,8 @@ struct CountdownEditorView: View {
             }
             .pickerStyle(.menu)
             .labelsHidden()
+            .fixedSize()
             .tint(.paeoniaAccentPrimary)
-        } label: {
-            Text(.homeMilestoneCountdownRepeat)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextPrimary)
         }
         .disabled(isWorking)
     }
