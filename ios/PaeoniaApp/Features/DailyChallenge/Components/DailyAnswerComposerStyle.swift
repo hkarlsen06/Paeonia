@@ -104,6 +104,8 @@ struct DailyAnswerFlowHeader: View {
         // The row keeps its height, so the question doesn't move when one of them comes.
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .contentMargins(for: .container, edges: .horizontal)
+        // An iPad window's own buttons sit in this corner, over Close.
+        .containerCornerOffset(.leading, sizeToFit: true)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isSkipping)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: hasPartnerAnswer)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: canSkip)
