@@ -514,7 +514,7 @@ async function talkAnsweredTitle(
   const at = typeof payload.planned_for === "string" ? Date.parse(payload.planned_for) : Number.NaN;
   const timeZone = await knownMemberTimeZone(ctx, recipientUserId);
   if (Number.isNaN(at) || timeZone === null) return nb ? `${name} kan prate senere` : `${name} can talk later`;
-  const time = new Intl.DateTimeFormat(nb ? "nb-NO" : "en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(at);
+  const time = new Intl.DateTimeFormat(nb ? "nb-NO" : "en-US", { hour: nb ? "2-digit" : "numeric", minute: "2-digit", timeZone }).format(at);
   return nb ? `${name} kan prate klokka ${time}` : `${name} can talk at ${time}`;
 }
 
