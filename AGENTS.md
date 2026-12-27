@@ -2,3 +2,4 @@
 - Treat every hosted account as a real person's. Private content is end-to-end encrypted, so never accept a plaintext downgrade. Keep backend functions and payloads working for every released build.
 - Other agents share this repo. Work in your thread's T3 worktree (move off the project root with `t3_worktree_handoff` before your first edit), and touch only your own files and hunks.
 - Ask me before changing how anything deploys.
+- `NEXT.md` holds ideas for the next update that I want to keep working on, now the central camera with its "Send til" list. Read it when I bring one up or ask what's next, and record what we decide there.

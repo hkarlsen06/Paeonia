@@ -493,7 +493,7 @@ const appLanguages = new Set([
 ]);
 const vocabularyFile = (language) => `${LOCALIZATION_DIR}${language}.lproj/AppIntentVocabulary.plist`;
 // Docs live in docs/<area>/<subject>.md. Beside code and assets only these names stand.
-const DOC_PLACE = /^docs\/(features|games|ios|backend|marketing|privacy|release)\/(?!\1-)[a-z0-9]+(-[a-z0-9]+)*\.md$|^TODO\.md$|(^|\/)(README|AGENTS|SOURCES)\.md$|^\.agents\/|^backend\/questions\//;
+const DOC_PLACE = /^docs\/(features|games|ios|backend|marketing|privacy|release)\/(?!\1-)[a-z0-9]+(-[a-z0-9]+)*\.md$|^(TODO|NEXT)\.md$|(^|\/)(README|AGENTS|SOURCES)\.md$|^\.agents\/|^backend\/questions\//;
 const docFiles = allFiles.filter((path) => path.endsWith(".md") && !path.startsWith("backend/questions/"));
 const matchedFiles = LINE_RULES.map((rule) => allFiles.filter(rule.files));
 load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, "ios/Modules.xcconfig", ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);

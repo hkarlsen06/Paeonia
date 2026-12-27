@@ -34,4 +34,4 @@ A doc holds what the code can't say: decisions and their reasons, outside constr
 | `docs/privacy/` | Privacy decisions behind the data export, and the GDPR records |
 | `docs/release/` | The release checklist, the accessibility gate and the App Review recording |
 
-[`TODO.md`](TODO.md) holds follow-up work that blocks no release.
+[`TODO.md`](TODO.md) holds follow-up work that blocks no release. [`NEXT.md`](NEXT.md) holds ideas for the next update that are still being discussed.
