@@ -29,7 +29,7 @@ extension MainTabView {
                     favoritesStore: favoritesStore,
                     milestoneViewModel: milestoneViewModel,
                     storiesViewModel: storiesViewModel,
-                    bannerCenter: bannerCenter,
+                    bannerCenter: bannerCenter, presenceModel: presenceModel,
                     announcePartnerMessage: announcePartnerMessage(previous:current:)
                 )
                 MainTabPartnerNewsObserver(
@@ -108,6 +108,7 @@ private struct MainTabBannerObserver: View {
     let milestoneViewModel: RelationshipMilestoneViewModel
     let storiesViewModel: StoriesViewModel
     let bannerCenter: PaeoniaBannerCenter
+    let presenceModel: PartnerPresenceModel
     let announcePartnerMessage: ([ThreadChatSubject: ThreadChatSummary], [ThreadChatSubject: ThreadChatSummary]) -> Void
 
     var body: some View {
@@ -125,6 +126,13 @@ private struct MainTabBannerObserver: View {
             }
             .onChange(of: dailyChallengeViewModel.snapshot.todayQuestion?.id) {
                 bannerCenter.dismiss(for: .waitingForAnswer)
+            }
+            .onChange(of: dailyChallengeViewModel.hiddenExchangeID) { _, hidden in
+                // A preview from before the tap can still be waiting behind an error.
+                guard let today = dailyChallengeViewModel.snapshot.todayQuestion, hidden == today.id else { return }
+                let chat = ThreadChatSubject.question(today.questionID)
+                bannerCenter.dismiss(announcing: chat)
+                presenceModel.dismissChatNotices { $0 == chat }
             }
             .onChange(of: coupleDatesViewModel.error) { _, error in
                 guard let error else { return }
