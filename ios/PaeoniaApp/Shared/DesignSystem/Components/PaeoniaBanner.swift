@@ -141,8 +141,12 @@ private struct PaeoniaBannerModifier: ViewModifier {
                         PaeoniaBannerPresentation(content: banner, center: center, onTap: onTap)
                             .id(banner.id)
                             .transition(bannerTransition)
-                            .frame(maxWidth: 560, maxHeight: max(120, proxy.size.height * 0.35), alignment: .bottom)
-                            .contentMargins(for: .container, edges: .horizontal)
+                            // Inside the margins, not padded by them, which put it off center in an iPad
+                            // sheet that is only a little wider than the banner.
+                            .frame(
+                                maxWidth: min(560, max(0, proxy.widthInsideMargins)),
+                                maxHeight: max(120, proxy.size.height * 0.35), alignment: .bottom
+                            )
                             .padding(.bottom, PaeoniaSpacing.space8
                                 + max(0, contentBottom - (bottomEdge ?? contentBottom)))
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
