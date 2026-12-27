@@ -220,8 +220,6 @@ async function fetchAppleTransaction(transactionId: string, environment: AppleEn
   }
 
   const transactionInfo = decodeAppleJWS(signedTransactionInfo) as unknown as AppleTransactionInfo;
-  let signedRenewalInfo: string | undefined;
-  let renewalInfo: AppleRenewalInfo | undefined;
 
   if (transactionInfo.type === "Auto-Renewable Subscription") {
     const renewalResponse = await fetchWithTimeout(
@@ -230,17 +228,22 @@ async function fetchAppleTransaction(transactionId: string, environment: AppleEn
     );
     if (renewalResponse.ok) {
       const renewalBody = await renewalResponse.json();
-      const lastTransaction = renewalBody.data?.[0]?.lastTransactions?.[0];
-      if (typeof lastTransaction?.signedRenewalInfo === "string") {
-        signedRenewalInfo = lastTransaction.signedRenewalInfo;
-        renewalInfo = decodeAppleJWS(lastTransaction.signedRenewalInfo) as unknown as AppleRenewalInfo;
+      // Apple returns all of this customer's subscriptions. Another one can have a different account token.
+      for (const group of renewalBody.data ?? []) {
+        for (const { signedRenewalInfo } of group.lastTransactions ?? []) {
+          if (typeof signedRenewalInfo !== "string") continue;
+          const renewalInfo = decodeAppleJWS(signedRenewalInfo) as unknown as AppleRenewalInfo;
+          if (renewalInfo.originalTransactionId === transactionInfo.originalTransactionId) {
+            return { ok: true, value: { signedTransactionInfo, signedRenewalInfo, transactionInfo, renewalInfo } };
+          }
+        }
       }
     } else {
       console.warn("[appleStoreKit] renewal lookup failed", renewalResponse.status, await safeResponseText(renewalResponse));
     }
   }
 
-  return { ok: true, value: { signedTransactionInfo, signedRenewalInfo, transactionInfo, renewalInfo } };
+  return { ok: true, value: { signedTransactionInfo, transactionInfo } };
 }
 
 /** Looks the transaction up with Apple, trying the preferred environment first and the other on a 404. */

@@ -701,6 +701,25 @@ describe("verify_purchase without an account token", () => {
     expect(tokensGivenToApple()).toEqual([]);
   });
 
+  test("a different subscription listed first cannot hide the account that owns this renewal", async () => {
+    const { t, user, phone } = await redeemedSetup();
+    const appAccountToken = await tokenFor(await createSignedInUser(t));
+    const other = { ...renewal, originalTransactionId: "2000000000042" };
+    fetchMock.mockImplementation(async (url) =>
+      url.includes("/inApps/v1/subscriptions/")
+        ? jsonResponse(200, {
+            data: [other, { ...renewal, appAccountToken }].map((info) => ({
+              lastTransactions: [{ originalTransactionId: info.originalTransactionId, signedRenewalInfo: jws(info) }],
+            })),
+          })
+        : jsonResponse(200, { signedTransactionInfo: jws(transactionInfo(undefined)) }),
+    );
+    await expect(claim(user, phone)).rejects.toMatchObject(isLinkedToAnotherAccount);
+    expect(await transactions(t)).toHaveLength(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(tokensGivenToApple()).toEqual([]);
+  });
+
   test("a token Apple got meanwhile is never replaced", async () => {
     const { t, user, phone } = await redeemedSetup();
     await claim(user, phone);
