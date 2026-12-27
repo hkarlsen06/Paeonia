@@ -56,6 +56,7 @@ struct DeveloperHomeLaunchTiming {
         hasDeferredGift: true, yesterdaysAnswer: .seconds(8)
     )
 
+    /// `-paeonia-scenario-partner-place here|off` puts Robin beside Alex, or without a place on the map.
     func seedMap(
         visibility: InMemoryLocationVisibilityRepository,
         ownLocation: InMemoryOwnLocationSnapshotRepository,
@@ -64,6 +65,11 @@ struct DeveloperHomeLaunchTiming {
         let owner = DeveloperScenarioFixture.currentUserID
         let couple = DeveloperScenarioFixture.coupleID
         let now = Date()
+        let place = UserDefaults.standard.string(forKey: "paeonia-scenario-partner-place")
+        let partnerLocated = partnerLocated && place != "off"
+        let partnerPoint = place == "here"
+            ? LocationPoint(latitude: 59.9139, longitude: 10.7522, capturedAt: now)
+            : LocationPoint(latitude: 59.94, longitude: 10.79, capturedAt: now)
         try await ownLocation.save(OwnLocationSnapshot(
             ownerUserID: owner, coupleID: couple,
             location: LocationPoint(latitude: 59.9139, longitude: 10.7522, capturedAt: now),
@@ -73,8 +79,8 @@ struct DeveloperHomeLaunchTiming {
             ownerUserID: owner, coupleID: couple, viewerUserID: owner,
             partnerUserID: DeveloperScenarioFixture.partnerUserID,
             visibilityState: partnerLocated ? .visible : .notSharing,
-            viewerSharingEnabled: true, partnerSharingEnabled: true,
-            partnerLocation: partnerLocated ? LocationPoint(latitude: 59.94, longitude: 10.79, capturedAt: now) : nil,
+            viewerSharingEnabled: true, partnerSharingEnabled: place != "off",
+            partnerLocation: partnerLocated ? partnerPoint : nil,
             partnerLocationIsStale: false, updatedAt: now, refreshedAt: now
         ))
     }

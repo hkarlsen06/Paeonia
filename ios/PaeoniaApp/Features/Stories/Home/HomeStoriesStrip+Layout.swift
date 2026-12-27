@@ -3,15 +3,52 @@ import SwiftUI
 /// Where the note bubble, the status bubbles and the pills sit around each portrait.
 extension HomeStoriesStrip {
     static let heartWidth: CGFloat = 44
-    private static let heartOverlap: CGFloat = 4
+    /// How much of each portrait the heart covers, so it holds the two together.
+    private static let heartOverlap: CGFloat = 8
     static let heartGap = heartWidth - 2 * heartOverlap
 
-    /// Reserve the same gap with or without the heart on the map row.
-    /// The separate stories row leaves enough room for both note bubbles.
-    var avatarSpacing: CGFloat {
-        if middle != nil { return -Self.heartOverlap * scale }
-        if matchesMapRow { return Self.heartGap * scale }
-        return StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8
+    /// The heart covers as much of the partner's portrait as of yours, frames included. Two note
+    /// bubbles just fit side by side over them. Large text needs more room than that, so there the
+    /// heart only touches the portraits' own room.
+    func heartReach(_ decorations: CoupleAvatarDecorations, smaller: CGFloat = 0) -> StoryHeartReach {
+        let size = avatarSize - smaller
+        // `smaller` is the difference to the size on the map, where the scale is 1.
+        let gap = Self.heartGap * (smaller > 0 ? 1 : scale) / 2
+        guard !dynamicTypeSize.isAccessibilitySize else {
+            return StoryHeartReach(
+                own: markerWidth(decorations.own, avatarSize: size) / 2 + gap,
+                partner: markerWidth(decorations.partner, avatarSize: size) / 2 + gap
+            )
+        }
+        return StoryHeartReach(
+            own: size * (0.5 + decorations.own.sideOutsets.right) + gap,
+            partner: size * (0.5 + decorations.partner.sideOutsets.left) + gap
+        )
+    }
+
+    /// The two portraits with the heart over the edges of both, or the same gap without it.
+    func heldTogether(
+        _ own: some View, _ partner: some View, decorations: CoupleAvatarDecorations
+    ) -> some View {
+        let ownRoom = markerWidth(decorations.own) / 2
+        let partnerRoom = markerWidth(decorations.partner) / 2
+        let reach = heartReach(decorations)
+        let heart = Self.heartWidth * scale
+        // Keeps the heart in the middle of the page, whatever frames stand beside it.
+        let lean = (partnerRoom + reach.partner) - (ownRoom + reach.own)
+        return HStack(alignment: .storyAvatarMiddle, spacing: 0) {
+            own
+                .padding(.trailing, reach.own - ownRoom - heart / 2)
+            ZStack {
+                Color.clear.frame(width: heart, height: 0)
+                if let middle { middle }
+            }
+            .zIndex(1)
+            partner
+                .padding(.leading, reach.partner - partnerRoom - heart / 2)
+        }
+        .padding(.leading, max(0, lean))
+        .padding(.trailing, max(0, -lean))
     }
 
     /// When the partner left the app, while they are out of it and both of the two show it.

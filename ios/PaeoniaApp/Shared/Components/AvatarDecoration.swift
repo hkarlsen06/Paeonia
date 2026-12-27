@@ -159,6 +159,35 @@ nonisolated enum AvatarDecoration: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// How far the artwork reaches past the photo at each side, level with the heart between two
+    /// portraits, relative to the photo diameter. Measured from the artwork.
+    var sideOutsets: (left: CGFloat, right: CGFloat) {
+        switch self {
+        case .none: (0, 0)
+        case .peony: (0.05, 0.06)
+        case .ribbon: (0.09, 0.04)
+        case .moon, .candy: (0.05, 0.05)
+        case .mischief: (0.03, 0.04)
+        case .flame: (0.23, 0.02)
+        case .rose: (0.18, 0.10)
+        case .woodland: (0.14, 0.08)
+        case .cosy: (0.15, 0.15)
+        case .silver: (0.03, 0.02)
+        case .halloween: (0.14, 0.10)
+        case .christmas: (0.22, 0.08)
+        case .winter: (0.12, 0.09)
+        case .paint: (0.18, 0.16)
+        case .jelly: (0.13, 0.13)
+        case .racing: (0.11, 0.11)
+        case .hearts: (0.16, 0.16)
+        case .easter: (0.15, 0.17)
+        case .norway: (0.16, 0.18)
+        case .wildflowers: (0.27, 0.25)
+        case .newyear: (0.15, 0.13)
+        case .pride: (0.17, 0.17)
+        }
+    }
+
     func noteClearance(photoSize: CGFloat) -> CGFloat {
         photoSize * outset
     }

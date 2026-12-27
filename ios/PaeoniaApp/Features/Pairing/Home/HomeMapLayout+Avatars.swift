@@ -100,7 +100,10 @@ extension HomeMapLayout {
             turn: (start.direction - direction) * .pi / 180,
             around: HomeMapLibreView.midpoint(framing.own, framing.partner)
         ) {
-            fitted(separated($0, isNear: couple.isNear, in: metrics), in: metrics, edge: couple.locations.partnerEdge)
+            fitted(
+                separated($0, isNear: couple.isNear, in: metrics), isNear: couple.isNear, in: metrics,
+                edge: couple.locations.partnerEdge
+            )
         }
         return HomeMapMarkers(
             points: pinned.offsetBy(metrics.screen.mapBleed), heart: couple.isNear ? 1 : 0, scale: min(1, scale)
@@ -123,7 +126,7 @@ extension HomeMapLayout {
         let framing = framing(couple, metrics)
         let places = HomeMapAvatarPoints(own: framing.own, partner: framing.partner)
         let spaced = separated(places, isNear: couple.isNear, in: metrics)
-        return fitted(spaced, in: metrics, edge: couple.locations.partnerEdge)
+        return fitted(spaced, isNear: couple.isNear, in: metrics, edge: couple.locations.partnerEdge)
     }
 
     /// Side by side in the middle of the open map, where the avatars wait while it loads.
@@ -138,28 +141,29 @@ extension HomeMapLayout {
         )
         let center = CGPoint(x: near.framedBox.midX, y: near.framedBox.midY)
         let together = separated(HomeMapAvatarPoints(own: center, partner: center), isNear: true, in: near)
-        return fitted(together, in: near, edge: .trailing)
+        return fitted(together, isNear: true, in: near, edge: .trailing)
     }
 
     /// The middles of the portraits in the row of avatars without a map, in the page's
     /// coordinates, worked out the way `HomeStoriesStrip` lays out the row.
     private func rowPoints(_ metrics: HomeMapMetrics) -> HomeMapAvatarPoints {
         let screen = metrics.screen
-        let half = portraitRow.markers.halfWidth + HomeStoriesStrip.heartGap * portraitRow.scale / 2
+        let reach = portraitRow.markers.heartReach
         let y = rowTop(screen) + (cardsColumnWidth == nil ? rowDrop : 0) + portraitRow.markers.above
         let middle = ((screen.cardsColumnEnd ?? 0) + screen.width) / 2
         return HomeMapAvatarPoints(
-            own: CGPoint(x: middle - half, y: y),
-            partner: CGPoint(x: middle + half, y: y)
+            own: CGPoint(x: middle - reach.own, y: y),
+            partner: CGPoint(x: middle + reach.partner, y: y)
         )
     }
 
     /// Clamping to the map can bring markers together. Keep their complete content apart.
     private func fitted(
-        _ points: HomeMapAvatarPoints, in metrics: HomeMapMetrics, edge: HorizontalEdge
+        _ points: HomeMapAvatarPoints, isNear: Bool, in metrics: HomeMapMetrics, edge: HorizontalEdge
     ) -> HomeMapAvatarPoints {
         let kept = points.kept(inside: metrics.avatarBounds)
-        let horizontal = 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
+        let horizontal = isNear
+            ? metrics.markers.heartReach.total : 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
         let vertical = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
         // Ease out the horizontal clearance as soon as they fit vertically.
         // Dropping all of it on that frame makes the portraits snap sideways.
@@ -186,27 +190,27 @@ extension HomeMapLayout {
     private func separated(
         _ points: HomeMapAvatarPoints, isNear: Bool, in metrics: HomeMapMetrics
     ) -> HomeMapAvatarPoints {
-        // Wide enough that the two note bubbles never touch.
-        let decorations = avatarStyling?.decorations ?? CoupleAvatarDecorations()
-        let decoratedWidth = avatarSize * (1 + decorations.own.outset + decorations.partner.outset)
-        let minimum = max(
-            StoryNoteBubble.maxWidth + PaeoniaSpacing.space8,
-            decoratedWidth + PaeoniaSpacing.space16,
-            2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
-        )
         guard isNear else {
+            // Wide enough that the two note bubbles never touch.
+            let decorations = avatarStyling?.decorations ?? CoupleAvatarDecorations()
+            let decoratedWidth = avatarSize * (1 + decorations.own.outset + decorations.partner.outset)
+            let minimum = max(
+                StoryNoteBubble.maxWidth + PaeoniaSpacing.space8,
+                decoratedWidth + PaeoniaSpacing.space16,
+                2 * metrics.markers.halfWidth + PaeoniaSpacing.space8
+            )
             // Apart: pushed away from each other along the line between the two places,
             // so north stays north, with room for a note bubble when one sits above the other.
             let apart = max(minimum, avatarSize + 56)
             let (own, partner) = CoupleMapFraming.separated(points.own, points.partner, minimumDistance: apart)
             return HomeMapAvatarPoints(own: own, partner: partner)
         }
-        // Together: side by side around the midpoint, you on the left, with room for the heart between.
-        let together = max(minimum, avatarSize + HomeStoriesStrip.heartGap)
+        // Together: side by side, you on the left, held together by the heart over the midpoint.
+        let reach = metrics.markers.heartReach
         let mid = CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
         return HomeMapAvatarPoints(
-            own: CGPoint(x: mid.x - together / 2, y: mid.y),
-            partner: CGPoint(x: mid.x + together / 2, y: mid.y)
+            own: CGPoint(x: mid.x - reach.own, y: mid.y),
+            partner: CGPoint(x: mid.x + reach.partner, y: mid.y)
         )
     }
 }

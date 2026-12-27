@@ -34,7 +34,7 @@ extension HomeMapLayout {
         guard growth > 0, !reservesMapSpace else { return 1 }
         // The bubbles hang on the outer side of the portrait, at an angle.
         let portrait = (avatarSize / 2 + StoryRingAvatar.ringGap) * 0.5.squareRoot()
-        let reach = markerMeasurements.halfWidth + HomeStoriesStrip.heartGap / 2 + portrait
+        let reach = max(markerMeasurements.heartReach.own, markerMeasurements.heartReach.partner) + portrait
         let room = screen.width / 2 - PaeoniaSpacing.space12 - Self.statusBubbleWidth
         // In steps, because the size also changes what is measured here.
         let fits = (room / reach * 20).rounded(.down) / 20

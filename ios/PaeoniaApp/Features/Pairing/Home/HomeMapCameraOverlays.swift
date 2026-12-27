@@ -171,7 +171,10 @@ private struct HomeMapPartnerPortraitModifier: ViewModifier {
     }
 
     private func labelOpacity(_ points: HomeMapAvatarPoints, scale: CGFloat) -> Double {
-        let width = min(metrics.avatarBounds.width, 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8)
+        let width = min(
+            metrics.avatarBounds.width, 2 * metrics.markers.halfWidth + PaeoniaSpacing.space8,
+            metrics.markers.heartReach.total
+        )
         let height = metrics.markers.above + metrics.markers.below + PaeoniaSpacing.space8
         let overlap = min(
             width * scale - abs(points.own.x - points.partner.x),
@@ -251,8 +254,14 @@ private struct HomeMapHeartPlacementModifier: ViewModifier {
             ? max(0, 1 - (projection?.introProgress ?? 0) * 3) : 0
         let heartOpacity = markers.map { $0.heart * min(1, max(0, room)) } ?? (couple.isNear ? 1 : rowHeartFade)
         let isVisible = heartOpacity > 0
+        // Where it covers as much of either portrait, which is off the middle beside a frame.
+        let reach = metrics.markers.heartReach
+        let share = reach.total > 0 ? reach.own / reach.total : 0.5
         let middle = isVisible
-            ? CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
+            ? CGPoint(
+                x: points.own.x + (points.partner.x - points.own.x) * share,
+                y: points.own.y + (points.partner.y - points.own.y) * share
+            )
             : .zero
         content
             .scaleEffect(flags.scaleFromRow(projection))

@@ -5,6 +5,7 @@ nonisolated struct StoryMarkerMeasurements: Equatable, Sendable {
     var above: CGFloat = 0
     var below: CGFloat = 0
     var halfWidth: CGFloat = 0
+    var heartReach = StoryHeartReach()
 
     init() {}
 
@@ -21,4 +22,14 @@ nonisolated struct StoryMarkerMeasurements: Equatable, Sendable {
         below = max(below, other.below)
         halfWidth = max(halfWidth, other.halfWidth)
     }
+}
+
+/// How far each photo's middle is from the middle of the heart that holds the two together, with
+/// you on the left.
+nonisolated struct StoryHeartReach: Equatable, Sendable {
+    var own: CGFloat = 0
+    var partner: CGFloat = 0
+
+    /// How far apart the photos' middles are.
+    var total: CGFloat { own + partner }
 }

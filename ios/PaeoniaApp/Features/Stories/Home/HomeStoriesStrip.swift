@@ -259,13 +259,19 @@ struct HomeStoriesStrip: View {
         }
     }
 
+    @ViewBuilder
     private func sideBySide(_ own: some View, _ partner: some View) -> some View {
-        HStack(alignment: .storyAvatarMiddle, spacing: avatarSpacing) {
-            own
-            if let middle {
-                middle
+        if matchesMapRow {
+            heldTogether(own, partner, decorations: avatarStyling?.decorations ?? CoupleAvatarDecorations())
+        } else {
+            // Room for both note bubbles.
+            HStack(
+                alignment: .storyAvatarMiddle,
+                spacing: StoryNoteBubble.maxWidth - avatarSize + PaeoniaSpacing.space8
+            ) {
+                own
+                partner
             }
-            partner
         }
     }
 
@@ -279,6 +285,7 @@ struct HomeStoriesStrip: View {
         both.include(measurements(
             size: partnerSize, noteHeight: partnerNoteHeight, decoration: decorations.partner, smaller: smaller
         ))
+        both.heartReach = heartReach(decorations, smaller: smaller)
         return both
     }
 }

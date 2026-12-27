@@ -461,15 +461,16 @@ extension HomeMapLayout {
     /// The heart between the avatars in the row, with the hearts flying from one to the other.
     func rowHeart(_ scale: CGFloat) -> some View {
         let size = avatarSize * scale
-        let reach = (size + HomeStoriesStrip.heartGap * scale) / 2
+        let reach = portraitRow.markers.heartReach
         return togetherHeart(width: HomeStoriesStrip.heartWidth * scale)
             .overlay {
                 KissLayer(
                     start: CGPoint(x: size / 2, y: size / 2),
-                    end: CGPoint(x: size / 2 + 2 * reach, y: size / 2),
+                    end: CGPoint(x: size / 2 + reach.total, y: size / 2),
                     tapKisses: flights.kisses
                 )
-                .frame(width: size + 2 * reach, height: size)
+                .frame(width: size + reach.total, height: size)
+                .offset(x: (reach.partner - reach.own) / 2)
                 .allowsHitTesting(false)
             }
     }
