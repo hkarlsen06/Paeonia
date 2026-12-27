@@ -71,7 +71,7 @@ actor ConvexPushRegistrationService: PushRegistering {
 
         let fingerprint = fingerprint(accountID: accountID, token: pushToken)
         let now = Date()
-        guard await needsRegistration(fingerprint, now: now) else {
+        guard await needsRegistration(fingerprint, now: now), !client.encryption.isSigningOut else {
             return
         }
 
@@ -110,7 +110,9 @@ actor ConvexPushRegistrationService: PushRegistering {
         let isOn: Bool? = try? await client.query(
             "identity:is_user_device_on", args: RegisteredDeviceRequest(deviceID: last.deviceID)
         )
-        return isOn == false
+        // Sign-out disables this very device before the account's token goes away. A late
+        // answer must not undo that, or replace a newer registration.
+        return isOn == false && fingerprintStore.lastSent() == last
     }
 
     private func fingerprint(accountID: String, token: String) -> String {
