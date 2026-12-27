@@ -402,8 +402,15 @@ private extension StoryNoteScreen {
 
     func open() {
         guard !isOpen, !isClosing else { return }
-        withAnimation(motion) { isOpen = true }
-        if isEditing { isFocused = true }
+        guard isEditing else { return withAnimation(motion) { isOpen = true } }
+        // The first keyboard after a launch holds the app while it loads, and a flight already on its
+        // way then starts over from Home. So the keyboard goes first, and the flight a frame later.
+        isFocused = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(20))
+            guard !isClosing else { return }
+            withAnimation(motion) { isOpen = true }
+        }
     }
 
     func close() {
