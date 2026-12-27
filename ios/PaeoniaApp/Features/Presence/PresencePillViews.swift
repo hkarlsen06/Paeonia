@@ -14,6 +14,8 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
     /// The content is a whole sentence. The capsule grows as tall as it needs, on the open card's darker
     /// glass, so it reads over anything. Other content stays one row tall.
     var holdsSentence = false
+    /// The content lies over a bar's buttons, on glass dark enough to hide them.
+    var coversButtons = false
     let expanded: Bool
     let rowDrag: RowDrag
     @ViewBuilder let content: Content
@@ -36,7 +38,8 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
         }
         .padding(detailsEdge, glassInset)
         .background {
-            let tint = expanded || holdsSentence ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
+            let shade: PaeoniaShade? = coversButtons ? .strong : expanded || holdsSentence ? .medium : nil
+            let tint = shade.map { Color.paeoniaBackgroundSecondary.paeoniaShade($0) }
             Color.clear
                 .paeoniaGlassEffect(.regular.tint(tint).interactive(), in: glass)
                 .callMorph(.background)

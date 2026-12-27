@@ -70,6 +70,9 @@ struct PresencePillLayer: View {
             .onChange(of: layout.standsInPicture, initial: true) { _, stands in
                 overlay.surroundings.avatarIsInPicture = stands
             }
+            .onChange(of: layout.placement.toolbarAvatar != nil, initial: true) { _, isIn in
+                overlay.avatarIsInToolbar = isIn
+            }
             .onChange(of: toolbarCard(in: layout)) { _, card in overlay.toolbarCard = card }
             .onChange(of: standing, initial: true) { old, new in stand(new, animated: old != new) }
             .movingPartner(in: layout.placement.layout, held: isDragging, panel: panelDrag, reduceMotion: reduceMotion)
@@ -104,6 +107,7 @@ struct PresencePillLayer: View {
             overlay.avatarSpot = nil
             overlay.surroundings.avatarIsInPicture = false
             overlay.isDocked = false
+            overlay.avatarIsInToolbar = false
             overlay.toolbarCard = nil
             overlay.avatarNeedsTab = false
             model.hasRoomForAvatar = true
@@ -227,7 +231,7 @@ extension PresencePillLayer {
         let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
         let rowHeight = PresenceAvatar.outerSize.height
         let downward = placement.growsDownward(fromY: center.y, rowHeight: rowHeight)
-        let content = islandContent(status)
+        let content = islandContent(status, in: placement)
         let usePortrait = overlay.playerOpensCard && overlay.portraitDrag == nil
         let anchor = PresencePlacePill.AvatarAnchor(edge: spot.edge, belowFace: downward, faceScale: result.scale)
         let placePill = content == .none ? placePill(status, avatar: usePortrait ? nil : anchor) : nil
@@ -272,7 +276,8 @@ extension PresencePillLayer {
         let room = (downward ? placement.area.maxY - center.y : center.y - placement.area.minY) - rowHeight / 2
         return PresenceIsland(
             faceEdge: spot.edge, faceRow: downward ? .top : .bottom, faceScale: layout.position.scale,
-            showsContent: content != .none, holdsSentence: content == .callout(.partnerSeesYou), expanded: expanded,
+            showsContent: content != .none, holdsSentence: content == .callout(.partnerSeesYou),
+            coversButtons: content.isPill, expanded: expanded,
             rowDrag: drag(in: placement, holding: .centered)) {
             islandContent(content, width: islandWidth(in: layout) - rowHeight, in: layout)
         } face: {
@@ -295,30 +300,30 @@ extension PresencePillLayer {
         tuckedEdge != nil
     }
 
-    /// A tap joins the partner unless an editor holds unsaved work.
     private func placePill(_ status: PresencePillStatus, avatar: PresencePlacePill.AvatarAnchor?) -> AnyView? {
-        if status.hasJustMet {
-            return AnyView(
-                PresencePlacePill(content: .withYou, wraps: dynamicTypeSize.isAccessibilitySize, avatar: avatar)
-                    .transition(reduceMotion ? .opacity : .paeoniaPop)
-            )
-        }
-        guard let place = status.pill else { return nil }
-        let title = place.pillTitle(topicTitle: model.topicTitle(place))
-        return AnyView(
-            PresencePlacePill(
-                content: .place(place, title: title),
-                open: coversHoldUnsavedWork ? nil : { open(.place(place)) },
-                wraps: dynamicTypeSize.isAccessibilitySize, avatar: avatar
-            )
-            .transition(.opacity)
-        )
+        guard let content = pillContent(status) else { return nil }
+        let pill = PresencePlacePill(
+            content: content, open: pillAction(content), wraps: dynamicTypeSize.isAccessibilitySize, avatar: avatar)
+        return AnyView(pill.transition(content == .withYou && !reduceMotion ? .paeoniaPop : .opacity))
+    }
+
+    private func pillContent(_ status: PresencePillStatus) -> PresencePlacePill.Content? {
+        if status.hasJustMet { return .withYou }
+        return status.pill.map { .place($0, title: $0.pillTitle(topicTitle: model.topicTitle($0))) }
+    }
+
+    /// A tap joins the partner unless an editor holds unsaved work.
+    private func pillAction(_ content: PresencePlacePill.Content) -> (() -> Void)? {
+        guard case let .place(place, _) = content, !coversHoldUnsavedWork else { return nil }
+        return { open(.place(place)) }
     }
 
     /// What the capsule holds beside the face.
     private enum IslandContent: Equatable {
         case none
         case callout(PresenceCallout)
+        /// In a game's bar, what the pill under the face says elsewhere.
+        case pill(PresencePlacePill.Content)
         case actions
         /// The name takes the buttons' place when an editor must stay open.
         case name
@@ -326,12 +331,19 @@ extension PresencePillLayer {
         var showsActions: Bool {
             if case .actions = self { true } else { false }
         }
+
+        var isPill: Bool {
+            if case .pill = self { true } else { false }
+        }
     }
 
     /// The open toolbar shows the buttons, and otherwise a callout shows while there is one.
-    private func islandContent(_ status: PresencePillStatus) -> IslandContent {
+    private func islandContent(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> IslandContent {
         if model.mode.isExpanded { return coversHoldUnsavedWork ? .name : .actions }
-        return status.callout.map(IslandContent.callout) ?? .none
+        if let callout = status.callout { return .callout(callout) }
+        // A game's first line starts right under its bar, so nothing may hang from the face there.
+        guard placement.toolbarAvatar != nil, model.viewer.gameChat != nil else { return .none }
+        return pillContent(status).map(IslandContent.pill) ?? .none
     }
 
     @ViewBuilder
@@ -348,6 +360,8 @@ extension PresencePillLayer {
                     if let destination = callout.destination { open(destination, clearingNotice: true) }
                 }
             }
+        case let .pill(content):
+            PresencePlacePill(content: content, open: pillAction(content), isInCapsule: true)
         case .actions:
             PresenceActions(
                 faceEdge: layout.position.spot.edge,

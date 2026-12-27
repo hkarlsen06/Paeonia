@@ -22,6 +22,8 @@ struct PresencePlacePill: View {
     var wraps = false
     /// Only a label above or below the floating avatar points to it.
     var avatar: AvatarAnchor?
+    /// The words stand beside the face in its own capsule, with no glass of their own.
+    var isInCapsule = false
 
     nonisolated struct AvatarAnchor {
         let edge: HorizontalEdge
@@ -34,6 +36,8 @@ struct PresencePlacePill: View {
     nonisolated static let tapMargin: CGFloat = 8
     /// The capsule's height under the floating picture.
     nonisolated static let height: CGFloat = 28
+    /// As wide as the words can be beside the face before the capsule reaches a game's score.
+    private static let capsuleTextWidth: CGFloat = 84
 
     var body: some View {
         Group {
@@ -51,6 +55,27 @@ struct PresencePlacePill: View {
 
     @ViewBuilder
     private var label: some View {
+        if isInCapsule { capsuleLabel } else { pillLabel }
+    }
+
+    private var capsuleLabel: some View {
+        HStack(spacing: PaeoniaSpacing.space4) {
+            icon
+            WidthCap(Self.capsuleTextWidth) {
+                words(title)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
+        }
+        .padding(.leading, PaeoniaSpacing.space12)
+        .padding(.trailing, PaeoniaSpacing.space4)
+        .frame(height: PresenceAvatar.outerSize.height)
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder
+    private var pillLabel: some View {
         let glass = Glass.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)).interactive(open != nil)
         let text = lines
             // The inset one line gets from the pill's height, so wrapped words keep it too.
