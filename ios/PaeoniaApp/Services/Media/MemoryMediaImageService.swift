@@ -124,6 +124,13 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
     }
 
     func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
+        await imageData(for: mediaAssetID, context: context, fetch: fetchFile)
+    }
+
+    /// Search restricts the download to an unmetered connection. A photo the person opens can use any network.
+    func imageData(
+        for mediaAssetID: UUID?, context: MediaReadContext, fetch: @escaping EncryptedMediaDownload.FetchFile
+    ) async -> Data? {
         guard let mediaAssetID, context.mediaType == "image",
               let key = context.cacheKey(for: mediaAssetID, encryption: client.encryption) else {
             return nil
@@ -135,7 +142,7 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
             download = existing
         } else {
             // A targeted eviction must also cancel a pending disk read of that same asset.
-            download = Task { await fetchAndCache(key: key, privacyGeneration: requested) }
+            download = Task { await fetchAndCache(key: key, privacyGeneration: requested, fetch: fetch) }
             inFlightDownloads[key] = download
         }
         let data = await download.value
@@ -167,7 +174,9 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
         await cache.clearAll()
     }
 
-    private func fetchAndCache(key: MediaCacheKey, privacyGeneration requested: UInt64) async -> Data? {
+    private func fetchAndCache(
+        key: MediaCacheKey, privacyGeneration requested: UInt64, fetch: @escaping EncryptedMediaDownload.FetchFile
+    ) async -> Data? {
         if let cached = await cache.imageData(for: key) {
             guard !Task.isCancelled, requested == privacyGeneration,
                   key.isCurrent(in: client.encryption) else { return nil }
@@ -176,7 +185,7 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
         }
         guard !Task.isCancelled, requested == privacyGeneration, key.isCurrent(in: client.encryption),
               !misses.isRecentMiss(key.id),
-              let data = await download(key: key, privacyGeneration: requested) else { return nil }
+              let data = await download(key: key, privacyGeneration: requested, fetch: fetch) else { return nil }
 
         await cache.store(data, for: key, encryption: client.encryption)
         guard !Task.isCancelled, requested == privacyGeneration, key.isCurrent(in: client.encryption) else {
@@ -187,7 +196,9 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
     }
 
     /// The photo's bytes, or nil. Remembers a failure that retrying will not fix.
-    private func download(key: MediaCacheKey, privacyGeneration requested: UInt64) async -> Data? {
+    private func download(
+        key: MediaCacheKey, privacyGeneration requested: UInt64, fetch: @escaping EncryptedMediaDownload.FetchFile
+    ) async -> Data? {
         do {
             let link = try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
                 try await client.authorizedMedia(
@@ -195,7 +206,7 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
                 )
             }
             guard let link else { return nil }
-            let data = try await link.download(fetch: fetchFile)
+            let data = try await link.download(fetch: fetch)
             guard !Task.isCancelled, requested == privacyGeneration,
                   key.isCurrent(in: client.encryption) else { return nil }
             guard ProfilePhotoImageService.isDecodableImage(data) else {

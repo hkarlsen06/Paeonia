@@ -34,6 +34,17 @@ struct PhotoContentsTests {
         #expect(await archive.photos(of: owner).count == 41)
     }
 
+    @Test func leavingWiFiStopsTheRemainingPhotoDownloads() async {
+        defer { try? FileManager.default.removeItem(at: archive.directoryURL) }
+        let phone = Phone(saved: [])
+        let reader = PhotoContentsReader(
+            archive: archive, load: { phone.file($0, fetches: $1) }, recognise: { _ in try phone.look() },
+            mayFetch: { phone.fetched == 0 }
+        )
+        for await _ in reader.read(photos, of: owner, unlessPurgedSince: 0) {}
+        #expect(phone.fetched == 1)
+    }
+
     @Test func aPhoneThatCannotRecogniseAnythingStopsTrying() async {
         defer { try? FileManager.default.removeItem(at: archive.directoryURL) }
         let phone = Phone(saved: photos.map(\.assetID), recognises: false)

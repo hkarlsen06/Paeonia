@@ -109,9 +109,8 @@ nonisolated struct PhotoContentsReader: Sendable {
             if let file = await load(photo, false) { await add(photo, file) } else { elsewhere.append(photo) }
         }
         await save()
-        guard !elsewhere.isEmpty, failures < Self.mostFailures, await mayFetch() else { return }
         for photo in elsewhere.prefix(Self.mostFetched) {
-            guard !Task.isCancelled, failures < Self.mostFailures else { break }
+            guard !Task.isCancelled, failures < Self.mostFailures, await mayFetch(), !Task.isCancelled else { break }
             if let file = await load(photo, true) { await add(photo, file) }
         }
         await save()
@@ -125,7 +124,15 @@ nonisolated struct PhotoContentsReader: Sendable {
         ) { return onPhone }
         guard let memories = MemoryMediaImageService.shared else { return nil }
         if let onPhone = await memories.savedImageData(for: photo.assetID, context: photo.context) { return onPhone }
-        return fetches ? await memories.imageData(for: photo.assetID, context: photo.context) : nil
+        guard fetches else { return nil }
+        // The phone can leave Wi-Fi while it waits for the signed link or the photo itself.
+        return await memories.imageData(for: photo.assetID, context: photo.context) { request in
+            var request = request
+            request.allowsCellularAccess = false
+            request.allowsExpensiveNetworkAccess = false
+            request.allowsConstrainedNetworkAccess = false
+            return try await EncryptedMediaDownload.network(request)
+        }
     }
 
     /// Neither mobile data nor Low Data Mode nor Low Power Mode.
