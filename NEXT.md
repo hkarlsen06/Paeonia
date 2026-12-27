@@ -2,6 +2,8 @@
 
 Ideas the developer wants to pick up after 1.1. Nothing here is approved to build: agree on the open questions with the developer first, then move the result to `docs/features/`.
 
+A small 1.1.1 with fixes comes right after 1.1, before the central camera. Its list is on the developer's Mac, at the top of the after-1.1 list in `~/repo/paeonia-sprint/keep/astra-review-1.1.md`.
+
 ## A central camera
 
 Discussed on 27 December 2026. Take the picture first and choose where it goes afterwards, as in Snapchat, from one camera that is always easy to reach.
