@@ -163,8 +163,6 @@ extension StoryViewer {
     /// the sheet takes over the chat.
     func lowerPanel() {
         guard panelChat != nil else { return }
-        // The keyboard leaves with the panel, not after it.
-        PaeoniaKeyboard.dismiss()
         // The chat comes out once the story has stopped growing. Taken out during the spring's
         // last stretch, it made the story skip its last few points.
         withAnimation(slide, completionCriteria: .removed) {
@@ -174,6 +172,9 @@ extension StoryViewer {
             panelChat = nil
             AccessibilityNotification.ScreenChanged().post()
         }
+        // The keyboard leaves with the panel, not after it. Dismissed before the panel starts, it
+        // made the messages jump down behind it at once.
+        PaeoniaKeyboard.dismiss()
     }
 }
 
