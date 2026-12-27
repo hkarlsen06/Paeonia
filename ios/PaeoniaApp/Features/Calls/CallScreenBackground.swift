@@ -14,16 +14,29 @@ struct CallScreenBackground: View {
     var body: some View {
         let moves = isMoving && !reduceMotion && scenePhase == .active
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moves)) { context in
-            ConcentricRectangle(corners: .concentric, isUniform: true)
+            GeometryReader { proxy in
+                ConcentricRectangle(
+                    corners: .concentric(minimum: .fixed(Self.leastRadius(at: proxy.frame(in: .global)))),
+                    isUniform: true
+                )
                 .fill(MeshGradient(
                     width: 3, height: 3,
                     points: Self.points(at: context.date.timeIntervalSinceReferenceDate),
                     colors: Self.colors
                 ))
+            }
         }
-        .ignoresSafeArea()
         .callMorph(.background)
+        // Outside the morph, so it shrinks from the whole screen. Inside, it left the safe area's edge as it
+        // began to move and lost the strips at the top and the bottom in one frame.
+        .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+
+    /// Away from the display's edge a concentric corner ends up square, so it stays round on the way. At
+    /// the edge the display's own corner decides, which can be square.
+    private static func leastRadius(at frame: CGRect) -> CGFloat {
+        min(max(0, frame.minX, frame.minY), PaeoniaSpacing.space32)
     }
 
     /// Row by row from the top. The middle sits behind the face.
