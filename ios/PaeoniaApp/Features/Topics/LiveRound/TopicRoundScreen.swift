@@ -17,10 +17,14 @@ struct TopicRoundScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopicRoundHeader(model: model, onClose: close)
-                .partnerOverlayRegion(.avoid)
-            content
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                TopicRoundHeader(model: model, onClose: close)
+                    // Container margins on the header itself would leave no room for the title's second line.
+                    .paeoniaReadableWidth(in: proxy, maxWidth: .infinity)
+                    .partnerOverlayRegion(.avoid)
+                content
+            }
         }
         .paeoniaReadableWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -262,7 +266,6 @@ private struct TopicRoundHeader: View {
             .accessibilityLabel(Text(.commonClose))
             .accessibilityIdentifier("topics.round.close")
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.showsMatchCount)
     }
