@@ -406,10 +406,7 @@ extension StoryViewer {
 
     private func ownFooter(for story: Story) -> some View {
         StoryViewerOwnFooter(story: story, partnerName: people.partnerName, statusHeight: safeFrame.height / 4) {
-            if hasConversation(for: story) {
-                StoryRepliesButton(isUnread: hasUnreadReply(for: story)) { openReplies() }
-                    .disabled(replies.chat?.subject != .story(story.id))
-            }
+            if chatContext.isAvailable { repliesButton(for: story) }
             if let onAddStory, content.mode == .home {
                 StoryViewerIconButton(systemImage: "plus", label: .storiesHomeAddAccessibility) {
                     onAddStory()

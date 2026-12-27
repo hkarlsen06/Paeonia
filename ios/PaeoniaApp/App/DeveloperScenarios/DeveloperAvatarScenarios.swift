@@ -25,16 +25,27 @@ nonisolated extension DeveloperScenario {
     static let storyViewerOwn = DeveloperScenario(
         "story-viewer-own", "Stories · your story", "Your own story open full screen, not seen yet", .localFlows
     ) { _ in storyViewer(DeveloperAvatarFixture.ownStoryID) }
+    static let storyViewerOwnReplies = DeveloperScenario(
+        "story-viewer-own-replies", "Stories · your story with replies", "A reply from Robin you have read",
+        .localFlows
+    ) { _ in storyViewer(DeveloperAvatarFixture.ownStoryID, chat: DeveloperStoryChatGateway(isRead: true)) }
+    static let storyViewerOwnUnread = DeveloperScenario(
+        "story-viewer-own-unread", "Stories · your story with a new reply", "A reply from Robin you haven't read",
+        .localFlows
+    ) { _ in storyViewer(DeveloperAvatarFixture.ownStoryID, chat: DeveloperStoryChatGateway(isRead: false)) }
 
     @MainActor
-    private static func storyViewer(_ storyID: UUID, showsReplies: Bool = false) -> DeveloperLocalFlowHost {
+    private static func storyViewer(
+        _ storyID: UUID, showsReplies: Bool = false, chat: DeveloperStoryChatGateway? = nil
+    ) -> DeveloperLocalFlowHost {
         let replies = showsReplies ? "&replies=1" : ""
         return DeveloperLocalFlowHost(
             seed: .paired, launchLink: "paeonia://stories/story?storyId=\(storyID.uuidString)\(replies)",
             avatarStories: .unseen,
             // `-paeonia-scenario-partner-here YES` has Robin in the app, with the avatar over the story.
             presence: UserDefaults.standard.bool(forKey: "paeonia-scenario-partner-here")
-                ? DeveloperPresenceFixture.model(partner: .at(.tab(.us))) : nil)
+                ? DeveloperPresenceFixture.model(partner: .at(.tab(.us))) : nil,
+            storyChat: chat)
     }
 }
 
@@ -170,4 +181,66 @@ struct DeveloperAvatarStoriesGateway: StoriesGateway {
     }
 }
 // swiftlint:enable async_without_await
+
+/// A server with one chat, where Robin replied to your story. It takes no new messages.
+actor DeveloperStoryChatGateway: ThreadChatGateway {
+    private let summary: ThreadChatSummary
+    private let message: ThreadChatMessage
+
+    init(isRead: Bool) {
+        let subject = ThreadChatSubject.story(DeveloperAvatarFixture.ownStoryID)
+        let threadID = UUID()
+        let messageID = UUID()
+        let now = Date.now
+        summary = ThreadChatSummary(
+            threadID: threadID, coupleID: DeveloperScenarioFixture.coupleID, subject: subject,
+            createdAt: now, updatedAt: now, lastMessageID: messageID, lastMessageAt: now,
+            lastMessageSenderUserID: DeveloperScenarioFixture.partnerUserID, lastMessageBody: "Take me there",
+            viewerReadThroughAt: isRead ? now : nil, viewerReadThroughMessageID: isRead ? messageID : nil,
+            lastMessageOpened: nil
+        )
+        message = ThreadChatMessage(
+            id: messageID, threadID: threadID, subjectID: subject.id,
+            senderUserID: DeveloperScenarioFixture.partnerUserID, body: "Take me there", createdAt: now,
+            clientOperationID: nil, delivery: .sent
+        )
+    }
+
+    nonisolated func service(pending: any PendingSyncOperationPersisting) -> ThreadChatService {
+        let service = ThreadChatService(
+            gateway: self, cache: InMemoryThreadChatCache(), pendingOperationStore: pending
+        )
+        // The app's sync does this once the couple is known.
+        Task { try? await service.refreshThreadSummaries(ownerUserID: DeveloperScenarioFixture.currentUserID) }
+        return service
+    }
+
+    func loadThreadSummaryPage(after cursor: ThreadSummaryCursor?) -> ThreadSummaryPage {
+        guard cursor == nil else { return ThreadSummaryPage(changes: [], cursor: nil) }
+        return ThreadSummaryPage(
+            changes: [.init(threadID: summary.threadID, summary: summary)],
+            cursor: ThreadSummaryCursor(
+                coupleID: DeveloperScenarioFixture.coupleID, updatedAt: summary.updatedAt, threadID: summary.threadID
+            )
+        )
+    }
+
+    func loadMessages(
+        threadID _: UUID, subjectID _: UUID, before: ThreadChatMessageCursor?
+    ) -> ThreadChatMessagePage {
+        ThreadChatMessagePage(messages: before == nil ? [message] : [], hasMore: false, oldestAt: message.createdAt)
+    }
+
+    func createThreadWithMessage(
+        _: CreateChatThreadPayload, mediaAssetIDs _: [UUID], operation _: SyncClientOperation
+    ) throws -> ThreadChatMessageResponse {
+        throw ThreadChatServiceError.unavailable
+    }
+
+    func sendMessage(
+        threadID _: UUID, payload _: SendChatMessagePayload, mediaAssetIDs _: [UUID], operation _: SyncClientOperation
+    ) throws -> ThreadChatMessageResponse {
+        throw ThreadChatServiceError.unavailable
+    }
+}
 #endif

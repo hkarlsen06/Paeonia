@@ -21,6 +21,17 @@ extension StoryViewer {
         )
     }
 
+    /// Beside the other buttons on your own story. A story still sending has no chat, so the button
+    /// waits in its place.
+    func repliesButton(for story: Story) -> some View {
+        let hasConversation = hasConversation(for: story)
+        return StoryRepliesButton(
+            partnerName: people.partnerName, hasConversation: hasConversation, isUnread: hasUnreadReply(for: story),
+            action: { openReplies(writing: !hasConversation && replies.chat?.messages.isEmpty == true) }
+        )
+        .disabled(story.isSending)
+    }
+
     /// Someone has written in this story's chat.
     func hasConversation(for story: Story) -> Bool {
         chatContext.summaries?.summary(for: .story(story.id)) != nil

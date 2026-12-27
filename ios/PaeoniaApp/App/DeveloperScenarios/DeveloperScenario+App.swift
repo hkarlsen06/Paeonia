@@ -12,7 +12,7 @@
       localFlowGameConversation, localFlowGameChatDrawing, localFlowGameChatBoard, localFlowGameChatFinishedRuns,
       localFlowCall, localFlowIncomingCall,
       avatarStoriesNew, avatarStoriesSeen, avatarStoriesEmpty, storyViewerPartner, storyViewerPartnerChat,
-      storyViewerOwn,
+      storyViewerOwn, storyViewerOwnReplies, storyViewerOwnUnread,
       storyComposerPhoto, storyComposerText, storyComposerTextBox, storyComposerDraw, storyComposerCrop,
       mailEmpty, mailMailbox, mailSent, mailComposerTemplates, mailComposerDelivery, mailComposerTogether,
       mailComposerTogetherUnchecked, mailComposerNoVisit, mailComposerVisitTooSoon, mailComposerBirthday,

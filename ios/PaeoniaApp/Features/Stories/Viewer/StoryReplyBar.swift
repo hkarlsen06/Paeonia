@@ -41,8 +41,11 @@ struct StoryReplyBar: View {
     }
 }
 
-/// Opens the replies to a story. A dot says the other person wrote one the user has not read.
+/// Opens the chat about your own story, also before anyone has written in it. A dot says the
+/// other person wrote something the user has not read.
 struct StoryRepliesButton: View {
+    let partnerName: String
+    let hasConversation: Bool
     let isUnread: Bool
     let action: () -> Void
 
@@ -63,7 +66,9 @@ struct StoryRepliesButton: View {
                     .allowsHitTesting(false)
             }
         }
-        .accessibilityLabel(Text(.storiesViewerRepliesOpenAccessibility))
+        .accessibilityLabel(Text(
+            hasConversation ? .storiesViewerRepliesOpenAccessibility : .storiesViewerReplyPlaceholder(partnerName)
+        ))
         .accessibilityValue(isUnread ? Text(.storiesViewerRepliesUnread) : Text(verbatim: ""))
     }
 }
