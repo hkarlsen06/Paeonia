@@ -465,15 +465,17 @@ extension TopicsViewModel {
         }
         // A topic that left the shelf leaves the phone: its questions, answers and
         // saved copy.
-        let closed = Set(details.keys).union(items.keys).union(followTasks.keys).subtracting(shelfTopicKeys)
+        let closed = Set(details.keys).union(items.keys).union(followTasks.keys).subtracting(openTopicKeys)
         for key in closed {
             close(key)
         }
         followWaitingTopics()
     }
 
-    private var shelfTopicKeys: Set<String> {
-        Set(overview.map(\.id))
+    /// A private topic stays on the shelf after consent is withdrawn. Its old details must
+    /// stay closed, even if the same cache read that told us about the change still has them.
+    private var openTopicKeys: Set<String> {
+        Set(overview.filter { !$0.isPrivate || hasPrivateTopicsConsent }.map(\.id))
     }
 
     private func close(_ key: String) {
@@ -490,7 +492,7 @@ extension TopicsViewModel {
     }
 
     private func store(_ detail: RemoteTopicDetail, ownerUserID: UUID) async {
-        guard shelfTopicKeys.contains(detail.topic.topicKey) else { return }
+        guard openTopicKeys.contains(detail.topic.topicKey) else { return }
         await cache.saveDetail(detail, ownerUserID: ownerUserID)
         guard currentUserID == ownerUserID else { return }
         applyDetail(detail)
@@ -499,7 +501,7 @@ extension TopicsViewModel {
     /// Builds a topic's questions only while the overview says it is open.
     private func applyDetail(_ detail: RemoteTopicDetail) {
         let key = detail.topic.topicKey
-        guard shelfTopicKeys.contains(key) else {
+        guard openTopicKeys.contains(key) else {
             close(key)
             return
         }

@@ -84,6 +84,22 @@ struct SearchTopicsTests {
         #expect(await archived().topics.keys.sorted() == ["travel"])
     }
 
+    @Test func aNewOverviewWithConsentWithdrawnCannotReopenCachedPrivateAnswers() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let answers: [TopicServer.Answered] = [.init("flirt", own: "Mine", partner: "Theirs")]
+        await server.set(answers, consents: true)
+        await cache.saveDetail(try await server.loadTopic(key: "flirt"), ownerUserID: owner)
+        // The live feed replaces the overview first, leaving the old answers in the same document.
+        await server.set(answers, consents: false)
+        await cache.saveOverview(try await server.loadOverview(), ownerUserID: owner)
+        let reopened = TopicsViewModel(gateway: server, cache: cache, searchArchive: archive)
+        await reopened.configure(currentUserID: owner, coupleID: couple)
+        #expect(reopened.items["flirt"] == nil)
+        await reopened.refreshTopic("flirt")
+        #expect(reopened.items["flirt"] == nil)
+        #expect(await waitUntil { await cache.document(ownerUserID: owner).details["flirt"] == nil })
+    }
+
     @Test func aTopicThatCouldNotBeReadSaysSoAndKeepsWhatWasThere() async {
         defer { try? FileManager.default.removeItem(at: directory) }
         await server.set([.init("travel", own: "Zephyrmark", partner: "Theirs")])
