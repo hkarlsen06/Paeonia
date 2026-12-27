@@ -64,12 +64,13 @@ extension PresencePillLayer {
         // A tab slid along its edge over this cover stays where it was dropped.
         let wasSlid = placement.layout.currentVisit.flatMap { overlay.bubble.adjustments[$0]?.spot } != nil
         let y = wasSlid ? position(in: placement).center.y : layout.tabStart
-        return placement.avatarTabHeight(at: y, edge: edge)
+        return placement.avatarTabHeight(at: y, edge: edge, isChosen: wasSlid || overlay.spot.height != .top)
     }
 
     func tab(edge: HorizontalEdge, hasWaitingNotice: Bool, in layout: AvatarLayout) -> some View {
         let placement = layout.tabPlacement
-        let width = PaeoniaSpacing.compactButtonHeight
+        // Over a cover it takes no more taps than it shows, because the cover's own buttons are close to it.
+        let width = placement.layout.isCover ? PresenceTab.size.width : PaeoniaSpacing.compactButtonHeight
         let y = restingTabY(edge: edge, in: layout)
         let x = edge == .leading ? width / 2 : placement.size.width - width / 2
         let pastEdge = (width + PaeoniaSpacing.space16) * (edge == .leading ? -1 : 1)

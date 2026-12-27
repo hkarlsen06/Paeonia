@@ -301,10 +301,20 @@ nonisolated extension CallBubblePlacement {
     }
 
     /// The avatar's tab stays at the height the avatar left from, up in a cover's bar too when the bar
-    /// has no button at that edge.
-    func avatarTabHeight(at y: CGFloat, edge: HorizontalEdge) -> CGFloat {
-        layout.barIsOpen(at: y, edge: edge) ? y : tabHeight(at: y, edge: edge)
+    /// has no button at that edge. Unless the person chose the height, it also keeps clear of the
+    /// field that a cover usually has first under its bar, and of the row after it, which is where a
+    /// calendar has the arrow to the next month.
+    func avatarTabHeight(at y: CGFloat, edge: HorizontalEdge, isChosen: Bool) -> CGFloat {
+        if layout.barIsOpen(at: y, edge: edge) { return y }
+        let clear = tabHeight(at: y, edge: edge)
+        guard !isChosen, let bar = layout.coverBar else { return clear }
+        let half = PresenceTab.size.height / 2
+        return max(clear, min(bar.maxY + Self.firstRows + PaeoniaSpacing.space4 + half, area.maxY - half))
     }
+
+    /// From a cover's button row to the end of the first field and the row after it.
+    private static let firstRows =
+        PaeoniaSpacing.buttonHeight + PaeoniaSpacing.compactButtonHeight + 3 * PaeoniaSpacing.space16
 
     /// Only the edges of the usable area and of the fixed obstacles can be nearer
     /// than the other clear positions. Prefer the shortest move from the chosen spot.
