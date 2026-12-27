@@ -55,12 +55,10 @@ struct ProfileSettingsView: View {
         .task {
             await signInMethods?.refresh()
         }
-        // The name field lives on this screen, so the keyboard needs the standard
-        // Done button and scroll-away dismissal here. Not tap-away: a tap gesture
-        // on a Form swallows the taps on its button rows, so the account rows
+        // Return and a scroll close the keyboard. Not a tap beside the field: a tap
+        // gesture on a Form swallows the taps on its button rows, so the account rows
         // below would never open their confirmations.
-        .keyboardDoneBar(isFocused: isNameFocused)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .onChange(of: savedProfile, initial: true) { _, saved in
             editor.updateSavedProfile(
                 name: saved.name,

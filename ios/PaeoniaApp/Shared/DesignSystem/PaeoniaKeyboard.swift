@@ -31,14 +31,13 @@ extension View {
 
     /// Floats a button over the keyboard that closes it while a field is focused. The content
     /// scrolls on behind it, and has room to scroll its last row clear of it.
-    package func keyboardDoneBar(isFocused: Bool, onDone: (() -> Void)? = nil) -> some View {
-        modifier(PaeoniaKeyboardBar(isFocused: isFocused, onDone: onDone))
+    package func keyboardDoneBar(isFocused: Bool) -> some View {
+        modifier(PaeoniaKeyboardBar(isFocused: isFocused))
     }
 }
 
 private struct PaeoniaKeyboardBar: ViewModifier {
     let isFocused: Bool
-    let onDone: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showsBar = false
@@ -65,25 +64,13 @@ private struct PaeoniaKeyboardBar: ViewModifier {
     private var bar: some View {
         HStack {
             Spacer()
-            if let onDone {
-                Button {
-                    PaeoniaKeyboard.dismiss()
-                    onDone()
-                } label: {
-                    Text(.commonDone).fontWeight(.semibold)
-                }
-                .buttonStyle(.glass)
-                .tint(.paeoniaTextPrimary)
-                .controlSize(.large)
-            } else {
-                Button(action: PaeoniaKeyboard.dismiss) {
-                    Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.title3.weight(.medium))
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                }
-                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                .accessibilityLabel(Text(.commonHideKeyboard))
+            Button(action: PaeoniaKeyboard.dismiss) {
+                Image(systemName: "keyboard.chevron.compact.down")
+                    .font(.title3.weight(.medium))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
+            .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+            .accessibilityLabel(Text(.commonHideKeyboard))
         }
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space4)

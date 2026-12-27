@@ -42,8 +42,7 @@ struct CountdownEditorView: View {
             PaeoniaReadableScroll(maxWidth: .infinity) {
                 editorContent
             }
-            .scrollDismissesKeyboard(.interactively)
-            .keyboardDoneBar(isFocused: focusedField != nil)
+            .scrollDismissesKeyboard(.immediately)
             .paeoniaScreenBackground(.paeoniaSurfacePrimary)
             .navigationTitle(
                 Text(countdown == nil ? .homeMilestoneCountdownNewTitle : .homeMilestoneCountdownEditTitle)
@@ -79,7 +78,8 @@ struct CountdownEditorView: View {
                 isFocused: $focusedField,
                 field: .title,
                 lineLimit: 1...2,
-                characterLimit: CustomCountdown.maxTitleLength
+                characterLimit: CustomCountdown.maxTitleLength,
+                onReturn: PaeoniaKeyboard.dismiss
             )
 
             DatePicker(selection: $day, in: earliestPickableDay..., displayedComponents: .date) {

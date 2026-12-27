@@ -27,7 +27,7 @@ package struct PaeoniaMultilineTextField: View {
     }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var fitsSmallerType = false
+    @State private var fitsItsLines = false
 
     package var body: some View {
         FieldHeight {
@@ -36,13 +36,14 @@ package struct PaeoniaMultilineTextField: View {
             }
             .scrollIndicators(.hidden)
             .accessibilityLabel(Text(label))
-            if fitsSmallerType {
+            if fitsItsLines {
                 sizingText.hidden().accessibilityHidden(true)
             }
         }
-        .onChange(of: dynamicTypeSize) { old, new in fitsSmallerType = new < old }
-        .onChange(of: text) { _, newText in
-            fitsSmallerType = false
+        .onChange(of: dynamicTypeSize) { old, new in fitsItsLines = new < old }
+        .onChange(of: text) { oldText, newText in
+            // Without the line break Return typed, the text is a line shorter.
+            fitsItsLines = onReturn != nil && oldText.contains(where: \.isNewline)
             guard let onReturn, newText.contains(where: \.isNewline) else { return }
             text = newText.filter { !$0.isNewline }
             onReturn()
@@ -54,8 +55,8 @@ package struct PaeoniaMultilineTextField: View {
         return Text(verbatim: text.last?.isNewline == true ? text + " " : text)
     }
 
-    /// On a decrease in text size the native field can keep the old height
-    /// until the next edit. Fit the current lines at the field's own width.
+    /// The native field can keep the old height until the next edit when the text size
+    /// decreases or a typed line break is removed. Fit the current lines at the field's own width.
     /// The field stays mounted so the selection and keyboard survive.
     private struct FieldHeight: Layout {
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
