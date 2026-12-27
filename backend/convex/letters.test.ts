@@ -409,6 +409,23 @@ describe("sealed letters stay off the recipient's phone", () => {
 });
 
 describe("morning delivery", () => {
+  test("a pause with no saved zone never shows the author a zone learned during the pause", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    vi.setSystemTime(new Date("2026-11-10T22:30:00.000Z"));
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "paused");
+    await addDevice(t, couple.second.userId, { timeZone: "Asia/Tokyo" });
+
+    const sent = await send(t, couple, { delivery: "morning" });
+    expect((await letterRows(t))[0].deliver_at).toBe("2026-11-10T23:00:00.000Z");
+    expect((await deliveryOptions(couple.first)).partner_time_zone_id).toBeNull();
+    expect(sent.letter?.deliver_at).toBeNull();
+    vi.setSystemTime(new Date("2026-11-10T23:00:00.000Z"));
+    await t.mutation(internal.letters.deliver_letter, { letter_id: sent.letterId });
+    expect((await lettersFor(couple.first))[0]).toMatchObject({ state: "delivered", deliver_at: null, delivered_at: null });
+    expect((await lettersFor(couple.second))[0].delivered_at).toEqual(expect.any(String));
+  });
+
   test("arrives at 08:00 on the recipient's clock, worked out at the send", async () => {
     const t = newTest();
     const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Asia/Tokyo"] });

@@ -13,7 +13,7 @@ import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { dateArg, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
-import { locationPreference, morningLetterTimeZone, sharesLocationAsPartnerSees } from "./lib/locationPause";
+import { isPaused, locationPreference, morningLetterTimeZone, sharesLocationAsPartnerSees } from "./lib/locationPause";
 import {
   deliverAtFor,
   DUE_LETTER_PAGE,
@@ -53,6 +53,11 @@ const openWhenArg = { p_open_when: v.optional(v.boolean()) };
 /** Who reads a letter, whether they may see times on their partner's clock, and `openWhenArg`. */
 type LetterViewer = { id: string; seesPartnerClock: boolean; takesOpenWhen: boolean };
 
+/** Without a zone saved at the pause, even a morning letter's arrival would reveal a new zone. */
+function showsPartnerClock(preference: Doc<"location_sharing_preferences"> | null): boolean {
+  return sharesLocationAsPartnerSees(preference) && (!isPaused(preference) || preference?.paused_time_zone_id !== undefined);
+}
+
 /**
  * The caller as a letter reader. The partner's clock shows only while the partner shares their
  * location, read as the map reads it so a pause stays hidden, as `partner_time_zone_id` in
@@ -65,7 +70,7 @@ async function letterViewer(
   return {
     id: userId,
     takesOpenWhen: args.p_open_when === true,
-    seesPartnerClock: partnerId !== null && sharesLocationAsPartnerSees(await locationPreference(ctx, coupleId, partnerId)),
+    seesPartnerClock: partnerId !== null && showsPartnerClock(await locationPreference(ctx, coupleId, partnerId)),
   };
 }
 
@@ -308,16 +313,10 @@ export const get_letter_delivery_options = query({
     const now = timestampArg(args.p_now);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
-    const partnerSharing =
-      partner === undefined
-        ? null
-        : await ctx.db
-            .query("location_sharing_preferences")
-            .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", partner.user_id))
-            .unique();
+    const partnerSharing = partner === undefined ? null : await locationPreference(ctx, coupleId, partner.user_id);
     return {
       partner_time_zone_id:
-        partner !== undefined && sharesLocationAsPartnerSees(partnerSharing) ? await morningLetterTimeZone(ctx, coupleId, partner.user_id) : null,
+        partner !== undefined && showsPartnerClock(partnerSharing) ? await morningLetterTimeZone(ctx, coupleId, partner.user_id) : null,
       partner_birthday: partner?.birthday ?? null,
       takes_open_when: partner !== undefined && (await takesOpenWhen(ctx, partner.user_id)),
       ...(await meetingOptions(ctx, coupleId, partner?.user_id ?? null, now)),
