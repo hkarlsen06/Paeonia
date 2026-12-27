@@ -125,6 +125,24 @@ struct GameChatTimelineTests {
         #expect(await service.cachedMessages(ownerUserID: ownerID, subjectID: subject.id) == [message])
     }
 
+    @Test func takingAMessageBackAlsoClearsTheGameTimelineSearchReads() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileThreadChatCache(directoryURL: directory)
+        let sent = message(at: Date(timeIntervalSince1970: 20))
+        let timeline = GameChatTimeline(messages: [sent], results: [result(at: 10)], hasMore: false)
+        let generation = await cache.purgeGeneration()
+        await cache.saveGameTimeline(
+            timeline, ownerUserID: ownerID, subjectID: subject.id, older: false, unlessPurgedSince: generation)
+        await cache.markDeletedInAnyChat(ownerUserID: ownerID, messageID: sent.id, at: .now)
+        let reopened = FileThreadChatCache(directoryURL: directory)
+        let saved = try #require(await reopened.gameTimeline(ownerUserID: ownerID, subjectID: subject.id))
+        #expect(saved.results == timeline.results)
+        #expect(saved.messages.first?.isDeleted == true)
+        #expect(saved.messages.first?.body.isEmpty == true)
+        #expect(await reopened.messages(ownerUserID: ownerID, subjectID: subject.id) == saved.messages)
+    }
+
     @Test func timelineAndResultRepliesPersistByOwnerAndCannotReturnAfterPurge() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -16,6 +16,10 @@ extension FileThreadChatCache {
             var gone = message.takenBack
             gone.deletedAt = date
             document.messages[index] = gone
+            // Search reads the timeline, and the next older page copies its messages back into chat.
+            if let row = document.gameTimeline?.messages.firstIndex(where: { $0.id == messageID }) {
+                document.gameTimeline?.messages[row] = gone
+            }
         }
         updateCore(ownerUserID) { $0.clearLastMessage(ifID: messageID) }
         return mediaAssetIDs

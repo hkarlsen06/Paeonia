@@ -215,6 +215,9 @@
             var gone = message.takenBack
             gone.deletedAt = date
             storedMessages[ownerUserID]?[subjectID]?[index] = gone
+            if let row = storedTimelines[ownerUserID]?[subjectID]?.messages.firstIndex(where: { $0.id == messageID }) {
+                storedTimelines[ownerUserID]?[subjectID]?.messages[row] = gone
+            }
             return message.mediaAssetIDs
         }
 
