@@ -104,11 +104,7 @@ struct BoardGameStatusRow: View {
         }
         .padding(.horizontal, isOverScene ? PaeoniaSpacing.space12 : 0)
         .padding(.vertical, isOverScene ? PaeoniaSpacing.space8 : 0)
-        .background {
-            if isOverScene {
-                Capsule().fill(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense))
-            }
-        }
+        .boardScenePlate(isOverScene)
     }
 
     private func text(_ line: BoardGameStatusLine) -> Text {
@@ -159,16 +155,33 @@ extension BoardGameStatusLine {
     }
 }
 
+extension View {
+    /// The dark plate behind a line over Ludo's table, where light cloth lies under half the text.
+    /// `x` and `y` let the plate reach past the line without moving anything.
+    func boardScenePlate(_ isOverScene: Bool, x: CGFloat = 0, y: CGFloat = 0) -> some View {
+        background {
+            if isOverScene {
+                Capsule().fill(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense))
+                    .padding(.horizontal, -x)
+                    .padding(.vertical, -y)
+            }
+        }
+    }
+}
+
 /// "[Name] isn't here right now", under the bottom content while the partner is away.
 /// The partner's avatar identifies their presence while they are here.
 struct BoardGameAwayLine: View {
     let partnerName: String
+    /// The line sits over the 3D scene of a board that bleeds, so it gets a dark plate.
+    var isOverScene = false
 
     var body: some View {
         Text(.boardGamesStatusAway(partnerName))
             .font(PaeoniaTypography.caption.weight(.semibold))
             .foregroundStyle(.paeoniaTextTertiary)
             .multilineTextAlignment(.center)
+            .boardScenePlate(isOverScene, x: PaeoniaSpacing.space12, y: PaeoniaSpacing.space4)
             .transition(.opacity)
             .accessibilityIdentifier("boardGames.status")
     }

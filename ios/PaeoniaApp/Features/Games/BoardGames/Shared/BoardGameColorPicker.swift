@@ -34,6 +34,8 @@ nonisolated struct BoardGameColorChoice: Equatable, Sendable {
 struct BoardGameColorPicker: View {
     let choice: BoardGameColorChoice
     let onPick: (LudoColor) -> Void
+    /// The circles sit over the 3D scene of a board that bleeds, so they get a dark plate.
+    var isOverScene = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -47,10 +49,15 @@ struct BoardGameColorPicker: View {
                 title
                 swatches
             }
+            // The last circle's tap target already holds 7 points beside it.
+            .padding(.leading, isOverScene ? PaeoniaSpacing.space16 : 0)
+            .padding(.trailing, isOverScene ? PaeoniaSpacing.space8 : 0)
+            .boardScenePlate(isOverScene)
             VStack(spacing: PaeoniaSpacing.space4) {
                 title
                 swatches
             }
+            .boardScenePlate(isOverScene, x: PaeoniaSpacing.space12)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)

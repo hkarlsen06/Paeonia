@@ -101,7 +101,8 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             BoardGameStakeRow(
                 state: content.stake,
                 draft: $stakeDraft,
-                partnerName: content.partner.name
+                partnerName: content.partner.name,
+                isOverScene: boardBleeds
             )
             .boardControlsReady(boardIsReady)
         }
@@ -110,7 +111,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     @ViewBuilder
     private var colorRow: some View {
         if let choice = content.colorChoice {
-            BoardGameColorPicker(choice: choice, onPick: onPickColor)
+            BoardGameColorPicker(choice: choice, onPick: onPickColor, isOverScene: boardBleeds)
                 .boardControlsReady(boardIsReady)
         }
     }
@@ -253,7 +254,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             if boardBleeds {
                 GameInviteButton(invite: .sent(until: .now), partnerName: content.partner.name, send: {})
             }
-            BoardGameAwayLine(partnerName: content.partner.name)
+            BoardGameAwayLine(partnerName: content.partner.name, isOverScene: boardBleeds)
         }
         .hidden()
         .accessibilityHidden(true)
@@ -394,7 +395,7 @@ extension BoardGameScreenLayout {
                 bottom
             }
             if content.partnerStatus == .away {
-                BoardGameAwayLine(partnerName: content.partner.name)
+                BoardGameAwayLine(partnerName: content.partner.name, isOverScene: boardBleeds)
             }
         }
         .animation(PaeoniaMotion.stateChange, value: content.partnerStatus)

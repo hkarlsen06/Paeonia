@@ -41,6 +41,8 @@ struct BoardGameStakeRow: View {
     /// The text the starter writes. It goes to the server with the first move.
     @Binding var draft: String
     let partnerName: String
+    /// The row sits over the 3D scene of a board that bleeds, so its bare lines get a dark plate.
+    var isOverScene = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFocused: Bool
@@ -103,6 +105,7 @@ struct BoardGameStakeRow: View {
                 }
             }
             .buttonStyle(PaeoniaQuietButtonStyle())
+            .boardScenePlate(isOverScene)
             .accessibilityIdentifier("boardGames.stake.add")
         }
     }
@@ -163,6 +166,10 @@ struct BoardGameStakeRow: View {
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
             .multilineTextAlignment(.center)
+            .padding(.vertical, isOverScene ? PaeoniaSpacing.space4 : 0)
+            .boardScenePlate(isOverScene, x: PaeoniaSpacing.space12)
+            // Clear of the keyboard under it.
+            .padding(.bottom, isOverScene ? PaeoniaSpacing.space4 : 0)
     }
 
     // MARK: Capsule
