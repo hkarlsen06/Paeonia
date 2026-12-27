@@ -125,6 +125,18 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     /// different Paeonia account, and `.cancelled` when the user closes the App
     /// Store sign-in sheet.
     func restorePurchases() async throws -> Bool {
+        // The first account to send a redeemed code keeps it. The App Store can keep us
+        // waiting past a sign-out, so bind every request to the person who tapped Restore.
+        let identity = try clientProvider.client().encryption.requireIdentity()
+        guard let userID, UUID(uuidString: userID) == identity.userID else {
+            throw PaeoniaPurchaseError.userNotConfigured
+        }
+        return try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
+            try await restoreForCurrentAccount()
+        }
+    }
+
+    private func restoreForCurrentAccount() async throws -> Bool {
         let token = try await configuredAppAccountToken()
 
         do {
@@ -259,7 +271,11 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
         let refusedForGood: [PaeoniaPurchaseError] = [.streakNotRestorable, .purchaseLinkedToAnotherAccount]
         return refusedForGood.contains { $0 == error as? PaeoniaPurchaseError } ? count : count ?? 0
     }
+}
 
+// MARK: - Transaction listener
+
+extension PaeoniaStoreKitService {
     /// Without the wait, a tap while the backlog is still being confirmed comes
     /// back as cancelled and nothing appears.
     private func purchaseAfterUnfinishedTransactions(
