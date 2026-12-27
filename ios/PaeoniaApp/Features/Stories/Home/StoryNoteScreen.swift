@@ -91,7 +91,7 @@ struct StoryNoteScreen: View {
         .onTapGesture { if !viewModel.isSavingNote { close() } }
         .accessibilityAction(.escape) { if !viewModel.isSavingNote { close() } }
         .allowsHitTesting(!isClosing)
-        .keyboardDoneBar(isFocused: isFocused, surface: .paeoniaBackgroundSecondary)
+        .keyboardDoneBar(isFocused: isFocused)
         .paeoniaBanner(bannerCenter)
         .preferredColorScheme(.dark)
     }

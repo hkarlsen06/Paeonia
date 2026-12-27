@@ -29,18 +29,15 @@ extension View {
             }
     }
 
-    /// Reserve space for dismissal while a field is focused. A floating keyboard toolbar
-    /// can cover the last calendar row or the control directly below the field.
-    package func keyboardDoneBar(
-        isFocused: Bool, surface: Color = .paeoniaBackgroundPrimary, onDone: (() -> Void)? = nil
-    ) -> some View {
-        modifier(PaeoniaKeyboardBar(isFocused: isFocused, surface: surface, onDone: onDone))
+    /// Floats a button over the keyboard that closes it while a field is focused. The content
+    /// scrolls on behind it, and has room to scroll its last row clear of it.
+    package func keyboardDoneBar(isFocused: Bool, onDone: (() -> Void)? = nil) -> some View {
+        modifier(PaeoniaKeyboardBar(isFocused: isFocused, onDone: onDone))
     }
 }
 
 private struct PaeoniaKeyboardBar: ViewModifier {
     let isFocused: Bool
-    let surface: Color
     let onDone: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -51,7 +48,8 @@ private struct PaeoniaKeyboardBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .safeAreaBar(edge: .bottom, spacing: 0) {
+            // Not a `safeAreaBar`, which would dim the content behind the button.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if showsBar { bar }
             }
             // Focus and the keyboard frame can change in separate passes.
@@ -90,7 +88,6 @@ private struct PaeoniaKeyboardBar: ViewModifier {
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space4)
         .partnerOverlayRegion(.controls)
-        .background(surface)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

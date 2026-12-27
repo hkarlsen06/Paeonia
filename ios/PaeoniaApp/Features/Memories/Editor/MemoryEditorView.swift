@@ -90,7 +90,7 @@ struct MemoryEditorView: View {
                 .paeoniaScreenBackground()
                 .scrollDismissesKeyboard(.interactively)
                 .dismissesKeyboardOnBackgroundTap()
-                .keyboardDoneBar(isFocused: focusedField != nil, surface: .paeoniaBackgroundPrimary)
+                .keyboardDoneBar(isFocused: focusedField != nil)
                 .navigationTitle(dynamicTypeSize.isAccessibilitySize ? Text(verbatim: "") : navigationTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { editorToolbar }

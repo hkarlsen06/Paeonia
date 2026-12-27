@@ -117,7 +117,7 @@ private struct GameDrawingDescriptionSheet: View {
                 editorRows
             }
             .paeoniaGroupedList()
-            .keyboardDoneBar(isFocused: isEditingDescription, surface: .paeoniaBackgroundPrimary)
+            .keyboardDoneBar(isFocused: isEditingDescription)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(.mediaAccessibilityDrawingDescription))
             .navigationBarTitleDisplayMode(.inline)

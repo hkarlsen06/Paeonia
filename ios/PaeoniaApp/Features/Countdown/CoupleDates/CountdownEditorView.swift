@@ -43,7 +43,7 @@ struct CountdownEditorView: View {
                 editorContent
             }
             .scrollDismissesKeyboard(.interactively)
-            .keyboardDoneBar(isFocused: focusedField != nil, surface: .paeoniaSurfacePrimary)
+            .keyboardDoneBar(isFocused: focusedField != nil)
             .paeoniaScreenBackground(.paeoniaSurfacePrimary)
             .navigationTitle(
                 Text(countdown == nil ? .homeMilestoneCountdownNewTitle : .homeMilestoneCountdownEditTitle)

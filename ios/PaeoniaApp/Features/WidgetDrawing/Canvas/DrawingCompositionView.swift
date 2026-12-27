@@ -90,7 +90,7 @@ private struct DrawingCompositionView: View {
                 selected = nil
             }
             .paeoniaGroupedList()
-            .keyboardDoneBar(isFocused: isEditingDescription, surface: .paeoniaBackgroundPrimary)
+            .keyboardDoneBar(isFocused: isEditingDescription)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(.drawingComposeTitle))
             .toolbar {
