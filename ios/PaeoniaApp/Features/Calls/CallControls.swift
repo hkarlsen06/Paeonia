@@ -69,8 +69,7 @@ struct CallControls: View {
                     .accessibilityShowsLargeContentViewer {
                         Label { Text(verbatim: name) } icon: { Image(systemName: "airplayaudio") }
                     }
-                Text(verbatim: name)
-                    .callControlCaption()
+                CallControlCaption(name)
                     .frame(width: CallControlButton.size)
                     .opacity(turn.isSideways ? 0 : 1)
                     .accessibilityHidden(true)
@@ -157,8 +156,7 @@ private struct CallReplyMenu: View {
                     .callTurned()
                     .frame(width: CallControlButton.size, height: CallControlButton.size)
                     .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
-                Text(.callsReplyMenu)
-                    .callControlCaption()
+                CallControlCaption(String(localized: .callsReplyMenu))
                     .opacity(turn.isSideways ? 0 : 1)
             }
             .frame(maxWidth: .infinity)
@@ -294,8 +292,7 @@ struct CallControlButton: View {
                     // glass under the symbol instead of over it.
                     .paeoniaGlassEffect(fill == nil && isOn != true ? .regular.interactive() : nil, in: Circle())
                     .callMorph(morphPart, size: Self.size)
-                Text(title)
-                    .callControlCaption()
+                CallControlCaption(String(localized: title))
                     .opacity(turn.isSideways ? 0 : 1)
             }
             .frame(width: fillsWidth ? nil : Self.size)
@@ -332,16 +329,25 @@ extension View {
     }
 }
 
-private extension View {
-    /// The five icons must stay aligned, including while the picture rotates.
-    /// The large content viewer shows the full name at the person's chosen size.
-    func callControlCaption() -> some View {
-        font(PaeoniaTypography.caption.weight(.medium))
+/// The five icons must stay aligned, including while the picture rotates.
+/// The large content viewer shows the full name at the person's chosen size.
+private struct CallControlCaption: View {
+    let name: String
+
+    init(_ name: String) {
+        self.name = name
+    }
+
+    var body: some View {
+        Text(verbatim: name)
+            .font(PaeoniaTypography.caption.weight(.medium))
             .callTextShadow()
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)
-            .lineLimit(2)
+            // A single word gets a little smaller instead of breaking in the middle.
+            .lineLimit(name.contains(" ") ? 2 : 1)
+            .minimumScaleFactor(0.7)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
