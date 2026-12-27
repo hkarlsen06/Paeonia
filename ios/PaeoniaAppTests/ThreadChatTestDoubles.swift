@@ -153,6 +153,7 @@ actor ChatTestGateway: ThreadChatGateway {
     private(set) var lastEdit: (messageID: UUID, body: String)?
     private(set) var lastEditRevision: UUID?
     private var editError: (any Error)?
+    private var beforeEditReply: (@MainActor @Sendable () -> Void)?
     private(set) var deletedMessageIDs: [UUID] = []
     private var deleteError: (any Error)?
     private var roundsRow: DailyQuestionChatRoundsRow?
@@ -208,7 +209,14 @@ actor ChatTestGateway: ThreadChatGateway {
         editError = error
     }
 
-    func editMessage(_ request: EditThreadMessageRequest) throws {
+    func beforeNextEditReply(_ action: @escaping @MainActor @Sendable () -> Void) {
+        beforeEditReply = action
+    }
+
+    func editMessage(_ request: EditThreadMessageRequest) async throws {
+        let action = beforeEditReply
+        beforeEditReply = nil
+        await action?()
         if let editError { throw editError }
         if shouldFail { throw ChatTestError.requested }
         lastEdit = (request.messageID, request.body)

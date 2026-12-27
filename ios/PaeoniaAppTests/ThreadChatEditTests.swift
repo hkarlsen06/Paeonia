@@ -6,10 +6,11 @@ import Testing
 struct ThreadChatEditTests {
     private func ownMessage(
         _ fixture: ChatTestFixture,
+        id: UUID? = nil,
         sentAgo seconds: TimeInterval = 30
     ) -> ThreadChatMessage {
         ThreadChatMessage(
-            id: fixture.messageID,
+            id: id ?? fixture.messageID,
             threadID: fixture.threadID,
             subjectID: fixture.question.questionID,
             senderUserID: fixture.ownerUserID,
@@ -62,6 +63,23 @@ struct ThreadChatEditTests {
         #expect(draft.text(editing: nil, over: "secret, changed") == "hello")
         #expect(draft.text(editing: "other", over: "") == "other")
         #expect(draft.text(editing: nil, over: "other").isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func aLateReplyCannotCloseTheNextEdit(windowClosed: Bool) async {
+        let fixture = ChatTestFixture()
+        let viewModel = fixture.makeViewModel()
+        let next = ownMessage(fixture, id: UUID())
+        viewModel.startEditing(ownMessage(fixture))
+        if windowClosed { await fixture.gateway.setEditError(EditWindowServerError()) }
+        await fixture.gateway.beforeNextEditReply {
+            viewModel.cancelEdit()
+            viewModel.startEditing(next)
+        }
+
+        let outcome = await viewModel.saveEdit("See you soon")
+        #expect(outcome == (windowClosed ? .windowClosed : .saved))
+        #expect(viewModel.editTarget?.id == next.id)
     }
 
     @Test func aFailedSaveKeepsEditingAndSaysSo() async {

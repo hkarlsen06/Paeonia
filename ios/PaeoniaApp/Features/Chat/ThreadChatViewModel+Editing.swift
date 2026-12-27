@@ -52,6 +52,11 @@ extension ThreadChatViewModel {
         edit = nil
     }
 
+    /// The person may have cancelled and started another edit while the reply was on its way.
+    private func finishEdit(_ request: EditThreadMessageRequest) {
+        if edit?.attempt?.bodyRevision == request.bodyRevision { cancelEdit() }
+    }
+
     /// Saves the new text of `editTarget`. The live message query shows the change on
     /// both phones once the server has it.
     func saveEdit(_ text: String) async -> EditOutcome {
@@ -69,11 +74,11 @@ extension ThreadChatViewModel {
         guard let request = edit?.request(for: body) else { return .saved }
         do {
             try await service.editMessage(request)
-            cancelEdit()
+            finishEdit(request)
             PaeoniaHaptics.selection()
             return .saved
         } catch is ThreadChatEditWindowClosedError {
-            cancelEdit()
+            finishEdit(request)
             notice = .editWindowClosed
             return .windowClosed
         } catch {
