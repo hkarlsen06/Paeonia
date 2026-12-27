@@ -78,6 +78,9 @@ struct MailNoteEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             LetterEditor(text: $text, partnerName: partnerName, identifier: "mail.composer.note", isFocused: $isFocused)
+                // The page scrolls and follows the cursor. A text view that also scrolls keeps the
+                // page still, and a longer letter is written behind the buttons.
+                .scrollDisabled(true)
                 .frame(minHeight: 220)
                 .paeoniaLetterSheet()
             let used = LetterBody.length(text)

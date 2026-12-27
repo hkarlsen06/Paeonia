@@ -170,6 +170,8 @@ struct HiddenLetterPage: View {
                 text: Binding(get: { composer.draft?.content.body ?? "" }, set: { composer.updateBody($0) }),
                 partnerName: partnerName, identifier: "mail.hide.words", isFocused: $isWriting
             )
+            // In the largest text the page scrolls, and it follows the cursor only when the paper doesn't scroll too.
+            .scrollDisabled(isAccessibilitySize)
         } pictures: {
             photoButton
             Spacer(minLength: 0)
