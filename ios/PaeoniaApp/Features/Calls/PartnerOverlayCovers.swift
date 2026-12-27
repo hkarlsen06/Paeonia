@@ -103,12 +103,18 @@ struct PartnerOverlayCovers {
 
     private static func bar(of navigation: UINavigationController, at bounds: CGRect) -> Bar? {
         guard let item = navigation.topViewController?.navigationItem else { return nil }
-        let bar = navigation.navigationBar
-        let margins = bar.layoutMargins
+        let margins = buttonMargins(in: navigation.navigationBar)
         let row = CGRect(
             x: bounds.minX + margins.left, y: bounds.minY,
             width: max(0, bounds.width - margins.left - margins.right), height: PaeoniaSpacing.compactButtonHeight)
         return Bar(row: row, openEdges: openEdges(of: item, in: navigation))
+    }
+
+    /// An iPad's bar keeps its buttons closer to the edge than its `layoutMargins` say, in a sheet
+    /// too, and has nothing that tells how close.
+    private static func buttonMargins(in bar: UINavigationBar) -> UIEdgeInsets {
+        guard bar.traitCollection.userInterfaceIdiom == .pad else { return bar.layoutMargins }
+        return UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
     }
 
     private static func openEdges(of item: UINavigationItem, in navigation: UINavigationController)
