@@ -619,6 +619,36 @@ describe("protected consent", () => {
     expect((await seen(p.bob)).viewer_choice_at).toBe("-");
   });
 
+  test("the answer says whether a choice came right after the one the person saw, also when an off is sent again", async () => {
+    const p = await encryptedPair();
+    const save = api.location.update_location_sharing_preference;
+    const on = async (expected?: string) => {
+      vi.setSystemTime(new Date(addMs(nowIso(), 1_000)));
+      const choice = grant(p, nowIso(), expected);
+      return (await p.alice.as.mutation(save, { ...choice.args, p_approval: await choice.approval() }))[0]!;
+    };
+    const off = (seen?: string) => ({
+      p_couple_id: p.coupleId, p_is_enabled: false, ...operation(), ...(seen ? { p_expected_choice_at: seen } : {}),
+    });
+    const first = await on();
+    expect(first).toMatchObject({ follows_expected_choice: true });
+    const stop = off(first.choice_at!);
+    const [stopped] = await p.alice.as.mutation(save, stop);
+    expect(stopped).toMatchObject({ is_enabled: false, follows_expected_choice: true });
+    // The answer was lost and nothing has happened since.
+    expect(await p.alice.as.mutation(save, stop)).toEqual([stopped]);
+
+    // Another phone's off came first. This one still counts, and says that it did not follow what was seen.
+    const second = await on(stopped!.choice_at!);
+    await p.alice.as.mutation(save, off());
+    const late = off(second.choice_at!);
+    expect(await p.alice.as.mutation(save, late)).toMatchObject([{ is_enabled: false, follows_expected_choice: false }]);
+    // 1.0 and 1.1 don't say what the person saw, and a choice that has been replaced is nobody's to follow.
+    await on((await p.alice.as.query(api.location.get_own_location_sharing, {}))!.choice_at!);
+    expect(await p.alice.as.mutation(save, off())).toMatchObject([{ is_enabled: false, follows_expected_choice: false }]);
+    expect(await p.alice.as.mutation(save, stop)).toMatchObject([{ is_enabled: false, follows_expected_choice: false }]);
+  });
+
   test("resuming requires a new approval and a fix captured during a pause stays excluded", async () => {
     const p = await pair();
     const save = api.location.update_location_sharing_preference;

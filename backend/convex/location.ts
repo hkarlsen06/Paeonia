@@ -312,7 +312,7 @@ export const update_location_sharing_preference = mutation({
     } else if (args.p_approval !== undefined) {
       return refuseEncryption();
     }
-    await runClientOperation(
+    const saved = await runClientOperation(
       ctx,
       userId,
       input,
@@ -409,12 +409,19 @@ export const update_location_sharing_preference = mutation({
             delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
           });
         }
-        return preferenceRow(row);
+        // Compared as text, so that nothing the phone says it saw can hold back an off.
+        const followsExpected = (args.p_expected_choice_at ?? null) === (existing?.choice_at ?? null);
+        return { ...preferenceRow(row), follows_expected_choice: followsExpected };
       },
     );
     // A retry can hit a receipt from before a later opt-out. The caller must see the current choice.
     const current = await locationPreference(ctx, coupleId, userId);
-    return current ? [preferenceRow(current)] : [];
+    // An off goes through whatever the person saw, so the answer tells the phone whether another
+    // phone's choice came in between. Its next choice, still in the queue, counts only if none did.
+    return current ? [{
+      ...preferenceRow(current),
+      follows_expected_choice: saved?.follows_expected_choice === true && saved.choice_at === current.choice_at,
+    }] : [];
   },
 });
 
