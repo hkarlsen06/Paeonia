@@ -13,6 +13,7 @@ struct PresencePillLayer: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.callMorph) var callMorph
     @GestureState var isDragging = false
     @State var held: PartnerPosition?
     @State private var dragOffset = CGSize.zero
@@ -60,20 +61,15 @@ struct PresencePillLayer: View {
                             // Tucked at the other edge, it comes out of that edge, not across the screen.
                             .id(edge)
                     }
-                    // Tucked away, the avatar waits just past its edge, so it slides out of and
-                    // back into the side of the screen, and comes out with a pull on the tab.
-                    pill(status, in: layout)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityAddTraits(model.mode.isExpanded ? .isModal : [])
-                        .accessibilityHidden(true, isEnabled: isTucked)
-                        .accessibilityAction(.escape) {
-                            model.mode.isExpanded ? model.collapse() : model.clearNotice()
-                        }
+                    avatar(status, in: layout)
                 }
             }
             // A toolbar face fades in where the bar measured it. Only a floating
             // face needs to travel in from the edge.
             .onChange(of: layout.position, initial: true) { _, result in overlay.showAvatar(at: result) }
+            .onChange(of: layout.standsInPicture, initial: true) { _, stands in
+                overlay.surroundings.avatarIsInPicture = stands
+            }
             .onChange(of: toolbarCard(in: layout)) { _, card in overlay.toolbarCard = card }
             .onChange(of: standing, initial: true) { old, new in stand(new, animated: old != new) }
             .movingPartner(in: layout.placement.layout, held: isDragging, panel: panelDrag, reduceMotion: reduceMotion)
@@ -106,6 +102,7 @@ struct PresencePillLayer: View {
         }
         .onDisappear {
             overlay.avatarSpot = nil
+            overlay.surroundings.avatarIsInPicture = false
             overlay.isDocked = false
             overlay.toolbarCard = nil
             overlay.avatarNeedsTab = false
@@ -126,24 +123,6 @@ struct PresencePillLayer: View {
 // MARK: - The avatar, its notice and its toolbar
 
 extension PresencePillLayer {
-    struct AvatarLayout {
-        let placement: CallBubblePlacement
-        /// Where the tab may go, clear of the cover that is up.
-        var tabPlacement: CallBubblePlacement
-        /// The tab's height before it makes way for anything.
-        var tabStart: CGFloat
-        var position: PartnerPosition
-        let anchor: PartnerPosition
-
-        // Move the compact face within the layout, leaving the coordinate
-        // space that the buttons and readings appear in stationary.
-        var insets: EdgeInsets {
-            let dx = position.center.x - anchor.center.x
-            let dy = position.center.y - anchor.center.y
-            return EdgeInsets(top: dy, leading: dx, bottom: -dy, trailing: -dx)
-        }
-    }
-
     private var panelDrag: PartnerOverlayScene.Slide { overlay.surroundings.panelDrag }
 
     /// Tucked away for a cover, the avatar only slides sideways past its edge, so it leaves from its
@@ -185,9 +164,11 @@ extension PresencePillLayer {
         let compact = standard.fittingToolbarAvatar(at: edge)
         guard compact.toolbarAvatar != nil else { return normal }
         let docked = position(in: compact)
+        // In the partner's picture on the other side, the card grows from there.
         return AvatarLayout(
             placement: compact, tabPlacement: compact, tabStart: docked.center.y,
-            position: docked, anchor: floating)
+            position: docked, anchor: docked.edge == floating.edge ? floating : docked,
+            standsInPicture: compact.layout.partnerPicture != nil)
     }
 
     /// Where the open card lies across a toolbar, from side to side. Nil while it opens anywhere else.
@@ -238,7 +219,7 @@ extension PresencePillLayer {
 
     /// A new activity briefly appears below the avatar, or above it near the bottom of the screen.
     /// A notice or the buttons widen the capsule toward the middle of the screen.
-    private func pill(_ status: PresencePillStatus, in layout: AvatarLayout) -> some View {
+    func pill(_ status: PresencePillStatus, in layout: AvatarLayout) -> some View {
         let placement = layout.placement
         let result = layout.position
         let spot = result.spot
@@ -309,7 +290,7 @@ extension PresencePillLayer {
         .frame(width: expanded ? cardWidth(in: layout) : nil)
     }
 
-    private var isTucked: Bool {
+    var isTucked: Bool {
         tuckedEdge != nil
     }
 

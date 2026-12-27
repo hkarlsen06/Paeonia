@@ -3,6 +3,8 @@ import SwiftUI
 /// Draw the cached face with the bar until the floating window takes over.
 /// Only the live avatar has gestures, an accessibility element and activity.
 struct PresenceToolbarSlot: View {
+    /// The avatar stands in for the partner's own picture here, from whichever side it is on.
+    var isPartnerPicture = false
     @Environment(\.callBubbleSource) private var overlay
     @Environment(\.partnerOverlayTracksSlide) private var slides
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,7 +25,7 @@ struct PresenceToolbarSlot: View {
                             reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay)))
                 }
             }
-            .partnerOverlayRegion(slides ? .slidingToolbarAvatar : .toolbarAvatar)
+            .partnerOverlayRegion(isPartnerPicture ? .partnerPicture : slides ? .slidingToolbarAvatar : .toolbarAvatar)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

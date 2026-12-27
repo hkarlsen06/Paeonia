@@ -8,6 +8,8 @@ package nonisolated enum PartnerOverlayRegion {
     case playerPortrait, boardHeader, boardSideHeader, boardVideo, toolbarAvatar
     /// The toolbar's place in a screen that slides in over the front one, measured where it comes to rest.
     case slidingToolbarAvatar
+    /// The partner's own picture on this screen, which the avatar stands in for from either side.
+    case partnerPicture
     /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
     case banner
 }

@@ -23,6 +23,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var toolbarAvatar: CGRect? { slots[.toolbarAvatar] }
     /// Where the avatar comes to rest in the toolbar of the chat that slides in.
     var slidingToolbarAvatar: CGRect? { slots[.slidingToolbarAvatar] }
+    /// Where the screen has the partner's own picture, whichever side the avatar stands on elsewhere.
+    var partnerPicture: CGRect? { slots[.partnerPicture] }
     var video: CGRect? { slots[.boardVideo] }
     var videoInSideColumn = false
     var column: CGRect?
@@ -120,7 +122,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             if region == .tools { tools = rect }
             occupied.append(rect)
         case .banner: occupied.append(rect)
-        case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar: slots[region] = rect
+        case .boardVideo, .playerPortrait, .toolbarAvatar, .slidingToolbarAvatar, .partnerPicture: slots[region] = rect
         }
     }
 
@@ -128,7 +130,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     func avatarSlot(at edge: HorizontalEdge) -> CGRect? {
         // A player's portrait holds the avatar on a board. Other fixed content is below the bar.
         guard visit == nil || isCover || portrait == nil else { return nil }
-        return heldSlot ?? toolbarAvatar ?? openBarSlots[edge]
+        return heldSlot ?? partnerPicture ?? toolbarAvatar ?? openBarSlots[edge]
     }
 
     /// A tab at `edge` can sit at height `y` up in the cover's bar, where the bar has no button.

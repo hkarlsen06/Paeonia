@@ -28,6 +28,8 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     private(set) var isMeasuring = false
     /// The cover grows out of something on the screen, and its marks are known once it is open.
     var isCoverGrowing = false
+    /// The avatar stands in for the partner's own picture on the front screen.
+    var avatarIsInPicture = false
     var keepsAvatarStill: Bool { isMeasuring || isCoverGrowing }
     var slide = Slide()
     /// How far a finger has dragged the game chat's panel down, from open to gone.
@@ -48,10 +50,13 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     /// iOS takes a screen out of the window under a full-screen cover. Its marks still say where
     /// everything is when the cover closes.
     @ObservationIgnored private var covered: Set<ObjectIdentifier> = []
+    /// The avatar's places in the front cover that are gone, until the new one is marked.
+    @ObservationIgnored private var replaced: Set<ObjectIdentifier> = []
     @ObservationIgnored private var nextOrder = 0
 
     func report(id: ObjectIdentifier, region: PartnerOverlayRegion, frame: CGRect, owner: UIViewController?) {
         covered.remove(id)
+        replaced.remove(id)
         let known = marks[id]
         let mark = Mark(
             region: region, frame: frame, owner: owner.map(ObjectIdentifier.init), order: known?.order ?? nextOrder)
@@ -74,9 +79,24 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     func remove(_ id: ObjectIdentifier) {
         covered.remove(id)
         if leaving.contains(id) { leaving.remove(id) }
-        guard marks[id] != nil else { return }
+        guard let mark = marks[id] else { return }
+        guard isAvatarPlace(mark), let cover, mark.owner == cover.id else { return drop(id) }
+        // From one story to the next the avatar's place can be gone before the new one is marked. With
+        // no place at all it would start to tuck away.
+        replaced.insert(id)
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            if replaced.remove(id) != nil { drop(id) }
+        }
+    }
+
+    private func drop(_ id: ObjectIdentifier) {
         marks[id] = nil
         endVisit?(.screen(id))
+    }
+
+    private func isAvatarPlace(_ mark: Mark) -> Bool {
+        mark.region == .toolbarAvatar || mark.region == .partnerPicture
     }
 
     func open(_ controller: UIViewController) {

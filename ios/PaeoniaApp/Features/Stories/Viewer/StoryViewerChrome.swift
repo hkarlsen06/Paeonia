@@ -148,25 +148,51 @@ struct StoryViewerHeader: View {
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
-            PaeoniaProfilePhotoAvatar(
-                mediaAssetID: people.photoAssetID(of: story), ownerID: story.authorUserID,
-                name: people.name(of: story),
-                tint: people.tint(of: story),
-                size: 36
-            )
-            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
-            .accessibilityHidden(true)
-            .givesWayToPresenceCard()
+            if let overlay, overlay.toolbarAvatarEdge != nil, !people.isOwn(story) {
+                // The avatar is their picture already, and opens their card here as it does elsewhere.
+                // Their plain picture holds the place until the avatar is in.
+                let isAvatarIn = overlay.surroundings.avatarIsInPicture
+                PresenceToolbarSlot(isPartnerPicture: true)
+                    .background {
+                        // The same request as the avatar's, so the photo is there at once.
+                        ringed(PaeoniaProfilePhotoAvatar(
+                            mediaAssetID: overlay.participants.partnerProfilePhotoAssetID,
+                            name: people.name(of: story), tint: people.tint(of: story), size: Self.pictureSize,
+                            handoff: overlay.avatarPhoto
+                        ))
+                        .opacity(isAvatarIn ? 0 : 1)
+                    }
+                    .animation(PaeoniaMotion.stateChange, value: isAvatarIn)
+            } else {
+                authorPicture
+            }
             if !dynamicTypeSize.isAccessibilitySize {
                 StoryViewerByline(story: story, people: people, mode: mode)
                     .givesWayToPresenceCard()
             }
             Spacer(minLength: 0)
-            if overlay?.toolbarAvatarEdge == .trailing { PresenceToolbarSlot() }
-            if story.media != nil { shareButton }
+            if overlay?.toolbarAvatarEdge == .trailing, people.isOwn(story) { PresenceToolbarSlot() }
+            if story.media != nil { shareButton.givesWayToPresenceCard() }
             StoryViewerIconButton(systemImage: "xmark", label: .commonClose, action: onClose)
                 .accessibilityIdentifier("story.viewer.close")
+                .givesWayToPresenceCard()
         }
+    }
+
+    private static let pictureSize: CGFloat = 36
+
+    private var authorPicture: some View {
+        ringed(PaeoniaProfilePhotoAvatar(
+            mediaAssetID: people.photoAssetID(of: story), ownerID: story.authorUserID,
+            name: people.name(of: story), tint: people.tint(of: story), size: Self.pictureSize
+        ))
+    }
+
+    private func ringed(_ picture: PaeoniaProfilePhotoAvatar) -> some View {
+        picture
+            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
+            .accessibilityHidden(true)
+            .givesWayToPresenceCard()
     }
 
     /// Your own story opens Share. A story from your partner opens Save to Photos, since
