@@ -39,6 +39,11 @@ struct MemoryTextField<Field: Hashable>: View {
             guard let characterLimit, MemoryDataService.isOverLimit(newText, characterLimit) else { return }
             text = MemoryDataService.prefix(newText, fittingCodePoints: characterLimit)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { change in
+            guard isActive, let written = change.object as? UITextView else { return }
+            // Once the field has grown to its new height.
+            Task { written.bringCursorIntoPage() }
+        }
     }
 
     @ViewBuilder
@@ -50,5 +55,20 @@ struct MemoryTextField<Field: Hashable>: View {
             onReturn: onReturn
         )
         if let lineLimit { input.lineLimit(lineLimit) } else { input }
+    }
+}
+
+extension UITextView {
+    /// Scrolls the page around the field to the line being written. A SwiftUI text field scrolls
+    /// only itself, so a longer note was written behind the button and the keyboard.
+    fileprivate func bringCursorIntoPage() {
+        guard let cursor = selectedTextRange?.end else { return }
+        var around = superview
+        while let view = around, !(view is UIScrollView) { around = view.superview }
+        guard let page = around as? UIScrollView else { return }
+        var line = caretRect(for: cursor)
+        // A field at its line limit may still be scrolling to that line, which ends up inside it.
+        line.origin.y = max(bounds.minY, min(line.minY, bounds.maxY - line.height))
+        page.scrollRectToVisible(convert(line, to: page).insetBy(dx: 0, dy: -PaeoniaSpacing.space16), animated: true)
     }
 }
