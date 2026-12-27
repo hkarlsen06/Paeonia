@@ -74,6 +74,16 @@ struct SearchEngineTests {
         #expect(Self.index.search(search, hints: Self.reader, isTyping: false).first?.entry == expected)
     }
 
+    @Test func yesterdayDoesNotIncludeMidnightToday() {
+        let index = SearchIndex([
+            SearchEntry(fields: [], traits: [.date], date: Self.day("2026-03-09")),
+            SearchEntry(fields: [], traits: [.date], date: Self.day("2026-03-10")),
+        ], meanings: nil)
+        let hits = index.search("yesterday", hints: Self.reader)
+        #expect(hits.first?.entry == 0)
+        #expect(hits.filter(\.hasEveryWord).map(\.entry) == [0])
+    }
+
     /// "Last" only says which summer.
     @Test func marksNoWordThatOnlySaysWhen() {
         let hit = Self.index.search("beach last summer", hints: Self.reader, isTyping: false).first

@@ -263,7 +263,7 @@ package extension SearchIndex {
             let certainty: Float = guess == 0 ? 1 : 0.75 - 0.1 * Float(guess)
             let distance = max(range.lowerBound.timeIntervalSince(date), date.timeIntervalSince(range.upperBound), 0)
             let slack = max(3 * 86_400, range.upperBound.timeIntervalSince(range.lowerBound) * 0.6)
-            best = max(best, certainty * (distance == 0 ? 1 : 0.6 * Float(max(0, 1 - distance / slack))))
+            best = max(best, certainty * (range.contains(date) ? 1 : 0.6 * Float(max(0, 1 - distance / slack))))
         }
         return best
     }
