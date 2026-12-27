@@ -274,6 +274,20 @@ struct MainTabPresenceObserver: View {
         Date().timeIntervalSince(cameAt) > 5
     }
 
+    /// A run ends when the server could not approve this device's keys in time, as when the app opens
+    /// without a connection. Leaving the app and coming back would start it again, and so does the approval.
+    private func runAgainOnApproval(coupleID: UUID, _ run: () async -> Void) async {
+        let access = EncryptionAccess.shared
+        while !Task.isCancelled {
+            let checked = access.lastChecked
+            await run()
+            // A sign-out or another account changes the check too, just before this view goes away.
+            guard let user = access.userID else { return }
+            for await latest in Observations({ access.lastChecked })
+            where latest != checked && access.canOpen(user: user, couple: coupleID) { break }
+        }
+    }
+
     private var partnerLastInAppAt: Date? {
         guard let reading = partnerStatus.reading, !reading.partnerInApp else { return nil }
         return reading.partnerLastInAppAt
@@ -285,11 +299,11 @@ struct MainTabPresenceObserver: View {
             .accessibilityHidden(true)
             .task(id: partnerStatusCoupleID) {
                 guard let coupleID = partnerStatusCoupleID else { return }
-                await partnerStatus.run(coupleID: coupleID)
+                await runAgainOnApproval(coupleID: coupleID) { await partnerStatus.run(coupleID: coupleID) }
             }
             .task(id: presenceRunKey) {
                 guard presenceRunKey.follows, let coupleID = presenceRunKey.coupleID else { return }
-                await presenceModel.run(coupleID: coupleID)
+                await runAgainOnApproval(coupleID: coupleID) { await presenceModel.run(coupleID: coupleID) }
             }
             .task {
                 for await kinds in Observations({ [gamesViewModel] in gamesViewModel.yourTurnKinds }) {
