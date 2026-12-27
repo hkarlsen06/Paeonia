@@ -119,8 +119,7 @@ struct PresencePillLayer: View {
         // The window's layer stays the same, so VoiceOver hears of a new notice only from here.
         .onChange(of: model.mode.shownNotice) { _, notice in
             guard let notice else { return }
-            if case .message = notice, AppLockModel.shared.isCovering { return }
-            AccessibilityNotification.Announcement(notice.callout.accessibilityLabel(partnerName: partnerName)).post()
+            ScreenAnnouncement(notice.callout.accessibilityLabel(partnerName: partnerName)).post()
         }
     }
 }

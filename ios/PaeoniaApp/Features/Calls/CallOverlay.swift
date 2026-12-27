@@ -313,14 +313,13 @@ private struct CallOverlayRoot: View {
         // The window's layer stays the same, so VoiceOver hears of the call's callout only from here.
         .onChange(of: model.presence.callCallout) { _, callout in
             guard let callout else { return }
-            if case .message = callout, AppLockModel.shared.isCovering { return }
-            AccessibilityNotification.Announcement(
+            ScreenAnnouncement(
                 callout.accessibilityLabel(partnerName: model.participants.partnerName)
             ).post()
         }
         .onChange(of: model.presence.callTogether) { _, notice in
             guard let notice else { return }
-            AccessibilityNotification.Announcement(
+            ScreenAnnouncement(
                 PresenceCallout.together(notice).accessibilityLabel(partnerName: model.participants.partnerName)
             ).post()
         }

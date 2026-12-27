@@ -293,7 +293,7 @@ struct DotsAndBoxesBoardView: View {
         case (false, 1): .dotsAndBoxesAnnouncePartnerOne(partnerLabel)
         case (false, _): .dotsAndBoxesAnnouncePartnerTwo(partnerLabel)
         }
-        AccessibilityNotification.Announcement(String(localized: message)).post()
+        ScreenAnnouncement(String(localized: message)).post()
     }
 
     // MARK: The outcome

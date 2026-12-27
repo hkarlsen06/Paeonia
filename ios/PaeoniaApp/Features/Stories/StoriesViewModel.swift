@@ -301,7 +301,9 @@ extension StoriesViewModel {
     /// Marks the partner's story as opened. The ring updates at once. A failed send undoes
     /// the mark, so the ring stays bright and the next open tries again.
     func markSeen(_ story: Story) {
-        guard story.authorUserID != ownerUserID, story.seenAt == nil, let gateway else { return }
+        // The viewer can hold a copy from before the mark.
+        let latest = stories.first { $0.id == story.id } ?? story
+        guard story.authorUserID != ownerUserID, latest.seenAt == nil, let gateway else { return }
         let seenAt = Date()
         Task {
             let stamp = await writeStamp()

@@ -125,7 +125,7 @@ final class CallFollowUpModel {
                 if partnerReply != reply {
                     partnerReply = reply
                     if let reply, UIAccessibility.isVoiceOverRunning {
-                        AccessibilityNotification.Announcement(reply).post()
+                        ScreenAnnouncement(reply).post()
                     }
                 }
             }

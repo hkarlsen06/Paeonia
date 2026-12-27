@@ -93,7 +93,7 @@ struct ConsensioRevealView: View {
         .onChange(of: timeline.titleShown) { _, shown in
             guard shown else { return }
             viewModel.revealSettled()
-            if UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
+            if ScreenAnnouncement.mayMoveFocus { isTitleFocused = true }
         }
         .onDisappear { timeline.stop() }
         .accessibilityIdentifier("consensio.reveal")
@@ -135,7 +135,7 @@ struct ConsensioRevealView: View {
         let text = isPlacer
             ? String(localized: .consensioRevealAnnouncementPlacer(name, guessed, place, verdict, plan.points))
             : String(localized: .consensioRevealAnnouncementGuesser(name, place, guessed, verdict, plan.points))
-        AccessibilityNotification.Announcement(text).post()
+        ScreenAnnouncement(text).post()
     }
 
     // MARK: Stage

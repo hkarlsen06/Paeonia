@@ -375,7 +375,7 @@ extension PiccanteScreen {
                 .paeoniaGroupedList()
                 .navigationTitle(Text(.piccanteBoardControls))
                 .onChange(of: viewModel.shownSniff != nil) { _, shown in
-                    if shown, UIAccessibility.isVoiceOverRunning { isSniffFocused = true }
+                    if shown, ScreenAnnouncement.mayMoveFocus { isSniffFocused = true }
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

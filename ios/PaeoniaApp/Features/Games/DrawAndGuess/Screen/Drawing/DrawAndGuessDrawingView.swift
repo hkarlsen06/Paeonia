@@ -144,7 +144,7 @@ struct DrawAndGuessDrawingView: View {
             String(localized: .gamesDrawAndGuessDrawTried(viewModel.partnerName, attempt.text.uppercased()))
         )
         announcement.accessibilitySpeechAnnouncementPriority = .low
-        AccessibilityNotification.Announcement(announcement).post()
+        ScreenAnnouncement(announcement).post()
     }
 }
 

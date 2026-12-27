@@ -205,4 +205,26 @@ struct DrawAndGuessLiveAndLifecycleTests {
         #expect(fetched)
         viewModel.stop()
     }
+
+    /// The speed bonus counts from the first look, so a drawing behind the App Lock is not looked at.
+    @Test func aDrawingBehindTheAppLockIsSeenOnlyAfterTheUnlock() async {
+        let lock = AppLockTestFixture(enabled: true)
+        let env = GamesTestEnvironment(state: GameFixture.guessing)
+        let viewModel = env.viewModel(lock: lock.model)
+        await viewModel.start()
+        await lock.model.unlock()
+        #expect(await waitUntil { viewModel.replayTimeline != nil })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(lock.model.isLocked)
+        #expect(env.gateway.seenRounds.isEmpty)
+        #expect(!viewModel.isReplayReady)
+
+        lock.authenticator.result = .success
+        await lock.model.unlock()
+        viewModel.recompute()
+        let seen = await waitUntil { env.gateway.seenRounds.count == 1 }
+        #expect(seen)
+        #expect(await waitUntil { viewModel.isReplayReady })
+        viewModel.stop()
+    }
 }

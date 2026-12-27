@@ -23,6 +23,6 @@ extension StoryChainViewModel {
         PaeoniaHaptics.partnerDrawingReceived()
         var announcement = AttributedString(String(localized: .gamesLiveReactionReceived(partnerName, reaction.glyph)))
         announcement.accessibilitySpeechAnnouncementPriority = .low
-        AccessibilityNotification.Announcement(announcement).post()
+        ScreenAnnouncement(announcement).post()
     }
 }

@@ -50,8 +50,9 @@ struct ProblemReportView: View {
         .task {
             await loadHistory()
         }
-        // A reply that arrives while the screen is open raises the badge, so read again.
-        .onChange(of: AppBadges.shared.counts.more) { _, count in
+        // A reply that arrives while the screen is open raises the badge, so read again. Reading marks it
+        // as seen, so behind the App Lock's cover it waits for the unlock.
+        .onChange(of: AppLockModel.shared.isCovering ? 0 : AppBadges.shared.counts.more) { _, count in
             if count > 0 { Task { await viewModel.load() } }
         }
         .onChange(of: pickerItems) { _, items in

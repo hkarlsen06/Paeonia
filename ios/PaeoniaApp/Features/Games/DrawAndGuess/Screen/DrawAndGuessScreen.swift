@@ -44,6 +44,10 @@ struct DrawAndGuessScreen: View {
             guard phase != .inactive else { return }
             viewModel.scenePhaseChanged(isActive: phase == .active)
         }
+        // A replay or a first look that waited behind the App Lock's cover starts now.
+        .onChange(of: AppLockModel.shared.isCovering) { _, isCovering in
+            if !isCovering { viewModel.recompute() }
+        }
         .onChange(of: viewModel.notice) { _, notice in
             guard let notice else { return }
             bannerCenter.show(notice.banner)

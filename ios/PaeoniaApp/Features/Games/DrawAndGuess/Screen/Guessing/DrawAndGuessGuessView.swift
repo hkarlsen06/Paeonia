@@ -59,7 +59,7 @@ struct DrawAndGuessGuessView: View {
             }
         }
         .onChange(of: timeline.titleShown) { _, shown in
-            if shown, UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
+            if shown, ScreenAnnouncement.mayMoveFocus { isTitleFocused = true }
         }
         .onChange(of: viewModel.isReplayReady) { _, ready in
             if !ready { replayFinished = false }
@@ -220,7 +220,7 @@ struct DrawAndGuessGuessView: View {
         )
         if reveal.isSolved {
             let points = String(localized: .gamesDrawAndGuessPoints(reveal.pointsForMe))
-            AccessibilityNotification.Announcement(
+            ScreenAnnouncement(
                 String(localized: .gamesDrawAndGuessRevealA11Y(DrawAndGuessAnswer.display(reveal.word), points))
             ).post()
         }

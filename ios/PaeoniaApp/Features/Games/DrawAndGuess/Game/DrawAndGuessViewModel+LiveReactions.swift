@@ -27,7 +27,7 @@ extension DrawAndGuessViewModel {
             String(localized: .gamesLiveReactionReceived(partnerName, reaction.glyph))
         )
         announcement.accessibilitySpeechAnnouncementPriority = .low
-        AccessibilityNotification.Announcement(announcement).post()
+        ScreenAnnouncement(announcement).post()
     }
 
     func clearLiveReactions() {

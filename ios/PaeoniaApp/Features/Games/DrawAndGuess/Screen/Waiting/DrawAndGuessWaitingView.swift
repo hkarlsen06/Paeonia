@@ -60,7 +60,7 @@ struct DrawAndGuessWaitingView: View {
             guard let new, new != old, !isDrawing else { return }
             PaeoniaHaptics.partnerDrawingReceived()
             GameSound.nudge.play()
-            AccessibilityNotification.Announcement(
+            ScreenAnnouncement(
                 String(localized: .reactionsPartner(viewModel.partnerName, new))
             ).post()
         }

@@ -76,7 +76,7 @@ struct MindMeldRevealView: View {
         .onChange(of: timeline.titleShown) { _, shown in
             guard shown else { return }
             viewModel.revealSettled()
-            if UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
+            if ScreenAnnouncement.mayMoveFocus { isTitleFocused = true }
         }
         .task(id: autoAdvances) {
             guard autoAdvances else { return }
@@ -123,7 +123,7 @@ struct MindMeldRevealView: View {
         let text = outcome == .meld
             ? String(localized: .mindMeldRevealMeldAnnouncement(mine))
             : String(localized: .mindMeldRevealMissAnnouncement(mine, viewModel.partnerName, theirs))
-        AccessibilityNotification.Announcement(text).post()
+        ScreenAnnouncement(text).post()
     }
 
     // MARK: Stage

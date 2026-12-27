@@ -203,7 +203,7 @@ struct ConnectFourBoardView: View {
 
     private func announce(_ move: BoardMoveEvent) {
         guard !move.isMine, let partnerName, !partnerName.isEmpty else { return }
-        AccessibilityNotification.Announcement(
+        ScreenAnnouncement(
             String(localized: .connectFourPartnerDropped(partnerName, move.move + 1))
         ).post()
     }

@@ -255,7 +255,7 @@ struct StoryChainStoryView: View {
     /// as it lands, because the focus is on the field or the controls.
     private func announceNewPartnerLine() {
         guard voiceOverEnabled, let line = viewModel.page.lines.last, !line.isMine else { return }
-        AccessibilityNotification.Announcement(
+        ScreenAnnouncement(
             StoryChainPageText.spokenText(for: line, youLabel: String(localized: .storyChainPageYou))
         ).post()
     }

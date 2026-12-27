@@ -68,7 +68,7 @@ struct MindMeldPartnerStatusRow: View {
     private func statusChanged(from old: MindMeldPartnerStatus, to new: MindMeldPartnerStatus) {
         let locked = new == .locked && old != .locked
         if locked {
-            AccessibilityNotification.Announcement(String(localized: .mindMeldPartnerLocked(partner.name))).post()
+            ScreenAnnouncement(String(localized: .mindMeldPartnerLocked(partner.name))).post()
         }
     }
 }

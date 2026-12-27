@@ -138,6 +138,12 @@ struct StoryViewer: View {
         return story
     }
 
+    /// The app is in front and the App Lock doesn't cover it. Otherwise the stories wait: nothing plays,
+    /// moves on or counts as seen.
+    private var isAppOpen: Bool {
+        scenePhase == .active && !AppLockModel.shared.isCovering
+    }
+
     /// Reading and scanning must not race a timer. The same controls remain available
     /// when automatic advance is off, including when a system preference changes here.
     /// A video still plays then, and loops like it does on its own.
@@ -208,7 +214,7 @@ struct StoryViewer: View {
         .preferredColorScheme(.dark)
         .task(id: TimerKey(
             storyID: story?.id, mediaShown: isMediaShown,
-            isPaused: isPaused, playsOnItsOwn: playsOnItsOwn, isAppActive: scenePhase == .active
+            isPaused: isPaused, playsOnItsOwn: playsOnItsOwn, isAppOpen: isAppOpen
         )) {
             await runTimer()
         }
@@ -223,7 +229,9 @@ struct StoryViewer: View {
             } else {
                 videoPlayback.stop()
             }
-            if let story, story.media != nil { viewModel.markSeen(story) }
+        }
+        .onChange(of: isAppOpen ? story?.displayMedia : nil, initial: true) {
+            if isAppOpen, let story, story.media != nil { viewModel.markSeen(story) }
         }
         .task(id: replyTarget) {
             if let story { await loadReplies(for: story) }
@@ -430,7 +438,7 @@ extension StoryViewer {
         let mediaShown: Bool
         let isPaused: Bool
         let playsOnItsOwn: Bool
-        let isAppActive: Bool
+        let isAppOpen: Bool
     }
 
     /// Fills the current bar while the photo shows, then moves on. Starts again from
@@ -442,7 +450,7 @@ extension StoryViewer {
             await runVideo()
             return
         }
-        guard playsOnItsOwn, !isPaused, scenePhase == .active else { return }
+        guard playsOnItsOwn, !isPaused, isAppOpen else { return }
         while progress.value < 1 {
             try? await Task.sleep(for: .seconds(Self.tick))
             guard !Task.isCancelled, self.story?.id == story.id, !isPaused else { return }
@@ -452,7 +460,7 @@ extension StoryViewer {
     }
 
     private func runVideo() async {
-        let plays = !isPaused && scenePhase == .active
+        let plays = !isPaused && isAppOpen
         videoPlayback.setPlaying(plays)
         guard plays, playsOnItsOwn else { return }
         while !Task.isCancelled {

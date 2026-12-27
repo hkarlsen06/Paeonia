@@ -151,7 +151,7 @@ final class HeartsViewModel {
         }
     }
 
-    /// The app is in front and the launch intro is over. Hearts that arrive earlier wait.
+    /// The app is in front and unlocked, and the launch intro is over. Hearts that arrive earlier wait.
     func setScreenReady(_ isReady: Bool) {
         isScreenReady = isReady
         if isReady {
@@ -261,6 +261,6 @@ final class HeartsViewModel {
 
     static func playFeedback(_ line: String) {
         PaeoniaHaptics.heartsReceived()
-        AccessibilityNotification.Announcement(line).post()
+        ScreenAnnouncement(line).post()
     }
 }

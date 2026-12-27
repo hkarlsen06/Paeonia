@@ -115,6 +115,7 @@ final class DrawAndGuessViewModel: GameMoveSaving {
     @ObservationIgnored let monotonicNow: @Sendable () -> TimeInterval
     @ObservationIgnored let makeRoundID: @Sendable () -> UUID
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let lock: AppLockModel
     /// The square's side from the drawing screen, for the result screen that follows it.
     @ObservationIgnored let squareMemory = GameSideMemory()
     @ObservationIgnored var syncAfterLocalChange: (@MainActor @Sendable () async -> Void)?
@@ -183,8 +184,10 @@ final class DrawAndGuessViewModel: GameMoveSaving {
         tickInterval: Duration = .seconds(15),
         monotonicNow: @escaping @Sendable () -> TimeInterval = { CACurrentMediaTime() },
         makeRoundID: @escaping @Sendable () -> UUID = { UUID() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        lock: AppLockModel = .shared
     ) {
+        self.lock = lock
         self.dependencies = dependencies
         drawingPrivacyToken = participants.currentUserID.map { LocalPrivacyWriteGuard.shared.token(ownerUserID: $0) }
         self.participants = participants
@@ -209,6 +212,11 @@ final class DrawAndGuessViewModel: GameMoveSaving {
         if let coupleID = participants.coupleID, let room = dependencies.makeLive(coupleID) {
             attach(room)
         }
+    }
+
+    /// The screen is open, and neither in the background nor behind the App Lock's cover.
+    var isSeen: Bool {
+        isActive && !isStopped && !lock.isCovering
     }
 
     var currentUserID: UUID? {

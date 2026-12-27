@@ -167,7 +167,7 @@ struct GuessMySpotRevealView: View {
             guard verdict != nil else { return }
             viewModel.revealSettled()
             announce()
-            if UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
+            if ScreenAnnouncement.mayMoveFocus { isTitleFocused = true }
         }
         .onDisappear {
             cancelFlights()
@@ -489,7 +489,7 @@ extension GuessMySpotRevealView {
         if let place = round?.placeName {
             text = String(localized: .guessMySpotRevealAnnouncementPlace(place)) + " " + text
         }
-        AccessibilityNotification.Announcement(text).post()
+        ScreenAnnouncement(text).post()
     }
 }
 

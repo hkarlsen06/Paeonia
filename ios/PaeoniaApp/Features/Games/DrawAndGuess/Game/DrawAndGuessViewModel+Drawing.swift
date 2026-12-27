@@ -111,9 +111,9 @@ extension DrawAndGuessViewModel {
 
     /// Starts the replay the first time the guesser can see it. When the guesser
     /// watched the drawing live, the live canvas stays and there is no replay.
-    /// It waits while the screen is closed or the app is in the background.
+    /// It waits while the screen is closed or covered, or the app is in the background.
     func startReplayIfNeeded() {
-        guard isActive, !isStopped, phase == .guessing, let round else { return }
+        guard isSeen, phase == .guessing, let round else { return }
         if isWatchingLiveCanvas(of: round) {
             guessSource = .live
             isReplayReady = false
@@ -184,14 +184,14 @@ extension DrawAndGuessViewModel {
 
     /// Tells the server when the guesser first saw the drawing. The speed
     /// bonus counts from it. The first call wins on the server. Nothing is
-    /// seen while the screen is closed or the app is in the background. A live
+    /// seen while the screen is closed or covered, or the app is in the background. A live
     /// canvas counts once the drawer's first stroke is on it, so a drawer who
     /// has not started yet does not use up the guesser's bonus time. Someone who
     /// follows the drawing by its description has nothing to go on while the drawer
     /// still draws, because the description comes with the finished drawing, so
     /// their first look is the finished drawing.
     func markSeenIfNeeded() {
-        guard isActive, !isStopped,
+        guard isSeen,
               let userID = currentUserID, let round, !round.isFinished, round.guesserUserID == userID,
               round.guesserFirstSeenAt == nil, !markedSeenRoundIDs.contains(round.id)
         else { return }

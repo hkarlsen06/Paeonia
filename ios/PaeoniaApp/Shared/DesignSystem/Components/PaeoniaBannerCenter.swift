@@ -415,11 +415,17 @@ final class PaeoniaBannerCenter {
     }
 
     private func announce(_ banner: PaeoniaBannerContent) {
-        guard holds.isEmpty, banner.chat == nil || !AppLockModel.shared.isCovering else { return }
+        guard holds.isEmpty else { return }
         let text = [banner.title?.nilIfBlank, banner.message.nilIfBlank]
             .compactMap { $0 }
             .joined(separator: ". ")
-        AccessibilityNotification.Announcement(text).post()
+        // Errors are the app's own words. One can come while a purchase or permission prompt puts the
+        // App Lock's cover up for a moment.
+        if banner.style == .error {
+            AccessibilityNotification.Announcement(text).post()
+        } else {
+            ScreenAnnouncement(text).post()
+        }
     }
 }
 

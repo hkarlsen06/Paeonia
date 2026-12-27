@@ -113,11 +113,11 @@ struct DrawAndGuessDrawerResultView: View {
             case .drawing: String(localized: .gamesDrawAndGuessWaitDrawing(viewModel.partnerName))
             case .sent: String(localized: .gamesDrawAndGuessHandoffSeeDrawing(viewModel.partnerName))
             }
-            AccessibilityNotification.Announcement(announcement).post()
+            ScreenAnnouncement(announcement).post()
         }
         .gamePartnerSounds(isHere: viewModel.partnerPresence.isHere)
         .onChange(of: timeline.titleShown) { _, shown in
-            if shown, UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
+            if shown, ScreenAnnouncement.mayMoveFocus { isTitleFocused = true }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: visibleWrong.count)
         .animation(PaeoniaMotion.stateChange, value: partnerGuess == nil)

@@ -238,7 +238,7 @@ private struct LudoBoardScene: View {
         } else {
             text = String(localized: .ludoAnnouncePartnerSentHome(partnerName))
         }
-        AccessibilityNotification.Announcement(text).post()
+        ScreenAnnouncement(text).post()
     }
 
     // MARK: Taps

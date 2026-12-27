@@ -4,51 +4,7 @@ import Testing
 
 @MainActor
 struct AppLockModelTests {
-    private nonisolated final class FakeStore: AppLockPersisting {
-        var isEnabled = false
-        var timeout: AppLockTimeout = .default
-        func clear() {
-            isEnabled = false
-            timeout = .default
-        }
-    }
-
-    private final class FakeAuthenticator: AppLockAuthenticating {
-        var canAuthenticate = true
-        var result: AppLockAuthResult = .cancelled
-        func capability() -> AppLockCapability {
-            AppLockCapability(biometry: .faceID, canAuthenticate: canAuthenticate)
-        }
-        // swiftlint:disable:next async_without_await
-        func authenticate(reason: String) async -> AppLockAuthResult { result }
-    }
-
-    private final class FakeClock {
-        var instant = ContinuousClock.now
-    }
-
-    @MainActor
-    private struct Fixture {
-        let store = FakeStore()
-        let authenticator = FakeAuthenticator()
-        let clock = FakeClock()
-        let model: AppLockModel
-
-        init(enabled: Bool, timeout: AppLockTimeout = .afterOneMinute) {
-            store.isEnabled = enabled
-            store.timeout = timeout
-            let clock = clock
-            model = AppLockModel(store: store, authenticator: authenticator, now: { clock.instant })
-        }
-
-        /// A trip to the background of `seconds`, ending with the app in front.
-        func leaveAndReturn(afterSeconds seconds: Int) {
-            model.sceneWillResignActive()
-            model.sceneDidEnterBackground()
-            clock.instant += .seconds(seconds)
-            model.sceneDidBecomeActive()
-        }
-    }
+    private typealias Fixture = AppLockTestFixture
 
     @Test func coldLaunchIsLockedOnlyWhenEnabled() {
         #expect(Fixture(enabled: true).model.isLocked)
@@ -217,6 +173,30 @@ struct AppLockModelTests {
         fixture.model.sceneDidBecomeActive()
 
         #expect(covers == [false, true, false])
+    }
+
+    @Test func anAnnouncementBehindTheLockIsSkippedNotSaved() async {
+        let fixture = Fixture(enabled: true)
+        var spoken: [String] = []
+        func announce(_ text: String) {
+            ScreenAnnouncement(text).post(behind: fixture.model) { spoken.append(String($0.characters)) }
+        }
+        announce("Their answer at launch")
+        // They turn Face ID away and stay on the locked screen.
+        fixture.authenticator.result = .cancelled
+        await fixture.model.unlock()
+        announce("Their answer after a cancel")
+
+        fixture.authenticator.result = .success
+        await fixture.model.unlock()
+        #expect(spoken.isEmpty)
+        announce("Their next answer")
+        #expect(spoken == ["Their next answer"])
+
+        // The app switcher's cover comes before the lock itself.
+        fixture.model.sceneWillResignActive()
+        announce("Their answer in the switcher")
+        #expect(spoken == ["Their next answer"])
     }
 
     @Test func graceDependsOnlyOnTimeAwayAndTheChosenSetting() {

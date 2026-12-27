@@ -79,7 +79,7 @@ struct ExquisiteCorpseAwayView: View {
         .animation(PaeoniaMotion.stateChange, value: viewModel.sendState.isFailing)
         .onChange(of: viewModel.partnerPresence) { old, new in
             guard !old.isHere, new.isHere else { return }
-            AccessibilityNotification.Announcement(String(localized: title)).post()
+            ScreenAnnouncement(String(localized: title)).post()
         }
     }
 

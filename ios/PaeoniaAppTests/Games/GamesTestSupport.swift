@@ -391,14 +391,16 @@ struct GamesTestEnvironment {
 
     func viewModel(
         live: WidgetLiveDrawing? = nil,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        lock: AppLockModel = .shared
     ) -> DrawAndGuessViewModel {
         DrawAndGuessViewModel(
             dependencies: dependencies(live: live),
             participants: GameFixture.participants,
             heartbeatInterval: .seconds(3_600),
             tickInterval: .seconds(3_600),
-            sleep: sleep
+            sleep: sleep,
+            lock: lock
         )
     }
 

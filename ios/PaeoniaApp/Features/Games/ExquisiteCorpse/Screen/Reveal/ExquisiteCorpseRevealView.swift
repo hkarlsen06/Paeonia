@@ -100,7 +100,7 @@ struct ExquisiteCorpseRevealView: View {
         }
         .onChange(of: timeline.isSettled) { _, isSettled in
             if isSettled {
-                AccessibilityNotification.Announcement(readyAnnouncement).post()
+                ScreenAnnouncement(readyAnnouncement).post()
             }
         }
         .task(id: bloomStart) {

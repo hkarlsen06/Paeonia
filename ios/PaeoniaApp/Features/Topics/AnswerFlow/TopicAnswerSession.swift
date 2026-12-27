@@ -77,7 +77,7 @@ struct TopicAnswerSession: View {
     /// with a short note that it was sent, or the cover closes after the last one.
     private func sent(wasTyping: Bool) {
         let partnerName = dailyChallenge.participants.partnerName
-        AccessibilityNotification.Announcement(String(localized: .topicsFlowSentNote(partnerName))).post()
+        ScreenAnnouncement(String(localized: .topicsFlowSentNote(partnerName))).post()
         next(focusingComposer: wasTyping)
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { showsSentNote = true }
     }

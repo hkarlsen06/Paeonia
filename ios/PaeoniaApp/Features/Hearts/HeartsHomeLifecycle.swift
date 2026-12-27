@@ -16,9 +16,9 @@ private struct HeartsHomeLifecycle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.launchIntroComplete) private var launchIntroComplete
 
-    /// The app is in front and the launch intro is over.
+    /// The app is in front and unlocked, and the launch intro is over.
     private var isScreenReady: Bool {
-        scenePhase == .active && launchIntroComplete
+        scenePhase == .active && launchIntroComplete && !AppLockModel.shared.isCovering
     }
 
     func body(content: Content) -> some View {

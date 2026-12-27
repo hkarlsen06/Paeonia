@@ -363,6 +363,68 @@ private func answer(
 }
 
 struct TopicRoundTests {
+    /// The round is open under the App Lock when the partner answers.
+    @MainActor
+    @Test func answersTurnedOverBehindTheAppLockAreSeenAfterTheUnlock() async throws {
+        let lock = AppLockTestFixture(enabled: true)
+        let chats = InMemoryThreadChatCache()
+        let (round, questionID) = try await answeredRound(lock: lock.model, chats: chats)
+
+        await lock.model.unlock()
+        #expect(round.phase.isRevealed)
+        #expect(round.revealedQuestionID == nil)
+        round.markRevealedSeen()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await chats.seenPartnerAnswers(ownerUserID: TopicIDs.me).isEmpty)
+
+        lock.authenticator.result = .success
+        await lock.model.unlock()
+        #expect(round.revealedQuestionID == questionID)
+        round.markRevealedSeen()
+        #expect(await waitUntil { await chats.seenPartnerAnswers(ownerUserID: TopicIDs.me) == [questionID] })
+    }
+
+    /// A round whose question both have answered, and the question's id.
+    @MainActor
+    private func answeredRound(
+        lock: AppLockModel, chats: InMemoryThreadChatCache
+    ) async throws -> (TopicRoundModel, UUID) {
+        let mine = answer(by: TopicIDs.me, text: "Bergen")
+        let theirs = answer(by: TopicIDs.partner, text: "Lisbon")
+        var row = dailyQuestionRow(
+            ownAnswerID: mine.answerID, ownAnsweredAt: mine.answeredAt,
+            partnerAnswerID: theirs.answerID, partnerAnsweredAt: theirs.answeredAt, canViewPartnerAnswer: true
+        )
+        row.topicKey = "travel_and_places"
+        let topic = try decode(RemoteTopicSummary.self, summaryJSON())
+        let detail = RemoteTopicDetail(topic: topic, questions: [RemoteTopicQuestionRow(
+            questionID: row.questionID, questionKey: row.questionKey, questionVersionID: row.questionVersionID,
+            sortOrder: 1, promptEN: row.promptEN, shortPromptEN: row.shortPromptEN, promptNB: row.promptNB,
+            shortPromptNB: row.shortPromptNB, answerKinds: [.text], isSkipped: false, row: row
+        )], answerDetails: [mine, theirs])
+        let overview = RemoteTopicsOverview(topics: [topic], privateTopicsConsented: false)
+        let topics = TopicsViewModel(
+            gateway: StubTopicsGateway(overview: overview, detail: detail), cache: InMemoryTopicsCache()
+        )
+        await topics.configure(currentUserID: TopicIDs.me, coupleID: TopicIDs.couple)
+        await topics.follow("travel_and_places")
+
+        let pending = InMemoryPendingSyncOperationRepository()
+        let dailyChallenge = DailyChallengeViewModel(
+            service: RecordingDailyChallengeService(snapshots: [makeDailySnapshot(rows: [])]),
+            draftStore: InMemoryDailyChallengeDraftStore(), pendingOperationStore: pending,
+            chatService: ThreadChatService(
+                gateway: UnavailableThreadChatGateway(), cache: chats, pendingOperationStore: pending
+            )
+        )
+        await dailyChallenge.configure(currentUserID: TopicIDs.me)
+        let round = TopicRoundModel(
+            round: TopicRound(topicKey: "travel_and_places", questionID: row.questionID),
+            topics: topics, dailyChallenge: dailyChallenge, lock: lock
+        )
+        return (round, row.instanceID)
+    }
+
     @Test func aRoundAsksTheQuestionsNobodyStartedInOrderAndNeverOneForTheMicrophoneOrCamera() throws {
         let partnerStarted = try roundQuestion([.eitherOr], partner: answer(by: TopicIDs.partner, option: .first))
         let questions: [DailyChallengeQuestion] = [

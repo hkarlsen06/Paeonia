@@ -444,7 +444,7 @@ private extension HiddenLetterPage {
             let day = arrives.goodbyeDayName(in: letter.partnerZone ?? .current)
             var announcement = AttributedString(String(localized: .goodbyeHideSealed(day)))
             announcement.accessibilitySpeechAnnouncementPriority = .high
-            AccessibilityNotification.Announcement(announcement).post()
+            ScreenAnnouncement(announcement).post()
         }
         try? await Task.sleep(for: .seconds(usesVoiceOver ? 2.6 : 1.2))
     }

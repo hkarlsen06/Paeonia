@@ -20,11 +20,18 @@ final class TopicRoundModel: Identifiable {
     /// Picks revealed on this screen. The match count shows from the first.
     private(set) var revealedPicks = 0
     @ObservationIgnored private var scoredQuestionIDs: Set<UUID> = []
+    private let lock: AppLockModel
 
-    init(round: TopicRound, topics: TopicsViewModel, dailyChallenge: DailyChallengeViewModel) {
+    init(
+        round: TopicRound,
+        topics: TopicsViewModel,
+        dailyChallenge: DailyChallengeViewModel,
+        lock: AppLockModel = .shared
+    ) {
         step = .question(round)
         self.topics = topics
         self.dailyChallenge = dailyChallenge
+        self.lock = lock
     }
 
     var round: TopicRound? {
@@ -141,14 +148,15 @@ final class TopicRoundModel: Identifiable {
 
     // MARK: - Reveal
 
-    /// The question whose answers show turned over, nil while either is still answering.
+    /// The question whose answers show turned over, nil while either is still answering and while the
+    /// App Lock covers them.
     var revealedQuestionID: UUID? {
-        phase.isRevealed ? question?.id : nil
+        phase.isRevealed && !lock.isCovering ? question?.id : nil
     }
 
     /// Both answers are on screen, so the partner's counts as seen, as in its chat.
     func markRevealedSeen() {
-        guard let question, phase.isRevealed else { return }
+        guard let question, revealedQuestionID != nil else { return }
         dailyChallenge.markPartnerAnswerSeen(question)
     }
 
@@ -172,7 +180,7 @@ final class TopicRoundModel: Identifiable {
             PaeoniaHaptics.answerRevealed()
             GameSound.chime.play(in: .app)
         }
-        AccessibilityNotification.Announcement(revealAnnouncement).post()
+        ScreenAnnouncement(revealAnnouncement).post()
     }
 
     /// What the cards say once they turn over: the picked option, the picked person, or the words.

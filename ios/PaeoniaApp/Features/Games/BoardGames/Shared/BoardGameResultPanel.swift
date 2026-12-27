@@ -62,10 +62,10 @@ struct BoardGameResultPanel: View {
     private func appear() {
         guard !hasRisen else { return }
         hasRisen = true
-        if UIAccessibility.isVoiceOverRunning {
+        if ScreenAnnouncement.mayMoveFocus {
             isTitleFocused = true
         }
-        AccessibilityNotification.Announcement(content.spokenSummary(partnerName: partner.name)).post()
+        ScreenAnnouncement(content.spokenSummary(partnerName: partner.name)).post()
     }
 }
 
