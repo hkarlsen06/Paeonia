@@ -51,6 +51,8 @@ struct ThreadChatMenuSource {
     /// The row's frame in `window` now, or nil when it is off screen. The menu returns
     /// the row there when it closes.
     let currentFrame: () -> CGRect?
+    /// Hides the row in the chat while the menu shows its picture somewhere else.
+    let setRowHidden: (Bool) -> Void
 }
 
 /// What the long-press menu offers on a row.

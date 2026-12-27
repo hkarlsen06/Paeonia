@@ -54,6 +54,8 @@ final class ThreadChatMenuPresenter {
         // from. Deferring to the main queue doesn't do that: the long press usually ends in the
         // run loop pass that drains it, before the next layout.
         host.view.layoutIfNeeded()
+        // Its picture lies over it now. The row left behind showed as a second copy while the menu closed.
+        source.setRowHidden(state.movesRow)
         withAnimation(reduceMotion ? PaeoniaMotion.stateChange : Self.openSpring) {
             state.isOpen = true
         }
@@ -88,6 +90,7 @@ final class ThreadChatMenuPresenter {
 
     private func finish(_ session: Session) {
         guard self.session === session else { return }
+        session.state.source.setRowHidden(false)
         session.host.view.endEditing(true)
         session.host.view.removeFromSuperview()
         self.session = nil

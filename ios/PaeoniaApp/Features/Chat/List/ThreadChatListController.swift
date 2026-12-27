@@ -34,6 +34,15 @@ final class ThreadChatListController: NSObject {
 
     var timestampRevealPassedMinimumDistance = false
 
+    /// The row the open menu has lifted out of the chat.
+    var hiddenRowID: String? {
+        didSet {
+            for indexPath in tableView.indexPathsForVisibleRows ?? [] {
+                tableView.cellForRow(at: indexPath)?.alpha = alpha(ofRow: item(at: indexPath)?.id)
+            }
+        }
+    }
+
     private static let rowReuseID = "Row"
     private static let dayReuseID = "Day"
 
@@ -350,6 +359,15 @@ extension ThreadChatListController: UITableViewDataSource, UITableViewDelegate {
         cell.contentConfiguration = rowConfiguration(sections[indexPath.section].items[indexPath.row].id)
         cell.contentView.backgroundColor = .clear
         return cell
+    }
+
+    /// Here and not where the cell is made, since the table can bring back a cell it kept.
+    func tableView(_: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        cell.alpha = alpha(ofRow: item(at: indexPath)?.id)
+    }
+
+    private func alpha(ofRow id: String?) -> CGFloat {
+        id != nil && id == hiddenRowID ? 0 : 1
     }
 
     // Zero would mean the grouped style's default gap.

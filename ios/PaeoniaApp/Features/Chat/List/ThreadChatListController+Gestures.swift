@@ -68,7 +68,8 @@ extension ThreadChatListController: UIGestureRecognizerDelegate {
             snapshot: snapshot,
             frame: cell.convert(cell.bounds, to: window),
             window: window,
-            currentFrame: { [weak self] in self?.windowFrame(ofRow: id) }
+            currentFrame: { [weak self] in self?.windowFrame(ofRow: id) },
+            setRowHidden: { [weak self] in self?.hiddenRowID = $0 ? id : nil }
         ))
     }
 
