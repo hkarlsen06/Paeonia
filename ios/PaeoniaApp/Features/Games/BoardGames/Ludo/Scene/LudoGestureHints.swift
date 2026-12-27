@@ -17,7 +17,11 @@ struct LudoGestureHints: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Glass takes the pale board's color, and the text would fade into it.
+        .background(
+            Color.paeoniaBackgroundSecondary.paeoniaShade(.dense),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
         .allowsHitTesting(false)
         // The moves are for sight. VoiceOver reaches the pieces through its own layer.
         .accessibilityHidden(true)
