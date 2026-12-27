@@ -111,6 +111,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         try? await context.pendingOperationStore.deleteCompleted(ownerUserID: ownerUserID)
 
         var seen = Set<UUID>()
+        var held = Set<UUID>()
         var unsupportedKind: String?
         var isNetworkDown = false
         var endBackgroundTime: (@Sendable () async -> Void)?
@@ -138,8 +139,15 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
                     unsupportedKind = unsupportedKind ?? operation.operationKind?.rawValue ?? "unknown"
                     continue
                 }
+                if try await handler.waitsForEarlierWrite(operation, context: context) {
+                    held.insert(operation.operation.id)
+                    continue
+                }
                 if endBackgroundTime == nil { endBackgroundTime = await beginBackgroundTime() }
                 isNetworkDown = try await send(operation, with: handler, context: context)
+                // One of them may have waited for this write.
+                seen.subtract(held)
+                held.removeAll()
                 if isNetworkDown {
                     break
                 }

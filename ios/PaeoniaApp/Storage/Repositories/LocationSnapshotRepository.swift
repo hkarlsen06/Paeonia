@@ -230,6 +230,8 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             // The ledger holds the newest choice. It matches the operation that was sent, not the
             // answer: the server drops a pause whose end has passed while the phone was offline.
             if otherChoicesPending || choices[key].map({ $0 != confirmation.submitted }) == true {
+                // The screen still shows this phone's own choice, so another phone's isn't what was seen.
+                guard confirmation.operationID != nil else { return false }
                 let context = ModelContext(container)
                 let existing = try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context)
                 existing?.viewerChoiceVersion = confirmation.version

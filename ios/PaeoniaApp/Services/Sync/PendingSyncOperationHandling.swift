@@ -45,6 +45,10 @@ nonisolated protocol PendingSyncOperationHandling: Sendable {
     /// this turns true stops, and the write waits for its next try, which `send` makes
     /// without starting anything new. False by default.
     func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
+
+    /// True while `operation` must stay queued behind an earlier write that hasn't gone through. It
+    /// goes in the same run as that write. False by default.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool
 }
 
 nonisolated extension PendingSyncOperationHandling {
@@ -64,6 +68,8 @@ nonisolated extension PendingSyncOperationHandling {
 
     // swiftlint:disable:next async_without_await
     func isTakenBack(_: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool { false }
+
+    func waitsForEarlierWrite(_: PendingSyncOperationSnapshot, context _: SyncContext) throws -> Bool { false }
 
     // swiftlint:disable:next async_without_await
     func gaveUp(on _: PendingSyncOperationSnapshot, context _: SyncContext) async {}

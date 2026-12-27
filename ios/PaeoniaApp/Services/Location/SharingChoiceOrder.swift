@@ -11,6 +11,9 @@ nonisolated struct SeenSharingChoice: Codable, Equatable, Sendable {
     /// The choice was this phone's own and still waited in the outbox, so its version was not known yet.
     var waitingOperationID: UUID?
     let tappedAt: Date
+
+    /// The version as the server writes it.
+    var knownChoice: String? { version == Self.noChoice ? nil : version }
 }
 
 /// Decides whether a queued sharing choice still counts when it is about to be sent.
@@ -36,6 +39,11 @@ nonisolated struct SharingChoiceOrder {
         seen?.version.map { $0 == (current.version ?? SeenSharingChoice.noChoice) } ?? false
     }
 
+    /// False when another phone's choice may have come in between, so that nothing can build on this one.
+    func isInOrder(after current: Current) -> Bool {
+        submitted.pausedUntil == nil || follows(current) || (seen?.version == nil && seen?.waitingOperationID == nil)
+    }
+
     func verdict(against current: Current, now: Date) -> Verdict {
         // Taking consent back always goes through.
         guard submitted.isEnabled else { return .send(createdAt: queuedAt) }
@@ -57,7 +65,11 @@ nonisolated struct SharingChoiceOrder {
     /// the phone would share again.
     private func pause(until end: Date, against current: Current, now: Date) -> Verdict {
         guard current.choice.isEnabled, end > now else { return .keepsCurrent }
-        return .send(createdAt: follows(current) || seen?.waitingOperationID != nil ? after(current) : tappedAt)
+        if follows(current) { return .send(createdAt: after(current)) }
+        guard seen?.waitingOperationID != nil else { return .send(createdAt: tappedAt) }
+        // The choice this one was based on didn't count, so another phone may have paused for longer.
+        if let other = current.choice.pausedUntil, other >= end { return .keepsCurrent }
+        return .send(createdAt: after(current))
     }
 
     private var tappedAt: Date { seen?.tappedAt ?? queuedAt }
@@ -92,10 +104,14 @@ nonisolated struct ServerSharingChoice: Decodable {
     }
 
     /// The same answer the server gives for a choice that no longer counts.
-    func answer(to userID: UUID) -> LocationSharingPreferenceUpdateResponse {
+    /// One that equals it, such as a choice whose answer was lost, counts as the person's newest.
+    func answer(
+        to userID: UUID, submitted: ViewerSharingChoice
+    ) -> LocationSharingPreferenceUpdateResponse {
         LocationSharingPreferenceUpdateResponse(
             coupleID: coupleID, userID: userID, isEnabled: isEnabled, enabledAt: nil, disabledAt: nil,
-            pausedUntil: pausedUntil, choiceAt: choiceAt, updatedAt: Date()
+            pausedUntil: pausedUntil, choiceAt: choiceAt, updatedAt: Date(),
+            followsExpectedChoice: forOrder.choice == submitted
         )
     }
 }

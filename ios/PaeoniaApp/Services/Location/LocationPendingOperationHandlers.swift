@@ -28,9 +28,6 @@ nonisolated struct LocationSharingPendingOperationHandler: PendingSyncOperationH
             let stored = try await visibilityStore.load(ownerUserID: operation.ownerUserID, coupleID: payload.coupleID)
             payload.seen?.version = stored?.viewerChoiceOperationID == waiting ? stored?.viewerChoiceVersion : nil
         }
-        if !payload.isEnabled, try await !hasOtherChoices(than: operation, in: context) {
-            payload.seen = nil
-        }
         let response = try await gateway.updateLocationSharingPreference(
             ownerUserID: operation.ownerUserID,
             payload: payload,
@@ -45,7 +42,7 @@ nonisolated struct LocationSharingPendingOperationHandler: PendingSyncOperationH
         let submitted = ViewerSharingChoice(isEnabled: payload.isEnabled, pausedUntil: payload.pausedUntil)
         let confirmed = response.map { ViewerSharingChoice(isEnabled: $0.isEnabled, pausedUntil: $0.pausedUntil) }
             ?? submitted
-        let isOwnChoice = response?.followsSeenChoice == true && confirmed == submitted
+        let isOwnChoice = response?.followsExpectedChoice == true && confirmed == submitted
         try await visibilityStore.confirmViewerSharing(
             ownerUserID: response?.userID ?? operation.ownerUserID,
             coupleID: response?.coupleID ?? payload.coupleID,
@@ -59,6 +56,17 @@ nonisolated struct LocationSharingPendingOperationHandler: PendingSyncOperationH
         )
 
         return .succeeded
+    }
+
+    /// A choice made on top of one that hasn't reached the server waits for it, or the older one would
+    /// win when its retry comes. An off never waits.
+    func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool {
+        guard let data = operation.requestData,
+              let payload = try? JSONDecoder().decodeQueuedPayload(LocationSharingOperationPayload.self, from: data),
+              payload.isEnabled, let earlier = payload.seen?.waitingOperationID else { return false }
+        return try await context.pendingOperationStore.inFlightOperations(
+            ownerUserID: operation.ownerUserID, kind: operationKind
+        ).contains { $0.operation.id == earlier }
     }
 
     private func hasOtherChoices(

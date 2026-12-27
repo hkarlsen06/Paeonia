@@ -58,6 +58,7 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
     ) throws {
         let snapshotKey = key(ownerUserID: ownerUserID, coupleID: coupleID)
         if otherChoicesPending || pendingChoices[snapshotKey].map({ $0 != confirmation.submitted }) == true {
+            guard confirmation.operationID != nil else { return }
             snapshots[snapshotKey]?.viewerChoiceVersion = confirmation.version
             snapshots[snapshotKey]?.viewerChoiceOperationID = confirmation.operationID
             return

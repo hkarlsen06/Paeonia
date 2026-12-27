@@ -43,40 +43,29 @@ actor LiveLocationGateway: LocationGateway {
         operation: SyncClientOperation
     ) async throws -> LocationSharingPreferenceUpdateResponse? {
         var request = UpdateLocationSharingPreferenceRequest(payload: payload, operation: operation)
-        var followsSeenChoice = payload.isEnabled
-        // A withdrawal only reads the current choice when another one waits behind it, and goes out
-        // even if that read fails.
-        let current: ServerSharingChoice? = if payload.isEnabled {
-            try await currentChoice(in: payload.coupleID)
-        } else if payload.seen != nil {
-            try? await currentChoice(in: payload.coupleID)
-        } else {
-            nil
-        }
-        if let current {
-            let order = SharingChoiceOrder(
-                submitted: ViewerSharingChoice(isEnabled: payload.isEnabled, pausedUntil: payload.pausedUntil),
-                seen: payload.seen, queuedAt: operation.localCreatedAt
-            )
-            switch order.verdict(against: current.forOrder, now: Date()) {
-            case let .send(createdAt):
-                request.localCreatedAt = createdAt
-            case .keepsCurrent:
+        var isInOrder = true
+        if payload.isEnabled {
+            let current = try await currentChoice(in: payload.coupleID)
+            let submitted = ViewerSharingChoice(isEnabled: true, pausedUntil: payload.pausedUntil)
+            let order = SharingChoiceOrder(submitted: submitted, seen: payload.seen, queuedAt: operation.localCreatedAt)
+            guard case let .send(createdAt) = order.verdict(against: current.forOrder, now: Date()) else {
                 guard let ownerUserID else { throw ContentProtectionError.wrongContext }
-                return current.answer(to: ownerUserID)
+                return current.answer(to: ownerUserID, submitted: submitted)
             }
-            if payload.isEnabled {
-                request.expectedChoiceAt = current.choiceAt
-            } else {
-                followsSeenChoice = order.follows(current.forOrder)
-            }
+            request.localCreatedAt = createdAt
+            request.expectedChoiceAt = current.choiceAt
+            isInOrder = order.isInOrder(after: current.forOrder)
+        } else {
+            // A withdrawal goes out without asking first. The server compares what the person saw.
+            request.expectedChoiceAt = payload.seen?.knownChoice
+            isInOrder = payload.seen?.version != nil
         }
         let rows: [LocationSharingPreferenceUpdateResponse] = try await client.mutation(
             "location:update_location_sharing_preference",
             args: LocationWrite(request, ownerID: ownerUserID, coupleID: payload.coupleID)
         )
         var answer = rows.first
-        answer?.followsSeenChoice = followsSeenChoice
+        if !isInOrder { answer?.followsExpectedChoice = false }
         return answer
     }
 
@@ -208,8 +197,9 @@ nonisolated struct LocationSharingPreferenceUpdateResponse: Decodable, Equatable
     var pausedUntil: Date?
     var choiceAt: String?
     let updatedAt: Date
-    /// No other phone's choice came between this one and the one it was based on. Not from the server.
-    var followsSeenChoice = true
+    /// This choice is still the server's newest, and no other phone's choice came between it and the
+    /// one the person saw. Nil from an older server.
+    var followsExpectedChoice: Bool?
 
     enum CodingKeys: String, CodingKey {
         case coupleID = "couple_id"
@@ -219,6 +209,7 @@ nonisolated struct LocationSharingPreferenceUpdateResponse: Decodable, Equatable
         case disabledAt = "disabled_at"
         case pausedUntil = "paused_until"
         case choiceAt = "choice_at"
+        case followsExpectedChoice = "follows_expected_choice"
         case updatedAt = "updated_at"
     }
 }

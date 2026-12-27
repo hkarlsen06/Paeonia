@@ -115,12 +115,69 @@ struct LocationSharingTwoPhonesTests {
         let (kitchen, _) = try await phones()
         await kitchen.map.setSharingEnabled(true)
         ConsentServer.losesNextAnswer()
-        await #expect(throws: (any Error).self) { try await kitchen.reconnect() }
+        try await kitchen.reconnect()
         #expect(ConsentServer.choice.isEnabled)
 
         try await kitchen.reconnect()
         #expect(ConsentServer.choice.isEnabled)
         #expect(kitchen.map.sharingEnabled)
+
+        // The same for an Off with an On behind it.
+        await kitchen.map.setSharingEnabled(false)
+        await kitchen.map.setSharingEnabled(true)
+        ConsentServer.losesNextAnswer()
+        try await kitchen.reconnect()
+        #expect(!ConsentServer.choice.isEnabled)
+        try await kitchen.reconnect()
+        #expect(ConsentServer.choice.isEnabled)
+        #expect(kitchen.map.sharingEnabled)
+        #expect(kitchen.map.notice == nil)
+    }
+
+    @Test(arguments: [0, -7_200])
+    func aPauseWaitsForTheOnItWasTappedAfter(clockMovedBy seconds: TimeInterval) async throws {
+        let (kitchen, _) = try await phones()
+        await kitchen.map.setSharingEnabled(true)
+        kitchen.clockAhead = seconds
+        await kitchen.map.pauseSharing(until: .now + 3_600)
+
+        ConsentServer.refusesNextChoice()
+        try await kitchen.reconnect()
+        #expect(!ConsentServer.choice.isEnabled)
+        try await kitchen.reconnect()
+        #expect(ConsentServer.choice.isEnabled)
+        #expect(ConsentServer.choice.pausedUntil != nil)
+        #expect(kitchen.map.isSharingPaused)
+    }
+
+    @Test func aPauseOnTheOtherPhoneOutlastsAnOlderShorterOneAndItsResume() async throws {
+        let (kitchen, bag) = try await phones()
+        await kitchen.map.setSharingEnabled(true)
+        await kitchen.map.pauseSharing(until: .now + 3_600)
+        await kitchen.map.resumeSharing()
+        try await bag.turn(on: true)
+        await bag.map.pauseSharing(until: .now + 86_400)
+        try await bag.reconnect()
+        let tomorrow = ConsentServer.choice.pausedUntil
+
+        try await kitchen.reconnect()
+        #expect(ConsentServer.choice.isEnabled)
+        #expect(ConsentServer.choice.pausedUntil == tomorrow)
+        #expect(tomorrow != nil)
+        #expect(kitchen.map.isSharingPaused)
+    }
+
+    @Test func anOffThatLandsRightBeforeThisPhonesOffAndOnWins() async throws {
+        let (kitchen, bag) = try await phones()
+        try await kitchen.turn(on: true)
+        try await bag.hear()
+        await kitchen.map.setSharingEnabled(false)
+        await kitchen.map.setSharingEnabled(true)
+
+        ConsentServer.turnsOffBeforeNextChoice()
+        try await kitchen.reconnect()
+        #expect(!ConsentServer.choice.isEnabled)
+        #expect(!kitchen.map.sharingEnabled)
     }
 
     @Test func anOnQueuedByAnOlderAppIsAskedForAgain() async throws {
@@ -191,9 +248,9 @@ private final class SharingPhone: SyncClientOperationProviding {
     var isOnline = false
     private let user: UUID
     private let couple: UUID
-    private let sender: LocationSharingPendingOperationHandler
+    private let sender: PendingSyncOperationDrainStream
     private let clientID = UUID()
-    private let clockAhead: TimeInterval
+    var clockAhead: TimeInterval
     private var sequence: Int64 = 0
 
     init(
@@ -212,8 +269,14 @@ private final class SharingPhone: SyncClientOperationProviding {
             deploymentURL: try #require(URL(string: "https://consent.test")),
             session: URLSession(configuration: configuration), encryption: keys, tokenProvider: { "test" }
         )
-        sender = LocationSharingPendingOperationHandler(
-            gateway: LiveLocationGateway(client: client, isSignedIn: { true }), visibilityStore: visibility
+        sender = PendingSyncOperationDrainStream(
+            handlers: [
+                LocationSharingPendingOperationHandler(
+                    gateway: LiveLocationGateway(client: client, isSignedIn: { true }), visibilityStore: visibility
+                ),
+                PositionsArrive(),
+            ],
+            foregroundStint: { 1 }, beginBackgroundTime: { {} }, reloadWidgets: { _ in }
         )
         gps.immediateResult = .success(.somewhere)
     }
@@ -253,14 +316,10 @@ private final class SharingPhone: SyncClientOperationProviding {
     }
 
     private func send() async throws {
-        let context = SyncContext(
+        try await sender.push(context: SyncContext(
             session: SyncSession(userID: user, activeCoupleID: couple), reason: .manualRefresh,
             pendingOperationStore: outbox
-        )
-        for choice in try await waiting() {
-            #expect(try await sender.send(choice, context: context) == .succeeded)
-            try await outbox.markSucceeded(clientOperationID: choice.operation.id, at: .now)
-        }
+        ))
     }
 
     func hear(sayingVersion: Bool = true) async throws {
@@ -291,6 +350,13 @@ private final class SharingPhone: SyncClientOperationProviding {
     }
 }
 
+/// The positions a phone sends beside its choices don't matter here.
+nonisolated private struct PositionsArrive: PendingSyncOperationHandling {
+    let operationKind: SyncPendingOperationKind = .updateLatestPartnerLocation
+
+    func send(_: PendingSyncOperationSnapshot, context _: SyncContext) -> PendingSyncOperationSendResult { .succeeded }
+}
+
 nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable {
     typealias Row = [String: Any]
 
@@ -305,7 +371,11 @@ nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable 
         var user = UUID()
         var choice = Choice()
         var finished: [String: Int] = [:]
+        /// What each saved choice became, by its operation ID.
+        var receipts: [String: (version: String, followsExpected: Bool)] = [:]
         var losesAnswer = false
+        var refuses = false
+        var turnsOffFirst = false
     }
 
     private static let state = Mutex(State())
@@ -316,6 +386,9 @@ nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable 
     }
 
     static func losesNextAnswer() { state.withLock { $0.losesAnswer = true } }
+    static func refusesNextChoice() { state.withLock { $0.refuses = true } }
+    /// The other phone's Off arrives after this phone's reads and before its next write.
+    static func turnsOffBeforeNextChoice() { state.withLock { $0.turnsOffFirst = true } }
 
     /// What `get_partner_location_visibility` pushes to each of the person's phones.
     static func screen() throws -> Data {
@@ -333,12 +406,18 @@ nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable 
 
     private static func answer(_ path: String, _ args: Row) -> Any {
         state.withLock { state -> Any in
-            if path == "location:update_location_sharing_preference" { save(args, in: &state) }
+            if path == "location:update_location_sharing_preference" {
+                if state.turnsOffFirst { save(["p_client_operation_id": "other"], in: &state) }
+                state.turnsOffFirst = false
+                save(args, in: &state)
+            }
             let choice = state.choice
+            let receipt = state.receipts[args["p_client_operation_id"] as? String ?? ""]
             let row: Row = [
                 "couple_id": state.couple.uuidString, "user_id": state.user.uuidString, "is_enabled": choice.isEnabled,
                 "paused_until": choice.pausedUntil as Any? ?? NSNull(), "choice_at": choice.version as Any? ?? NSNull(),
                 "updated_at": PaeoniaConvexClient.formatISO8601(.now),
+                "follows_expected_choice": receipt?.followsExpected == true && receipt?.version == choice.version,
             ]
             return path == "location:get_own_location_sharing" ? row : [row]
         }
@@ -350,8 +429,11 @@ nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable 
         let sequence = (args["p_client_sequence"] as? NSNumber)?.intValue ?? 0
         let isEnabled = args["p_is_enabled"] as? Bool ?? false
         let created = args["p_local_created_at"] as? String ?? ""
+        let operation = args["p_client_operation_id"] as? String ?? ""
+        let followsExpected = args["p_expected_choice_at"] as? String == state.choice.version
+        guard state.receipts[operation] == nil else { return }
         if isEnabled {
-            guard args["p_expected_choice_at"] as? String == state.choice.version,
+            guard followsExpected,
                   created >= state.choice.version ?? "", sequence > state.finished[phone] ?? 0 else { return }
         }
         state.finished[phone] = max(sequence, state.finished[phone] ?? 0)
@@ -362,6 +444,7 @@ nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable 
             version = PaeoniaConvexClient.formatISO8601(date + 0.001)
         }
         state.choice = Choice(isEnabled: isEnabled, pausedUntil: pause, version: version)
+        state.receipts[operation] = (version, followsExpected)
     }
 
     // swiftlint:disable static_over_final_class
@@ -372,8 +455,21 @@ nonisolated private final class ConsentServer: URLProtocol, @unchecked Sendable 
     override func startLoading() {
         guard let url = request.url,
               let body = try? JSONSerialization.jsonObject(with: request.bodyData) as? Row,
-              let path = body["path"] as? String,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil),
+              let path = body["path"] as? String
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        let isRefused = url.lastPathComponent == "mutation" && Self.state.withLock { state in
+            defer { state.refuses = false }
+            return state.refuses
+        }
+        if isRefused {
+            // Not a lost connection, so the outbox goes on with the choices behind this one.
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil),
               let reply = try? JSONSerialization.data(withJSONObject: [
                 "status": "success", "value": Self.answer(path, body["args"] as? Row ?? [:]),
               ])
