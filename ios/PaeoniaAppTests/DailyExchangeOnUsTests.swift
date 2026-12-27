@@ -31,15 +31,15 @@ struct DailyExchangeOnUsTests {
         let phone = try Phone()
         let today = try await phone.open()
         await phone.gateway.goOnline(phone.rounds)
-        let reply = DailyReplyModel(dailyChallenge: phone.viewModel)
-        reply.open()
-        #expect(await waitUntil { await reply.openChat != nil })
+        let viewModel = phone.viewModel
+        await viewModel.prepareChat(for: today)
 
-        let page = phone.viewModel.makeChatViewModel(question: today)
+        let page = viewModel.makeChatViewModel(question: today)
         let answerID = phone.partnerAnswerID
         let reaction = Task { await page.toggleReaction("😂", on: .answer(answerID)) }
         #expect(await waitUntil { await !page.reactionEditor.pending.isEmpty })
-        #expect(reply.close())
+        // Us does this as the chat slides away.
+        await viewModel.keepReactionsFromClosedChat()
         await reaction.value
         let cache = phone.cache
         #expect(await waitUntil {
