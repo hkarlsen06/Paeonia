@@ -18,36 +18,33 @@ struct GamesHubView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var cardSpace
     @State private var isChangingSettings = false
-    @State private var cardFrames = CardFrames()
-    @State private var viewportHeight: CGFloat = 0
-    @State private var openedCard: (kind: GameKind, anchor: UnitPoint)?
+    @State private var cardPlaces = GamesHubCardPlaces()
+    @State private var scrollPosition = ScrollPosition()
     @State private var markEditor: BoardMarkEditorModel?
     @State private var tutorial: GameTutorial?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            PaeoniaWindowLayout { wide in
-                PaeoniaReadableScroll(
-                    maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-                ) {
-                    sections(wide: wide)
-                        .padding(.top, PaeoniaSpacing.space16)
-                        .padding(.bottom, PaeoniaSpacing.space32)
-                }
-                .keepsReadingPosition()
+        PaeoniaWindowLayout { wide in
+            PaeoniaReadableScroll(
+                maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
+            ) {
+                sections(wide: wide)
+                    .padding(.top, PaeoniaSpacing.space16)
+                    .padding(.bottom, PaeoniaSpacing.space32)
+                    .coordinateSpace(.named(GamesHubCardPlaces.page))
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
-                viewportHeight = height
-            }
-            .onChange(of: viewModel.hubFeaturedGames.map(\.kind)) {
-                guard isShowingGame, let openedCard else { return }
-                proxy.scrollTo(openedCard.kind, anchor: openedCard.anchor)
-            }
-            .onChange(of: isShowingGame) { _, isShowingGame in
-                guard !isShowingGame, let openedCard else { return }
-                proxy.scrollTo(openedCard.kind, anchor: openedCard.anchor)
-                self.openedCard = nil
-            }
+            .keepsReadingPosition()
+        }
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: GamesHubCardPlaces.Reading.self) { .init($0) } action: { _, reading in
+            cardPlaces.reading = reading
+        }
+        // The cards can settle a moment after the game closes. A card that moves later stays put.
+        .task(id: isShowingGame) {
+            guard !isShowingGame else { return }
+            followOpenedCard()
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { cardPlaces.forgetOpened() }
         }
         .refreshable { await viewModel.refresh() }
         .navigationTitle(Text(.mainTabGames))
@@ -159,19 +156,24 @@ struct GamesHubView: View {
     @ViewBuilder
     private func card(for game: any GameHubModel, isCompact: Bool = false) -> some View {
         let openFromCard = { (destination: GamesDestination) in
-            openedCard = (game.kind, cardFrames.anchor(for: game.kind, viewportHeight: viewportHeight))
+            cardPlaces.open(game.kind)
             open(destination)
         }
         if let card = game.card(viewModel.cardContext(for: game.kind, isOnHub: true), open: openFromCard) {
             card.environment(\.gameHubCardIsCompact, isCompact)
                 .contentShape(.contextMenuPreview, PaeoniaIllustratedCardLayout.shape)
                 .contextMenu { menuItems(for: game, open: openFromCard) }
-                .id(game.kind)
                 .matchedGeometryEffect(id: game.kind, in: cardSpace)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { frame in
-                    cardFrames.frames[game.kind] = frame
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(GamesHubCardPlaces.page)) } action: { frame in
+                    cardPlaces.place(game.kind, at: frame)
+                    followOpenedCard()
                 }
         }
+    }
+
+    private func followOpenedCard() {
+        guard let offset = cardPlaces.offsetAfterMove(), abs(offset - cardPlaces.reading.offset) > 1 else { return }
+        scrollPosition.scrollTo(y: offset)
     }
 
     /// The same items as the game's own menu. "Past games" opens like a tap on the card.
@@ -241,20 +243,5 @@ struct GamesHubView: View {
             }
             content()
         }
-    }
-}
-
-/// Where each card sits in the visible part of the list. It is a plain class so
-/// scrolling does not redraw the hub.
-private final class CardFrames {
-    var frames: [GameKind: CGRect] = [:]
-
-    /// The anchor that puts the card back at the same height on screen when
-    /// `scrollTo` uses it, since the anchor marks the same point in the card and
-    /// the viewport.
-    func anchor(for kind: GameKind, viewportHeight: CGFloat) -> UnitPoint {
-        guard let frame = frames[kind], viewportHeight > frame.height else { return .top }
-        let y = frame.minY / (viewportHeight - frame.height)
-        return UnitPoint(x: 0.5, y: min(max(y, 0), 1))
     }
 }
