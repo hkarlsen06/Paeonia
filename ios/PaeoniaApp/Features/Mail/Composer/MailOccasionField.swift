@@ -7,15 +7,16 @@ struct MailOccasionField: View {
     let onWrite: (String) -> Void
 
     var body: some View {
-        let limited = Binding(get: { line }, set: {
-            line = LetterOccasion.limited($0)
-            onWrite(line)
-        })
-        PaeoniaMultilineTextField(text: limited, label: .mailOccasionOwn) { isWriting.wrappedValue = false }
+        PaeoniaMultilineTextField(text: $line, label: .mailOccasionOwn) { isWriting.wrappedValue = false }
             .font(.system(.body, design: .serif))
             .foregroundStyle(.paeoniaTextPrimary)
             .focused(isWriting)
             .paeoniaTextFieldChrome(isFocused: isWriting.wrappedValue) { isWriting.wrappedValue = true }
             .accessibilityIdentifier("mail.occasion.own.field")
+            // Cut here and not in the binding, or the field goes on showing words the envelope doesn't get.
+            .onChange(of: line) { _, written in
+                line = LetterOccasion.limited(written)
+                onWrite(line)
+            }
     }
 }
