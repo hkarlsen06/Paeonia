@@ -23,17 +23,19 @@ It is easy to give up on a picture. You have to work out where to send it, and y
 - **Ticking Minner expands its row** with a title field, already filled in with the date or something similar. A memory needs a title today, and this keeps it quick.
 - **"Bare oss" and Minner can be ticked together.** The line under "Bare oss" then changes from "Vises én gang" to "Ligger også i Minner", so nobody believes the picture disappears.
 - **Saving to memories is a small icon beside "Send til"**, on the screen right after the picture.
+- **The icon is the memories icon, and it saves at once** with the date as the title. The person can change the title later.
+- **The camera is a tab in the middle**: Oss, Chatter, Kamera, Spill, Minner. The developer chose it because people know it from other apps. It opens over the tab the person was on, and closing it goes back there.
+- **A camera button for the Lock Screen** joins the two call buttons. App Lock still asks first.
 - **A camera opened from a chat or from Story keeps working as it does now** and sends straight there. Only the central camera shows the list.
 
 The sketch is on the developer's Mac: `~/repo/paeonia-sprint/design/central-camera/agreed.png`.
 
+Pictures of the camera tab are in the same folder: `1-proposals.png` (A) and `5-A-where-deg-is.png`.
+
 ### Open
 
-1. **Where does the camera live?** The developer's first idea is a tab in the middle, but the tab bar already has five. The developer opens Minner more often than Deg, so the agent's suggestion is to keep Minner and move Deg behind the profile picture. Us has little room at the top, and a tap on your own picture there already does something.
-2. **Is Paeonia a place to take pictures, or a place where the two of you are and sometimes take one?** A camera in the middle says the first. The developer isn't sure yet.
-3. **Can the list be tried before the tabs change?** It needs an entry point people see without thinking of stories, since forgetting them is the problem. A camera button on the Lock Screen is another option, and it is faster than any tab.
-4. **Which icon saves to memories?** The developer suggested a download icon or a memories icon. The agent prefers the memories icon, because the editor can already save to the phone's photo library and a download icon reads as that.
-5. **Does the icon save at once with the date as the title, or ask for a title first?**
+1. **Where does Deg go?** The tab bar has room for five, so Deg gives up its place. The proposal is a "Deg" button under your own picture on Us, where Story is today, with Deg's badge on it. Tapping the picture still opens your story when you have one, and otherwise opens Deg. The Story button goes away, so stories start from the camera tab.
+2. **The wording that says "under Deg"** changes with it, in the location questions, the encryption steps and the privacy footnotes. The developer has to approve the location text.
 
 ### Where it starts in code
 
