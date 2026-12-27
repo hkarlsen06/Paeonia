@@ -302,7 +302,8 @@ extension MainTabView {
             isHomeInFront: selection.wrappedValue == .us && firstStepsLanding?.isPending != true
                 && !isModalOpen
                 && !widgetDrawingPresented.wrappedValue
-                && dailyChatQuestion == nil,
+                && dailyChatQuestion == nil
+                && usChat.question == nil,
             openable: openableTodaysQuestion,
             isCardLoading: dailyChallengeViewModel.homeCardState.kind == .loading,
             // A card can arrive after the deadline but before the timeout task runs.

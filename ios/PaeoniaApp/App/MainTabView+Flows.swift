@@ -206,8 +206,8 @@ extension MainTabView {
             openPartnerQuestionsInQuestionsTab()
             return
         }
-        if state.kind == .complete, let today = dailyChallengeViewModel.snapshot.todayQuestion {
-            Task { await presentDailyChat(today, focusesNewest: false) }
+        if state.kind == .complete, dailyChallengeViewModel.snapshot.todayQuestion != nil {
+            openTodaysChatOverUs()
             return
         }
 
@@ -467,25 +467,17 @@ extension MainTabView {
     }
 
     /// Opens a question's chat on the Questions tab at its newest day, from a
-    /// notification or the Home unread chats card. A couple has one chat per question.
+    /// notification or Search. A couple has one chat per question.
     func openDailyChat(questionID: UUID) async {
-        var question = await dailyChallengeViewModel.questionForChat(
-            questionID: questionID, coupleID: identity.coupleID
-        )
-        if question == nil {
-            question = await topicChatQuestion(questionID: questionID)
-        }
-        await presentDailyChat(question, focusesNewest: true)
+        await presentDailyChat(await questionForChat(questionID: questionID), focusesNewest: true)
     }
 
-    /// Opens the chat of the question that one day belongs to, scrolled to that day.
-    func openDailyChat(instanceID: UUID, questionID: UUID?) async {
-        await presentDailyChat(
-            await dailyChallengeViewModel.questionForChat(
-                instanceID: instanceID, questionID: questionID, coupleID: identity.coupleID
-            ),
-            focusesNewest: false
+    func questionForChat(questionID: UUID) async -> DailyChallengeQuestion? {
+        let question = await dailyChallengeViewModel.questionForChat(
+            questionID: questionID, coupleID: identity.coupleID
         )
+        if let question { return question }
+        return await topicChatQuestion(questionID: questionID)
     }
 
     /// From another tab, Chats shows with the chat already open. Switching first would show
@@ -496,6 +488,11 @@ extension MainTabView {
         }
         guard !Task.isCancelled else { return }
 
+        if let question, usChat.question?.questionID == question.questionID {
+            // It is on screen already.
+            if selection.wrappedValue == .us { return }
+            usChat.question = nil
+        }
         var transaction = Transaction()
         transaction.disablesAnimations = selection.wrappedValue != .questions
         withTransaction(transaction) {
@@ -507,10 +504,6 @@ extension MainTabView {
 
     func startOpeningDailyChat(questionID: UUID) {
         Task { await openDailyChat(questionID: questionID) }
-    }
-
-    func startOpeningDailyChat(instanceID: UUID, questionID: UUID?) {
-        Task { await openDailyChat(instanceID: instanceID, questionID: questionID) }
     }
 
     private func refreshStillCurrent(for deepLink: PaeoniaDeepLink) async -> Bool {

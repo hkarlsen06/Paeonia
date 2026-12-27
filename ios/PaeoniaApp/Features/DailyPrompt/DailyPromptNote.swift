@@ -239,9 +239,9 @@ struct DailyPromptNote: View {
         ].compactMap(\.self)
     }
 
-    /// An opened answer is in the chat, also when its words are hidden here. The chat opens over Us.
+    /// An opened answer is in the chat, also when its words are hidden here. The chat slides in over Us.
     private func open() {
-        if DailyPromptCardCopy.opensChat(state), let reply { reply.open() } else { onAnswer() }
+        if DailyPromptCardCopy.opensChat(state), let reply { reply.openChat() } else { onAnswer() }
     }
 }
 

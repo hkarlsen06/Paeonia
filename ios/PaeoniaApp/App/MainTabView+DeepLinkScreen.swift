@@ -27,8 +27,7 @@ extension MainTabView {
     /// Closes the sheets and covers from this screen, keeping the one the link leads to.
     /// An answer or a letter being written stays in its draft. True when one closed.
     private func closeModals(hiding deepLink: PaeoniaDeepLink) -> Bool {
-        let closedMail = models.mail.closeHidingPage()
-        var closed = models.dailyReply.close() || closedMail
+        var closed = models.mail.closeHidingPage()
         if isSearchPresented, !deepLink.isSearch {
             isSearchPresented = false
             closed = true

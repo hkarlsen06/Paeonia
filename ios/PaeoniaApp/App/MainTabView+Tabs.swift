@@ -136,11 +136,11 @@ extension MainTabView {
 
     var usTab: some View {
         NavigationStack {
-            // Home hides its navigation bar and draws the brand mark and streak in its
-            // own header. Screens pushed from it keep their bar.
-            withRecap(pairedHome)
-                // Shows only where Home has a navigation bar, on a wide iPad.
-                .searchToolbarButton(placement: .topBarTrailing, action: openSearch)
+            // On iPhone, Home leaves its navigation bar empty and draws its own header
+            // (`emptyNavigationBar`). Screens pushed from it fill the bar.
+            pushingUsChat(on: withRecap(pairedHome))
+                // Shows only where Home's navigation bar has buttons, on a wide iPad.
+                .searchToolbarButton(placement: .topBarTrailing, needsWidth: true, action: openSearch)
                 .analyticsScreen("us")
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(isPresented: widgetDrawingPresented) {
@@ -159,6 +159,8 @@ extension MainTabView {
                 .onChange(of: widgetDrawingPresented.wrappedValue) { _, isPresented in
                     if isPresented {
                         didSendWidgetDrawing = false
+                        // The widget's link can come while a chat is open here.
+                        usChat.question = nil
                     } else if didSendWidgetDrawing {
                         didSendWidgetDrawing = false
                         offerPrimers(after: .drawing)
@@ -224,7 +226,7 @@ extension MainTabView {
                     preview: summary.lastMessagePreview
                 )
             },
-            onOpenChat: startOpeningDailyChat(questionID:),
+            onOpenChat: openChatOverUs(questionID:),
             games: gamesViewModel,
             hearts: heartsViewModel,
             onOpenGame: openGameFromHome,

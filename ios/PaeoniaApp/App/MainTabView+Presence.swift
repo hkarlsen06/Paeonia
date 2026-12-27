@@ -222,7 +222,9 @@ extension MainTabView {
             PaeoniaNotificationRouter.shared.route(.dailyToday(coupleDayID: nil))
         case let .tab(tab):
             switch tab {
-            case .us: widgetDrawingPresented.wrappedValue = false
+            case .us:
+                widgetDrawingPresented.wrappedValue = false
+                usChat.question = nil
             case .questions: questionsPath = []
             case .games: gamesPath = []
             case .memories: memoriesPath = []

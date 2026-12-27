@@ -198,16 +198,31 @@ extension View {
     /// A magnifying glass in the navigation bar that opens Search. Every tab's first screen has one.
     func searchToolbarButton(
         placement: ToolbarItemPlacement = .topBarLeading,
+        needsWidth: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        toolbar {
-            ToolbarItem(placement: placement) {
-                Button(action: action) {
-                    Image(systemName: "magnifyingglass")
+        modifier(SearchToolbarButton(placement: placement, needsWidth: needsWidth, action: action))
+    }
+}
+
+private struct SearchToolbarButton: ViewModifier {
+    let placement: ToolbarItemPlacement
+    /// Leaves the button out where the window is as narrow as a phone.
+    let needsWidth: Bool
+    let action: () -> Void
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if !needsWidth || horizontalSizeClass == .regular {
+                ToolbarItem(placement: placement) {
+                    Button(action: action) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .tint(.paeoniaTextPrimary)
+                    .accessibilityLabel(Text(.searchTitle))
+                    .keyboardShortcut("f", modifiers: .command)
                 }
-                .tint(.paeoniaTextPrimary)
-                .accessibilityLabel(Text(.searchTitle))
-                .keyboardShortcut("f", modifiers: .command)
             }
         }
     }

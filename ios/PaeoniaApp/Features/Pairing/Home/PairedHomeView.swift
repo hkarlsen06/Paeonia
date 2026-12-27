@@ -153,11 +153,11 @@ struct PairedHomeView: View {
         // stays put while the cards scroll over it, so a pull to refresh never
         // reveals a plain strip above it.
         .paeoniaTabBackdrop()
-        // In compact width Home draws its own header instead of a navigation bar. The bar
-        // took every tap in its band, so the note bubbles that rise into that space
-        // couldn't be tapped. In regular width the tab bar sits at the top, in the bar's
-        // row, so the bar stays there with the streak beside the tabs.
-        .toolbarVisibility(drawsOwnHeader ? .hidden : .automatic, for: .navigationBar)
+        // In compact width Home draws its own header and leaves the navigation bar empty. A bar
+        // takes every tap in its band, so the note bubbles that rise into that space couldn't
+        // be tapped. In regular width the tab bar sits at the top, in the bar's row, so the bar
+        // stays there with the streak beside the tabs.
+        .emptyNavigationBar(drawsOwnHeader)
     }
 }
 

@@ -204,6 +204,7 @@ struct MainTabView: View {
     /// or a button that sends the user to the questions the partner answered.
     @State var focusedDailyQuestionIDs: [UUID] = []
     @State var dailyChatQuestion: DailyChallengeQuestion?
+    @State var usChat = UsChatModel()
     @State var requestedConversationID: UUID?
     /// Asks the Questions tab to open the couple chat, for its push and deep link.
     @State var isCoupleChatRequested = false
@@ -309,11 +310,12 @@ struct MainTabView: View {
 
     var body: some View {
         tellingRouterTheScreen(on: runningPresence(on: openingTodaysQuestion(on: presentingSearch(
-            on: presentingTopicRounds(on: presentingDailyFlows(on: answeringFromUs(
-                on: followingFirstSteps(on: offeringPartnerName(on: tabContent)))))))))
+            on: presentingTopicRounds(on: presentingDailyFlows(
+                on: followingFirstSteps(on: offeringPartnerName(on: tabContent))))))))
             // Outside the covers and sheets, so the Home drawing, the story viewer and every game
             // screen can show and take reactions.
             .environment(reactionStore)
+            .environment(models.dailyReply)
             .visitsLifecycle(models.visits, ownerUserID: identity.currentUserID, sync: actions.syncAfterLocalChange)
             .environment(\.avatarStyling, models.avatarStyling)
             .onChange(of: identity.avatarDecorations, initial: true) { _, decorations in
@@ -485,7 +487,6 @@ extension MainTabView {
             || isLookBackDrawingHistoryPresented
             || models.mail.isHidingLetter
             || models.recap.presented != nil
-            || models.dailyReply.openChat != nil
             || isCoupleChatSlidOver
     }
 
