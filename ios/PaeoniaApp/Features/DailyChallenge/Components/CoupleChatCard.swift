@@ -13,6 +13,7 @@ struct CoupleChatCard: View {
 
     @ScaledMetric(relativeTo: .body) private var scaledAvatarSize: CGFloat = 64
     private var avatarSize: CGFloat { min(scaledAvatarSize, 88) }
+    @ScaledMetric(relativeTo: .title3) private var titleIconGap = PaeoniaSpacing.space4
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -74,10 +75,10 @@ struct CoupleChatCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The icon reads as part of the name, in the same color and on the same line.
+    /// The icon reads as part of the name, in the same color and a word space before it.
     private var title: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
-            Image(systemName: "bubble.left.fill")
+        HStack(alignment: .firstTextBaseline, spacing: titleIconGap) {
+            Image(systemName: "bubble.left.and.heart.bubble.right.fill")
                 .imageScale(.small)
                 .accessibilityHidden(true)
             Text(.chatsCoupleChatTitle)
@@ -134,11 +135,11 @@ struct CoupleChatCard: View {
         )
     }
 
-    /// The photo keeps its place with any frame, which reaches a little into the card's padding. A
-    /// frame that would come near the card's edge gets a slightly smaller photo.
+    /// A photo with a frame takes the room a photo without one does, so the card's margin looks the
+    /// same around both. Only the tips of a frame reach that far, so it gets a couple of points more.
     private var avatar: some View {
         let decoration = avatarStyling?.decorations.partner ?? .none
-        let photo = min(avatarSize, (avatarSize + PaeoniaSpacing.space12) / (1 + 2 * decoration.outset))
+        let photo = min(avatarSize, (avatarSize + PaeoniaSpacing.space4) / (1 + 2 * decoration.outset))
         return PaeoniaDecoratedAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,

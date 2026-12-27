@@ -19,7 +19,7 @@ nonisolated extension DeveloperScenario {
     static let chatsCallCards = DeveloperScenario(
         "chats-call-cards", "Chats · Just us after a call",
         "A new and a read message, then who called: an own call without an answer and with one, and the "
-            + "partner's missed and seen. `-avatar-frame-partner` adds a frame", .questions
+            + "partner's missed and seen", .questions
     ) { _ in DeveloperCallCardsHost() }
 }
 
