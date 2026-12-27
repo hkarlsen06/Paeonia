@@ -52500,7 +52500,7 @@
       }
     },
     "presence.status.away" : {
-      "comment" : "Beside the partner's gray floating picture once tapped, while they are out of the app and nobody knows when they left.",
+      "comment" : "On the partner's status card while they are out of the app: right after their name, smaller, with how long ago they left on the line below. Also alone, when nobody knows when they left.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -52518,7 +52518,7 @@
       }
     },
     "presence.status.awaySince" : {
-      "comment" : "When the partner left the app, under their name on the status card. %@ is a live duration, such as 3 min, 4 sec.",
+      "comment" : "When the partner left the app, on the status card over an unsaved editor, where the card does not show their name. %@ is a live duration, such as 3 min, 4 sec.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -52914,7 +52914,7 @@
       }
     },
     "presence.status.readingAge" : {
-      "comment" : "How long ago the partner’s weather or battery was updated. %@ is a live duration, such as 3 min, 4 sec.",
+      "comment" : "How long ago the partner’s weather or battery was updated, or under their name, how long ago they left the app. %@ is a live duration, such as 3 min, 4 sec.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

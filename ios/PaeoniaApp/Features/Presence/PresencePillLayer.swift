@@ -285,19 +285,18 @@ extension PresencePillLayer {
             faceEdge: spot.edge, faceRow: downward ? .top : .bottom, faceScale: layout.position.scale,
             showsContent: content != .none, holdsSentence: content == .callout(.partnerSeesYou), expanded: expanded,
             rowDrag: drag(in: placement, holding: .centered)) {
-            islandContent(content, width: islandWidth(in: layout) - rowHeight)
+            islandContent(content, width: islandWidth(in: layout) - rowHeight, in: layout)
         } face: {
             face(status, in: placement, room: room).modifier(PresenceAvailability(
-                partner: status.presence, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
+                partner: status.presence, unreadChats: model.unreadChats.count, showsActions: content.showsActions,
+                hasLineBelow: expanded && downward))
         } details: {
             if expanded, let partnerStatus {
                 PresenceStatusPanel(
                     partnerName: partnerName, status: partnerStatus, presence: status,
                     downward: downward, room: room, open: content.showsActions ? { open($0) } : nil)
                     .transition(reduceMotion ? .opacity : AnyTransition(
-                        PresenceStatusReveal(
-                            faceEdge: spot.edge, downward: downward,
-                            glassInset: PresenceAvatar.glassInset(scale: layout.position.scale))))
+                        PresenceStatusReveal(faceEdge: spot.edge, downward: downward)))
             }
         }
         .frame(width: expanded ? cardWidth(in: layout) : nil)
@@ -347,7 +346,7 @@ extension PresencePillLayer {
     }
 
     @ViewBuilder
-    private func islandContent(_ content: IslandContent, width: CGFloat) -> some View {
+    private func islandContent(_ content: IslandContent, width: CGFloat, in layout: AvatarLayout) -> some View {
         switch content {
         case .none:
             EmptyView()
@@ -362,6 +361,8 @@ extension PresencePillLayer {
             }
         case .actions:
             PresenceActions(
+                faceEdge: layout.position.spot.edge,
+                margin: PresenceAvatar.glassInset(scale: layout.position.scale) + PaeoniaSpacing.space12,
                 partnerName: partnerName, messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
                 call: call, message: { open(.place(.chat($0))) }
             )

@@ -13,6 +13,7 @@ struct PresenceStatusPanel: View {
     let open: ((PresenceDestination) -> Void)?
 
     @AccessibilityFocusState(for: .voiceOver) private var headingFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -56,10 +57,7 @@ struct PresenceStatusPanel: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             VStack(alignment: .leading, spacing: 0) {
                 // An unsaved editor leaves the name in the action row beside the avatar.
-                if open != nil {
-                    Text(verbatim: partnerName)
-                        .font(PaeoniaTypography.title)
-                }
+                if open != nil { name }
                 if presence.joinablePlace == nil || open == nil {
                     caption
                         .font(.footnote)
@@ -75,6 +73,7 @@ struct PresenceStatusPanel: View {
                 Button { open(.partnerStatus) } label: {
                     Image(systemName: "info.circle")
                         .font(.title3)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                         .contentShape(.rect)
                 }
@@ -87,9 +86,29 @@ struct PresenceStatusPanel: View {
         }
     }
 
+    /// The name, then "Away" smaller on the same baseline. A long name gives way first.
+    private var name: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8))
+        return layout {
+            Text(verbatim: partnerName)
+                .font(PaeoniaTypography.title)
+                .lineLimit(presence.awaySince == nil || dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            if presence.awaySince != nil {
+                Text(.presenceStatusAway)
+                    .font(.callout)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize()
+            }
+        }
+    }
+
     private var caption: Text {
         if let awaySince = presence.awaySince {
-            return Text(.durationOffset(to: awaySince), format: PresenceAgeStyle.away)
+            // The name's line already says that they are away.
+            return Text(
+                .durationOffset(to: awaySince), format: open == nil ? PresenceAgeStyle.away : .reading)
         }
         if let place = presence.presence?.place {
             return Text(presence.joinablePlace == nil ? .presenceStatusWithYou : place.status)
@@ -126,8 +145,6 @@ struct PresenceStatusPanel: View {
 struct PresenceStatusReveal: Transition {
     let faceEdge: HorizontalEdge
     let downward: Bool
-    /// A toolbar draws the glass smaller than the row it starts from.
-    let glassInset: CGFloat
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         let radius = PresenceAvatar.outerSize.height / 2
@@ -144,7 +161,6 @@ struct PresenceStatusReveal: Transition {
                 .scaleEffect(
                     phase.isIdentity ? 1 : 0,
                     anchor: UnitPoint(x: faceEdge == .leading ? 0 : 1, y: downward ? 0 : 1))
-                .offset(y: phase.isIdentity ? 0 : downward ? -glassInset : glassInset)
             }
     }
 }
@@ -172,6 +188,8 @@ struct PresenceAvailability: ViewModifier {
     let showsActions: Bool
     /// The partner's name is right under the face, so nothing may hang down over it.
     var hasNameBelow = false
+    /// The open card's line runs close under the face, so the mark ends level with the photo.
+    var hasLineBelow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
 
@@ -219,7 +237,7 @@ struct PresenceAvailability: ViewModifier {
         .font(.system(size: 12, weight: .bold))
         .padding(PaeoniaSpacing.space2)
         .background(.paeoniaBackgroundPrimary, in: Circle())
-        .offset(x: offset, y: hasNameBelow ? 0 : offset)
+        .offset(x: offset, y: hasLineBelow ? -PaeoniaSpacing.space4 : hasNameBelow ? 0 : offset)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }

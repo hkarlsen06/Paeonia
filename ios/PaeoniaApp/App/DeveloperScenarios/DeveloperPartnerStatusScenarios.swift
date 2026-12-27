@@ -34,9 +34,22 @@
 
   enum DeveloperPartnerStatusFixture {
     /// Robin's phone at 64 % and snow where Robin is, both a few minutes old, and Robin last in the
-    /// app 24 minutes ago.
+    /// app 24 minutes ago. `-paeonia-scenario-old-status YES` has a long weather name and readings as
+    /// old as they show.
     static var shared: PartnerStatusReading {
-      PartnerStatusReading(
+      if UserDefaults.standard.bool(forKey: "paeonia-scenario-old-status") {
+        return PartnerStatusReading(
+          sharesBattery: true,
+          battery: LockScreenSnapshot.Battery(
+            level: 100, charging: true, reportedAt: .now.addingTimeInterval(-638 * 60)),
+          weather: LockScreenSnapshot.Weather(
+            temperatureC: -12.4, condition: "scatteredThunderstorms", symbol: "cloud.sun.bolt.fill", isDaylight: true,
+            reportedAt: .now.addingTimeInterval(-158 * 60)
+          ),
+          partnerTimeZoneID: "Europe/Oslo", partnerLastInAppAt: .now.addingTimeInterval(-632 * 60)
+        )
+      }
+      return PartnerStatusReading(
         sharesBattery: true,
         battery: LockScreenSnapshot.Battery(level: 64, charging: false, reportedAt: .now.addingTimeInterval(-6 * 60)),
         weather: LockScreenSnapshot.Weather(

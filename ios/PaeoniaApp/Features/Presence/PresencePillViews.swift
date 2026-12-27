@@ -23,14 +23,18 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var glassInset: CGFloat { PresenceAvatar.glassInset(scale: faceScale) }
+    private var detailsEdge: Edge.Set { faceRow == .top ? .bottom : .top }
 
     var body: some View {
         VStack(alignment: faceEdge == .leading ? .leading : .trailing, spacing: 0) {
-            if faceRow == .bottom { details.padding([.top, .horizontal], glassInset) }
+            if faceRow == .bottom { details.padding(.horizontal, glassInset) }
             // Keep the drag alive when its first movement closes the toolbar.
-            row.gesture(rowDrag)
-            if faceRow == .top { details.padding([.bottom, .horizontal], glassInset) }
+            // The details start at the edge of the glass around the face, so the face is as far from
+            // them as from the card's own edge.
+            row.gesture(rowDrag).padding(detailsEdge, -glassInset)
+            if faceRow == .top { details.padding(.horizontal, glassInset) }
         }
+        .padding(detailsEdge, glassInset)
         .background {
             let tint = expanded || holdsSentence ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
             Color.clear
@@ -282,8 +286,12 @@ struct PresenceCalloutContent: View {
     }
 }
 
-/// Call and Message stay beside the face, within reach from either end of the card.
+/// Call and Message in the avatar's row, at the margin the rest of the card has. The free space is
+/// beside the avatar.
 struct PresenceActions: View {
+    let faceEdge: HorizontalEdge
+    /// From the end of the row to the card's text.
+    let margin: CGFloat
     let partnerName: String
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
     let messageChat: ThreadChatSubject?
@@ -296,11 +304,13 @@ struct PresenceActions: View {
             buttons(showTitles: true)
             buttons(showTitles: false)
         }
-        .padding(.horizontal, PaeoniaSpacing.space8)
+        .frame(maxWidth: .infinity, alignment: faceEdge == .trailing ? .leading : .trailing)
+        .padding(faceEdge == .trailing ? .leading : .trailing, margin)
+        .padding(faceEdge == .trailing ? .trailing : .leading, PaeoniaSpacing.space8)
     }
 
     private func buttons(showTitles: Bool) -> some View {
-        PresenceActionRow {
+        HStack(spacing: PaeoniaSpacing.space8) {
             PresenceActionButton(
                 title: showTitles ? .presenceToolbarCallTitle : nil, symbol: "phone.fill",
                 label: .callsCallPartner(partnerName), identifier: "presence.call", action: call)
@@ -328,33 +338,6 @@ struct PresenceActions: View {
     }
 }
 
-/// Shares the width out evenly. The titles only fit when the longest one does in its share.
-nonisolated private struct PresenceActionRow: Layout {
-    private static let spacing = PaeoniaSpacing.space8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let count = CGFloat(sizes.count)
-        let ideal = CGSize(
-            width: (sizes.map(\.width).max() ?? 0) * count + Self.spacing * max(count - 1, 0),
-            height: sizes.map(\.height).max() ?? 0
-        )
-        return CGSize(width: proposal.replacingUnspecifiedDimensions(by: ideal).width, height: ideal.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard !subviews.isEmpty else { return }
-        let count = CGFloat(subviews.count)
-        let width = (bounds.width - Self.spacing * (count - 1)) / count
-        for (index, subview) in subviews.enumerated() {
-            let x = bounds.minX + CGFloat(index) * (width + Self.spacing)
-            subview.place(
-                at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                proposal: ProposedViewSize(width: width, height: bounds.height))
-        }
-    }
-}
-
 private struct PresenceActionButton: View {
     let title: LocalizedStringResource?
     let symbol: String
@@ -376,11 +359,12 @@ private struct PresenceActionButton: View {
                 }
             }
             .fixedSize()
-            .padding(.horizontal, PaeoniaSpacing.space8)
+            .padding(.horizontal, PaeoniaSpacing.space12)
             .foregroundStyle(.paeoniaTextPrimary)
-            .frame(minWidth: PaeoniaSpacing.compactButtonHeight, maxWidth: .infinity)
-            // Equal insets keep the capsule concentric with the glass around the avatar.
-            .frame(height: PresenceAvatar.outerSize.height - 2 * PaeoniaSpacing.space8)
+            .frame(minWidth: PaeoniaSpacing.compactButtonHeight)
+            // Lower than the face, so the capsules keep clear of the card's top edge. A tap can
+            // land anywhere in the row's height.
+            .frame(height: PaeoniaSpacing.space32)
             .background(Color.paeoniaTextPrimary.paeoniaShade(.subtle), in: Capsule())
             .overlay(alignment: .topTrailing) {
                 if badgeCount > 0 {
