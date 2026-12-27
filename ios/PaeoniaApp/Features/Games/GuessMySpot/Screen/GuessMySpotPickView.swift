@@ -30,7 +30,7 @@ struct GuessMySpotPickView: View {
                         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                         .accessibilityIdentifier("guessMySpot.draft.retry")
                 }
-                .contentMargins(for: .container, edges: .horizontal)
+                .padding(.horizontal, PaeoniaSpacing.space16)
             }
             picker
         }
@@ -67,7 +67,8 @@ struct GuessMySpotPickView: View {
                 .foregroundStyle(.paeoniaTextSecondary)
         }
         .multilineTextAlignment(.center)
-        .contentMargins(for: .container, edges: .horizontal)
+        // Container margins would leave the photos on top of the subtitle's second line.
+        .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.top, PaeoniaSpacing.space8)
     }
 
