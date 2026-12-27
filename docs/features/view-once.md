@@ -9,7 +9,8 @@ A person takes a photo or video with the story camera and editor and sends it to
 - **Keeping it.** The partner can keep it while it is open. The sender can keep it until the partner opens it. The partner's keep still lands for a while after the open, so a keep queued offline behind its open is not lost.
 - **Gone means gone.** Once that window closes, unless kept, the server deletes the media. Both phones evict their copies. A signed URL is refused once it is opened or expired, and for the sender while it is unopened.
 - **The opened mark.** The partner's phone downloads the picture before it tells the server that it was opened, so the mark depends on the app. A modified app could look without marking it.
-- **Screenshots.** We can't stop them, so the copy never promises it. A screenshot or screen recording while it is open shows "Robin took a screenshot" under the message.
+- **Opened means seen.** The picture waits until the person can see it: not under the App Lock, a call's screen or the app switcher. Only then does the message open. If the cover comes, or the person closes, while the open is being saved, the open is taken back before it is sent (`ThreadChatViewOnceReveal`). One the sync has already started on can't be, and then the picture shows as soon as the person can see it. A video plays only while it can be seen.
+- **Screenshots.** We can't stop them, so the copy never promises it. A screenshot or screen recording while the picture can be seen shows "Robin took a screenshot" under the message. A recording that was running before counts from when the picture comes up, or when the phone is unlocked.
 - **Left unopened**, it expires and its media is deleted. The chat shows that it was never opened.
 - **Notifications** read like any other message and never show the picture.
 - **"Download my data"** exports it as the sender's own message, with its media only while that still exists.

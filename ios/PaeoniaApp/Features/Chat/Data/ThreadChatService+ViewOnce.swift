@@ -21,6 +21,9 @@ protocol ThreadChatViewOnceServicing: Actor {
         action: ThreadChatViewOnceAction,
         operation: SyncClientOperation
     ) async throws
+    /// Takes back an open that no send has started for, so the message is unopened again. Returns false
+    /// when the server may already have it.
+    func takeBackViewOnceOpen(ownerUserID: UUID, message: ThreadChatMessage, operationID: UUID) async -> Bool
 }
 
 extension ThreadChatViewOnceServicing {
@@ -45,6 +48,8 @@ extension ThreadChatViewOnceServicing {
     ) throws {
         throw ThreadChatServiceError.unavailable
     }
+
+    func takeBackViewOnceOpen(ownerUserID _: UUID, message _: ThreadChatMessage, operationID _: UUID) -> Bool { false }
 }
 
 // Opening, keeping and the screenshot note of a view-once message (`docs/features/view-once.md`).
@@ -71,6 +76,17 @@ extension ThreadChatService {
             $0 = $0.applying(action, by: ownerUserID, at: date)
         }
         LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+    }
+
+    func takeBackViewOnceOpen(ownerUserID: UUID, message: ThreadChatMessage, operationID: UUID) async -> Bool {
+        guard (try? await pendingOperationStore.discardUnsent(clientOperationID: operationID)) == true
+        else { return false }
+        await cache.updateMessage(ownerUserID: ownerUserID, subjectID: message.subjectID, messageID: message.id) {
+            // Opened on another phone meanwhile, it comes from the server without its picture and stays opened.
+            if $0.viewOnce == .opened, $0.attachments?.isEmpty == false { $0.viewOnce = .unopened }
+        }
+        LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+        return true
     }
 
     /// The view-once actions waiting in the queue, oldest first.

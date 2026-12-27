@@ -124,7 +124,8 @@
     var body: some View {
       if let photo = DeveloperViewOnceFixture.photo("bergen-bryggen") {
         ThreadChatViewOnceViewer(
-          attachment: photo, onOpen: { true }, onSave: { true }, onScreenshot: {}, mediaCache: nil
+          attachment: photo, onOpen: { show in show() ? .shown : .takenBack }, onSave: { true },
+          onScreenshot: {}, mediaCache: nil
         )
       }
     }

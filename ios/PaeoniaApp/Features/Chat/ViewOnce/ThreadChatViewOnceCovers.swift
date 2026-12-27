@@ -20,7 +20,7 @@ struct ThreadChatViewOnceCovers: ViewModifier {
                     ThreadChatViewOnceViewer(
                         attachment: attachment,
                         preparedPhoto: photos.image(for: message),
-                        onOpen: { await viewModel.act(.open, on: message) },
+                        onOpen: { show in await viewModel.openViewOnce(message, show: show) },
                         onSave: { await viewModel.act(.save, on: current(message)) },
                         onScreenshot: { Task { await viewModel.act(.screenshot, on: current(message)) } },
                         ownsSwipeDown: !zooms

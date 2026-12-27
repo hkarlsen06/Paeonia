@@ -56,7 +56,7 @@ extension ThreadChatViewModel {
         }
     }
 
-    /// Returns whether the action was saved to send.
+    /// Keeps the message or notes a screenshot. Returns whether that was saved to send.
     @discardableResult
     func act(_ action: ThreadChatViewOnceAction, on message: ThreadChatMessage) async -> Bool {
         guard let ownerUserID = participants.currentUserID, canAct(action, on: message) else { return false }
@@ -71,6 +71,30 @@ extension ThreadChatViewModel {
         // The service posted the change, and the live updates read it.
         syncInBackground()
         return true
+    }
+
+    /// Opens the partner's message for good. `show` runs once that is saved on this phone, and returns
+    /// whether the person could see the picture. If not, the open is taken back before it is sent.
+    func openViewOnce(_ message: ThreadChatMessage, show: () -> Bool) async -> ThreadChatViewOnceOpening {
+        guard let ownerUserID = participants.currentUserID, canAct(.open, on: message) else { return .failed }
+        let operation = operationProvider.makeOperation()
+        do {
+            try await service.actOnViewOnce(
+                ownerUserID: ownerUserID, message: message, action: .open, operation: operation
+            )
+        } catch {
+            notice = .viewOnceFailed
+            return .failed
+        }
+        // The send starts only after this, so an open that is taken back is still on this phone.
+        let isShown = show()
+        if !isShown, await service.takeBackViewOnceOpen(
+            ownerUserID: ownerUserID, message: message, operationID: operation.id
+        ) {
+            return .takenBack
+        }
+        syncInBackground()
+        return isShown ? .shown : .sentUnseen
     }
 
     func showViewOnceGone() {

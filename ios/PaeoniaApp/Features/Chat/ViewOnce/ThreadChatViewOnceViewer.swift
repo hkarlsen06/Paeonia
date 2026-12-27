@@ -4,45 +4,40 @@ import UIKit
 
 /// The partner's one look at a view-once photo or video, over the whole screen. A video loops.
 /// A tap or a swipe down closes it, a pinch zooms, and "Save to chat" keeps the message for good. The message
-/// opens just before the picture shows, so a failed open never shows it. While it shows, a
-/// screenshot or a screen recording is noted once, so the sender sees it. Closing an opened one
-/// without keeping it drops this phone's copy.
+/// opens just before the picture shows, so a failed open never shows it, and only when the person can see it
+/// (`ThreadChatViewOnceReveal`). While it can be seen, a screenshot or a screen recording is noted once, so
+/// the sender sees it. Closing an opened one without keeping it drops this phone's copy.
 struct ThreadChatViewOnceViewer: View {
     let attachment: ThreadChatAttachment
     /// The photo, already decoded. Without it the viewer reads the file itself.
     var preparedPhoto: UIImage?
-    /// Opens the message for good, just before the picture shows. Returns whether it opened.
-    let onOpen: () async -> Bool
     /// Keeps the message in the chat. Returns whether that was saved to send.
     let onSave: () async -> Bool
-    let onScreenshot: () -> Void
     /// Whether the viewer drags itself away on a swipe down. Off when the zoom transition's own
     /// swipe closes it, which would fight this one.
-    var ownsSwipeDown = true
-    var mediaCache: (any MediaCacheEvicting)? = DailyAnswerMediaImageService.shared
+    var ownsSwipeDown: Bool
+    var mediaCache: (any MediaCacheEvicting)?
 
-    private enum Content {
-        case loading
+    private enum Picture {
         case photo(UIImage)
         case video
-        case failed(PaeoniaFailure)
     }
 
-    @State private var content = Content.loading
+    @State private var reveal: ThreadChatViewOnceReveal
+    @State private var picture: Picture?
     @State private var loadAttempt = 0
     @State private var player = AVQueuePlayer()
     @State private var looper: AVPlayerLooper?
     /// The viewer's own copy of the video, so a cache cleanup while it plays can't stop it.
     @State private var videoCopy: URL?
-    @State private var isOpened = false
     @State private var isSaving = false
     @State private var isSaved = false
-    @State private var hasNotedScreenshot = false
     @State private var dragOffset: CGFloat = 0
     @State private var isZoomed = false
     @State private var isPinching = false
     @State private var zoomControls = PaeoniaImageZoomController()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSceneCaptured) private var isSceneCaptured
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -52,12 +47,34 @@ struct ThreadChatViewOnceViewer: View {
     private static let closingDistance: CGFloat = 120
     private static let closingSpeed: CGFloat = 800
 
+    /// `onOpen` opens the message for good, just before the picture shows (`ThreadChatViewModel.openViewOnce`).
+    init(
+        attachment: ThreadChatAttachment,
+        preparedPhoto: UIImage? = nil,
+        onOpen: @escaping (_ show: () -> Bool) async -> ThreadChatViewOnceOpening,
+        onSave: @escaping () async -> Bool,
+        onScreenshot: @escaping () -> Void,
+        ownsSwipeDown: Bool = true,
+        mediaCache: (any MediaCacheEvicting)? = DailyAnswerMediaImageService.shared
+    ) {
+        self.attachment = attachment
+        self.preparedPhoto = preparedPhoto
+        self.onSave = onSave
+        self.ownsSwipeDown = ownsSwipeDown
+        self.mediaCache = mediaCache
+        _reveal = State(initialValue: ThreadChatViewOnceReveal(
+            open: onOpen,
+            onScreenshot: onScreenshot,
+            isLeaving: { PaeoniaAppWindow.presentedControllers.contains(where: \.isBeingDismissed) }
+        ))
+    }
+
     var body: some View {
         ZStack {
             tapArea
             media
                 // The picture fits above Save to chat, so the button never covers it.
-                .padding(.bottom, isShowing ? PaeoniaSpacing.compactButtonHeight : 0)
+                .padding(.bottom, reveal.isShowing ? PaeoniaSpacing.compactButtonHeight : 0)
                 .scaleEffect(1 - min(dragOffset / 1_000, 0.15))
                 .offset(y: dragOffset)
             controls
@@ -65,18 +82,32 @@ struct ThreadChatViewOnceViewer: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
-        // The system's swipe down would close a zoomed picture that is only being moved.
-        .interactiveDismissDisabled(isZoomed || isPinching)
+        // The system's swipe down would close a zoomed picture that is only being moved, and it closes
+        // without `close`, so before the picture shows the viewer's own swipe does it.
+        .interactiveDismissDisabled(isZoomed || isPinching || !reveal.isShowing)
         .accessibilityAction(.escape, close)
         // Try again loads here too, so closing the viewer also stops a retry.
         .task(id: loadAttempt) { await load() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
-            noteScreenshot()
+            reveal.noteScreenshot()
         }
-        .onChange(of: isSceneCaptured, initial: true) { _, isCaptured in
-            if isCaptured { noteScreenshot() }
+        .onChange(of: sight, initial: true) { reveal.update(sight, isCaptured: isSceneCaptured) }
+        .onChange(of: isSceneCaptured) { reveal.update(sight, isCaptured: isSceneCaptured) }
+        .onChange(of: reveal.isPlaying) { _, isPlaying in
+            guard case .video = picture else { return }
+            if isPlaying { player.play() } else { player.pause() }
+        }
+        .onChange(of: reveal.failure) { _, failure in
+            if failure != nil { dropPicture() }
         }
         .onDisappear(perform: finish)
+    }
+
+    /// The App Lock's cover and the call's screen are windows over this one.
+    private var sight: ThreadChatViewOnceReveal.Sight {
+        guard scenePhase != .background, !AppLockModel.shared.isCovering, PresenceFront.shared.state.shows(.anyPlace)
+        else { return .covered }
+        return scenePhase == .active ? .clear : .behindSystem
     }
 
     // MARK: - Media
@@ -88,7 +119,7 @@ struct ThreadChatViewOnceViewer: View {
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture(perform: tapped)
-            .gesture(swipeDown, including: ownsSwipeDown ? .all : .subviews)
+            .gesture(swipeDown, including: ownsSwipeDown || !reveal.isShowing ? .all : .subviews)
             .accessibilityAddTraits(.isButton)
             .accessibilityHidden(true)
     }
@@ -96,32 +127,39 @@ struct ThreadChatViewOnceViewer: View {
     @ViewBuilder
     private var media: some View {
         Group {
-            switch content {
-            case .loading:
+            if let failure = reveal.failure {
+                PaeoniaImageViewerLoadFailure(failure: failure, description: attachment.accessibilityText) {
+                    reveal.retry()
+                    loadAttempt += 1
+                }
+            } else if reveal.isShowing, let picture {
+                shown(picture)
+            } else {
                 ProgressView()
                     .tint(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case let .photo(image):
-                zoomable(.image(image), cornerRadius: ThreadChatBubbleShape.radius)
-            case .video:
-                // Without a stored size the video's frame is unknown, so it can't be rounded.
-                zoomable(
-                    .video(player, size: videoSize ?? .zero),
-                    cornerRadius: videoSize == nil ? 0 : ThreadChatBubbleShape.radius
-                )
-            case let .failed(failure):
-                PaeoniaImageViewerLoadFailure(failure: failure, description: attachment.accessibilityText) {
-                    content = .loading
-                    loadAttempt += 1
-                }
             }
         }
-        .allowsHitTesting(isShowing || isFailed)
-        .accessibilityElement(children: isFailed ? .contain : .ignore)
+        .allowsHitTesting(reveal.isShowing || reveal.failure != nil)
+        .accessibilityElement(children: reveal.failure != nil ? .contain : .ignore)
         .accessibilityLabel(Text(attachment.kind == .video ? .chatViewOnceVideo : .chatViewOncePhoto))
         .accessibilityValue(Text(verbatim: attachment.accessibilityText ?? ""))
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier("chat.viewOnce.media")
+    }
+
+    @ViewBuilder
+    private func shown(_ picture: Picture) -> some View {
+        switch picture {
+        case let .photo(image):
+            zoomable(.image(image), cornerRadius: ThreadChatBubbleShape.radius)
+        case .video:
+            // Without a stored size the video's frame is unknown, so it can't be rounded.
+            zoomable(
+                .video(player, size: videoSize ?? .zero),
+                cornerRadius: videoSize == nil ? 0 : ThreadChatBubbleShape.radius
+            )
+        }
     }
 
     private var controls: some View {
@@ -133,7 +171,7 @@ struct ThreadChatViewOnceViewer: View {
                 }
             }
             Spacer()
-            if isShowing { saveButton.partnerOverlayRegion(.avoid) }
+            if reveal.isShowing { saveButton.partnerOverlayRegion(.avoid) }
         }
         .padding([.top, .horizontal], PaeoniaSpacing.space16)
     }
@@ -167,52 +205,22 @@ struct ThreadChatViewOnceViewer: View {
         voiceOverEnabled || switchControlEnabled
     }
 
-    private var isFailed: Bool {
-        if case .failed = content { true } else { false }
-    }
-
-    private var isShowing: Bool {
-        switch content {
-        case .photo, .video: true
-        case .loading, .failed: false
-        }
-    }
-
     // MARK: - Actions
 
     private func load() async {
-        let loaded: Content?
         do {
-            if let preparedPhoto {
-                loaded = .photo(preparedPhoto)
-            } else {
-                loaded = try await loadedContent()
-            }
+            let loaded: Picture? = if let preparedPhoto { .photo(preparedPhoto) } else { try await loadedPicture() }
+            // Closed while it loaded, so it stays unopened.
+            guard !Task.isCancelled else { return dropPicture() }
+            picture = loaded
+            if loaded == nil { reveal.failed(.other) } else { reveal.loaded() }
         } catch {
-            content = .failed(PaeoniaFailure(error))
-            return
+            reveal.failed(PaeoniaFailure(error))
         }
-        guard let loaded else {
-            content = .failed(.other)
-            return
-        }
-        // Closed while it loaded, so it stays unopened.
-        guard !Task.isCancelled, await onOpen() else {
-            dropVideo()
-            if !Task.isCancelled { content = .failed(.other) }
-            return
-        }
-        isOpened = true
-        // Closed while it opened. `finish` ran before the open counted.
-        guard !Task.isCancelled else { return finish() }
-        content = loaded
-        if case .video = loaded { player.play() }
-        // A recording that was already running when the viewer opened.
-        if isSceneCaptured { noteScreenshot() }
     }
 
     /// The picture, ready to show, or nil when its file can't be read.
-    private func loadedContent() async throws -> Content? {
+    private func loadedPicture() async throws -> Picture? {
         if attachment.kind == .video {
             let source = try await ThreadChatAttachmentLayout.videoFile(of: attachment, priority: .playback)
             let copy = try await Self.privateCopy(of: source)
@@ -239,25 +247,21 @@ struct ThreadChatViewOnceViewer: View {
         }
     }
 
-    /// Once per viewing, and only while the picture shows.
-    private func noteScreenshot() {
-        guard isShowing, !hasNotedScreenshot else { return }
-        hasNotedScreenshot = true
-        onScreenshot()
-    }
-
     private func close() {
+        reveal.close()
         dismiss()
     }
 
     private func finish() {
-        dropVideo()
+        reveal.close()
+        dropPicture()
         // An unopened one waits in the chat for another try.
-        guard isOpened, !isSaved, let mediaAssetID = attachment.mediaAssetID else { return }
+        guard reveal.isOpened, !isSaved, let mediaAssetID = attachment.mediaAssetID else { return }
         Task { [mediaCache] in await mediaCache?.evict(mediaAssetIDs: [mediaAssetID]) }
     }
 
-    private func dropVideo() {
+    private func dropPicture() {
+        picture = nil
         player.pause()
         looper?.disableLooping()
         looper = nil
