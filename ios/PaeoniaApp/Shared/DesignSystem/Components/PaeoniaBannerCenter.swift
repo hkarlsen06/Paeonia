@@ -415,7 +415,7 @@ final class PaeoniaBannerCenter {
     }
 
     private func announce(_ banner: PaeoniaBannerContent) {
-        guard holds.isEmpty else { return }
+        guard holds.isEmpty, banner.chat == nil || !AppLockModel.shared.isCovering else { return }
         let text = [banner.title?.nilIfBlank, banner.message.nilIfBlank]
             .compactMap { $0 }
             .joined(separator: ". ")
