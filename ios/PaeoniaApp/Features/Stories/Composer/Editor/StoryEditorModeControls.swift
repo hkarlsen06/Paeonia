@@ -29,6 +29,8 @@ struct StoryEditorIdleControls: View {
                 Spacer()
                 rail.partnerOverlayRegion(.avoid)
             }
+            // An iPad window's own buttons sit in this corner.
+            .containerCornerOffset(.leading, sizeToFit: true)
             Spacer(minLength: 0)
             explanation
             actions.layoutPriority(1).partnerOverlayRegion(.controls)
@@ -387,6 +389,7 @@ struct StoryDrawingControls: View {
                     .transition(.opacity)
                 }
             }
+            .containerCornerOffset(.leading, sizeToFit: true)
             Spacer()
             if !editor.hidesDrawingTools {
                 VStack(spacing: PaeoniaSpacing.space8) {

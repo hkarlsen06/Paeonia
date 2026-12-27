@@ -185,6 +185,8 @@ struct StoryViewfinder: View {
         .accessibilityLabel(Text(.commonClose))
         .accessibilityIdentifier("story.composer.cancel")
         .padding(PaeoniaSpacing.space12)
+        // An iPad window's own buttons sit in this corner.
+        .containerCornerOffset(.leading)
     }
 
     /// Switch camera, flashlight and the photo library, top to bottom. The flashlight stays while a
