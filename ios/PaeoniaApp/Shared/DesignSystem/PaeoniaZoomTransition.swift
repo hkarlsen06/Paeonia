@@ -4,17 +4,20 @@ extension View {
     /// Marks this view as the source a screen zooms out of, but only when a namespace is
     /// provided. A nil namespace passes through untouched, as used by previews (which present
     /// nothing) and to skip the source under Reduce Motion. A `cornerRadius` keeps a rounded
-    /// card's corners while it grows, instead of the zoom's square ones.
+    /// card's corners while it grows, instead of the zoom's square ones. While a screen closes
+    /// back into it, iOS cuts off what reaches outside it, so `glow` is how far its shadows go.
     @ViewBuilder
     package func zoomSource(
-        _ id: some Hashable, in namespace: Namespace.ID?, cornerRadius: CGFloat? = nil
+        _ id: some Hashable, in namespace: Namespace.ID?, cornerRadius: CGFloat? = nil, glow: CGFloat = 0
     ) -> some View {
         if let namespace, let cornerRadius {
             matchedTransitionSource(id: id, in: namespace) { source in
                 source.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
             }
         } else if let namespace {
-            matchedTransitionSource(id: id, in: namespace)
+            padding(glow)
+                .matchedTransitionSource(id: id, in: namespace)
+                .padding(-glow)
         } else {
             self
         }

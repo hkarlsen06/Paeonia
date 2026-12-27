@@ -321,7 +321,7 @@ extension PairedHomeView {
             onAnswer: onOpenDailyChallenge,
             onOpenPartnerQuestion: onOpenPartnerQuestion
         )
-        .zoomSource(DailyFlowZoom.us, in: zoomNamespace)
+        .zoomSource(DailyFlowZoom.us, in: zoomNamespace, glow: DailyPromptCard.glow)
     }
 
     var currentName: String {

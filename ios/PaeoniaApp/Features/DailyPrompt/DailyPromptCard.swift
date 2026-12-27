@@ -52,6 +52,9 @@ struct DailyPromptCard: View {
     /// slide up over the moment.
     static let momentLength = Duration.milliseconds(2_550)
 
+    /// How far the shadows of the envelope and the note on Us reach outside the card.
+    static let glow = PaeoniaSpacing.space40
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dailyFlowIsPresented) private var flowIsPresented
