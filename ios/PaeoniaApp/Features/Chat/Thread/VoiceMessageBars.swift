@@ -100,6 +100,9 @@ struct VoiceReviewRow: View {
                 tint: .paeoniaDestructive, action: discard)
             if let audio {
                 DailyVoicePlaybackView(source: .data(audio), fallbackDurationMs: durationMs)
+            } else {
+                // Full width before the take is read, or the glass stretches past the screen as it grows.
+                Spacer(minLength: 0)
             }
             VoiceBarButton(
                 systemImage: "arrow.up", label: .dailyChatComposerSendRecording, isProminent: true,
