@@ -53,6 +53,14 @@ struct SearchEngineTests {
         #expect(!Self.hints(in: search).contains { if case .time = $0.meaning { true } else { false } })
     }
 
+    @Test func leapDayWithoutAYearFindsTheLastLeapDay() {
+        let dates = Self.hints(in: "29. februar").flatMap { hint -> [Date] in
+            if case let .time(ranges) = hint.meaning { return ranges.map(\.lowerBound) }
+            return []
+        }
+        #expect(dates == [Self.day("2024-02-29")])
+    }
+
     private static func entry(_ text: String, _ date: String, _ author: SearchHints.Author) -> SearchEntry {
         SearchEntry(fields: [.init(text)], traits: [.message], author: author, date: day(date))
     }

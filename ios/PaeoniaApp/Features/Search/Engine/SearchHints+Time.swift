@@ -252,7 +252,8 @@ extension SearchHintReader {
 
     private func days(_ day: Int, _ month: Int, _ year: Int?) -> [Range<Date>] {
         years(year, startingIn: month).compactMap { year in
-            guard let start = date(year, month, day),
+            // Calendar rolls 29 February into March in a year without a leap day.
+            guard let start = date(year, month, day), calendar.component(.day, from: start) == day,
                   let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
             return start..<end
         }
