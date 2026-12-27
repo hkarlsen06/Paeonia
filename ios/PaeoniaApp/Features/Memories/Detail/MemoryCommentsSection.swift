@@ -13,7 +13,12 @@ struct MemoryCommentsSection: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var chat: ThreadChatViewModel?
     @State private var isShowingChat = false
+    /// Hides the tabs before the chat is pushed, where they share its bar, as `MemoriesScreen`
+    /// does for the map.
+    @State private var isOpeningChat = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
+    private var sharesBarWithTabs: Bool { horizontalSizeClass == .regular }
     private var memoryID: UUID { record.snapshot.memoryID }
     private var subject: ThreadChatSubject { .memory(memoryID) }
 
@@ -23,10 +28,13 @@ struct MemoryCommentsSection: View {
                 row
             }
         }
+        .toolbarVisibility(
+            sharesBarWithTabs && (isOpeningChat || isShowingChat) ? .hidden : .automatic, for: .tabBar
+        )
         .navigationDestination(isPresented: $isShowingChat) {
             if let chat {
                 ThreadChatScreen(viewModel: chat)
-                    .toolbarVisibility(.hidden, for: .tabBar)
+                    .toolbarVisibility(sharesBarWithTabs ? .automatic : .hidden, for: .tabBar)
                     .analyticsScreen("memory_comments")
             }
         }
@@ -122,11 +130,13 @@ struct MemoryCommentsSection: View {
     }
 
     private func open() {
-        guard !isShowingChat else { return }
+        guard !isShowingChat, !isOpeningChat else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isOpeningChat = true }
         Task {
             // Read before the push, so the chat's first frame already has its messages.
             chat = await context.makeViewModel(subject: subject, header: ThreadChatHeader(memory: record))
             isShowingChat = chat != nil
+            isOpeningChat = false
         }
     }
 }
