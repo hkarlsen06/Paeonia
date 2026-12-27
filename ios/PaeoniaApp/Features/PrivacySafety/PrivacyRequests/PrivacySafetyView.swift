@@ -63,7 +63,7 @@ struct PrivacySafetyView: View {
         .toggleStyle(.described)
         .background(.paeoniaBackgroundPrimary)
         .navigationTitle(Text(.privacySafetyTitle))
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.load()
         }
