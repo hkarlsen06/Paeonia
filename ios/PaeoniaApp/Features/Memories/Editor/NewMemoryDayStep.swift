@@ -8,6 +8,8 @@ struct NewMemoryDayStep: View {
     let photoPlaces: [MemoryPlace]
     let knownPlaces: [MemoryPlace]
     let isSaving: Bool
+    /// A photo or video picked for this draft still loads, so Save waits for it.
+    let isLoadingMedia: Bool
     let retryDraft: (() -> Void)?
     let onSave: () -> Void
 
@@ -22,7 +24,7 @@ struct NewMemoryDayStep: View {
             .disabled(isSaving)
         } bar: {
             Button(action: onSave) { Text(.memoriesEditorSave) }
-                .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving))
+                .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving || isLoadingMedia))
                 .accessibilityIdentifier("memories.editor.save")
         }
     }

@@ -3,8 +3,8 @@ import SwiftUI
 /// The first step: photos and videos from the library or the camera, or none.
 struct NewMemoryPicturesStep: View {
     @Binding var draft: MemoryDraft
-    @Binding var loadingCount: Int
-    @Binding var isDiscarded: Bool
+    let loadingCount: Int
+    let importMedia: (_ count: Int) -> MemoryMediaLanding
     let retryDraft: (() -> Void)?
     let onNext: () -> Void
 
@@ -19,8 +19,8 @@ struct NewMemoryPicturesStep: View {
                 media: $draft.media,
                 existingDescriptions: .constant([:]),
                 removedExistingMediaIDs: .constant([]),
-                loadingCount: $loadingCount,
-                isDiscarded: $isDiscarded,
+                loadingCount: loadingCount,
+                importMedia: importMedia,
                 existingMedia: [],
                 currentUserID: nil,
                 allowsPhotos: true,

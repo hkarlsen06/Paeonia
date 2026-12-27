@@ -65,6 +65,9 @@ struct MemoryDraftMedia: Identifiable, Equatable, Sendable {
 /// accidental swipe-down while reaching for the keyboard) keeps the work. Reopening
 /// restores it; a successful save (or a deliberate Cancel) resets it.
 struct MemoryDraft: Equatable {
+    /// Which draft this is while Paeonia runs. It stays while the person changes the draft, and the
+    /// next draft has another one, so a pick that loads late can tell them apart. It isn't saved.
+    var id = UUID()
     var existingDescriptions: [UUID: String] = [:]
     var title: String = ""
     var date: Date = Date()
@@ -133,7 +136,9 @@ extension MemoryDraft {
     /// what this draft already holds. A second title goes into the note, so no words are lost.
     mutating func add(_ other: MemoryDraft) {
         guard !isEmpty else {
+            let id = id
             self = other
+            self.id = id
             return
         }
         media += other.media

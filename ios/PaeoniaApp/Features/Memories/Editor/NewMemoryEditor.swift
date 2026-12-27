@@ -24,8 +24,6 @@ struct NewMemoryEditor: View {
     /// as soon as the memory is saved, so a kept draft can never save the same memory twice.
     @State private var saving: MemoryDraft?
     @State private var isSaving = false
-    @State private var loadingMediaCount = 0
-    @State private var isDiscarded = false
     @State private var isConfirmingDiscard = false
     @State private var isConfirmingDraftCancel = false
     /// The day the photos gave the draft, to take back when those photos are removed.
@@ -111,7 +109,8 @@ struct NewMemoryEditor: View {
         .presentationBackground(.paeoniaBackgroundPrimary)
         // Only a saved draft can be swiped away, and not while a pick still loads.
         .interactiveDismissDisabled(
-            isSaving || viewModel.draftNeedsSaving || viewModel.draftFailure == .write || loadingMediaCount > 0
+            isSaving || viewModel.draftNeedsSaving || viewModel.draftFailure == .write
+                || viewModel.loadingMediaCount > 0
         )
         .task(id: draft.wrappedValue.media.map(\.id)) { await readPhotos() }
     }
@@ -123,8 +122,8 @@ struct NewMemoryEditor: View {
             case .pictures:
                 NewMemoryPicturesStep(
                     draft: draft,
-                    loadingCount: $loadingMediaCount,
-                    isDiscarded: $isDiscarded,
+                    loadingCount: viewModel.loadingMediaCount,
+                    importMedia: viewModel.importMedia,
                     retryDraft: retryDraft,
                     onNext: { goOn(from: step) }
                 )
@@ -137,6 +136,7 @@ struct NewMemoryEditor: View {
                     photoPlaces: photoPlaces,
                     knownPlaces: viewModel.knownPlaces,
                     isSaving: isSaving,
+                    isLoadingMedia: viewModel.loadingMediaCount > 0,
                     retryDraft: retryDraft,
                     onSave: { Task { await save() } }
                 )
@@ -208,14 +208,13 @@ private extension NewMemoryEditor {
     }
 
     func discard() {
-        isDiscarded = true
         viewModel.discardDraft()
         dismiss()
     }
 
     func save() async {
         let memory = viewModel.draft
-        guard memory.hasRequiredWords, loadingMediaCount == 0, !isSaving else { return }
+        guard memory.hasRequiredWords, viewModel.loadingMediaCount == 0, !isSaving else { return }
         isSaving = true
         saving = memory
         defer { isSaving = false }

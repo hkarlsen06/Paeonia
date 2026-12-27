@@ -18,6 +18,8 @@ protocol MemoryDraftStoring: AnyObject {
     /// Saves the draft, or removes the stored one when the draft has no content.
     func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) throws
     func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID)
+    /// How many times the saved draft has been saved or removed while Paeonia has been running.
+    func changeCount(_ slot: MemoryDraftSlot, for userID: UUID) -> Int
 }
 
 extension MemoryDraftStoring {
@@ -60,6 +62,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     /// rewrite every photo file on each keystroke, and adding/removing one photo
     /// hard-links unchanged photos instead of rewriting megabytes to flash.
     private var writtenMedia: [Owner: [UUID]] = [:]
+    private var changeCounts: [Owner: Int] = [:]
     private var cachedVideoFileNames: Set<String>?
     private var cacheVersion: UInt64 = LocalMemoryDraftStore.mutationVersion
 
@@ -166,6 +169,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             writtenMedia[owner] = mediaIDs
         }
         defaults.set(data, forKey: key(for: owner))
+        changeCounts[owner, default: 0] += 1
         Self.mutationVersion &+= 1
         cacheVersion = Self.mutationVersion
         cachedVideoFileNames = nil
@@ -178,9 +182,14 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
         try? FileManager.default.removeItem(at: photoDirectory(for: owner))
         try? FileManager.default.removeItem(at: stagingDirectory(for: owner))
         writtenMedia[owner] = nil
+        changeCounts[owner, default: 0] += 1
         Self.mutationVersion &+= 1
         cacheVersion = Self.mutationVersion
         cachedVideoFileNames = nil
+    }
+
+    func changeCount(_ slot: MemoryDraftSlot, for userID: UUID) -> Int {
+        changeCounts[Owner(userID: userID, slot: slot)] ?? 0
     }
 
     /// Writes the photos to a staging directory and swaps it in only when every file

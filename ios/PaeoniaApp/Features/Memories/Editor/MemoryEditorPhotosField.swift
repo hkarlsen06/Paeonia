@@ -19,9 +19,10 @@ struct MemoryEditorPhotosField: View {
     @Binding var removedExistingMediaIDs: Set<UUID>
     /// Picked photos still loading and videos still being prepared. The form can't save
     /// until they're in.
-    @Binding var loadingCount: Int
-    /// Set when the person threw the form away. A pick that finishes later is dropped.
-    @Binding var isDiscarded: Bool
+    let loadingCount: Int
+    /// Called when a pick of `count` starts. It gives the closure that takes what loaded, which can
+    /// be long after this form was closed.
+    let importMedia: (_ count: Int) -> MemoryMediaLanding
     let existingMedia: [MemoryMediaSnapshot]
     let currentUserID: UUID?
     let allowsPhotos: Bool
@@ -275,21 +276,15 @@ extension MemoryEditorPhotosField {
     private func loadPickedMedia(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
         pickerItems = []
-        animateStrip { loadingCount += items.count }
+        let land = animateStrip { importMedia(items.count) }
         let ticket = VideoPreparation.ticket()
         Task {
             let (loaded, failures) = await Self.load(items, ticket: ticket)
-            guard !isDiscarded, VideoPreparation.isCurrent(ticket) else {
-                MemoryDraftMedia.deleteVideoFiles(of: loaded)
-                loadingCount -= items.count
-                return
-            }
-            // One append, so a saved draft writes its photo files once.
-            animateStrip {
-                loadingCount -= items.count
-                media.append(contentsOf: loaded)
-            }
-            if !failures.isEmpty {
+            let isCurrent = VideoPreparation.isCurrent(ticket)
+            if !isCurrent { MemoryDraftMedia.deleteVideoFiles(of: loaded) }
+            // All at once, so a saved draft writes its photo files once.
+            let hasLanded = animateStrip { land(isCurrent ? loaded : []) }
+            if hasLanded, isCurrent, !failures.isEmpty {
                 let message = failures.map { String(localized: $0) }.joined(separator: "\n")
                 bannerCenter.show(.error(message: message))
             }
@@ -348,7 +343,7 @@ extension MemoryEditorPhotosField {
 
     /// Tiles fade in and out and the strip and the fields below glide to their new
     /// place. The animation wraps the write, so it reaches the form outside this view.
-    private func animateStrip(_ change: () -> Void) {
+    private func animateStrip<Result>(_ change: () -> Result) -> Result {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange, change)
     }
 

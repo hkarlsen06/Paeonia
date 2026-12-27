@@ -393,7 +393,7 @@ private extension MemoriesScreen {
         if viewModel.draftFailure == .read { viewModel.restoreDraft() }
         viewModel.restoreCameraDraft()
         var draft = viewModel.draft
-        if draft.isEmpty { draft = MemoryDraft() }
+        if draft.isEmpty { draft = MemoryDraft(id: draft.id) }
         draft.visitID = nil
         if draft != viewModel.draft { viewModel.updateDraft(draft) }
         // A draft that opens comes first, so "the saved draft" never seems to be that one.

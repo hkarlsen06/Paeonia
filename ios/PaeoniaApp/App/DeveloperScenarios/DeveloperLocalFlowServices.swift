@@ -421,11 +421,17 @@
   @MainActor
   final class DeveloperLocalFlowMemoryDraftStore: MemoryDraftStoring {
     private var storage: [MemoryDraftSlot: [UUID: MemoryDraft]] = [:]
+    private var changeCounts: [MemoryDraftSlot: Int] = [:]
     func draft(_ slot: MemoryDraftSlot, for userID: UUID) -> MemoryDraft? { storage[slot]?[userID] }
     func setDraft(_ draft: MemoryDraft, _ slot: MemoryDraftSlot, for userID: UUID) {
       storage[slot, default: [:]][userID] = draft.isEmpty ? nil : draft
+      changeCounts[slot, default: 0] += 1
     }
-    func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) { storage[slot]?[userID] = nil }
+    func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) {
+      storage[slot]?[userID] = nil
+      changeCounts[slot, default: 0] += 1
+    }
+    func changeCount(_ slot: MemoryDraftSlot, for _: UUID) -> Int { changeCounts[slot] ?? 0 }
   }
 
   @MainActor

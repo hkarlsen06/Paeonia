@@ -70,6 +70,10 @@ final class MemoriesViewModel {
     var cameraDraft = MemoryDraft()
     var cameraDraftNeedsSaving = false
     var cameraCopy = CameraCopy.unread
+    /// Picks that still load, by the draft they were made for.
+    var loadingMedia: [UUID: Int] = [:]
+    /// `MemoryDraftStoring.changeCount` when this model last read or changed the saved draft.
+    @ObservationIgnored var savedDraftChange = 0
     @ObservationIgnored var pendingImportedPhotos: [UUID: [MemoryDraftMedia]] = [:]
     @ObservationIgnored var pendingDraftSave: Task<Void, Never>?
     /// The last photo from a call that is saving. The next one waits for it.

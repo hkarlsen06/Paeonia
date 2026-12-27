@@ -30,7 +30,7 @@ extension MemoriesViewModel {
         } else if currentUserID == userID {
             var next = draft
             // The day a new draft falls on when its photos don't say.
-            if next.isEmpty { next = MemoryDraft() }
+            if next.isEmpty { next = MemoryDraft(id: next.id) }
             next.media += added
             updateDraft(next)
         } else {
@@ -66,6 +66,7 @@ extension MemoriesViewModel {
         guard let currentUserID else { return }
         do {
             draft = try draftStore.draft(for: currentUserID) ?? MemoryDraft()
+            noteSavedDraft()
             if let imported = pendingImportedPhotos.removeValue(forKey: currentUserID) {
                 draft.media += imported
                 draftNeedsSaving = true
@@ -96,6 +97,7 @@ extension MemoriesViewModel {
         pendingDraftSave?.cancel()
         pendingDraftSave = nil
         draftStore.clearDraft(.form, for: currentUserID)
+        noteSavedDraft()
         clearJoinedCameraCopy()
         MemoryDraftMedia.deleteVideoFiles(of: recoverableDraft?.media ?? draft.media)
         recoverableDraft = nil
@@ -121,6 +123,7 @@ extension MemoriesViewModel {
         guard draftFailure != .read else { return }
         do {
             try draftStore.setDraft(draft, for: currentUserID)
+            noteSavedDraft()
             draftNeedsSaving = false
             draftFailure = nil
             clearJoinedCameraCopy()

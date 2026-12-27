@@ -275,6 +275,7 @@ final class FailingMemoryDraftStore: MemoryDraftStoring {
         try base.setDraft(draft, slot, for: userID)
     }
     func clearDraft(_ slot: MemoryDraftSlot, for userID: UUID) { base.clearDraft(slot, for: userID) }
+    func changeCount(_ slot: MemoryDraftSlot, for userID: UUID) -> Int { base.changeCount(slot, for: userID) }
 }
 
 actor FailingMemoryRecordStore {

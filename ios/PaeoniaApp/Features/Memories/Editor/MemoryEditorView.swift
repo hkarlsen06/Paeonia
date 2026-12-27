@@ -136,8 +136,8 @@ struct MemoryEditorView: View {
                 media: $draft.media,
                 existingDescriptions: $draft.existingDescriptions,
                 removedExistingMediaIDs: $removedExistingMediaIDs,
-                loadingCount: $loadingMediaCount,
-                isDiscarded: $isDiscarded,
+                loadingCount: loadingMediaCount,
+                importMedia: importMedia,
                 existingMedia: existingMedia,
                 currentUserID: currentUserID,
                 allowsPhotos: allowsPhotos,
@@ -306,6 +306,20 @@ extension MemoryEditorView {
                 let visibleIDs = Set(record.snapshot.media.filter(\.isVisible).map(\.memoryMediaID))
                 removedExistingMediaIDs.formIntersection(visibleIDs)
             }
+        }
+    }
+
+    /// An edit's picks live only in this form, so one that loads after the edit was thrown away is dropped.
+    private func importMedia(_ count: Int) -> MemoryMediaLanding {
+        loadingMediaCount += count
+        return { loaded in
+            loadingMediaCount -= count
+            guard !isDiscarded else {
+                MemoryDraftMedia.deleteVideoFiles(of: loaded)
+                return false
+            }
+            draft.media += loaded
+            return true
         }
     }
 

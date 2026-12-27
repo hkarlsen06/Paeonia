@@ -22,7 +22,7 @@
     )
     static let memoryCamera = scenario("memory-camera", "from the camera", "The page right after taking a photo")
     static let memoryCameraUnreadable = scenario(
-      "memory-camera-unreadable", "camera photo that can't be opened", "What the camera button opens before the next photo"
+      "memory-camera-unreadable", "unreadable camera photo", "What the camera button opens before the next photo"
     )
 
     private static func scenario(_ id: String, _ title: String, _ detail: String) -> DeveloperScenario {
