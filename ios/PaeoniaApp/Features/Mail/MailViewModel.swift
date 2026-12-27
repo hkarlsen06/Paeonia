@@ -57,6 +57,7 @@ final class MailViewModel {
     let composer: LetterComposer
 
     @ObservationIgnored private let cache: any MailCaching
+    @ObservationIgnored private let searchArchive: HistoryArchive
     /// Nil when the server client can't be set up (previews), so a send reports a failure.
     @ObservationIgnored private let gateway: (any MailGateway)?
     @ObservationIgnored private let operationProvider: any SyncClientOperationProviding
@@ -91,16 +92,15 @@ final class MailViewModel {
         cache: (any MailCaching)? = nil,
         gateway: (any MailGateway)? = nil,
         operationProvider: (any SyncClientOperationProviding)? = nil,
+        searchArchive: HistoryArchive = .shared,
         evictPhotos: (@Sendable ([UUID]) async -> Void)? = nil
     ) {
-        let cache = cache ?? FileMailCache.shared
-        let gateway = gateway ?? (try? LiveMailGateway.live())
-        let operationProvider = operationProvider ?? SyncClientOperationFactory.shared
-        self.cache = cache
-        self.gateway = gateway
-        self.operationProvider = operationProvider
+        self.cache = cache ?? FileMailCache.shared
+        self.gateway = gateway ?? (try? LiveMailGateway.live())
+        self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
+        self.searchArchive = searchArchive
         self.evictPhotos = evictPhotos ?? MailLetterPhotoCache.evict
-        composer = LetterComposer(cache: cache, gateway: gateway, operationProvider: operationProvider)
+        composer = LetterComposer(cache: self.cache, gateway: self.gateway, operationProvider: self.operationProvider)
     }
 
     func list(_ tab: MailboxTab) -> MailPage {
@@ -368,6 +368,10 @@ extension MailViewModel {
     private func forget(_ letterID: UUID, stamp: WriteStamp) async {
         for tab in Array(lists.keys) {
             lists[tab]?.letters.removeAll { $0.id == letterID }
+        }
+        if let ownerUserID, ownerUserID == stamp.ownerUserID, let coupleID,
+           await cache.purgeGeneration == stamp.generation {
+            await searchArchive.forgetLetter(letterID, of: .init(userID: ownerUserID, coupleID: coupleID))
         }
         await save(stamp: stamp) { snapshot in
             snapshot.waiting.removeAll { $0.id == letterID }

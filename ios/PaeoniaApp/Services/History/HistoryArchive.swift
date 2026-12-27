@@ -86,6 +86,15 @@ actor HistoryArchive {
         write(rest, name: Self.restName, of: owner, unlessPurgedSince: purgeCount)
     }
 
+    /// Mail learned the letter is gone. A page already on its way must not put it back.
+    func forgetLetter(_ id: UUID, of owner: Owner) {
+        purges += 1
+        var copy = rest(of: owner)
+        guard copy.letters.contains(where: { $0.id == id }) else { return }
+        copy.letters.removeAll { $0.id == id }
+        save(copy, of: owner, unlessPurgedSince: purges)
+    }
+
     /// Call it before anything from a private topic is saved.
     func expectPrivateTopics(of owner: Owner) {
         let mark = folder(of: owner).appendingPathComponent(Self.privateName, isDirectory: false)

@@ -130,6 +130,26 @@ struct MailViewModelTests {
         return mail
     }
 
+    @Test func deletingAnOlderLetterAlsoForgetsItInOfflineSearch() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let archive = HistoryArchive(directoryURL: directory.appendingPathComponent("Search"))
+        let deleted = letter(.opened, hoursAgo: 26)
+        let kept = letter(.opened, hoursAgo: 27)
+        let owner = HistoryArchive.Owner(userID: deleted.authorUserID, coupleID: UUID())
+        let before = await archive.purgeCount()
+        let older = HistoryArchive.Rest(letters: [deleted, kept])
+        await archive.save(older, of: owner, unlessPurgedSince: before)
+        let mail = MailViewModel(
+            cache: FileMailCache(directoryURL: directory), gateway: Server(), searchArchive: archive
+        )
+        await mail.configure(ownerUserID: owner.userID, coupleID: owner.coupleID)
+
+        #expect(await mail.delete(deleted, unsending: false))
+        // A read that began before the deletion finishes after it.
+        await archive.save(older, of: owner, unlessPurgedSince: before)
+        #expect(await archive.rest(of: owner).letters == [kept])
+    }
+
     @Test func aPhotoFromAnOlderPageLeavesThePhoneWhenTheMailboxCloses() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let photo = UUID()
