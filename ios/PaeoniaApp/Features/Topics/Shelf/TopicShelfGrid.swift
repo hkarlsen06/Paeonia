@@ -18,7 +18,9 @@ struct TopicShelfGrid: View {
             minimumColumnWidth: dynamicTypeSize.isAccessibilitySize
                 ? PaeoniaSpacing.wideContentWidth : max(158, minimumWidth),
             columnSpacing: PaeoniaSpacing.space12,
-            rowSpacing: PaeoniaSpacing.space12
+            rowSpacing: PaeoniaSpacing.space12,
+            // A two-line name would otherwise make its card end a little below its neighbors.
+            fillsRows: true
         ) {
             ForEach(topics) { topic in
                 Button {
