@@ -12,7 +12,8 @@ struct DailyChatWaitingNote: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
-            .contentMargins(for: .container, edges: .horizontal)
+            // Container margins would leave no room in the row for a second line.
+            .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.vertical, PaeoniaSpacing.space12)
     }
 
