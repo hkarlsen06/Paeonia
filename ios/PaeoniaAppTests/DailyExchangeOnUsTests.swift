@@ -314,7 +314,8 @@ extension DailyExchangeOnUsTests {
 
         func open() async throws -> DailyChallengeQuestion {
             await viewModel.configure(participants: DailyChallengeParticipants(
-                currentUserID: DailyExchangeOnUsTests.me, partnerUserID: DailyExchangeOnUsTests.partner
+                currentUserID: DailyExchangeOnUsTests.me, partnerUserID: DailyExchangeOnUsTests.partner,
+                coupleID: TestDailyChallengeIDs.couple
             ))
             await viewModel.readTodayChat()
             return try #require(viewModel.snapshot.todayQuestion)

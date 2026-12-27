@@ -323,9 +323,9 @@ struct MainTabView: View {
             }
             // Memory comments and story replies open as chats from their own screens.
             .environment(\.threadChatContext, threadChatContext)
-            .task(id: introGatedLoadKey) {
+            .task(id: CoupleLoadKey(load: introGatedLoadKey, coupleID: identity.coupleID)) {
                 guard introGatedLoadKey.introComplete else { return }
-                await chatSummaries.observe(ownerUserID: identity.currentUserID)
+                await chatSummaries.observe(ownerUserID: identity.currentUserID, coupleID: identity.coupleID)
             }
             .background {
                 MainTabLiveFeedDemandObserver(
@@ -464,7 +464,8 @@ struct MainTabView: View {
             currentProfilePhotoAssetID: identity.currentProfilePhotoAssetID,
             partnerUserID: identity.partnerUserID,
             partnerDisplayName: identity.partnerDisplayName,
-            partnerProfilePhotoAssetID: identity.partnerProfilePhotoAssetID
+            partnerProfilePhotoAssetID: identity.partnerProfilePhotoAssetID,
+            coupleID: identity.coupleID
         )
     }
 }

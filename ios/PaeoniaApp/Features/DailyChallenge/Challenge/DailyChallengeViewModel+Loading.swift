@@ -53,9 +53,16 @@ extension DailyChallengeViewModel {
     }
 
     func applyThreadSummaries(_ summaries: [ThreadChatSummary]) {
-        // Only question chats. A memory's comments and a story's replies have their own screens.
+        cachedThreadSummaries = summaries
+        showThreadSummaries()
+    }
+
+    func showThreadSummaries() {
+        // Only this couple's question chats. A memory's comments and a story's replies have their own screens.
         threadSummariesByQuestionID = Dictionary(
-            summaries.compactMap { summary in summary.questionID.map { ($0, summary) } },
+            cachedThreadSummaries.of(coupleID: participants.coupleID).compactMap { summary in
+                summary.questionID.map { ($0, summary) }
+            },
             uniquingKeysWith: { _, latest in latest }
         )
     }

@@ -76,7 +76,9 @@ final class DailyChallengeViewModel {
     @ObservationIgnored var reportedDraft: DraftReport?
     static let draftReportDelay: Duration = .seconds(1)
 
-    private(set) var participants = DailyChallengeParticipants()
+    private(set) var participants = DailyChallengeParticipants() {
+        didSet { if participants.coupleID != oldValue.coupleID { showThreadSummaries() } }
+    }
     var snapshot = DailyChallengeSnapshot.empty(currentUserID: nil)
     /// The questions of the topics the user has opened, by question id (the topic
     /// instance id). Topics put them here (`setTopicQuestions`), so answering one uses
@@ -104,6 +106,8 @@ final class DailyChallengeViewModel {
     /// The streak pill, hidden until the streak is known so it fades in once with its count.
     var streakPill: StreakPillState { hasLoadedStreak ? StreakPillState(streak) : .hidden }
     var threadSummariesByQuestionID: [UUID: ThreadChatSummary] = [:]
+    /// Every chat this phone holds, whatever couple it belongs to.
+    @ObservationIgnored var cachedThreadSummaries: [ThreadChatSummary] = []
     /// When the user last saw each chat on this phone, keyed by thread id.
     var chatReadMarks: [UUID: ThreadChatMessageCursor] = [:]
     /// Questions whose page the user has opened since the partner's answer showed up.
@@ -247,6 +251,7 @@ final class DailyChallengeViewModel {
         snapshot = .empty(currentUserID: newUserID)
         topicQuestions = [:]
         sendingAnswers = [:]
+        cachedThreadSummaries = []
         threadSummariesByQuestionID = [:]
         chatReadMarks = [:]
         seenPartnerAnswerIDs = []

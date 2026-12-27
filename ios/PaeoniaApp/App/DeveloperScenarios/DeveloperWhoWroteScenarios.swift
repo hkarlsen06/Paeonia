@@ -41,7 +41,7 @@ private enum DeveloperWhoWroteFixture {
     static let participants = DailyChallengeParticipants(
         currentUserID: me, currentDisplayName: "Alex", currentProfilePhotoAssetID: DeveloperAvatarFixture.ownPhoto,
         partnerUserID: partner, partnerDisplayName: "Robin",
-        partnerProfilePhotoAssetID: DeveloperAvatarFixture.partnerPhoto
+        partnerProfilePhotoAssetID: DeveloperAvatarFixture.partnerPhoto, coupleID: DeveloperScenarioFixture.coupleID
     )
 
     static let people = StoryPeople(
@@ -157,7 +157,7 @@ private struct DeveloperWhoWroteHost<Content: View>: View {
                     coupleID: DeveloperScenarioFixture.coupleID,
                     participants: DeveloperWhoWroteFixture.participants, summaries: model
                 )
-                await model.observe(ownerUserID: owner)
+                await model.observe(ownerUserID: owner, coupleID: DeveloperScenarioFixture.coupleID)
             }
     }
 }

@@ -63,3 +63,86 @@ struct ThreadSummaryPageTests {
         #expect(document.summaryCursor?.coupleID == other)
     }
 }
+
+/// A phone that was away when a couple ended holds that couple's chats, with words nobody got, next to
+/// the new couple's.
+@MainActor
+struct FormerCoupleChatTests {
+    private let me = UUID()
+    private let couple = UUID()
+    private let formerThread = UUID()
+    private let thread = UUID()
+    private let question = UUID()
+    private let cache = FileThreadChatCache(
+        directoryURL: .temporaryDirectory.appending(path: "former-couple-\(UUID().uuidString)")
+    )
+
+    private func summary(
+        _ subject: ThreadChatSubject, in thread: UUID, of couple: UUID, _ body: String, at seconds: TimeInterval
+    ) -> ThreadChatSummary {
+        let date = Date(timeIntervalSince1970: seconds)
+        return ThreadChatSummary(
+            threadID: thread, coupleID: couple, subject: subject, createdAt: date, updatedAt: date,
+            lastMessageID: UUID(), lastMessageAt: date, lastMessageSenderUserID: UUID(), lastMessageBody: body
+        )
+    }
+
+    /// The former couple's "Just us", ending in words that were never sent.
+    private func holdFormerChat() async {
+        await cache.saveSummaries([
+            summary(.couple, in: formerThread, of: UUID(), "Old", at: 10),
+            summary(.question(question), in: UUID(), of: UUID(), "Old answer talk", at: 10),
+        ], ownerUserID: me)
+        await cache.append(ThreadChatMessage(
+            id: UUID(), threadID: formerThread, subjectID: ThreadChatSubject.couple.id, senderUserID: me,
+            body: "Never sent", createdAt: Date(timeIntervalSince1970: 20), clientOperationID: UUID(), delivery: .failed
+        ), ownerUserID: me)
+    }
+
+    private func service(remote: [ThreadChatSummary] = []) async -> ThreadChatService {
+        let gateway = ChatTestGateway(threadID: thread, messageID: UUID())
+        await gateway.setRemote(summaries: remote, messages: [])
+        return ThreadChatService(
+            gateway: gateway, cache: cache, pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
+    }
+
+    @Test func onlyThisCouplesPreviewsShowAndTheUnsentWordsStay() async throws {
+        await holdFormerChat()
+        let service = await service(remote: [summary(.couple, in: thread, of: couple, "Good morning", at: 50)])
+        let chats = ThreadChatSummaries(service: service)
+        let following = Task { await chats.observe(ownerUserID: me, coupleID: couple) }
+        defer { following.cancel() }
+        let questions = DailyChallengeViewModel(
+            service: RecordingDailyChallengeService(snapshots: [makeDailySnapshot(rows: [])]),
+            draftStore: InMemoryDailyChallengeDraftStore(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(), chatService: service
+        )
+        await questions.configure(participants: DailyChallengeParticipants(currentUserID: me, coupleID: couple))
+
+        // Without a connection there is nothing of the new couple's to show yet.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(chats.summaries.isEmpty)
+        #expect(questions.threadSummary(for: question) == nil)
+
+        _ = try await service.refreshThreadSummaries(ownerUserID: me)
+        _ = try await service.refreshThreadSummaries(ownerUserID: me)
+        #expect(await waitUntil { chats.summary(for: .couple)?.lastMessageBody == "Good morning" })
+        #expect(questions.unreadChats.isEmpty)
+
+        let held = await cache.messages(ownerUserID: me, subjectID: ThreadChatSubject.couple.id)
+        #expect(held.map(\.body) == ["Never sent"])
+    }
+
+    /// The new couple has not written in "Just us", so this phone knows no thread of theirs.
+    @Test func theFormerChatIsNotInTheNewCouplesJustUs() async {
+        await holdFormerChat()
+        let chat = ThreadChatViewModel(
+            subject: .couple, coupleID: couple, participants: DailyChallengeParticipants(currentUserID: me),
+            service: await service()
+        )
+        await chat.prepare()
+        #expect(chat.hasReadStore)
+        #expect(chat.messages.isEmpty)
+    }
+}

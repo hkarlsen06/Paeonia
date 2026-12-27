@@ -12,6 +12,12 @@ struct IntroGatedLoadKey: Hashable {
     var introComplete: Bool
 }
 
+/// Keys a load of one couple's own content, so it starts over when the couple changes.
+struct CoupleLoadKey: Hashable {
+    var load: IntroGatedLoadKey
+    var coupleID: UUID?
+}
+
 extension MainTabView {
     /// The loads that only the other tabs and small badges need start once the tabs have
     /// arrived, so Home's first build, its fade and its map's flight have the main thread.

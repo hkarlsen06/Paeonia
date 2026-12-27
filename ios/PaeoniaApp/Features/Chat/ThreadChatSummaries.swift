@@ -5,8 +5,8 @@ import Observation
 /// a story has a conversation yet, its last message, and whether the partner wrote
 /// something the user has not read. The Questions tab lists the memory and story chats with
 /// its question chats (`conversations(memories:stories:)`). It re-reads this phone's copy of
-/// the chat summaries each time the chat cache changes. `ThreadChatLiveFeed` keeps that
-/// copy current.
+/// the chat summaries each time the chat cache changes, and shows only the couple's own.
+/// `ThreadChatLiveFeed` keeps that copy current.
 @Observable
 final class ThreadChatSummaries {
     private(set) var summaries: [ThreadChatSubject: ThreadChatSummary] = [:]
@@ -18,8 +18,8 @@ final class ThreadChatSummaries {
         self.service = service
     }
 
-    /// Follows the chat cache for `ownerUserID` until the calling task is cancelled.
-    func observe(ownerUserID: UUID?) async {
+    /// Follows the chat cache for `ownerUserID` in `coupleID` until the calling task is cancelled.
+    func observe(ownerUserID: UUID?, coupleID: UUID?) async {
         guard let ownerUserID else {
             summaries = [:]
             readMarks = [:]
@@ -27,18 +27,18 @@ final class ThreadChatSummaries {
             return
         }
         currentUserID = ownerUserID
-        await reload(ownerUserID: ownerUserID)
+        await reload(ownerUserID: ownerUserID, coupleID: coupleID)
         for await change in LocalStoreChanges.changes(in: .threadChat) {
             guard !Task.isCancelled else { return }
             guard change.ownerUserID == ownerUserID else { continue }
-            await reload(ownerUserID: ownerUserID)
+            await reload(ownerUserID: ownerUserID, coupleID: coupleID)
         }
     }
 
-    private func reload(ownerUserID: UUID) async {
-        let cached = await service.cachedThreadSummaries(ownerUserID: ownerUserID)
+    private func reload(ownerUserID: UUID, coupleID: UUID?) async {
+        let cached = await service.cachedThreadSummaries(ownerUserID: ownerUserID).of(coupleID: coupleID)
         let marks = await service.chatReadMarks(ownerUserID: ownerUserID)
-        guard currentUserID == ownerUserID else { return }
+        guard currentUserID == ownerUserID, !Task.isCancelled else { return }
         let nextSummaries = Dictionary(cached.map { ($0.subject, $0) }, uniquingKeysWith: { _, latest in latest })
         if nextSummaries != summaries {
             summaries = nextSummaries
@@ -76,5 +76,13 @@ final class ThreadChatSummaries {
         chat: ThreadChatSubject
     ) -> SubjectConversation? {
         summaries[chat].map { SubjectConversation(subject: subject, summary: $0, isUnread: isUnread(chat)) }
+    }
+}
+
+nonisolated extension [ThreadChatSummary] {
+    /// The chats of one couple. A phone that was away when a couple ended can still hold that couple's chats,
+    /// with words nobody got, and "Just us" is the same subject in every couple. None until the couple is known.
+    func of(coupleID: UUID?) -> [ThreadChatSummary] {
+        filter { $0.coupleID == coupleID }
     }
 }

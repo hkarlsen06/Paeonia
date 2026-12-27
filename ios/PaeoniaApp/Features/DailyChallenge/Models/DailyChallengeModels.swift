@@ -181,6 +181,7 @@ nonisolated struct DailyChallengeParticipants: Equatable, Sendable {
     var partnerUserID: UUID?
     var partnerDisplayName: String?
     var partnerProfilePhotoAssetID: UUID?
+    var coupleID: UUID?
 
     struct Option: Identifiable, Equatable, Sendable {
         let id: UUID
