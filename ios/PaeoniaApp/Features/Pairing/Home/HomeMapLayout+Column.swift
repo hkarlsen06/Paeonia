@@ -59,7 +59,7 @@ extension HomeMapLayout {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 if !reservesMapSpace {
-                    noMapNotice
+                    noMapNotice(sideMargin: sideMargin)
                 }
                 Group {
                     sheet

@@ -211,7 +211,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
                 }
             VStack(spacing: 0) {
                 if !reservesMapSpace {
-                    noMapNotice
+                    noMapNotice(sideMargin: screen.sideMargin)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { partHeights.notice = $0 }
@@ -489,9 +489,10 @@ extension HomeMapLayout {
 
     // MARK: No map
 
-    /// Why there is no map and what to do about it, with a line between it and the cards.
+    /// Why there is no map and what to do about it, with a line between it and the cards. The margins
+    /// are the cards', since the container's own margin is missing on the map's side of a column.
     @ViewBuilder
-    var noMapNotice: some View {
+    func noMapNotice(sideMargin: CGFloat) -> some View {
         if let notice = HomeMapNotice(
             state: mapState, partnerName: partnerName, onPromptCurrentLocation: onPromptCurrentLocation
         ), notice.id != dismissedNotice {
@@ -500,7 +501,7 @@ extension HomeMapLayout {
             ) {
                 dismissedNotice = notice.id
             }
-            .contentMargins(for: .container, edges: .horizontal)
+            .padding(.horizontal, sideMargin)
             .padding(.top, PaeoniaSpacing.space24)
             .transition(.opacity)
 
@@ -508,7 +509,7 @@ extension HomeMapLayout {
                 .fill(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
                 .frame(height: 1)
                 .homeCardInset()
-                .contentMargins(for: .container, edges: .horizontal)
+                .padding(.horizontal, sideMargin)
                 .padding(.top, PaeoniaSpacing.space24)
                 .accessibilityHidden(true)
         }
