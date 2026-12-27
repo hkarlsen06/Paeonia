@@ -87,6 +87,7 @@ struct GameChatScreen: ViewModifier {
     @Environment(\.gameChatLift) private var lift
     @Environment(\.gameChatPeek) private var peek
     @Environment(\.gameChatIsOpen) private var chatIsOpen
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Something over the Games tab, such as Just us, has the keyboard.
     @Environment(\.keyboardBelongsElsewhere) private var keyboardIsAnothers
     @Environment(\.threadChatContext) private var chat
@@ -104,6 +105,9 @@ struct GameChatScreen: ViewModifier {
     /// The person has touched the screen since it opened. A peek would move what they touch.
     @State private var touched = false
 
+    /// On an iPad the chat is a sheet over the game, which stays as it is.
+    private var chatIsSheet: Bool { chatIsOpen && horizontalSizeClass == .regular }
+
     private var swipeOpensChat: Bool {
         shrink == nil && chat.isAvailable && chat.openGameChat != nil
     }
@@ -113,7 +117,7 @@ struct GameChatScreen: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let keyboardIsChats = shrink != nil || chatHasKeyboard || keyboardIsAnothers
+        let keyboardIsChats = shrink != nil || chatIsSheet || chatHasKeyboard || keyboardIsAnothers
         content
             .onPreferenceChange(GameToolbarInfoKey.self) { toolbarShowsInfo = $0 }
             .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { drawnControlsTop = $0 }
@@ -140,7 +144,7 @@ struct GameChatScreen: ViewModifier {
             // The chat's keyboard would squeeze the game above the panel, and again on its way out.
             .ignoresSafeArea(.keyboard, edges: keyboardIsChats ? .bottom : [])
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                if shrink != nil { chatHasKeyboard = true }
+                if shrink != nil || chatIsSheet { chatHasKeyboard = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                 chatHasKeyboard = false
