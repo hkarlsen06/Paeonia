@@ -98,6 +98,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             }
             .buttonStyle(PaeoniaArtworkPressStyle())
             .accessibilityHidden(true)
+            // The words take the extra height of a stretched card, never the picture's.
+            .fixedSize(horizontal: false, vertical: true)
 
             textBlock
         }
@@ -212,6 +214,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         }
         .padding([.horizontal, .bottom], PaeoniaSpacing.space20)
         .padding(.top, PaeoniaSpacing.space4)
+        // The shade goes on to the bottom of a card that is taller than its words.
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .background(alignment: .top) { textScrim }
     }
 
