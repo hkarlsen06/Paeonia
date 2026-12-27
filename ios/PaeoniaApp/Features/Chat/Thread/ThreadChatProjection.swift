@@ -416,6 +416,7 @@ extension ThreadChatProjection {
         let voiceAssetID: UUID?
         let hasLocalVoice: Bool
         let attachmentAssetIDs: [UUID?]
+        let attachmentDescriptions: [String?]
         let hasLocalAttachments: Bool
         let isEdited: Bool
         let isDeleted: Bool
@@ -443,6 +444,7 @@ extension ThreadChatProjection {
             voiceAssetID = message.voice?.mediaAssetID
             hasLocalVoice = message.voice?.data != nil
             attachmentAssetIDs = (message.attachments ?? []).map(\.mediaAssetID)
+            attachmentDescriptions = (message.attachments ?? []).map(\.accessibilityText)
             hasLocalAttachments = (message.attachments ?? []).contains { $0.local != nil }
             isEdited = message.editedAt != nil
             isDeleted = message.isDeleted

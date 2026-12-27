@@ -105,6 +105,18 @@ struct ThreadChatListProjectionTests {
         #expect(afterRename[mineID] == before[mineID])
     }
 
+    @Test func aCorrectedPhotoDescriptionRedrawsOnlyItsMessage() {
+        var photo = message(partner, at: 0, body: "")
+        photo.attachments = [.init(kind: .photo, mediaAssetID: UUID(), accessibilityText: "A tree")]
+        let other = message(me, at: 60)
+        let before = versions(ThreadChatProjection.make(input: input([photo, other])).sections)
+        photo.attachments?[0].accessibilityText = "An apple tree"
+        let after = versions(ThreadChatProjection.make(input: input([photo, other])).sections)
+        let id = ThreadChatProjection.rowID(for: photo)
+        #expect(before[id] != after[id])
+        #expect(before[ThreadChatProjection.rowID(for: other)] == after[ThreadChatProjection.rowID(for: other)])
+    }
+
     @Test func aHighlightChangesOnlyThatRowsVersion() throws {
         let rows = [message(me, at: 0), message(partner, at: 60), message(me, at: 120)]
         let ids = rows.map(ThreadChatProjection.rowID(for:))
