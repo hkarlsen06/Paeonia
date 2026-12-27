@@ -186,7 +186,7 @@ final class ThreadChatListController: NSObject {
         // The inverted table's newest row starts at zero. An animated
         // inset needs only an offset, without laying out the rows again.
         guard wasPinned, canAdjustBottomAnchor, !hasPendingRequest else { return }
-        tableView.contentOffset.y = -tableView.adjustedContentInset.top
+        tableView.moveNewest(to: -tableView.adjustedContentInset.top)
     }
 
     static func haveSameDays(_ lhs: [ThreadChatListSection], _ rhs: [ThreadChatListSection]) -> Bool {

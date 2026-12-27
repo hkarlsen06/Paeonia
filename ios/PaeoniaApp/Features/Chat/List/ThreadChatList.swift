@@ -55,30 +55,14 @@ final class ThreadChatTableView: UITableView {
     private var reading: ReadingPosition?
     private var resizeInteraction: Int?
     private var heldOffset: CGFloat?
+    /// Pictures of the rows on their way out over the top (`moveNewest(to:)`).
+    private var leavingRows: [UIView] = []
     /// The table is inverted. Its lower edge, next to the oldest visible row, is
-    /// the one that meets the navigation bar. These layers never take touches.
-    private let historyEdge = edgeFade()
+    /// the one that meets the navigation bar. These views never take touches.
+    private let historyEdge = EdgeFade(opaqueAtEnd: true)
     /// The table's upper edge is above the home indicator, where rows that scroll away under the
     /// composer would end in a straight cut below it.
-    private let newestEdge: CAGradientLayer = {
-        let fade = edgeFade()
-        fade.startPoint = CGPoint(x: 0.5, y: 1)
-        fade.endPoint = CGPoint(x: 0.5, y: 0)
-        return fade
-    }()
-
-    private static func edgeFade() -> CAGradientLayer {
-        let fade = CAGradientLayer()
-        let background = UIColor(Color.paeoniaBackgroundPrimary)
-        fade.colors = [
-            background.withAlphaComponent(0).cgColor,
-            background.withAlphaComponent(PaeoniaShade.medium.rawValue).cgColor,
-            background.cgColor
-        ]
-        fade.locations = [0, 0.46, 1]
-        fade.zPosition = 1
-        return fade
-    }
+    private let newestEdge = EdgeFade(opaqueAtEnd: false)
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -127,25 +111,86 @@ final class ThreadChatTableView: UITableView {
         onOffsetChange(offset)
     }
 
-    /// Fade only content that continues beyond the list. The first date and
-    /// short conversations stay fully visible at rest, including during bounce.
-    private func updateEdges() {
-        let older = min(
-            PaeoniaSpacing.space24, bounds.height, contentSize.height + adjustedContentInset.bottom - bounds.maxY)
-        place(historyEdge, y: bounds.maxY - older, height: older)
-        place(newestEdge, y: bounds.minY, height: min(PaeoniaSpacing.space24, bounds.height, bounds.minY))
+    /// Follows a new inset with the newest row, in the animation that changes it, such as the
+    /// keyboard's. UIKit drops the rows that end above the table before anything has moved, which
+    /// emptied the top of the chat for the whole movement, so pictures of them leave with the others.
+    func moveNewest(to offset: CGFloat) {
+        let start = bounds.minY
+        let duration = UIView.inheritedAnimationDuration
+        // A reply's preview grows in small steps of its own while the keyboard still moves.
+        if duration > 0 {
+            leavingRows.forEach { $0.removeFromSuperview() }
+            leavingRows = []
+        }
+        if duration > 0, offset < start {
+            let top = offset + bounds.height
+            let footers = (0..<numberOfSections).compactMap(footerView(forSection:))
+            UIView.performWithoutAnimation {
+                leavingRows = (visibleCells + footers).filter { $0.frame.minY >= top }.compactMap(leavePicture(of:))
+            }
+            let pictures = leavingRows
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+                pictures.forEach { $0.removeFromSuperview() }
+            }
+        }
+        contentOffset.y = offset
+        guard duration > 0 else { return }
+        // The fades keep their place on screen, so they move with the bounds.
+        updateEdges(from: start)
     }
 
-    private func place(_ edge: CAGradientLayer, y: CGFloat, height: CGFloat) {
+    private func leavePicture(of row: UIView) -> UIView? {
+        guard let picture = row.snapshotView(afterScreenUpdates: false) else { return nil }
+        picture.frame = row.frame
+        picture.isUserInteractionEnabled = false
+        insertSubview(picture, at: 0)
+        return picture
+    }
+
+    /// Fade only content that continues beyond the list. The first date and
+    /// short conversations stay fully visible at rest, including during bounce.
+    /// `start` is where the bounds were before an animation that is moving them now.
+    private func updateEdges(from start: CGFloat? = nil) {
+        let older = min(
+            PaeoniaSpacing.space24, bounds.height, contentSize.height + adjustedContentInset.bottom - bounds.maxY)
+        place(historyEdge, y: bounds.maxY - older, height: older, from: start)
+        place(newestEdge, y: bounds.minY, height: min(PaeoniaSpacing.space24, bounds.height, bounds.minY), from: start)
+    }
+
+    private func place(_ edge: EdgeFade, y: CGFloat, height: CGFloat, from start: CGFloat?) {
         guard height > 0 else {
-            if edge.superlayer != nil { edge.removeFromSuperlayer() }
+            if edge.superview != nil { edge.removeFromSuperview() }
             return
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if edge.superlayer == nil { layer.addSublayer(edge) }
-        edge.frame = CGRect(x: bounds.minX, y: y, width: bounds.width, height: height)
-        CATransaction.commit()
+        let frame = CGRect(x: bounds.minX, y: y, width: bounds.width, height: height)
+        UIView.performWithoutAnimation {
+            if edge.superview == nil { addSubview(edge) }
+            edge.frame = frame.offsetBy(dx: 0, dy: start.map { $0 - bounds.minY } ?? 0)
+        }
+        if start != nil { edge.frame = frame }
+    }
+
+    private final class EdgeFade: UIView {
+        override static var layerClass: AnyClass { CAGradientLayer.self }
+
+        init(opaqueAtEnd: Bool) {
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            guard let fade = layer as? CAGradientLayer else { return }
+            let background = UIColor(Color.paeoniaBackgroundPrimary)
+            fade.colors = [
+                background.withAlphaComponent(0).cgColor,
+                background.withAlphaComponent(PaeoniaShade.medium.rawValue).cgColor,
+                background.cgColor
+            ]
+            fade.locations = [0, 0.46, 1]
+            fade.startPoint = CGPoint(x: 0.5, y: opaqueAtEnd ? 0 : 1)
+            fade.endPoint = CGPoint(x: 0.5, y: opaqueAtEnd ? 1 : 0)
+            fade.zPosition = 1
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) { fatalError("init(coder:) is not used") }
     }
 
     /// Updates header and footer heights without a reload. Unanimated, because an animated update
