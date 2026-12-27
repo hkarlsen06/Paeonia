@@ -51,6 +51,7 @@ package struct PrivacySafetyMultilineField: View {
                 text = String(newValue.prefix(characterLimit))
             }
         }
+        .pageFollowsCursor(isWriting: isFocused)
         .task {
             if focusesOnAppear { isFocused = true }
         }

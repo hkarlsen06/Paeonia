@@ -74,3 +74,28 @@ package struct PaeoniaMultilineTextField: View {
         }
     }
 }
+
+extension View {
+    /// Scrolls the page around the multiline field in this view to the line being written. The field scrolls
+    /// only itself, so on a page that scrolls, longer text was written behind the button and the keyboard.
+    package func pageFollowsCursor(isWriting: Bool) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { change in
+            guard isWriting, let written = change.object as? UITextView else { return }
+            // Once the field has grown to its new height.
+            Task { written.bringCursorIntoPage() }
+        }
+    }
+}
+
+extension UITextView {
+    fileprivate func bringCursorIntoPage() {
+        guard let cursor = selectedTextRange?.end else { return }
+        var around = superview
+        while let view = around, !(view is UIScrollView) { around = view.superview }
+        guard let page = around as? UIScrollView else { return }
+        var line = caretRect(for: cursor)
+        // A field at its line limit may still be scrolling to that line, which ends up inside it.
+        line.origin.y = max(bounds.minY, min(line.minY, bounds.maxY - line.height))
+        page.scrollRectToVisible(convert(line, to: page).insetBy(dx: 0, dy: -PaeoniaSpacing.space16), animated: true)
+    }
+}
