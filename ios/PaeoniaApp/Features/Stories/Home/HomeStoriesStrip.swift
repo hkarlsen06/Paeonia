@@ -489,8 +489,8 @@ private struct YouBadge: View {
             .padding(.horizontal, PaeoniaSpacing.space4)
             .frame(minWidth: 16, minHeight: 16)
             .background(.red, in: Capsule())
-            .alignmentGuide(.top) { $0[VerticalAlignment.center] }
-            .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+            // Out over the pill's round corner, so it covers none of the word.
+            .offset(x: PaeoniaSpacing.space8 + PaeoniaSpacing.space2, y: -PaeoniaSpacing.space8)
             .accessibilityHidden(true)
     }
 }

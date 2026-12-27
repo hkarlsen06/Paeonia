@@ -73,6 +73,8 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
     /// existing map under the portraits until the replacement has drawn.
     @State private var keepsAppleMap = false
     @State var appleMotion = HomeAppleMap.Motion()
+    /// The places took too long to load, so the portraits show without them.
+    @State var portraitsStoppedWaiting = false
 
     /// Both places, while there is a map to show.
     private var couple: HomeMapCouple? {
@@ -144,6 +146,16 @@ struct HomeMapLayout<Header: View, Sheet: View, Tiles: View, Footer: View>: View
             } else if mapState == .loading {
                 previewedMap = false
             }
+        }
+        .task(id: mapState == .loading) {
+            guard mapState == .loading else {
+                portraitsStoppedWaiting = false
+                return
+            }
+            // Runs again each time Us comes back on screen, where they already show.
+            guard !portraitsStoppedWaiting else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            portraitsStoppedWaiting = true
         }
         .sheet(isPresented: $isShowingMapDetails) {
             if let couple {

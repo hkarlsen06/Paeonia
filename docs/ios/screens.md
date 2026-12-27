@@ -4,7 +4,7 @@ The developer names screens the way users see them. Code names often differ. Thi
 
 ## Tabs
 
-`MainTab` (`App/MainTab.swift`) lists the tabs, and `App/MainTabView+Tabs.swift` builds each one.
+`MainTabBarItem` (`App/MainTab.swift`) lists what the bar shows, and `App/MainTabView+Tabs.swift` builds each `MainTab`. The camera (Kamera) in the middle is not a `MainTab`: it opens over the tab that is showing (`App/MainTabView+Camera.swift`).
 
 | Users say (nb) | `MainTab` | Root view | Folder |
 |---|---|---|---|
@@ -12,7 +12,8 @@ The developer names screens the way users see them. Code names often differ. Thi
 | Chats (Chatter) | `questions` | `DailyChallengeScreen` in `DailyChallengeView.swift` | `Features/DailyChallenge/Challenge/` |
 | Games (Spill) | `games` | `GamesRootView`, `GamesHubView` | `Features/Games/Hub/` |
 | Memories (Minner) | `memories` | `MemoriesScreen` | `Features/Memories/Timeline/` |
-| You (Deg) | `settings` | `SettingsView` | `Features/Settings/` |
+
+You (Deg) is a page pushed on Us from the button under your own picture (`YouPage`). Its screen is `SettingsView` in `Features/Settings/`. Analytics and the place sent to the partner's phone call it `settings`.
 
 Code and comments call the Us screen Home. Deep links, badges, analytics and live-feed topics name the tab `us`. The screen's own views and element IDs keep `home`.
 
@@ -21,7 +22,7 @@ Code and comments call the Us screen Home. Deep links, badges, analytics and liv
 - Today's question: `Features/DailyPrompt/`. Answering opens `Features/DailyChallenge/AnswerFlow/`. After that the note (`DailyPromptNote`) takes the picture's place. Once both have answered, it shows `DailyQuestionExchange` until the next question, or until the person hides it on that phone, and a tap opens the question's chat over Us (`App/MainTabView+UsChat.swift`).
 - Drawing tile and the drawing screen: `Features/WidgetDrawing/`.
 - Map card and hearts: `Features/Location/Map/`, `Features/Hearts/`. "Ask for location" (Be om posisjon), there and in Just us: `Features/Location/Ask/`. The partner's battery, weather and local time sheet: `Features/PartnerStatus/`.
-- Stories row, viewer, camera and archive: `Features/Stories/`.
+- Stories row, viewer and archive: `Features/Stories/`. The camera and its editor: `Features/Stories/Composer/`.
 - Mail (Post) card and letters: `Features/Mail/`. The page that hides a letter for the first evening apart: `Features/Mail/Hide/`, offered by the visit card's row in `Features/Countdown/Visits/Goodbye/`.
 - Countdown tile and the Milestones sheet: `Features/Countdown/`, with visits in `Visits/` and countdowns and birthdays in `CoupleDates/`. The flower that opens toward the date: `Features/Flower/CountdownFlower.swift`.
 - Look-back card: `Features/LookBack/`. Anniversary recap: `Features/Recap/`.
@@ -66,7 +67,7 @@ Profile, partner nickname, notifications, location, sounds, accessibility, subsc
 - App lock: `Features/AppLock/`.
 - Privacy and safety, including "Download my data": `Features/PrivacySafety/`.
 - Report a problem: `Features/Settings/ProblemReports/`. The developer answers in Admin (`Features/Admin/Cases/`).
-- Copy support code: `Shared/Components/SupportCodeButton.swift`. It copies the account ID, which Admin search takes. Screens without a You tab have it too: the paywall, the invite screen, the encryption recovery and unavailable screens, the closed account, and the screen shown when the app can't open its data.
+- Copy support code: `Shared/Components/SupportCodeButton.swift`. It copies the account ID, which Admin search takes. Screens outside the paired app have it too: the paywall, the invite screen, the encryption recovery and unavailable screens, the closed account, and the screen shown when the app can't open its data.
 - Admin: `Features/Admin/`.
 
 ## Before the tabs

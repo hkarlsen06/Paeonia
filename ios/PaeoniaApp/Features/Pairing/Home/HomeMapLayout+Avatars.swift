@@ -3,6 +3,8 @@ import SwiftUI
 /// Where Home's map puts the two avatars, how big and how visible they are, and the map's
 /// own fade-in, all read from the camera the map is drawing.
 extension HomeMapLayout {
+    var portraitsWait: Bool { mapState == .loading && !portraitsStoppedWaiting }
+
     /// Over the avatars, which may sit under it while the person looks around.
     func showBothButton(_ couple: HomeMapCouple, _ screen: HomeMapScreen) -> some View {
         band(couple, screen) { metrics in
@@ -48,12 +50,13 @@ extension HomeMapLayout {
             // The page gives the row more height than it needs, as room above it.
             .frame(maxHeight: reservesMapSpace || cardsColumnWidth != nil ? nil : .infinity, alignment: .bottom)
             // Home shows without them when the saved places take too long, and they fade in then.
+            // Offline the places may never come, and the You button is here, so the wait ends by itself.
             .animation(reduceMotion || !launchContentRevealed ? nil : PaeoniaMotion.stateChange) {
-                $0.opacity(mapState == .loading ? 0 : 1)
+                $0.opacity(portraitsWait ? 0 : 1)
             }
-            .allowsHitTesting(mapState != .loading)
-            .accessibilityHidden(mapState == .loading)
-            .animation(nil, value: mapState == .loading)
+            .allowsHitTesting(!portraitsWait)
+            .accessibilityHidden(portraitsWait)
+            .animation(nil, value: portraitsWait)
             // The row and the map put the avatars in the same spots when the map arrives, so
             // they swap at once instead of fading across, and fly on with the map.
             .animation(nil, value: reservesMapSpace)
