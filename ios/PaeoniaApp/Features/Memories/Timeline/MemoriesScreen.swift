@@ -306,8 +306,9 @@ private extension MemoriesScreen {
                 Button(action: openCamera) {
                     Image(systemName: "camera.fill")
                         .font(.title3)
-                        // The button's own padding would make it wider than it is tall.
-                        .padding(.horizontal, -PaeoniaSpacing.space16)
+                        // What the button's own margins leave of its circle. The icon is wider, and
+                        // hangs out as far on both sides.
+                        .frame(width: PaeoniaSpacing.buttonHeight - 2 * PaeoniaSpacing.space16)
                 }
                 .frame(width: PaeoniaSpacing.buttonHeight)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
