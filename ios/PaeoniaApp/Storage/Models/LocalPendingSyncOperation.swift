@@ -20,6 +20,8 @@ final class LocalPendingSyncOperation {
     var lastFailureKindRawValue: String?
     var completedAt: Date?
     var timedOutAttempts = 0
+    /// The couple had no subscription for a while as this waited here (`hasMissedItsDay`).
+    var waitedForSubscription = false
 
     init(
         ownerUserID: UUID,
@@ -85,6 +87,7 @@ final class LocalPendingSyncOperation {
         lastError = failure.description
         lastFailureKindRawValue = failure.kind.rawValue
         if failure.timedOut { timedOutAttempts += 1 }
+        if failure.subscriptionEnded { waitedForSubscription = true }
     }
 
     func markTerminalFailure(_ errorDescription: String, at date: Date = Date()) {

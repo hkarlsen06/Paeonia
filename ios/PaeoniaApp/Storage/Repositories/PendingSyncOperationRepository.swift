@@ -394,6 +394,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             lastFailureKind: operation.lastFailureKind,
             completedAt: operation.completedAt,
             timedOutAttempts: operation.timedOutAttempts,
+            waitedForSubscription: operation.waitedForSubscription,
             coupleID: scope.coupleID
         )
     }

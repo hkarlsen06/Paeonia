@@ -62,6 +62,8 @@ nonisolated struct PendingSyncOperationSnapshot: Equatable, Sendable {
     let completedAt: Date?
     /// Tries that ran out of their time limit. The drain gives up after a few.
     var timedOutAttempts = 0
+    /// The couple had no subscription for a while as this waited here.
+    var waitedForSubscription = false
     var coupleID: UUID?
 }
 
@@ -94,6 +96,8 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     let description: String
     /// The try ran out of its time limit. The store counts these.
     var timedOut = false
+    /// The server refused the try because the couple has no subscription.
+    var subscriptionEnded = false
 
     init(kind: PendingSyncFailureKind, description: String, timedOut: Bool = false) {
         self.kind = kind
@@ -109,8 +113,10 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
     static let retryLater = PendingSyncFailure(kind: .waiting, description: "Retry later")
     static let tooManyRequests = PendingSyncFailure(kind: .tooManyRequests, description: "Too many requests")
 
-    static func awaitingAccess(afterSending: Bool) -> Self {
-        Self(kind: afterSending ? .interrupted : .awaitingAccess, description: "Waiting for access")
+    static func awaitingAccess(afterSending: Bool, subscriptionEnded: Bool = false) -> Self {
+        var failure = Self(kind: afterSending ? .interrupted : .awaitingAccess, description: "Waiting for access")
+        failure.subscriptionEnded = subscriptionEnded
+        return failure
     }
 
     func attemptCount(after status: SyncPendingOperationStatus, current: Int) -> Int {
@@ -127,6 +133,12 @@ extension PendingSyncOperationSnapshot {
     /// a normal send never flashes that line.
     nonisolated var hasFailedAttempt: Bool {
         lastError != nil || attemptCount > 1
+    }
+
+    /// The subscription was out while this waited, and it is a day since the person wrote it. Words that old may not
+    /// fit any more, so whether they still go is up to the person. Without a lapse a write waits as long as it has to.
+    nonisolated func hasMissedItsDay(now: Date = Date()) -> Bool {
+        waitedForSubscription && now.timeIntervalSince(operation.localCreatedAt) >= 24 * 60 * 60
     }
 
     /// "Try again" sends this write with the next run, instead of when its delay ends.

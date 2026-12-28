@@ -26,6 +26,9 @@ nonisolated struct PendingSyncScope {
     }
 }
 
+/// The server refused a try because the couple has no subscription. The write waits for it to come back.
+nonisolated struct SubscriptionEnded: Error {}
+
 /// Only the app's live drain talks to the signed-in account. Tests and developer
 /// scenarios can supply an isolated identity or run entirely local handlers.
 nonisolated struct PendingSyncAccess: Sendable {
@@ -178,12 +181,13 @@ private extension PendingSyncOperationSnapshot {
 
 nonisolated extension PendingSyncOperationPersisting {
     func waitForAccess(
-        _ operation: PendingSyncOperationSnapshot, afterSending: Bool, policy: PendingSyncOperationRetryPolicy
+        _ operation: PendingSyncOperationSnapshot, afterSending: Bool, subscriptionEnded: Bool = false,
+        policy: PendingSyncOperationRetryPolicy
     ) async throws {
         let now = Date()
         try await markRetryableFailure(
             clientOperationID: operation.operation.id,
-            failure: .awaitingAccess(afterSending: afterSending),
+            failure: .awaitingAccess(afterSending: afterSending, subscriptionEnded: subscriptionEnded),
             nextRetryAt: policy.nextAccessRetryDate(attemptNumber: operation.attemptCount + 1, now: now),
             at: now
         )

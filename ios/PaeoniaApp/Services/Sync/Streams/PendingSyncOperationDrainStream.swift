@@ -216,6 +216,11 @@ nonisolated extension PendingSyncOperationDrainStream {
         } catch where Task.isCancelled || error is CancellationError {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
             throw CancellationError()
+        } catch is SubscriptionEnded {
+            // The server took nothing of this try, so a write that was new still is.
+            try await store.waitForAccess(
+                operation, afterSending: operation.hasBeenAttempted, subscriptionEnded: true, policy: retryPolicy
+            )
         } catch where PendingSyncAccess.waitsForAccess(error) || (try? access?.identify()) != identity {
             try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
         } catch is DeliveryUnconfirmed {

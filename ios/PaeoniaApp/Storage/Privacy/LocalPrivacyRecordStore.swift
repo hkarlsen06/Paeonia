@@ -57,12 +57,23 @@ actor SwiftDataLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
     ///
     /// Keeps the note of which keys opened here too. Without it, `HistoryRefresh` takes the same keys for
     /// new ones, and empties the memories, also the ones that wait to be sent.
+    ///
+    /// Every write that waits is marked, since the paywall holds it back from now on, also one that so far only
+    /// lacked a connection.
     func hideRelationshipAccess(ownerUserID: UUID) throws {
         let context = ModelContext(container)
+        for value in try context.fetch(
+            FetchDescriptor<LocalPendingSyncOperation>(
+                predicate: #Predicate { value in value.ownerUserID == ownerUserID && !value.waitedForSubscription }
+            )
+        ) where value.status.canStart || value.status == .sending {
+            value.waitedForSubscription = true
+        }
         try deleteRelationshipSyncState(ownerUserID: ownerUserID, except: .approvedArchive, in: context)
         try deleteLocationRecords(ownerUserID: ownerUserID, in: context)
 
         try context.save()
+        PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
         try LocalStoreCompaction.compact(container)
         Self.postChanges([.locationVisibility, .ownLocation], ownerUserID: ownerUserID)
     }

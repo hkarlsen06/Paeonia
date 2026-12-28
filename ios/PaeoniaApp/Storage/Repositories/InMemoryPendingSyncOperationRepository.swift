@@ -162,7 +162,8 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     lastError: failure.description,
                     lastFailureKind: failure.kind,
                     completedAt: operation.completedAt,
-                    timedOut: failure.timedOut
+                    timedOut: failure.timedOut,
+                    subscriptionEnded: failure.subscriptionEnded
                 )
             )
         }
@@ -332,6 +333,7 @@ extension InMemoryPendingSyncOperationRepository {
         var lastFailureKind: PendingSyncFailureKind?
         let completedAt: Date?
         var timedOut = false
+        var subscriptionEnded = false
     }
 
     private func snapshot(
@@ -355,6 +357,7 @@ extension InMemoryPendingSyncOperationRepository {
             lastFailureKind: progress.lastFailureKind,
             completedAt: progress.completedAt,
             timedOutAttempts: operation.timedOutAttempts + (progress.timedOut ? 1 : 0),
+            waitedForSubscription: operation.waitedForSubscription || progress.subscriptionEnded,
             coupleID: operation.coupleID
         )
     }
