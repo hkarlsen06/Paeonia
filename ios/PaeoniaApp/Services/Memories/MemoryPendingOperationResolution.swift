@@ -31,6 +31,30 @@ extension UpdateMemoryOperationPayload {
     }
 }
 
+extension UpdateMemoryPendingOperationHandler {
+    /// Keeps the descriptions of the person's photos that the memory has or that a queued attach adds.
+    nonisolated func describable(
+        _ descriptions: [MemoryPhotoDescription],
+        on row: MemoryRemoteRow,
+        _ operation: PendingSyncOperationSnapshot,
+        context: SyncContext
+    ) async throws -> [MemoryPhotoDescription] {
+        let owner = operation.ownerUserID
+        var photos = Set(
+            row.memoryMediaStates.map(\.snapshot).filter { $0.ownerUserID == owner && $0.isVisible }.map(\.mediaAssetID)
+        )
+        for attach in try await context.pendingOperationStore.inFlightOperations(
+            ownerUserID: owner, kind: .attachMemoryMedia
+        ) {
+            guard let queued = try? JSONDecoder().decode(
+                AttachMemoryMediaOperationPayload.self, from: attach.requestData ?? Data()
+            ), queued.memoryID == row.memoryID else { continue }
+            photos.formUnion(queued.mediaAssetIDs)
+        }
+        return descriptions.filter { photos.contains($0.mediaAssetID) }
+    }
+}
+
 extension MemoryRemoteRow {
     /// Whether the memory still exists for the couple on the server.
     nonisolated var isVisibleMemory: Bool {
