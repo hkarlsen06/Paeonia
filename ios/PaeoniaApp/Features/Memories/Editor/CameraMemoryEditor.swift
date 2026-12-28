@@ -192,6 +192,8 @@ struct CameraMemoryEditor: View {
             .disabled(!isReady)
             .accessibilityHint(isReady ? Text(verbatim: "") : Text(.memoriesEditorNeedsTitle))
             .accessibilityIdentifier("memories.camera.save")
+            // As in `NewMemoryDayStep`.
+            .id(saving != nil && !isSaving)
             .paeoniaBannerBottomEdge()
             .paeoniaReadableWidth()
             .contentMargins(for: .container, edges: .horizontal)

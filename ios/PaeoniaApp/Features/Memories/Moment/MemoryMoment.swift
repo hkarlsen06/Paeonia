@@ -12,6 +12,8 @@ final class MemoryMoment {
 
     @ObservationIgnored private let turns: MemoryMomentTurns
     @ObservationIgnored private var window: MemoryMomentWindow?
+    /// The form that the page is a picture of, while it is hidden behind the picture.
+    @ObservationIgnored private weak var hiddenForm: UIViewController?
     @ObservationIgnored private var beats: Task<Void, Never>?
     @ObservationIgnored private var haptic: PaeoniaHapticPlayback?
 
@@ -40,7 +42,7 @@ final class MemoryMoment {
         return Task.isCancelled ? nil : photos
     }
 
-    /// Puts the form back as it was before Save, at once, so no picture of it is of a half faded spinner.
+    /// Changes the form at once. It is as it was before Save by the time `play` takes a picture of it.
     static func settle(_ form: () -> Void) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -75,6 +77,7 @@ final class MemoryMoment {
             try? await Task.sleep(for: .milliseconds(70))
             var transaction = Transaction()
             transaction.disablesAnimations = next.formPicture != nil
+            if next.formPicture != nil, !Task.isCancelled { hideForm() }
             withTransaction(transaction) { close() }
             fadeOut(behind)
             // Past the frame that lets the form go. On a busy phone it takes long, and the start would be over by then.
@@ -92,6 +95,7 @@ final class MemoryMoment {
         haptic?.stop()
         haptic = nil
         run = nil
+        showForm()
         let window = window
         self.window = nil
         window?.isUserInteractionEnabled = false
@@ -162,6 +166,19 @@ private extension MemoryMoment {
         old.isUserInteractionEnabled = false
         root.addSubview(old)
         return old
+    }
+
+    /// An iPad slides the form away beside the page, whatever the transaction says.
+    func hideForm() {
+        hiddenForm = Array(PaeoniaAppWindow.presentedControllers).last
+        hiddenForm?.presentationController?.presentedView?.isHidden = true
+    }
+
+    /// Only a form that stayed open, so it never lies over the app where nobody can see it.
+    func showForm() {
+        guard let form = hiddenForm else { return }
+        hiddenForm = nil
+        if !form.isBeingDismissed { form.presentationController?.presentedView?.isHidden = false }
     }
 
     func fadeOut(_ old: UIView?) {

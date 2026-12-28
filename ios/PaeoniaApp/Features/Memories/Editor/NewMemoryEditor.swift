@@ -140,6 +140,7 @@ struct NewMemoryEditor: View {
                     photoPlaces: photoPlaces,
                     knownPlaces: viewModel.knownPlaces,
                     isSaving: isSaving,
+                    isSaved: saving != nil && !isSaving,
                     isLoadingMedia: viewModel.loadingMediaCount > 0,
                     retryDraft: retryDraft,
                     onSave: { Task { await save() } }

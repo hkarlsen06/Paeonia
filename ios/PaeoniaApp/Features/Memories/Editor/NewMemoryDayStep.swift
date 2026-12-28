@@ -8,6 +8,7 @@ struct NewMemoryDayStep: View {
     let photoPlaces: [MemoryPlace]
     let knownPlaces: [MemoryPlace]
     let isSaving: Bool
+    let isSaved: Bool
     /// A photo or video picked for this draft still loads, so Save waits for it.
     let isLoadingMedia: Bool
     let retryDraft: (() -> Void)?
@@ -26,6 +27,9 @@ struct NewMemoryDayStep: View {
             Button(action: onSave) { Text(.memoriesEditorSave) }
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving || isLoadingMedia))
                 .accessibilityIdentifier("memories.editor.save")
+                // A new button once the memory is saved. The old one would go on fading back from its spinner, also
+                // in the picture that `MemoryMoment` takes of the form.
+                .id(isSaved)
         }
     }
 
