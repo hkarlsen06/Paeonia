@@ -232,9 +232,16 @@ extension MemoryDeletionAfterLapseTests {
         #expect(try await phone.isIdle())
     }
 
+    enum LateNote: CaseIterable {
+        case stillWaiting
+        /// The answer was lost, and then it was too late to ask for it.
+        case arrivedWithoutAnAnswer
+    }
+
     /// The server put the memory into the partner's one of the same visit. The person deletes their part of it while
     /// the note that they wrote still waits for its next try.
-    @Test func theNoteOfAJoinedMemoryDoesNotArriveAfterItsDeletion() async throws {
+    @Test(arguments: LateNote.allCases)
+    func theNoteOfAJoinedMemoryDoesNotOutliveItsDeletion(note: LateNote) async throws {
         let phone = try await DeletingPhone()
         let (visitID, partnersPhoto) = (UUID(), UUID())
         let partners = await phone.server.addPartnersMemory(of: visitID, photo: partnersPhoto)
@@ -248,7 +255,16 @@ extension MemoryDeletionAfterLapseTests {
 
         await phone.model.deleteMemory(waiting)
         #expect(try await phone.queued(.deleteMemoryNote).count == 1)
-        try await phone.drain(.localChange)
+        switch note {
+        case .stillWaiting:
+            try await phone.drain(.localChange)
+        case .arrivedWithoutAnAnswer:
+            try await phone.first(.inVain)
+            try await phone.first(.thatArrived)
+            #expect(await phone.server.memories[partners]?.note != nil)
+            try await phone.pass(days: 40)
+            try await phone.start()
+        }
         for _ in 0 ..< 2 { try await phone.drain() }
 
         #expect(await phone.server.memories[partners]?.photos == [partnersPhoto: partnersPhoto])

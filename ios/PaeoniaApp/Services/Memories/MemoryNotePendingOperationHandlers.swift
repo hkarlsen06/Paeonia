@@ -122,7 +122,11 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: MemoryChangeHandling
         ) {
             return .retry(after: refresh.retryDate(after: note))
         }
-        if try await hasNewerNote(than: operation, on: payload.memoryID) {
+        // That note can also have arrived after the person deleted it, and then its write stopped here.
+        let stopped = try await refresh.unfinished(
+            .upsertMemoryNote, owner: operation.ownerUserID, in: context.pendingOperationStore
+        ).filter { $0.isOlder(than: operation) && $0.requestData.flatMap(refresh.memoryID(in:)) == payload.memoryID }
+        if try await hasNewerNote(than: operation, on: payload.memoryID, besides: stopped) {
             return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
         }
         do {
@@ -136,15 +140,23 @@ nonisolated struct DeleteMemoryNotePendingOperationHandler: MemoryChangeHandling
                 gateway: gateway, memoryStore: memoryStore, context: context
             )
         }
+        try await refresh.discard(stopped, in: context.pendingOperationStore, encryption: context.encryption)
         return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
     }
 
     /// The first try of an old deletion can have got through, and then the note on the server is one that the
     /// person wrote later, on another device. It starts at the first revision too, so only its age tells.
-    private func hasNewerNote(than deletion: PendingSyncOperationSnapshot, on memoryID: UUID) async throws -> Bool {
+    private func hasNewerNote(
+        than deletion: PendingSyncOperationSnapshot, on memoryID: UUID, besides stopped: [PendingSyncOperationSnapshot]
+    ) async throws -> Bool {
         guard deletion.hasBeenAttempted, deletion.operation.outsideReceiptWindow,
               let row = try await MemoryPendingOperationRefresh.serverRow(memoryID: memoryID, gateway: gateway),
               let written = row.ownNoteUpdatedAt else { return false }
-        return written > deletion.operation.localCreatedAt
+        return written > deletion.operation.localCreatedAt && !stopped.contains { write in
+            let note = write.requestData.flatMap {
+                try? JSONDecoder().decode(UpsertMemoryNoteOperationPayload.self, from: $0)
+            }
+            return note?.body == row.ownNoteBody
+        }
     }
 }
