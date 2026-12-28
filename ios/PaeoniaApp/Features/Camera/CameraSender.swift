@@ -27,6 +27,7 @@ struct CameraSender {
     let chatCache: any ThreadChatCaching
     let imageCache: (any MemoryMediaImageCacheWriting)?
     let operationProvider: any SyncClientOperationProviding
+    var unsentPictures = FileThreadChatAttachmentDraftStore.shared
     /// The person still signed in, in the relationship the picture was taken in.
     let currentAccount: () -> Account?
 
@@ -65,6 +66,20 @@ struct CameraSender {
         guard !choice.places.isEmpty, isCurrent(account, token) else { return nil }
         let picture = Picture(
             media: media, words: words, accessibilityText: accessibilityText, account: account, token: token)
+        let unsent = unsentPicture(of: account)
+        await unsent.save(media, words: words, accessibilityText: accessibilityText)
+        let saved = await queue(picture, to: choice, now: now)
+        // Either it is queued, or the editor still has it.
+        await unsent.remove()
+        return saved
+    }
+
+    func unsentPicture(of account: Account) -> CameraUnsentPicture {
+        CameraUnsentPicture(ownerUserID: account.userID, coupleID: account.coupleID, store: unsentPictures)
+    }
+
+    private func queue(_ picture: Picture, to choice: CameraSendChoice, now: Date) async -> Saved? {
+        let account = picture.account
         var parcel = Parcel()
         parcel.saved.videoGeneration = await VideoFileCache.shared?.privacyGeneration ?? 0
         do {
@@ -77,7 +92,7 @@ struct CameraSender {
                     try await packMemory(picture, title: choice.savedMemoryTitle(on: now), now: now, into: &parcel)
                 }
             }
-            guard isCurrent(account, token), !Task.isCancelled else { throw Failure.ended }
+            guard isCurrent(account, picture.token), !Task.isCancelled else { throw Failure.ended }
             if let memory = parcel.saved.memory {
                 try await memories.saveLocal(memory, sending: parcel.requests, in: outbox)
             } else {
@@ -89,7 +104,7 @@ struct CameraSender {
         }
         // From here on it is saved, so nothing may report a failure and invite a second send.
         for message in parcel.saved.messages {
-            await chatCache.append(message, ownerUserID: account.userID)
+            await chatCache.append(message, ownerUserID: account.userID, token: picture.token)
         }
         return parcel.saved
     }

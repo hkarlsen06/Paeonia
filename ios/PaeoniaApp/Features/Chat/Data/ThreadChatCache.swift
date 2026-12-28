@@ -195,6 +195,15 @@ extension ThreadChatCaching {
     }
 }
 
+extension ThreadChatCaching {
+    /// Nothing is added once a breakup or a sign-out has ended `token`. The purge ends the token
+    /// before it clears this cache, so a message can't come back after it.
+    func append(_ message: ThreadChatMessage, ownerUserID: UUID, token: LocalPrivacyWriteGuard.Token) {
+        guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
+        append(message, ownerUserID: ownerUserID)
+    }
+}
+
 /// Keeps the chat on disk, one file per user for the summaries and marks, and one file per
 /// chat subject for its messages and rounds. A user's files are read once and then held in
 /// memory, and a change writes only the file it touched, and only when something differs.

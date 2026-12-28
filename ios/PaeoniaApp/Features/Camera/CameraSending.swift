@@ -45,6 +45,15 @@ struct CameraSending {
         }
     }
 
+    /// Hands the editor a picture whose Send the app never finished, because it closed.
+    func restoreUnsent(_ receive: (StoryDraft) async -> Bool) async {
+        guard let account = sender.currentAccount() else { return }
+        let unsent = sender.unsentPicture(of: account)
+        guard let picture = await unsent.read(), sender.currentAccount() == account, await receive(picture)
+        else { return }
+        await unsent.remove()
+    }
+
     private func show(_ saved: CameraSender.Saved, of account: CameraSender.Account) async {
         if !saved.messages.isEmpty { LocalStoreChanges.post(.threadChat, ownerUserID: account.userID) }
         if let story = saved.story {

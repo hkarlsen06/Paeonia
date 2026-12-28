@@ -117,6 +117,31 @@ struct CameraSenderTests {
         for video in videos { try? FileManager.default.removeItem(at: video) }
     }
 
+    /// The app is closed while Send still works, with nothing saved yet. The picture is on the phone
+    /// for the next time the camera opens, and gone from there once it is queued.
+    @Test func thePictureIsKeptUntilItIsQueued() async throws {
+        for media in [StoryPostMedia.photo(Self.photo), .video(try Self.video())] {
+            let phone = try Phone(account: account)
+            #expect(await phone.send(choice(Set(Place.allCases)), media: media) != nil)
+            let kept = try #require(phone.keptBeforeSave)
+            #expect(kept.caption == "Hi")
+            #expect(kept.attachments.first?.localBytes == (media.isVideo ? nil : Self.photo))
+            #expect((kept.attachments.first?.localFileURL != nil) == media.isVideo)
+            #expect(await phone.sender.unsentPicture(of: account).read() == nil)
+        }
+    }
+
+    /// The breakup's purge has cleared the chats when a send that had already saved gets to them.
+    @Test func nothingComesBackInTheChatAfterAPurge() async throws {
+        let phone = try Phone(account: account)
+        let saved = try #require(await phone.send(choice([.justUs])))
+        let message = try #require(saved.messages.first)
+        let cache = InMemoryThreadChatCache()
+        LocalPrivacyWriteGuard.shared.invalidate(ownerUserID: account.userID)
+        await cache.append(message, ownerUserID: account.userID, token: phone.token)
+        #expect(await cache.unsentMessages(ownerUserID: account.userID).isEmpty)
+    }
+
     /// Without a connection every place waits, and each goes out once when it is back. A place the
     /// server keeps refusing holds back none of the others and sends none of them again.
     @Test func onePlaceThatFailsLeavesTheOthersAlone() async throws {
@@ -224,6 +249,10 @@ private final class Phone {
     let memories: SwiftDataMemoryRecordRepository
     private let chatCache = InMemoryThreadChatCache()
     private let breaksUpBeforeSave: Bool
+    private let unsentPictures = FileThreadChatAttachmentDraftStore(
+        directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    /// The unsent picture on disk just before everything is saved.
+    private(set) var keptBeforeSave: ThreadChatAttachmentDraft?
     private var checks = 0
 
     init(
@@ -251,9 +280,14 @@ private final class Phone {
                 gateway: ChatTestGateway(threadID: UUID(), messageID: UUID()), cache: chatCache,
                 pendingOperationStore: outbox),
             chatCache: chatCache, imageCache: MemoryTestImageCache(),
-            operationProvider: MemoryTestOperationProvider(),
+            operationProvider: MemoryTestOperationProvider(), unsentPictures: unsentPictures,
             currentAccount: { [self] in
                 checks += 1
+                if checks == 2 {
+                    let unsent = CameraUnsentPicture(
+                        ownerUserID: account.userID, coupleID: account.coupleID, store: unsentPictures)
+                    keptBeforeSave = try? unsentPictures.read(unsent.key, generation: unsentPictures.generation)
+                }
                 // The second look is the last one before the save.
                 if breaksUpBeforeSave, checks == 2 {
                     let account = account

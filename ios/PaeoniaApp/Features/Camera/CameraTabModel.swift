@@ -14,6 +14,8 @@ final class CameraTabModel {
     private(set) var previousTab = MainTab.us
     /// A story went from here, and Us hasn't shown since.
     private(set) var hasPosted = false
+    /// A picture went from here to any place since the app opened.
+    private(set) var hasSent = false
     /// The questions of earlier days, for "Send to". Read once for each session.
     private(set) var earlierQuestions: [DailyChallengeQuestion] = []
     @ObservationIgnored private let stories: StoriesViewModel
@@ -65,12 +67,12 @@ final class CameraTabModel {
             guard self.composer === composer else { return }
         }
         guard let composer else { return }
-        await session.restoreComposerDraft { draft in
-            let restored = await composer.restore(draft.media) { session.isCurrent }
-            guard restored else { return false }
-            composer.restoredCaption = draft.caption
-            composer.restoredAccessibilityText = draft.accessibilityText
-            return true
+        await session.restoreComposerDraft { await composer.restore($0, in: session) }
+        if !composer.holdsMedia {
+            await sending?.restoreUnsent { picture in
+                guard let own = try? await picture.copyForComposer(in: composer.directory) else { return false }
+                return await composer.restore(own, in: session)
+            }
         }
         // The system's camera and microphone questions pause the app, which starts this again meanwhile.
         composer.updateCamera(isAppActive: self.isShowing)
@@ -85,6 +87,7 @@ final class CameraTabModel {
         composer?.close()
         composer = nil
         hasPosted = false
+        hasSent = false
     }
 
     /// What "Send to" lists, as the app knows it now.
@@ -103,6 +106,7 @@ final class CameraTabModel {
     }
 
     func posted() {
+        hasSent = true
         if destination?.choice.places.contains(.story) == true { hasPosted = true }
         PaeoniaHaptics.storyShared()
     }
@@ -118,5 +122,14 @@ final class CameraTabModel {
         session = nil
         destination = nil
         earlierQuestions = []
+    }
+}
+
+private extension StoryComposerModel {
+    func restore(_ draft: StoryDraft, in session: StoryComposerSession) async -> Bool {
+        guard await restore(draft.media, ifCurrent: { session.isCurrent }) else { return false }
+        restoredCaption = draft.caption
+        restoredAccessibilityText = draft.accessibilityText
+        return true
     }
 }

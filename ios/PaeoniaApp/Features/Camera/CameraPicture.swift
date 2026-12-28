@@ -11,7 +11,7 @@ nonisolated enum CameraPicture {
     }
 
     @concurrent
-    fileprivate static func copy(_ video: PreparedVideo, to folder: URL) async throws -> URL {
+    static func copy(_ video: PreparedVideo, to folder: URL) async throws -> URL {
         let name = "\(UUID().uuidString.lowercased()).\(video.fileURL.pathExtension)"
         let copy = folder.appendingPathComponent(name)
         try VideoPreparation.createOutgoingDirectory(folder)
