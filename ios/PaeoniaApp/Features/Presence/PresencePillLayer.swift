@@ -328,8 +328,10 @@ extension PresencePillLayer {
     func islandContent(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> IslandContent {
         if model.mode.isExpanded { return coversHoldUnsavedWork ? .name : .actions }
         if let callout = status.callout { return .callout(callout) }
-        // A game's first line starts right under its bar, so nothing may hang from the face there.
-        guard placement.toolbarAvatar != nil, model.viewer.gameChat != nil else { return .none }
+        // A game's first line starts right under its bar, and the camera's buttons stand under the face, so
+        // nothing may hang from it there.
+        guard let avatar = placement.toolbarAvatar,
+              model.viewer.gameChat != nil || placement.layout.hasButtons(below: avatar.center) else { return .none }
         return pillContent(status).map(IslandContent.pill) ?? .none
     }
 

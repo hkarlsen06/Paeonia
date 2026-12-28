@@ -32,6 +32,8 @@ nonisolated struct PartnerOverlayLayout: Equatable {
     var openSpace: CGRect? { slots[.openSpace] }
     var boardHeader: CGRect?
     var occupied: [CGRect] = []
+    /// The camera's own buttons beside and below the avatar.
+    private var cornerButtons: [CGRect] = []
     /// The menu, popover, dialog or alert over the screen.
     var popup: CGRect?
     var isCover = false
@@ -81,6 +83,7 @@ nonisolated struct PartnerOverlayLayout: Equatable {
             if scene.leaving.contains(id) { continue }
             include(mark.region, id: id, rect: local(mark.frame))
             if mark.region == .column { columnVisit = .screen(id) }
+            if mark.region == .cornerButtons { cornerButtons.append(local(mark.frame)) }
         }
         visit = cover.map { .screen($0.id) } ?? columnVisit ?? visit
     }
@@ -133,6 +136,11 @@ nonisolated struct PartnerOverlayLayout: Equatable {
         // A player's portrait holds the avatar on a board. Other fixed content is below the bar.
         guard visit == nil || isCover || portrait == nil else { return nil }
         return heldSlot ?? partnerPicture ?? toolbarAvatar ?? openBarSlots[edge]
+    }
+
+    /// Nothing can hang from the avatar at `center` without covering a button.
+    func hasButtons(below center: CGPoint) -> Bool {
+        cornerButtons.contains { $0.minX < center.x && $0.maxX > center.x && $0.minY > center.y }
     }
 
     /// A tab at `edge` can sit at height `y` up in the cover's bar, where the bar has no button.
