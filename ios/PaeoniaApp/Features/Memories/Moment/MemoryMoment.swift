@@ -40,6 +40,13 @@ final class MemoryMoment {
         return Task.isCancelled ? nil : photos
     }
 
+    /// Puts the form back as it was before Save, at once, so no picture of it is of a half faded spinner.
+    static func settle(_ form: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, form)
+    }
+
     /// Opens a memory the person has just saved and closes its form, with a moment in between when there is one to
     /// see. Without one, as with VoiceOver on, the person feels that it was saved and the form closes as usual.
     /// - Parameters:
@@ -135,7 +142,7 @@ private extension MemoryMoment {
         let frame = isWhole ? app.bounds : form.convert(form.bounds, to: nil)
         var picture: MemoryMomentRun.Picture?
         if style == .page, !reduceMotion {
-            guard let image = PaeoniaAppWindow.snapshot(of: frame) else { return nil }
+            guard let image = PaeoniaAppWindow.snapshot(of: frame, afterChanges: true) else { return nil }
             picture = MemoryMomentRun.Picture(image: Image(uiImage: image), corner: isWhole ? 3 : 38)
         }
         return MemoryMomentRun(

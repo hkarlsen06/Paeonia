@@ -144,13 +144,7 @@ struct NewMemoryEditor: View {
                     retryDraft: retryDraft,
                     onSave: { Task { await save() } }
                 )
-                .task(id: draft.wrappedValue.media.map(\.id)) {
-                    // The person can have gone back and changed the photos.
-                    momentPhotos = nil
-                    // The Us tab's visit card opens the memory after the form, and celebrates it there.
-                    guard visitID == nil else { return }
-                    momentPhotos = await viewModel.moment.prepare(draft.wrappedValue.media)
-                }
+                .task(id: draft.wrappedValue.media.map(\.id)) { await prepareMoment() }
             }
         }
         .paeoniaScreenBackground()
@@ -243,10 +237,19 @@ private extension NewMemoryEditor {
             saving = nil
             return
         }
+        MemoryMoment.settle { isSaving = false }
         viewModel.moment.play(
             viewModel.record(for: memoryID), photos: momentPhotos,
             open: { onSaved?(memoryID) ?? false }, close: { dismiss() }
         )
+    }
+
+    func prepareMoment() async {
+        // The person can have gone back and changed the photos.
+        momentPhotos = nil
+        // The Us tab's visit card opens the memory after the form, and celebrates it there.
+        guard visitID == nil else { return }
+        momentPhotos = await viewModel.moment.prepare(draft.wrappedValue.media)
     }
 
     /// Reads the day and the spots from the photos' own data. The day becomes the memory's

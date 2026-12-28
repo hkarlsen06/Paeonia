@@ -220,6 +220,7 @@ struct CameraMemoryEditor: View {
             saving = nil
             return
         }
+        MemoryMoment.settle { isSaving = false }
         viewModel.moment.play(
             viewModel.record(for: memoryID), photos: momentPhotos, open: { onSaved(memoryID) }, close: { dismiss() }
         )
