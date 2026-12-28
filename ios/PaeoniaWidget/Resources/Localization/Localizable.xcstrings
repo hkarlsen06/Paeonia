@@ -40,6 +40,24 @@
         }
       }
     },
+    "camera.openIntent.title" : {
+      "comment" : "Name of the action that opens Paeonia's camera, from a control.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne kameraet"
+          }
+        }
+      }
+    },
     "drawing.description.missing" : {
       "comment" : "VoiceOver fallback for a saved drawing without an authored description.",
       "extractionState" : "manual",
@@ -198,6 +216,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videosamtale med dem"
+          }
+        }
+      }
+    },
+    "widget.cameraControl.description" : {
+      "comment" : "Explains the camera control where the person picks controls.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the camera in Paeonia."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpner kameraet i Paeonia."
+          }
+        }
+      }
+    },
+    "widget.cameraControl.name" : {
+      "comment" : "Name of the control for the Lock Screen, Control Center and Action button that opens Paeonia's camera. Says Paeonia, because the phone has its own camera button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia-kamera"
           }
         }
       }

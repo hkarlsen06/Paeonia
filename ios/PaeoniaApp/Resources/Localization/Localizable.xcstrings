@@ -10711,6 +10711,24 @@
         }
       }
     },
+    "camera.openIntent.title" : {
+      "comment" : "Name of the action that opens Paeonia's camera, from a control.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne kameraet"
+          }
+        }
+      }
+    },
     "camera.postToStory" : {
       "comment" : "Button in the camera tab's editor that shares the photo or video to the person's story.",
       "extractionState" : "manual",

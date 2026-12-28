@@ -23,6 +23,7 @@ struct PaeoniaWidgetBundle: WidgetBundle {
         GameLiveActivityWidget()
         PartnerCallControl()
         PartnerVideoCallControl()
+        CameraControl()
 #if DEBUG
         CallButtonTestWidget()
 #endif

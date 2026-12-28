@@ -62,7 +62,7 @@ extension PaeoniaDeepLink {
         case .game, .gameChat, .gamesHub: "gamecontroller.fill"
         case let .call(video): video ? "video.fill" : "phone.fill"
         case .memories, .memory, .memoryPhoto, .newMemory: "photo.on.rectangle"
-        case .stories, .story: "camera.fill"
+        case .stories, .story, .camera: "camera.fill"
         case .mail: "envelope.fill"
         case .us: "heart.fill"
         case .dates: "calendar"

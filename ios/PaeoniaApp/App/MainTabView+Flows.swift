@@ -293,6 +293,9 @@ extension MainTabView {
             await openMemories(for: deepLink)
         case .game, .gamesHub:
             await openGames(for: deepLink)
+        case .camera:
+            selection.wrappedValue = .camera
+            self.deepLink.wrappedValue = nil
         case .streak:
             await openStreak(for: deepLink)
         case .stories, .us, .dates, .story, .firstDayAnswer, .mail, .recap:

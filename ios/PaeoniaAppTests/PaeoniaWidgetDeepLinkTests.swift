@@ -113,6 +113,11 @@ struct PaeoniaDeepLinkTests {
         #expect(PaeoniaDeepLink(game) == .game(.ludo))
     }
 
+    @Test func cameraHostOpensTheCamera() throws {
+        let camera = try #require(URL(string: "paeonia://camera"))
+        #expect(PaeoniaDeepLink(camera) == .camera)
+    }
+
     @Test func notificationPayloadWithoutUsableDeeplinkIsIgnored() {
         #expect(PaeoniaDeepLink(notificationUserInfo: ["type": "streak_reminder"]) == nil)
         #expect(PaeoniaDeepLink(notificationUserInfo: ["route": "memories"]) == nil)

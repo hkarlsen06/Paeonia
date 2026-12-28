@@ -123,6 +123,8 @@ extension RootView {
             selectTabForDeepLink(viewModel.selectedMainTab)
         case .game, .gamesHub:
             selectTabForDeepLink(.games)
+        case .camera:
+            selectTabForDeepLink(.camera)
         case .streak, .stories, .story, .us, .dates, .firstDayAnswer, .mail, .recap:
             selectTabForDeepLink(.us)
         case .subscription, .dataExport, .problemReports:

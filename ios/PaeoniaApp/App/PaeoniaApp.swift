@@ -77,6 +77,11 @@ struct PaeoniaApp: App {
                 links.deepLink = deepLink
                 notificationRouter.consumePendingDeepLink()
             }
+            .onChange(of: CameraOpenRequests.shared.isWaiting, initial: true) { _, isWaiting in
+                guard isWaiting else { return }
+                CameraOpenRequests.shared.take()
+                links.deepLink = .camera
+            }
         }
     }
 

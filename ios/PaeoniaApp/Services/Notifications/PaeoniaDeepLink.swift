@@ -53,6 +53,8 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     case game(GameKind)
     /// `paeonia://games`: the Games tab's hub, as a game from Together on a call opens it.
     case gamesHub
+    /// `paeonia://camera`: the camera tab, as the control on the Lock Screen opens it.
+    case camera
     /// `paeonia://call` or `paeonia://call?video=1`: opens the full call screen ready to call,
     /// without starting, answering, rejoining or turning a camera on.
     case call(video: Bool)
@@ -101,6 +103,7 @@ nonisolated enum PaeoniaDeepLink: Equatable, Sendable, Hashable {
     private static let hostOnlyLinks: [String: Self] = [
         "topics": .topics,
         "games": .gamesHub,
+        "camera": .camera,
         "memories": .memories,
         "stories": .stories,
         "us": .us,
