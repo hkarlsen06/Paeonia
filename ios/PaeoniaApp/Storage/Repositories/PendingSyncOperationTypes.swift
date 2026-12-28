@@ -11,6 +11,8 @@ nonisolated struct PendingSyncOperationRequest: Equatable, Sendable {
     let coupleID: UUID?
     /// Writes this one is sent in place of. They leave the queue in the same save.
     var replacing: Set<UUID> = []
+    /// Queued writes this one changes, with their new request data. They change in the same save.
+    var changing: [UUID: Data] = [:]
 
     init(
         ownerUserID: UUID,
@@ -48,7 +50,7 @@ nonisolated struct PendingSyncOperationSnapshot: Equatable, Sendable {
     let operationKind: SyncPendingOperationKind?
     let idempotencyScope: String
     let requestHash: Data?
-    let requestData: Data?
+    var requestData: Data?
     let status: SyncPendingOperationStatus
     let attemptCount: Int
     let lastAttemptAt: Date?

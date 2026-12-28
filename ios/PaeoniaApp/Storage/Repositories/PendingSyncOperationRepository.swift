@@ -22,7 +22,7 @@ protocol PendingSyncOperationPersisting: Actor {
     /// those hidden from the current relationship. Nil means cleanup must wait.
     func operationsForMediaRetention(
         ownerUserID: UUID, kind: SyncPendingOperationKind
-    ) throws -> [PendingSyncOperationSnapshot]?
+    ) async throws -> [PendingSyncOperationSnapshot]?
 
     func markSending(clientOperationID: UUID, at date: Date) async throws
     func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool
@@ -50,6 +50,8 @@ protocol PendingSyncOperationPersisting: Actor {
     func requeue(_ clientOperationIDs: Set<UUID>) async throws
     /// Deletes writes the person no longer wants sent. One that is sending now stays.
     func discard(_ clientOperationIDs: Set<UUID>) async throws
+    /// Gives queued writes new request data and discards others, in one save.
+    func rewrite(_ requestData: [UUID: Data], discarding: Set<UUID>) async throws
     /// Ends the delay before the next try of a write that `canRetryEarly`. Any other write stays as it is.
     func endRetryDelay(clientOperationID: UUID) async throws
     func deleteCompleted(ownerUserID: UUID) async throws
@@ -130,6 +132,9 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             }
             for id in request.replacing {
                 if let replaced = try fetchOperation(id: id, in: context) { context.delete(replaced) }
+            }
+            for (id, data) in request.changing {
+                try fetchOperation(id: id, in: context)?.requestData = data
             }
             try context.save()
         }

@@ -22,6 +22,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 coupleID: request.coupleID
             )
             for id in request.replacing { operations[id] = nil }
+            for (id, data) in request.changing { operations[id]?.requestData = data }
         }
     }
 
@@ -293,6 +294,11 @@ extension InMemoryPendingSyncOperationRepository {
             operations[operation.operation.id] = nil
             LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
         }
+    }
+
+    func rewrite(_ requestData: [UUID: Data], discarding: Set<UUID>) throws {
+        for (id, data) in requestData { operations[id]?.requestData = data }
+        try discard(discarding)
     }
 
     func endRetryDelay(clientOperationID: UUID) throws {
