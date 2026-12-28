@@ -44,6 +44,9 @@ protocol ThreadChatGateway: Actor {
         mediaAssetIDs: [UUID],
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessageResponse
+    /// Whether the couple has a subscription, as the server sees it now. What this phone last heard about it can be
+    /// minutes old.
+    func hasAccess(coupleID: UUID) async throws -> Bool
     /// Opens, keeps or reports a screenshot of a view-once message. Doing it again is fine,
     /// so a retry from the send queue is safe.
     func actOnViewOnceMessage(
@@ -66,6 +69,9 @@ protocol ThreadChatGateway: Actor {
 }
 
 extension ThreadChatGateway {
+    /// Gateways with no server behind them have no subscription that ends.
+    func hasAccess(coupleID _: UUID) throws -> Bool { true }
+
     /// Gateways with no server behind them have one page size.
     func loadMessages(
         threadID: UUID, subjectID: UUID, before: ThreadChatMessageCursor?, limit _: Int
@@ -151,6 +157,13 @@ actor LiveThreadChatGateway: ThreadChatGateway {
     init(client: PaeoniaConvexClient, isSignedIn: @escaping PaeoniaSignedInCheck = PaeoniaSignedIn.live) {
         self.client = client
         self.isSignedIn = isSignedIn
+    }
+
+    func hasAccess(coupleID: UUID) async throws -> Bool {
+        let couple = try await LiveAccessGateway(client: client).loadAccessSnapshot().coupleEntitlement
+        guard let couple, couple.coupleID == coupleID, couple.isEntitled else { return false }
+        // The server may repeat an answer that is some seconds old.
+        return couple.accessEndsAt.map { $0 > Date() } ?? true
     }
 
     func loadGameResult(coupleID: UUID, source: GameConversationSource) async throws -> GameConversationResult? {

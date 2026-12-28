@@ -1,6 +1,8 @@
 import Foundation
 
 extension PendingSyncOperationHandling {
+    static var missedItsDay: String { "The subscription came back more than a day after this was written" }
+
     /// Ends a send that can never go through. The outbox drops its copy after this, so a message
     /// its chat could not save stays in the outbox instead (`EncryptionUnconfirmedSection`).
     func refuseChatMessage(
@@ -23,11 +25,15 @@ extension PendingSyncOperationHandling {
         if isSaved || PaeoniaEncryption.pendingIdentity == nil { return true }
         // The person deleted it, so it must not come back.
         if await isTakenBack(operation, context: context) { return true }
-        return await recoverChatMessage(operation, context: context, in: cache)
+        return await recoverChatMessage(
+            operation, neverArrived: !operation.hasBeenAttempted, context: context, in: cache
+        )
     }
 
+    /// `neverArrived` says that the server took no try of it.
     func recoverChatMessage(
-        _ operation: PendingSyncOperationSnapshot, context: SyncContext, in cache: any ThreadChatCaching
+        _ operation: PendingSyncOperationSnapshot, neverArrived: Bool = false, context: SyncContext,
+        in cache: any ThreadChatCaching
     ) async -> Bool {
         let owner = operation.ownerUserID
         let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
@@ -37,7 +43,8 @@ extension PendingSyncOperationHandling {
               let couple = identity.coupleID, identity.epochID != nil, identity.partnerID != nil,
               context.session.activeCoupleID == couple, context.session.relationshipCoupleID == couple,
               operation.coupleID == nil || operation.coupleID == couple,
-              let content = PendingChatContent(operation), content.coupleID == couple else { return false }
+              let content = PendingChatContent(operation, neverArrived: neverArrived), content.coupleID == couple
+        else { return false }
 
         // Include older, unscoped deletes. A lost send response may be the very reason
         // the deletion still names the send operation instead of a confirmed message.
@@ -129,6 +136,9 @@ nonisolated extension PendingChatContent {
         !row.isUnsent && (row.id == message.id || row.clientOperationID == message.clientOperationID)
     }
 
+    /// The recipient could have opened a view-once message already.
+    private var canRestore: Bool { (neverArrived || message.viewOnce == nil) && message.hasItsContent }
+
     /// Keep an authenticated row exactly as received, including edits. Never turn an unreadable
     /// or deleted message back into its earlier plaintext from the queue.
     func recover(in document: inout ThreadChatSubjectDocument) -> Bool {
@@ -140,10 +150,10 @@ nonisolated extension PendingChatContent {
         if let index = matches.first {
             let row = document.messages[index]
             if !row.isUnsent { return row.confirmsLocalSend(message) }
-            guard row.samePendingMessage(as: message), message.canRestoreAfterUnconfirmedSend else { return false }
+            guard row.samePendingMessage(as: message), canRestore else { return false }
             document.messages[index].delivery = .failed
         } else {
-            guard message.canRestoreAfterUnconfirmedSend else { return false }
+            guard canRestore else { return false }
             var failed = message
             failed.delivery = .failed
             document.messages.append(failed)
@@ -181,9 +191,7 @@ nonisolated extension ThreadChatMessage {
             unreadable != true && !isServerRow && editedAt == nil && bodyRevision == nil
     }
 
-    fileprivate var canRestoreAfterUnconfirmedSend: Bool {
-        // The recipient could have opened a view-once message already.
-        guard viewOnce == nil else { return false }
+    fileprivate var hasItsContent: Bool {
         if let voice { return voice.data?.isEmpty == false && attachments == nil && body.isEmpty }
         if let attachments { return !attachments.isEmpty && attachments.allSatisfy(\.hasLocalCopy) }
         return !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

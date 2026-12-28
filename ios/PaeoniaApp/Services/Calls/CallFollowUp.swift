@@ -247,6 +247,9 @@ struct DeclineCallReplyOperationHandler: PendingSyncOperationHandling {
             await markFailed(operation)
             return .terminalFailure("The call belongs to an earlier relationship")
         }
+        if operation.hasMissedItsDay() {
+            return try await refuseChatMessage(operation, Self.missedItsDay, context: context, in: cache)
+        }
         let generation = await cache.recoveryGeneration()
         let declined: DeclinedCallReply
         do {

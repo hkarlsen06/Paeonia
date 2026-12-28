@@ -243,8 +243,11 @@ nonisolated struct PendingChatContent: Sendable {
     let subject: ThreadChatSubject
     let coupleID: UUID
     let message: ThreadChatMessage
+    /// The server took no try of it, so the partner can't have seen it.
+    let neverArrived: Bool
 
-    init?(_ operation: PendingSyncOperationSnapshot) {
+    init?(_ operation: PendingSyncOperationSnapshot, neverArrived: Bool = false) {
+        self.neverArrived = neverArrived
         guard let data = operation.requestData else { return nil }
         let decoder = JSONDecoder()
         let outgoing: OutgoingChatMessage

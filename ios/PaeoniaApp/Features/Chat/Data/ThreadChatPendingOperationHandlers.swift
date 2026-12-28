@@ -41,20 +41,22 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
             await markChatMessageFailed(operation, cache: cache)
             return .terminalFailure("The chat belongs to an earlier relationship")
         }
-        let uploads = try await ThreadChatSendAttachments.upload(
-            operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
-        )
+        if operation.hasMissedItsDay() {
+            try await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
+            return try await refuseChatMessage(operation, Self.missedItsDay, context: context, in: cache)
+        }
+        let uploads = try await upload(operation, of: payload, context: context)
         guard case let .ready(mediaAssetIDs) = uploads else {
             try await failMessagesWaitingForThread(of: payload.subject, operation, context: context)
             return try await stopSend(operation, after: uploads, context: context, in: cache)
         }
         let response: ThreadChatMessageResponse
         do {
-            response = try await gateway.createThreadWithMessage(
-                payload,
-                mediaAssetIDs: mediaAssetIDs,
-                operation: operation.operation
-            )
+            response = try await waitingOutALapse(of: payload.coupleID, gateway) {
+                try await gateway.createThreadWithMessage(
+                    payload, mediaAssetIDs: mediaAssetIDs, operation: operation.operation
+                )
+            }
         } catch {
             guard isPermanentChatFailure(error) else { throw error }
             if try await isWaitingForItsMemory(payload.subject, operation, context: context) {
@@ -68,6 +70,16 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
         }
         await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, in: cache)
         return .succeeded
+    }
+
+    private func upload(
+        _ operation: PendingSyncOperationSnapshot, of payload: CreateChatThreadPayload, context: SyncContext
+    ) async throws -> ThreadChatSendAttachments.Outcome {
+        try await waitingOutALapse(of: payload.coupleID, gateway) {
+            try await ThreadChatSendAttachments.upload(
+                operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
+            )
+        }
     }
 
     nonisolated var showsGivenUpWrites: Bool { true }
@@ -185,23 +197,26 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
             await markChatMessageFailed(operation, cache: cache)
             return .terminalFailure("The chat belongs to an earlier relationship")
         }
+        if operation.hasMissedItsDay() {
+            return try await refuseChatMessage(operation, Self.missedItsDay, context: context, in: cache)
+        }
         let cachedThreadID = await cache.summaries(ownerUserID: operation.ownerUserID)
             .first(where: { $0.subject == payload.subject && $0.coupleID == payload.coupleID })?.threadID
         guard let threadID = payload.threadID ?? cachedThreadID else {
             return .retry(after: nil)
         }
 
-        let uploads = try await ThreadChatSendAttachments.upload(
-            operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
-        )
+        let uploads = try await upload(operation, of: payload, context: context)
         guard case let .ready(mediaAssetIDs) = uploads else {
             return try await stopSend(operation, after: uploads, context: context, in: cache)
         }
         let response: ThreadChatMessageResponse
         do {
-            response = try await gateway.sendMessage(
-                threadID: threadID, payload: payload, mediaAssetIDs: mediaAssetIDs, operation: operation.operation
-            )
+            response = try await waitingOutALapse(of: payload.coupleID, gateway) {
+                try await gateway.sendMessage(
+                    threadID: threadID, payload: payload, mediaAssetIDs: mediaAssetIDs, operation: operation.operation
+                )
+            }
         } catch {
             guard isPermanentChatFailure(error) else { throw error }
             await imageCache?.evict(mediaAssetIDs: mediaAssetIDs)
@@ -209,6 +224,16 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
         }
         await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, in: cache)
         return .succeeded
+    }
+
+    private func upload(
+        _ operation: PendingSyncOperationSnapshot, of payload: SendChatMessagePayload, context: SyncContext
+    ) async throws -> ThreadChatSendAttachments.Outcome {
+        try await waitingOutALapse(of: payload.coupleID, gateway) {
+            try await ThreadChatSendAttachments.upload(
+                operation, of: payload, with: mediaUploadService, imageCache: imageCache, context: context
+            )
+        }
     }
 
     nonisolated var showsGivenUpWrites: Bool { true }
@@ -326,6 +351,23 @@ private extension PendingSyncOperationHandling {
     }
 }
 
+/// Runs one step of a send. When the server refuses it because the couple has no subscription, the message waits
+/// (`SubscriptionEnded`). The server says the same about a chat, a memory or a story that was deleted, so this asks it
+/// about the subscription. As long as it can't tell, the message waits too.
+private func waitingOutALapse<Value>(
+    of coupleID: UUID, _ gateway: any ThreadChatGateway, _ step: () async throws -> Value
+) async throws -> Value {
+    do {
+        return try await step()
+    } catch {
+        let refusal = String(describing: error).lowercased()
+        guard refusal.contains("active entitled"), refusal.contains("access is required"),
+              (try? await gateway.hasAccess(coupleID: coupleID)) != true else { throw error }
+        try Task.checkCancellation()
+        throw SubscriptionEnded()
+    }
+}
+
 /// Server rejections that sending again cannot fix. The Convex client puts the
 /// server's message in the error's description. Everything else, such as a lost
 /// connection, stays retryable.
@@ -335,7 +377,7 @@ private nonisolated func isPermanentChatFailure(_ error: any Error) -> Bool {
         "you must answer this daily question",
         "daily question thread requires both partners",
         "daily question was not found",
-        // The memory or the story was deleted while the message waited.
+        // The memory, the story or the chat was deleted while the message waited (`waitingOutALapse`).
         "active entitled memory access is required",
         "active entitled story access is required",
         "active entitled thread access is required",
