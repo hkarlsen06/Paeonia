@@ -35,10 +35,9 @@ extension PairedHomeView {
             }
             if let place {
                 place
-                    .partnerOverlayRegion(.title)
-                    .frame(maxWidth: .infinity)
                     .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
-                    .givesWayToPresenceCard()
+                    .givesWayToPresenceCard(as: .title)
+                    .frame(maxWidth: .infinity)
             } else {
                 Spacer(minLength: 0)
             }

@@ -33,9 +33,10 @@ struct PresenceToolbarSlot: View {
 }
 
 extension View {
-    /// Fades out while the partner's open card lies over this part of the toolbar, and back as it closes.
-    func givesWayToPresenceCard() -> some View {
-        modifier(PresenceCardClearance())
+    /// Fades out while the partner's open card or a notice lies over this part of the toolbar, and back as it
+    /// leaves. A notice ends beside these buttons and never in the middle of them, or keeps clear of a title.
+    func givesWayToPresenceCard(as region: PartnerOverlayRegion = .barButtons) -> some View {
+        modifier(PresenceCardClearance()).partnerOverlayRegion(region)
     }
 }
 
@@ -45,14 +46,24 @@ private struct PresenceCardClearance: ViewModifier {
     @State private var span: ClosedRange<CGFloat>?
 
     func body(content: Content) -> some View {
-        let isUnder = overlay?.toolbarCard.map { card in span?.overlaps(card) == true } ?? false
+        let isUnderCard = isUnder(overlay?.toolbarCard)
+        let isUnderNotice = isUnder(overlay?.surroundings.notice)
+        let noticeFade = isUnderNotice
+            ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange.delay(PartnerBarFade.delayBeforeReturn)
         content
-            .opacity(isUnder ? 0 : 1)
-            .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay, value: isUnder)
+            .opacity(isUnderCard ? 0 : 1)
+            .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay, value: isUnderCard)
+            // VoiceOver finds nothing at zero, and a notice says nothing about what it covers.
+            .opacity(isUnderNotice ? 0.02 : 1)
+            .animation(noticeFade, value: isUnderNotice)
             .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
                 let frame = proxy.frame(in: .global)
                 return frame.minX ... frame.maxX
             } action: { span = $0 }
+    }
+
+    private func isUnder(_ cover: ClosedRange<CGFloat>?) -> Bool {
+        cover.map { span?.overlaps($0) == true } ?? false
     }
 }
 

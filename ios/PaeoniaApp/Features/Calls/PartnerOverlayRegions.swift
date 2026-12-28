@@ -31,6 +31,9 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     @ObservationIgnored private var isHeld = false
     /// The avatar stands in for the partner's own picture on the front screen.
     var avatarIsInPicture = false
+    /// Where a notice lies across the top row, from side to side in the window. What it covers fades out.
+    var notice: ClosedRange<CGFloat>?
+    @ObservationIgnored let barFade = PartnerBarFade()
     var slide = Slide()
     /// How far a finger has dragged the game chat's panel down, from open to gone.
     var panelDrag = Slide()
@@ -47,11 +50,11 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     @ObservationIgnored private var holds = 0
     @ObservationIgnored private var openings = 0
     /// The views that measure the marks, to ask them again once a cover is back at rest.
-    @ObservationIgnored private let markers = NSHashTable<UIView>.weakObjects()
+    @ObservationIgnored let markers = NSHashTable<UIView>.weakObjects()
     @ObservationIgnored private var pushes = 0
     /// Each tab's navigation and the screens it last had, the front one last.
     @ObservationIgnored private var stacks: [ObjectIdentifier: [ObjectIdentifier]] = [:]
-    @ObservationIgnored private weak var closing: UIViewController?
+    @ObservationIgnored private(set) weak var closing: UIViewController?
     @ObservationIgnored private var coverIDs: [ObjectIdentifier] = []
     /// iOS takes a screen out of the window under a full-screen cover. Its marks still say where
     /// everything is when the cover closes.
@@ -210,9 +213,6 @@ final class PartnerOverlayScene: PartnerRegionTracking {
     func measureMarks() {
         markers.allObjects.forEach { $0.setNeedsLayout() }
     }
-
-    /// Where the front screen's bar shows its title now, which a notice beside the avatar keeps clear of.
-    var title: CGRect? { PartnerOverlayCovers(opening: nil, closing: closing).title }
 
     /// The front tab's place for the avatar beside its toolbar buttons.
     var toolbarPlace: CGRect? { marks.first(where: isToolbarPlace)?.value.frame }

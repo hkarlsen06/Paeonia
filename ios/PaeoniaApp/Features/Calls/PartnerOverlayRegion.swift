@@ -12,6 +12,8 @@ package nonisolated enum PartnerOverlayRegion {
     case partnerPicture
     /// What a bar has in the middle instead of a title, such as a game's score. Only a notice keeps clear of it.
     case title
+    /// Buttons that belong together in a top row the screen draws itself. A notice covers all of them or none.
+    case barButtons
     /// Comes and goes over any screen, so it is something to keep clear of and never the screen itself.
     case banner
 }

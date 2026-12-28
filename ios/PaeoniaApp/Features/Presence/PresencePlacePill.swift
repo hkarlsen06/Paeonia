@@ -70,6 +70,8 @@ struct PresencePlacePill: View {
         }
         .padding(.leading, PaeoniaSpacing.space12)
         .padding(.trailing, PaeoniaSpacing.space4)
+        // As wide as `PresenceNoticeWidth` makes it, and all of it takes a tap.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: PresenceAvatar.outerSize.height)
         .contentShape(.rect)
     }

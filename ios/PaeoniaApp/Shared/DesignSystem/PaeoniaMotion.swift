@@ -105,7 +105,7 @@ package enum PaeoniaMotion {
     /// The call overlay's layers growing into each other, and the call bubble and the partner's
     /// avatar settling in a corner, so the avatar moves like the bubble it becomes.
     package static let callOverlay = Animation.spring(callOverlaySpring)
-    static let callOverlayDuration: TimeInterval = 0.4
+    package static let callOverlayDuration: TimeInterval = 0.4
     private static let callOverlaySpring = Spring(duration: callOverlayDuration, bounce: 0.12)
 
     /// A phone's second camera sliding onto the call's stage or off it while the other pictures make

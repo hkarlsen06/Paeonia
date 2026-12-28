@@ -21,6 +21,8 @@ struct PresencePillLayer: View {
     @State var tabHold: TabHold?
     /// The avatar's width with the pill under it, which it slides past its edge to tuck away.
     @State var pillWidth: CGFloat = 0
+    /// How far past the face's own glass a notice in a toolbar reaches.
+    @State var noticeEnd: CGFloat?
     /// The height of the tab that a cover tucked the avatar into. It stays there until it would hide something
     /// or turns back into the avatar.
     @State var coverTabY: CGFloat?
@@ -73,10 +75,9 @@ struct PresencePillLayer: View {
             .onChange(of: layout.standsInPicture, initial: true) { _, stands in
                 overlay.surroundings.avatarIsInPicture = stands
             }
-            .onChange(of: layout.placement.toolbarAvatar != nil, initial: true) { _, isIn in
-                overlay.avatarIsInToolbar = isIn
-            }
+            .onChange(of: layout.placement.toolbarAvatar != nil, initial: true) { overlay.avatarIsInToolbar = $1 }
             .onChange(of: toolbarCard(in: layout)) { _, card in overlay.toolbarCard = card }
+            .onChange(of: noticeCover(model.status, in: layout)) { _, cover in fadeTopRow(under: cover) }
             .onChange(of: standing, initial: true) { old, new in stand(new, animated: old != new) }
             .movingPartner(in: layout.placement.layout, held: isDragging, panel: panelDrag, reduceMotion: reduceMotion)
             .offset(x: hasEntered || reduceMotion || layout.placement.toolbarAvatar != nil
@@ -112,6 +113,7 @@ struct PresencePillLayer: View {
             overlay.isDocked = false
             overlay.avatarIsInToolbar = false
             overlay.toolbarCard = nil
+            fadeTopRow(under: nil)
             overlay.avatarNeedsTab = false
             model.hasRoomForAvatar = true
             model.makeRoom(at: nil)
@@ -175,20 +177,6 @@ extension PresencePillLayer {
             placement: compact, tabPlacement: compact, tabStart: docked.center.y,
             position: docked, anchor: docked.edge == floating.edge ? floating : docked,
             standsInPicture: compact.layout.partnerPicture != nil)
-    }
-
-    /// Where the open card lies across a toolbar, from side to side. Nil while it opens anywhere else.
-    private func toolbarCard(in layout: AvatarLayout) -> ClosedRange<CGFloat>? {
-        guard model.mode.isExpanded, layout.placement.toolbarAvatar != nil else { return nil }
-        let face = PresenceAvatar.outerSize.width * layout.position.scale / 2
-        let width = cardWidth(in: layout) - 2 * PresenceAvatar.glassInset(scale: layout.position.scale)
-        let x = overlay.avatarLayerFrame.minX + layout.position.center.x
-        return layout.position.edge == .leading ? x - face ... x - face + width : x + face - width ... x + face
-    }
-
-    /// The width of the open card, with the room a toolbar's smaller glass leaves around it.
-    private func cardWidth(in layout: AvatarLayout) -> CGFloat {
-        min(islandWidth(in: layout), PresenceStatusPanel.width)
     }
 
     func position(in placement: CallBubblePlacement) -> PartnerPosition {
@@ -314,7 +302,7 @@ extension PresencePillLayer {
     }
 
     /// What the capsule holds beside the face.
-    private enum IslandContent: Equatable {
+    enum IslandContent: Equatable {
         case none
         case callout(PresenceCallout)
         /// In a game's bar, what the pill under the face says elsewhere.
@@ -337,7 +325,7 @@ extension PresencePillLayer {
     }
 
     /// The open toolbar shows the buttons, and otherwise a callout shows while there is one.
-    private func islandContent(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> IslandContent {
+    func islandContent(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> IslandContent {
         if model.mode.isExpanded { return coversHoldUnsavedWork ? .name : .actions }
         if let callout = status.callout { return .callout(callout) }
         // A game's first line starts right under its bar, so nothing may hang from the face there.
@@ -351,20 +339,20 @@ extension PresencePillLayer {
         case .none:
             EmptyView()
         case let .callout(callout):
-            noticeWidth(in: layout).callAsFunction {
-                PresenceCalloutContent(
-                    callout: callout, partnerName: partnerName,
-                    canOpen: !coversHoldUnsavedWork && callout.destination != nil, besideAvatar: true
-                ) {
-                    if let destination = callout.destination { open(destination, clearingNotice: true) }
-                }
-                // As far from the end of a bar's smaller glass as anywhere else.
-                .padding(
-                    layout.position.edge == .leading ? .trailing : .leading,
-                    PresenceAvatar.glassInset(scale: layout.position.scale))
+            PresenceCalloutContent(
+                callout: callout, partnerName: partnerName,
+                canOpen: !coversHoldUnsavedWork && callout.destination != nil, besideAvatar: true
+            ) {
+                if let destination = callout.destination { open(destination, clearingNotice: true) }
             }
+            // As far from the end of a bar's smaller glass as anywhere else.
+            .padding(
+                layout.position.edge == .leading ? .trailing : .leading,
+                PresenceAvatar.glassInset(scale: layout.position.scale))
+            .modifier(noticeFrame(in: layout))
         case let .pill(content):
             PresencePlacePill(content: content, open: pillAction(content), isInCapsule: true)
+                .modifier(noticeFrame(in: layout))
         case .actions:
             PresenceActions(
                 faceEdge: layout.position.spot.edge,

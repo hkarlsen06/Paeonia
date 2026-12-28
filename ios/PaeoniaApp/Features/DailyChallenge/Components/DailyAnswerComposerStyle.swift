@@ -93,8 +93,8 @@ struct DailyAnswerFlowHeader: View {
                 // At larger sizes the note scrolls with the question instead.
                 if !dynamicTypeSize.isAccessibilitySize { sentLabel }
             }
+            .givesWayToPresenceCard(as: .title)
             .frame(maxWidth: .infinity)
-            .givesWayToPresenceCard()
             // Let the middle stretch without squeezing what stands beside the avatar.
             if let status { statusInRow(status).layoutPriority(1).givesWayToPresenceCard() }
             if canSkip, !isPartnerWriting { skipButton.layoutPriority(1).givesWayToPresenceCard() }
