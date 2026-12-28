@@ -21,6 +21,14 @@
       )
     }
 
+    private var unusedPaymentReason: UnusedStreakPayment.Reason {
+      switch scenario {
+      case .streakPaymentRefunded: .refunded
+      case .streakPaymentWaits: .needsSubscription
+      default: .tooLate
+      }
+    }
+
     /// An 18-day streak that broke. `saveEndsIn` is how long its free save day still
     /// runs (negative once it is over), and the two restore days follow it.
     nonisolated static func brokenStreak(saveEndsIn: TimeInterval, userContributedToday: Bool = false) -> CoupleStreak {
@@ -83,11 +91,11 @@
           title: .streakRestoreSuccessTitle,
           playsCelebration: true
         )
-      case .streakPaymentUnused, .streakPaymentRefunded:
+      case .streakPaymentUnused, .streakPaymentRefunded, .streakPaymentWaits:
         Color.paeoniaBackgroundPrimary
           .sheet(isPresented: .constant(true)) {
             UnusedStreakPaymentView(
-              payment: UnusedStreakPayment(id: 1, reason: scenario == .streakPaymentUnused ? .tooLate : .refunded),
+              payment: UnusedStreakPayment(id: 1, reason: unusedPaymentReason),
               onClose: {}
             )
           }

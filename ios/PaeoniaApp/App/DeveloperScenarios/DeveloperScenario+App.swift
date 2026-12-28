@@ -34,7 +34,7 @@
       questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionAnswerFlowLoading,
       questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
-      streakRestoreExpired, streakRestored, streakPaymentUnused, streakPaymentRefunded,
+      streakRestoreExpired, streakRestored, streakPaymentUnused, streakPaymentRefunded, streakPaymentWaits,
       memoriesEmpty, memoriesPopulated, memoriesCards, memoryDetail, memoryNotSent, memoryCelebration, memoryLivePhoto,
       mediaViewerPhoto, mediaViewerVideo,
       countdownMissing, countdownUpcoming, countdownToday, countdownEditor, countdownEditorRepeating,
@@ -371,6 +371,9 @@
     )
     static let streakPaymentRefunded = streak(
       "streak-payment-refunded", "Streak · payment refunded", "The notice after Apple gave the money back"
+    )
+    static let streakPaymentWaits = streak(
+      "streak-payment-waits", "Streak · payment waits", "The notice about a payment made without a subscription"
     )
 
     // MARK: Memories

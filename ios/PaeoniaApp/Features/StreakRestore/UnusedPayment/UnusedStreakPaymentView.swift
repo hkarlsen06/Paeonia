@@ -1,7 +1,8 @@
 import StoreKit
 import SwiftUI
 
-/// Tells the buyer why a streak payment was not used, and lets them ask Apple for the money.
+/// Tells the buyer why a streak payment was not used, and lets them ask Apple for the money. One that waits for
+/// a subscription only says so.
 struct UnusedStreakPaymentView: View {
     let payment: UnusedStreakPayment
     let onClose: () -> Void
@@ -14,7 +15,7 @@ struct UnusedStreakPaymentView: View {
             VStack(spacing: PaeoniaSpacing.space24) {
                 Spacer(minLength: 0)
                 VStack(spacing: PaeoniaSpacing.space8) {
-                    Text(.streakUnusedPaymentTitle)
+                    Text(payment.reason.title)
                         .font(PaeoniaTypography.title)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .accessibilityAddTraits(.isHeader)
@@ -43,7 +44,7 @@ struct UnusedStreakPaymentView: View {
 
     @ViewBuilder
     private var actions: some View {
-        if payment.reason == .refunded {
+        if payment.reason == .refunded || !payment.reason.isFinal {
             Button(action: onClose) { Text(.streakUnusedPaymentOk) }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
         } else {
@@ -86,6 +87,10 @@ struct UnusedStreakPaymentView: View {
 }
 
 private extension UnusedStreakPayment.Reason {
+    var title: LocalizedStringResource {
+        isFinal ? .streakUnusedPaymentTitle : .streakUnusedPaymentWaitsTitle
+    }
+
     var text: LocalizedStringResource {
         switch self {
         case .streakGone: .streakUnusedPaymentReasonGone
@@ -93,6 +98,7 @@ private extension UnusedStreakPayment.Reason {
         case .alreadyBack: .streakUnusedPaymentReasonAlreadyBack
         case .otherRelationship: .streakUnusedPaymentReasonOtherRelationship
         case .refunded: .streakUnusedPaymentReasonRefunded
+        case .needsSubscription: .streakUnusedPaymentReasonNeedsSubscription
         }
     }
 }

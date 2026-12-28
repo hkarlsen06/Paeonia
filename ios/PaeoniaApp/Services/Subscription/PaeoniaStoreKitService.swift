@@ -16,6 +16,7 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     private(set) var unusedStreakPayments: [UnusedStreakPayment] = []
 
     private let clientProvider: PaeoniaConvexClientProvider
+    private let defaults: UserDefaults
     private var userID: String?
     private var appAccountToken: UUID?
     @ObservationIgnored private var transactionUpdatesTask: Task<Void, Never>?
@@ -24,8 +25,9 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
     /// payment sheet while any are left, so purchases wait for this first.
     @ObservationIgnored private var unfinishedTransactionsTask: Task<Void, Never>?
 
-    init(clientProvider: PaeoniaConvexClientProvider = .shared) {
+    init(clientProvider: PaeoniaConvexClientProvider = .shared, defaults: UserDefaults = .standard) {
         self.clientProvider = clientProvider
+        self.defaults = defaults
     }
 
     func configure(userID: String) {
@@ -279,12 +281,33 @@ final class PaeoniaStoreKitService: PaeoniaStoreKitServicing {
 
     func closeUnusedStreakPayment(_ payment: UnusedStreakPayment) {
         unusedStreakPayments.removeAll { $0.id == payment.id }
+        guard payment.reason.isFinal else {
+            defaults.set(waitingPaymentsRead + [String(payment.id)], forKey: Self.waitingPaymentsReadKey)
+            return
+        }
         Task {
             for await result in Transaction.unfinished {
                 guard case let .verified(transaction) = result, transaction.id == payment.id else { continue }
                 await transaction.finish()
             }
         }
+    }
+}
+
+// MARK: - Notices about streak payments
+
+extension PaeoniaStoreKitService {
+    private static let waitingPaymentsReadKey = "paeonia.streak.waitingPaymentsRead.v1"
+
+    /// The App Store transactions whose buyer has read that they wait for a subscription.
+    private var waitingPaymentsRead: [String] {
+        defaults.stringArray(forKey: Self.waitingPaymentsReadKey) ?? []
+    }
+
+    private func tellBuyer(about payment: UnusedStreakPayment) {
+        unusedStreakPayments.removeAll { $0.id == payment.id }
+        guard payment.reason.isFinal || !waitingPaymentsRead.contains(String(payment.id)) else { return }
+        unusedStreakPayments.append(payment)
     }
 }
 
@@ -490,15 +513,14 @@ extension PaeoniaStoreKitService {
                 args: request
             )
 
+            unusedStreakPayments.removeAll { $0.id == transaction.id }
             return response.restoredCount
         } catch {
-            let failure = Self.streakRestoreConfirmationError(from: error)
             // It stays unfinished until the notice is closed. Someone who signed in meanwhile never reads it.
-            if case let .streakPaymentUnused(reason) = failure, userID == buyer {
-                unusedStreakPayments.removeAll { $0.id == transaction.id }
-                unusedStreakPayments.append(UnusedStreakPayment(id: transaction.id, reason: reason))
+            if let reason = Self.reasonPaymentWasUnused(error), userID == buyer {
+                tellBuyer(about: UnusedStreakPayment(id: transaction.id, reason: reason))
             }
-            throw failure
+            throw Self.streakRestoreConfirmationError(from: error)
         }
     }
 
@@ -514,12 +536,19 @@ extension PaeoniaStoreKitService {
         return streakRestoreError(from: error)
     }
 
+    /// A payment that waits for a subscription counts as `.serverConfirmationFailed`, so nobody sells a second one.
     private static func streakRestoreError(from error: PaeoniaConvexError) -> PaeoniaPurchaseError {
-        if case let .server(code, message) = error, code == ErrorCode.noStreakToRestore {
-            return UnusedStreakPayment.Reason(rawValue: message).map { .streakPaymentUnused($0) } ?? .streakNotRestorable
+        if case let .server(code, _) = error, code == ErrorCode.noStreakToRestore {
+            return reasonPaymentWasUnused(error).map { .streakPaymentUnused($0) } ?? .streakNotRestorable
         }
 
         return purchaseError(from: error)
+    }
+
+    private static func reasonPaymentWasUnused(_ error: any Error) -> UnusedStreakPayment.Reason? {
+        guard case let .server(code, message) = error as? PaeoniaConvexError,
+              code == ErrorCode.noStreakToRestore || code == ErrorCode.noEntitledCouple else { return nil }
+        return UnusedStreakPayment.Reason(rawValue: message)
     }
 
     private static func purchaseError(from error: PaeoniaConvexError) -> PaeoniaPurchaseError {
@@ -546,6 +575,7 @@ extension PaeoniaStoreKitService {
     private enum ErrorCode {
         static let purchaseLinkedToAnotherAccount = "purchase_linked_to_another_account"
         static let noStreakToRestore = "no_streak_to_restore"
+        static let noEntitledCouple = "no_entitled_couple"
     }
 
     private static func confirmationFailureReason(from error: PaeoniaConvexError) -> String {

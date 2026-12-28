@@ -44,7 +44,7 @@ final class PurchaseShop {
         store.clearTransactions()
         defaults = try #require(NotesDefaults(suiteName: suite))
         provider = PaeoniaConvexClientProvider(client: try server.client(encryption: encryption))
-        service = PaeoniaStoreKitService(clientProvider: provider)
+        service = PaeoniaStoreKitService(clientProvider: provider, defaults: defaults)
         claims = Self.makeClaims(service, provider, defaults)
         signIn(server.account)
     }
@@ -52,7 +52,7 @@ final class PurchaseShop {
     /// The purchase service after the app was closed and opened again.
     func relaunchedService() -> PaeoniaStoreKitService {
         service.stopTransactionListener()
-        return PaeoniaStoreKitService(clientProvider: provider)
+        return PaeoniaStoreKitService(clientProvider: provider, defaults: defaults)
     }
 
     /// The claims after the app was closed and opened again.
@@ -152,7 +152,7 @@ final class PurchaseServer: @unchecked Sendable {
     private let lock = NSLock()
     private var calls: [(path: String, args: [String: Any])] = []
     private var refusal: String?
-    private var streakRefusal: String?
+    private var streakRefusal: (code: String, message: String)?
     private var opensNothing = false
     private var heldPath: String?
     private var held: [@Sendable () -> Void] = []
@@ -174,8 +174,8 @@ final class PurchaseServer: @unchecked Sendable {
     }
 
     /// The server's words for not using a streak payment. Nil brings the streak back.
-    func refuseStreakPayment(_ message: String?) {
-        lock.withLock { streakRefusal = message }
+    func refuseStreakPayment(_ message: String?, code: String = "no_streak_to_restore") {
+        lock.withLock { streakRefusal = message.map { (code, $0) } }
     }
 
     /// Apple says that the purchase no longer gives anything.
@@ -235,8 +235,8 @@ final class PurchaseServer: @unchecked Sendable {
             case "access:redeem_streak_restore":
                 guard let streakRefusal else { return #"{"status":"success","value":{"restoredCount":12}}"# }
                 return """
-                {"status":"error","errorMessage":"no","errorData":{"code":"no_streak_to_restore",
-                "message":"\(streakRefusal)"}}
+                {"status":"error","errorMessage":"no","errorData":{"code":"\(streakRefusal.code)",
+                "message":"\(streakRefusal.message)"}}
                 """
             case "access:get_access_snapshot":
                 guard !isDown else { return #"{"status":"error","errorMessage":"down"}"# }

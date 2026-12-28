@@ -194,8 +194,12 @@ struct RootView: View {
             .onChange(of: PaeoniaNotificationRouter.shared.pendingForegroundNotice) { _, notice in
                 showForegroundNotice(notice)
             }
-            .onChange(of: viewModel.state) { _, state in
+            .onChange(of: viewModel.state) { previous, state in
                 stateChanged(to: state)
+                // The couple has a subscription again, so a streak payment that waited for one counts now.
+                if allowsSystemIntegrations, previous == .pairedPaywalled, state == .paired {
+                    Task { await PaeoniaStoreKitService.shared.recoverPendingStreakRestores() }
+                }
             }
             .onChange(of: locationUpdateInputs, initial: true) { _, inputs in
                 locationUpdateInputsChanged(to: inputs)

@@ -10,7 +10,7 @@ import Testing
 extension PurchaseWithoutAccountTests {
     private static let redeem = "access:redeem_streak_restore"
 
-    @Test(arguments: UnusedStreakPayment.Reason.allCases)
+    @Test(arguments: UnusedStreakPayment.Reason.allCases.filter { $0.isFinal })
     func aPaymentTheServerNeverUsesIsKeptUntilTheNoticeIsRead(_ reason: UnusedStreakPayment.Reason) async throws {
         let shop = try PurchaseShop()
         defer { shop.close() }
@@ -33,7 +33,7 @@ extension PurchaseWithoutAccountTests {
         #expect(await shop.hasFinishedAll())
 
         // It comes once.
-        let next = PaeoniaStoreKitService(clientProvider: shop.provider)
+        let next = shop.relaunchedService()
         next.configure(userID: shop.server.account.uuidString)
         defer { next.stopTransactionListener() }
         #expect(await next.recoverPendingStreakRestores() == nil)
@@ -55,6 +55,33 @@ extension PurchaseWithoutAccountTests {
         shop.server.refuseStreakPayment(nil)
         #expect(await shop.service.recoverPendingStreakRestores() == 12)
         #expect(await shop.hasFinishedAll())
+    }
+
+    @Test func aPaymentWithoutASubscriptionSaysSoOnceAndCountsWhenThereIsOneAgain() async throws {
+        let shop = try PurchaseShop()
+        defer { shop.close() }
+        shop.server.refuseStreakPayment(
+            UnusedStreakPayment.Reason.needsSubscription.rawValue, code: "no_entitled_couple"
+        )
+        try await shop.buyStreak()
+        shop.service.configure(userID: shop.server.account.uuidString)
+        #expect(await waitUntil { @MainActor in
+            shop.service.unusedStreakPayments.map(\.reason) == [.needsSubscription]
+        })
+        shop.service.closeUnusedStreakPayment(try #require(shop.service.unusedStreakPayments.first))
+        #expect(shop.service.unusedStreakPayments.isEmpty)
+
+        // The next launch asks again and stays quiet. The payment still counts as waiting, so no second one is sold.
+        let reopened = shop.relaunchedService()
+        reopened.configure(userID: shop.server.account.uuidString)
+        defer { reopened.stopTransactionListener() }
+        #expect(await reopened.recoverPendingStreakRestores() == 0)
+        #expect(reopened.unusedStreakPayments.isEmpty)
+        #expect(await shop.unfinished() == 1)
+
+        shop.server.refuseStreakPayment(nil)
+        #expect(await reopened.recoverPendingStreakRestores() == 12)
+        #expect(await shop.unfinished() == 0)
     }
 
     @Test func theNoticeIsOnlyForTheBuyer() async throws {

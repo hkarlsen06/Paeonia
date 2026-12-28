@@ -67178,6 +67178,24 @@
         }
       }
     },
+    "streak.unusedPayment.reason.needsSubscription" : {
+      "comment" : "Under 'We have your payment'. The couple's paid streak restore counts once they subscribe again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your streak comes back once you two have a subscription again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rekken kommer tilbake når dere har abonnement igjen."
+          }
+        }
+      }
+    },
     "streak.unusedPayment.reasonAlreadyBack" : {
       "comment" : "Notice about an unused streak payment: the streak was back already, such as when both partners paid.",
       "extractionState" : "manual",
@@ -67282,6 +67300,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Betalingen ble ikke brukt"
+          }
+        }
+      }
+    },
+    "streak.unusedPayment.waits.title" : {
+      "comment" : "Title of the notice about a streak payment that waits because the couple has no subscription. Shown once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We have your payment"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vi har fått betalingen din"
           }
         }
       }
