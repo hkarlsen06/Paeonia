@@ -9,10 +9,10 @@ struct CameraTabView: View {
     let people: StoryPeople
     let questions: [CameraQuestion]
 
-    /// The room below the shutter with the tab bar up.
-    @State private var barRoom: CGFloat?
+    /// The room above and below the camera's buttons with the tab bar up. An iPad has the bar at the top.
+    @State private var barRoom: StillRoom.Room?
     /// The same as measured now, also while the bar comes and goes.
-    @State private var measuredRoom: CGFloat = 0
+    @State private var measuredRoom = StillRoom.Room(top: 0, bottom: 0)
     @State private var isBarMoving = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -27,20 +27,24 @@ struct CameraTabView: View {
             Color.black
                 .ignoresSafeArea()
             Color.clear
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { room in
+                .onGeometryChange(for: StillRoom.Room.self) {
+                    StillRoom.Room(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom)
+                } action: { room in
                     measuredRoom = room
                     if !isBarMoving, !model.isEditing { barRoom = room }
                 }
             if let composer = model.composer, let destination = model.destination {
                 if composer.media == nil {
                     StoryViewfinder(model: composer)
-                        .modifier(StillBottom(room: barRoom))
+                        .modifier(StillRoom(room: barRoom))
                 } else {
                     StoryEditorView(
                         model: composer, destination: destination,
                         partnerName: people.partnerName, isInCameraTab: true, onPosted: model.posted
                     )
-                    .modifier(StillBottom(room: PaeoniaAppWindow.window?.safeAreaInsets.bottom))
+                    .modifier(StillRoom(room: PaeoniaAppWindow.window.map {
+                        StillRoom.Room(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom)
+                    }))
                 }
             }
         }
@@ -81,13 +85,19 @@ struct CameraTabView: View {
 
 /// The tab bar takes its room with it over a few frames as it hides and comes back. The camera and its
 /// editor swap at once, so each keeps the room it has when the bar is still, and its buttons never move.
-private struct StillBottom: ViewModifier {
+private struct StillRoom: ViewModifier {
+    nonisolated struct Room: Equatable {
+        var top: CGFloat
+        var bottom: CGFloat
+    }
+
     /// Nil before the bar has been measured.
-    let room: CGFloat?
+    let room: Room?
 
     func body(content: Content) -> some View {
         content
-            .safeAreaPadding(.bottom, room ?? 0)
-            .ignoresSafeArea(.container, edges: room == nil ? [] : .bottom)
+            .safeAreaPadding(.top, room?.top ?? 0)
+            .safeAreaPadding(.bottom, room?.bottom ?? 0)
+            .ignoresSafeArea(.container, edges: room == nil ? [] : .vertical)
     }
 }
