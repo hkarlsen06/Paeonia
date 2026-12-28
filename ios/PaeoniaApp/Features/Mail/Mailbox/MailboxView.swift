@@ -105,7 +105,7 @@ struct MailboxView: View {
             }
             .overlay {
                 if waiting {
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
                         .strokeBorder(Color.paeoniaAccentEdge, lineWidth: PaeoniaRadius.strokeEmphasis)
                         .allowsHitTesting(false)
                 }

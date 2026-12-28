@@ -3,7 +3,7 @@ import SwiftUI
 
 extension View {
     func letterChoice(selected: Bool, available: Bool = true) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous)
         let rest: Color = available ? .paeoniaSurfacePrimary : .paeoniaSurfaceDisabled
         return background(selected ? Color.paeoniaAccentWell : rest, in: shape)
             .overlay {
@@ -162,7 +162,7 @@ struct MailPhotoStep: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.card, style: .continuous))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(.mailReaderPhoto))
             } failure: {
