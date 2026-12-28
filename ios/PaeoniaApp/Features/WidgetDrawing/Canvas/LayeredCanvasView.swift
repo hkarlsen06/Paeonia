@@ -38,6 +38,15 @@ final class LayeredCanvasView: UIView {
     }
 }
 
+nonisolated extension PKStroke {
+    /// The same stroke as a new one. PencilKit draws only strokes it doesn't know yet, so a stroke that is on a
+    /// canvas already keeps its old size there when it is only scaled. A canvas that shows a drawing at a new
+    /// size gets these. Never use them for strokes that are saved or sent, which are known by their id.
+    var redrawn: PKStroke {
+        PKStroke(ink: ink, path: path, transform: transform, mask: mask, randomSeed: randomSeed)
+    }
+}
+
 extension CADisplayLink {
     /// Drawing a canvas again on every frame of a 120 Hz screen costs more than
     /// it shows.

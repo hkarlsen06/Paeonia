@@ -36,8 +36,10 @@ struct GameStaticDrawing: UIViewRepresentable {
             guard drawingChanged || shown?.side != side else {
                 return
             }
+            let fitted = GameCanvas.fitted(drawing, toSide: side)
+            let isNewSize = shown != nil && shown?.side != side
+            canvasView.drawing = isNewSize ? PKDrawing(strokes: fitted.strokes.map(\.redrawn)) : fitted
             shown = (fingerprint, side)
-            canvasView.drawing = GameCanvas.fitted(drawing, toSide: side)
             if drawingChanged {
                 canvasView.accessibilityLabel = DrawingGeometryDescription.text(drawing, side: GameCanvas.canonicalSide)
             }

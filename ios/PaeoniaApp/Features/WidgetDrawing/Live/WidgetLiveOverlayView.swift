@@ -71,9 +71,17 @@ struct WidgetLiveOverlayView: UIViewRepresentable {
             guard let container else {
                 return
             }
+            // The layout wakes the link once there is a size to draw at.
+            guard !container.bounds.isEmpty else {
+                displayLink.isPaused = true
+                return
+            }
             let side = WidgetDrawingViewModel.canvasSide(for: container.bounds.size)
             if live.roomVersion != shownRoomVersion || side != shownSide {
-                container.lowerCanvas.drawing = PKDrawing(strokes: live.roomStrokes(side: side))
+                let strokes = live.roomStrokes(side: side)
+                container.lowerCanvas.drawing = PKDrawing(
+                    strokes: side == shownSide ? strokes : strokes.map(\.redrawn)
+                )
                 shownRoomVersion = live.roomVersion
                 shownSide = side
             }

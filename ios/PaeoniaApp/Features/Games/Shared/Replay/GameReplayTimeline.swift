@@ -78,7 +78,7 @@ nonisolated struct GameReplayTimeline: Sendable {
             return self
         }
         let fittedItems = zip(items, scaled).map { item, stroke in
-            Item(stroke: stroke, start: item.start, end: item.end, windowOffset: item.windowOffset)
+            Item(stroke: stroke.redrawn, start: item.start, end: item.end, windowOffset: item.windowOffset)
         }
         return GameReplayTimeline(items: fittedItems, duration: duration, id: id)
     }

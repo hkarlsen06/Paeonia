@@ -94,8 +94,8 @@ struct GameReplaySurface: UIViewRepresentable {
             finishedDrawing = isFinished
         }
 
-        /// The timeline for the current size. Scaling every stroke on each frame
-        /// is what this avoids, and the lower canvas starts over when it changes.
+        /// The timeline for the current size, with strokes PencilKit draws again (`PKStroke.redrawn`).
+        /// Scaling every stroke on each frame is what this avoids, and the lower canvas starts over when it changes.
         private func fittedTimeline(_ timeline: GameReplayTimeline) -> GameReplayTimeline {
             if let fitted, fitted.id == timeline.id, fitted.side == side {
                 return fitted.timeline
