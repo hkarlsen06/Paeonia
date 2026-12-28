@@ -165,11 +165,13 @@ extension MemoryPendingOperationRefresh {
     nonisolated static func removedPhotoIDs(
         _ ownerUserID: UUID, in store: any PendingSyncOperationPersisting
     ) async throws -> Set<UUID> {
-        Set(try await unfinished(.removeMemoryMedia, owner: ownerUserID, in: store).compactMap { removal in
-            removal.requestData.flatMap {
-                try? JSONDecoder().decode(RemoveMemoryMediaOperationPayload.self, from: $0).memoryMediaID
-            }
-        })
+        Set(try await unfinished(.removeMemoryMedia, owner: ownerUserID, in: store).compactMap(removedPhotoID))
+    }
+
+    nonisolated static func removedPhotoID(_ removal: PendingSyncOperationSnapshot) -> UUID? {
+        removal.requestData.flatMap {
+            try? JSONDecoder().decode(RemoveMemoryMediaOperationPayload.self, from: $0).memoryMediaID
+        }
     }
 
     /// Every write of a kind that is not over, also a refused one and one that stopped without an answer.

@@ -188,7 +188,7 @@ extension MemoryPendingOperationRefresh {
         for write in writes {
             try await pendingStore.markTerminalFailure(
                 clientOperationID: write.operation.id,
-                errorDescription: "The memory joined the partner's memory for the visit",
+                errorDescription: joinedReason,
                 at: Date()
             )
         }

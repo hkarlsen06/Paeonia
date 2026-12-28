@@ -104,9 +104,9 @@ final class LocalPendingSyncOperation {
     }
 
     /// The server answered a refused write, so it never made anything of it. The next try is a first
-    /// try, however long the write has been here (`mustConfirmDelivery`).
+    /// try, however long the write has been here (`mustConfirmDelivery`). Earlier versions gave up on one.
     func requeue() {
-        if status == .refused {
+        if status == .refused || status == .failedTerminal {
             attemptCount = 0
             timedOutAttempts = 0
             lastError = nil

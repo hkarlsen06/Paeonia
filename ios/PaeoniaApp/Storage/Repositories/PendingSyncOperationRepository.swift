@@ -54,6 +54,12 @@ protocol PendingSyncOperationPersisting: Actor {
     func rewrite(_ requestData: [UUID: Data], discarding: Set<UUID>) async throws
     /// Ends the delay before the next try of a write that `canRetryEarly`. Any other write stays as it is.
     func endRetryDelay(clientOperationID: UUID) async throws
+    /// The writes of a kind that gave up, oldest first, until `deleteCompleted` deletes them.
+    func givenUpOperations(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) async throws -> [PendingSyncOperationSnapshot]
+    /// Gives a write new request data, and puts it back in line if it gave up or was refused, in one save.
+    func revive(_ clientOperationID: UUID, with requestData: Data) async throws
     func deleteCompleted(ownerUserID: UUID) async throws
     func resetInFlight(ownerUserID: UUID) async throws
 

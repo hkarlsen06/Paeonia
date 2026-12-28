@@ -384,6 +384,17 @@ actor HookedPendingStore: PendingSyncOperationPersisting {
         try await inner.rewrite(requestData, discarding: discarding)
     }
 
+    func givenUpOperations(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) async throws -> [PendingSyncOperationSnapshot] {
+        try await inner.givenUpOperations(ownerUserID: ownerUserID, kind: kind)
+    }
+
+    func revive(_ clientOperationID: UUID, with requestData: Data) async throws {
+        if isFull { throw CocoaError(.fileWriteOutOfSpace) }
+        try await inner.revive(clientOperationID, with: requestData)
+    }
+
     func markSending(clientOperationID: UUID, at date: Date) async throws {
         try await inner.markSending(clientOperationID: clientOperationID, at: date)
     }

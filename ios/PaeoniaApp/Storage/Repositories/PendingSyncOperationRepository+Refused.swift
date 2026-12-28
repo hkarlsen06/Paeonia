@@ -18,6 +18,12 @@ extension PendingSyncOperationPersisting {
     func discard(_: Set<UUID>) throws {}
 
     func rewrite(_: [UUID: Data], discarding _: Set<UUID>) throws {}
+
+    func givenUpOperations(
+        ownerUserID _: UUID, kind _: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot] { [] }
+
+    func revive(_: UUID, with _: Data) throws {}
 }
 
 extension SwiftDataPendingSyncOperationRepository {
@@ -60,6 +66,25 @@ extension SwiftDataPendingSyncOperationRepository {
             } else if operation.status != .sending {
                 context.delete(operation)
             }
+        }
+    }
+
+    func givenUpOperations(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot] {
+        let (gaveUp, kind) = (SyncPendingOperationStatus.failedTerminal.rawValue, kind.rawValue)
+        return try ModelContext(container).fetch(FetchDescriptor<LocalPendingSyncOperation>(
+            predicate: #Predicate {
+                $0.ownerUserID == ownerUserID && $0.operationKindRawValue == kind && $0.statusRawValue == gaveUp
+            },
+            sortBy: [SortDescriptor(\.localCreatedAt), SortDescriptor(\.clientSequence)]
+        )).map(Self.snapshot(from:))
+    }
+
+    func revive(_ clientOperationID: UUID, with requestData: Data) throws {
+        try change([clientOperationID]) { operation, _ in
+            operation.requestData = requestData
+            if operation.status == .failedTerminal || operation.status == .refused { operation.requeue() }
         }
     }
 

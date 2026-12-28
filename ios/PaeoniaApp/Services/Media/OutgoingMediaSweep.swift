@@ -124,6 +124,13 @@ nonisolated enum OutgoingMediaSweep {
             uploads.keepQueued(operations)
             kept.memories.formUnion(media.flatMap(\.fileURLs).map(\.lastPathComponent))
         }
+        // The next run of the queue may still send these (`sendPhotosLeftBehind`).
+        guard let leftBehind = try? await MemoryPendingOperationRefresh.endedByJoin(
+            .attachMemoryMedia, owner: ownerUserID, in: pending
+        ) else { return nil }
+        kept.memories.formUnion(
+            leftBehind.flatMap(MemoryQueuedUploads.uploads(in:)).flatMap(\.fileURLs).map(\.lastPathComponent)
+        )
         return kept
     }
 

@@ -108,7 +108,7 @@ nonisolated struct PendingSyncOperationDrainStream: SyncStream {
         let ownerUserID = context.session.userID
         // Writes the server accepted still hold what was sent, and nothing reads
         // them again. A failed cleanup must not stop the sending below.
-        try? await context.pendingOperationStore.deleteCompleted(ownerUserID: ownerUserID)
+        try? await deleteFinishedWrites(context: context)
 
         var seen = Set<UUID>()
         var held = Set<UUID>()
@@ -483,6 +483,11 @@ nonisolated extension PendingSyncOperationDrainStream {
 }
 
 nonisolated extension PendingSyncOperationDrainStream {
+    private func deleteFinishedWrites(context: SyncContext) async throws {
+        for handler in handlers.values { try await handler.rescueFinishedWrites(context: context) }
+        try await context.pendingOperationStore.deleteCompleted(ownerUserID: context.session.userID)
+    }
+
     /// True when the server refused because this person sent too much at once. Nothing is
     /// wrong with the write, so it never gives up. It waits at least its full delay, because
     /// trying sooner spends the account's budget again.

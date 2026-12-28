@@ -52,6 +52,10 @@ nonisolated protocol PendingSyncOperationHandling: Sendable {
     /// True while `operation` must stay queued behind an earlier write that hasn't gone through. It
     /// goes in the same run as that write. False by default.
     func waitsForEarlierWrite(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async throws -> Bool
+
+    /// Takes what this kind still needs from writes that are over. Runs before the drain deletes those, and an
+    /// error keeps them until the next run. Does nothing by default.
+    func rescueFinishedWrites(context: SyncContext) async throws
 }
 
 nonisolated extension PendingSyncOperationHandling {
@@ -79,4 +83,6 @@ nonisolated extension PendingSyncOperationHandling {
 
     // swiftlint:disable:next async_without_await
     func didRecordSuccess(of _: PendingSyncOperationSnapshot) async {}
+
+    func rescueFinishedWrites(context _: SyncContext) throws {}
 }
