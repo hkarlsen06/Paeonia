@@ -1,6 +1,6 @@
 # Texts to change when the camera tab ships in 1.2.0
 
-A proposal. Nothing here is live, and the developer has to approve the legal pages. It belongs with the item about the privacy documents in `docs/release/checklist.md`, so change them on the same day.
+A proposal. Nothing here is live, and the developer has to approve the legal pages. The App Store part has to be ready before the build goes to review, because Apple reads it with the build. The rest changes on the day 1.2.0 goes on sale. `docs/release/checklist.md` has an open item for each.
 
 In 1.2.0 Kamera takes the middle tab. You (Deg) is no longer a tab, but a button under your own picture on Us (Oss). People on 1.0.x and 1.1 still have the You tab.
 
@@ -13,9 +13,19 @@ Say "the You page" ("Deg-siden") instead of "the You tab" ("Deg-fanen"). That is
 
 Put it after the first mention on the support page, in the privacy policy, in the terms and on the page about deleting an account. Keep the second sentence until nobody uses 1.1 or older.
 
-## Website, legal and support pages
+## Before 1.2.0 goes to review
 
-### Norwegian (`legal.no.ts`)
+- `ios/app-store/review-notes.txt`, line 20. Now: "Open the You tab, then Your profile > Sign out." New: "On Us, tap You under your picture, then Your profile > Sign out."
+- `ios/app-store/review.json`, line 35. Now: "The You tab shows a support code." New: "The You page, under your picture in Us, shows a support code."
+- `ios/app-store/review.json`, line 47. "in You > Notifications" is still right.
+- The review notes also need a line about the camera: "The middle tab is a camera. A photo or video goes only to the places you tick under Send to."
+- App Store pictures that show the tab bar need new ones, with Kamera in the middle and without You.
+
+## On the day 1.2.0 goes on sale
+
+### Website, legal and support pages
+
+#### Norwegian (`legal.no.ts`)
 
 - Line 72
   - Now: Du kan også åpne Deg-fanen i Paeonia, trykke Abonnement og velge Administrer abonnement.
@@ -69,7 +79,7 @@ Put it after the first mention on the support page, in the privacy policy, in th
   - Now: Slik sletter du kontoen: Åpne Deg-fanen i Paeonia, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft.
   - New: Slik sletter du kontoen: Åpne Deg-siden i Paeonia, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft.
 
-### English (`legal.en.ts`)
+#### English (`legal.en.ts`)
 
 - Line 72
   - Now: You can also open the You tab in Paeonia, tap Subscription, then tap Manage subscription.
@@ -123,16 +133,6 @@ Put it after the first mention on the support page, in the privacy policy, in th
   - Now: To delete your account, open the You tab in Paeonia, tap Your profile, scroll to Account, tap Delete account, and confirm.
   - New: To delete your account, open the You page in Paeonia, tap Your profile, scroll to Account, tap Delete account, and confirm.
 
-## DPIA
+### DPIA
 
 `docs/privacy/dpia.md`, line 88, says "from the You tab". Say "from the You page" in version 12, which the developer signs.
-
-## App Store
-
-- `ios/app-store/review-notes.txt`, line 20. Now: "Open the You tab, then Your profile > Sign out." New: "On Us, tap You under your picture, then Your profile > Sign out."
-- `ios/app-store/review.json`, line 35. Now: "The You tab shows a support code." New: "The You page, under your picture in Us, shows a support code."
-- `ios/app-store/review.json`, line 47. "in You > Notifications" is still right.
-- The review notes also need a line about the camera: "The middle tab is a camera. A photo or video goes only to the places you tick under Send to."
-- App Store pictures that show the tab bar need new ones, with Kamera in the middle and without You.
-
-These describe the build under review, so they change with 1.2.0 and not before.
