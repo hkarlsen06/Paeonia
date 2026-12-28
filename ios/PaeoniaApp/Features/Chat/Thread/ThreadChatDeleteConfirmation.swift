@@ -27,12 +27,15 @@ struct ThreadChatDeleteConfirmation: ViewModifier {
                 Text(.commonCancel)
             }
         } message: { target in
-            // Delivery can change while this alert is open. Only the queue can confirm cancellation.
-            Text(
-                target.isUnsent
-                    ? .dailyChatDeleteUnsentMessage(viewModel.participants.partnerName)
-                    : .dailyChatDeleteMessage(viewModel.participants.partnerName)
-            )
+            // The partner can't have seen a message that never left the phone, so the question stands alone.
+            if !viewModel.isCancellingSend {
+                // Delivery can change while this alert is open. Only the queue can confirm cancellation.
+                Text(
+                    target.isUnsent
+                        ? .dailyChatDeleteUnsentMessage(viewModel.participants.partnerName)
+                        : .dailyChatDeleteMessage(viewModel.participants.partnerName)
+                )
+            }
         }
     }
 }

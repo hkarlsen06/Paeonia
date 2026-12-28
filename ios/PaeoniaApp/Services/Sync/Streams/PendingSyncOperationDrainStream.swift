@@ -187,9 +187,7 @@ nonisolated extension PendingSyncOperationDrainStream {
             )
             return false
         }
-        // Without a network nothing leaves the phone, so a new memory still counts as never tried. The person can
-        // delete it without anyone seeing it.
-        if operation.operationKind == .createMemory, !operation.hasBeenAttempted, await isOffline() {
+        if operation.staysUntriedOffline, await isOffline() {
             try await recordRetryOrTerminalFailure(
                 operation: operation, attemptNumber: 1, failure: PendingSyncFailure(URLError(.notConnectedToInternet)),
                 nextRetryAt: nil, mayGiveUp: false, handler: handler, context: context

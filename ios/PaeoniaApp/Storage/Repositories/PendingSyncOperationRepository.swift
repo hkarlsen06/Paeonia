@@ -318,15 +318,19 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     // Async so this wins over the protocol extension default from an async caller.
     // swiftlint:disable:next async_without_await
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
-        let context = ModelContext(container)
-        guard let operation = try Self.fetchOperation(id: clientOperationID, in: context) else { return false }
-        guard operation.status != .sending, operation.status != .succeeded,
-              operation.status != .unconfirmed, operation.attemptCount == 0,
-              operation.lastFailureKind != .interrupted
-        else { return false }
-        let ownerUserID = operation.ownerUserID
-        context.delete(operation)
-        try context.save()
+        let owner: UUID? = try Self.exclusively {
+            let context = ModelContext(container)
+            guard let operation = try Self.fetchOperation(id: clientOperationID, in: context),
+                  operation.status != .sending, operation.status != .succeeded,
+                  operation.status != .unconfirmed, operation.attemptCount == 0,
+                  operation.lastFailureKind != .interrupted
+            else { return nil }
+            let ownerUserID = operation.ownerUserID
+            context.delete(operation)
+            try context.save()
+            return ownerUserID
+        }
+        guard let ownerUserID = owner else { return false }
         PendingSyncOperationCache.shared.invalidate(container: container, ownerUserID: ownerUserID)
         LocalStoreChanges.post(.pendingOperations, ownerUserID: ownerUserID)
         return true

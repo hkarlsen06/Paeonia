@@ -150,6 +150,18 @@ extension PendingSyncOperationSnapshot {
         }
     }
 
+    /// Without a network nothing leaves the phone, so a new memory or chat message still counts as never tried. The
+    /// person can delete it without anyone seeing it.
+    nonisolated var staysUntriedOffline: Bool {
+        guard !hasBeenAttempted else { return false }
+        return switch operationKind {
+        case .createMemory: true
+        // A message whose day has passed is marked as not sent, which needs no network.
+        case .createChatThreadWithMessage, .sendThreadMessage: !hasMissedItsDay()
+        default: false
+        }
+    }
+
     /// "Try again" sends this write with the next run, instead of when its delay ends.
     nonisolated var canRetryEarly: Bool {
         status == .failedRetryable && lastFailureKind?.allowsEarlyRetry != false

@@ -82,8 +82,15 @@ final class LapsePhone {
 
     func changeKey() { epoch = UUID() }
 
+    /// One run of the send queue in airplane mode.
+    func drainOffline() async throws {
+        await server.fail(URLError(.notConnectedToInternet))
+        try await drain(isOffline: true)
+        await server.fail(nil)
+    }
+
     /// One run of the send queue.
-    func drain() async throws {
+    func drain(isOffline: Bool = false) async throws {
         for name in videos { try saveVideo(name) }
         let identity = EncryptionIdentity(
             userID: owner, deviceID: owner, coupleID: couple, partnerID: partner, epochID: epoch
@@ -97,7 +104,7 @@ final class LapsePhone {
             ],
             access: PendingSyncAccess { identity },
             receiptLookup: { [server] operation, _, _ in try await server.receipt(for: operation) },
-            beginBackgroundTime: { {} }, reloadWidgets: { _ in }
+            beginBackgroundTime: { {} }, isOffline: { isOffline }, reloadWidgets: { _ in }
         ).push(context: SyncContext(
             session: SyncSession(
                 userID: owner, activeCoupleID: isAtThePaywall ? nil : couple, relationshipCoupleID: couple

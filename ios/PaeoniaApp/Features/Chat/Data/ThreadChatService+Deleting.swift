@@ -15,7 +15,7 @@ extension ThreadChatService {
     func canCancelSend(ownerUserID: UUID, operationID: UUID) async -> Bool {
         guard let operation = try? await waitingOperation(operationID, ownerUserID: ownerUserID)
         else { return false }
-        return operation.status == .queued && operation.attemptCount == 0
+        return operation.status.canStart && !operation.hasBeenAttempted
     }
 
     @discardableResult
