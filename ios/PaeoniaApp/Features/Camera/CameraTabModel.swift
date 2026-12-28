@@ -8,15 +8,24 @@ import Observation
 final class CameraTabModel {
     private(set) var composer: StoryComposerModel?
     private(set) var session: StoryComposerSession?
+    /// "Send to", for as long as the session.
+    private(set) var destination: CameraSendDestination?
     /// The tab the person came from. The partner sees them there while the camera is open.
     private(set) var previousTab = MainTab.us
     /// A story went from here, and Us hasn't shown since.
     private(set) var hasPosted = false
+    /// The questions of earlier days, for "Send to". Read once for each session.
+    private(set) var earlierQuestions: [DailyChallengeQuestion] = []
     @ObservationIgnored private let stories: StoriesViewModel
+    @ObservationIgnored private let sending: CameraSending?
     @ObservationIgnored private var isShowing = false
+    @ObservationIgnored private var people = StoryPeople(currentName: "", partnerName: "")
+    @ObservationIgnored private var questions: [CameraQuestion] = []
 
-    init(stories: StoriesViewModel) {
+    /// Without `sending`, nothing the camera takes can go anywhere, and it stays in the editor.
+    init(stories: StoriesViewModel, sending: CameraSending?) {
         self.stories = stories
+        self.sending = sending
     }
 
     /// A photo or video is in the editor, which takes the tab bar's place.
@@ -37,7 +46,14 @@ final class CameraTabModel {
             if !holdsMedia { endSession() }
             return
         }
-        if session == nil { session = stories.beginComposer() }
+        if session == nil, let begun = stories.beginComposer() {
+            session = begun
+            // From here on a breakup or a sign-out stops the picture, wherever it was going.
+            let send = sending?.begin()
+            destination = CameraSendDestination(session: begun, people: people, questions: questions) {
+                await send?($0, $1, $2, $3) ?? false
+            }
+        }
         guard let session else { return }
         if let composer {
             composer.updateCamera(isAppActive: true)
@@ -64,13 +80,30 @@ final class CameraTabModel {
     func dropEndedSession() {
         guard let session, !session.isCurrent else { return }
         self.session = nil
+        destination = nil
+        earlierQuestions = []
         composer?.close()
         composer = nil
         hasPosted = false
     }
 
+    /// What "Send to" lists, as the app knows it now.
+    func update(people: StoryPeople, questions: [CameraQuestion]) {
+        self.people = people
+        self.questions = questions
+        destination?.people = people
+        destination?.questions = questions
+    }
+
+    func readEarlierQuestions(from history: DailyChallengeHistoryViewModel) async {
+        guard isEditing, earlierQuestions.isEmpty, let session else { return }
+        await history.load()
+        guard self.session === session, session.isCurrent else { return }
+        earlierQuestions = history.questions
+    }
+
     func posted() {
-        hasPosted = true
+        if destination?.choice.places.contains(.story) == true { hasPosted = true }
         PaeoniaHaptics.storyShared()
     }
 
@@ -83,5 +116,7 @@ final class CameraTabModel {
     private func endSession() {
         session?.finish()
         session = nil
+        destination = nil
+        earlierQuestions = []
     }
 }

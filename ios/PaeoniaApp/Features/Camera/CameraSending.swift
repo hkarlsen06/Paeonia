@@ -1,0 +1,55 @@
+import Foundation
+
+/// The camera tab's way into the outbox, and what shows a sent picture on the other screens at once.
+struct CameraSending {
+    let sender: CameraSender
+    let stories: StoriesViewModel
+    let memories: MemoriesViewModel
+
+    /// Nil for a chat or memory service with no outbox of its own, as in previews.
+    init?(stories: StoriesViewModel, memories: MemoriesViewModel, chats: any ThreadChatServicing) {
+        var records = (memories.memoryService as? MemoryDataService)?.memoryStore
+        var chatCache = (chats as? ThreadChatService)?.cache
+        #if DEBUG
+        // Developer scenarios keep nothing, and send nowhere.
+        if DeveloperScenarioLaunch.destination() != .production {
+            records = records ?? InMemoryMemoryRecordRepository()
+            chatCache = chatCache ?? InMemoryThreadChatCache()
+        }
+        #endif
+        guard let records, let chatCache else { return nil }
+        self.stories = stories
+        self.memories = memories
+        sender = CameraSender(
+            outbox: stories.pendingOperationStore, memories: records, chats: chats, chatCache: chatCache,
+            imageCache: MemoryMediaImageDiskCache(), operationProvider: SyncClientOperationFactory.shared,
+            currentAccount: { [weak stories] in stories?.account }
+        )
+    }
+
+    /// Sends for the person signed in now, in the relationship they are in now, and nobody after them.
+    func begin() -> CameraSendDestination.Sender? {
+        guard let account = sender.currentAccount() else { return nil }
+        let token = LocalPrivacyWriteGuard.shared.ownWorkToken(ownerUserID: account.userID)
+        return { media, choice, words, accessibilityText in
+            guard let saved = await sender.send(
+                media, to: choice, words: words, accessibilityText: accessibilityText, from: account, token: token
+            ) else { return false }
+            await show(saved, of: account)
+            // Its own task, so leaving the camera doesn't cancel the send.
+            Task {
+                await stories.syncNow()
+                if saved.memory != nil { await memories.load() }
+            }
+            return true
+        }
+    }
+
+    private func show(_ saved: CameraSender.Saved, of account: CameraSender.Account) async {
+        if !saved.messages.isEmpty { LocalStoreChanges.post(.threadChat, ownerUserID: account.userID) }
+        if let story = saved.story {
+            await stories.didQueue(story, authorID: account.userID, videoGeneration: saved.videoGeneration)
+        }
+        if saved.memory != nil { await memories.load() }
+    }
+}

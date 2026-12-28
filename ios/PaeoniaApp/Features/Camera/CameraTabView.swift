@@ -6,7 +6,8 @@ import SwiftUI
 struct CameraTabView: View {
     let model: CameraTabModel
     let isSelected: Bool
-    let partnerName: String
+    let people: StoryPeople
+    let questions: [CameraQuestion]
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -20,13 +21,13 @@ struct CameraTabView: View {
         ZStack {
             Color.black
                 .ignoresSafeArea()
-            if let composer = model.composer, let session = model.session {
+            if let composer = model.composer, let destination = model.destination {
                 if composer.media == nil {
                     StoryViewfinder(model: composer)
                 } else {
                     StoryEditorView(
-                        model: composer, destination: CameraStoryDestination(session: session),
-                        partnerName: partnerName, isInCameraTab: true, onPosted: model.posted
+                        model: composer, destination: destination,
+                        partnerName: people.partnerName, isInCameraTab: true, onPosted: model.posted
                     )
                 }
             }
@@ -34,33 +35,13 @@ struct CameraTabView: View {
         // The words being typed make room for the keyboard themselves, and the picture stays put.
         .ignoresSafeArea(.keyboard)
         .toolbarVisibility(model.isEditing ? .hidden : .automatic, for: .tabBar)
+        .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
+        .onChange(of: questions) { model.update(people: people, questions: questions) }
         .task(id: isShowing) {
             await model.show(isShowing) { bannerCenter.show($0) }
         }
         .onChange(of: model.session?.isCurrent) { model.dropEndedSession() }
         // The buttons VoiceOver was on are gone, so it starts from the top of the new ones.
         .onChange(of: model.isEditing) { AccessibilityNotification.ScreenChanged().post() }
-    }
-}
-
-/// Posts to the story, and says so on the button, until "Send to" takes over.
-final class CameraStoryDestination: StoryComposerDestination {
-    private let session: StoryComposerSession
-
-    init(session: StoryComposerSession) {
-        self.session = session
-    }
-
-    var isPosting: Bool { session.isPosting }
-    var isCurrent: Bool { session.isCurrent }
-    var mediaMayFill: Bool { true }
-    var discardTitle: LocalizedStringResource { session.discardTitle }
-    var compactShareLabel: LocalizedStringResource { .cameraPostToStory }
-
-    func shareHint(partnerName: String) -> LocalizedStringResource? { session.shareHint(partnerName: partnerName) }
-    func shareLabel(partnerName _: String) -> LocalizedStringResource { .cameraPostToStory }
-
-    func post(_ media: StoryPostMedia, caption: String, accessibilityText: String) async -> Bool {
-        await session.post(media, caption: caption, accessibilityText: accessibilityText)
     }
 }

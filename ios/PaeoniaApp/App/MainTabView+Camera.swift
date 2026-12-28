@@ -10,9 +10,23 @@ extension MainTabView {
     var cameraTab: some View {
         CameraTabView(
             model: cameraTabModel, isSelected: selection.wrappedValue == .camera,
-            partnerName: dailyChallengeParticipants.partnerName
+            people: storyPeople, questions: recentQuestions
         )
+        // Read once a picture is taken, so opening the camera costs nothing.
+        .task(id: cameraTabModel.isEditing) {
+            await cameraTabModel.readEarlierQuestions(from: dailyChallengeViewModel.makeHistoryViewModel())
+        }
         .analyticsScreen("story_composer")
+    }
+
+    /// Today's question and what the phone holds come first, and earlier days once they are read.
+    private var recentQuestions: [CameraQuestion] {
+        let known = dailyChallengeViewModel.snapshot.questions + Array(dailyChallengeViewModel.topicQuestions.values)
+            + cameraTabModel.earlierQuestions
+        return CameraQuestion.recent(in: known.filter { $0.coupleID == identity.coupleID }) { question in
+            // A topic this phone doesn't know yet may be a private one.
+            question.topicKey.map { topicsViewModel.topic($0)?.isPrivate != false } ?? false
+        }
     }
 
     func followingCamera(on content: some View) -> some View {

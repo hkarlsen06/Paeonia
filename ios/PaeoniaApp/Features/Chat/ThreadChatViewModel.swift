@@ -492,27 +492,8 @@ extension ThreadChatViewModel {
         }
     }
 
-    /// The queued form of prepared attachments. Every attachment is reserved under one new
-    /// message id, with fixed upload operations so a retry reuses them.
     func attachmentsPayload(for attachments: [ThreadChatAttachment]) -> ThreadChatAttachmentsPayload? {
-        guard !attachments.isEmpty else { return nil }
-        return ThreadChatAttachmentsPayload(
-            messageID: UUID(),
-            items: attachments.compactMap { attachment in
-                attachment.local.map { local in
-                    ThreadChatAttachmentsPayload.Item(
-                        kind: attachment.kind,
-                        local: local,
-                        width: attachment.width ?? 0,
-                        height: attachment.height ?? 0,
-                        durationMs: attachment.durationMs,
-                        reserveOperation: operationProvider.makeOperation(),
-                        finalizeOperation: operationProvider.makeOperation(),
-                        accessibilityText: attachment.accessibilityText
-                    )
-                }
-            }
-        )
+        ThreadChatAttachmentsPayload(sending: attachments, operations: operationProvider)
     }
 
     /// Saves one message to the send queue, then shows it and starts sending.

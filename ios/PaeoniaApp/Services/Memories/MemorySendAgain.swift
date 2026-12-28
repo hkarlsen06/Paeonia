@@ -214,7 +214,7 @@ extension MemoryDataService {
             visibleMemoryMediaIDs: media.filter(\.isVisible).map(\.memoryMediaID),
             visibleMediaAssetIDs: media.filter(\.isVisible).map(\.mediaAssetID), media: media
         )
-        try await memoryStore.saveLocal(next, sending: request, in: pendingOperationStore)
+        try await memoryStore.saveLocal(next, sending: [request], in: pendingOperationStore)
         let replaced = photos.replaced + [write]
         let sent = Set(photos.uploads.map(\.memoryMediaID))
         MemoryQueuedUploads.deleteFiles(

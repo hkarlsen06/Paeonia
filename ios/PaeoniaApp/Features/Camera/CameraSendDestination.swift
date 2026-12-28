@@ -11,8 +11,8 @@ final class CameraSendDestination: StoryComposerDestination {
         _ media: StoryPostMedia, _ choice: CameraSendChoice, _ words: String, _ accessibilityText: String
     ) async -> Bool
 
-    let people: StoryPeople
-    let questions: [CameraQuestion]
+    var people: StoryPeople
+    var questions: [CameraQuestion]
     var choice = CameraSendChoice()
     private(set) var isPosting = false
     @ObservationIgnored private let session: StoryComposerSession?
@@ -30,8 +30,8 @@ final class CameraSendDestination: StoryComposerDestination {
 
     func shareLabel(partnerName _: String) -> LocalizedStringResource { .cameraSendTo }
     var compactShareLabel: LocalizedStringResource { .cameraSendTo }
-    /// "Just us" shows the whole picture, so the editor does too.
-    var mediaMayFill: Bool { false }
+    /// The picture fills the screen as it did in the live camera, so it doesn't move once taken.
+    var mediaMayFill: Bool { true }
     var discardTitle: LocalizedStringResource { .chatViewOnceComposerDiscardTitle }
 
     func post(_ media: StoryPostMedia, caption: String, accessibilityText: String) async -> Bool {

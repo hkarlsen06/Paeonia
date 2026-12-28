@@ -306,7 +306,7 @@ extension MemoryDataService {
             scope: "memory-media:\(add.memoryID.uuidString.lowercased())", payload: add
         )
         request.replacing = [replaced]
-        try await memoryStore.saveLocal(memory, sending: request, in: pendingOperationStore)
+        try await memoryStore.saveLocal(memory, sending: [request], in: pendingOperationStore)
     }
 
     private func applying(

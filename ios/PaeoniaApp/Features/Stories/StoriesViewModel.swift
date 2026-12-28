@@ -43,7 +43,7 @@ final class StoriesViewModel {
     @ObservationIgnored private let cache: any StoriesCaching
     /// Nil when the server client can't be set up (previews), so deleting and notes report a failure.
     @ObservationIgnored private let gateway: (any StoriesGateway)?
-    @ObservationIgnored private let pendingOperationStore: any PendingSyncOperationPersisting
+    @ObservationIgnored let pendingOperationStore: any PendingSyncOperationPersisting
     @ObservationIgnored private let imageCache: (any MemoryMediaImageCacheWriting)?
     @ObservationIgnored private let operationProvider: any SyncClientOperationProviding
     @ObservationIgnored private var ownerUserID: UUID?
@@ -73,6 +73,15 @@ final class StoriesViewModel {
         self.imageCache = imageCache
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
     }
+
+    /// Who the camera in the tab bar sends for.
+    var account: CameraSender.Account? {
+        guard let ownerUserID, let coupleID else { return nil }
+        return CameraSender.Account(userID: ownerUserID, coupleID: coupleID)
+    }
+
+    /// Sends what waits in the outbox now.
+    func syncNow() async { await syncAfterLocalChange() }
 
     func setSyncAfterLocalChange(_ handler: @escaping @MainActor () async -> Void) {
         syncAfterLocalChange = handler
@@ -253,12 +262,17 @@ extension StoriesViewModel {
             return false
         }
         guard await enqueue(payload, ownerUserID: ownerUserID, privacy: privacy) else { return false }
-        await cacheOwnCopy(of: payload, authorID: ownerUserID, videoGeneration: videoGeneration)
-        await reload()
+        await didQueue(payload, authorID: ownerUserID, videoGeneration: videoGeneration)
         // Its own task, so closing the composer doesn't cancel the send.
         let sync = syncAfterLocalChange
         Task { await sync() }
         return true
+    }
+
+    /// Shows a story the queue holds, from the person's own copy.
+    func didQueue(_ payload: PostStoryOperationPayload, authorID: UUID, videoGeneration: UInt64) async {
+        await cacheOwnCopy(of: payload, authorID: authorID, videoGeneration: videoGeneration)
+        await reload()
     }
 
     /// Deletes one of this person's stories for both partners. A story still sending is taken
@@ -419,14 +433,8 @@ private extension StoriesViewModel {
         privacy: LocalPrivacyWriteGuard.Token
     ) async -> Bool {
         do {
-            try await pendingOperationStore.enqueue(PendingSyncOperationRequest(
-                ownerUserID: ownerUserID,
-                operation: operationProvider.makeOperation(),
-                operationKind: .postStory,
-                idempotencyScope: "story:\(payload.storyID.uuidString.lowercased())",
-                requestData: try JSONEncoder().encode(payload),
-                privacyToken: privacy,
-                coupleID: payload.upload.coupleID
+            try await pendingOperationStore.enqueue(payload.request(
+                ownerUserID: ownerUserID, operation: operationProvider.makeOperation(), privacyToken: privacy
             ))
             return true
         } catch {

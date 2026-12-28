@@ -106,7 +106,10 @@ final class MainTabModels {
     lazy var reactions = dependencies.reactionStore ?? ReactionStore()
     lazy var dailyReply = DailyReplyModel(dailyChallenge: dailyChallenge)
     let youPage = YouPage()
-    lazy var cameraTab = CameraTabModel(stories: stories)
+    lazy var cameraTab = CameraTabModel(
+        stories: stories,
+        sending: CameraSending(stories: stories, memories: memories, chats: dailyChallenge.chatService)
+    )
     lazy var topics = dependencies.topicsViewModel ?? TopicsViewModel()
     lazy var topicRounds = TopicRoundCoordinator(topics: topics, dailyChallenge: dailyChallenge)
     lazy var firstSteps = HomeFirstStepsModel(store: pairingCelebrationStore, memoryService: memories.memoryService)

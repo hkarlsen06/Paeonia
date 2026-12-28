@@ -57,17 +57,28 @@ extension MemoryDataService {
             guard prior.snapshot.coupleID == payload.coupleID else { throw ContentProtectionError.wrongContext }
             return prior
         }
-        let request = try request(
+        let creation = try Self.creation(
+            payload, ownerUserID: ownerUserID, operation: operation, privacyToken: privacyToken
+        )
+        try await memoryStore.saveLocal(creation.record, sending: [creation.request], in: pendingOperationStore)
+        return creation.record
+    }
+
+    /// A new memory as this phone shows it, and the write that sends it. Save both together.
+    static func creation(
+        _ payload: CreateMemoryOperationPayload, ownerUserID: UUID, operation: SyncClientOperation,
+        privacyToken: LocalPrivacyWriteGuard.Token?
+    ) throws -> (record: MemoryRecord, request: PendingSyncOperationRequest) {
+        let request = PendingSyncOperationRequest(
             ownerUserID: ownerUserID,
             operation: operation,
-            kind: .createMemory,
-            scope: "memory:\(payload.memoryID.uuidString.lowercased())",
-            payload: payload,
-            privacyToken: privacyToken
+            operationKind: .createMemory,
+            idempotencyScope: "memory:\(payload.memoryID.uuidString.lowercased())",
+            requestData: try JSONEncoder().encode(payload),
+            privacyToken: privacyToken,
+            coupleID: payload.coupleID
         )
-        let record = Self.createdMemory(payload, ownerUserID: ownerUserID, operation: operation)
-        try await memoryStore.saveLocal(record, sending: request, in: pendingOperationStore)
-        return record
+        return (createdMemory(payload, ownerUserID: ownerUserID, operation: operation), request)
     }
 
     private static func createdMemory(

@@ -4,6 +4,8 @@ import Synchronization
 
 protocol PendingSyncOperationPersisting: Actor {
     func enqueue(_ request: PendingSyncOperationRequest) async throws
+    /// Queues all of them in one save, or none, such as one picture sent to several places.
+    func enqueue(_ requests: [PendingSyncOperationRequest]) async throws
 
     func readyOperations(
         ownerUserID: UUID,
@@ -75,6 +77,11 @@ extension PendingSyncOperationPersisting {
     /// Test and preview stores that no "Try again" reaches keep every delay.
     func endRetryDelay(clientOperationID _: UUID) throws {}
 
+    /// Test and preview stores have no save that takes them together.
+    func enqueue(_ requests: [PendingSyncOperationRequest]) async throws {
+        for request in requests { try await enqueue(request) }
+    }
+
     /// Test and preview stores that cannot preserve a stopped delivery
     /// must refuse the transition without claiming to have saved a copy.
     func markUnconfirmed(clientOperationID: UUID, at date: Date) throws {
@@ -126,14 +133,18 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     }
 
     func enqueue(_ request: PendingSyncOperationRequest) throws {
-        let context = ModelContext(container)
-        try Self.save(request, in: context)
+        try enqueue([request])
     }
 
-    /// Saves `request` with everything else that `context` has not saved yet, or none of it.
-    nonisolated static func save(_ request: PendingSyncOperationRequest, in context: ModelContext) throws {
-        try LocalPrivacyWriteGuard.shared.write(ownerUserID: request.ownerUserID, token: request.privacyToken) {
-            if try fetchOperation(id: request.operation.id, in: context) == nil {
+    func enqueue(_ requests: [PendingSyncOperationRequest]) throws {
+        let context = ModelContext(container)
+        try Self.save(requests, in: context)
+    }
+
+    /// Saves `requests` with everything else that `context` has not saved yet, or none of it.
+    nonisolated static func save(_ requests: [PendingSyncOperationRequest], in context: ModelContext) throws {
+        try admitted(requests[...]) {
+            for request in requests where try fetchOperation(id: request.operation.id, in: context) == nil {
                 context.insert(
                     LocalPendingSyncOperation(
                         ownerUserID: request.ownerUserID,
@@ -145,16 +156,30 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     )
                 )
             }
-            for id in request.replacing {
-                if let replaced = try fetchOperation(id: id, in: context) { context.delete(replaced) }
-            }
-            for (id, data) in request.changing {
-                try fetchOperation(id: id, in: context)?.requestData = data
+            for request in requests {
+                for id in request.replacing {
+                    if let replaced = try fetchOperation(id: id, in: context) { context.delete(replaced) }
+                }
+                for (id, data) in request.changing {
+                    try fetchOperation(id: id, in: context)?.requestData = data
+                }
             }
             try context.save()
         }
-        PendingSyncOperationCache.shared.invalidate(container: context.container, ownerUserID: request.ownerUserID)
-        LocalStoreChanges.post(.pendingOperations, ownerUserID: request.ownerUserID)
+        for owner in Set(requests.map(\.ownerUserID)) {
+            PendingSyncOperationCache.shared.invalidate(container: context.container, ownerUserID: owner)
+            LocalStoreChanges.post(.pendingOperations, ownerUserID: owner)
+        }
+    }
+
+    /// Runs `body` while every request's token holds, so a purge waits for it or refuses all of it.
+    private nonisolated static func admitted(
+        _ requests: ArraySlice<PendingSyncOperationRequest>, _ body: () throws -> Void
+    ) throws {
+        guard let request = requests.first else { return try body() }
+        try LocalPrivacyWriteGuard.shared.write(ownerUserID: request.ownerUserID, token: request.privacyToken) {
+            try admitted(requests.dropFirst(), body)
+        }
     }
 
     private nonisolated static func storedScope(

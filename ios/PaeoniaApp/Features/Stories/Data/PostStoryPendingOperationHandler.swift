@@ -73,6 +73,20 @@ nonisolated struct PostStoryOperationPayload: Codable, Equatable, Sendable {
     /// Deletes the story in place of the post once the person took the post back.
     let deleteOperation: SyncClientOperation
 
+    func request(
+        ownerUserID: UUID, operation: SyncClientOperation, privacyToken: LocalPrivacyWriteGuard.Token
+    ) throws -> PendingSyncOperationRequest {
+        PendingSyncOperationRequest(
+            ownerUserID: ownerUserID,
+            operation: operation,
+            operationKind: .postStory,
+            idempotencyScope: "story:\(storyID.uuidString.lowercased())",
+            requestData: try JSONEncoder().encode(self),
+            privacyToken: privacyToken,
+            coupleID: upload.coupleID
+        )
+    }
+
     func sendingStory(by author: UUID) -> Story {
         let isVideo = if case .video = upload.local { true } else { false }
         return Story(

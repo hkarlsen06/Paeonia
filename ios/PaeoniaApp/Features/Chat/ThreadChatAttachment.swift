@@ -75,6 +75,35 @@ nonisolated struct ThreadChatAttachmentsPayload: Codable, Equatable, Sendable {
     let messageID: UUID
     let items: [Item]
 
+    init(messageID: UUID, items: [Item]) {
+        self.messageID = messageID
+        self.items = items
+    }
+
+    /// The queued form of prepared attachments. Every attachment is reserved under one new
+    /// message id, with fixed upload operations so a retry reuses them.
+    @MainActor
+    init?(sending attachments: [ThreadChatAttachment], operations: any SyncClientOperationProviding) {
+        guard !attachments.isEmpty else { return nil }
+        self.init(
+            messageID: UUID(),
+            items: attachments.compactMap { attachment in
+                attachment.local.map { local in
+                    Item(
+                        kind: attachment.kind,
+                        local: local,
+                        width: attachment.width ?? 0,
+                        height: attachment.height ?? 0,
+                        durationMs: attachment.durationMs,
+                        reserveOperation: operations.makeOperation(),
+                        finalizeOperation: operations.makeOperation(),
+                        accessibilityText: attachment.accessibilityText
+                    )
+                }
+            }
+        )
+    }
+
     var pendingAttachments: [ThreadChatAttachment] {
         items.map { item in
             ThreadChatAttachment(

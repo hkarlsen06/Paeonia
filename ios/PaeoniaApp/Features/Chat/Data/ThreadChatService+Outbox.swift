@@ -153,16 +153,7 @@ extension ThreadChatService {
     }
 
     private func enqueue(_ message: OutgoingChatMessage) async throws -> ThreadChatMessage {
-        let requestData = try message.requestData(encoder: encoder)
-        try await pendingOperationStore.enqueue(
-            PendingSyncOperationRequest(
-                ownerUserID: message.ownerUserID,
-                operation: message.operation,
-                operationKind: message.operationKind,
-                idempotencyScope: "thread-chat:\(message.subject.id.uuidString.lowercased())",
-                requestData: requestData
-            )
-        )
+        try await pendingOperationStore.enqueue(message.request())
 
         let sending = message.sendingCopy
         await cache.append(sending, ownerUserID: message.ownerUserID)
@@ -171,7 +162,7 @@ extension ThreadChatService {
 }
 
 /// One chat message on its way into the outbox, with the text, attachments or voice it carries.
-private nonisolated struct OutgoingChatMessage {
+nonisolated struct OutgoingChatMessage {
     let ownerUserID: UUID
     let coupleID: UUID
     let subject: ThreadChatSubject
@@ -184,11 +175,23 @@ private nonisolated struct OutgoingChatMessage {
     let operation: SyncClientOperation
     var viewOnce = false
 
-    var operationKind: SyncPendingOperationKind {
+    private var operationKind: SyncPendingOperationKind {
         createThread ? .createChatThreadWithMessage : .sendThreadMessage
     }
 
-    func requestData(encoder: JSONEncoder) throws -> Data {
+    func request(privacyToken: LocalPrivacyWriteGuard.Token? = nil) throws -> PendingSyncOperationRequest {
+        PendingSyncOperationRequest(
+            ownerUserID: ownerUserID,
+            operation: operation,
+            operationKind: operationKind,
+            idempotencyScope: "thread-chat:\(subject.id.uuidString.lowercased())",
+            requestData: try requestData(encoder: JSONEncoder()),
+            privacyToken: privacyToken,
+            coupleID: coupleID
+        )
+    }
+
+    private func requestData(encoder: JSONEncoder) throws -> Data {
         if createThread {
             return try encoder.encode(
                 CreateChatThreadPayload(
