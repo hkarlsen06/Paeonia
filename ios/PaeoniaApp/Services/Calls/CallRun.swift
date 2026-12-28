@@ -55,6 +55,8 @@ final class CallRun {
     var ringWatch: Task<Void, Never>?
     /// Follows whether this person pauses their location (`CallEngine.followOwnPause`).
     var pauseWatch: Task<Void, Never>?
+    /// Looks again when the pause runs out.
+    var pauseLook: Task<Void, Never>?
     /// The call has said that it can still show this person's address, once for each pause.
     var saidAddressShows = false
     /// Tells the server the call ended here.
@@ -105,6 +107,8 @@ final class CallRun {
         mediaStart = nil
         pauseWatch?.cancel()
         pauseWatch = nil
+        pauseLook?.cancel()
+        pauseLook = nil
         media?.close()
         media = nil
         if let power {

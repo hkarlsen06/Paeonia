@@ -18,11 +18,13 @@ extension CallEngine {
     }
 
     private func followOwnPauseNow(in run: CallRun?) async {
-        guard let run, let media = run.media, await hidesAddress(in: run, media) else { return }
+        guard let run, let media = run.media, let until = await hiddenUntil(in: run, media) else { return }
         let callID = run.callID
         let isHidden = await media.hideAddress { [backend] in try await backend.iceServers(callID: callID) }
         guard isCurrent(run), run.media === media else { return }
         run.machine.isRelaySilent = media.isRelaySilent
+        // Nothing in the store changes when a pause runs out.
+        look(again: until, in: run)
         // They can share again before a silent relay has had its time to answer.
         guard await Self.ownSharing() != .on, isCurrent(run), run.media === media else { return }
         if isHidden {
@@ -33,25 +35,34 @@ extension CallEngine {
         }
     }
 
-    /// Whether this phone hides its address in the call.
-    private func hidesAddress(in run: CallRun, _ media: CallMediaSession) async -> Bool {
+    /// Until when this phone hides its address in the call, or nil when it doesn't.
+    private func hiddenUntil(in run: CallRun, _ media: CallMediaSession) async -> Date? {
         var sharing = await Self.ownSharing()
         if sharing == .on, media.servers.relayOnly {
             // The server's word from before the pause can arrive after it and say "on" for a moment.
             try? await Task.sleep(for: .seconds(2))
             sharing = await Self.ownSharing()
         }
-        guard isCurrent(run), run.media === media else { return false }
+        guard isCurrent(run), run.media === media else { return nil }
+        run.pauseLook?.cancel()
         switch sharing {
         case .on:
             run.saidAddressShows = false
             forgetSilentRelay(in: run)
             media.stopHidingAddress()
-            return false
-        case .paused:
-            return true
+            return nil
+        case let .paused(until):
+            return until
         case .unknown:
-            return media.servers.relayOnly
+            return media.servers.relayOnly ? .distantFuture : nil
+        }
+    }
+
+    private func look(again moment: Date, in run: CallRun) {
+        run.pauseLook = Task { [weak self, weak run] in
+            try? await Task.sleep(for: .seconds(min(max(1, moment.timeIntervalSinceNow), 300)))
+            guard !Task.isCancelled, let self, let run, isCurrent(run) else { return }
+            followOwnPause(in: run)
         }
     }
 
