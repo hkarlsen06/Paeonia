@@ -283,7 +283,7 @@ extension LiveLocalPrivateContentPurger {
 
     private func purgeContentCaches(scope: LocalPrivacyPurgeScope, ownerUserID: UUID) async {
         if scope == .relationshipAccessHidden {
-            await threadChatCache.clearAll(keepingHiddenExchangeOf: ownerUserID)
+            await threadChatCache.hideSharedChats(ownerUserID: ownerUserID)
         } else {
             await threadChatCache.clearAll()
         }

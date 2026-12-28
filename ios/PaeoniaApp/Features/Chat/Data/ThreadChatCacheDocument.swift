@@ -80,6 +80,19 @@ nonisolated struct ThreadChatConfirmedSend {
 }
 
 nonisolated extension ThreadChatSubjectDocument {
+    /// Only what `owner` wrote here and never got sent, or nil when there is nothing. Words that an earlier version
+    /// kept without their couple get it from the list of chats, which is about to go.
+    func unsent(by owner: UUID, in chats: [ThreadChatSummary]) -> Self? {
+        let own = messages.filter { $0.isUnsent && !$0.isDeleted && $0.senderUserID == owner }.map { message in
+            var message = message
+            if message.coupleID == nil, let thread = message.threadID {
+                message.coupleID = chats.first { $0.threadID == thread }?.coupleID
+            }
+            return message
+        }
+        return own.isEmpty ? nil : Self(messages: own)
+    }
+
     mutating func storeConfirmedMessage(_ send: ThreadChatConfirmedSend) -> Bool {
         // A live read may have supplied the message, an edit or a deletion
         // while the acknowledgment was in flight. Keep that newer state.

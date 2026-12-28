@@ -236,11 +236,13 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
 
     /// An older build can have kept two couples' messages under the same subject, since "Just us" is one
     /// subject in every couple. The thread tells them apart. Words that were to start the chat have none,
-    /// and show only in the couple they were written in: they can be sent again from there.
+    /// and show only in the couple they were written in: they can be sent again from there. Unsent words
+    /// outlast the list of chats (`hideSharedChats`), so without a couple they wait until it is back.
     func belongs(to couple: UUID, threadID current: UUID?) -> Bool {
-        if isUnsent, threadID == nil {
-            guard let coupleID else { return subjectID != ThreadChatSubject.coupleChatID }
-            return coupleID == couple
+        if isUnsent {
+            if let coupleID, coupleID != couple { return false }
+            if threadID == nil { return coupleID != nil || subjectID != ThreadChatSubject.coupleChatID }
+            if coupleID == nil, current == nil { return false }
         }
         guard let current, let threadID else { return true }
         return threadID == current

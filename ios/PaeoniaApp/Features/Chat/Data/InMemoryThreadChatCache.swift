@@ -292,6 +292,17 @@
     }
 
     extension InMemoryThreadChatCache {
+        func hideSharedChats(ownerUserID: UUID) {
+            let chats = storedSummaries[ownerUserID] ?? []
+            let unsent = (storedMessages[ownerUserID] ?? [:]).compactMapValues {
+                ThreadChatSubjectDocument(messages: $0).unsent(by: ownerUserID, in: chats)?.messages
+            }
+            let hidden = hiddenExchanges[ownerUserID]
+            clearAll()
+            storedMessages[ownerUserID] = unsent
+            hiddenExchanges[ownerUserID] = hidden
+        }
+
         @discardableResult
         func updateMessage(
             ownerUserID: UUID,

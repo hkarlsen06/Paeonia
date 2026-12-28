@@ -237,11 +237,8 @@ extension CurrentCoupleTests {
         await offline.start()
         await phone.close(offline)
 
-        // Without a connection the phone hides what it has cached. The chat draws a message that waits
-        // to be sent from the queue, so that copy is no loss.
-        let kept = Belongings.Kind.kept.subtracting(later == .offlineLaunches ? [.chatBubble] : [])
         let model = try await phone.hears(of: next, .atLaunch)
-        let last = try await phone.goes(through: later, from: model, keeping: things, kinds: kept)
+        let last = try await phone.goes(through: later, from: model, keeping: things, kinds: Belongings.Kind.kept)
         await phone.close(last)
 
         // Another couple later settles it. By then both are over.

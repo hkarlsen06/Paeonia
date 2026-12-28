@@ -61,6 +61,9 @@ protocol ThreadChatCaching: Actor {
         _ change: @Sendable (inout ThreadChatMessage) -> Void
     ) -> ThreadChatMessage?
     func clearAll()
+    /// `clearAll()` for a couple behind the paywall. What this person wrote and never got sent is their own, so it
+    /// stays for when the couple renews. So does the choice to hide words on Us that day, as the id of its question.
+    func hideSharedChats(ownerUserID: UUID)
     /// Empties `seenPartnerAnswers(ownerUserID:)` for a new couple.
     func forgetSeenPartnerAnswers(ownerUserID: UUID)
     /// Counts purges. A writer that suspends between reading and saving reads this
@@ -199,12 +202,12 @@ actor FileThreadChatCache: ThreadChatCaching {
     static let shared = FileThreadChatCache()
 
     let files: ThreadChatCacheFiles
-    private var generation = 0
+    var generation = 0
     private var discards = 0
     var fetchOrder = ThreadChatFetchOrder()
-    private var cores: [UUID: ThreadChatCoreDocument] = [:]
+    var cores: [UUID: ThreadChatCoreDocument] = [:]
     /// Per user, the subject files read so far, keyed by subject id.
-    private(set) var subjectDocuments: [UUID: [String: ThreadChatSubjectDocument]] = [:]
+    var subjectDocuments: [UUID: [String: ThreadChatSubjectDocument]] = [:]
 
     init(directoryURL: URL = FileThreadChatCache.defaultDirectoryURL()) {
         files = ThreadChatCacheFiles(directoryURL: directoryURL)
@@ -444,10 +447,9 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     // MARK: - Memory and disk
 
-    private func core(_ ownerUserID: UUID) -> ThreadChatCoreDocument {
+    func core(_ ownerUserID: UUID) -> ThreadChatCoreDocument {
         if let loaded = cores[ownerUserID] { return loaded }
-        let loaded = files.read(ThreadChatCoreDocument.self, from: files.coreURL(ownerUserID))
-            ?? ThreadChatCoreDocument()
+        let loaded = files.read(ThreadChatCoreDocument.self, from: files.coreURL(ownerUserID)) ?? .init()
         cores[ownerUserID] = loaded
         return loaded
     }

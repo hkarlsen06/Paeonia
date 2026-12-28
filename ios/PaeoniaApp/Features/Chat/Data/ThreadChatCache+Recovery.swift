@@ -61,6 +61,19 @@ extension FileThreadChatCache {
         let inMemory = subjectDocuments[ownerUserID] ?? [:]
         return (saved + inMemory.values).flatMap { $0.messages.filter(\.isUnsent) }
     }
+
+    func hideSharedChats(ownerUserID: UUID) {
+        let before = core(ownerUserID)
+        let unsent = Dictionary(uniqueKeysWithValues: subjectKeys(ownerUserID).compactMap { key in
+            subjectDocument(ownerUserID, key).unsent(by: ownerUserID, in: before.summaries).map { (key, $0) }
+        })
+        generation += 1
+        fetchOrder.purge()
+        cores = [:]
+        subjectDocuments = [ownerUserID: unsent]
+        files.keepOnly(unsent, of: ownerUserID)
+        updateCore(ownerUserID) { $0.hiddenExchangeInstanceID = before.hiddenExchangeInstanceID }
+    }
 }
 
 nonisolated extension ThreadChatCacheFiles {
@@ -194,14 +207,6 @@ private nonisolated extension ThreadChatAttachment {
 }
 
 extension ThreadChatCaching {
-    /// `clearAll()` for a couple behind the paywall. If they renew the same day, the words that this
-    /// person hid on Us stay hidden. All that is left on the phone is the id of that day's question.
-    func clearAll(keepingHiddenExchangeOf ownerUserID: UUID) {
-        let hidden = hiddenExchange(ownerUserID: ownerUserID)
-        clearAll()
-        if let hidden { hideExchange(ownerUserID: ownerUserID, instanceID: hidden) }
-    }
-
     /// Notes the couple on unsent words in "Just us" that an earlier build kept without one. Only for a
     /// phone that can hold no other couple's chats. Returns whether there were any.
     func claimUnsentMessages(ownerUserID: UUID, for coupleID: UUID) -> Bool {

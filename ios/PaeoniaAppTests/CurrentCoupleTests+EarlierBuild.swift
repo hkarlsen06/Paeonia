@@ -80,10 +80,11 @@ extension CurrentCoupleTests {
 
 extension PairingPhone {
     /// The subscription ends on a build up to 1.1, which also took the couple off the list of the ones whose
-    /// keys opened here.
+    /// keys opened here, and emptied the chats.
     func anEarlierBuildLapses(for couple: UUID) async throws {
         try await save(unpaid(couple))
         await fixture.purger.purge(ownerUserID: owner, scope: .relationshipAccessHidden)
+        await chats.clearAll()
         let scope = SyncScopeKind.couple.rawValue
         let context = ModelContext(fixture.localStore.container)
         try context.delete(model: LocalSyncState.self, where: #Predicate { $0.scopeKindRawValue == scope })

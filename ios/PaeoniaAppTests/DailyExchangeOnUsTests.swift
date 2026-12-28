@@ -57,6 +57,7 @@ struct DailyExchangeOnUsTests {
         let phone = try Phone()
         let today = try await phone.open()
         let theirs = phone.message("Tell me tonight", by: Self.partner, after: 60)
+        #expect(await phone.cache.saveSummaries([phone.summary(of: theirs)], ownerUserID: Self.me))
         phone.receive(theirs)
         #expect(phone.since == .partnerWrote(.init(words: "Tell me tonight")))
         #expect(phone.viewModel.unreadChatsOnHome.isEmpty)
