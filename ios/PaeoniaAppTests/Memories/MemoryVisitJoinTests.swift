@@ -298,13 +298,13 @@ struct MemoryVisitJoinTests {
 // MARK: - Fixtures
 
 extension MemoryVisitJoinTests {
-    func phoneWithWaitingMemory() async throws -> Phone {
+    func phoneWithWaitingMemory(note: String? = "Rain") async throws -> Phone {
         let server = VisitJoinServer(me: me, partner: partner, coupleID: coupleID, joinedID: joinedID, visitID: visitID)
         await server.seedPartner(photo: partnerPhoto)
         let phone = Phone(me: me, server: server)
         _ = try await phone.service.createMemory(
             ownerUserID: me, coupleID: coupleID, memoryID: waitingID, title: "Bergen", memoryDate: "2026-06-30",
-            noteBody: "Rain", optimisticMedia: [Self.photo(id: myPhoto, owner: me, sortOrder: 1)],
+            noteBody: note, optimisticMedia: [Self.photo(id: myPhoto, owner: me, sortOrder: 1)],
             place: Self.place("Bryggen"), visitID: visitID, operation: phone.nextOperation()
         )
         return phone

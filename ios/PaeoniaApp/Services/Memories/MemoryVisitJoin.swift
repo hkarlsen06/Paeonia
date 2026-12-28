@@ -91,10 +91,11 @@ nonisolated struct VisitMemoryJoin: Sendable {
         var writes: [(key: String, write: Write)] = []
         let owner = waiting.ownerUserID
         let sentIDs = Set(sent.optimisticMedia.map(\.memoryMediaID))
-        let addedByJoin = ownOnJoined.filter { sentIDs.contains($0.memoryMediaID) }
+        // An earlier try, whose answer was lost, can have added a photo the memory was sent without later.
+        let known = sentIDs.union(waiting.media.map(\.memoryMediaID))
         let kept = waiting.media.filter { $0.ownerUserID == owner && $0.isVisible }
         let keptIDs = Set(kept.map(\.memoryMediaID))
-        writes += addedByJoin.filter { !keptIDs.contains($0.memoryMediaID) }
+        writes += ownOnJoined.filter { known.subtracting(keptIDs).contains($0.memoryMediaID) }
             .map { ("remove:\($0.memoryMediaID)", .remove($0.memoryMediaID)) }
         let onJoinedIDs = Set(ownOnJoined.map(\.memoryMediaID))
         let addedWhileWaiting = kept.filter {

@@ -35,6 +35,33 @@ extension MemoryVisitJoinTests {
         #expect(firstAt < laterAt)
     }
 
+    /// The server put the photo into the partner's memory, and the phone never heard. Then the person took
+    /// it out, alone or for another one. Only the same request again tells the phone which memory that is.
+    @Test(arguments: [nil, "Rain"], [false, true])
+    func aRemovedPhotoThatJoinedWithoutAnAnswerComesOffAgain(note: String?, isReplaced: Bool) async throws {
+        let phone = try await phoneWithWaitingMemory(note: note)
+        let create = try #require(try await phone.queued(.createMemory).first)
+        await phone.server.loseNextCreateAnswer()
+        await #expect(throws: URLError.self) { try await phone.createHandler.send(create, context: phone.context) }
+        #expect(await phone.server.visiblePhotos(of: me) == [myPhoto])
+
+        _ = try await phone.service.removeMemoryMedia(
+            ownerUserID: me, memoryID: waitingID, memoryMediaID: myPhoto, operation: phone.nextOperation()
+        )
+        let right = Self.photo(owner: me, sortOrder: 2)
+        if isReplaced {
+            _ = try await phone.service.attachMemoryMedia(
+                ownerUserID: me, memoryID: waitingID, optimisticMedia: [right], operation: phone.nextOperation()
+            )
+        }
+        try await phone.drain()
+
+        #expect(await phone.server.visiblePhotos(of: me) == (isReplaced ? [right.mediaAssetID] : []))
+        #expect(await phone.server.visiblePhotos(of: partner) == [partnerPhoto])
+        #expect(await phone.server.notes[me]?.body == ["Bergen", note].compactMap(\.self).joined(separator: "\n\n"))
+        #expect(try await phone.isSettled())
+    }
+
     @Test func aPhotoAddedAfterTheAppEndedMidJoinReachesTheJoinedMemory() async throws {
         let phone = try await phoneWithWaitingMemory()
         let first = Self.photo(owner: me, sortOrder: 2)
