@@ -41,9 +41,8 @@ struct SettingsView: View {
     let isLoggingOut: Bool
     let onUpdateProfile: @MainActor @Sendable (String, AuthProfilePhotoUpdate) async -> Bool
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
-    /// Builds the sheet for this person's mark in the board games. Without it
-    /// the row is hidden.
-    let loadMarkEditor: (@MainActor () async -> BoardMarkEditorModel?)?
+    /// The row for this person's mark in the board games.
+    let markRow: SettingsMarkRow?
     private let privacySafetyService: (any PrivacySafetyServicing)?
     private let privacyOperationProvider: (any SyncClientOperationProviding)?
     private let adminGateway: (any AdminGateway)?
@@ -91,7 +90,7 @@ struct SettingsView: View {
         onUpdateProfile: @escaping @MainActor @Sendable (String, AuthProfilePhotoUpdate) async -> Bool =
             { _, _ in false },
         onPurchasesRestored: @escaping @MainActor @Sendable () async -> Void = {},
-        loadMarkEditor: (@MainActor () async -> BoardMarkEditorModel?)? = nil,
+        markRow: SettingsMarkRow? = nil,
         privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
         privacyOperationProvider: (any SyncClientOperationProviding)? = nil
     ) {
@@ -116,7 +115,7 @@ struct SettingsView: View {
         self.isLoggingOut = isLoggingOut
         self.onUpdateProfile = onUpdateProfile
         self.onPurchasesRestored = onPurchasesRestored
-        self.loadMarkEditor = loadMarkEditor
+        self.markRow = markRow
         self.privacySafetyService = privacySafetyService
         _signInMethods = State(initialValue: SignInMethodsViewModelFactory.makeDefault())
         self.privacyOperationProvider = privacyOperationProvider
@@ -264,9 +263,7 @@ extension SettingsView {
                 name: profileRowName,
                 photoAssetID: currentCustomProfilePhotoAssetID ?? currentProviderProfilePhotoAssetID
             )
-            if let loadMarkEditor {
-                SettingsMarkRow(loadEditor: loadMarkEditor)
-            }
+            markRow
         } header: {
             Text(.settingsSectionYou)
         }

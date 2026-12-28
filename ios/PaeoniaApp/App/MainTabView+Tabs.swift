@@ -371,7 +371,10 @@ extension MainTabView {
             onPurchasesRestored: { [purchasesRestored = actions.purchasesRestored] in
                 await purchasesRestored()
             },
-            loadMarkEditor: { [gamesViewModel] in await gamesViewModel.makeMarkEditor() },
+            markRow: SettingsMarkRow(
+                mark: gamesViewModel.ownMark.mark(of: identity.currentUserID),
+                loadEditor: { [gamesViewModel] in await gamesViewModel.makeMarkEditor() }
+            ),
             privacySafetyService: dependencies.settingsPrivacyService,
             privacyOperationProvider: dependencies.settingsPrivacyOperationProvider
         )

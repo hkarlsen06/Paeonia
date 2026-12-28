@@ -20,6 +20,13 @@ nonisolated enum BoardMarkRenderer {
     static let minimumCropSide: CGFloat = canvasSide / 2
     /// Room left around the strokes, as a share of the cropped square's side.
     static let cropPadding: CGFloat = 0.06
+    /// Pixels on each side of a mark's icon, which a row shows at most 24 points wide.
+    static let iconPixelSide: CGFloat = 96
+    /// The thinnest line in an icon, as a share of its side, so a thin mark is as easy
+    /// to see as the symbols on the rows beside it.
+    static let iconLineShare: CGFloat = 0.08
+    /// The smallest square an icon is cropped to, so a single dot stays a dot.
+    static let minimumIconCropSide: CGFloat = canvasSide / 16
 
     /// NSCache is thread safe, so sharing this one instance across actors is safe.
     nonisolated(unsafe) private static let cache: NSCache<NSString, UIImage> = {
@@ -66,10 +73,63 @@ nonisolated enum BoardMarkRenderer {
         return image
     }
 
+    /// The mark as a template image for the small icon on a row. It is cropped to its
+    /// strokes whatever their size, and thin strokes are drawn thicker, because the board's
+    /// image leaves a tiny or thin mark hard to see at that size.
+    @concurrent
+    static func iconImage(from data: Data, cacheKey: String) async -> UIImage? {
+        let iconKey = "icon:\(cacheKey)"
+        if let cached = cachedImage(forKey: iconKey) {
+            return cached
+        }
+        guard let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty else { return nil }
+        let bounds = drawing.bounds
+        let line = max(bounds.width, bounds.height, minimumIconCropSide) * iconLineShare
+        let thick = PKDrawing(strokes: drawing.strokes.map { $0.thickened(to: line) })
+        var rendered: UIImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            let ink = thick.bounds
+            let side = max(ink.width, ink.height, minimumIconCropSide)
+            let crop = CGRect(x: ink.midX - side / 2, y: ink.midY - side / 2, width: side, height: side)
+            rendered = thick.image(from: crop, scale: iconPixelSide / side)
+        }
+        guard let image = rendered?.withRenderingMode(.alwaysTemplate) else { return nil }
+        cache.setObject(image, forKey: iconKey as NSString, cost: Int(iconPixelSide * iconPixelSide) * 4)
+        return image
+    }
+
     /// A square centered on `bounds`, with padding, no smaller than
     /// `minimumCropSide`.
     static func cropRect(around bounds: CGRect) -> CGRect {
         let side = max(max(bounds.width, bounds.height) / (1 - 2 * cropPadding), minimumCropSide)
         return CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+    }
+}
+
+private nonisolated extension PKStroke {
+    /// The same line, at least `width` wide.
+    func thickened(to width: CGFloat) -> PKStroke {
+        let scale = hypot(transform.a, transform.b)
+        guard scale > 0 else { return self }
+        let least = width / scale
+        guard path.contains(where: { min($0.size.width, $0.size.height) < least }) else { return self }
+        let points = path.map { point in
+            PKStrokePoint(
+                location: point.location,
+                timeOffset: point.timeOffset,
+                size: CGSize(width: max(point.size.width, least), height: max(point.size.height, least)),
+                opacity: point.opacity,
+                force: point.force,
+                azimuth: point.azimuth,
+                altitude: point.altitude
+            )
+        }
+        return PKStroke(
+            ink: ink,
+            path: PKStrokePath(controlPoints: points, creationDate: path.creationDate),
+            transform: transform,
+            mask: mask,
+            randomSeed: randomSeed
+        )
     }
 }

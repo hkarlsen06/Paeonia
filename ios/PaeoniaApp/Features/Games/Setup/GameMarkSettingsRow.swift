@@ -7,6 +7,7 @@ struct GameMarkSettingsRow: View {
 
     @State private var editor: BoardMarkEditorModel?
     @State private var isLoading = false
+    @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 22
 
     var body: some View {
         Button {
@@ -35,10 +36,7 @@ struct GameMarkSettingsRow: View {
 
     private var label: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            Image(systemName: "scribble.variable")
-                .font(PaeoniaTypography.bodyEmphasis)
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .accessibilityHidden(true)
+            icon
 
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(.boardGamesMarkTitle)
@@ -69,6 +67,27 @@ struct GameMarkSettingsRow: View {
             borderWidth: PaeoniaRadius.strokeHairline
         )
     }
+
+    /// The mark takes the symbol's place, so the text beside it never moves.
+    private var icon: some View {
+        OwnBoardMarkPicture(
+            mark: viewModel.ownMark.mark, symbol: Self.symbol, isEditing: editor != nil
+        ) { picture in
+            Image(systemName: Self.symbol)
+                .hidden()
+                .overlay {
+                    picture?
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: markSize, height: markSize)
+                }
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaAccentPrimary)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private static let symbol = "scribble.variable"
 
     private var isEditing: Binding<Bool> {
         Binding(

@@ -346,7 +346,7 @@
     fileprivate func prepareTabs() async {
       await seedUnreadChats()
       await homeDrawing?.showWithReactions()
-      guard scenario == .youTab else { return }
+      guard Self.isAboutYouTab(scenario) else { return }
       await locationViewModel.configure(
         identity: LocationIdentity(
           currentUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID
@@ -372,11 +372,16 @@
 
     /// The You tab is left out unless the scenario is about it.
     fileprivate static func tabs(for scenario: DeveloperScenario) -> [MainTab] {
-      scenario == .youTab ? MainTab.allCases : [.us, .questions, .games, .memories]
+      isAboutYouTab(scenario) ? MainTab.allCases : [.us, .questions, .games, .memories]
+    }
+
+    private static func isAboutYouTab(_ scenario: DeveloperScenario) -> Bool {
+      scenario == .youTab || DeveloperScenario.ownMarkTabs.contains(scenario)
     }
 
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
-      switch scenario {
+      if isAboutYouTab(scenario) { return .settings }
+      return switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
         .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow, .questionAnswerFlowLoading,
         .questionPartnerAnswersMeanwhile, .questionPartnerWriting, .questionPartnerSkips:
@@ -387,8 +392,6 @@
         .gamesHubPartnerHere, .exquisiteCorpseHubYourTurn, .exquisiteCorpseHubPartnerDrawing,
         .exquisiteCorpseHubReveal, .exquisiteCorpseHubNotStarted, .gamesHubBoardGames, .gamesHubQuiet:
         .games
-      case .youTab:
-        .settings
       default:
         .us
       }

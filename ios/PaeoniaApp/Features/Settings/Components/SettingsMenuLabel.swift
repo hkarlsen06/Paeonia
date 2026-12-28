@@ -8,20 +8,29 @@ import SwiftUI
 /// missing that the couple should add soon, such as a birthday.
 struct SettingsMenuLabel: View {
     private let title: Text
-    private let systemImage: String
+    private let icon: SettingsMenuIcon
     private let value: Text?
     private let isProminent: Bool
 
     init(_ title: LocalizedStringResource, systemImage: String, value: Text? = nil) {
         self.title = Text(title)
-        self.systemImage = systemImage
+        icon = SettingsMenuIcon(systemName: systemImage)
         self.value = value
+        isProminent = false
+    }
+
+    /// A picture of the person's own in the tile, in the symbols' size and color. Without
+    /// one the tile is empty.
+    init(_ title: LocalizedStringResource, picture: Image?) {
+        self.title = Text(title)
+        icon = SettingsMenuIcon(picture: picture)
+        value = nil
         isProminent = false
     }
 
     init(verbatim title: String, systemImage: String, value: Text? = nil, isProminent: Bool = false) {
         self.title = Text(verbatim: title)
-        self.systemImage = systemImage
+        icon = SettingsMenuIcon(systemName: systemImage, isProminent: isProminent)
         self.value = value
         self.isProminent = isProminent
     }
@@ -47,7 +56,7 @@ struct SettingsMenuLabel: View {
                 title.fixedSize(horizontal: false, vertical: true)
             }
         } icon: {
-            SettingsMenuIcon(systemName: systemImage, isProminent: isProminent)
+            icon
         }
         .labelStyle(SettingsMenuLabelStyle())
         .foregroundStyle(.paeoniaTextPrimary)
@@ -94,17 +103,29 @@ struct SettingsMenuLabelStyle: LabelStyle {
 /// A plum SF Symbol on a soft plum tile. Every menu row uses the same colors, since
 /// the design guide rules out a color per row. A prominent tile is filled instead.
 struct SettingsMenuIcon: View {
-    let systemName: String
-    var isProminent = false
+    private let picture: Image?
+    private let isProminent: Bool
 
     @ScaledMetric(relativeTo: .body) private var tileSize: CGFloat = 30
     @ScaledMetric(relativeTo: .body) private var glyphSize: CGFloat = 18
     @ScaledMetric(relativeTo: .body) private var cornerRadius = PaeoniaRadius.radius8
 
+    init(systemName: String, isProminent: Bool = false) {
+        // The body hides it from VoiceOver, because the row's title says the same.
+        // swiftlint:disable:next accessibility_label_for_image
+        picture = Image(systemName: systemName)
+        self.isProminent = isProminent
+    }
+
+    init(picture: Image?) {
+        self.picture = picture
+        isProminent = false
+    }
+
     var body: some View {
         // Fitted to a box, because a wide symbol such as the game controller at a
         // fixed font size is wider than the tile.
-        Image(systemName: systemName)
+        picture?
             .resizable()
             .scaledToFit()
             .fontWeight(.semibold)

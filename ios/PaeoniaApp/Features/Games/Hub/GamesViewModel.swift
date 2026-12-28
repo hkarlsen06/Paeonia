@@ -47,6 +47,7 @@ final class GamesViewModel {
     /// The games this person put aside with "Not now", from the overview and from taps
     /// still on their way to the server. They stay out of "Right now" while it is their turn.
     private var hiddenKinds: Set<GameKind> = []
+    let ownMark: OwnBoardMarkModel
 
     // MARK: - Built games
 
@@ -86,13 +87,12 @@ final class GamesViewModel {
     private var destinationAfterIntro: GamesDestination?
     /// "Not now" taps the overview has not answered yet.
     private var hidingKinds: Set<GameKind> = []
-    /// This phone has read this person's marks, and they have none.
-    private var markIsMissing = false
 
     init(dependencies: GamesDependencies, drawAndGuess: DrawAndGuessViewModel? = nil) {
         self.dependencies = dependencies
         participants = GameParticipants()
         partnerName = ""
+        ownMark = OwnBoardMarkModel(dependencies: dependencies)
         self.drawAndGuess = DrawAndGuessHubModel(dependencies: dependencies, game: drawAndGuess)
         storyChain = StoryChainHubModel(dependencies: dependencies)
         mindMeld = MindMeldHubModel(dependencies: dependencies)
@@ -144,6 +144,7 @@ final class GamesViewModel {
         let userChanged = participants.currentUserID != newParticipants.currentUserID
         participants = newParticipants
         partnerName = newParticipants.partnerName
+        ownMark.configure(userID: newParticipants.currentUserID)
         for game in games {
             game.configure(participants: newParticipants)
         }
@@ -156,7 +157,6 @@ final class GamesViewModel {
             playDays = RemoteGamePlayDays()
             hiddenKinds = []
             hidingKinds = []
-            markIsMissing = false
             screen = .loading
         }
     }
@@ -178,13 +178,13 @@ extension GamesViewModel {
         if overview == nil {
             await refresh()
         }
-        if let userID = currentUserID {
-            await updateMarkIsMissing(userID: userID, fetching: true)
-        }
+        await ownMark.fetchIfUnread()
     }
 
     func reload() async {
         guard let userID = currentUserID else { return }
+        // Beside the games, whose reads would hold it back.
+        async let mark: Void = ownMark.reload()
         let document = await dependencies.cache.document(ownerUserID: userID)
         guard currentUserID == userID else { return }
         overview = document.overview
@@ -210,7 +210,7 @@ extension GamesViewModel {
                 notice = gameNotice
             }
         }
-        await updateMarkIsMissing(userID: userID, fetching: false)
+        await mark
         updateScreen(userID: userID)
     }
 
@@ -331,7 +331,7 @@ extension GamesViewModel {
     /// asks once, so someone who skips it is not asked again. Until the phone has read
     /// the marks, the game opens without asking.
     private func asksForMark(before destination: GamesDestination?) -> Bool {
-        guard case let .game(kind)? = destination, boardGameKinds.contains(kind), markIsMissing,
+        guard case let .game(kind)? = destination, boardGameKinds.contains(kind), ownMark.mark == .missing,
               currentUserID != nil else { return false }
         return !dependencies.markPrompt.wasShown()
     }
@@ -503,23 +503,6 @@ extension GamesViewModel {
         }
         guard currentUserID == userID else { return nil }
         return markEditor(savedMark: marks?.mine, userID: userID)
-    }
-
-    /// Whether this person has no mark, from the marks on this phone. Only the board
-    /// screens follow the marks, so before the first board game the hub reads them once.
-    private func updateMarkIsMissing(userID: UUID, fetching: Bool) async {
-        guard !dependencies.markPrompt.wasShown() else {
-            markIsMissing = false
-            return
-        }
-        let cache = dependencies.boardGamesCache
-        var marks = await cache.document(ownerUserID: userID).marks
-        if marks == nil, fetching {
-            _ = try? await cache.fetchMarks(from: dependencies.boardGamesGateway, ownerUserID: userID)
-            marks = await cache.document(ownerUserID: userID).marks
-        }
-        guard currentUserID == userID else { return }
-        markIsMissing = marks.map { $0.mine == nil } ?? false
     }
 
     private func markEditor(savedMark: RemoteBoardGameMark?, userID: UUID) -> BoardMarkEditorModel {

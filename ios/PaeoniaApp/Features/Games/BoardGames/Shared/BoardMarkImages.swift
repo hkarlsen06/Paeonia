@@ -15,7 +15,7 @@ struct BoardMarkImages {
         var rendered = BoardMarkImages()
         let owners: [(UUID?, RemoteBoardGameMark?)] = [(userID, marks?.mine), (partnerID, marks?.partner)]
         for case let (owner?, mark?) in owners {
-            let key = "\(owner.uuidString):\(mark.updatedAt.timeIntervalSince1970)"
+            let key = Self.key(of: mark, owner: owner.uuidString)
             if let kept = images[owner], kept.key == key {
                 rendered.images[owner] = kept
                 continue
@@ -65,6 +65,11 @@ extension BoardMarkImages {
     /// `key` names the owner. The drawing's date makes a redrawn mark a new image.
     static func image(of mark: RemoteBoardGameMark?, key: String) async -> UIImage? {
         guard let mark, let data = Data(base64Encoded: mark.drawing) else { return nil }
-        return await BoardMarkRenderer.image(from: data, cacheKey: "\(key):\(mark.updatedAt.timeIntervalSince1970)")
+        return await BoardMarkRenderer.image(from: data, cacheKey: Self.key(of: mark, owner: key))
+    }
+
+    /// The renderer's cache key for one owner's drawing.
+    static func key(of mark: RemoteBoardGameMark, owner: String) -> String {
+        "\(owner):\(mark.updatedAt.timeIntervalSince1970)"
     }
 }

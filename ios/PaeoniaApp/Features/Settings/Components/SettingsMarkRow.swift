@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Opens the sheet for the mark on this person's pieces in every board game.
+/// Opens the sheet for the mark on this person's pieces in every board game, and shows
+/// the mark they have in the row's icon tile.
 /// Games asks for it once after setup, and this row is where it changes later.
 struct SettingsMarkRow: View {
+    let mark: OwnBoardMark
     let loadEditor: @MainActor () async -> BoardMarkEditorModel?
 
     @State private var editor: BoardMarkEditorModel?
@@ -17,8 +19,12 @@ struct SettingsMarkRow: View {
             }
         } label: {
             HStack {
-                SettingsMenuLabel(.settingsGameMarkTitle, systemImage: "gamecontroller.fill")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                OwnBoardMarkPicture(
+                    mark: mark, symbol: "gamecontroller.fill", isEditing: editor != nil
+                ) { picture in
+                    SettingsMenuLabel(.settingsGameMarkTitle, picture: picture)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 Image(systemName: "pencil")
                     .font(PaeoniaTypography.bodyEmphasis)
