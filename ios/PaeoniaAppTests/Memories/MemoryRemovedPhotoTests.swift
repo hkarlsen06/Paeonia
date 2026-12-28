@@ -185,6 +185,26 @@ struct MemoryRemovedPhotoTests {
         #expect(phone.sealedCopies.isEmpty)
     }
 
+    /// The only photo kept from a call is removed before it is sent, and then the person keeps another one.
+    @Test func theNextPhotoOfACallGoesAfterTheOnlyOneWasRemoved() async throws {
+        let phone = try await RefusalPhone()
+        let keep = try #require(phone.model.callPhotoKeeper(callID: UUID()))
+        let memoryID = try #require(await keep(makeMemoryTestImageData(color: .systemPink), nil))
+        await phone.removePhotos(from: memoryID, count: 1)
+        try await phone.drain()
+        #expect(phone.model.notSentMemoryIDs == [memoryID])
+
+        #expect(await keep(makeMemoryTestImageData(color: .systemTeal), nil) == memoryID)
+        #expect(phone.model.notSentMemoryIDs.isEmpty)
+        try await phone.drain()
+
+        let photos = try #require(phone.model.record(for: memoryID)?.snapshot.visibleMemoryMediaIDs)
+        #expect(photos.count == 1)
+        #expect(await phone.server.memories[memoryID]?.memoryMediaIDs == photos)
+        #expect(await phone.server.everShown == Set(photos))
+        #expect(try await phone.isIdle())
+    }
+
     /// The server made the memory with its only photo, and the phone never heard. The photo comes off there.
     @Test func theOnlyPhotoOfAMemoryTheServerAlreadyMadeComesOffThere() async throws {
         let phone = try await RefusalPhone()

@@ -85,6 +85,8 @@ extension MemoriesViewModel {
             ), allows(permission) else { return nil }
             let memoryID = try await queueCallPhoto(prepared, to: target, callID: callID, permission: permission)
             await load()
+            // The photo waits behind a memory the server refused, such as one whose only photo was removed.
+            if await resendRefused(memoryID, permission) { await load() }
             syncInBackground()
             return memoryID
         } catch {
