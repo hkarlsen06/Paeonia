@@ -214,16 +214,13 @@ struct StoryViewerByline: View {
     let story: Story
     let people: StoryPeople
     let mode: StoryViewerContent.Mode
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
             Text(people.name(of: story))
                 .font(PaeoniaTypography.bodyEmphasis)
-            Text(subtitle)
+            subtitle
                 .font(PaeoniaTypography.caption)
-                .lineLimit(dynamicTypeSize > .large ? nil : 1)
-                .minimumScaleFactor(0.75)
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.94))
         }
@@ -234,18 +231,38 @@ struct StoryViewerByline: View {
     }
 
     /// On Home: when it was shared and how long it stays. In the archive: the date.
-    private var subtitle: String {
+    @ViewBuilder
+    private var subtitle: some View {
         switch mode {
         case .home:
-            let posted = story.createdAt.formatted(Date.RelativeFormatStyle(
-                presentation: .named, unitsStyle: .abbreviated, capitalizationContext: .beginningOfSentence
-            ))
-            let left = Duration.seconds(max(story.expiresAt.timeIntervalSinceNow, 60))
-                .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1))
-            return String(localized: .storiesViewerHomeSubtitle(posted, left))
+            let age = age
+            let left = timeLeft
+            // Large text on a small phone breaks between the two, never inside one of them.
+            ViewThatFits(in: .horizontal) {
+                Text(.storiesViewerHomeSubtitle(age, left)).lineLimit(1)
+                Text(.storiesViewerHomeSubtitleShort(age, left)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(.storiesViewerHomePosted(age))
+                    Text(.storiesViewerHomeTimeLeft(left))
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(.storiesViewerHomeSubtitle(age, left)))
         case .archive:
-            return story.createdAt.formatted(.clock(date: .abbreviated))
+            Text(story.createdAt, format: .clock(date: .abbreviated))
         }
+    }
+
+    private var age: String {
+        Duration.seconds(max(-story.createdAt.timeIntervalSinceNow, 1)).formatted(.units(
+            allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 1,
+            fractionalPart: .hide(rounded: .down)
+        ))
+    }
+
+    private var timeLeft: String {
+        Duration.seconds(max(story.expiresAt.timeIntervalSinceNow, 60))
+            .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1))
     }
 }
 

@@ -65282,8 +65282,44 @@
         }
       }
     },
+    "stories.viewer.homePosted" : {
+      "comment" : "First of two lines under the name in the story viewer, with large text. %@ is how long ago the story was shared, like '59 min'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ago"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ siden"
+          }
+        }
+      }
+    },
     "stories.viewer.homeSubtitle" : {
-      "comment" : "Line under the name in the story viewer. %1$@ is when it was shared, like '2 hours ago'. %2$@ is how long it stays on the Us tab, like '21 hr'.",
+      "comment" : "Line under the name in the story viewer. %1$@ is how long ago it was shared, like '59 min'. %2$@ is how long it stays on the Us tab, like '23 hr'. Norwegian drops 'for' here so the line fits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ago · %2$@ left"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ siden · %2$@ igjen"
+          }
+        }
+      }
+    },
+    "stories.viewer.homeSubtitle.short" : {
+      "comment" : "The line under the name in the story viewer when the longer one doesn't fit. %1$@ is how long ago it was shared, like '59 min'. %2$@ is how long it stays, like '23 hr'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -65296,6 +65332,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$@ igjen"
+          }
+        }
+      }
+    },
+    "stories.viewer.homeTimeLeft" : {
+      "comment" : "Second of two lines under the name in the story viewer, with large text. %@ is how long the story stays, like '23 hr'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ left"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ igjen"
           }
         }
       }
