@@ -232,10 +232,9 @@ struct ThreadChatDateSeparator: View {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return String(localized: .dailyChatDateToday) }
         if calendar.isDateInYesterday(date) { return String(localized: .dailyChatDateYesterday) }
-        if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
-            return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+        // It stands alone, so it starts with a capital in every language, like "Yesterday".
+        let day = Date.FormatStyle(capitalizationContext: .beginningOfSentence).weekday(.wide).day().month(.wide)
+        return date.formatted(calendar.isDate(date, equalTo: .now, toGranularity: .year) ? day : day.year())
     }
 }
 

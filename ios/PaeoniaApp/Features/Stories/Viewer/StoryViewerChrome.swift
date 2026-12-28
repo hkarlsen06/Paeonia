@@ -237,7 +237,9 @@ struct StoryViewerByline: View {
     private var subtitle: String {
         switch mode {
         case .home:
-            let posted = story.createdAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+            let posted = story.createdAt.formatted(Date.RelativeFormatStyle(
+                presentation: .named, unitsStyle: .abbreviated, capitalizationContext: .beginningOfSentence
+            ))
             let left = Duration.seconds(max(story.expiresAt.timeIntervalSinceNow, 60))
                 .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1))
             return String(localized: .storiesViewerHomeSubtitle(posted, left))

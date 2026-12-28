@@ -32,7 +32,9 @@ struct PartnerLastInApp: View {
 
     private var line: some View {
         // Written out here, because `Text(_:format:)` keeps its old words while the date is the same.
-        Text(verbatim: lastInAppAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
+        Text(verbatim: lastInAppAt.formatted(Date.RelativeFormatStyle(
+            presentation: .numeric, unitsStyle: .abbreviated, capitalizationContext: .beginningOfSentence
+        )))
             .font(PaeoniaTypography.caption.weight(.semibold))
             .foregroundStyle(.paeoniaTextPrimary)
             // One line runs off the screen at accessibility sizes, since the portrait can sit

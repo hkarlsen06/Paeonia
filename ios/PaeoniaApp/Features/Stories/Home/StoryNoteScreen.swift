@@ -302,7 +302,9 @@ private extension StoryNoteScreen {
             }
         } else if let current {
             Label {
-                Text(current.createdAt, format: .relative(presentation: .named))
+                Text(current.createdAt, format: Date.RelativeFormatStyle(
+                    presentation: .named, capitalizationContext: .beginningOfSentence
+                ))
             } icon: {
                 Image(systemName: "clock").accessibilityHidden(true)
             }
