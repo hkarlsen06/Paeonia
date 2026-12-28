@@ -246,6 +246,7 @@ private final class PartnerSheetFinger: NSObject {
     private weak var sheet: UIViewController?
     private let pans = NSHashTable<UIPanGestureRecognizer>.weakObjects()
     private var onChange: ((Bool) -> Void)?
+    private var isDown = false
 
     func follow(_ controller: UIViewController?, onChange: @escaping (Bool) -> Void) {
         self.onChange = onChange
@@ -253,6 +254,9 @@ private final class PartnerSheetFinger: NSObject {
             pans.allObjects.forEach { $0.removeTarget(self, action: #selector(followed)) }
             pans.removeAllObjects()
             sheet = controller
+            // Something else came to the front with the finger still on the sheet, such as an incoming call.
+            // The finger that lifts later no longer says so here.
+            change(false)
         }
         guard let presentation = controller?.presentationController as? UISheetPresentationController,
               let container = presentation.containerView else { return }
@@ -267,10 +271,16 @@ private final class PartnerSheetFinger: NSObject {
 
     @objc private func followed(_ pan: UIPanGestureRecognizer) {
         switch pan.state {
-        case .began: onChange?(true)
-        case .ended, .cancelled, .failed: onChange?(false)
+        case .began: change(true)
+        case .ended, .cancelled, .failed: change(false)
         default: break
         }
+    }
+
+    private func change(_ isDown: Bool) {
+        guard self.isDown != isDown else { return }
+        self.isDown = isDown
+        onChange?(isDown)
     }
 }
 
