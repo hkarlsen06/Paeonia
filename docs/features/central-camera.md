@@ -1,0 +1,24 @@
+# The central camera
+
+The camera is the middle tab. The person takes a picture first and chooses where it goes afterwards. What the developer decided, and what they turned down, is in [NEXT.md](../../NEXT.md) until the camera is released.
+
+## Sending
+
+- "Send til" (`CameraSendSheet`) can tick several places. Nothing is ticked when it opens, because a wrong tick could send a story as view once.
+- `CameraSender` gives each ticked place its own ids, its own copy of the file and its own write in the outbox. All the writes and the memory go into the phone's database in one save, so either every place is queued or none is. After that each place sends, waits and fails alone.
+- The picture belongs to the relationship it was taken in. The privacy token is taken when the camera opens, so a breakup or a sign-out before the save stops every place.
+- From the tap on Send until the save, the picture is also kept as an unsent draft (`CameraUnsentPicture`). If the app closes in between, the next visit to the camera opens the editor with it. Nothing sends it by itself.
+- "Bare oss" beside Minner is still view once in the chat. The memory is a separate copy, so opening one never removes the other.
+- The questions listed are the three newest that both have answered. A question from a private topic, or from a topic this phone doesn't know yet, is never listed.
+- A camera opened from a chat sends straight to that chat (`ThreadChatViewOnceDestination`) and has no list.
+
+## The camera
+
+- The camera runs only while its tab shows and App Lock isn't covering it. A picture in the editor stays when the person visits another tab.
+- iOS turns the light off when the microphone joins the camera. `StoryCamera` turns it on again, and the button follows the light's real state. With the light on, the microphone isn't made ready in advance, so a video can start a little later.
+- The partner's avatar has a place in the top right corner (`StoryTopRow`), also in the editor and in a chat's camera. The buttons move only while nothing is being drawn, moved or recorded.
+- The Lock Screen button (`CameraControl`) opens `paeonia://camera`, so App Lock, sign-in and the paywall come first.
+
+## Finding You
+
+You is no longer a tab, so the app shows where it went. `YouPage` holds the outline around the button on Us. A phone that was signed in before this version shows it once, and "Pynt på profilbildet" on the things to try shows it each time.
