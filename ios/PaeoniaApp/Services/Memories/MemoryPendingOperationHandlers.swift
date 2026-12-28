@@ -188,7 +188,7 @@ nonisolated struct UpdateMemoryPendingOperationHandler: MemoryChangeHandling {
             guard row.isVisibleMemory else {
                 return try await refresh.acceptRemoval(row, operation, memoryStore: memoryStore, context: context)
             }
-            try await resend(payload, onto: row, operation, context: context)
+            return try await resend(payload, onto: row, operation, context: context)
         } catch {
             return try await settleRefused(error, payload, operation, context: context)
         }
@@ -205,31 +205,42 @@ nonisolated struct UpdateMemoryPendingOperationHandler: MemoryChangeHandling {
         context: SyncContext
     ) async throws -> PendingSyncOperationSendResult {
         let refresh = MemoryPendingOperationRefresh.self
-        if refresh.isServerRejection(error), !payload.photoDescriptions.isEmpty,
+        if refresh.isServerRejection(error), !refresh.isReplayOfRebasedWrite(error), !payload.photoDescriptions.isEmpty,
            let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway), row.isVisibleMemory,
            try await describable(payload.photoDescriptions, on: row, operation, context: context).count
             < payload.photoDescriptions.count {
-            try await resend(payload, onto: row, operation, context: context)
-            return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
+            return try await resend(payload, onto: row, operation, context: context)
         }
         return try await refresh.settleRejectedWrite(
             error, memoryID: payload.memoryID, operation, gateway: gateway, memoryStore: memoryStore, context: context
         )
     }
 
-    /// Sends the edit again on top of the server's `row`, when anything is left to change.
+    /// Sends the edit again on top of the server's `row`, when anything is left to change. With the partner's
+    /// newer title it goes back in line under an ID of its own, because the encryption never seals two titles
+    /// for one ID.
     private func resend(
         _ payload: UpdateMemoryOperationPayload,
         onto row: MemoryRemoteRow,
         _ operation: PendingSyncOperationSnapshot,
         context: SyncContext
-    ) async throws {
+    ) async throws -> PendingSyncOperationSendResult {
         let rebased = payload.rebased(onto: row)
         let descriptions = try await describable(rebased.photoDescriptions, on: row, operation, context: context)
-        guard rebased.title != row.title || rebased.memoryDate != row.memoryDate || !descriptions.isEmpty else {
-            return
+        if rebased.title != row.title || rebased.memoryDate != row.memoryDate || !descriptions.isEmpty {
+            let edit = rebased.describing(descriptions)
+            guard edit.title == payload.title else {
+                try await MemoryDataService(
+                    memoryStore: memoryStore, pendingOperationStore: context.pendingOperationStore,
+                    encryption: context.encryption
+                ).replace(operation, with: edit)
+                return .retry(after: Date())
+            }
+            _ = try await gateway.updateMemory(edit, operation: operation.operation)
         }
-        _ = try await gateway.updateMemory(rebased.describing(descriptions), operation: operation.operation)
+        return try await MemoryPendingOperationRefresh.succeeded(
+            operation, gateway: gateway, memoryStore: memoryStore, context: context
+        )
     }
 }
 

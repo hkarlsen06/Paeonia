@@ -1,8 +1,8 @@
 import Foundation
 
 extension UpdateMemoryOperationPayload {
-    /// This edit replayed on top of the server's current memory. A field the edit
-    /// changed keeps the edit's value; a field it left alone takes the server's value,
+    /// This edit replayed on top of the server's current memory, which it then starts from. A field
+    /// the edit changed keeps the edit's value; a field it left alone takes the server's value,
     /// so the partner's change to it survives.
     nonisolated func rebased(onto row: MemoryRemoteRow) -> UpdateMemoryOperationPayload {
         let changedTitle = title != baseTitle
@@ -12,8 +12,8 @@ extension UpdateMemoryOperationPayload {
             expectedRevision: row.revision,
             title: changedTitle ? title : (row.title ?? title),
             memoryDate: changedDate ? memoryDate : row.memoryDate,
-            baseTitle: baseTitle,
-            baseMemoryDate: baseMemoryDate,
+            baseTitle: row.title,
+            baseMemoryDate: row.memoryDate,
             photoDescriptions: photoDescriptions
         )
     }

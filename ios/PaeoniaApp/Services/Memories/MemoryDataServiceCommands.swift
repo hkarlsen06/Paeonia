@@ -170,6 +170,22 @@ extension MemoryDataService {
         return next
     }
 
+    /// Puts `edit` in line in place of `write`, which is being sent and which the server turned down. The
+    /// server looks for a write it already took before it looks at anything else, so it made nothing of
+    /// `write`, and the edit can't be done twice.
+    func replace(_ write: PendingSyncOperationSnapshot, with edit: UpdateMemoryOperationPayload) async throws {
+        let token = LocalPrivacyWriteGuard.shared.ownWorkToken(ownerUserID: write.ownerUserID)
+        await MemoryWriteLock.shared.take([edit.memoryID])
+        defer { MemoryWriteLock.shared.release([edit.memoryID]) }
+        // "Try again" can have replaced it meanwhile.
+        guard try await pendingOperationStore.isSending(write) else { return }
+        try await enqueue(
+            ownerUserID: write.ownerUserID, operation: write.operation.inTheSamePlace(), kind: .updateMemory,
+            scope: "memory:\(edit.memoryID.uuidString.lowercased())", payload: edit, replacing: [write],
+            privacyToken: token
+        )
+    }
+
     /// Sets or clears the memory's place. It needs no revision: the server keeps the
     /// newest place, and a title edit never conflicts with it.
     func setMemoryPlace(

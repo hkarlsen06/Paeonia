@@ -339,7 +339,7 @@ extension SyncClientOperation {
     }
 
     /// Another operation that is sent when this one would have been.
-    fileprivate nonisolated func inTheSamePlace() -> Self {
+    nonisolated func inTheSamePlace() -> Self {
         Self(clientID: clientID, clientSequence: clientSequence, localCreatedAt: localCreatedAt)
     }
 }
