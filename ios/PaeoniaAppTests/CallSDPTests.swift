@@ -34,6 +34,8 @@ struct CallSDPTests {
             "candidate:2 1 udp 1677729535 192.0.2.7 51234 typ srflx raddr 10.0.0.2 rport 51234 \(tail)",
             "candidate:3 1 udp 1677729535 192.0.2.7 51234 typ prflx raddr 10.0.0.2 rport 51234 \(tail)",
             "candidate:4 1 tcp 1518280447 2001:db8::7 9 typ host tcptype active \(tail)",
+            "candidate:6 1 udp 2122262783 2001:db8::7 51236 typ host \(tail)",
+            "candidate:7 1 udp 1677732095 2001:db8::7 51236 typ srflx raddr 2001:db8::7 rport 51236 \(tail)",
         ]
         let relay = "candidate:5 1 udp 25108223 203.0.113.9 60000 typ relay raddr 192.0.2.7 rport 51234 \(tail)"
         let hidden = "candidate:5 1 udp 25108223 203.0.113.9 60000 typ relay raddr 0.0.0.0 rport 0 \(tail)"
