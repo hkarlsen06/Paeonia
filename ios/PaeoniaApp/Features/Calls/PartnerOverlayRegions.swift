@@ -171,7 +171,10 @@ final class PartnerOverlayScene: PartnerRegionTracking {
         let staysPut = isMeasuring ? cover.map { covers.ids.contains($0.id) } ?? true
             : isHeld && cover != nil && covers.screen?.id == cover?.id
         if !staysPut, cover != covers.screen { cover = covers.screen }
-        if !isMeasuring || covers.popup == nil, popup != covers.popup { popup = covers.popup }
+        // A menu counts until it is gone, and until the sheet it opened is measured. The avatar would come out
+        // for a moment in between.
+        let popupCloses = closing.map(PartnerOverlayCovers.isPopup) ?? false
+        if !isMeasuring, covers.popup != nil || !popupCloses, popup != covers.popup { popup = covers.popup }
         let isUp = opening != nil || PaeoniaAppWindow.isCovered
         if isCovered != isUp { isCovered = isUp }
         let gone = coverIDs.filter { !covers.ids.contains($0) }

@@ -47,7 +47,7 @@ struct PartnerOverlayCovers {
         popup = controllers.suffix(from: front.map { $0 + 1 } ?? 0).compactMap(Self.popupFrame).last
     }
 
-    private static func isPopup(_ controller: UIViewController) -> Bool {
+    static func isPopup(_ controller: UIViewController) -> Bool {
         if controller is UIAlertController { return true }
         guard let presentation = controller.presentationController else { return false }
         if presentation is UIPopoverPresentationController { return true }
