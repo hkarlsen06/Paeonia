@@ -72,6 +72,10 @@ Found on 28 December 2026 while fixing edits and photos that never got sent. All
 - A message written right after the first one in a new chat counts as tried when the phone reached the server but the first one failed there. Deleting it then works as above, although nothing of it was sent.
 - The first message in a new chat can't be deleted while another message waits behind it, because the first one creates the chat. The app says "Sendes fortsatt. Prøv å slette igjen når den er sendt.", and the partner gets the message. It takes two messages written without a connection in a chat nobody has written in. 1.1 does the same (`otherMessagesWaitForThread` in `ThreadChatService+Deleting.swift`). The next message could create the chat instead.
 
+## A small leftover in stories
+
+Found on 28 December 2026 by reading, never seen. A story the person deletes just as it finishes posting can stay with the partner while the person no longer sees it. It takes three things within a few seconds: the post succeeds before the deletion is noted, the deletion sent straight afterwards fails, and the subscription ends before that try is over (`deleteIfPosted` in `StoriesViewModel.swift`, `forgetTakenBack` in `PostStoryPendingOperationHandler.swift`). The phone could look for marks without a waiting post when it opens, and delete those stories.
+
 ## An old story that was never sent
 
 A story written without a connection waits and posts itself, also after days without a connection or a subscription. The partner sees it as new for 24 hours, counted from when the server gets it. The person's own ring on Us goes away after 24 hours, so they may have forgotten it by then. A chat message more than a day old asks first ("Ikke sendt", "Prøv igjen"). Decide whether a story should do the same.
