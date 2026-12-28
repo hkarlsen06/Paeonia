@@ -78,7 +78,9 @@ final class LapsePhone {
                 SendChatMessageOperationHandler(gateway: server, cache: chats, mediaUploadService: uploads),
                 DeleteChatMessageOperationHandler(gateway: server, cache: chats)
             ],
-            access: PendingSyncAccess { identity }, beginBackgroundTime: { {} }, reloadWidgets: { _ in }
+            access: PendingSyncAccess { identity },
+            receiptLookup: { [server] operation, _, _ in try await server.receipt(for: operation) },
+            beginBackgroundTime: { {} }, reloadWidgets: { _ in }
         ).push(context: SyncContext(
             session: SyncSession(
                 userID: owner, activeCoupleID: isAtThePaywall ? nil : couple, relationshipCoupleID: couple
@@ -244,6 +246,8 @@ actor LapsingChatServer: ThreadChatGateway {
     nonisolated let threadID = UUID()
     /// The sends that reached the partner, in order.
     private(set) var arrived: [UUID] = []
+    private var receipts: [UUID: OperationAcknowledgment] = [:]
+    private var losesAnswers = false
     private var isPaid = true
     private var answersAboutAccess = true
     private var deleted: Set<ThreadChatSubject> = []
@@ -254,6 +258,18 @@ actor LapsingChatServer: ThreadChatGateway {
     func delete(_ subject: ThreadChatSubject) { deleted.insert(subject) }
     func answersAboutAccess(_ answers: Bool) { answersAboutAccess = answers }
     func fail(_ error: (any Error)?) { failure = error }
+    func losesAnswers(_ loses: Bool) { losesAnswers = loses }
+
+    /// The server keeps a receipt for 30 days, and says when it has none.
+    func receipt(for operation: SyncClientOperation) throws -> OperationAcknowledgment {
+        if let failure { throw failure }
+        guard !operation.outsideReceiptWindow else {
+            throw PaeoniaConvexError.server(
+                code: PaeoniaConvexError.accessDeniedCode, message: "operation receipt unavailable"
+            )
+        }
+        return receipts[operation.id] ?? OperationAcknowledgment(committed: false)
+    }
 
     func hasAccess(coupleID _: UUID) throws -> Bool {
         if let failure { throw failure }
@@ -268,31 +284,35 @@ actor LapsingChatServer: ThreadChatGateway {
     }
 
     func createThreadWithMessage(
-        _ payload: CreateChatThreadPayload, mediaAssetIDs _: [UUID], operation: SyncClientOperation
+        _ payload: CreateChatThreadPayload, mediaAssetIDs: [UUID], operation: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
         let access = switch payload.subject {
         case .memory: "memory"
         case .story: "story"
         case .question, .game, .couple: "couple"
         }
-        return try accept(payload, by: operation, threadID: UUID(), asking: access)
+        return try accept(payload, mediaAssetIDs, by: operation, threadID: UUID(), asking: access)
     }
 
     func sendMessage(
-        threadID: UUID, payload: SendChatMessagePayload, mediaAssetIDs _: [UUID], operation: SyncClientOperation
+        threadID: UUID, payload: SendChatMessagePayload, mediaAssetIDs: [UUID], operation: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
-        try accept(payload, by: operation, threadID: threadID, asking: "thread")
+        try accept(payload, mediaAssetIDs, by: operation, threadID: threadID, asking: "thread")
     }
 
     private func accept(
-        _ payload: some ChatMessagePayload, by operation: SyncClientOperation, threadID: UUID, asking access: String
+        _ payload: some ChatMessagePayload, _ mediaAssetIDs: [UUID], by operation: SyncClientOperation,
+        threadID: UUID, asking access: String
     ) throws -> ThreadChatMessageResponse {
         if let failure { throw failure }
         guard isPaid, !deleted.contains(payload.subject) else { throw refusal(access) }
         arrived.append(operation.id)
-        return ThreadChatMessageResponse(
-            threadID: threadID, messageID: payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.id
+        let messageID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.id
+        receipts[operation.id] = OperationAcknowledgment(
+            committed: true, threadID: threadID, messageID: messageID, mediaAssetIDs: mediaAssetIDs
         )
+        if losesAnswers { throw URLError(.networkConnectionLost) }
+        return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)
     }
 
     private func refusal(_ access: String) -> PaeoniaConvexError {

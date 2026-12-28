@@ -84,6 +84,31 @@ struct ChatAfterLapseTests {
         }
     }
 
+    /// The answer to a try before the lapse was lost, so only the server knows that the partner has the message.
+    @Test(arguments: Writing.allCases, Place.allCases)
+    func aMessageThatArrivedIsNotCalledUnsentAfterADay(writing: Writing, place: Place) async throws {
+        let phone = try LapsePhone()
+        defer { phone.cleanUp() }
+        let subject = place.subject
+        let message = try await phone.write(writing, in: subject, hoursAgo: 25, isFirst: place != .ongoing)
+        await phone.server.losesAnswers(true)
+        try await phone.drain()
+        try await phone.meetsThePaywall()
+        await phone.server.losesAnswers(false)
+        try await phone.comesBack()
+
+        // Until the server can say, the message waits.
+        await phone.server.fail(URLError(.notConnectedToInternet))
+        try await phone.drain()
+        #expect(await phone.shown(in: subject).map(\.delivery) == [.sending])
+        await phone.server.fail(nil)
+        try await phone.drain()
+
+        #expect(await phone.shown(in: subject).map(\.delivery) == [.sent])
+        #expect(await phone.server.arrived == [message.id])
+        #expect(try await phone.isIdle())
+    }
+
     /// The words after the first ones have no chat to go to before those have begun it.
     @Test func theWordsBehindAFirstMessageWaitForThePersonToo() async throws {
         let phone = try LapsePhone()

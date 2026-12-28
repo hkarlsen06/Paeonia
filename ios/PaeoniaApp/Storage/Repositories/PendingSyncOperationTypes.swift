@@ -141,6 +141,15 @@ extension PendingSyncOperationSnapshot {
         waitedForSubscription && now.timeIntervalSince(operation.localCreatedAt) >= 24 * 60 * 60
     }
 
+    /// A chat message that no longer goes by itself, after a try whose answer was lost. The partner can have it.
+    nonisolated var mayHaveArrivedBeforeItsDayPassed: Bool {
+        switch operationKind {
+        case .createChatThreadWithMessage, .sendThreadMessage, .declineCallWithReply:
+            hasBeenAttempted && hasMissedItsDay()
+        default: false
+        }
+    }
+
     /// "Try again" sends this write with the next run, instead of when its delay ends.
     nonisolated var canRetryEarly: Bool {
         status == .failedRetryable && lastFailureKind?.allowsEarlyRetry != false

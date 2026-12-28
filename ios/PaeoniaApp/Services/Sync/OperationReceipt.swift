@@ -13,14 +13,9 @@ nonisolated extension PendingSyncOperationHandling {
         _ operation: PendingSyncOperationSnapshot, context: SyncContext,
         access: PendingSyncAccess?, lookup: OperationReceiptLookup?
     ) async throws -> PendingSyncOperationSendResult {
-        if let access, let lookup, operation.mustConfirmDelivery(in: context.session),
-           let kind = try operation.receiptKind() {
-            // No seal comparison happens for an unchanged epoch, a lost retry
-            // file or an edit with only metadata. Check before any upload.
-            return try await reconcileReceipt(
-                of: operation, kind: kind, context: context, access: access, lookup: lookup
-            )
-        }
+        if let access, let lookup, let settled = try await settleWithReceipt(
+            operation, context: context, access: access, lookup: lookup
+        ) { return settled }
         do {
             return try await send(operation, context: context)
         } catch let earlier as EarlierRequestTaken {
@@ -46,6 +41,25 @@ nonisolated extension PendingSyncOperationHandling {
                 try await send(operation, context: context)
             }
         }
+    }
+
+    /// Asks about an earlier try before an old write goes again, or ends. Nil when `send` decides what happens to it.
+    private func settleWithReceipt(
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext,
+        access: PendingSyncAccess, lookup: OperationReceiptLookup
+    ) async throws -> PendingSyncOperationSendResult? {
+        // No seal comparison happens for an unchanged epoch, a lost retry
+        // file or an edit with only metadata. Check before any upload.
+        let mustConfirm = operation.mustConfirmDelivery(in: context.session)
+        guard mustConfirm || operation.mayHaveArrivedBeforeItsDayPassed, let kind = try operation.receiptKind()
+        else { return nil }
+        guard let epoch = PaeoniaEncryption.pendingIdentity?.epochID else { throw ContentProtectionError.unverified }
+        let receipt = try await operation.confirm(
+            kind: kind, epoch: epoch, context: context, access: access, lookup: lookup
+        )
+        if receipt.committed { return try await reconcile(receipt, for: operation, context: context) }
+        if mustConfirm { throw DeliveryUnconfirmed() }
+        return nil
     }
 
     /// Settles a write the server may already have with what its receipt says, without sending it.

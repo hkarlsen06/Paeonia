@@ -28,7 +28,8 @@ struct DeclineCallReceiptTests {
         )
     }
 
-    private func pending() async throws -> PendingSyncOperationSnapshot {
+    private func pending(_ other: SyncClientOperation? = nil) async throws -> PendingSyncOperationSnapshot {
+        let operation = other ?? operation
         let data = try JSONEncoder().encode(payload)
         try await store.enqueue(PendingSyncOperationRequest(
             ownerUserID: owner, operation: operation, operationKind: .declineCallWithReply,
@@ -100,6 +101,27 @@ struct DeclineCallReceiptTests {
         #expect(result == .succeeded)
         #expect(await endpoint.operations == [operation, operation])
         #expect(await rows().map(\.delivery) == [.sent])
+    }
+
+    /// The answer was lost, and then the subscription was out until the reply was too old to go by itself.
+    @Test(arguments: [true, false]) func anOldReplyAsksBeforeItIsCalledUnsent(didArrive: Bool) async throws {
+        let old = SyncClientOperation(
+            clientID: UUID(), clientSequence: 38, localCreatedAt: Date(timeIntervalSinceNow: -25 * 60 * 60)
+        )
+        var queued = try await pending(old)
+        (queued.waitedForSubscription, queued.lastFailureKind) = (true, .interrupted)
+        await cache.append(payload.sendingCopy(operation: old, senderUserID: owner), ownerUserID: owner)
+        let receipt = didArrive ? OperationAcknowledgment(
+            committed: true, threadID: thread, messageID: old.id, callID: call, mediaAssetIDs: []
+        ) : OperationAcknowledgment(committed: false)
+        let (endpoint, active) = (RotatingCallEndpoint(previous, thread), identity)
+        _ = try await PaeoniaEncryption.$pendingIdentity.withValue(active) {
+            try await DeclineCallReplyOperationHandler(backend: endpoint, cache: cache).sendRecoveringRotation(
+                queued, context: context, access: PendingSyncAccess { active }, lookup: { _, _, _ in receipt }
+            )
+        }
+        #expect(await endpoint.operations.isEmpty)
+        #expect(await rows().map(\.delivery) == [didArrive ? .sent : .failed])
     }
 
     @Test func unknownDeliveryRetainsTheOriginalReplyForReview() async throws {
