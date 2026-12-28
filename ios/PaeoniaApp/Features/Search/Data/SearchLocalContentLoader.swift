@@ -188,10 +188,10 @@ nonisolated struct SearchLocalContentLoader: Sendable {
                 isPartial = true
             }
             // The phone's own copy is the newest, so it wins over an older read of the same message.
-            var messages = cached.filter { $0.matchesThread(summary.threadID) }
+            var messages = cached.filter { $0.belongs(to: summary.coupleID, threadID: summary.threadID) }
             var known = Set(messages.map(\.id))
             messages += (older.messages[summary.subject.id] ?? []).filter {
-                $0.matchesThread(summary.threadID) && known.insert($0.id).inserted
+                $0.belongs(to: summary.coupleID, threadID: summary.threadID) && known.insert($0.id).inserted
             }
             if let latest = summary.latestMessage, !known.contains(latest.id) { messages.append(latest) }
             // The history read can learn of a deletion before the chat or its preview refreshes.

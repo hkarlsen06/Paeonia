@@ -232,7 +232,8 @@ private nonisolated struct OutgoingChatMessage {
             attachments: attachments?.pendingAttachments,
             // A first message can reply to a question's answer or a game's result.
             replyTo: replyTo,
-            viewOnce: viewOnce ? .unopened : nil
+            viewOnce: viewOnce ? .unopened : nil,
+            coupleID: coupleID
         )
     }
 }

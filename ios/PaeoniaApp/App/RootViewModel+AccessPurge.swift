@@ -56,6 +56,12 @@ extension RootViewModel {
            opened == [saved] {
             deviceOwnerStore.heldCoupleID = saved
         }
+
+        // No other couple's keys opened here since the chats were last cleared, so whatever is unsent is
+        // theirs. 1.1 noted the held couple too, also on a phone where an earlier build mixed two.
+        if let held = deviceOwnerStore.heldCoupleID, opened == [held] {
+            systemSideEffects.claimUnsentMessages(ownerUserID: owner, for: held)
+        }
     }
 
     /// The keys of `couple` are about to open here, which can be before the route names it.

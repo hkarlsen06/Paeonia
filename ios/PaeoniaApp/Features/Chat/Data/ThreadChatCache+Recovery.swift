@@ -192,3 +192,20 @@ private nonisolated extension ThreadChatAttachment {
         }
     }
 }
+
+extension ThreadChatCaching {
+    /// Notes the couple on unsent words in "Just us" that an earlier build kept without one. Only for a
+    /// phone that can hold no other couple's chats. Returns whether there were any.
+    func claimUnsentMessages(ownerUserID: UUID, for coupleID: UUID) -> Bool {
+        let subjectID = ThreadChatSubject.coupleChatID
+        let unclaimed = messages(ownerUserID: ownerUserID, subjectID: subjectID).filter {
+            $0.isUnsent && $0.threadID == nil && $0.coupleID == nil
+        }
+        for message in unclaimed {
+            updateMessage(ownerUserID: ownerUserID, subjectID: subjectID, messageID: message.id) {
+                $0.coupleID = coupleID
+            }
+        }
+        return !unclaimed.isEmpty
+    }
+}

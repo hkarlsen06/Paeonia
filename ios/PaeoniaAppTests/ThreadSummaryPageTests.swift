@@ -145,4 +145,31 @@ struct FormerCoupleChatTests {
         #expect(chat.hasReadStore)
         #expect(chat.messages.isEmpty)
     }
+
+    /// Nobody had written in the former couple's "Just us" before, so the words that were to start it
+    /// name no chat. In the next couple they stood there as "Not sent", one tap from the new partner.
+    @Test func firstWordsThatNeverLeftStayWithTheCoupleTheyWereWrittenIn() async throws {
+        let former = UUID()
+        let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        _ = try await service().queueMessage(
+            ownerUserID: me, coupleID: former, subject: .couple, threadID: nil, body: "Only for you",
+            attachments: nil, createThread: true, replyTo: nil, operation: operation
+        )
+        await cache.markFailed(ownerUserID: me, clientOperationID: operation.id)
+
+        #expect(await shown(in: couple).isEmpty)
+        #expect(await shown(in: former) == ["Only for you"])
+        let held = await cache.messages(ownerUserID: me, subjectID: ThreadChatSubject.couple.id)
+        #expect(held.map(\.body) == ["Only for you"])
+    }
+
+    /// What "Just us" shows once it has read this phone.
+    private func shown(in couple: UUID) async -> [String] {
+        let chat = ThreadChatViewModel(
+            subject: .couple, coupleID: couple, participants: DailyChallengeParticipants(currentUserID: me),
+            service: await service()
+        )
+        await chat.prepare()
+        return chat.messages.map(\.body)
+    }
 }

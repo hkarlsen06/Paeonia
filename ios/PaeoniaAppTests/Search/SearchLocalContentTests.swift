@@ -328,16 +328,16 @@ extension SearchLocalContentTests {
     @Test func justUsHidesMessagesForAnotherThreadWithoutDeletingThem() async {
         let subject = ThreadChatSubject.couple
         let old = UUID()
-        func failed(_ thread: UUID?) -> ThreadChatMessage {
+        func failed(_ thread: UUID?, in couple: UUID? = nil) -> ThreadChatMessage {
             ThreadChatMessage(
                 id: UUID(), threadID: thread, subjectID: subject.id, senderUserID: owner,
-                body: "Try again", createdAt: .now, clientOperationID: UUID(), delivery: .failed
+                body: "Try again", createdAt: .now, clientOperationID: UUID(), delivery: .failed, coupleID: couple
             )
         }
         let previous = chatMessage(subjectID: subject.id, threadID: old, body: "Zephyrmark last year")
         let current = chatMessage(subjectID: subject.id, threadID: threadID, body: "Zephyrmark today")
-        let retry = failed(nil)
-        let saved = [previous, failed(old), current, retry]
+        let retry = failed(nil, in: couple)
+        let saved = [previous, failed(old), current, retry, failed(nil, in: UUID())]
         await chatCache.saveMessages(saved, ownerUserID: owner, subjectID: subject.id)
         await chatCache.saveSummaries([summary(subject, thread: threadID, last: current)], ownerUserID: owner)
 

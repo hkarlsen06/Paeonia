@@ -18,6 +18,9 @@ protocol RootSystemSideEffecting {
     func leaveAppPresence() async
     /// Forgets which of the partner's answers were read on this phone, for a new couple.
     func forgetSeenPartnerAnswers(ownerUserID: UUID)
+    /// Unsent words in "Just us" from an earlier build were written in `coupleID`, the only couple whose
+    /// chats this phone can hold.
+    func claimUnsentMessages(ownerUserID: UUID, for coupleID: UUID)
 }
 
 struct LiveRootSystemSideEffects: RootSystemSideEffecting {
@@ -68,6 +71,13 @@ struct LiveRootSystemSideEffects: RootSystemSideEffecting {
             LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
         }
     }
+
+    func claimUnsentMessages(ownerUserID: UUID, for coupleID: UUID) {
+        Task(priority: .utility) {
+            guard await chatCache.claimUnsentMessages(ownerUserID: ownerUserID, for: coupleID) else { return }
+            LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+        }
+    }
 }
 
 struct NoOpRootSystemSideEffects: RootSystemSideEffecting {
@@ -79,4 +89,5 @@ struct NoOpRootSystemSideEffects: RootSystemSideEffecting {
     func endCall() {}
     func leaveAppPresence() {}
     func forgetSeenPartnerAnswers(ownerUserID _: UUID) {}
+    func claimUnsentMessages(ownerUserID _: UUID, for _: UUID) {}
 }

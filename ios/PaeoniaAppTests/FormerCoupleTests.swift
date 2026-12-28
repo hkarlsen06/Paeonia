@@ -189,6 +189,46 @@ struct FormerCoupleTests {
     }
 }
 
+extension FormerCoupleTests {
+    /// 1.0 and 1.1 kept the words that were to start "Just us" without the couple they were for. The next
+    /// launch can tell, unless two couples have been on the phone. 1.1 notes the couple it holds, 1.0 none.
+    @Test(arguments: [false, true], [false, true])
+    func unsentFirstWordsFromAnEarlierBuildShowOnlyWhenOneCoupleWasHere(
+        anotherWasHere: Bool, isFrom11: Bool
+    ) async throws {
+        let phone = try PairingPhone()
+        defer { phone.cleanUp() }
+        let things = try await phone.heldByACouple()
+        let couples = anotherWasHere ? [phone.couple, UUID()] : [phone.couple]
+        try await phone.isUpdated(afterOpening: couples)
+        if isFrom11 {
+            phone.owners.heldCoupleID = phone.couple
+            phone.owners.knownCoupleIDs = Set(couples)
+        }
+        await phone.chats.markFailed(ownerUserID: phone.owner, clientOperationID: things.id)
+
+        await phone.server.answer(phone.paired)
+        let model = phone.launch(opensSaved: true)
+        await model.start()
+        #expect(model.keyedCoupleID == phone.couple)
+        let chat = ThreadChatViewModel(
+            subject: .couple, coupleID: phone.couple,
+            participants: DailyChallengeParticipants(currentUserID: phone.owner),
+            service: ThreadChatService(
+                gateway: ChatTestGateway(threadID: UUID(), messageID: UUID()), cache: phone.chats,
+                pendingOperationStore: InMemoryPendingSyncOperationRepository()
+            )
+        )
+        let shows = await waitUntil(timeout: anotherWasHere ? .milliseconds(200) : .seconds(5)) { @MainActor in
+            await chat.prepare()
+            return chat.messages.map(\.body) == [things.words]
+        }
+        #expect(shows != anotherWasHere)
+        #expect(try await phone.kinds(of: things).contains(.chatBubble))
+        await phone.close(model)
+    }
+}
+
 extension PairingPhone {
     /// The phone saved the couple as active, holds things for them, and was closed.
     func heldByACouple() async throws -> Belongings {

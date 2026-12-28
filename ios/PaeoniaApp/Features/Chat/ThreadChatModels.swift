@@ -199,6 +199,9 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     var screenshotAt: Date?
     /// The signed message is present, but this phone lacks a key for it.
     var unreadable: Bool?
+    /// The couple this person wrote the message in, on a copy made here before the server had it. Nil on
+    /// the server's own copies, and on copies from before 1.1.1 until `claimUnsentMessages`.
+    var coupleID: UUID?
 
     /// A row the server writes for a call or an ask, not one anybody typed.
     var isServerRow: Bool { call != nil || talk != nil || locationAsk != nil }
@@ -231,9 +234,14 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// No delivery confirmation yet. A send may have reached the server despite a lost response.
     var isUnsent: Bool { delivery != .sent }
 
-    /// An older build can have kept two couples' messages under the same subject, especially
-    /// Just us. A first send can have no thread yet, and must stay available for a retry.
-    func matchesThread(_ current: UUID?) -> Bool {
+    /// An older build can have kept two couples' messages under the same subject, since "Just us" is one
+    /// subject in every couple. The thread tells them apart. Words that were to start the chat have none,
+    /// and show only in the couple they were written in: they can be sent again from there.
+    func belongs(to couple: UUID, threadID current: UUID?) -> Bool {
+        if isUnsent, threadID == nil {
+            guard let coupleID else { return subjectID != ThreadChatSubject.coupleChatID }
+            return coupleID == couple
+        }
         guard let current, let threadID else { return true }
         return threadID == current
     }

@@ -24,7 +24,7 @@ final class PairingPhone {
     let mail: FileMailCache
     let chats: FileThreadChatCache
     let drawings: FileGameDrawingStore
-    let effects = CountingSideEffects()
+    let effects: CountingSideEffects
     private(set) var auth = FlowAuthService()
     private let root = URL.temporaryDirectory.appending(path: "RootAccessFallback-\(UUID().uuidString)")
     private let widgets = WidgetCanvasTestEnvironment()
@@ -40,6 +40,7 @@ final class PairingPhone {
         photos = FileDailyAnswerMediaDraftStore(directoryURL: root.appending(path: "daily"))
         mail = FileMailCache(directoryURL: root.appending(path: "mail"))
         chats = FileThreadChatCache(directoryURL: root.appending(path: "chats"))
+        effects = CountingSideEffects(chats: chats)
         drawings = FileGameDrawingStore(directoryURL: root.appending(path: "drawings"))
         fixture = try LivePurgeFixture(
             widgetCanvas: widgets.makeService(), memoryMediaURL: root.appending(path: "memory"),
@@ -253,6 +254,9 @@ final class PairingPhone {
 @MainActor
 final class CountingSideEffects: RootSystemSideEffecting {
     private(set) var hangUps = 0
+    private let chats: FileThreadChatCache
+
+    init(chats: FileThreadChatCache) { self.chats = chats }
 
     func endCall() { hangUps += 1 }
     func resetPushRegistrationState() {}
@@ -262,6 +266,9 @@ final class CountingSideEffects: RootSystemSideEffecting {
     func clearAppBadge() {}
     func leaveAppPresence() {}
     func forgetSeenPartnerAnswers(ownerUserID _: UUID) {}
+    func claimUnsentMessages(ownerUserID: UUID, for coupleID: UUID) {
+        LiveRootSystemSideEffects(chatCache: chats).claimUnsentMessages(ownerUserID: ownerUserID, for: coupleID)
+    }
 }
 
 /// Answers `access:get_access_snapshot` as the server would, or fails as without a connection.

@@ -207,7 +207,8 @@ nonisolated struct DeclineCallReplyPayload: Codable, Equatable, Sendable {
             delivery: .sending,
             voice: nil,
             attachments: nil,
-            replyTo: .message(callID)
+            replyTo: .message(callID),
+            coupleID: coupleID
         )
     }
 }

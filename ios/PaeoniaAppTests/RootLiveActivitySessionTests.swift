@@ -141,6 +141,7 @@ private struct LiveActivitySystemSideEffects: RootSystemSideEffecting {
     func leaveAppPresence() {}
 
     func forgetSeenPartnerAnswers(ownerUserID _: UUID) {}
+    func claimUnsentMessages(ownerUserID _: UUID, for _: UUID) {}
 }
 
 @MainActor

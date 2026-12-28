@@ -323,7 +323,8 @@ extension ThreadChatViewModel {
         // Before this couple's thread is known, a former couple's messages would match it.
         let formerThreads = Set(cachedSummaries.lazy.filter { $0.coupleID != self.coupleID }.map(\.threadID))
         let cached = saved.filter { message in
-            message.matchesThread(threadID) && !(message.threadID.map(formerThreads.contains) ?? false)
+            message.belongs(to: coupleID, threadID: threadID)
+                && !(message.threadID.map(formerThreads.contains) ?? false)
         }
         let nextMessages = ThreadChatMessage.visibleOrdered(remote: cached, optimistic: pending)
         if messages != nextMessages { messages = nextMessages }
