@@ -59,7 +59,9 @@ struct CameraSendSheet: View {
 
     // MARK: - Rows
 
-    private var isKept: Bool { isInMemories || camera.choice.places.contains(.memories) }
+    private var isKept: Bool {
+        isInMemories || camera.choice.places.contains(.justUs) && camera.choice.places.contains(.memories)
+    }
 
     /// The picture doesn't go away when it is also a memory, so the row doesn't say so.
     private var justUsDetail: LocalizedStringResource {
