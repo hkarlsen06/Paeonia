@@ -49,6 +49,8 @@ struct MemoryCardView: View {
         PaeoniaCard {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 content
+                    // Without it the stack offers the photo half the height when the mark is below, and it shrinks.
+                    .layoutPriority(1)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: contentAccessibilityLabel))
 
