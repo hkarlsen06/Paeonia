@@ -13,6 +13,8 @@ struct MemoriesScreen: View {
     let storyPeople: StoryPeople
     /// Guess my spot's guessed rounds, which "Our places" shows next to the memories.
     let gameRounds: GuessMySpotHistoryViewModel?
+    /// Opens the memory that a form here just saved.
+    let openSavedMemory: (UUID) -> Void
 
     @State private var viewModel: MemoriesViewModel
     @State private var isCreating = false
@@ -29,6 +31,8 @@ struct MemoriesScreen: View {
     @State private var barRoom = PaeoniaBarRoom.allButtons
     /// How many memories the timeline builds. More come in near the end.
     @State private var memoryLimit = PaeoniaPageLimit()
+    /// The memory that was just saved, until the timeline has scrolled to its card.
+    @State private var savedMemoryID: UUID?
     /// A memory's screen zooms out of the card that opened it.
     @Namespace private var memoryZoom
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
@@ -43,9 +47,11 @@ struct MemoriesScreen: View {
         viewModel: MemoriesViewModel? = nil,
         stories: StoriesViewModel? = nil,
         storyPeople: StoryPeople = StoryPeople(currentName: "", partnerName: ""),
-        gameRounds: GuessMySpotHistoryViewModel? = nil
+        gameRounds: GuessMySpotHistoryViewModel? = nil,
+        openSavedMemory: @escaping (UUID) -> Void = { _ in }
     ) {
         self.gameRounds = gameRounds
+        self.openSavedMemory = openSavedMemory
         self.currentUserID = currentUserID
         _viewModel = State(initialValue: viewModel ?? MemoriesViewModel())
         self.stories = stories
@@ -123,7 +129,7 @@ struct MemoriesScreen: View {
                 openCreate()
             }
             .sheet(isPresented: $isCreating, onDismiss: { viewModel.flushDraft() }) {
-                NewMemoryEditor(viewModel: viewModel, offersCameraCopy: offersCameraCopy)
+                NewMemoryEditor(viewModel: viewModel, offersCameraCopy: offersCameraCopy, onSaved: showSaved)
             }
             .memoryCamera(
                 isRequested: $isCameraRequested,
@@ -132,7 +138,7 @@ struct MemoriesScreen: View {
                 onChooseFromLibrary: openCreate
             )
             .sheet(isPresented: $isKeepingPhoto, onDismiss: { viewModel.keepCameraDraft() }) {
-                CameraMemoryEditor(viewModel: viewModel)
+                CameraMemoryEditor(viewModel: viewModel, onSaved: showSaved)
             }
             // New-memory alerts are seen once their memory is on the timeline.
             .task(id: shownMemoryIDs) {
@@ -225,23 +231,30 @@ struct MemoriesScreen: View {
         let map = viewModel.mapContent(rounds: gameRounds?.memoryMapEntries ?? [])
         let ids = memoryIDs
         let animation = reduceMotion ? nil : PaeoniaMotion.stateChange
-        return PaeoniaReadableScroll(
-            maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
-        ) {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                storiesRow
-                timelineCards(map: map, wide: wide)
+        return ScrollViewReader { scroller in
+            PaeoniaReadableScroll(
+                maxWidth: wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
+            ) {
+                VStack(spacing: PaeoniaSpacing.space16) {
+                    storiesRow
+                    timelineCards(map: map, wide: wide)
+                }
+                .padding(.top, PaeoniaSpacing.space16)
+                // Stories and placed game rounds can arrive after the memories themselves.
+                .animation(animation, value: stories?.stories.isEmpty == false)
+                .animation(animation, value: map.placed.isEmpty)
+                .animation(animation, value: ids)
+                .padding(.bottom, PaeoniaSpacing.space32)
             }
-            .padding(.top, PaeoniaSpacing.space16)
-            // Stories and placed game rounds can arrive after the memories themselves.
-            .animation(animation, value: stories?.stories.isEmpty == false)
-            .animation(animation, value: map.placed.isEmpty)
-            .animation(animation, value: ids)
-            .padding(.bottom, PaeoniaSpacing.space32)
+            .onScrollNearEnd(showMore: $memoryLimit, of: ids.count)
+            .keepsReadingRow(last: wide ? nil : ids.last, hasMore: memoryLimit.count < ids.count)
+            .refreshable { await viewModel.refresh() }
+            .onChange(of: savedMemoryID) { _, saved in
+                guard let saved else { return }
+                scroller.scrollTo(saved, anchor: .center)
+                savedMemoryID = nil
+            }
         }
-        .onScrollNearEnd(showMore: $memoryLimit, of: ids.count)
-        .keepsReadingRow(last: wide ? nil : ids.last, hasMore: memoryLimit.count < ids.count)
-        .refreshable { await viewModel.refresh() }
     }
 
     /// One row and one ID per memory. A monthly heading belongs to the first
@@ -286,8 +299,10 @@ struct MemoriesScreen: View {
         // Siri can tell which memory "this one" is from what is on screen.
         .appEntityIdentifier(EntityIdentifier(for: MemoryAlbumEntity.self, identifier: record.snapshot.memoryID))
     }
+}
 
-    private func monthHeader(_ date: Date) -> some View {
+private extension MemoriesScreen {
+    func monthHeader(_ date: Date) -> some View {
         Text(date.formatted(MemoryDateStyle.month))
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextPrimary)
@@ -295,9 +310,7 @@ struct MemoriesScreen: View {
             .padding(.top, PaeoniaSpacing.space8)
             .accessibilityAddTraits(.isHeader)
     }
-}
 
-private extension MemoriesScreen {
     /// The Stories row is where the timeline has it, so it stays put when the first memory comes.
     /// The invitation sits in the middle of the space under it.
     func emptyState(wide: Bool) -> some View {
@@ -401,6 +414,18 @@ private extension MemoriesScreen {
         isCreating = true
     }
 
+    /// Opens the memory while its form still covers the screen, so it is there when the form slides
+    /// away. Behind it the timeline goes to the memory's card, which can be years down the list.
+    func showSaved(_ memoryID: UUID) {
+        // Something else can have closed the form while it saved, and then the person is elsewhere.
+        guard isCreating || isKeepingPhoto, !isShowingMap, !isShowingStories else { return }
+        if let index = memoryIDs.firstIndex(of: memoryID) {
+            while memoryLimit.count <= index { memoryLimit.showMore(of: memoryIDs.count) }
+        }
+        savedMemoryID = memoryID
+        openSavedMemory(memoryID)
+    }
+
     func showBanner(for notice: MemoriesNotice?) {
         guard let notice else { return }
         bannerCenter.show(notice.banner)
@@ -424,52 +449,6 @@ private struct MemoryCardScrollDepth: ViewModifier {
             }
         } else {
             content
-        }
-    }
-}
-
-private extension PaeoniaAdaptiveGrid {
-    static var memoryCards: Self {
-        Self(minimumColumnWidth: 340, columnSpacing: PaeoniaSpacing.space16, rowSpacing: PaeoniaSpacing.space16)
-    }
-}
-
-private struct MemoryTimelinePlaceholder: View {
-    let wide: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            if wide {
-                PaeoniaAdaptiveGrid.memoryCards {
-                    ForEach(0..<6, id: \.self) { _ in card }
-                }
-            } else {
-                PaeoniaSkeletonLine(width: 108, height: PaeoniaSpacing.space16)
-                ForEach(0..<2, id: \.self) { _ in card }
-            }
-        }
-        .contentMargins(for: .container, edges: .horizontal)
-        .padding(.top, PaeoniaSpacing.space16)
-        .paeoniaReadableWidth(wide ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .clipped()
-    }
-
-    private var card: some View {
-        PaeoniaCard {
-            MemoryCardPreview {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                    PaeoniaSkeletonLine(width: 80)
-                    PaeoniaSkeletonLine(width: 140, height: PaeoniaSpacing.space20)
-                    PaeoniaSkeletonLine(width: 160)
-                    PaeoniaSkeletonLine(width: 108)
-                }
-            } picture: {
-                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
-                    .fill(Color.paeoniaTextPrimary.paeoniaShade(.faint))
-                    .aspectRatio(1, contentMode: .fit)
-            }
         }
     }
 }

@@ -127,7 +127,8 @@ extension MainTabView {
                 viewModel: memoriesViewModel,
                 stories: storiesViewModel,
                 storyPeople: storyPeople,
-                gameRounds: gamesViewModel.guessMySpot.history
+                gameRounds: gamesViewModel.guessMySpot.history,
+                openSavedMemory: openSavedMemory
             )
             .searchToolbarButton(action: openSearch)
             .analyticsScreen("memories")

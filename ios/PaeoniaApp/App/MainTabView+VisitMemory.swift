@@ -8,4 +8,13 @@ extension MainTabView {
         selection.wrappedValue = .memories
         memoriesPath = [MemoriesDestination(memoryID: memoryID)]
     }
+
+    /// After a save in the Memories tab's own form, which still covers the timeline. No animation, so
+    /// the form slides away from the memory itself.
+    func openSavedMemory(_ memoryID: UUID) {
+        guard selection.wrappedValue == .memories, memoriesPath.isEmpty else { return }
+        var atOnce = Transaction()
+        atOnce.disablesAnimations = true
+        withTransaction(atOnce) { memoriesPath = [MemoriesDestination(memoryID: memoryID)] }
+    }
 }

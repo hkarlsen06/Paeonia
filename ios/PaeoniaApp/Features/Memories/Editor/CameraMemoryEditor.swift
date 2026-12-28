@@ -8,6 +8,8 @@ import SwiftUI
 /// and Cancel offers to add the photo to that draft.
 struct CameraMemoryEditor: View {
     let viewModel: MemoriesViewModel
+    /// Called with the memory's id once it is saved, before the form closes.
+    var onSaved: (UUID) -> Void = { _ in }
 
     /// The saved photo, shown while the sheet closes.
     @State private var saving: MemoryDraft?
@@ -200,7 +202,9 @@ struct CameraMemoryEditor: View {
         isSaving = true
         saving = memory
         defer { isSaving = false }
+        let memoryID = UUID()
         let saved = await viewModel.createMemory(
+            memoryID: memoryID,
             title: memory.title,
             date: MemoryTimeline.localDateString(for: memory.day),
             note: memory.note,
@@ -208,7 +212,12 @@ struct CameraMemoryEditor: View {
             place: memory.place,
             from: .camera
         )
-        if saved { dismiss() } else { saving = nil }
+        guard saved else {
+            saving = nil
+            return
+        }
+        onSaved(memoryID)
+        dismiss()
     }
 }
 
