@@ -49,6 +49,20 @@ struct MemoryEditConflictTests {
         #expect(await phone.server.takenFromPhone == 1)
     }
 
+    /// Only the words about a photo changed, so they are all the edit has left to send once it takes the
+    /// partner's title.
+    @Test func aNewPhotoDescriptionAndThePartnersNewTitleBothArrive() async throws {
+        let phone = try await EditingPhone()
+        try await phone.edit(title: "Lake", date: "2026-06-30", description: "Two people by a lake")
+        await phone.server.partnerEdits(title: "Our lake")
+
+        try await phone.drain()
+
+        try await phone.expectBothSides(title: "Our lake", date: "2026-06-30", description: "Two people by a lake")
+        #expect(await phone.server.takenFromPhone == 1)
+        #expect(phone.sealedCopies.isEmpty)
+    }
+
     /// Both changed the title, and the one who saves last wins, as before. The partner's date stays.
     @Test func theirOwnNewTitleStillWinsOverThePartners() async throws {
         let phone = try await EditingPhone()
@@ -154,10 +168,12 @@ private struct EditingPhone {
         try #require(await records.load(ownerUserID: owner, memoryID: memoryID))
     }
 
-    func edit(title: String, date: String) async throws {
+    func edit(title: String, date: String, description: String? = nil) async throws {
+        let described = description.map { MemoryPhotoDescription(mediaAssetID: server.photoID, text: $0) }
         _ = try await service.updateMemory(
             ownerUserID: owner, memoryID: memoryID, expectedRevision: local().snapshot.revision, title: title,
-            memoryDate: date, operation: SyncClientOperation(clientID: UUID(), clientSequence: 2)
+            memoryDate: date, photoDescriptions: described.map { [$0] } ?? [],
+            operation: SyncClientOperation(clientID: UUID(), clientSequence: 2)
         )
     }
 
@@ -211,7 +227,8 @@ private struct EditingPhone {
     }
 
     func expectBothSides(
-        title: String, date: String, sourceLocation: SourceLocation = #_sourceLocation
+        title: String, date: String, description: String = "A lake",
+        sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
         let left = try await queue.operationsForMediaRetention(ownerUserID: owner, kind: .updateMemory) ?? []
         #expect(left.map(\.lastError) == [], "Nothing may be left in the queue", sourceLocation: sourceLocation)
@@ -219,8 +236,11 @@ private struct EditingPhone {
         #expect(failedSeals == [], sourceLocation: sourceLocation)
         let theirs = await server.memory
         #expect([theirs.title, theirs.date] == [title, date], sourceLocation: sourceLocation)
+        let theirDescription = await server.photoDescription
+        #expect(theirDescription == description, sourceLocation: sourceLocation)
         let mine = try await local()
         #expect([mine.snapshot.title, mine.snapshot.memoryDate] == [title, date], sourceLocation: sourceLocation)
+        #expect(mine.snapshot.media.map(\.accessibilityText) == [description], sourceLocation: sourceLocation)
         #expect(mine.syncStatus == .clean, sourceLocation: sourceLocation)
     }
 }
@@ -230,6 +250,9 @@ private struct EditingPhone {
 private actor SealedMemoryServer: MemoryGateway {
     static let conflict = PaeoniaConvexError.server(code: "40001", message: "memory revision conflict")
 
+    /// The person's own photo in the memory.
+    let photoID = UUID()
+    private(set) var photoDescription = "A lake"
     private let owner: UUID
     private let couple: UUID
     private let memoryID: UUID
@@ -267,9 +290,16 @@ private actor SealedMemoryServer: MemoryGateway {
                 partnerEdits(title: title)
             }
         }
+        let changed = Date(timeIntervalSince1970: TimeInterval(memory.revision * 100))
+        let photo = MemoryMediaStateRow(
+            memoryMediaID: photoID, mediaAssetID: photoID, ownerUserID: owner, sortOrder: 0, deletedAt: nil,
+            moderationStatus: .visible, assetDeletedAt: nil, assetModerationStatus: .visible,
+            assetStorageDeleteStatus: "none", mediaType: .image, durationMs: nil, motionAssetID: nil,
+            accessibilityText: photoDescription, updatedAt: changed
+        )
         return .fixture(
             ownerUserID: owner, memoryID: id, coupleID: couple, title: memory.title, memoryDate: memory.date,
-            revision: memory.revision, syncUpdatedAt: Date(timeIntervalSince1970: TimeInterval(memory.revision * 100))
+            revision: memory.revision, memoryMediaIDs: [photoID], memoryMediaStates: [photo], syncUpdatedAt: changed
         )
     }
 
@@ -296,6 +326,10 @@ private actor SealedMemoryServer: MemoryGateway {
         guard payload.expectedRevision == memory.revision else { throw Self.conflict }
         taken[operation.id] = request
         memory = (payload.title, payload.memoryDate, memory.revision + 1)
+        for description in payload.photoDescriptions {
+            #expect(description.mediaAssetID == photoID)
+            photoDescription = description.text
+        }
         if losesAnswer {
             losesAnswer = false
             throw URLError(.networkConnectionLost)

@@ -52,6 +52,7 @@ extension MemoryRemoteRow {
         deletedAt: Date? = nil,
         ownNoteRevision: Int? = nil,
         memoryMediaIDs: [UUID] = [],
+        memoryMediaStates: [MemoryMediaStateRow] = [],
         syncUpdatedAt: Date
     ) -> MemoryRemoteRow {
         MemoryRemoteRow(
@@ -63,7 +64,8 @@ extension MemoryRemoteRow {
             ownNoteUpdatedAt: nil, ownNoteDeletedAt: nil, ownNoteModerationStatus: nil,
             partnerNoteID: nil, partnerNoteUserID: nil, partnerNoteBody: nil, partnerNoteRevision: nil,
             partnerNoteUpdatedAt: nil, partnerNoteDeletedAt: nil, partnerNoteModerationStatus: nil,
-            memoryMediaIDs: memoryMediaIDs, mediaAssetIDs: memoryMediaIDs, memoryMediaStates: [],
+            memoryMediaIDs: memoryMediaIDs, mediaAssetIDs: memoryMediaIDs,
+            memoryMediaStates: memoryMediaStates,
             threadID: nil
         )
     }
