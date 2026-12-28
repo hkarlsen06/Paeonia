@@ -27,8 +27,8 @@ struct NewMemoryDayStep: View {
             Button(action: onSave) { Text(.memoriesEditorSave) }
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving || isLoadingMedia))
                 .accessibilityIdentifier("memories.editor.save")
-                // A new button once the memory is saved. The old one would go on fading back from its spinner, also
-                // in the picture that `MemoryMoment` takes of the form.
+                // A new button once the memory is saved, so `MemoryMoment` never takes a picture of a half faded
+                // spinner.
                 .id(isSaved)
         }
     }

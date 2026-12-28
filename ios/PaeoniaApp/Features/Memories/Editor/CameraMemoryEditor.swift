@@ -14,7 +14,9 @@ struct CameraMemoryEditor: View {
 
     /// The saved photo, shown while the sheet closes.
     @State private var saving: MemoryDraft?
+    /// As in `NewMemoryEditor`.
     @State private var isSaving = false
+    @State private var hasSaved = false
     @State private var isConfirmingCancel = false
     @State private var isPickingPlace = false
     @State private var image: UIImage?
@@ -193,7 +195,7 @@ struct CameraMemoryEditor: View {
             .accessibilityHint(isReady ? Text(verbatim: "") : Text(.memoriesEditorNeedsTitle))
             .accessibilityIdentifier("memories.camera.save")
             // As in `NewMemoryDayStep`.
-            .id(saving != nil && !isSaving)
+            .id(hasSaved)
             .paeoniaBannerBottomEdge()
             .paeoniaReadableWidth()
             .contentMargins(for: .container, edges: .horizontal)
@@ -207,7 +209,6 @@ struct CameraMemoryEditor: View {
         focusedField = nil
         isSaving = true
         saving = memory
-        defer { isSaving = false }
         let memoryID = UUID()
         let saved = await viewModel.createMemory(
             memoryID: memoryID,
@@ -220,9 +221,10 @@ struct CameraMemoryEditor: View {
         )
         guard saved else {
             saving = nil
+            isSaving = false
             return
         }
-        MemoryMoment.settle { isSaving = false }
+        MemoryMoment.settle { hasSaved = true }
         viewModel.moment.play(
             viewModel.record(for: memoryID), photos: momentPhotos, open: { onSaved(memoryID) }, close: { dismiss() }
         )

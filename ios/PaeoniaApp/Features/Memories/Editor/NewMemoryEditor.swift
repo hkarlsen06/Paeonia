@@ -24,7 +24,9 @@ struct NewMemoryEditor: View {
     /// The saved draft, shown while the sheet closes. `createMemory` empties the view model's draft
     /// as soon as the memory is saved, so a kept draft can never save the same memory twice.
     @State private var saving: MemoryDraft?
+    /// From Save until the form is gone, so nothing on it comes back before it closes. Off again after a failed save.
     @State private var isSaving = false
+    @State private var hasSaved = false
     /// The memory's first pictures, for its moment. Nil until they are ready.
     @State private var momentPhotos: [UIImage]?
     @State private var isConfirmingDiscard = false
@@ -140,7 +142,7 @@ struct NewMemoryEditor: View {
                     photoPlaces: photoPlaces,
                     knownPlaces: viewModel.knownPlaces,
                     isSaving: isSaving,
-                    isSaved: saving != nil && !isSaving,
+                    isSaved: hasSaved,
                     isLoadingMedia: viewModel.loadingMediaCount > 0,
                     retryDraft: retryDraft,
                     onSave: { Task { await save() } }
@@ -223,7 +225,6 @@ private extension NewMemoryEditor {
         guard memory.hasRequiredWords, viewModel.loadingMediaCount == 0, !isSaving else { return }
         isSaving = true
         saving = memory
-        defer { isSaving = false }
         let memoryID = UUID()
         let saved = await viewModel.createMemory(
             memoryID: memoryID,
@@ -236,9 +237,10 @@ private extension NewMemoryEditor {
         )
         guard saved else {
             saving = nil
+            isSaving = false
             return
         }
-        MemoryMoment.settle { isSaving = false }
+        MemoryMoment.settle { hasSaved = true }
         viewModel.moment.play(
             viewModel.record(for: memoryID), photos: momentPhotos,
             open: { onSaved?(memoryID) ?? false }, close: { dismiss() }

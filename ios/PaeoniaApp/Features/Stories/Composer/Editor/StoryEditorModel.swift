@@ -253,6 +253,9 @@ final class StoryEditorModel {
         return await destination.post(media, caption: caption, accessibilityText: accessibilityText)
     }
 
+    /// It has been sent, and a memory opens over the editor before it closes. Its buttons stay dimmed until then.
+    func waitForMemory() { work = .sharing }
+
     /// The photo or video is in Memories the way it looks now. Another edit makes another picture.
     var isInMemories: Bool { rememberedEdits == edits }
 

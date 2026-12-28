@@ -51,7 +51,10 @@ extension CameraTabModel {
             close()
             return true
         }
-        MemoryMoment.settle { sendTo.destination.hasSent = true }
+        MemoryMoment.settle {
+            sendTo.destination.hasSent = true
+            sendTo.editor.waitForMemory()
+        }
         moment.play(arriving.record, photos: arriving.photos, open: {
             open([MemoriesDestination(memoryID: arriving.record.snapshot.memoryID)])
             return true
