@@ -10,9 +10,11 @@ import Foundation
 /// `ThreadChatServicing.liveMessageUpdates`.
 nonisolated struct ThreadChatLiveFeed: LiveFeed {
     private let cache: any ThreadChatCaching
+    private let pendingOperationStore: any PendingSyncOperationPersisting
 
-    init(cache: any ThreadChatCaching) {
+    init(cache: any ThreadChatCaching, pendingOperationStore: any PendingSyncOperationPersisting) {
         self.cache = cache
+        self.pendingOperationStore = pendingOperationStore
     }
 
     func run(session: SyncSession, live: LiveQueryService) async {
@@ -33,8 +35,9 @@ nonisolated struct ThreadChatLiveFeed: LiveFeed {
             },
             apply: { rows in
                 guard !rows.isEmpty else { return .saved(last: nil) }
-                let page = ThreadSummaryPage(rows: rows)
                 let generation = await cache.purgeGeneration()
+                let deletions = await pendingOperationStore.chatDeletions(ownerUserID: session.userID)
+                let page = ThreadSummaryPage(rows: rows).hiding(deletions)
                 // An unchanged result writes nothing, and the screens have nothing new to read.
                 let changed = await cache.saveSummaryPage(
                     page, ownerUserID: session.userID, unlessPurgedSince: generation

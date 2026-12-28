@@ -207,3 +207,18 @@ extension PendingSyncOperationPersisting {
 private extension Date {
     nonisolated mutating func keepEarliest(_ other: Date) { self = min(self, other) }
 }
+
+nonisolated extension ThreadSummaryPage {
+    /// The page without the newest message of a chat whose newest message the user took back.
+    func hiding(_ deletions: ThreadChatPendingDeletions) -> ThreadSummaryPage {
+        guard !deletions.isEmpty else { return self }
+        return ThreadSummaryPage(
+            changes: changes.map { change in
+                guard let summary = change.summary, let last = summary.lastMessageID,
+                      deletions.byMessageID[last] != nil else { return change }
+                return Change(threadID: change.threadID, summary: summary.withoutLastMessage)
+            },
+            cursor: cursor
+        )
+    }
+}

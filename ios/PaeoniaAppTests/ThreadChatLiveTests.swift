@@ -146,15 +146,23 @@ struct ThreadChatLiveTests {
         await observing.value
     }
 
-    @Test func summaryFeedWritesTheChatCache() async throws {
+    private func takeBack(_ message: ThreadChatMessage, in fixture: ChatTestFixture) async throws {
+        try await fixture.makeService().deleteMessage(
+            ownerUserID: fixture.ownerUserID, message: message, operation: fixture.operationProvider.makeOperation()
+        )
+    }
+
+    /// A message that this person took back stays out of the list until the server has the deletion.
+    @Test(arguments: [false, true]) func summaryFeedWritesTheChatCache(isTakenBack: Bool) async throws {
         let fixture = ChatTestFixture()
         let cache = fixture.cache
+        if isTakenBack { try await takeBack(fixture.ownServerCopy(body: "Miss you", at: 5), in: fixture) }
         let transport = PushTransport()
         let keys = LivePageKeys(
             owner: fixture.ownerUserID, partner: fixture.partnerUserID, couple: fixture.question.coupleID
         )
         let session = SyncSession(userID: fixture.ownerUserID, activeCoupleID: fixture.question.coupleID)
-        let feed = ThreadChatLiveFeed(cache: cache)
+        let feed = ThreadChatLiveFeed(cache: cache, pendingOperationStore: fixture.pendingStore)
         let live = LiveQueryService(transport: transport, encryption: keys.reader)
         let task = Task { await feed.run(session: session, live: live) }
         defer { task.cancel() }
@@ -180,7 +188,8 @@ struct ThreadChatLiveTests {
         #expect(stored)
         let summaries = await cache.summaries(ownerUserID: owner)
         #expect(summaries.map(\.threadID) == [fixture.threadID])
-        #expect(summaries.first?.lastMessageBody == "Miss you")
+        #expect(summaries.first?.lastMessageBody == (isTakenBack ? nil : "Miss you"))
+        #expect(summaries.first?.lastMessageID == (isTakenBack ? nil : fixture.messageID))
         // After a page with chats, the feed subscribes again from its last chat.
         #expect(Set(transport.openedPaths.value) == ["threads:get_conversation_threads"])
         #expect(await cache.summaryCursor(ownerUserID: owner)?.threadID == fixture.threadID)

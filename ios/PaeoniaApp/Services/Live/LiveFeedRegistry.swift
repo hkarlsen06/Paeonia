@@ -15,7 +15,9 @@ nonisolated enum LiveFeedRegistry {
                                  descriptions: WidgetCanvasService.shared),
             MemoryLiveFeed(memoryStore: stores.memoryStore, stateStore: stores.stateStore),
             DailyChallengeLiveFeed(cache: FileDailyChallengeSnapshotCache.live()),
-            ThreadChatLiveFeed(cache: FileThreadChatCache.shared),
+            ThreadChatLiveFeed(
+                cache: FileThreadChatCache.shared, pendingOperationStore: stores.pendingOperationStore
+            ),
             GamesOverviewLiveFeed(cache: FileGamesCache.shared),
             DrawAndGuessLiveFeed(cache: FileGamesCache.shared),
             StoryChainLiveFeed(cache: FileStoryChainCache.shared),

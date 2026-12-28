@@ -177,23 +177,7 @@ nonisolated extension ThreadChatCoreDocument {
     /// phone does the same until the next read brings the older message.
     mutating func clearLastMessage(ifID messageID: UUID) {
         guard let index = summaries.firstIndex(where: { $0.lastMessageID == messageID }) else { return }
-        let summary = summaries[index]
-        summaries[index] = ThreadChatSummary(
-            threadID: summary.threadID,
-            coupleID: summary.coupleID,
-            subject: summary.subject,
-            createdAt: summary.createdAt,
-            updatedAt: summary.updatedAt,
-            lastMessageID: nil,
-            lastMessageAt: nil,
-            lastMessageSenderUserID: nil,
-            lastMessageBody: nil,
-            viewerReadThroughAt: summary.viewerReadThroughAt,
-            viewerReadThroughMessageID: summary.viewerReadThroughMessageID,
-            topicKey: summary.topicKey,
-            isPrivateTopic: summary.isPrivateTopic,
-            hasUnread: summary.hasUnread
-        )
+        summaries[index] = summaries[index].withoutLastMessage
     }
 
     mutating func updateSummary(for send: ThreadChatConfirmedSend) {
@@ -235,5 +219,27 @@ nonisolated extension ThreadChatCoreDocument {
                 )
             )
         }
+    }
+}
+
+nonisolated extension ThreadChatSummary {
+    /// The chat as the server describes one whose newest message was deleted.
+    var withoutLastMessage: ThreadChatSummary {
+        ThreadChatSummary(
+            threadID: threadID,
+            coupleID: coupleID,
+            subject: subject,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            lastMessageID: nil,
+            lastMessageAt: nil,
+            lastMessageSenderUserID: nil,
+            lastMessageBody: nil,
+            viewerReadThroughAt: viewerReadThroughAt,
+            viewerReadThroughMessageID: viewerReadThroughMessageID,
+            topicKey: topicKey,
+            isPrivateTopic: isPrivateTopic,
+            hasUnread: hasUnread
+        )
     }
 }

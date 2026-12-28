@@ -278,6 +278,7 @@ actor ThreadChatService: ThreadChatServicing {
         var cursor = await cache.summaryCursor(ownerUserID: ownerUserID)?.rereadingWindow
         while true {
             let page = try await gateway.loadThreadSummaryPage(after: cursor)
+                .hiding(pendingDeletions(ownerUserID: ownerUserID))
             await cache.saveSummaryPage(page, ownerUserID: ownerUserID, unlessPurgedSince: generation)
             guard await cache.purgeGeneration() == generation else { return [] }
             LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
