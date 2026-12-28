@@ -75,15 +75,16 @@ struct CameraTabView: View {
         NavigationStack(path: $model.path) {
             camera
                 .toolbarVisibility(.hidden, for: .navigationBar)
+                // On the stack itself it stays open over the app after a sign-out.
+                .sheet(item: $model.sendTo) { sendTo in
+                    CameraSendSheet(camera: sendTo.destination, isInMemories: sendTo.editor.isInMemories) {
+                        await model.send(sendTo)
+                    }
+                }
                 .navigationDestination(for: MemoriesDestination.self) { destination in
                     MemoryDetailView(memoryID: destination.id, currentUserID: people.currentUserID, viewModel: memories)
                         .analyticsScreen("memory_detail")
                 }
-        }
-        .sheet(item: $model.sendTo) { sendTo in
-            CameraSendSheet(camera: sendTo.destination, isInMemories: sendTo.editor.isInMemories) {
-                await model.send(sendTo)
-            }
         }
         .onChange(of: people, initial: true) { model.update(people: people, questions: questions) }
         .onChange(of: questions) { model.update(people: people, questions: questions) }
