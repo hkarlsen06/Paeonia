@@ -87,7 +87,7 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
 
     /// Sends the memory as `kept`. A mismatch means an earlier try, whose answer was lost, already
     /// made the memory with a photo the person removed since. Repeating that request returns the
-    /// memory's id, and the queued removal then takes the photo off.
+    /// memory's id. When the phone can't repeat it, only the receipt says which memory the photos are in.
     private func create(
         _ kept: CreateMemoryOperationPayload, queued: CreateMemoryOperationPayload,
         _ operation: PendingSyncOperationSnapshot
@@ -101,7 +101,7 @@ nonisolated struct CreateMemoryPendingOperationHandler: MemoryUploadHandling {
             } catch where refresh.isReplayOfRebasedWrite(error) {
                 // The earlier try had left out some removed photos, but not all of them.
                 guard let row = try await refresh.serverRow(memoryID: queued.memoryID, gateway: gateway),
-                      row.isVisibleMemory else { throw error }
+                      row.isVisibleMemory else { throw EarlierRequestTaken(mismatch: error) }
                 return queued.memoryID
             }
         }

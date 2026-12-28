@@ -1,5 +1,11 @@
 import Foundation
 
+/// The server took the operation with an earlier request, whose answer was lost and which the phone can't
+/// repeat. Only the receipt says what came of it.
+nonisolated struct EarlierRequestTaken: Error {
+    let mismatch: any Error
+}
+
 nonisolated extension PendingSyncOperationHandling {
     /// Retry once, after the server establishes the prior audience and tells
     /// us whether the original operation reached it before the keys changed.
@@ -11,17 +17,17 @@ nonisolated extension PendingSyncOperationHandling {
            let kind = try operation.receiptKind() {
             // No seal comparison happens for an unchanged epoch, a lost retry
             // file or an edit with only metadata. Check before any upload.
-            guard let identity = PaeoniaEncryption.pendingIdentity, let epoch = identity.epochID else {
-                throw ContentProtectionError.unverified
-            }
-            let receipt = try await operation.confirm(
-                kind: kind, epoch: epoch, context: context, access: access, lookup: lookup
+            return try await reconcileReceipt(
+                of: operation, kind: kind, context: context, access: access, lookup: lookup
             )
-            guard receipt.committed else { throw DeliveryUnconfirmed() }
-            return try await reconcile(receipt, for: operation, context: context)
         }
         do {
             return try await send(operation, context: context)
+        } catch let earlier as EarlierRequestTaken {
+            guard let access, let lookup, let kind = try operation.receiptKind() else { throw earlier.mismatch }
+            return try await reconcileReceipt(
+                of: operation, kind: kind, context: context, access: access, lookup: lookup
+            )
         } catch let change as RotationRequired {
             guard let access, let lookup, let identity = PaeoniaEncryption.pendingIdentity,
                   identity.coupleID != nil, identity.epochID != change.previousEpoch else {
@@ -40,6 +46,19 @@ nonisolated extension PendingSyncOperationHandling {
                 try await send(operation, context: context)
             }
         }
+    }
+
+    /// Settles a write the server may already have with what its receipt says, without sending it.
+    private func reconcileReceipt(
+        of operation: PendingSyncOperationSnapshot, kind: String, context: SyncContext,
+        access: PendingSyncAccess, lookup: OperationReceiptLookup
+    ) async throws -> PendingSyncOperationSendResult {
+        guard let epoch = PaeoniaEncryption.pendingIdentity?.epochID else { throw ContentProtectionError.unverified }
+        let receipt = try await operation.confirm(
+            kind: kind, epoch: epoch, context: context, access: access, lookup: lookup
+        )
+        guard receipt.committed else { throw DeliveryUnconfirmed() }
+        return try await reconcile(receipt, for: operation, context: context)
     }
 }
 

@@ -8,6 +8,57 @@ import Testing
 /// the partner's memory, and the phone never heard. Then they took out a second one. No request the phone
 /// can still build is the one the server took, so the memory can't find out where its photos went.
 struct MemoryRemovalAfterJoinTests {
+    enum Order: CaseIterable {
+        case asFound, theOtherPhotoFirst, theAppQuitMeanwhile, aNewKey, anEarlierBuild, photosFromACall
+    }
+
+    @Test(arguments: Order.allCases)
+    func theSecondRemovedPhotoLeavesThePartnersMemory(order: Order) async throws {
+        let phone = try await JoiningPhone(isCall: order == .photosFromACall)
+        let (first, second) = order == .theOtherPhotoFirst
+            ? (phone.photos[1], phone.photos[0])
+            : (phone.photos[0], phone.photos[1])
+        let kept = phone.photos[2]
+        let queued = try #require(try await phone.queued(.createMemory).first)
+        try await phone.remove(first)
+        try await phone.sendWithoutAnAnswer(quitting: order == .theAppQuitMeanwhile)
+        #expect(await phone.server.visiblePhotos(of: phone.owner).sorted() == [second, kept].sorted())
+        try await phone.remove(second)
+        // Earlier builds left the photo in the write, and only the removal to say it.
+        if order == .anEarlierBuild { try await phone.rewrite(queued) }
+        if order == .aNewKey { phone.rotateKey() }
+
+        // What the person did starts a run at once, and the memory still waits for its next try.
+        try await phone.drain(.localChange)
+        #expect(await phone.server.visiblePhotos(of: phone.owner) == [kept])
+        try await phone.drain(.manualRefresh)
+
+        #expect(await phone.server.visiblePhotos(of: phone.owner) == [kept])
+        #expect(await phone.server.visiblePhotos(of: phone.partner) == [phone.partnerPhoto])
+        #expect(await phone.server.photos.contains { $0.assetID == first } == false)
+        #expect(await phone.server.notes[phone.owner]?.body == (order == .photosFromACall ? nil : "Bergen\n\nRain"))
+        #expect(try await phone.memory(phone.waitingID) == nil)
+        #expect(try await phone.memory(phone.joinedID)?.snapshot.visibleMemoryMediaIDs.contains(kept) == true)
+        #expect(try await phone.isIdle())
+    }
+
+    /// The person deletes their memory after they took out the second photo, so the third one goes too.
+    @Test func aDeletedMemoryLeavesNoPhotoInThePartnersMemory() async throws {
+        let phone = try await JoiningPhone()
+        try await phone.remove(phone.photos[0])
+        try await phone.sendWithoutAnAnswer()
+        try await phone.remove(phone.photos[1])
+        try await phone.deleteMemory()
+
+        try await phone.drain(.manualRefresh)
+
+        #expect(await phone.server.visiblePhotos(of: phone.owner).isEmpty)
+        #expect(await phone.server.visiblePhotos(of: phone.partner) == [phone.partnerPhoto])
+        #expect(await phone.server.isDeleted == false)
+        #expect(try await phone.memory(phone.waitingID) == nil)
+        #expect(try await phone.isIdle())
+    }
+
     /// The person lost their key. The phone can't open the memory again, and the server never had it under
     /// that ID, so it waits. The removal doesn't have to.
     @Test(arguments: [1, 2])
@@ -119,10 +170,30 @@ private struct JoiningPhone {
         }
     }
 
-    /// The server takes the memory. The connection drops before the answer.
-    func sendWithoutAnAnswer() async throws {
+    func deleteMemory() async throws {
+        try await asMe {
+            _ = try await service.hideMemory(
+                ownerUserID: owner, memoryID: waitingID, expectedRevision: 1, operation: Self.operation()
+            )
+        }
+    }
+
+    /// Puts a write back as it was when it was queued.
+    func rewrite(_ write: PendingSyncOperationSnapshot) async throws {
+        try await queue.rewrite([write.operation.id: #require(write.requestData)], discarding: [])
+    }
+
+    /// The server takes the memory. The connection drops before the answer, or the app quits.
+    func sendWithoutAnAnswer(quitting: Bool = false) async throws {
         await server.loseNextCreateAnswer()
         try await drain(.localChange)
+        guard quitting, let create = try await queued(.createMemory).first else { return }
+        try await queue.markSending(clientOperationID: create.operation.id, at: Date())
+        try await queue.resetInFlight(ownerUserID: owner)
+    }
+
+    func rotateKey() {
+        encryption.install(MemoryRotationTests.rotated(pair, previous: pair.session(for: pair.alice)))
     }
 
     func loseHistory() async throws {
@@ -131,6 +202,14 @@ private struct JoiningPhone {
         try context.save()
         MemoryRecordCache.shared.invalidate(container: container, ownerUserID: owner)
         #expect(try await memory(waitingID)?.snapshot.isUnavailable == true)
+    }
+
+    func isIdle() async throws -> Bool {
+        for kind in MemoryPendingOperationRefresh.memoryWriteKinds {
+            let left = try await queue.operationsForMediaRetention(ownerUserID: owner, kind: kind)
+            if left?.isEmpty == false { return false }
+        }
+        return true
     }
 
     func drain(_ reason: SyncRequestReason) async throws {
