@@ -20,12 +20,18 @@ extension CallEngine {
             guard let run else { return }
             run.quality.add(sample, thermalState: ProcessInfo.processInfo.thermalState)
             self?.listenForRest(sample, in: run)
+            // The direct path ended, and the relay carries the call.
+            if sample.localCandidateType == "relay" { self?.dismissAddressNotice() }
         }
         media.onFirstSound = { [weak self, weak run] moment, instant in
             guard let self, let run else { return }
             noteSound(moment, at: instant, in: run)
         }
-        media.onNetworkChange = { [weak run] in run?.quality.noteNetworkChange() }
+        media.onNetworkChange = { [weak self, weak run] in
+            guard let run else { return }
+            run.quality.noteNetworkChange()
+            self?.followOwnPause(in: run)
+        }
         media.onCameraEffects = { [weak self, weak run] effects in
             guard let run else { return }
             run.quality.noteCameraEffects(effects)

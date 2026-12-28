@@ -3,26 +3,44 @@ import Foundation
 /// Someone who pauses their location during a call hides their IP address from the partner's phone too, as in a
 /// call that starts while they are paused (`docs/features/calling.md`).
 extension CallEngine {
-    /// Follows this person's pause for as long as the call runs, made on this phone or on another of theirs.
+    /// Follows this person's pause for as long as the call runs, made on this phone or on another of theirs. Called
+    /// again when the phone joins another network, where a relay that was silent may answer.
     func followOwnPause(in run: CallRun) {
         run.pauseWatch?.cancel()
         run.pauseWatch = Task { [weak self, weak run] in
             let changes = LocalStoreChanges.changes(in: .locationVisibility)
-            await self?.hideAddressIfPaused(in: run)
+            await self?.followOwnPauseNow(in: run)
             for await _ in changes {
                 guard !Task.isCancelled else { return }
-                await self?.hideAddressIfPaused(in: run)
+                await self?.followOwnPauseNow(in: run)
             }
         }
     }
 
-    private func hideAddressIfPaused(in run: CallRun?) async {
-        guard let run, run === self.run, !run.isFinished, let media = run.media, !media.servers.relayOnly,
-              await Self.isPausedByThisPerson() else { return }
+    private func followOwnPauseNow(in run: CallRun?) async {
+        let isPaused = await Self.isPausedByThisPerson()
+        guard let run, isCurrent(run), let media = run.media else { return }
+        guard isPaused else {
+            run.saidAddressShows = false
+            dismissAddressNotice()
+            return
+        }
         let callID = run.callID
         let isHidden = await media.hideAddress { [backend] in try await backend.iceServers(callID: callID) }
-        guard !isHidden, run === self.run, !run.isFinished, run.media === media, media.isConnected else { return }
-        center?.session?.stillShowsAddress = true
+        if isCurrent(run) { run.machine.isRelaySilent = media.isRelaySilent }
+        // They can share again before a silent relay has had its time to answer.
+        let isStillPaused = await Self.isPausedByThisPerson()
+        guard isCurrent(run), run.media === media, isStillPaused else { return }
+        if isHidden {
+            dismissAddressNotice()
+        } else if !run.saidAddressShows {
+            run.saidAddressShows = true
+            center?.session?.stillShowsAddress = true
+        }
+    }
+
+    private func isCurrent(_ run: CallRun) -> Bool {
+        !Task.isCancelled && run === self.run && !run.isFinished
     }
 
     /// What the phone knows, so it holds before the server has heard of the pause.
@@ -35,6 +53,7 @@ extension CallEngine {
     }
 
     func dismissAddressNotice() {
+        guard center?.session?.stillShowsAddress == true else { return }
         center?.session?.stillShowsAddress = false
     }
 }

@@ -121,6 +121,15 @@ struct CallMachineTests {
         #expect(effects == [.finish(.failed(.couldNotConnect), server: .end)])
     }
 
+    @Test func aCallThatCantConnectBecauseOfAPauseSaysSo() {
+        var machine = outgoing()
+        _ = machine.reduce(started(.ringing), now: start)
+        machine.isRelaySilent = true
+        _ = machine.reduce(.liveCall(row(.active)), now: start + 5)
+        _ = machine.reduce(.timerFired(.connect), now: start + 35)
+        #expect(machine.phase == .ended(.failed(.relayUnavailable)))
+    }
+
     @Test func aMissingRowEndsTheCallOnlyAfterTheRowWasSeen() {
         var machine = outgoing()
         _ = machine.reduce(started(.ringing), now: start)

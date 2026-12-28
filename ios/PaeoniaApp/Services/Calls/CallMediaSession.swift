@@ -86,9 +86,13 @@ final class CallMediaSession {
     private let relay: CallRelay
     var relayRoundTrip: Double? { relay.roundTripSeconds }
     /// Relay only for someone who paused their location, from the call's start or from the moment they pause
-    /// (`hideAddress`), and then for the rest of the call.
+    /// (`hideAddress`), and then for the rest of the call. No message names another address of this phone then.
     private(set) var servers: CallIceServers
     private(set) var peerConnection: LKRTCPeerConnection
+    /// The servers `peerConnection` was made with. One made before the pause can keep a direct path.
+    private var connectionServers: CallIceServers
+    /// No relay answered when this phone last had to hide its address.
+    private(set) var isRelaySilent = false
     private let observer: PeerConnectionObserver
     private let audioTrack: LKRTCAudioTrack
     let cameras: CallCameraMedia
@@ -109,6 +113,8 @@ final class CallMediaSession {
     private(set) var cameraPlan = CallCameraPlan.off
     private var isMuted: Bool
     private(set) var isConnected = false
+    /// The phones reached each other at least once in this call.
+    private var hasConnected = false
     private var heat: CallHeat
     private var isLowPowerMode: Bool
     /// How far dual cameras have stepped down while this phone stays in `CallHeat.fair`.
@@ -207,8 +213,10 @@ final class CallMediaSession {
     /// This phone moved the call to the relay, and the partner's phone starts afresh too, so this one says its
     /// state again once they are connected.
     private var saysStateOnceConnected = false
-    /// The call moved to the relay while this phone rang, so the offer it had taken is gone.
-    private var asksForOfferOnceAnswered = false
+    /// The caller's newest offer and its candidates while this phone rings, for the new connection if the call
+    /// moves to the relay then. The caller ignores an ask for another offer that comes soon after this one.
+    private var heldOffer: (sdp: String, number: Int)?
+    private var heldCandidates: [LKRTCIceCandidate] = []
 
     /// A restart offer also carries the plan, so it covers an update.
     enum OfferKind: Comparable {
@@ -240,12 +248,14 @@ final class CallMediaSession {
         camera: CallCameraChoice,
         heat: CallHeat,
         isLowPowerMode: Bool = false,
-        camerasShown: CallCamerasShown
+        camerasShown: CallCamerasShown,
+        encryption: PaeoniaEncryption = .shared
     ) throws {
         let factory = CallMediaFactory.shared
         let observer = PeerConnectionObserver()
         self.role = role
         self.servers = servers
+        connectionServers = servers
         peerConnection = try Self.makePeerConnection(servers: servers, observer: observer)
         self.observer = observer
         choice = camera
@@ -260,7 +270,8 @@ final class CallMediaSession {
             devicesVersion: devicesVersion,
             role: role == .offerer ? .offerer : .answerer,
             ticketProvider: { callID in try await backend.liveTicket(callID: callID) },
-            initialTicket: initialTicket
+            initialTicket: initialTicket,
+            encryption: encryption
         )
         audioTrack = factory.audioTrack(
             with: factory.audioSource(with: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)),
@@ -305,6 +316,9 @@ final class CallMediaSession {
         configuration.continualGatheringPolicy = .gatherContinually
         // A ringing phone gathers its candidates before it answers, and they go out at the answer.
         configuration.iceCandidatePoolSize = 1
+        // Without it a connection that is told to use the relay only goes on using every address of a network the
+        // phone joins later, until the next ICE restart (`hideAddress`).
+        configuration.shouldSurfaceIceCandidatesOnIceTransportTypeChanged = true
         return configuration
     }
 
@@ -392,6 +406,8 @@ final class CallMediaSession {
 
     // swiftlint:disable:next cyclomatic_complexity
     private func handle(_ item: Work) async {
+        // Until the call connects there is no conversation to keep, so nothing more happens on the old connection.
+        if !hasConnected { await moveToRelay() }
         switch item {
         case .partnerPresent:
             guard !isHeld else { return }
@@ -430,11 +446,11 @@ final class CallMediaSession {
         case .answer:
             guard isHeld else { return }
             isHeld = false
-            if asksForOfferOnceAnswered { send(.restart) }
+            (heldOffer, heldCandidates) = (nil, [])
             await sendAnswer()
             sendState()
         case .moveToRelay:
-            moveToRelay()
+            await moveToRelay()
         }
     }
 
@@ -679,7 +695,7 @@ extension CallMediaSession {
     private func replaceConnection() -> Bool {
         guard let replacement = try? Self.makePeerConnection(servers: servers, observer: observer) else { return false }
         let old = peerConnection
-        peerConnection = replacement
+        (peerConnection, connectionServers) = (replacement, servers)
         old.close()
         if isConnected {
             isReplacingConnection = true
@@ -700,40 +716,55 @@ extension CallMediaSession {
 // MARK: Hiding this phone's address
 
 extension CallMediaSession {
-    /// The person paused their location, so from now on their partner's phone gets no address of this one. A path
-    /// that runs directly already uses it, and negotiating again keeps that path, so the call moves to the relay
-    /// with a new connection. That one stays until the call ends.
+    /// This phone hides its address, but its connection is from before that.
+    private var hasDirectConnection: Bool {
+        servers.relayOnly
+            && (!connectionServers.relayOnly || (servers.hasRelay && !connectionServers.hasRelay))
+    }
+
+    /// The person paused their location, so from now on their partner's phone gets no address of this one, in a
+    /// message or in a packet from a network it joins later. A path that runs directly already uses it, and
+    /// negotiating again keeps that path, so the call moves to the relay with a new connection. That one stays
+    /// until the call ends.
     ///
-    /// Without a relay the call goes on as it runs. Then this returns false, because the partner's phone still has
-    /// the address the direct path uses.
+    /// Without a relay a call that has connected goes on as it runs. Then this returns false, because the
+    /// partner's phone still has the address the direct path uses. Call it again to try again.
     func hideAddress(newServers: () async throws -> CallIceServers) async -> Bool {
-        guard !servers.relayOnly else { return true }
-        var known = servers
-        servers = known.throughRelayOnly
-        if !known.hasRelay, let new = try? await newServers() {
-            known = new
+        servers = servers.throughRelayOnly
+        guard hasDirectConnection else { return true }
+        if hasConnected {
+            // The path it runs on stays, and no other path but the relay can come.
+            peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
+        } else if servers.hasRelay {
+            work.yield(.moveToRelay)
+        }
+        if !servers.hasRelay, let new = try? await newServers() {
             servers = new.throughRelayOnly
         }
-        guard known.hasRelay, await CallRelayCheck.answers(servers) else {
+        let answers = servers.hasRelay ? await CallRelayCheck.answers(servers) : false
+        guard !Task.isCancelled else { return false }
+        isRelaySilent = !answers
+        guard answers || !hasConnected else {
             CallStatsLog.note("the relay doesn't answer, so the call keeps its path")
-            // Whatever is negotiated later on this connection goes through the relay or not at all.
-            peerConnection.setConfiguration(Self.peerConfiguration(servers: servers))
-            return false
+            return !hasDirectConnection
         }
         work.yield(.moveToRelay)
         return true
     }
 
-    private func moveToRelay() {
-        guard replaceConnection() else { return }
+    private func moveToRelay() async {
+        guard hasDirectConnection, replaceConnection() else { return }
         CallStatsLog.note("the person paused their location, so the call moves to the relay")
         saysStateOnceConnected = true
         switch role {
         case .offerer:
             queueOffer(.restart)
+        case .answerer where isHeld:
+            guard let heldOffer else { return }
+            pendingCandidates = heldCandidates
+            await acceptOffer(heldOffer.sdp, number: heldOffer.number)
         case .answerer:
             // Any build of the caller's phone offers when asked, and meets the new connection's keys in the answer.
-            asksForOfferOnceAnswered = isHeld
             send(.restart)
         }
     }
@@ -751,6 +782,9 @@ extension CallMediaSession {
         }
         // An older offer can come late through the caller's socket from before it reconnected.
         guard peerConnection.remoteDescription == nil || number >= offerNumber else { return }
+        if isHeld {
+            heldOffer = (sdp, number)
+        }
         let ufrag = peerConnection.remoteDescription.flatMap { CallSDP.ufrag(in: $0.sdp) }
         let keepsPath = ufrag != nil && ufrag == CallSDP.ufrag(in: sdp)
         let offer = LKRTCSessionDescription(type: .offer, sdp: sdp)
@@ -876,6 +910,9 @@ extension CallMediaSession {
             sdpMLineIndex: candidate.sdpMLineIndex,
             sdpMid: candidate.sdpMid
         )
+        if isHeld {
+            heldCandidates = Array((heldCandidates + [iceCandidate]).suffix(Self.maxWaitingCandidates))
+        }
         // A candidate can arrive before the description it belongs to, such as one from a new
         // connection on the partner's phone, and waits for it.
         let remote = peerConnection.remoteDescription
@@ -892,7 +929,7 @@ extension CallMediaSession {
         switch state {
         case .connected:
             guard !isConnected else { return }
-            isConnected = true
+            (isConnected, hasConnected) = (true, true)
             if cameraPlan.mode != nil {
                 startVideoEstimate(limits: cameraPlan.mainLimits)
             }

@@ -142,6 +142,8 @@ nonisolated struct CallMachine: Equatable, Sendable {
     /// The call connected for the first time and its sound has not played yet, because it plays
     /// only in the audio the system activated.
     private var isConnectedSoundDue = false
+    /// This person paused their location and no relay answers, so a call that can't connect says that this is why.
+    var isRelaySilent = false
     /// Sleep mode is on, so the call ends without a sound however it ends.
     private(set) var isSleeping = false
     /// When sleep mode's timer ends the call. Nil without a timer.
@@ -413,7 +415,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case (.ringOutcome, .ringing) where isAskingRingOutcome:
             return finish(endReason(for: nil), server: nil)
         case (.connect, .connecting), (.reconnect, .reconnecting):
-            return finish(.failed(.couldNotConnect), server: serverEnd)
+            return finish(.failed(isRelaySilent ? .relayUnavailable : .couldNotConnect), server: serverEnd)
         case (.audioActivation, _) where !hasAudio:
             return finish(.failed(.other), server: serverEnd)
         default:

@@ -55,6 +55,8 @@ final class CallRun {
     var ringWatch: Task<Void, Never>?
     /// Follows whether this person pauses their location (`CallEngine.followOwnPause`).
     var pauseWatch: Task<Void, Never>?
+    /// The call has said that it can still show this person's address, once for each pause.
+    var saidAddressShows = false
     /// Tells the server the call ended here.
     var serverEnd: Task<Void, Never>?
     /// The person answered with "Answer with video", so their camera turns on once the server took
