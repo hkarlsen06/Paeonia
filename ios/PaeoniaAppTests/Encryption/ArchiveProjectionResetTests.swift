@@ -115,7 +115,7 @@ struct ArchiveProjectionResetTests {
         try context.save()
         let read = ModelContext(container)
         let snapshots = try read.fetch(FetchDescriptor<LocalOwnLocationSnapshot>()).map(\.snapshot)
-        let finished = status == .succeeded || status == .failedTerminal || status == .unconfirmed
+        let finished = [.succeeded, .failedTerminal, .unconfirmed, .refused].contains(status)
         #expect(snapshots == (finished ? [] : [original]))
         let retained = try #require(read.fetch(FetchDescriptor<LocalPendingSyncOperation>()).first)
         #expect(retained.status == status)
