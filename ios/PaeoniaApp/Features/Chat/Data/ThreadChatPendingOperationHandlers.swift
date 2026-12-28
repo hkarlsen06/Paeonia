@@ -1,17 +1,17 @@
 import Foundation
 
-struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
+struct CreateChatThreadOperationHandler: ChatSendHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .createChatThreadWithMessage
 
     private let gateway: any ThreadChatGateway
-    private let cache: any ThreadChatCaching
+    fileprivate let cache: any ThreadChatCaching
     private let mediaUploadService: (any DailyAnswerMediaUploading)?
-    private let imageCache: (any DailyAnswerMediaImageCacheWriting)?
+    fileprivate let imageCache: (any DailyAnswerMediaImageCacheWriting)?
 
     func reconcile(
-        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context _: SyncContext
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> PendingSyncOperationSendResult {
-        try await confirmReceipt(receipt, operation, as: CreateChatThreadPayload.self, in: cache)
+        try await confirmReceipt(receipt, operation, as: CreateChatThreadPayload.self, context: context)
     }
 
     init(
@@ -68,7 +68,7 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
                 operation, "The chat is no longer available", context: context, in: cache
             )
         }
-        await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, in: cache)
+        await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, context: context)
         return .succeeded
     }
 
@@ -156,18 +156,18 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
+struct SendChatMessageOperationHandler: ChatSendHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .sendThreadMessage
 
     private let gateway: any ThreadChatGateway
-    private let cache: any ThreadChatCaching
+    fileprivate let cache: any ThreadChatCaching
     private let mediaUploadService: (any DailyAnswerMediaUploading)?
-    private let imageCache: (any DailyAnswerMediaImageCacheWriting)?
+    fileprivate let imageCache: (any DailyAnswerMediaImageCacheWriting)?
 
     func reconcile(
-        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context _: SyncContext
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context: SyncContext
     ) async throws -> PendingSyncOperationSendResult {
-        try await confirmReceipt(receipt, operation, as: SendChatMessagePayload.self, in: cache)
+        try await confirmReceipt(receipt, operation, as: SendChatMessagePayload.self, context: context)
     }
 
     init(
@@ -222,7 +222,7 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
             await imageCache?.evict(mediaAssetIDs: mediaAssetIDs)
             return try await refuseChatMessage(operation, "Thread message was rejected", context: context, in: cache)
         }
-        await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, in: cache)
+        await confirmSent(operation, response: response, mediaAssetIDs: mediaAssetIDs, of: payload, context: context)
         return .succeeded
     }
 
@@ -267,61 +267,75 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
     }
 }
 
-private func confirmReceipt<Payload: ChatMessagePayload & Decodable>(
-    _ receipt: OperationAcknowledgment, _ operation: PendingSyncOperationSnapshot,
-    as type: Payload.Type, in cache: any ThreadChatCaching
-) async throws -> PendingSyncOperationSendResult {
-    guard receipt.committed, let data = operation.requestData else { throw PendingSyncOperationPayloadError() }
-    let payload = try JSONDecoder().decodeQueuedPayload(type, from: data)
-    let owner = operation.ownerUserID
-    if receipt.unavailable == true {
-        // An edit, deletion or expired view-once message must never regain
-        // the old body from a pending bubble. A live read supplies any edit.
-        await cache.discardUnsent(
-            ownerUserID: owner, subjectID: payload.subject.id, clientOperationID: operation.operation.id
-        )
-        LocalStoreChanges.post(.threadChat, ownerUserID: owner)
-        return .succeeded
-    }
-    let expectedID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.operation.id
-    let expectedCount = payload.voice == nil ? (payload.attachments?.items.count ?? 0) : 1
-    guard let thread = receipt.threadID, let message = receipt.messageID, message == expectedID,
-          let assets = receipt.mediaAssetIDs, Set(assets).count == expectedCount, assets.count == expectedCount else {
-        throw ContentProtectionError.staleRevision
-    }
-    if let known = (payload as? SendChatMessagePayload)?.threadID, known != thread {
-        throw ContentProtectionError.staleRevision
-    }
-    await confirmSent(
-        operation, response: .init(threadID: thread, messageID: message), mediaAssetIDs: assets, of: payload, in: cache
-    )
-    return .succeeded
+/// A handler that sends a chat message, and what it keeps on this phone.
+private nonisolated protocol ChatSendHandling: PendingSyncOperationHandling {
+    var cache: any ThreadChatCaching { get }
+    var imageCache: (any DailyAnswerMediaImageCacheWriting)? { get }
 }
 
-/// Replaces the message shown while sending with the one the server confirmed.
-private func confirmSent(
-    _ operation: PendingSyncOperationSnapshot,
-    response: ThreadChatMessageResponse,
-    mediaAssetIDs: [UUID],
-    of payload: some ChatMessagePayload,
-    in cache: any ThreadChatCaching
-) async {
-    await cache.confirm(
-        ThreadChatConfirmedSend(
-            subject: payload.subject,
-            coupleID: payload.coupleID,
-            clientOperationID: operation.operation.id,
-            threadID: response.threadID,
-            messageID: response.messageID,
-            body: payload.body,
-            senderUserID: operation.ownerUserID,
-            createdAt: operation.operation.localCreatedAt,
-            mediaAssetIDs: mediaAssetIDs,
-            mediaType: payload.voice != nil ? "voice" : payload.attachments?.items.first?.kind.serverMediaType
-        ),
-        ownerUserID: operation.ownerUserID
-    )
-    LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
+private extension ChatSendHandling {
+    func confirmReceipt<Payload: ChatMessagePayload & Decodable>(
+        _ receipt: OperationAcknowledgment, _ operation: PendingSyncOperationSnapshot,
+        as type: Payload.Type, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        guard receipt.committed, let data = operation.requestData else { throw PendingSyncOperationPayloadError() }
+        let payload = try JSONDecoder().decodeQueuedPayload(type, from: data)
+        let owner = operation.ownerUserID
+        if receipt.unavailable == true {
+            // An edit, deletion or expired view-once message must never regain
+            // the old body from a pending bubble. A live read supplies any edit.
+            await cache.discardUnsent(
+                ownerUserID: owner, subjectID: payload.subject.id, clientOperationID: operation.operation.id
+            )
+            LocalStoreChanges.post(.threadChat, ownerUserID: owner)
+            return .succeeded
+        }
+        let expectedID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.operation.id
+        let expectedCount = payload.voice == nil ? (payload.attachments?.items.count ?? 0) : 1
+        guard let thread = receipt.threadID, let message = receipt.messageID, message == expectedID,
+              let assets = receipt.mediaAssetIDs, Set(assets).count == expectedCount, assets.count == expectedCount
+        else {
+            throw ContentProtectionError.staleRevision
+        }
+        if let known = (payload as? SendChatMessagePayload)?.threadID, known != thread {
+            throw ContentProtectionError.staleRevision
+        }
+        await confirmSent(
+            operation, response: .init(threadID: thread, messageID: message), mediaAssetIDs: assets, of: payload,
+            context: context
+        )
+        return .succeeded
+    }
+
+    /// Replaces the message shown while sending with the one the server confirmed. One the person took back meanwhile
+    /// is stored as deleted, since its delete can wait a while and the chat's card shows what is stored.
+    func confirmSent(
+        _ operation: PendingSyncOperationSnapshot,
+        response: ThreadChatMessageResponse,
+        mediaAssetIDs: [UUID],
+        of payload: some ChatMessagePayload,
+        context: SyncContext
+    ) async {
+        let isTakenBack = await isTakenBack(operation, context: context)
+        await cache.confirm(
+            ThreadChatConfirmedSend(
+                subject: payload.subject,
+                coupleID: payload.coupleID,
+                clientOperationID: operation.operation.id,
+                threadID: response.threadID,
+                messageID: response.messageID,
+                body: payload.body,
+                senderUserID: operation.ownerUserID,
+                createdAt: operation.operation.localCreatedAt,
+                mediaAssetIDs: mediaAssetIDs,
+                mediaType: payload.voice != nil ? "voice" : payload.attachments?.items.first?.kind.serverMediaType,
+                isTakenBack: isTakenBack
+            ),
+            ownerUserID: operation.ownerUserID
+        )
+        if isTakenBack { await imageCache?.evict(mediaAssetIDs: mediaAssetIDs) }
+        LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
+    }
 }
 
 /// A message belongs to the couple it was written in. Once the user is in another couple, it

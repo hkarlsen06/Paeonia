@@ -61,6 +61,109 @@ struct ThreadChatCacheFilesTests {
         #expect(saved.first?.lastMessageBody == nil)
     }
 
+    enum MessageBefore: CaseIterable { case none, inTheChat, onlyOnTheCard }
+
+    /// The chat's card, Us, Search and Siri all read this summary, also when the app opens without a connection.
+    @Test(arguments: MessageBefore.allCases)
+    func aWaitingMessageTheUserTakesBackLeavesTheChatsPreview(before: MessageBefore) async {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileThreadChatCache(directoryURL: directory)
+        let chat = ThreadChatSubject.coupleChatID
+        let earlier = message(chat, "From the partner")
+        let shown = before == .onlyOnTheCard ? UUID() : earlier.id
+        await cache.saveSummaries([ThreadChatSummary(
+            threadID: thread, coupleID: UUID(), subject: .couple, createdAt: earlier.createdAt,
+            updatedAt: earlier.createdAt, lastMessageID: before == .none ? nil : shown,
+            lastMessageAt: before == .none ? nil : Date(timeIntervalSince1970: before == .onlyOnTheCard ? 7 : 5),
+            lastMessageSenderUserID: before == .none ? nil : UUID(),
+            lastMessageBody: before == .none ? nil : "On the card", hasUnread: before == .onlyOnTheCard
+        )], ownerUserID: owner)
+        if before != .none { await cache.saveMessages([earlier], ownerUserID: owner, subjectID: chat) }
+        let (first, second) = (waiting("Taken back first", at: 9), waiting("Taken back last", at: 10))
+        await cache.append(first, ownerUserID: owner)
+        await cache.append(second, ownerUserID: owner)
+        #expect(await cache.summaries(ownerUserID: owner).first?.lastMessageBody == "Taken back last")
+
+        await cache.takeBackUnsent(ownerUserID: owner, subjectID: chat, clientOperationID: second.id)
+        #expect(await cache.summaries(ownerUserID: owner).first?.lastMessageBody == "Taken back first")
+        await cache.takeBackUnsent(ownerUserID: owner, subjectID: chat, clientOperationID: first.id)
+
+        let saved = await FileThreadChatCache(directoryURL: directory).summaries(ownerUserID: owner)
+        #expect(saved.map(\.threadID) == [thread])
+        #expect(saved.first?.lastMessageID == (before == .none ? nil : shown))
+        let body: String? = switch before {
+        case .none: nil
+        case .inTheChat: "From the partner"
+        case .onlyOnTheCard: "On the card"
+        }
+        #expect(saved.first?.lastMessageBody == body)
+        let isUnread = saved.first?.isUnread(
+            by: owner, readThrough: .init(createdAt: earlier.createdAt, messageID: earlier.id)
+        )
+        #expect(isUnread == (before == .onlyOnTheCard))
+    }
+
+    /// The server can show a waiting message on the card before its answer reaches this phone.
+    @Test func aTakenBackMessageDoesNotReturnFromBehindTheNextOne() async {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileThreadChatCache(directoryURL: directory)
+        let chat = ThreadChatSubject.coupleChatID
+        func card(_ message: ThreadChatMessage, opened: Bool) -> ThreadChatSummary {
+            ThreadChatSummary(
+                threadID: thread, coupleID: UUID(), subject: .couple, createdAt: message.createdAt,
+                updatedAt: message.createdAt, lastMessageID: message.id, lastMessageAt: message.createdAt,
+                lastMessageSenderUserID: owner, lastMessageBody: message.body, lastMessageOpened: opened
+            )
+        }
+        var opened = waiting("Opened by the partner", at: 5)
+        opened.delivery = .sent
+        await cache.saveSummaries([card(opened, opened: true)], ownerUserID: owner)
+        await cache.saveMessages([opened], ownerUserID: owner, subjectID: chat)
+        let (first, second) = (waiting("Taken back first", at: 9), waiting("Taken back last", at: 10))
+
+        await cache.append(second, ownerUserID: owner)
+        await cache.takeBackUnsent(ownerUserID: owner, subjectID: chat, clientOperationID: second.id)
+        #expect(await cache.summaries(ownerUserID: owner).first?.lastMessageOpened == true)
+
+        await cache.append(first, ownerUserID: owner)
+        await cache.saveSummaries([card(first, opened: false)], ownerUserID: owner)
+        await cache.append(second, ownerUserID: owner)
+        await cache.takeBackUnsent(ownerUserID: owner, subjectID: chat, clientOperationID: first.id)
+        await cache.takeBackUnsent(ownerUserID: owner, subjectID: chat, clientOperationID: second.id)
+        #expect(await cache.summaries(ownerUserID: owner).first?.lastMessageBody == "Opened by the partner")
+    }
+
+    /// The server took the message, and it was edited or opened before this phone heard. Its own copy is on the card.
+    @Test func theServersCopyStaysOnTheCardWhenTheWaitingOneGoes() async {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileThreadChatCache(directoryURL: directory)
+        let sent = waiting("Before the edit", at: 9)
+        await cache.append(sent, ownerUserID: owner)
+        await cache.saveSummaries([ThreadChatSummary(
+            threadID: thread, coupleID: UUID(), subject: .couple, createdAt: sent.createdAt, updatedAt: sent.createdAt,
+            lastMessageID: sent.id, lastMessageAt: sent.createdAt, lastMessageSenderUserID: owner,
+            lastMessageBody: "After the edit"
+        )], ownerUserID: owner)
+
+        await cache.discardUnsent(
+            ownerUserID: owner, subjectID: ThreadChatSubject.coupleChatID, clientOperationID: sent.id
+        )
+
+        #expect(await cache.messages(ownerUserID: owner, subjectID: ThreadChatSubject.coupleChatID).isEmpty)
+        #expect(await cache.summaries(ownerUserID: owner).first?.lastMessageBody == "After the edit")
+    }
+
+    private func waiting(_ body: String, at seconds: TimeInterval) -> ThreadChatMessage {
+        let id = UUID()
+        return ThreadChatMessage(
+            id: id, threadID: thread, subjectID: ThreadChatSubject.coupleChatID, senderUserID: owner, body: body,
+            createdAt: Date(timeIntervalSince1970: seconds), clientOperationID: id, delivery: .sending
+        )
+    }
+
     @Test func seenPartnerAnswersKeepOnlyTheNewestOnes() async {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

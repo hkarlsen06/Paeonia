@@ -141,7 +141,7 @@ extension ThreadChatService {
                 )
             }
         }
-        await cache.discardUnsent(
+        await cache.takeBackUnsent(
             ownerUserID: ownerUserID,
             subjectID: message.subjectID,
             clientOperationID: operationID

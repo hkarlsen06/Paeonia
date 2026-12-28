@@ -1,8 +1,40 @@
 import Foundation
 
+extension ThreadChatCaching {
+    func takeBackUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID) {
+        discardUnsent(ownerUserID: ownerUserID, subjectID: subjectID, clientOperationID: clientOperationID)
+    }
+}
+
 extension FileThreadChatCache {
     func forgetSeenPartnerAnswers(ownerUserID: UUID) {
         updateCore(ownerUserID) { $0.seenPartnerAnswerInstanceIDs = [] }
+    }
+
+    func discardFailed(ownerUserID: UUID, clientOperationID: UUID) {
+        discards &+= 1
+        for key in subjectKeys(ownerUserID) {
+            updateSubject(ownerUserID, key) { document in
+                document.messages.removeAll { $0.clientOperationID == clientOperationID && $0.delivery == .failed }
+            }
+        }
+    }
+
+    func discardUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID) {
+        discards &+= 1
+        updateSubject(ownerUserID, subjectID.uuidString) { document in
+            document.messages.removeAll { $0.clientOperationID == clientOperationID && $0.isUnsent }
+        }
+    }
+
+    func takeBackUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID) {
+        let gone = messages(ownerUserID: ownerUserID, subjectID: subjectID).first {
+            $0.clientOperationID == clientOperationID && $0.isUnsent
+        }
+        discardUnsent(ownerUserID: ownerUserID, subjectID: subjectID, clientOperationID: clientOperationID)
+        guard let gone else { return }
+        let left = messages(ownerUserID: ownerUserID, subjectID: subjectID)
+        updateCore(ownerUserID) { $0.takeBackLastMessage(gone.id, leaving: left) }
     }
 
     @discardableResult

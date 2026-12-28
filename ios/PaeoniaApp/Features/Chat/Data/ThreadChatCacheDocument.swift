@@ -12,6 +12,9 @@ nonisolated struct ThreadChatCoreDocument: Codable, Equatable {
     static let seenAnswerLimit = 1_000
 
     var summaries: [ThreadChatSummary] = []
+    /// What a chat's preview was before the user's own waiting message took it, for when they take that back. The
+    /// phone may not have loaded that message into the chat. Nil in files from before it was kept.
+    var summariesBehindUnsent: [ThreadChatSummary]?
     /// The last chat `threads:get_conversation_threads` sent. Nil before its first page.
     var summaryCursor: ThreadSummaryCursor?
     var readThroughByThreadID: [String: ThreadChatMessageCursor] = [:]
@@ -26,7 +29,7 @@ nonisolated struct ThreadChatCoreDocument: Codable, Equatable {
     /// The cursor's key changed when chats got `lastMessageOpened`. A file from before then has no
     /// cursor under this key, so the phone gets every chat once more, now with the field.
     private enum CodingKeys: String, CodingKey {
-        case summaries
+        case summaries, summariesBehindUnsent
         case summaryCursor = "openedSummaryCursor"
         case readThroughByThreadID, seenPartnerAnswerInstanceIDs, hiddenExchangeInstanceID, hidingTipInstanceID
     }
@@ -36,8 +39,10 @@ nonisolated struct ThreadChatCoreDocument: Codable, Equatable {
     mutating func apply(_ page: ThreadSummaryPage) {
         if let kept = summaryCursor, let next = page.cursor, kept.coupleID != next.coupleID {
             summaries = []
+            summariesBehindUnsent = nil
             summaryCursor = nil
         }
+        summariesBehindUnsent?.removeAll { kept in page.changes.contains { $0.threadID == kept.threadID } }
         summaries = page.applied(to: summaries)
         if let next = page.cursor, summaryCursor.map({ $0.position < next.position }) ?? true {
             summaryCursor = next
@@ -75,6 +80,8 @@ nonisolated struct ThreadChatConfirmedSend {
     var mediaAssetIDs: [UUID] = []
     /// What the chat's preview calls a message with no text, as the server names it.
     var mediaType: String?
+    /// The person deleted the message before this answer came, and its delete still waits.
+    var isTakenBack = false
 
     fileprivate var mediaContext: MediaReadContext { .init(.chat, parentID: messageID, authorID: senderUserID) }
 }
@@ -136,9 +143,9 @@ nonisolated extension ThreadChatSubjectDocument {
             viewOnce: viewOnce
         )
         if let index {
-            messages[index] = confirmed
+            messages[index] = send.isTakenBack ? confirmed.takenBack : confirmed
         } else {
-            messages.append(confirmed)
+            messages.append(send.isTakenBack ? confirmed.takenBack : confirmed)
         }
         return true
     }
@@ -176,15 +183,45 @@ nonisolated extension ThreadChatCoreDocument {
     /// The server leaves a deleted message out of the preview, so a delete made on this
     /// phone does the same until the next read brings the older message.
     mutating func clearLastMessage(ifID messageID: UUID) {
+        summariesBehindUnsent?.removeAll { $0.lastMessageID == messageID }
         guard let index = summaries.firstIndex(where: { $0.lastMessageID == messageID }) else { return }
         summaries[index] = summaries[index].withoutLastMessage
+    }
+
+    /// Call before the user's waiting message takes its chat's preview. Another one of theirs that waits there is
+    /// not kept. The server has said nothing about it, so it has no `lastMessageOpened`.
+    mutating func keepSummary(behind message: ThreadChatMessage) {
+        guard message.isUnsent, let summary = summaries.first(where: { $0.threadID == message.threadID }),
+              summary.lastMessageID != nil,
+              summary.lastMessageSenderUserID != message.senderUserID || summary.lastMessageOpened != nil
+        else { return }
+        summariesBehindUnsent = (summariesBehindUnsent ?? []).filter { $0.threadID != summary.threadID } + [summary]
+    }
+
+    /// The user took back a message that was waiting to be sent. The server may never have had it, so no
+    /// read is sure to bring back the message before it. That is the newest of those `left` in the chat, or
+    /// one that only the preview knew about.
+    mutating func takeBackLastMessage(_ messageID: UUID, leaving left: [ThreadChatMessage]) {
+        let shown = summaries.firstIndex { $0.lastMessageID == messageID }
+        clearLastMessage(ifID: messageID)
+        guard let index = shown else { return }
+        let kept = summariesBehindUnsent?.first { $0.threadID == summaries[index].threadID }
+        let previous = left.last { !$0.isDeleted }
+        if let kept, let keptAt = kept.lastMessageAt, keptAt > previous?.createdAt ?? .distantPast,
+           !left.contains(where: { $0.id == kept.lastMessageID }) {
+            summaries[index] = kept
+        } else if let previous {
+            updateSummary(for: previous)
+            if let kept, kept.lastMessageID == previous.id { summaries[index].lastMessageOpened = kept.lastMessageOpened }
+        }
     }
 
     mutating func updateSummary(for send: ThreadChatConfirmedSend) {
         if let summaryIndex = summaries.firstIndex(where: { $0.subject == send.subject }) {
             let summary = summaries[summaryIndex]
-            guard summary.coupleID == send.coupleID, summary.lastMessageID != send.messageID,
+            guard !send.isTakenBack, summary.coupleID == send.coupleID, summary.lastMessageID != send.messageID,
                   summary.lastMessageAt.map({ $0 <= send.createdAt }) ?? true else { return }
+            summariesBehindUnsent?.removeAll { $0.threadID == summary.threadID }
             summaries[summaryIndex] = ThreadChatSummary(
                 threadID: send.threadID,
                 coupleID: summary.coupleID,
@@ -203,21 +240,20 @@ nonisolated extension ThreadChatCoreDocument {
                 lastMessageOpened: false
             )
         } else {
-            summaries.append(
-                ThreadChatSummary(
-                    threadID: send.threadID,
-                    coupleID: send.coupleID,
-                    subject: send.subject,
-                    createdAt: send.createdAt,
-                    updatedAt: send.createdAt,
-                    lastMessageID: send.messageID,
-                    lastMessageAt: send.createdAt,
-                    lastMessageSenderUserID: send.senderUserID,
-                    lastMessageBody: send.body,
-                    lastMessageMediaType: send.mediaType,
-                    lastMessageOpened: false
-                )
+            let summary = ThreadChatSummary(
+                threadID: send.threadID,
+                coupleID: send.coupleID,
+                subject: send.subject,
+                createdAt: send.createdAt,
+                updatedAt: send.createdAt,
+                lastMessageID: send.messageID,
+                lastMessageAt: send.createdAt,
+                lastMessageSenderUserID: send.senderUserID,
+                lastMessageBody: send.body,
+                lastMessageMediaType: send.mediaType,
+                lastMessageOpened: false
             )
+            summaries.append(send.isTakenBack ? summary.withoutLastMessage : summary)
         }
     }
 }

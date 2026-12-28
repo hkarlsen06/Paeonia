@@ -280,3 +280,32 @@ struct ThreadChatTakeBackTests {
         #expect(refreshed.count == ThreadChatService.revalidationPageLimit + 1)
     }
 }
+
+extension ThreadChatTakeBackTests {
+    /// The delete can wait for a while after the send, and the chat's card shows what the phone keeps.
+    @Test(arguments: [true, false])
+    func aTakenBackMessageThatStillWentOutIsKeptAsDeletedUntilItsDeleteRuns(chatIsKnown: Bool) async throws {
+        let fixture = ChatTestFixture()
+        let service = fixture.makeService()
+        let earlier = ThreadChatSummary(
+            threadID: fixture.threadID, coupleID: fixture.question.coupleID,
+            subject: .question(fixture.question.questionID), createdAt: .distantPast, updatedAt: .distantPast,
+            lastMessageID: UUID(), lastMessageAt: .distantPast, lastMessageSenderUserID: fixture.partnerUserID,
+            lastMessageBody: "Earlier"
+        )
+        await fixture.cache.saveSummaries(chatIsKnown ? [earlier] : [], ownerUserID: fixture.ownerUserID)
+        _ = try await takeBackATriedMessage(fixture, service: service, body: "Taken back")
+        let send = try #require(try await fixture.queuedOperations(.sendThreadMessage).first)
+
+        let result = try await fixture.sendHandler().send(
+            send, context: chatSyncContext(ownerUserID: fixture.ownerUserID, pendingStore: fixture.pendingStore)
+        )
+
+        #expect(result == .succeeded)
+        #expect(await fixture.cachedMessages().map(\.body) == [""])
+        #expect(await fixture.cachedMessages().map(\.isDeleted) == [true])
+        let chats = await fixture.cache.summaries(ownerUserID: fixture.ownerUserID)
+        #expect(chats.map(\.threadID) == [fixture.threadID])
+        #expect(chats.first?.lastMessageBody == (chatIsKnown ? "Earlier" : nil))
+    }
+}

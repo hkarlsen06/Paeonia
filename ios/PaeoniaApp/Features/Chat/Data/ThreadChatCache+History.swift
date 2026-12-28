@@ -14,6 +14,7 @@ nonisolated extension ThreadChatSubjectDocument {
 
 nonisolated extension ThreadChatCoreDocument {
     mutating func withholdHistory(keeping pending: Set<UUID>) {
+        summariesBehindUnsent = nil
         for index in summaries.indices {
             guard let id = summaries[index].lastMessageID, !pending.contains(id) else { continue }
             summaries[index].lastMessageUnreadable = true

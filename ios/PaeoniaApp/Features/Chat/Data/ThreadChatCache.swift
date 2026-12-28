@@ -38,8 +38,12 @@ protocol ThreadChatCaching: Actor {
     /// Removes a message that failed to send, so a retry replaces it. Messages that
     /// are still sending or already sent are left alone.
     func discardFailed(ownerUserID: UUID, clientOperationID: UUID)
-    /// Removes a message that is still sending or failed because the user took it back.
+    /// Removes a message that is still sending or failed. The chat's preview stays, since the server's copy is
+    /// there or on its way.
     func discardUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID)
+    /// Removes a message that is still sending or failed because the user took it back. The chat's preview goes
+    /// back to the message before it.
+    func takeBackUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID)
     /// Shows a sent message as deleted, with no text, files or reactions, and clears the
     /// chat's preview when it was the newest message. Returns the media files the message
     /// had, so the caller can remove their cached copies.
@@ -212,7 +216,7 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     let files: ThreadChatCacheFiles
     var generation = 0
-    private var discards = 0
+    var discards = 0
     var fetchOrder = ThreadChatFetchOrder()
     var cores: [UUID: ThreadChatCoreDocument] = [:]
     /// Per user, the subject files read so far, keyed by subject id.
@@ -237,7 +241,10 @@ actor FileThreadChatCache: ThreadChatCaching {
     @discardableResult
     func saveSummaries(_ summaries: [ThreadChatSummary], ownerUserID: UUID) -> Bool {
         let before = core(ownerUserID).summaries
-        let changed = updateCore(ownerUserID) { $0.summaries = summaries }
+        let changed = updateCore(ownerUserID) {
+            $0.summaries = summaries
+            $0.summariesBehindUnsent = nil
+        }
         applyUnavailablePreviews(summaries, replacing: before, owner: ownerUserID)
         return changed
     }
@@ -309,7 +316,11 @@ actor FileThreadChatCache: ThreadChatCaching {
             document.messages.append(message)
             document.messages.sort { $0.createdAt < $1.createdAt }
         }
-        if appended { updateCore(ownerUserID) { $0.updateSummary(for: message) } }
+        guard appended else { return }
+        updateCore(ownerUserID) {
+            $0.keepSummary(behind: message)
+            $0.updateSummary(for: message)
+        }
     }
 
     @discardableResult
@@ -325,22 +336,6 @@ actor FileThreadChatCache: ThreadChatCaching {
             return (try? files.persist(document, to: files.subjectURL(ownerUserID, key))) != nil
         }
         return false
-    }
-
-    func discardFailed(ownerUserID: UUID, clientOperationID: UUID) {
-        discards &+= 1
-        for key in subjectKeys(ownerUserID) {
-            updateSubject(ownerUserID, key) { document in
-                document.messages.removeAll { $0.clientOperationID == clientOperationID && $0.delivery == .failed }
-            }
-        }
-    }
-
-    func discardUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID) {
-        discards &+= 1
-        updateSubject(ownerUserID, subjectID.uuidString) { document in
-            document.messages.removeAll { $0.clientOperationID == clientOperationID && $0.isUnsent }
-        }
     }
 
     func confirm(_ send: ThreadChatConfirmedSend, ownerUserID: UUID) {
