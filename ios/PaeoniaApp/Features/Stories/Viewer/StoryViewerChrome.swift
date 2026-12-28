@@ -19,7 +19,7 @@ struct StoryMediaRetry: View {
             }
             .foregroundStyle(.white)
             .padding(PaeoniaSpacing.space16)
-            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.radius16))
+            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.card))
             .contentShape(.rect)
         }
         .buttonStyle(.paeoniaPressableCard)
