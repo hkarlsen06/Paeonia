@@ -149,7 +149,11 @@ struct StoryEditorIdleControls: View {
             HStack(spacing: PaeoniaSpacing.space8) {
                 ViewThatFits(in: .horizontal) {
                     Text(destination.shareLabel(partnerName: partnerName)).fixedSize()
-                    Text(destination.compactShareLabel).fixedSize(horizontal: false, vertical: true)
+                    if isInCameraTab {
+                        Text(destination.compactShareLabel).lineLimit(1).minimumScaleFactor(0.5)
+                    } else {
+                        Text(destination.compactShareLabel).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Image(systemName: "paperplane.fill")
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
