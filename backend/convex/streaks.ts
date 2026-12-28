@@ -13,6 +13,7 @@ import {
   eveningReminderAt,
   firstActivityOfDay,
   lastHourReminderAllowed,
+  offerSilencesReminders,
   questionTimeCoversEvening,
   resolveMemberStreakTimeZone,
 } from "./lib/streakDeadlines";
@@ -302,7 +303,7 @@ async function reminderDue(ctx: MutationCtx, reminder: StreakReminder, userId: s
 /** True when an active member of the streak's couple may get the last-hour reminder. Reads only. */
 async function partnerDue(ctx: MutationCtx, state: Doc<"streak_states">, now: string) {
   const deadline = state.next_activity_deadline_at;
-  if (state.restorable_count !== 0 || deadline === undefined) return false;
+  if (offerSilencesReminders(state, now) || deadline === undefined) return false;
   for (const member of await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", state.couple_id).eq("status", "active"))
@@ -343,7 +344,7 @@ async function remindPartners(
 ): Promise<number> {
   const deadline = state.next_activity_deadline_at;
   const couple = await getByUuid(ctx, "couples", state.couple_id);
-  if (couple?.status !== "active" || state.restorable_count !== 0 || deadline === undefined) {
+  if (couple?.status !== "active" || offerSilencesReminders(state, now) || deadline === undefined) {
     return 0;
   }
   // A couple without a subscription sees only the paywall, so it cannot keep the streak going.

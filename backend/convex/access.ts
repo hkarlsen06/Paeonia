@@ -25,6 +25,7 @@ import { newUuid, uuidArg } from "./lib/ids";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
 import { storekitEnvironment } from "./lib/validators";
+import { UNUSABLE_STREAK_PAYMENT } from "./lib/streaks";
 
 // ---- App-callable reads and token handling ----
 
@@ -119,8 +120,8 @@ const RECORD_FAILURE_CODES: Record<string, string> = {
   "Apple transaction belongs to a different user": "purchase_linked_to_another_account",
   "Apple product is not active in Paeonia": "invalid_transaction",
   "No entitled couple for this user": "no_entitled_couple",
-  "No streak is available to restore": "no_streak_to_restore",
-  "Apple refunded this streak restore": "no_streak_to_restore",
+  // The app tells a payment it must close from one that waits by the message. 1.0.x and 1.1 know only the code.
+  ...Object.fromEntries(Object.values(UNUSABLE_STREAK_PAYMENT).map((message) => [message, "no_streak_to_restore"])),
 };
 
 /** The Convex values accepted by mutations have no `undefined` fields, so round-trip through JSON. */
@@ -364,7 +365,8 @@ export const verify_purchase = action({
  * couple. Takes the same arguments as `verify_purchase` without `priceDisplay`.
  *
  * Returns `{ restoredCount }`. Fails with the codes of `verify_purchase`, plus
- * `no_entitled_couple` and `no_streak_to_restore`.
+ * `no_entitled_couple`, when the payment waits for a subscription, and `no_streak_to_restore`,
+ * when it can never be used. The message then says why (`UNUSABLE_STREAK_PAYMENT`).
  */
 export const redeem_streak_restore = action({
   args: purchaseArgs,

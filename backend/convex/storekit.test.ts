@@ -239,6 +239,9 @@ describe("streak restore recording", () => {
         restore_deadline: hoursFromNow(24),
         updated_at: NOW.toISOString(),
       });
+      for (const member of await ctx.db.query("couple_members").collect()) {
+        await ctx.db.patch(member._id, { joined_at: hoursFromNow(-240) });
+      }
     });
     return { t, couple, token: await tokenFor(couple.first) };
   }
@@ -312,12 +315,53 @@ describe("streak restore recording", () => {
     await t.run(async (ctx) => {
       const grants = await ctx.db.query("entitlement_grants").collect();
       for (const grant of grants) await ctx.db.patch(grant._id, { status: "active" });
-      const state = await ctx.db.query("streak_states").first();
-      await ctx.db.patch(state!._id, { restore_deadline: hoursFromNow(-1) });
     });
+    // The payment waited while nobody had a subscription. The streak could be bought when it was made.
+    vi.setSystemTime(new Date(hoursFromNow(72)));
     expect(await t.mutation(internal.storekit.record_verified_streak_restore, restoreArgs(couple.first.userId, token))).toEqual({
+      ok: true,
+      restoredCount: 5,
+      replayed: false,
+    });
+  });
+
+  test("a payment is never used on another relationship, and one that was used stays used", async () => {
+    const { t, couple, token } = await setup();
+    const pay = (transactionId: string, extra: Record<string, unknown> = {}) =>
+      t.mutation(internal.storekit.record_verified_streak_restore, { ...restoreArgs(couple.first.userId, token, transactionId), ...extra });
+    expect(await pay("used")).toMatchObject({ ok: true, restoredCount: 5 });
+
+    // They break up. Their next partner's streak could be bought back at the very time of the payment.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("couples").collect()) await ctx.db.patch(row._id, { status: "ended" });
+      for (const row of await ctx.db.query("couple_members").collect()) await ctx.db.patch(row._id, { status: "left" });
+    });
+    const otherCouple = { ok: false, error: "This payment was for another relationship", status: 409 };
+    expect(await pay("late")).toEqual(otherCouple);
+    const next = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    await t.run(async (ctx) => {
+      const mine = (await ctx.db.query("couple_members").collect()).find((row) => row.user_id === next.first.userId)!;
+      await ctx.db.patch(mine._id, { user_id: couple.first.userId });
+      await ctx.db.insert("streak_states", {
+        couple_id: next.coupleId,
+        current_count: 0,
+        longest_count: 9,
+        restorable_count: 9,
+        restorable_through_date: "2026-10-08",
+        save_deadline: hoursFromNow(-1),
+        restore_deadline: hoursFromNow(24),
+        updated_at: NOW.toISOString(),
+      });
+    });
+    expect(await pay("late")).toEqual(otherCouple);
+    const untouched = await t.run((ctx) => ctx.db.query("streak_states").collect());
+    expect(untouched.find((row) => row.couple_id === next.coupleId)).toMatchObject({ current_count: 0, restorable_count: 9 });
+
+    // The first payment did its work, and a refund from Apple is told as a refund.
+    expect(await pay("used")).toEqual({ ok: true, restoredCount: 5, replayed: true });
+    expect(await pay("refunded", { p_revoked_at: NOW.toISOString() })).toEqual({
       ok: false,
-      error: "No streak is available to restore",
+      error: "Apple refunded this streak restore",
       status: 409,
     });
   });

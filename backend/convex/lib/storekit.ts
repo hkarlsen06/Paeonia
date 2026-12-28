@@ -4,10 +4,10 @@ import { sha256Hex } from "./crypto";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { checkViolation } from "./errors";
-import { getEntitledCoupleIdForUser } from "./access";
+import { findCurrentCouple, getEntitledCoupleIdForUser } from "./access";
 import { newUuid, optionalTimestampArg, uuidArg } from "./ids";
 import { isJsonObject } from "./json";
-import { applyStreakRestore } from "./streaks";
+import { applyStreakRestore, unusableStreakPayment, usedStreakPayment } from "./streaks";
 import { invalidateAccessEndingPushes, queuePaymentFailedPush } from "./subscriptionNotices";
 import { nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
@@ -453,6 +453,17 @@ export type VerifiedStreakRestoreInput = {
   p_payload_json?: unknown;
 };
 
+/** Whether the couple `userId` is in now is the one they were in at `at`. */
+async function isInCoupleSince(ctx: ReaderCtx, userId: string, at: string): Promise<boolean> {
+  const couple = await findCurrentCouple(ctx, userId);
+  if (!couple) return false;
+  const member = await ctx.db
+    .query("couple_members")
+    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id).eq("user_id", userId))
+    .unique();
+  return member !== null && member.joined_at <= at;
+}
+
 export async function recordVerifiedStreakRestore(
   ctx: WriterCtx,
   input: VerifiedStreakRestoreInput,
@@ -472,12 +483,20 @@ export async function recordVerifiedStreakRestore(
     return recordFailure("Apple product is not active in Paeonia", 400);
   }
 
+  // What a payment already did, or that Apple took it back, is final whatever happened to the couple since.
+  const environment = assertEnvironment(input.p_environment);
+  const used = await usedStreakPayment(ctx, environment, input.p_transaction_id);
+  if (used) return used as StorekitRecordResult;
+  if (input.p_revoked_at) return unusableStreakPayment("refunded");
+  const purchasedAt = optionalTimestampArg(input.p_purchased_at) ?? nowIso();
+  if (!(await isInCoupleSince(ctx, checked.userId, purchasedAt))) return unusableStreakPayment("otherCouple");
+
+  // Without a subscription the payment waits. It still counts if the couple renews.
   const coupleId = await getEntitledCoupleIdForUser(ctx, checked.userId);
   if (!coupleId) {
     return recordFailure("No entitled couple for this user", 403);
   }
 
-  const environment = assertEnvironment(input.p_environment);
   const payloadId = await insertStorekitPayload(ctx, {
     payload_kind: "transaction",
     environment,
@@ -494,8 +513,7 @@ export async function recordVerifiedStreakRestore(
     environment,
     transaction_id: input.p_transaction_id,
     original_transaction_id: input.p_original_transaction_id,
-    purchased_at: optionalTimestampArg(input.p_purchased_at) ?? null,
-    revoked: Boolean(input.p_revoked_at),
+    purchased_at: purchasedAt,
     raw_payload_id: payloadId,
   })) as StorekitRecordResult;
 }

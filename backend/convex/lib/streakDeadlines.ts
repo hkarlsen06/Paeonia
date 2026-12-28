@@ -67,6 +67,22 @@ export function questionTimeCoversEvening(
 /** A late run still sends the evening reminder up to this long after `eveningReminderAt`. */
 export const EVENING_REMINDER_WINDOW_HOURS = 1;
 
+type OfferedStreak = Pick<
+  Doc<"streak_states">,
+  "restorable_count" | "restorable_through_date" | "restore_deadline" | "last_qualified_date"
+>;
+
+/**
+ * True when no reminder goes out at `at`: the streak is broken, or the couple started a new one while the
+ * old one can still come back. An offer that closed since stays on the row for a late payment
+ * (`applyStreakRestore`), and says nothing about the new streak.
+ */
+export function offerSilencesReminders(state: OfferedStreak, at: string): boolean {
+  if (state.restorable_count === 0) return false;
+  if (state.last_qualified_date === state.restorable_through_date) return true;
+  return state.restore_deadline === undefined || at < state.restore_deadline;
+}
+
 /**
  * When the streak's next evening reminder is due: the earliest active partner's
  * `eveningReminderAt` for its deadline whose window is not over at `now`, or the first one after
@@ -75,12 +91,12 @@ export const EVENING_REMINDER_WINDOW_HOURS = 1;
  */
 export async function nextEveningReminderAt(
   ctx: ReaderCtx,
-  state: Pick<Doc<"streak_states">, "couple_id" | "next_activity_deadline_at" | "restorable_count">,
+  state: Pick<Doc<"streak_states">, "couple_id" | "next_activity_deadline_at"> & OfferedStreak,
   now: string,
   handled = false,
 ): Promise<string | undefined> {
   const deadline = state.next_activity_deadline_at;
-  if (state.restorable_count !== 0 || deadline === undefined) return undefined;
+  if (offerSilencesReminders(state, now) || deadline === undefined) return undefined;
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", state.couple_id).eq("status", "active"))

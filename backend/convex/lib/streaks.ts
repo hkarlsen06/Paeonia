@@ -430,8 +430,9 @@ export async function applyCoupleActivity(
   if (continues) {
     nextCurrentCount = existing.current_count + 1;
     // A day that arrives late and fills the gap takes a stored break back. A new streak since
-    // the break leaves the old streak's offer open.
-    nextOffer = !isStoredBreak(existing) && offerOpenAt(existing, qualifiedAt) ? offerOf(existing) : NO_OFFER;
+    // the break leaves the old streak's offer, also after it closed: a payment made in time can
+    // still arrive, and then the old days count on top (`applyStreakRestore`).
+    nextOffer = isStoredBreak(existing) ? NO_OFFER : offerOf(existing);
   } else {
     let offer = offerOf(existing);
     if (!isStoredBreak(existing) && existing.current_count >= MIN_PROTECTED_STREAK && previousDeadline !== null) {
@@ -444,7 +445,9 @@ export async function applyCoupleActivity(
     if (offer.restorable_through_date === existing.last_qualified_date) {
       offer = offerNow(offer, brokeRests, freezeOnGap);
     }
-    if (!offerOpenAt(offer, qualifiedAt)) {
+    // The offer of the streak that just broke stays for a late payment. One for a streak before that is
+    // over once it closed, because the streak between them broke too.
+    if (offer.restorable_through_date !== existing.last_qualified_date && !offerOpenAt(offer, qualifiedAt)) {
       offer = NO_OFFER;
     }
     const savesStreak =
@@ -892,10 +895,91 @@ async function refreshAfterTimeZoneChange(ctx: WriterCtx, userId: string): Promi
   await scheduleDailyReminders(ctx, userId, nowIso());
 }
 
+/**
+ * Why a payment for a streak restore can never be used, as the message of its failure. The app closes
+ * such a payment and tells the buyer once, so every other failure has to say something else.
+ */
+export const UNUSABLE_STREAK_PAYMENT = {
+  /** Paid in time, but the couple has lost another streak since. */
+  gone: "This payment's streak can no longer be restored",
+  late: "This payment came after the time to restore the streak",
+  alreadyBack: "This payment's streak was already restored",
+  otherCouple: "This payment was for another relationship",
+  refunded: "Apple refunded this streak restore",
+} as const;
+
 export type StreakRestoreResult =
   | { ok: true; restoredCount: number; replayed: boolean }
   | { ok: false; error: string; status: number };
 
+export function unusableStreakPayment(reason: keyof typeof UNUSABLE_STREAK_PAYMENT) {
+  return { ok: false as const, error: UNUSABLE_STREAK_PAYMENT[reason], status: 409 };
+}
+
+/** What a payment already did, or null when it has restored nothing yet. */
+export async function usedStreakPayment(
+  ctx: ReaderCtx,
+  environment: "xcode" | "sandbox" | "production",
+  transactionId: string,
+): Promise<StreakRestoreResult | null> {
+  const used = await ctx.db
+    .query("streak_restorations")
+    .withIndex("by_environment_transaction_id", (q) =>
+      q.eq("environment", environment).eq("transaction_id", transactionId),
+    )
+    .unique();
+  return used && { ok: true, restoredCount: used.restored_count, replayed: true };
+}
+
+/**
+ * Whether a payment made at `paidAt` was for the streak whose offer `state` holds. It was if that streak
+ * could be bought back then, by the deadlines of the break or by where together days moved them since
+ * (`offer`). A newer streak that started and broke after the payment took the old one with it.
+ */
+function paymentCovers(state: Doc<"streak_states">, offer: StreakOffer, paidAt: string): boolean {
+  if (state.save_deadline === undefined || paidAt < state.save_deadline || !offerOpenAt(offer, paidAt)) return false;
+  const newStreakBroke = !isStoredBreak(state) && state.current_count === 0;
+  return !newStreakBroke || (state.next_activity_deadline_at ?? "") <= paidAt;
+}
+
+/** Why a payment made at `paidAt` restores nothing, when no open offer in `state` was bought with it. */
+async function whyPaymentIsUnusable(
+  ctx: ReaderCtx,
+  state: Doc<"streak_states"> | null,
+  coupleId: string,
+  offer: StreakOffer,
+  paidAt: string,
+): Promise<keyof typeof UNUSABLE_STREAK_PAYMENT> {
+  const paidOn = paidAt.slice(0, 10);
+  // Both partners paid for the same streak. The next one to break can be bought two days after a restore
+  // at the earliest, so a payment within a day of it was for the streak that came back.
+  for (const member of await listActiveMembers(ctx, coupleId)) {
+    const restored = await ctx.db
+      .query("streak_restorations")
+      .withIndex("by_purchaser_user_id_restored_at", (q) =>
+        q.eq("purchaser_user_id", member.user_id).gt("restored_at", addHours(paidAt, -24)),
+      )
+      .collect();
+    if (restored.some((one) => one.couple_id === coupleId && (one.restorable_through_date ?? "") < paidOn)) {
+      return "alreadyBack";
+    }
+  }
+  if (offer.restore_deadline !== undefined && paidAt >= offer.restore_deadline) return "late";
+  // A day that arrived late, or the free save, brought the streak back. It then runs from before the
+  // missed day, which is at least two days before the first day it could be bought.
+  const isRunning = state !== null && state.restorable_count === 0 && state.current_count > 0;
+  if (isRunning && state.last_qualified_date !== undefined) {
+    const startedBy = addDaysToDate(state.last_qualified_date, 1 - state.current_count);
+    if (startedBy <= addDaysToDate(paidOn, -3)) return "alreadyBack";
+  }
+  return "gone";
+}
+
+/**
+ * Brings back the streak a payment was for, and never another one. Apple's purchase time decides, not when
+ * the payment arrives: it counts if the streak could be bought back then, as long as no other streak has
+ * broken since. Every other payment fails with a reason in `UNUSABLE_STREAK_PAYMENT`.
+ */
 export async function applyStreakRestore(
   ctx: WriterCtx,
   args: {
@@ -905,34 +989,27 @@ export async function applyStreakRestore(
     environment: "xcode" | "sandbox" | "production";
     transaction_id: string;
     original_transaction_id?: string | null;
+    /** Apple's purchase time. Without one the payment counts as made now. */
     purchased_at?: string | null;
     /** Apple took the money back. Such a purchase restores nothing, unless it already did. */
     revoked?: boolean;
     raw_payload_id?: string | null;
   },
 ): Promise<StreakRestoreResult> {
-  const replay = await ctx.db
-    .query("streak_restorations")
-    .withIndex("by_environment_transaction_id", (q) =>
-      q.eq("environment", args.environment).eq("transaction_id", args.transaction_id),
-    )
-    .unique();
-  if (replay) {
-    return { ok: true, restoredCount: replay.restored_count, replayed: true };
-  }
-  if (args.revoked) {
-    return { ok: false, error: "Apple refunded this streak restore", status: 409 };
-  }
+  const used = await usedStreakPayment(ctx, args.environment, args.transaction_id);
+  if (used) return used;
+  if (args.revoked) return unusableStreakPayment("refunded");
 
   // The offer may not be stored yet if the deadline passed since the last cron run.
   await detectStreakBreak(ctx, args.couple_id);
   const state = await getStreakState(ctx, args.couple_id);
   const now = nowIso();
+  const paidAt = args.purchased_at ?? now;
   const days = state ? await togetherDaysAfter(ctx, args.couple_id, state.last_qualified_date) : null;
   const offer = state ? await currentOffer(ctx, state, days) : NO_OFFER;
   // The first day after the missed one is the free save, so a purchase counts only on the two days after it.
-  if (!state || !purchaseOpenAt(offer, now)) {
-    return { ok: false, error: "No streak is available to restore", status: 409 };
+  if (!state || !paymentCovers(state, offer, paidAt)) {
+    return unusableStreakPayment(await whyPaymentIsUnusable(ctx, state, args.couple_id, offer, paidAt));
   }
 
   let resolvedCount: number;
