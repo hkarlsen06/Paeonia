@@ -26,7 +26,7 @@ final class PairingPhone {
     let drawings: FileGameDrawingStore
     let effects: CountingSideEffects
     private(set) var auth = FlowAuthService()
-    private let root = URL.temporaryDirectory.appending(path: "RootAccessFallback-\(UUID().uuidString)")
+    let root = URL.temporaryDirectory.appending(path: "RootAccessFallback-\(UUID().uuidString)")
     private let widgets = WidgetCanvasTestEnvironment()
     let fixture: LivePurgeFixture
     let photos: FileDailyAnswerMediaDraftStore
