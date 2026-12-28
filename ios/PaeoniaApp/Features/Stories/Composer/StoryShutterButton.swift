@@ -21,6 +21,7 @@ struct StoryShutterButton: View {
     /// How far the finger has moved sideways, while it touches.
     @State private var touchOffset: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     /// The camera app's shutter size.
     private static let size: CGFloat = 78
@@ -82,6 +83,9 @@ struct StoryShutterButton: View {
         .opacity(isDisabled ? 0.45 : 1)
         .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: shutter)
         .gesture(ShutterTouch(
+            // VoiceOver can pass its double tap on as a touch long enough to start a video. It has
+            // its own actions below for a photo and a video.
+            isEnabled: !isVoiceOverOn,
             onBegan: onPressBegan, onChange: { touchOffset = $0 }, onEnded: onPressEnded
         ))
         // Also when the video starts, for a finger that reached the lock before it did.
@@ -157,6 +161,7 @@ struct StoryShutterButton: View {
 /// sideways offset. A SwiftUI drag saw the finger about 0.76 s late in the composer, so
 /// the disc took that long to press and a video that long to start.
 private struct ShutterTouch: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
     let onBegan: () -> Void
     let onChange: (CGFloat?) -> Void
     let onEnded: (_ cancelled: Bool) -> Void
@@ -173,7 +178,12 @@ private struct ShutterTouch: UIGestureRecognizerRepresentable {
         let press = UILongPressGestureRecognizer()
         press.minimumPressDuration = 0
         press.allowableMovement = .greatestFiniteMagnitude
+        press.isEnabled = isEnabled
         return press
+    }
+
+    func updateUIGestureRecognizer(_ press: UILongPressGestureRecognizer, context _: Context) {
+        press.isEnabled = isEnabled
     }
 
     func handleUIGestureRecognizerAction(_ press: UILongPressGestureRecognizer, context: Context) {
