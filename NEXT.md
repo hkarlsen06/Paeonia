@@ -80,6 +80,14 @@ Found on 28 December 2026 by reading, never seen. A story the person deletes jus
 
 A story written without a connection waits and posts itself, also after days without a connection or a subscription. The partner sees it as new for 24 hours, counted from when the server gets it. The person's own ring on Us goes away after 24 hours, so they may have forgotten it by then. A chat message more than a day old asks first ("Ikke sendt", "Prøv igjen"). Decide whether a story should do the same.
 
+## Small leftovers in the chat list
+
+Found on 28 December 2026 on a simulator without a connection. 1.0.2 and 1.1 do the same.
+
+- When the list of answered questions can't load, "Noe gikk galt" stays after the connection is back, until the person taps "Prøv igjen" or changes tab (`historyStatus` in `DailyChallengeView.swift`). It only shows on a phone that opened the app without a connection. It could load again by itself when the phone is online.
+- After the person deletes the newest message in a chat, its card says "Skriv til …" although there are older messages. The server sends no preview for a chat whose newest message is deleted. That also hides a message from the partner that the person has not read: it leaves the card and loses its mark until they open the chat. Seen once, when the person wrote without a connection after it came, deleted their own and went online.
+- Found by reading, never seen. If the person deletes a waiting message in the same moment as the server's answer to it arrives, its words can come back on the chat's card until the delete has gone. If the connection drops right then, that takes until it is back (`confirmSent` in `ThreadChatPendingOperationHandlers.swift`).
+
 ## Small leftovers in the corners
 
 When a swiped row in You slides back, its outer corner goes from 20 to about 25 for a third of a second (`PaeoniaRowBackground`). A row that has just become the last one in its list shows iOS's own corner for one frame.
